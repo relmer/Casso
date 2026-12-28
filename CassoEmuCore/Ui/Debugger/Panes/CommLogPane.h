@@ -58,7 +58,7 @@ public:
     //  The rows a listed row has the bytes of: a serial run's, or the row
     //  itself; and the listed row a row's bytes are in.
     void                       GetDataRows        (size_t row, std::vector<size_t> & outRows) const;
-    size_t                     GetListedRow       (size_t row) const { return m_isNetwork ? row : m_runs.GetFirst (row); }
+    size_t                     GetListedRow       (size_t row) const { return m_isNetwork ? GetListedIndex (row) : m_runs.GetFirst (row); }
 
     //  The rows before the first run that newer bytes can extend.
     size_t                     GetSettledRowCount () const { return m_isNetwork ? GetRows().GetRows().size() : m_runs.GetSettledCount(); }
@@ -70,6 +70,7 @@ public:
     //  row's text ignores the high bit, which Apple firmware sets in text.
     static std::wstring  FormatText       (std::span<const Byte> bytes);
     static std::wstring  FormatSerialText (std::span<const Byte> bytes);
+    static std::wstring  FormatRun        (std::span<const Byte> bytes);
 
     static bool  IsDataRow (const IoEvent & event);
 

@@ -1978,6 +1978,14 @@ number not read yet. Under the list, a hex view shows the bytes of the selected
 sectors, as in the [drive and DOS
 logs](#drive-dos-memory-interrupt-and-device-logs).
 
+The File column shows the file each sector is in. Casso finds it from the DOS
+3.3 catalog and track and sector lists, or the ProDOS directories and index
+blocks, that the program read or wrote before that sector, so a sector read
+ahead of them has no file. A seek is one row, from its first track to its last,
+and so are the address fields that pass on a track before the sector a program
+is waiting for. How to open these rows is in
+[one row for several entries](#one-row-for-several-entries).
+
 To stop on these events, see [disk breakpoints](#disk-breakpoints).
 
 ### The Mockingboard
@@ -2044,9 +2052,16 @@ shows the cycles since the last entry of its kind, the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910 or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
-heading's chevron narrows the rows to the sources checked. Scrolling to the top rebuilds older entries from history. Clear and
+heading's chevron narrows the rows to the sources checked. Its Instruction
+column shows the instruction that made the sound. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
 command always list the same log.
+
+The sound log combines entries into sounds. The speaker's toggles are one row
+for each tone, such as `440 Hz (A4) for 250 ms`, or `Toggled 312 times in 40 ms`
+for a sound with no steady pitch. A program's writes to a Mockingboard chip for
+one update are one row with the notes, volumes and noise they set. How to open
+these rows is in [one row for several entries](#one-row-for-several-entries).
 
 Many programs change the mode at the same place in every frame. The video log
 shows those changes as one row, and its Repeats column shows the number of
@@ -2111,6 +2126,10 @@ list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
 
+A block of an XMODEM transfer is one row with its number and whether its
+checksum or CRC is good. The `ACK`, `NAK`, `EOT` and `CAN` between blocks are
+shown by name.
+
 The AT commands a program sends to a modem and the modem's replies are dimmed,
 and are marked **To modem** and **From modem** in place of Sent and Received.
 Turn **Modem commands** off on the bar to list only what was sent and received
@@ -2119,7 +2138,9 @@ in a call.
 The network log's list shows a row for each send and receive of a socket. It
 also shows a row for each register the program writes, each command
 to open, listen, connect or close, each change of a socket's state, and each
-DHCP message, with its type and address. Reads of the 6551's status register
+DHCP message, with its type and address. The registers written for a command are
+one row with it, or one row with the address, port or value they set when no
+command follows. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound
 logs are, so they follow a rewind or a seek.
 
@@ -2147,24 +2168,46 @@ Each of these opens from **View > Logs**, and all but the DOS and interrupt
 logs from their devices' panels too. A row shows the time, the cycle, the
 address of the access or call, the slot, the source and what happened. They
 follow a rewind or a seek as the other logs do, and go back as far as history.
+The memory, interrupt and device logs also show the instruction the CPU was at,
+where the program and not the hardware caused the entry.
 
 - The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
   block or by track, side and sector, seeks, steps, ejects, the motor, and
-  errors.
+  errors. The File column shows the ProDOS file each block is in, from the
+  directories and index blocks the program read or wrote before it. A file's
+  blocks read one after another are one row, such as `Read blocks 63-65`.
 - The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
-  calls: the call, its file, block or track and sector, and, if it fails, a row
-  with the error and what it means. DOS 3.3 is found only at its 48K addresses.
+  calls: the call, its file, block or track and sector, how long it took, and,
+  if it fails, the error and what it means. A call for an open file shows the
+  file's name in the File column. A call that DOS or BASIC.SYSTEM makes for a
+  program shows the address of the program's call. DOS 3.3 is found only at its
+  48K addresses.
 - The **memory log** shows each change of the memory map: 80STORE, RAMRD, RAMWRT,
   INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
-  and the //c's ROM bank.
+  and the //c's ROM bank. The Memory column shows what reads and writes go to
+  after the change. A change that one instruction makes again and again is one
+  row with the number of times.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
-  each IRQ and NMI the CPU takes, with the address it interrupted.
+  each IRQ and NMI the CPU takes, with the address it interrupted. A request is
+  one row, with the cycles until the CPU took it, the cycles until it ended,
+  and how many the device makes a second.
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
-  from a No-Slot Clock or ThunderClock.
+  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette
+  and a movement of the mouse are one row each.
 
-Under the Disk II, drive and DOS logs' lists, a hex view shows what the selected
-rows read or wrote, or the newest row's bytes when none is selected. They are
+#### One row for several entries
+
+In the Disk II, sound, input, network, drive, DOS, memory, interrupt and device
+logs, entries that are parts of one thing are one row. Click its arrow, or press
+the Right arrow key, to show each entry under it, and the Left arrow key to hide
+them again. The row's tip shows the number of entries and the first of them.
+**Every entry** on the bar shows each entry on a row. When a filter hides the
+row but not an entry under it, the log shows that entry on a row. In the DOS
+log, a call's row shows its result, so it has no arrow.
+
+Under the Disk II, drive, DOS and device logs' lists, a hex view shows what the selected
+rows read, wrote or printed, or the newest row's bytes when none is selected. They are
 the bytes at the time of the row, so two writes of the same block each show
 their data, also after a rewind or a seek. For a DOS call they are the bytes
 the program read or wrote, and the RWTS and drive rows after it show each
@@ -2175,7 +2218,10 @@ Right-click it to copy bytes.
 ### The input log
 
 The **Input log** (Ctrl+Alt+L, I) lists the machine's input. Its filters and
-columns are saved with the [project](#projects).
+columns are saved with the [project](#projects). Text typed or pasted is one row,
+such as `Typed "RUN" and Return`, with the program's reads of the keys under it.
+The row also shows how many keys were lost because the next one replaced them
+before the program read them.
 
 ### The cassette deck
 

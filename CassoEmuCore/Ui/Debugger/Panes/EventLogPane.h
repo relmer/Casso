@@ -5,7 +5,9 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/Panes/EventLogRows.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/ILogGroups.h"
 #include "Ui/Debugger/Panes/ILogHexRows.h"
+#include "Ui/Debugger/Panes/LogGrouper.h"
 
 
 
@@ -69,6 +71,10 @@ public:
 //  row, and the row at the top when older rows go in front, stay the same
 //  through each change.
 //
+//  A pane with a grouper has one row for the entries of a group, which opens
+//  to them. An entry is on a row apart when the filters leave out the row it
+//  is under, or while every entry is shown.
+//
 //  While the list is at its newest row the pane has at most kMaxRows rows:
 //  past that the oldest are dropped down to kRetainedRows, and the machine's
 //  thread is sent where the rows start now, so scrolling up rebuilds them from
@@ -91,7 +97,7 @@ public:
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-class EventLogPane : public IEventLogFilter, public ILogHexRows
+class EventLogPane : public IEventLogFilter, public ILogHexRows, public ILogGroups
 {
 public:
     using Row       = DebugLogRow<T>;
@@ -261,6 +267,43 @@ public:
         }
     }
 
+    //  Opens or closes the row of a group, by its place in the list.
+    void  OpenGroup (int viewRow, bool isOpen) override
+    {
+        std::optional<size_t>  index = GetIndexOf (viewRow);
+
+
+
+        if (m_grouper == nullptr || !index.has_value())
+        {
+            return;
+        }
+
+        if (isOpen)
+        {
+            m_openGroups.insert (GetGroupKey (m_grouper->GetFirst (*index)));
+        }
+        else
+        {
+            m_openGroups.erase (GetGroupKey (m_grouper->GetFirst (*index)));
+        }
+
+        MarkDirty();
+    }
+
+    void  SetEveryRowShown (bool isShown) override
+    {
+        if (isShown != m_isEveryRowShown)
+        {
+            m_isEveryRowShown = isShown;
+            m_openGroups.clear();
+            MarkDirty();
+        }
+    }
+
+    bool  IsEveryRowShown () const override { return m_isEveryRowShown; }
+    bool  TakeGroupChange () override       { return std::exchange (m_isGroupChanged, false); }
+
     //  A filter or the sort changed.
     void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; ForgetVerdicts (0); }
 
@@ -292,7 +335,7 @@ public:
                 continue;
             }
 
-            key = GetFilterKey (row, column);
+            key = IsGroupRow (row) ? std::nullopt : GetFilterKey (row, column);
 
             if (key.has_value() && (key == lastKey || !keys.insert (*key).second))
             {
@@ -586,7 +629,7 @@ public:
 
     //  The list's rows again, when anything changed since the last call,
     //  with the selection on the same rows.
-    void  Refresh()
+    void  Refresh() override
     {
         std::vector<int>  rows;
         int               anchor      = -1;
@@ -822,6 +865,33 @@ public:
         return FindHexBytes ((size_t) m_view[(size_t) viewRow]);
     }
 
+    //  The same of every entry of a group whose row isn't open.
+    std::vector<Bytes>  GetHexParts (int viewRow) const override
+    {
+        std::vector<Bytes>     parts;
+        std::optional<size_t>  index = GetIndexOf (viewRow);
+        size_t                 at    = 0;
+
+
+
+        if (!index.has_value())
+        {
+            return parts;
+        }
+
+        if (m_grouper == nullptr || m_isEveryRowShown || !m_grouper->IsFirst (*index) || m_openGroups.contains (GetGroupKey (*index)))
+        {
+            return { FindHexBytes (*index) };
+        }
+
+        for (at = *index; at != Grouper::kNone; at = m_grouper->GetNext (at))
+        {
+            parts.push_back (FindHexBytes (at));
+        }
+
+        return parts;
+    }
+
     //  Those of the newest row before the machine's position that has any.
     Bytes  GetNewestBytes() const override
     {
@@ -929,6 +999,11 @@ public:
         out[kCycleColumn].text = EventLogText::FormatCycle (row.cycle);
 
         MakeCells (row, out);
+
+        if (m_grouper != nullptr)
+        {
+            AddGroupCells (row, out);
+        }
     }
 
     //  Every cell of an event's row has the row's tip: the event and its
@@ -1009,6 +1084,14 @@ protected:
     }
 
     using ColumnSpecs = std::vector<ColumnSpec>;
+    using Grouper     = LogGrouper<T>;
+
+    //  Which rows are one thing. With none, each entry has a row.
+    void             SetGrouper     (std::unique_ptr<Grouper> grouper) { m_grouper = std::move (grouper); }
+    const Grouper *  GetGrouper     () const                           { return m_grouper.get(); }
+
+    //  The row in the list that a row is under, or the row itself.
+    size_t           GetListedIndex (size_t index) const               { return IsUnderClosedRow (index) ? m_grouper->GetFirst (index) : index; }
 
     //  A line for a row's tip about what the events of this log lack, or
     //  none.
@@ -1048,6 +1131,8 @@ protected:
     virtual std::optional<uint64_t>  GetSortNumber (const Row & row, size_t index, size_t column) const { (void) row; (void) index; (void) column; return std::nullopt; }
 
 private:
+    using GroupKey = std::pair<uint64_t, size_t>;
+
     const ColumnSpecs &  GetSpecs() const
     {
         if (m_specs.empty())
@@ -1058,9 +1143,136 @@ private:
         return m_specs;
     }
 
+    //  A group by its first row's position, and that row's place among the
+    //  rows at the same position, which stay the same as older rows go in
+    //  front.
+    GroupKey  GetGroupKey (size_t first) const
+    {
+        const std::vector<Row>  & rows  = m_rows.GetRows();
+        size_t                    place = 0;
+
+
+
+        while (first > place && rows[first - place - 1].position == rows[first].position)
+        {
+            place++;
+        }
+
+        return { rows[first].position, place };
+    }
+
+    //  The grouper's cells, with the arrow of a row that opens in the text
+    //  column. The entry the row begins with is in that cell's tip.
+    void  AddGroupCells (const Row & row, Cells & out) const
+    {
+        using Twisty = DxuiListView::Cell::Twisty;
+
+        const std::vector<Row>  & rows  = m_rows.GetRows();
+        size_t                    index = 0;
+        DxuiListView::Cell      & cell  = out[GetTextColumn()];
+        std::wstring              entry;
+
+
+
+        if (rows.empty() || &row < rows.data() || &row >= rows.data() + rows.size())
+        {
+            return;
+        }
+
+        index = (size_t) (&row - rows.data());
+
+        m_grouper->AddRowCells (rows, index, out);
+
+        if (m_isEveryRowShown)
+        {
+            return;
+        }
+
+        cell.treeDepth = !m_grouper->CanOpen() ? -1 : m_grouper->IsFirst (index) ? 0 : 1;
+
+        if (m_grouper->IsFirst (index) && m_grouper->GetCount (index) > 1)
+        {
+            entry = cell.text;
+
+            m_grouper->AddGroupCells (rows, index, out);
+
+            if (!m_grouper->CanOpen())
+            {
+                return;
+            }
+
+            cell.twisty = m_openGroups.contains (GetGroupKey (index)) ? Twisty::Expanded : Twisty::Collapsed;
+            cell.tip    = std::format (L"{} entries, the first: {}{}{}", m_grouper->GetCount (index), entry, cell.tip.empty() ? L"" : L"\n", cell.tip);
+        }
+    }
+
+    //  Whether a row has the text of its group, which its event alone doesn't
+    //  have.
+    bool  IsGroupRow (const Row & row) const
+    {
+        size_t  index = (size_t) (&row - m_rows.GetRows().data());
+
+
+
+        return m_grouper != nullptr && !m_isEveryRowShown && m_grouper->IsFirst (index) && m_grouper->GetCount (index) > 1;
+    }
+
+    //  Whether the row is under a row in the list that isn't open.
+    bool  IsUnderClosedRow (size_t index) const
+    {
+        size_t  first = (m_grouper != nullptr && !m_isEveryRowShown) ? m_grouper->GetFirst (index) : index;
+
+
+
+        return first != index && !m_openGroups.contains (GetGroupKey (first)) && PassesFilters (m_rows.GetRows()[first], first);
+    }
+
+    //  PrepareView, then the groups of the rows that aren't grouped yet.
+    //  Whether the text that changed in a row already in the view can move it
+    //  in or out of a filter.
+    bool  PrepareRows (const std::vector<Row> & rows, size_t from)
+    {
+        std::vector<size_t>  changed;
+        bool                 isFiltered = !m_valueFilters.empty() || !m_compareFilters.empty();
+
+
+
+        PrepareView (rows, from);
+
+        if (m_grouper == nullptr)
+        {
+            return false;
+        }
+
+        m_grouper->Build (rows, m_shownBefore, from == 0);
+
+        changed          = m_grouper->TakeChanged();
+        m_isGroupChanged = m_isGroupChanged || !changed.empty();
+
+        return isFiltered && std::ranges::any_of (changed, [&] (size_t first)
+        {
+            bool  wasShown = first < m_verdicts.size() && m_verdicts[first] == Verdict::Shown;
+
+
+
+            if (first < m_verdicts.size())
+            {
+                m_verdicts[first] = Verdict::Unknown;
+            }
+
+            return PassesFilters (rows[first], first) != wasShown;
+        });
+    }
+
+    //  An event the list has a row for.
+    bool  IsShownEvent (const Row & row, size_t index) const
+    {
+        return !IsUnderClosedRow (index) && PassesFilters (row, index);
+    }
+
     //  An event the pane's filter and the column filters let through. A
     //  column's text and number come from the cells the list shows.
-    bool  IsShownEvent (const Row & row, size_t index) const
+    bool  PassesFilters (const Row & row, size_t index) const
     {
         Cells  cells;
 
@@ -1162,7 +1374,7 @@ private:
             m_view.push_back (kTopRow);
         }
 
-        PrepareView (rows, 0);
+        (void) PrepareRows (rows, 0);
 
         for (i = 0; i < rows.size() && rows[i].position < m_shownBefore; i++)
         {
@@ -1191,6 +1403,7 @@ private:
         size_t                    i       = 0;
         size_t                    kept    = 0;
         std::vector<int>          removed;
+        bool                      isMoved = false;
 
 
 
@@ -1202,9 +1415,8 @@ private:
             m_view.pop_back();
         }
 
-        kept = m_view.size();
-
-        PrepareView (rows, from);
+        kept    = m_view.size();
+        isMoved = PrepareRows (rows, from);
 
         for (i = from; i < rows.size(); i++)
         {
@@ -1216,7 +1428,7 @@ private:
 
         m_viewRowCount = rows.size();
 
-        return m_view.size() >= kept + removed.size() && std::equal (removed.begin(), removed.end(), m_view.begin() + (ptrdiff_t) kept);
+        return !isMoved && m_view.size() >= kept + removed.size() && std::equal (removed.begin(), removed.end(), m_view.begin() + (ptrdiff_t) kept);
     }
 
     //  The sorted view with the rows added since it was built each put in its
@@ -1234,12 +1446,11 @@ private:
 
         ForgetVerdicts (from);
 
-        if (isMoved)
+        if (isMoved || PrepareRows (rows, from))
         {
             return false;
         }
 
-        PrepareView (rows, from);
         m_sortKeys.resize (rows.size());
         m_sortNumbers.resize (rows.size());
 
@@ -1442,6 +1653,12 @@ private:
     enum class Verdict : uint8_t { Unknown, Shown, Hidden };
 
     mutable std::vector<Verdict>  m_verdicts;
+
+    //  The groups, and those open.
+    std::unique_ptr<LogGrouper<T>>  m_grouper;
+    std::set<GroupKey>              m_openGroups;
+    bool                            m_isEveryRowShown = false;
+    bool                            m_isGroupChanged  = false;
 
     //  The column filters: each column's checked values, and its comparison.
     std::map<size_t, std::set<std::wstring>>  m_valueFilters;

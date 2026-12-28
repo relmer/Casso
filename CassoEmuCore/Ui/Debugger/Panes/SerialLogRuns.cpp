@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/SerialLogRuns.h"
+#include "Ui/Debugger/Panes/XmodemFrame.h"
 
 
 
@@ -68,6 +69,7 @@ void SerialLogRuns::Build (
         m_next.clear();
         m_first.clear();
         m_open.clear();
+        m_crcPorts.clear();
         i = 0;
     }
 
@@ -101,6 +103,9 @@ void SerialLogRuns::Build (
 //
 //  SerialLogRuns::CanExtend
 //
+//  An XMODEM block begins a run when the other end sent a byte, its ACK or its
+//  request for the block, since the last one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SerialLogRuns::CanExtend (
@@ -109,10 +114,16 @@ bool SerialLogRuns::CanExtend (
 {
     bool  isLater    = row.cycle >= run.lastCycle && row.cycle - run.lastCycle <= kMaxPauseCycles;
     bool  isSameLine = !run.isLineDone && (!run.hasReturn || GetCharacter (row.event.value) == s_kLineFeed);
+    bool  isNewBlock = run.turnCount > 0 && XmodemFrame::IsStart (row.event.value);
 
 
 
-    return isLater && isSameLine && run.count < kMaxBytes && run.turnCount <= kMaxTurnBytes && row.event.reg == run.errors;
+    if (run.isBlock)
+    {
+        return isLater && !run.isWhole && row.event.reg == run.errors;
+    }
+
+    return isLater && isSameLine && !isNewBlock && run.count < kMaxBytes && run.turnCount <= kMaxTurnBytes && row.event.reg == run.errors;
 }
 
 
@@ -149,7 +160,8 @@ void SerialLogRuns::AddByte (
     {
         found                = m_open.insert_or_assign (key, Run()).first;
         found->second.first  = index;
-        found->second.errors = row.event.reg;
+        found->second.errors  = row.event.reg;
+        found->second.isBlock = XmodemFrame::IsStart (row.event.value);
     }
 
     Run  & run = found->second;
@@ -164,12 +176,55 @@ void SerialLogRuns::AddByte (
     run.turnCount  = 0;
     run.count++;
 
+    AddToBlock (run, row.event.chip, row.event.value);
+
     for (auto & [otherKey, other] : m_open)
     {
         if (otherKey.first == key.first && (otherKey.second == IoEventKind::SerialSent) != isSent)
         {
             other.turnCount++;
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::AddToBlock
+//
+//  A run whose first bytes turn out not to be an XMODEM block's goes on as
+//  any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::AddToBlock (
+    Run  & run,
+    Byte   port,
+    Byte   value)
+{
+    if (!run.isBlock)
+    {
+        return;
+    }
+
+    run.block.push_back (value);
+    run.isBlock = XmodemFrame::IsFrame (run.block, m_crcPorts.contains (port), run.isWhole);
+
+    if (run.isWhole && XmodemFrame::HasCrc (run.block))
+    {
+        m_crcPorts.insert (port);
+    }
+    else if (run.isWhole)
+    {
+        m_crcPorts.erase (port);
+    }
+
+    if (!run.isBlock || run.isWhole)
+    {
+        run.block.clear();
     }
 }
 
@@ -211,6 +266,11 @@ void SerialLogRuns::CloseEnded (const Rows & rows)
     {
         const Run  & run      = entry.second;
         bool         isPaused = newest > run.lastCycle && newest - run.lastCycle > kMaxPauseCycles;
+
+        if (run.isBlock)
+        {
+            return isPaused || run.isWhole;
+        }
 
         return isPaused || run.isLineDone || run.count >= kMaxBytes || run.turnCount > kMaxTurnBytes;
     });

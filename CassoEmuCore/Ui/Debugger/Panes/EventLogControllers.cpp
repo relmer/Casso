@@ -336,6 +336,11 @@ std::string EventLogController::LoadOptions()
     SetOptionsText (text);
     m_isOpened = text.find ("open=1") != std::string::npos;
 
+    if (m_groups != nullptr)
+    {
+        m_groups->SetEveryRowShown (text.find (";everyEntry=1") != std::string::npos);
+    }
+
     if (GetColumnFilters() != nullptr)
     {
         GetColumnFilters()->SetFilterText (text);
@@ -363,7 +368,8 @@ void EventLogController::SaveOptions()
 
     if (windowHost != nullptr)
     {
-        windowHost->SetDebuggerEventLogOptions (m_kind, GetOptionsText() + (GetColumnFilters() != nullptr ? ";" + GetColumnFilters()->GetFilterText() : std::string()) + (m_isOpened ? ";open=1" : ""));
+        windowHost->SetDebuggerEventLogOptions (m_kind, GetOptionsText() + (GetColumnFilters() != nullptr ? ";" + GetColumnFilters()->GetFilterText() : std::string()) +
+                                                        ((m_groups != nullptr && m_groups->IsEveryRowShown()) ? ";everyEntry=1" : "") + (m_isOpened ? ";open=1" : ""));
     }
 }
 
@@ -430,6 +436,84 @@ std::shared_ptr<DxuiCommand> EventLogController::AddHexEntry (std::vector<DxuiTo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EventLogController::ConfigureGroups
+//
+//  The list is at the same row after one opens or closes, and doesn't move to
+//  its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::ConfigureGroups (ILogGroups & groups)
+{
+    m_groups = &groups;
+
+    m_list->SetOnTreeToggled ([this] (int row, bool isOpen)
+    {
+        int  topRow = m_list->GetTopRow();
+
+
+
+        m_groups->OpenGroup (row, isOpen);
+        m_groups->Refresh();
+        m_list->SetTopRow   (topRow);
+        m_paneLayout.Repaint();
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddGroupEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddGroupEntry (std::vector<DxuiToolbar::Entry> & entries)
+{
+    static constexpr int          kGroupEntry = 25;
+    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Every entry", L"Show each entry on a row, and not one row for several that are one thing",
+                                                          DxuiToolbar::Kind::Toggle, 0);
+
+
+
+    command->isChecked = [this] { return m_groups->IsEveryRowShown(); };
+    command->dispatch  = [this]
+    {
+        m_groups->SetEveryRowShown (!m_groups->IsEveryRowShown());
+        m_groups->Refresh();
+        SaveOptions();
+        m_paneLayout.Repaint();
+    };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::RepaintGroups
+//
+//  A row already in the list has new text once entries are added to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::RepaintGroups()
+{
+    if (m_groups != nullptr && m_groups->TakeGroupChange())
+    {
+        m_paneLayout.Repaint();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EventLogController::Open
 //
 //  The pane opened for good, with its options: it comes back open with the
@@ -480,6 +564,32 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
     m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk"; });
+
+    if (snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
+    {
+        m_symbols = snapshot.symbols->lookup;
+        m_paneLayout.Repaint();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::FindSymbol
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EventLogController::FindSymbol (Word address) const
+{
+    constexpr Word  kMaxBack = 0xFF;
+    std::string     name;
+
+
+
+    return (m_symbols != nullptr && m_symbols->TryFindNearestName (address, kMaxBack, name)) ? TextEncoding::NarrowToWide (name) : std::wstring();
 }
 
 
@@ -685,7 +795,8 @@ void DiskLogController::CreateControls()
         }
     });
 
-    m_hex->Create (m_list, kMinListDip, [this] { OnHexChanged(); });
+    ConfigureGroups (*m_model);
+    m_hex->Create   (m_list, kMinListDip, [this] { OnHexChanged(); });
 }
 
 
@@ -791,6 +902,7 @@ void DiskLogController::SetBarEntries()
 
     m_commands.clear();
     m_hex->ConfigureToggle (*AddHexEntry (entries));
+    AddGroupEntry (entries);
     entries.push_back (m_paneBars.GetFindEntry (m_id));
     m_bar.GetBar()->SetEntries (std::move (entries));
 }
@@ -870,6 +982,7 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
     m_model->Refresh();
     m_model->FollowScroll();
     m_hex->Update (*m_model);
+    RepaintGroups();
 
     invalid = m_hasDisk ? std::wstring() : std::wstring (L"This machine has no Disk II controller");
 
@@ -976,6 +1089,8 @@ void InputLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (DebugLogKind::Input, request);
         }
     });
+
+    ConfigureGroups (*m_model);
 }
 
 
@@ -1062,6 +1177,7 @@ void InputLogController::SetBarEntries()
 
     m_commands.clear();
 
+    AddGroupEntry (entries);
     AddEntry (entries, s_kInputPair0, GetPairLabel (0).c_str(), L"View paddles 0 and 1 as joystick 0 or as two paddles", DxuiToolbar::Kind::DropDown, 1);
     AddEntry (entries, s_kInputPair1, GetPairLabel (1).c_str(), L"View paddles 2 and 3 as joystick 1 or as two paddles", DxuiToolbar::Kind::DropDown, 1);
 
@@ -1134,6 +1250,7 @@ void InputLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isW
     m_model->SetMouseButtonAtC063 (m_isTwoC);
     m_model->Refresh();
     m_model->FollowScroll();
+    RepaintGroups();
 }
 
 
@@ -1233,6 +1350,7 @@ void IoLogController::CreateControls()
 
     if (m_graph == nullptr)
     {
+        ConfigureGroups (*m_model);
         return;
     }
 
@@ -1373,6 +1491,10 @@ void IoLogController::SetBarEntries()
     {
         AddVideoEntries (entries);
     }
+    else
+    {
+        AddGroupEntry (entries);
+    }
 
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
@@ -1467,6 +1589,8 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
     {
         m_paneLayout.Repaint();
     }
+
+    RepaintGroups();
 }
 
 
@@ -1572,47 +1696,6 @@ void IoLogController::OnGraphChanged()
 {
     UpdateMinimum();
     SaveOptions();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::Apply
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void IoLogController::Apply (const DebuggerViewSnapshot & snapshot)
-{
-    EventLogController::Apply (snapshot);
-
-    if (m_graph != nullptr && snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
-    {
-        m_symbols = snapshot.symbols->lookup;
-        m_paneLayout.Repaint();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::FindSymbol
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring IoLogController::FindSymbol (Word address) const
-{
-    constexpr Word  kMaxBack = 0xFF;
-    std::string     name;
-
-
-
-    return (m_symbols != nullptr && m_symbols->TryFindNearestName (address, kMaxBack, name)) ? TextEncoding::NarrowToWide (name) : std::wstring();
 }
 
 

@@ -534,6 +534,8 @@ done:   CLC
 
         TEST_METHOD (TheLogsOfOneProgramMatchARebuild)
         {
+            constexpr uint32_t  kLoop    = 0x0800;
+            constexpr uint32_t  kLoopEnd = 0x0900;
             TestMachine         machine ("Apple2e");
             std::vector<Entry>  entries;
 
@@ -559,6 +561,13 @@ done:   CLC
             AssertHas (entries, "", "Auxiliary text page on");
             AssertHas (entries, "", "RAMWRT off");
 
+            for (const Entry & entry : entries)
+            {
+                Assert::AreEqual ((int) entry.event.turnedOn, entry.event.length & entry.event.turnedOn, L"the map after it has what went on");
+                Assert::AreEqual (0,                          entry.event.length & entry.event.turnedOff);
+                Assert::IsTrue   (entry.event.block >= kLoop && entry.event.block < kLoopEnd, L"the program's instruction");
+            }
+
             entries = session.GetRebuilt (IoLogKind::Interrupt);
             AssertHas (entries, "Mockingboard 6522 1", "Requested an interrupt");
             AssertHas (entries, "Mockingboard 6522 1", "Ended the request");
@@ -568,6 +577,89 @@ done:   CLC
             AssertHas (entries, "Printer",  "Wrote $C1, A");
             AssertHas (entries, "Cassette", "Output high");
             AssertHas (entries, "Cassette", "Output low");
+
+            for (const Entry & entry : entries)
+            {
+                Assert::IsTrue (entry.event.block >= kLoop && entry.event.block < kLoopEnd, L"the program's instruction");
+            }
+        }
+
+
+        //  BASIC.SYSTEM's page opens a file for a program at $0800. The call
+        //  has the program's address, and its return the reference number.
+        TEST_METHOD (ACallMadeForAProgramHasTheProgramsAddress)
+        {
+            static constexpr const char *  kpszProgram = R"(
+        .org $0800
+loop:   JSR $BE00
+        JMP loop
+open:   .byte $03
+        .word path
+        .word $1000
+        .byte $00
+path:   .byte 2,"/A"
+
+        .org $BE00
+        JSR $BF00
+        .byte $C8
+        .word open
+        RTS
+
+        .org $BF00
+        JMP $BF20
+
+        .org $BF20
+        PLA
+        CLC
+        ADC #4
+        STA $BF9C
+        PLA
+        ADC #0
+        STA $BF9D
+        LDA #$03
+        STA open+5
+        LDA $BF9D
+        PHA
+        LDA $BF9C
+        PHA
+        CLC
+        PHP
+        LDA #$00
+        RTI
+)";
+            TestMachine         machine ("Apple2e");
+            std::vector<Entry>  entries;
+            size_t              returns = 0;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, kpszProgram);
+
+            Session  session (machine);
+
+            session.Run (6 * kFrameCycles);
+            entries = session.GetRebuilt (IoLogKind::Dos);
+
+            Assert::IsTrue (entries.size() > 4);
+
+            for (const Entry & entry : entries)
+            {
+                Assert::AreEqual ((Word) 0xBE00, entry.event.address);
+
+                if (entry.event.kind == IoEventKind::ProDosCall)
+                {
+                    Assert::AreEqual ((uint16_t) 0x0800, entry.event.turnedOn);
+                    continue;
+                }
+
+                Assert::IsTrue   (entry.event.kind == IoEventKind::DosReturn);
+                Assert::AreEqual ((Byte) 3, entry.event.reg, L"the reference number");
+                Assert::AreEqual (std::string ("OPEN done"), IoEventLog::FormatEvent (entry.event));
+                returns++;
+            }
+
+            Assert::IsTrue (returns > 1);
         }
 
 

@@ -91,10 +91,19 @@ protected:
     std::shared_ptr<DxuiCommand> AddEntry           (std::vector<DxuiToolbar::Entry> & entries, int id, const wchar_t * label, const wchar_t * tip,
                                                      DxuiToolbar::Kind kind, int group);
 
+    //  A log whose rows open to their entries: the list's arrows, and the
+    //  toggle that has every entry on a row apart.
+    void                         ConfigureGroups    (ILogGroups & groups);
+    void                         AddGroupEntry      (std::vector<DxuiToolbar::Entry> & entries);
+    void                         RepaintGroups      ();
+
     //  The toggle of a log's hex view.
     std::shared_ptr<DxuiCommand> AddHexEntry        (std::vector<DxuiToolbar::Entry> & entries);
 
     bool                         CopyRows           (bool isAll);
+
+    //  The symbol at or before an address, or an empty string.
+    std::wstring                 FindSymbol         (Word address) const;
 
     IDebuggerWindowHost        * GetWindowHost      () const { return m_windowHost; }
 
@@ -110,6 +119,8 @@ protected:
     DxuiListView                               * m_list           = nullptr;
     std::unique_ptr<DebuggerPaneFrame>           m_frame;
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
+    ILogGroups                                 * m_groups         = nullptr;
+    std::shared_ptr<const SymbolTable>           m_symbols;
     std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
     bool                                         m_isOpened       = false;
 
@@ -257,7 +268,6 @@ public:
     void                          AddToDock      (DxuiDockSite & dock) override;
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
-    void                          Apply          (const DebuggerViewSnapshot & snapshot) override;
     bool                          AddMenuItems   (DxuiListView * list, int row, PaneMenuItems & items) override;
 
     bool                          RouteEarlyMouse   (const DxuiMouseEvent & ev) override;
@@ -291,7 +301,6 @@ private:
     void                   UpdateMinimum   ();
     void                   ShowModelRows   ();
     void                   OpenRepeats     (int row, bool isOpen);
-    std::wstring           FindSymbol      (Word address) const;
     std::optional<size_t>  GetRowIndex     (int row) const;
 
     IPaneDialogs                      & m_paneDialogs;
@@ -303,5 +312,4 @@ private:
     const LatestSnapshot              & m_latest;
     std::unique_ptr<IoLogPane>          m_model;
     std::unique_ptr<VideoGraphPart>     m_graph;
-    std::shared_ptr<const SymbolTable>  m_symbols;
 };

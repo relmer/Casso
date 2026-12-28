@@ -4,7 +4,24 @@
 #include "Debugger/DeviceValueText.h"
 #include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Ui/Debugger/Panes/InputLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InputLogPane::InputLogPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+InputLogPane::InputLogPane (DxuiListView * list, RequestFn request) :
+    EventLogPane (list, std::move (request))
+{
+    SetGrouper (std::make_unique<InputLogGrouper>());
+}
 
 
 

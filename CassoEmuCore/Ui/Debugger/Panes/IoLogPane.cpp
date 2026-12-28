@@ -231,6 +231,13 @@ void IoLogPane::SetOptionsText (const std::string & text)
     if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kSlotHeadingsVersion)
     {
         SetColumnsText (layout);
+
+        //  One saved while the sound log had no Instruction column has it
+        //  hidden.
+        if (!m_isVideo && EventLogText::GetHeadings (text, 0) < kSoundHeadingsVersion)
+        {
+            SetColumnShown (kInstruction, true);
+        }
     }
 
     MarkDirty();
@@ -356,7 +363,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
              { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
              { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
-             { L"Instruction", DxuiTextHAlign::Left, 200,   m_isVideo,  L"The instruction that changed the switch, its symbol, and whether it read or wrote" },
+             { L"Instruction", DxuiTextHAlign::Left, 200,   true,       m_isVideo ? L"The instruction that changed the switch, its symbol, and whether it read or wrote" : L"The instruction that made the sound, and its symbol" },
              { L"Repeats",    DxuiTextHAlign::Left,  100,   m_isVideo,  L"How many frames in a row have this change at the same place. The arrow lists each of them." },
              { L"Mode",       DxuiTextHAlign::Left,  180,   m_isVideo,  L"What the screen displays after the change" },
              { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
@@ -522,6 +529,8 @@ void IoLogPane::MakeCells (
     {
         out[kSource].text = TextEncoding::NarrowToWide (IoEventLog::GetSoundSource    (event));
         out[kEvent].text  = TextEncoding::NarrowToWide (IoEventLog::FormatSoundAction (event));
+
+        out[kInstruction].text = FormatInstruction (event);
     }
 
     if (event.slot > 0)
@@ -629,7 +638,9 @@ std::wstring IoLogPane::FormatInstruction (const IoEvent & event) const
 
 
 
-    return std::format (L"${:04X}{}{} ({})", address, symbol.empty() ? L"" : L" ", symbol, (event.control != 0) ? L"write" : L"read");
+    symbol = std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
+
+    return IsVideoEvent (event) ? symbol + ((event.control != 0) ? L" (write)" : L" (read)") : symbol;
 }
 
 

@@ -2,7 +2,24 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Ui/Debugger/Panes/DiskLogGrouper.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogPane::DiskLogPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskLogPane::DiskLogPane (DxuiListView * list, RequestFn request) :
+    EventLogPane (list, std::move (request))
+{
+    SetGrouper (std::make_unique<DiskLogGrouper>());
+}
 
 
 
@@ -289,7 +306,7 @@ void DiskLogPane::SetOptionsText (const std::string & text)
     //  saved while Cycle was hidden by default has it turned on.
     if (!layout.empty() && headings >= kSlotHeadingsVersion)
     {
-        SetColumnsText (layout);
+        SetColumnsText ((headings < kFileHeadingsVersion) ? EventLogText::AddColumnToLayout (layout, kFile) : layout);
 
         if (headings < kCycleHeadingsVersion)
         {
@@ -629,6 +646,7 @@ DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
              { L"Volume",    DxuiTextHAlign::Right,   60, true  },
              { L"Track",     DxuiTextHAlign::Right,   56, true  },
              { L"Sector",    DxuiTextHAlign::Right,   56, true  },
+             { L"File",      DxuiTextHAlign::Left,   160, true, L"The file the sector is in, from the catalog or directory the program read before it" },
              { L"Detail",    DxuiTextHAlign::Left,     0, true  } };
 }
 
@@ -933,6 +951,7 @@ std::optional<uint64_t> DiskLogPane::GetFilterKey (const Row & row, size_t colum
         case kTrack:    return type | (uint32_t) track;
         case kSector:   return type | (uint32_t) sector;
         case kVolume:   return type | (uint32_t) volume;
+        case kFile:     return std::hash<std::string>() (static_cast<const DiskLogGrouper *> (GetGrouper())->GetFile ((size_t) (&row - GetRows().GetRows().data())));
         default:        return std::nullopt;
     }
 }

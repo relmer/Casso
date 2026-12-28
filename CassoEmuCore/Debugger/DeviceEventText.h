@@ -25,6 +25,10 @@ public:
     static std::string  GetSource    (const IoEvent & entry);
     static bool         HasAddress   (const IoEvent & entry);
 
+    //  Whether the entry's `block` is the address of the instruction the CPU
+    //  was at.
+    static bool         HasInstruction (const IoEvent & entry);
+
     //  A ProDOS call's name and a ProDOS error's meaning; the same for
     //  DOS 3.3's file manager. Empty for an unknown number.
     static std::string  GetProDosCall  (Byte call);
@@ -43,6 +47,7 @@ private:
     static std::string  FormatFloppy35   (const IoEvent & entry);
     static std::string  FormatProDosCall (const IoEvent & entry, const std::string & path);
     static std::string  FormatDosCall    (const IoEvent & entry, const std::string & name);
+    static std::string  FormatReturn     (const IoEvent & entry);
     static std::string  FormatMapBits    (uint16_t turnedOn, uint16_t turnedOff);
     static std::string  FormatCommand    (const IoEvent & entry);
     static std::string  FormatDhcp       (const IoEvent & entry);

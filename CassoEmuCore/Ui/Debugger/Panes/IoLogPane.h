@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/EventLogPane.h"
+#include "Ui/Debugger/Panes/SoundLogGrouper.h"
 #include "Ui/Debugger/Panes/VideoLogRuns.h"
 
 
@@ -68,6 +69,10 @@ public:
         EventLogPane (list, std::move (request)),
         m_isVideo    (isVideo)
     {
+        if (!isVideo)
+        {
+            SetGrouper (std::make_unique<SoundLogGrouper>());
+        }
     }
 
     bool  IsVideo      () const { return m_isVideo; }
@@ -124,11 +129,13 @@ protected:
 private:
     //  The version of the headings the saved options were written with: 2
     //  from Scanline and Line cycle on, 3 from Slot on, and 4 from the chips
-    //  in Source on, and 5 from the video log's four added columns on.
-    static constexpr int  kHeadingsVersion      = 5;
+    //  in Source on, 5 from the video log's four added columns on, and 6 from
+    //  Instruction in the sound log on.
+    static constexpr int  kHeadingsVersion      = 6;
     static constexpr int  kSlotHeadingsVersion  = 3;
     static constexpr int  kChipHeadingsVersion  = 4;
     static constexpr int  kVideoHeadingsVersion = 5;
+    static constexpr int  kSoundHeadingsVersion = 6;
 
     //  Where the Slot column was before the Beam column.
     static constexpr size_t  kFirstSlotColumn = 7;

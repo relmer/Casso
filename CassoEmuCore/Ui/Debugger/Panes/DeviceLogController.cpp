@@ -65,7 +65,7 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     m_paneBars         (parts.bars),
     m_panePlaces       (parts.places)
 {
-    if (kind == DebugLogKind::Drive || kind == DebugLogKind::Dos)
+    if (kind == DebugLogKind::Drive || kind == DebugLogKind::Dos || kind == DebugLogKind::Device)
     {
         m_hex = std::make_unique<LogHexPart> (parts);
     }
@@ -103,7 +103,9 @@ void DeviceLogController::CreateControls()
         {
             GetWindowHost()->SendDebuggerEventLogRequest (m_kind, request);
         }
-    }, TryGetIoLogKind (m_kind).value_or (IoLogKind::Device));
+    }, TryGetIoLogKind (m_kind).value_or (IoLogKind::Device), [this] (Word address) { return FindSymbol (address); });
+
+    ConfigureGroups (*m_model);
 
     if (m_hex != nullptr)
     {
@@ -144,6 +146,8 @@ void DeviceLogController::Configure()
     {
         m_hex->ConfigureToggle (*AddHexEntry (entries));
     }
+
+    AddGroupEntry (entries);
 
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
@@ -216,6 +220,8 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
     {
         m_hex->Update (*m_model);
     }
+
+    RepaintGroups();
 }
 
 

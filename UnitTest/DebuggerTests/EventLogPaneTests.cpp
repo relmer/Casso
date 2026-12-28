@@ -966,12 +966,12 @@ namespace EventLogPaneTests
             pane.SetColumnShown (DiskLogPane::kTime,  false);
             pane.SetColumnShown (DiskLogPane::kCycle, true);
 
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\t\r\n"), pane.GetText (false));
 
             pane.SetColumnShown (DiskLogPane::kDrive,  false);
             pane.SetColumnShown (DiskLogPane::kSector, false);
             pane.SetColumnShown (DiskLogPane::kVolume, false);
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\t\r\n"), pane.GetText (false));
         }
 
 
@@ -1651,7 +1651,7 @@ namespace EventLogPaneTests
 
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
             Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=5;") != std::string::npos, L"saved with the version");
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=6;") != std::string::npos, L"saved with the version");
         }
 
 
@@ -1816,6 +1816,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;
@@ -1854,6 +1855,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;
@@ -1884,6 +1886,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;

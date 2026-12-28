@@ -212,7 +212,7 @@ namespace LogHexTests
                                             MakeDos (800, IoEventKind::DosData,       0xCA, 0x2000, "later", IoEventKind::ProDosCall) });
 
             text = dos.log->GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"later") == std::wstring::npos && dos.list->GetRowCount() == 6, text.c_str());
+            Assert::IsTrue (text.find (L"later") == std::wstring::npos && dos.list->GetRowCount() == 5, text.c_str());
             Assert::AreEqual (std::string ("later"), dos.GetHexText());
 
             dos.Select ({ 1 });
@@ -224,7 +224,7 @@ namespace LogHexTests
             dos.Select ({ 3 });
             Assert::AreEqual (std::string(), dos.GetHexText(), L"the call that failed has none");
 
-            dos.Select ({ 5 });
+            dos.Select ({ 4 });
             Assert::AreEqual (std::string ("later"), dos.GetHexText());
         }
 
@@ -297,7 +297,7 @@ namespace LogHexTests
 
 
 
-            for (const wchar_t * id : { DebuggerLayout::kMemoryLog, DebuggerLayout::kInterruptLog, DebuggerLayout::kDeviceLog })
+            for (const wchar_t * id : { DebuggerLayout::kMemoryLog, DebuggerLayout::kInterruptLog })
             {
                 Assert::IsNull (dynamic_cast<DeviceLogController *> (drives.window.FindPaneForTest (id))->GetHexPart(), id);
             }

@@ -1,0 +1,605 @@
+#include "Pch.h"
+
+#include "Debugger/DiskLogicalMap.h"
+#include "Debugger/IoEventLog.h"
+#include "Devices/BlockDevice/BlockDeviceEvent.h"
+#include "Devices/Floppy35/Floppy35Event.h"
+#include "Ui/Debugger/Panes/CommLogPane.h"
+#include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Ui/Debugger/Panes/DiskLogPane.h"
+#include "Ui/Debugger/Panes/DriveLogGrouper.h"
+#include "Ui/Debugger/Panes/InputLogPane.h"
+#include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/MemoryLogGrouper.h"
+#include "Ui/Debugger/Panes/ProDosFileMap.h"
+#include "Ui/Debugger/Panes/SectorFileMap.h"
+#include "Ui/Debugger/Panes/XmodemFrame.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+namespace LogGrouperTests
+{
+    using Bytes = std::vector<Byte>;
+
+
+    template <typename T>
+    static std::vector<std::wstring>  GetColumn (const EventLogPane<T> & pane, size_t column)
+    {
+        std::vector<std::wstring>        texts;
+        std::vector<DxuiListView::Cell>  cells;
+
+
+
+        for (size_t i = 0; i < pane.GetView().size(); i++)
+        {
+            pane.ProvideRow ((int) i, cells);
+            texts.push_back (cells[column].text);
+        }
+
+        return texts;
+    }
+
+
+    static IoLogRow  MakeIo (uint64_t position, const IoEvent & event, Bytes data = {})
+    {
+        IoLogRow  row;
+
+
+
+        row.position    = position;
+        row.cycle       = event.cycle;
+        row.event       = event;
+        row.data        = data.empty() ? nullptr : std::make_shared<const Bytes> (std::move (data));
+
+        return row;
+    }
+
+
+    static InputLogRow  MakeKey (uint64_t position, uint64_t cycle, InputEventType type, Byte key)
+    {
+        InputLogRow  row;
+
+
+
+        row.position                   = position;
+        row.cycle                      = cycle;
+        row.event.category             = InputEventCategory::Host;
+        row.event.type                 = type;
+        row.event.payload.key.ascii    = key;
+
+        return row;
+    }
+
+
+    static InputLogRow  MakeRead (uint64_t position, uint64_t cycle, InputEventType type)
+    {
+        InputLogRow  row;
+
+
+
+        row.position                 = position;
+        row.cycle                    = cycle;
+        row.event.category           = InputEventCategory::Guest;
+        row.event.type               = type;
+        row.event.payload.io.address = 0xC000;
+        row.event.payload.io.flags   = InputEvent::kFlagStrobe;
+
+        return row;
+    }
+
+
+    //  The rows in a pane that starts at the machine's start, with a row above
+    //  them that reads so.
+    template <typename Pane, typename Row>
+    static void  Show (Pane & pane, std::vector<Row> rows)
+    {
+        DebugLogDelta<decltype (Row::event)>  delta;
+
+
+
+        pane.Configure();
+
+        delta.isReset   = true;
+        delta.isAtStart = true;
+        delta.newer     = std::move (rows);
+
+        pane.Apply (delta);
+        pane.Refresh();
+    }
+
+
+    //  A volume directory's first block, with one file.
+    static Bytes  MakeDirectory (std::string_view volume, std::string_view file, Byte storage, Word key)
+    {
+        constexpr size_t  kEntryAt = 4 + 39;
+        Bytes             block (ProDosFileMap::kBlockBytes, 0);
+
+
+
+        block[4]            = (Byte) (0xF0 | volume.size());
+        block[0x23]         = 39;
+        block[0x24]         = 13;
+        block[0x27]         = 6;
+        block[kEntryAt]     = (Byte) ((storage << 4) | file.size());
+        block[kEntryAt+0x11] = (Byte) key;
+        block[kEntryAt+0x12] = (Byte) (key >> 8);
+
+        std::ranges::copy (volume, block.begin() + 5);
+        std::ranges::copy (file,   block.begin() + kEntryAt + 1);
+
+        return block;
+    }
+
+
+    static IoEvent  MakeBlock (uint64_t cycle, BlockDeviceOp op, uint32_t block, uint32_t count = 1)
+    {
+        IoEvent  event;
+
+
+
+        event.kind   = IoEventKind::BlockDrive;
+        event.cycle  = cycle;
+        event.slot   = 5;
+        event.reg    = (Byte) op;
+        event.block  = block;
+        event.length = (uint16_t) count;
+
+        return event;
+    }
+
+
+
+
+
+    TEST_CLASS (LogGrouperTests)
+    {
+    public:
+
+        //  A toggle each 1,160 cycles is a 440 Hz tone.
+        TEST_METHOD (SpeakerTogglesAreOneRowWithTheirTone)
+        {
+            DxuiListView           list;
+            IoLogPane              pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>  rows;
+
+
+
+            for (uint64_t i = 0; i < 100; i++)
+            {
+                rows.push_back (MakeIo (i + 1, { .cycle = 1000 + i * 1160, .kind = IoEventKind::Speaker, .address = 0xC030, .block = 0x0310 }));
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::IsTrue   (GetColumn (pane, IoLogPane::kEvent)[1].starts_with (L"440 Hz (A4"), GetColumn (pane, IoLogPane::kEvent)[1].c_str());
+            Assert::AreEqual (std::wstring (L"$0310"), GetColumn (pane, IoLogPane::kInstruction)[1]);
+
+            pane.OpenGroup (1, true);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 101, pane.GetView().size(), L"an open row has its toggles under it");
+
+            pane.OpenGroup (1, false);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+
+            pane.SetEveryRowShown (true);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 101, pane.GetView().size());
+        }
+
+
+        //  A write of both halves of a tone's period and of its volume. The
+        //  AY's clock is the machine's, and it divides that by 16.
+        TEST_METHOD (WritesOfOneUpdateAreOneRowWithItsNotes)
+        {
+            constexpr std::array<std::pair<Byte, Byte>, 3>  kWrites = { { { 0, 145 }, { 1, 0 }, { 8, 12 } } };
+            DxuiListView                                    list;
+            IoLogPane                                       pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>                           rows;
+            uint64_t                                        at   = 1;
+
+
+
+            for (const auto & [reg, value] : kWrites)
+            {
+                rows.push_back (MakeIo (at, { .cycle = at * 50,      .kind = IoEventKind::ViaWrite, .address = 0xC400, .slot = 4, .value = 4 }));
+                rows.push_back (MakeIo (at, { .cycle = at * 50 + 10, .kind = IoEventKind::AyWrite,  .slot = 4, .reg = reg, .value = value }));
+                at++;
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::IsTrue   (GetColumn (pane, IoLogPane::kEvent)[1].starts_with (L"Tone A 440 Hz (A4"),  GetColumn (pane, IoLogPane::kEvent)[1].c_str());
+            Assert::IsTrue   (GetColumn (pane, IoLogPane::kEvent)[1].contains    (L", volume A 12"), GetColumn (pane, IoLogPane::kEvent)[1].c_str());
+            Assert::AreEqual (std::wstring (L"AY 1"), GetColumn (pane, IoLogPane::kSource)[1]);
+            Assert::IsTrue   (pane.GetFilterValues (IoLogPane::kSource) == std::vector<std::wstring> { L"6522 1", L"AY 1" });
+        }
+
+
+        TEST_METHOD (AnInterruptIsOneRowFromItsRequestToItsEnd)
+        {
+            DxuiListView   list;
+            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Interrupt, [] (Word) { return std::wstring (L"MAINLOOP"); });
+
+
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, { .cycle = 1000,  .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }),
+                MakeIo (2, { .cycle = 1005,  .kind = IoEventKind::InterruptTaken, .address = 0x0C12 }),
+                MakeIo (3, { .cycle = 1417,  .kind = IoEventKind::InterruptOff,   .slot = 4, .reg = 1, .block = 0x0D00 }),
+                MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Taken after 5 cycles at $0C12 MAINLOOP, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+        }
+
+
+        TEST_METHOD (ARepeatedMapChangeHasItsCountAndTheMap)
+        {
+            using L = IoEventLog;
+
+            DxuiListView           list;
+            DeviceLogPane          pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Memory);
+            std::vector<IoLogRow>  rows;
+
+
+
+            for (uint64_t i = 0; i < 6; i++)
+            {
+                bool  isOn = (i % 2) == 0;
+
+                rows.push_back (MakeIo (i + 1, { .cycle     = i * 100,
+                                                 .kind      = IoEventKind::MemorySwitch,
+                                                 .address   = (Word) (isOn ? 0xC080 : 0xC082),
+                                                 .turnedOn  = (uint16_t) (isOn ? L::kMapLcRead : 0),
+                                                 .turnedOff = (uint16_t) (isOn ? 0 : L::kMapLcRead),
+                                                 .length    = (uint16_t) (isOn ? L::kMapLcRead | L::kMapLcBank2 : L::kMapLcBank2),
+                                                 .block     = (uint32_t) (isOn ? 0x0800 : 0x0810) }));
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[1].ends_with (L" (3 times)"));
+            Assert::AreEqual (std::wstring (L"Main RAM, RAM bank 2 at $D000, write protected"), GetColumn (pane, DeviceLogPane::kMemory)[1]);
+            Assert::AreEqual (std::wstring (L"Main RAM, ROM at $D000"),                         GetColumn (pane, DeviceLogPane::kMemory)[2]);
+            Assert::AreEqual (std::wstring (L"$0800"),                                          GetColumn (pane, DeviceLogPane::kInstruction)[1]);
+        }
+
+
+        TEST_METHOD (APrintedLineIsOneRowAndItsBytesAreInTheHexView)
+        {
+            constexpr std::string_view  kText = "HELLO\r\nBYE\r\n";
+            DxuiListView                list;
+            DeviceLogPane               pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Device);
+            std::vector<IoLogRow>       rows;
+
+
+
+            for (size_t i = 0; i < kText.size(); i++)
+            {
+                rows.push_back (MakeIo (i + 1, { .cycle = i * 1000, .kind = IoEventKind::PrinterByte, .slot = 1, .value = (Byte) kText[i] }));
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Printed \"HELLO\""), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Printed \"BYE\""),   GetColumn (pane, DeviceLogPane::kEvent)[2]);
+
+            Assert::AreEqual ((size_t) 1, pane.GetHexParts (2).size());
+            Assert::IsTrue   (*pane.GetHexParts (2).front() == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+        }
+
+
+        //  A sapling's directory, index block and data, each read before the
+        //  next.
+        TEST_METHOD (BlocksOneAfterAnotherAreOneRowWithTheirFile)
+        {
+            DxuiListView   list;
+            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+            Bytes          index (ProDosFileMap::kBlockBytes, 0);
+            Bytes          data  (ProDosFileMap::kBlockBytes, 1);
+
+
+
+            index[0] = 63;
+            index[1] = 64;
+            index[2] = 65;
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, MakeBlock (100, BlockDeviceOp::Read, 2),  MakeDirectory ("SCSI", "NET", 2, 62)),
+                MakeIo (2, MakeBlock (200, BlockDeviceOp::Read, 62), index),
+                MakeIo (3, MakeBlock (300, BlockDeviceOp::Read, 63), data),
+                MakeIo (4, MakeBlock (400, BlockDeviceOp::Read, 64), data),
+                MakeIo (5, MakeBlock (500, BlockDeviceOp::Read, 65), data),
+                MakeIo (6, MakeBlock (600, BlockDeviceOp::Read, 90), data) });
+
+            Assert::AreEqual ((size_t) 5, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"/SCSI directory"),   GetColumn (pane, DeviceLogPane::kFile)[1]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET index"),   GetColumn (pane, DeviceLogPane::kFile)[2]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET"),         GetColumn (pane, DeviceLogPane::kFile)[3]);
+            Assert::AreEqual (std::wstring (L"Read blocks 63-65"), GetColumn (pane, DeviceLogPane::kEvent)[3]);
+            Assert::AreEqual (std::wstring (L""), GetColumn (pane, DeviceLogPane::kFile)[4], L"no directory read has the block");
+        }
+
+
+        TEST_METHOD (ASecondVolumeOnADriveHasItsBlocksFromWhereItStarts)
+        {
+            ProDosFileMap  map;
+
+
+
+            map.Add (2,     MakeDirectory ("ONE", "A", 1, 100));
+            map.Add (65538, MakeDirectory ("TWO", "B", 1, 100));
+
+            Assert::AreEqual (std::string ("/ONE/A"),      map.GetName (100));
+            Assert::AreEqual (std::string ("/TWO/B"),      map.GetName (65636));
+            Assert::AreEqual (std::string ("/TWO bitmap"), map.GetName (65542));
+        }
+
+
+        //  Block 1599 is the last of an 800K disk, and track 16 is the first
+        //  with 11 sectors.
+        TEST_METHOD (AFloppySectorsBlockFollowsTheDisksZones)
+        {
+            Assert::AreEqual (0u,    DriveLogGrouper::GetFloppyBlock (0,  0, 0));
+            Assert::AreEqual (12u,   DriveLogGrouper::GetFloppyBlock (0,  1, 0));
+            Assert::AreEqual (384u,  DriveLogGrouper::GetFloppyBlock (16, 0, 0));
+            Assert::AreEqual (395u,  DriveLogGrouper::GetFloppyBlock (16, 1, 0));
+            Assert::AreEqual (1599u, DriveLogGrouper::GetFloppyBlock (79, 1, 7));
+        }
+
+
+        TEST_METHOD (ADosCallHasItsFileItsResultAndItsTime)
+        {
+            DxuiListView   list;
+            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Dos);
+            Bytes          path  = { '/', 'W', '/', 'A' };
+
+
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, { .cycle = 1000, .kind = IoEventKind::ProDosCall,  .address = 0x2000, .command = 0xC8 }, path),
+                MakeIo (2, { .cycle = 2000, .kind = IoEventKind::DosReturn,   .address = 0x2000, .reg = 3, .control = (Byte) IoEventKind::ProDosCall, .command = 0xC8 }),
+                MakeIo (3, { .cycle = 3000, .kind = IoEventKind::ProDosCall,  .address = 0x2010, .reg = 3, .command = 0xCA, .length = 512 }),
+                MakeIo (4, { .cycle = 4000, .kind = IoEventKind::ProDosError, .address = 0x2010, .value = 0x4C, .command = 0xCA }) });
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"/W/A"), GetColumn (pane, DeviceLogPane::kFile)[2]);
+            Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[1].contains (L", done after "),   GetColumn (pane, DeviceLogPane::kEvent)[1].c_str());
+            Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[2].contains (L", failed: $4C"), GetColumn (pane, DeviceLogPane::kEvent)[2].c_str());
+        }
+
+
+        TEST_METHOD (ACallFromBasicSystemHasTheProgramsAddress)
+        {
+            DxuiListView   list;
+            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Dos);
+
+
+
+            Show (pane, std::vector<IoLogRow> { MakeIo (1, { .cycle = 1000, .kind = IoEventKind::ProDosCall, .address = 0xBE70, .turnedOn = 0x0C00, .command = 0xC8 }) });
+
+            Assert::AreEqual (std::wstring (L"$0C00"), GetColumn (pane, DeviceLogPane::kAddress)[1]);
+        }
+
+
+        TEST_METHOD (TypedKeysAreOneRowWithTheProgramsReads)
+        {
+            DxuiListView              list;
+            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<InputLogRow>  rows;
+            uint64_t                  at   = 1;
+
+
+
+            for (Byte key : { 'R', 'U', 'N', '\r' })
+            {
+                rows.push_back (MakeKey  (at, at * 1000,       InputEventType::HostKeyDown, key));
+                rows.push_back (MakeRead (at, at * 1000 + 500, InputEventType::KbdDataRead));
+                at++;
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Typed \"RUN\" and Return"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+        }
+
+
+        TEST_METHOD (AKeyReplacedBeforeTheProgramReadItIsCountedAsLost)
+        {
+            DxuiListView  list;
+            InputLogPane  pane (&list, [] (const DebugLogRequest &) {});
+
+
+
+            Show (pane, std::vector<InputLogRow> {
+                MakeKey  (1, 1000, InputEventType::HostKeyDown, 'A'),
+                MakeKey  (2, 2000, InputEventType::HostKeyDown, 'B'),
+                MakeRead (3, 2500, InputEventType::KbdDataRead) });
+
+            Assert::AreEqual (std::wstring (L"Typed \"AB\", 1 key lost before the program read it"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+        }
+
+
+        TEST_METHOD (ASeekIsOneRowFromItsFirstTrackToItsLast)
+        {
+            DxuiListView             list;
+            DiskLogPane              pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<DiskLogRow>  rows;
+
+
+
+            for (int i = 0; i < 4; i++)
+            {
+                DiskLogRow  row;
+
+                row.position           = (uint64_t) i + 1;
+                row.cycle              = (uint64_t) i * 5000;
+                row.event.cycle        = row.cycle;
+                row.event.type         = Disk2EventType::HeadStep;
+                row.event.slot         = 6;
+                row.event.drive        = 0;
+                row.event.payload.step = { i * 2, i * 2 + 2 };
+                rows.push_back (row);
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Seek"),         GetColumn (pane, DiskLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"from track 0"), GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"2"),            GetColumn (pane, DiskLogPane::kTrack)[1]);
+        }
+
+
+        TEST_METHOD (ADosSectorHasTheFileOfTheCatalogAndItsList)
+        {
+            SectorFileMap  map;
+            Bytes          vtoc    (SectorFileMap::kSectorBytes, 0);
+            Bytes          catalog (SectorFileMap::kSectorBytes, 0);
+            Bytes          list    (SectorFileMap::kSectorBytes, 0);
+            auto           at      = [] (int sector) { return DiskLogicalMap::GetDosPhysical (sector); };
+
+
+
+            vtoc[1]    = 17;
+            vtoc[2]    = 15;
+            vtoc[0x27] = 122;
+            vtoc[0x35] = 16;
+            vtoc[0x37] = 1;
+
+            catalog[0x0B] = 18;
+            catalog[0x0C] = 14;
+            std::fill (catalog.begin() + 0x0E, catalog.begin() + 0x0E + 30, (Byte) 0xA0);
+            catalog[0x0E] = 'H' | 0x80;
+            catalog[0x0F] = 'I' | 0x80;
+
+            list[0x0C] = 18;
+            list[0x0D] = 13;
+
+            map.Add (17, at (0),  vtoc);
+            map.Add (17, at (15), catalog);
+            map.Add (18, at (14), list);
+
+            Assert::AreEqual (std::string ("Volume table of contents"), map.GetName (17, at (0)));
+            Assert::AreEqual (std::string ("Catalog"),                  map.GetName (17, at (15)));
+            Assert::AreEqual (std::string ("HI track and sector list"), map.GetName (18, at (14)));
+            Assert::AreEqual (std::string ("HI"),                       map.GetName (18, at (13)));
+            Assert::AreEqual (std::string (""), map.GetName (18, at (12)));
+        }
+
+
+        TEST_METHOD (AProDosSectorHasTheFileOfItsBlock)
+        {
+            SectorFileMap  map;
+            Bytes          block  = MakeDirectory ("WORK", "NET", 1, 10);
+            int            track  = 0;
+            int            first  = 0;
+            int            second = 0;
+
+
+
+            DiskLogicalMap::GetBlockPhysical (2, track, first, second);
+
+            map.Add (track, first,  std::span<const Byte> (block).first (SectorFileMap::kSectorBytes));
+            map.Add (track, second, std::span<const Byte> (block).subspan (SectorFileMap::kSectorBytes));
+
+            Assert::AreEqual (std::string ("/WORK directory"), map.GetName (track, first));
+
+            DiskLogicalMap::GetBlockPhysical (10, track, first, second);
+            Assert::AreEqual (std::string ("/WORK/NET"), map.GetName (track, second));
+        }
+
+
+        TEST_METHOD (ASocketsRegisterWritesAreOneRowWithTheirCommand)
+        {
+            constexpr std::array<Byte, 4>  kAddress     = { 127, 0, 0, 1 };
+            constexpr uint32_t             kDestination = 0x040C;
+            DxuiListView                   list;
+            CommLogPane                    pane (&list, [] (const DebugLogRequest &) {}, true);
+            std::vector<IoLogRow>          rows;
+
+
+
+            for (size_t i = 0; i < kAddress.size(); i++)
+            {
+                rows.push_back (MakeIo (i + 1, { .cycle = i * 20, .kind = IoEventKind::NetworkRegister, .slot = 1, .value = kAddress[i], .block = kDestination + (uint32_t) i }));
+            }
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::IsTrue   (GetColumn (pane, CommLogPane::kText)[1].ends_with (L" = 127.0.0.1"), GetColumn (pane, CommLogPane::kText)[1].c_str());
+        }
+
+
+        //  A block has a CR and an LF among its bytes, which end a run of
+        //  text.
+        TEST_METHOD (AnXmodemBlockIsOneRow)
+        {
+            DxuiListView           list;
+            CommLogPane            pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>  rows;
+            Bytes                  block    = { XmodemFrame::kSoh, 3, 0xFC };
+            Byte                   checksum = 0;
+            uint64_t               at       = 1;
+
+
+
+            for (int i = 0; i < 128; i++)
+            {
+                block.push_back ((Byte) i);
+                checksum = (Byte) (checksum + i);
+            }
+
+            block.push_back (checksum);
+
+            for (Byte value : block)
+            {
+                rows.push_back (MakeIo (at, { .cycle = at * 1000, .kind = IoEventKind::SerialReceived, .value = value }));
+                at++;
+            }
+
+            rows.push_back (MakeIo (at, { .cycle = at * 1000, .kind = IoEventKind::SerialSent, .value = 0x06 }));
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"XMODEM block 3, checksum good"), GetColumn (pane, CommLogPane::kText)[1]);
+            Assert::AreEqual (std::wstring (L"ACK"),                           GetColumn (pane, CommLogPane::kText)[2]);
+        }
+
+
+        //  A tone the machine goes on with changes the row it has already.
+        TEST_METHOD (NewerRowsJoinTheGroupInTheList)
+        {
+            DxuiListView                 list;
+            IoLogPane                    pane (&list, [] (const DebugLogRequest &) {}, false);
+            DebugLogDelta<IoEvent>       delta;
+
+
+
+            Show (pane, std::vector<IoLogRow> { MakeIo (1, { .cycle = 1000, .kind = IoEventKind::Speaker }), MakeIo (2, { .cycle = 2000, .kind = IoEventKind::Speaker }) });
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            (void) pane.TakeGroupChange();
+
+            delta.newer = { MakeIo (3, { .cycle = 3000, .kind = IoEventKind::Speaker }) };
+            pane.Apply (delta);
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size());
+            Assert::IsTrue   (pane.TakeGroupChange(), L"the row's text is new");
+        }
+    };
+}

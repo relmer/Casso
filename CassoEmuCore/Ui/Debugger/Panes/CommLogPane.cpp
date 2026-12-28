@@ -5,6 +5,8 @@
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/NetworkLogGrouper.h"
+#include "Ui/Debugger/Panes/XmodemFrame.h"
 
 
 
@@ -24,6 +26,10 @@ CommLogPane::CommLogPane (
     m_isNetwork  (isNetwork),
     m_lanes      (isNetwork ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount, true)
 {
+    if (isNetwork)
+    {
+        SetGrouper (std::make_unique<NetworkLogGrouper>());
+    }
 }
 
 
@@ -239,6 +245,34 @@ std::wstring CommLogPane::FormatSerialText (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::FormatRun
+//
+//  An XMODEM block by its number, a control byte of that protocol by its
+//  name, and anything else as text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommLogPane::FormatRun (std::span<const Byte> bytes)
+{
+    std::string   block = XmodemFrame::Format (bytes);
+    const char  * name  = (bytes.size() == 1) ? XmodemFrame::GetControlName (bytes.front()) : nullptr;
+
+
+
+    if (!block.empty())
+    {
+        return TextEncoding::NarrowToWide (block);
+    }
+
+    return (name != nullptr) ? TextEncoding::NarrowToWide (name) : FormatSerialText (bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::GetColumnSpecs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -442,6 +476,10 @@ void CommLogPane::MakeCells (
     {
         out[kDirection].text += TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (event.reg));
     }
+    else if (event.kind == IoEventKind::SerialOverrun)
+    {
+        out[kDirection].tip = L"Bytes that arrived before the program read the byte ahead of them";
+    }
 
     if (event.kind == IoEventKind::SocketState)
     {
@@ -457,7 +495,7 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatSerialText (bytes);
+        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatRun (bytes);
         out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }

@@ -17,7 +17,8 @@ struct SoftSwitch;
 //  One entry in one of the I/O logs (IoLogKind): the machine's cycle count at
 //  the access, the beam position then, and what happened. A video
 //  entry has the mode bits that went on and off; a Mockingboard entry the
-//  card's slot, the chip, the register and the byte written.
+//  card's slot, the chip, the register and the byte written. A sound entry
+//  has the instruction's address in `block`.
 //
 //  A serial entry has the port in `chip`, its 6551's base in `address`, the
 //  byte in `value`, and the control and command registers and the line
@@ -53,6 +54,9 @@ struct SoftSwitch;
 //                        `address`, the reference number or unit in `reg`,
 //                        the block or byte count in `block`, and the path in
 //                        the cache entry's bytes
+//                        For a call made by DOS or BASIC.SYSTEM, `turnedOn`
+//                        is the address of the program's call to it. The same
+//                        is so of the DOS 3.3 calls below
 //      ProDosError       the same call's number and address, the error in
 //                        `value`
 //      DosFileCall       a DOS file manager call's number in `command`,
@@ -67,17 +71,26 @@ struct SoftSwitch;
 //                        bytes: the call's kind (IoEventKind) in `control`,
 //                        with its number and address. A write's is after the
 //                        call and a read's after its return
-//      MemorySwitch      the memory map's bits (kMap*) that went on and off
+//      DosReturn         the end of a DOS call that worked and read nothing:
+//                        the call's kind in `control`, with its number and
+//                        address, and for a ProDOS OPEN the reference number
+//                        in `reg`
+//      MemorySwitch      the memory map's bits (kMap*) that went on and off,
+//                        every bit after the access in `length`, and the
+//                        instruction's address in `block`
 //      InterruptOn, InterruptOff
 //                        the source (IrqDevice) in `chip` and its number, a
-//                        slot or a port, in `reg`
+//                        slot or a port, in `reg`; for the end of a request,
+//                        the instruction's address in `block`
 //      InterruptTaken    the address the CPU was at in `address`; `value` is
 //                        1 for an NMI
-//      PrinterByte       the byte in `value`
+//      PrinterByte       the byte in `value`, and the instruction's address
+//                        in `block`
 //      MouseMoved        the direction in `value` (kMouse*)
 //      MouseInterrupts   movement in `reg` 0 or VBL in `reg` 1, on when
 //                        `value` is 1
-//      TapeOut, TapeIn   the level in `value`
+//      TapeOut, TapeIn   the level in `value`, and for TapeOut the
+//                        instruction's address in `block`
 //      ClockRead         the clock in `chip` (kClock*), the time as text in
 //                        the cache entry's bytes
 //      VideoMode         the switches that went on and off, every mode bit
@@ -133,6 +146,7 @@ enum class IoEventKind : uint8_t
     DosData,
     VblRead,
     BusRead,
+    DosReturn,
 };
 
 

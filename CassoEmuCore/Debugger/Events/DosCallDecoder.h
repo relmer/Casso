@@ -17,8 +17,8 @@ class MachineHost;
 //  The DOS log's entries, from the JSRs a machine's CPU makes to ProDOS's and
 //  DOS 3.3's entry points: a call to ProDOS's MLI at $BF00, to the DOS file
 //  manager ($03D6, $AAFD or $AB06), or to RWTS ($BD00). The call's parameters
-//  are read as it is made. A second entry, with the error, is made for a
-//  call that returns with the C flag set.
+//  are read as it is made. A second entry is made as the call returns, with
+//  the error when the C flag is set.
 //
 //  A call that moves data has a DosData entry with the bytes: a write's as it
 //  is made, and a read's as it returns, since only then are they in memory.
@@ -55,8 +55,7 @@ public:
     //  is a call the log lists.
     bool  OnCall    (MachineHost & machine, Word target, Decoded & outDecoded);
 
-    //  An RTS or RTI to `pc`; true when it ends a call that failed or that
-    //  read data.
+    //  An RTS or RTI to `pc`; true when it ends a call.
     bool  OnReturn  (MachineHost & machine, Word pc, Decoded & outDecoded);
 
     //  A call is in progress, so returns matter.
@@ -98,6 +97,7 @@ private:
     static constexpr int   kMaxPath         = 64;
     static constexpr int   kDosNameLength   = 30;
 
+    static Word  FindCaller     (MachineHost & machine, Word address);
     static void  ReadProDosCall (MachineHost & machine, Word returnPc, Decoded & outDecoded);
     static void  ReadFileCall   (MachineHost & machine, Decoded & outDecoded);
     static void  ReadSectorCall (MachineHost & machine, Word block, Decoded & outDecoded);

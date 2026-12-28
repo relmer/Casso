@@ -182,7 +182,7 @@ void LogHexPart::Update (const ILogHexRows & rows)
 
     for (int row : selected)
     {
-        parts.push_back (rows.GetHexBytes (row));
+        parts.append_range (rows.GetHexParts (row));
     }
 
     if (selected.empty())

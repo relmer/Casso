@@ -37,4 +37,7 @@ public:
     //  that has any; null for none.
     virtual Bytes  GetHexBytes    (int viewRow) const = 0;
     virtual Bytes  GetNewestBytes () const = 0;
+
+    //  The bytes of each entry a row of the list has.
+    virtual std::vector<Bytes>  GetHexParts (int viewRow) const { return { GetHexBytes (viewRow) }; }
 };

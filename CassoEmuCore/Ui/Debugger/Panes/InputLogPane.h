@@ -67,7 +67,7 @@ public:
         Both,
     };
 
-    InputLogPane (DxuiListView * list, RequestFn request) : EventLogPane (list, std::move (request)) {}
+    InputLogPane (DxuiListView * list, RequestFn request);
 
     void  SetLaneShown         (Lane lane, bool isShown);
     bool  IsLaneShown          (Lane lane) const { return m_lanes[lane]; }

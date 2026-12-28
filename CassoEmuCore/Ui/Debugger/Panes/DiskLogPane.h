@@ -43,13 +43,14 @@ public:
         kVolume,
         kTrack,
         kSector,
+        kFile,
         kDetail,
         kColumnCount,
     };
 
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
-    static constexpr int  kHeadingsVersion = 5;
+    static constexpr int  kHeadingsVersion = 6;
 
     //  The first headings with the Slot column. The columns after it had
     //  numbers one lower in the filters saved before it.
@@ -57,6 +58,9 @@ public:
 
     //  The first headings with the Cycle column visible by default.
     static constexpr int  kCycleHeadingsVersion = 5;
+
+    //  The first headings with the File column.
+    static constexpr int  kFileHeadingsVersion = 6;
 
     enum Kind : size_t
     {
@@ -90,7 +94,7 @@ public:
     //  numbers, "?" for one not read yet; empty for an event without them.
     static void  GetPlace (const Disk2Event & event, std::wstring & track, std::wstring & sector, std::wstring & volume);
 
-    DiskLogPane (DxuiListView * list, RequestFn request) : EventLogPane (list, std::move (request)) {}
+    DiskLogPane (DxuiListView * list, RequestFn request);
 
     void  SetKindShown     (Kind kind, bool isShown);
     bool  IsKindShown      (Kind kind) const { return m_kinds[kind]; }
@@ -131,7 +135,7 @@ protected:
     ColumnSpecs              GetColumnSpecs () const override;
     void                     NoteFitTexts   () override;
     bool                     Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kSector) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
+    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kFile) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
     void                     MakeCells      (const Row & row, Cells & out) const override;
     size_t                   GetLabelColumn () const override { return kEvent; }
     size_t                   GetTextColumn  () const override { return kDetail; }

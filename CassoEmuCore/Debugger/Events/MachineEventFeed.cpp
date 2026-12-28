@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/DeviceEventText.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Shell/MachineHost.h"
 
@@ -689,6 +690,11 @@ void MachineEventFeed::OnCommEvent (
     }
 
     stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
+
+    if (DeviceEventText::HasInstruction (event))
+    {
+        stamped.block = *m_machine->GetCpu()->GetInstructionStartPtr();
+    }
 
     EmitIo (stamped, bytes);
 }

@@ -137,6 +137,7 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::DosSectorCall:
     case IoEventKind::DosSectorError:
     case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
         return IoLogKind::Dos;
 
     case IoEventKind::MemorySwitch:

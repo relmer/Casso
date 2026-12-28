@@ -29,6 +29,7 @@ void IoEventDecoder::Seed (MachineHost & machine)
 
 
     m_cycles      = machine.GetCpu()->GetCycleCounterPtr();
+    m_pc          = machine.GetCpu()->GetInstructionStartPtr();
     m_videoBits   = GetVideoModeBits (machine);
     m_mapBits     = GetMemoryMapBits (machine);
     m_hasBoard    = {};
@@ -345,6 +346,8 @@ bool IoEventDecoder::DecodeMap (
     outEvent.address   = address;
     outEvent.turnedOn  = (uint16_t) (after & ~m_mapBits);
     outEvent.turnedOff = (uint16_t) (m_mapBits & ~after);
+    outEvent.length    = after;
+    outEvent.block     = GetPc (machine);
 
     m_mapBits = after;
 
@@ -413,6 +416,7 @@ size_t IoEventDecoder::DecodeBoard (
     entry.chip    = (Byte) chip;
     entry.reg     = reg;
     entry.value   = value;
+    entry.block   = GetPc (machine);
 
     outEvents[0] = entry;
 
@@ -428,6 +432,7 @@ size_t IoEventDecoder::DecodeBoard (
 
     if (reg == kRegOrb && DecodeAyWrite (*card, chip, cycle, outEvents[count]))
     {
+        outEvents[count].block = entry.block;
         count++;
     }
 

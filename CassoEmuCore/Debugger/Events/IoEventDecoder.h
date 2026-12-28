@@ -64,6 +64,7 @@ public:
         outEvent.cycle   = *m_cycles;
         outEvent.kind    = IoEventKind::Speaker;
         outEvent.address = address;
+        outEvent.block   = *m_pc;
     }
 
     uint64_t  GetCycle () const { return *m_cycles; }
@@ -109,6 +110,8 @@ private:
 
     const uint64_t    m_noCycles  = 0;
     const uint64_t  * m_cycles    = &m_noCycles;
+    const Word        m_noPc      = 0;
+    const Word      * m_pc        = &m_noPc;     // the instruction the CPU is at
     uint16_t          m_videoBits = 0;
     uint16_t          m_mapBits   = 0;
 

@@ -23,6 +23,7 @@
 //      once more than kMaxTurnBytes went the other way, an answer and not
 //      an echo
 //      when the port's connection opens or closes
+//      after an XMODEM block, which is one run whatever its length and bytes
 //      at a row that is not an event, such as a reset
 //
 //  A run is identified by the index of its first byte's row. Build continues
@@ -73,6 +74,10 @@ private:
         bool      hasText    = false;
         bool      hasReturn  = false;    // a CR after text
         bool      isLineDone = false;    // an LF after text
+        bool      isBlock    = false;    // an XMODEM block, as far as it goes
+        bool      isWhole    = false;    // with its last byte
+
+        std::vector<Byte>  block;
     };
 
     using Key = std::pair<Byte, IoEventKind>;    // the port, and which way
@@ -82,6 +87,8 @@ private:
     static Byte  GetCharacter (Byte value);
     static bool  CanExtend    (const Run & run, const IoLogRow & row);
 
+    void  AddToBlock  (Run & run, Byte port, Byte value);
+
     void  AddByte     (const IoLogRow & row, size_t index);
     void  ClosePort   (Byte port);
     void  CloseEnded  (const Rows & rows);
@@ -89,5 +96,6 @@ private:
     std::vector<size_t>  m_next;             // each byte's next in its run, or kNone
     std::vector<size_t>  m_first;            // and the first of its run, or kNone
     std::map<Key, Run>   m_open;
+    std::set<Byte>       m_crcPorts;         // whose last XMODEM block had a CRC
     size_t               m_settledCount = 0;
 };

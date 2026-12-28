@@ -86,6 +86,11 @@ void CommLogController::CreateControls()
         }
     }, IsNetwork());
 
+    if (IsNetwork())
+    {
+        ConfigureGroups (*m_model);
+    }
+
     m_graphSplitter = m_paneWindow.CreateChild<DxuiSplitter>();
     m_splitter   = m_paneWindow.CreateChild<DxuiSplitter>();
     m_hex        = m_paneWindow.CreateChild<DxuiHexView>();
@@ -208,6 +213,12 @@ void CommLogController::SetBarEntries()
     entries.back().iconOnly = true;
 
     AddHexEntries     (entries);
+
+    if (IsNetwork())
+    {
+        AddGroupEntry (entries);
+    }
+
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
     m_bar.GetBar()->SetEntries (std::move (entries));

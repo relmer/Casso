@@ -2462,8 +2462,8 @@ namespace DebuggerToolPanesTests
             drives.ApplyLogDeltas (deltas, false);
             dos.ApplyLogDeltas    (deltas, false);
 
-            Assert::IsTrue (drives.GetModel().GetText (false).find (L"7\tSCSI ID 6\tRead block 2") != std::wstring::npos, drives.GetModel().GetText (false).c_str());
-            Assert::IsTrue (dos.GetModel().GetText (false).find (L"$0800\tProDOS\tOPEN /HELP")      != std::wstring::npos, dos.GetModel().GetText (false).c_str());
+            Assert::IsTrue (drives.GetModel().GetText (false).find (L"7\tSCSI ID 6\t\tRead block 2") != std::wstring::npos, drives.GetModel().GetText (false).c_str());
+            Assert::IsTrue (dos.GetModel().GetText (false).find (L"$0800\tProDOS\t\tOPEN /HELP")      != std::wstring::npos, dos.GetModel().GetText (false).c_str());
             Assert::IsTrue (drives.GetModel().GetOptionsText().starts_with ("columnLayout="));
             Assert::AreEqual (std::wstring (L"Drive log"), drives.GetTitle());
             Assert::AreEqual (std::wstring (DebuggerLayout::kDosLog), dos.GetId());

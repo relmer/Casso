@@ -125,9 +125,54 @@ bool DosCallDecoder::OnCall (
         return false;
     }
 
-    outDecoded.event.address = static_cast<Word> (returnPc - 3);
+    outDecoded.event.address  = static_cast<Word> (returnPc - 3);
+    outDecoded.event.turnedOn = FindCaller (machine, outDecoded.event.address);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::FindCaller
+//
+//  For a call that DOS or BASIC.SYSTEM makes, the JSR a program below them
+//  called them by: the first one on the stack from outside their memory. 0
+//  for a call that a program makes itself, or with no such JSR.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DosCallDecoder::FindCaller (MachineHost & machine, Word address)
+{
+    constexpr Word  kFirstResident = 0x9600;
+    constexpr Word  kLastResident  = 0xBFFF;
+    constexpr int   kStackTop      = 0xFF;
+    constexpr int   kReturnBytes   = 2;
+    constexpr Word  kFromReturn    = 2;     // a JSR's address is this far before the one it pushes
+    auto            isResident     = [] (Word at) { return at >= kFirstResident && at <= kLastResident; };
+    Word            caller         = 0;
+
+
+
+    if (!isResident (address))
+    {
+        return 0;
+    }
+
+    for (int at = machine.GetCpu()->GetSP() + 1 + kReturnBytes; at < kStackTop; at++)
+    {
+        caller = static_cast<Word> (ReadWord (machine, static_cast<Word> (kStackPage + at)) - kFromReturn);
+
+        if (Read (machine, caller) == kJsr && !isResident (caller))
+        {
+            return caller;
+        }
+    }
+
+    return 0;
 }
 
 
@@ -151,6 +196,8 @@ bool DosCallDecoder::OnReturn (
     constexpr Byte  kCarry      = 0x01;
     constexpr Word  kFileError  = 0x0A;
     constexpr Word  kSectorErr  = 0x0D;
+    constexpr Byte  kOpen       = 0xC8;
+    constexpr Word  kReference  = 5;     // where an OPEN returns its reference number, in its parameters
     const EmuCpu  & cpu         = *machine.GetCpu();
     bool            isFailed    = (cpu.GetCpu6502()->GetP() & kCarry) != 0;
     bool            isMli       = pc == m_mliReturn    && m_mliReturn    != 0;
@@ -200,15 +247,26 @@ bool DosCallDecoder::OnReturn (
 
     outDecoded.text.clear();
 
-    if (!isFailed && isRead)
+    if (!isFailed)
     {
-        outDecoded.event.kind    = IoEventKind::DosData;
+        outDecoded.event.kind    = IoEventKind::DosReturn;
         outDecoded.event.control = static_cast<Byte> (call);
         outDecoded.event.value   = 0;
+    }
+
+    if (isMli && outDecoded.event.command == kOpen)
+    {
+        outDecoded.event.reg = Read (machine, static_cast<Word> (ReadWord (machine, static_cast<Word> (pc - kMliInlineBytes + 1)) + kReference));
+    }
+
+    if (!isFailed && isRead)
+    {
+        outDecoded.event.kind = IoEventKind::DosData;
+
         ReadRange (machine, range, outDecoded.data);
     }
 
-    return (isMli || isSector || isFile) && (isFailed || isRead);
+    return isMli || isSector || isFile;
 }
 
 

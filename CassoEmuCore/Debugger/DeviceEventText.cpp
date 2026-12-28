@@ -307,6 +307,9 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
     case IoEventKind::DosSectorError:
         return FormatFailure (FormatNumber (GetSectorCall (entry.command), "Command", entry.command), entry.value, GetSectorError (entry.value));
 
+    case IoEventKind::DosReturn:
+        return FormatReturn (entry);
+
     case IoEventKind::MemorySwitch:
         return FormatMapBits (entry.turnedOn, entry.turnedOff);
 
@@ -394,8 +397,9 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
         return "RWTS";
 
     case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
         call.kind = static_cast<IoEventKind> (entry.control);
-        return (call.kind != IoEventKind::DosData) ? GetSource (call) : std::string();
+        return (call.kind != IoEventKind::DosData && call.kind != IoEventKind::DosReturn) ? GetSource (call) : std::string();
 
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
@@ -446,6 +450,37 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
 bool DeviceEventText::HasAddress (const IoEvent & entry)
 {
     return entry.address != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::HasInstruction
+//
+//  An interrupt request comes from a timer or a line and not from the
+//  program, so it has no instruction. A replay puts a tape's level back
+//  ahead of the instruction that reads it, so that entry has no
+//  instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceEventText::HasInstruction (const IoEvent & entry)
+{
+    switch (entry.kind)
+    {
+    case IoEventKind::MemorySwitch:
+    case IoEventKind::InterruptOff:
+    case IoEventKind::PrinterByte:
+    case IoEventKind::MouseInterrupts:
+    case IoEventKind::TapeOut:
+        return true;
+
+    default:
+        return false;
+    }
 }
 
 
@@ -625,6 +660,26 @@ std::string DeviceEventText::FormatDosCall (const IoEvent & entry, const std::st
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::FormatReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::FormatReturn (const IoEvent & entry)
+{
+    switch (static_cast<IoEventKind> (entry.control))
+    {
+    case IoEventKind::ProDosCall:  return FormatNumber (GetProDosCall (entry.command), "Call",    entry.command) + " done";
+    case IoEventKind::DosFileCall: return FormatNumber (GetDosCall    (entry.command), "Call",    entry.command) + " done";
+    default:                       return FormatNumber (GetSectorCall (entry.command), "Command", entry.command) + " done";
+    }
 }
 
 
