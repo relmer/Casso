@@ -187,4 +187,26 @@ public:
         hr = st.SetSerialAttachment (SerialPortId::Port1, {});
         Assert::IsTrue (FAILED (hr));
     }
+
+
+    //  The Slots and Ports tabs have independent rules. Both are true for a
+    //  machine with slots and built-in ports, such as the Apple ///.
+    TEST_METHOD (AMachineWithSlotsAndPortsHasBothTabs)
+    {
+        SettingsPanelState  st;
+        JsonValue           v  = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "X",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 1, "device": "parallel-printer", "ports": [ "" ] } ],
+            "ports": [ { "name": "serial1", "device": "" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("X", v, v));
+
+        Assert::IsTrue (st.HasSlots());
+        Assert::IsTrue (st.HasBuiltInSerialPorts());
+    }
 };
