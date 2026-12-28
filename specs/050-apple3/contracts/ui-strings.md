@@ -43,7 +43,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Keyboard map, Apple key rows, every machine with them | The symbol alone, with no words after it | asked for by the owner, 2026-12-26 |
 | Keyboard map, Joystick mode on a /// | X / Z: Buttons 0 and 1 (no "either Alt fires too") | approved 2026-12-26 |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
-| Status bar machine name, in Apple II emulation | Apple /// (Apple II mode); the same after Apple /// Plus | awaiting approval |
+| Status bar machine name, in Apple II emulation | Apple /// (Apple II mode); the same after Apple /// Plus | approved 2026-12-28 |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
 ## Messages
@@ -93,9 +93,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disassembly Go to box hint, without banks | A hex address, PC, or a symbol | approved 2026-12-23 |
 | Disassembly Go to box error, with banks | Type a hex address such as 0300, PC, or a symbol's name. For one bank, type BANK2:3000, SYSTEM:A000, or ROM:F000. | approved 2026-12-23 |
 | Serial log port | Built-in | approved 2026-11-18 |
-| Interrupts log source, Apple /// | VIA D, VIA E, Serial port | awaiting approval |
-| Hard disks panel, Apple /// ProFile card | ProFile, slot %1; Lines, Drive, Busy (the Apple II card's rows, without Firmware) | awaiting approval |
-| Drive controllers panel, Apple /// ProFile card | The Apple II card's rows | awaiting approval with `Debugger`'s |
+| Interrupts log source, Apple /// | VIA D, VIA E, Serial port | approved 2026-12-28 |
+| Hard disks panel, Apple /// ProFile card | ProFile, slot %1; Lines, Drive, Busy (the Apple II card's rows, without Firmware) | approved 2026-12-28 |
+| Drive controllers panel, Apple /// ProFile card | The Apple II card's rows | approved 2026-12-28 |
 | Slot options, ProFile interface card | Not connected, ProFile 5 MB, ProFile 10 MB (the Apple II card's choices) | approved 2026-12-28 |
 | Call stack, Profiler, automatic watches | `BANK2:$3000` ahead of an address in a bank | approved 2026-12-28 |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
