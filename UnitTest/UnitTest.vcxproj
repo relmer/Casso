@@ -1383,6 +1383,9 @@
     <ClCompile Include="DiskMruTests.cpp" />
     <ClCompile Include="RepoCheckoutTests.cpp" />
     <ClCompile Include="KeyboardMapTextTests.cpp" />
+    <ClCompile Include="ShortcutSetTests.cpp" />
+    <ClCompile Include="ShortcutTableTests.cpp" />
+    <ClCompile Include="ShortcutTextTests.cpp" />
     <ClCompile Include="StartupDownloadSetTests.cpp" />
     <ClCompile Include="EmuTests\MachineDefinitionTests.cpp" />
     <ClCompile Include="EmuTests\PerfStatsTests.cpp" />

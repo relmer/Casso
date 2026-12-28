@@ -10,7 +10,9 @@
 
 
 
+class IKeyboardLayoutInfo;
 class PrinterStatusLed;
+class ShortcutSet;
 class VolumeFlyout;
 struct ToolbarRow;
 
@@ -37,7 +39,6 @@ struct EmulatorMenuEntry
     WORD            commandId;
     MainMenuId      menu;
     const wchar_t * label;
-    const wchar_t * accelerator;
     bool            checkable = false;
 };
 
@@ -58,7 +59,7 @@ struct EmulatorMenuEntry
 //  to item list, the toolbar's actions, and the status bar's cells.
 //
 //  A command shown on both surfaces has one declaration: the menu reads its
-//  mnemonic label and accelerator, the toolbar its short label, glyph and
+//  mnemonic label and shortcut, the toolbar its short label, glyph and
 //  tip. What changes with state -- the fullscreen verb, the mute verb, the
 //  machine a reset acts on, the printer card's presence -- is written onto
 //  the command by the setters here, so both surfaces read the same word.
@@ -146,6 +147,9 @@ public:
     void  SetHintFn       (std::function<void (const std::wstring & text)> fn) { m_onHint = std::move (fn); }
 
     void  Dispatch        (WORD commandId) const;
+
+    // Sets each command's shortcut text, which the menus and tooltips show.
+    void  SetShortcutText (const ShortcutSet & shortcuts, const IKeyboardLayoutInfo & layout);
 
     // State the toolbar's words follow.
     void  SetMachineDisplayName (const std::wstring & displayName);

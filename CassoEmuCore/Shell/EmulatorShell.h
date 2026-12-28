@@ -408,15 +408,16 @@ private:
     DxuiMessageResult  OnMouseLeave    () override;
 
     //  The drives' tip at a point in the client area, for the chrome's hit test.
-    bool               TryGetDriveTip  (POINT clientPx, DxuiTip & tip);
-    DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
-    DxuiMessageResult  OnActivateApp   (bool active) override;
-    DxuiMessageResult  OnKillFocus     () override;
+    bool               TryGetDriveTip        (POINT clientPx, DxuiTip & tip);
+    DxuiMessageResult  OnLButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnLButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnAppMessage          (UINT msg, WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnSetCursor           (WORD hitTest) override;
+    DxuiMessageResult  OnActivateApp         (bool active) override;
+    DxuiMessageResult  OnInputLanguageChange () override;
+    DxuiMessageResult  OnKillFocus           () override;
 
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
@@ -731,7 +732,7 @@ private:
     void    OnViewportBoundsChanged       (const RECT & boundsPx);
 
     // WM_KEYDOWN/WM_KEYUP helpers. HandleHostMetaShortcut consumes host-meta
-    // keys (menu navigation, paste); ApplyAppleModifierKeys mirrors the host
+    // keys (menu navigation); ApplyAppleModifierKeys mirrors the host
     // Alt/Shift state onto the //e Open/Closed-Apple and Shift soft switches;
     // The pure VK classifiers moved to AppleKeyMapping, where a test can
     // reach them without a window to press keys into.
@@ -1109,9 +1110,8 @@ protected:
     //  guest. Everything else here stays private.
 
     // Set when OnKeyDown claims a keydown whose synthesized WM_CHAR must not
-    // reach the guest keyboard latch -- an open picker, the focus ring, Esc
-    // leaving paddle mode, or a host-meta shortcut (the ^V of a paste would
-    // land in the input line ahead of the pasted text). One shot: OnChar
+    // reach the guest keyboard latch -- an open picker, the focus ring, or
+    // Esc leaving paddle mode. One shot: OnChar
     // consumes it, and OnKeyDown clears it on the way in.
     bool                       m_swallowMetaChar = false;
 

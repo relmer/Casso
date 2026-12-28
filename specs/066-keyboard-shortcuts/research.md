@@ -28,7 +28,7 @@ The two lists are typed separately, and they disagree. The menu shows Ctrl+Shift
 - Match with `DxuiKeyMap::TryTranslate` in the message loop. Rejected: it would reimplement what `TranslateAccelerator` does for system keys, for no gain.
 - Keep the `.rc` table for the defaults and build a second table for changes. Rejected: two sources again.
 
-**To confirm first in a running Casso**: that Ctrl+Shift+C and Ctrl+Shift+1 do nothing today (the spec's clarification).
+**Confirmed by reading (2026-12-28)**: `IDR_ACCELERATOR` has no row for Ctrl+Shift+C or for Ctrl+Shift+1, 2, and 3, and no other code runs a main window command from a key with Ctrl and Shift. The menus show those shortcuts and nothing runs them.
 
 ## R3. Paste joins the table
 
@@ -36,13 +36,15 @@ Ctrl+V is handled in `HandleHostMetaShortcut`, after the check for which part of
 
 **Decision**: Paste gets a default row (Ctrl+V) and is removed from `HandleHostMetaShortcut`. A key matched by `TranslateAccelerator` produces no character message, so the discard of the Ctrl+V character is no longer needed.
 
-**Risk**: If a text field in the main window's toolbar or status bar has the keyboard, Ctrl+V has to paste into that field, not into the machine. The first task for this part is to list the main window's text fields. If there is one, the accelerator table is skipped while it has the keyboard, the way it is skipped for the Settings sheet.
+**Risk**: If a text field in the main window's toolbar or status bar has the keyboard, Ctrl+V has to paste into that field, not into the machine. The first task for this part is to list the main window's text fields.
+
+**Result (2026-12-28)**: `CassoEmuCore/Ui/Chrome` and `CassoEmuCore/Shell` have no `DxuiTextInput`, `DxuiSearchBox`, `DxuiToolbarEditBox`, or editable combo box, so Ctrl+V needs no exception.
 
 ## R4. A stable key for each command
 
 Command ids are numbers in `resource.h`. They have collided between branches before and been renumbered, so a saved shortcut can't refer to one.
 
-**Decision**: Each command that can have a shortcut gets a command name, such as `machine.reset` or `disk.insert1`, in the same table as its defaults. Saved shortcuts use it, the page lists it, and the search matches it (FR-003). A unit test checks that every row of `s_kMenuEntries` that is not a separator has a key, and that no key is used twice.
+**Decision**: Each command that can have a shortcut gets a command name, such as `machine.reset` or `storage.insert1`, in the same table as its defaults. Saved shortcuts use it, the page lists it, and the search matches it (FR-003). A unit test checks that every row of `s_kMenuEntries` that is not a separator has a key, and that no key is used twice.
 
 ## R5. The shortcut model
 
@@ -66,7 +68,7 @@ Command ids are numbers in `resource.h`. They have collided between branches bef
 | Warning: the machine's key | Ctrl or Alt with a key the Apple keyboard has | FR-013 |
 | Warning: an Apple key | Alt with any key while an Alt key is an Apple key | Edge case "A shortcut and an Apple key" |
 | Rejected: a typing key | A letter, digit, punctuation, Space, Enter, Tab, Esc, Backspace, or an arrow, with Shift or with no modifier | FR-014 |
-| Rejected: reserved | Alt+F4, Alt+Tab, Alt+Esc, Alt+Space, Ctrl+Esc, Ctrl+Alt+Del, F10, and anything with a Windows key | FR-015 |
+| Rejected: reserved | Alt+F4, Alt+Tab, Alt+Shift+Tab, Alt+Esc, Alt+Space, Ctrl+Esc, Ctrl+Shift+Esc, Ctrl+Alt+Del, Ctrl+Tab, Ctrl+Shift+Tab, F10, Shift+F10, Caps Lock, Num Lock, Alt with the underlined letter of a menu (F, E, M, S, V, D, and H), and anything with a Windows key | FR-015 |
 | Warning: a joystick button | A key that is joystick button 0 or 1 | Edge case "Joystick mode" |
 | Not a shortcut | Ctrl, Alt, Shift, or a Windows key alone | |
 
@@ -94,6 +96,8 @@ Other text with a key in it:
 - `EmulatorCommands::EmitParityMarkdown` writes the default shortcut from the table.
 - `Power-cycle the <machine> (Ctrl+click)` is a mouse action and stays.
 
+A search of `CassoEmuCore` for shortcuts in UI text, without the debugger, the Disk Inspector, and Casso Explorer, found only these (2026-12-28).
+
 ## R9. Saved data
 
 `GlobalUserPrefs` gains two objects in `UserPrefs.json`:
@@ -118,6 +122,8 @@ Both are written only at OK, from staged copies in the page's state. They are no
 **Decision**: `ShortcutCaptureField`, a control in `CassoEmuCore/Ui/Settings`. While it has the keyboard, it shows the keys of each key-down it receives and reports them to the page. It never receives Tab, Enter, or Esc, which the sheet takes: Tab leaves the field, and Enter and Esc are OK and Cancel (FR-027). Those keys alone are rejected by R6 anyway. Nothing it receives reaches the main window, so no command runs and the machine gets nothing (FR-016).
 
 **To confirm in the tree**: that a control in a property sheet page receives key-downs with Ctrl and Alt, including the system-key messages for Alt combinations, and Ctrl+Tab. If the sheet uses Ctrl+Tab to change tabs, Ctrl+Tab is added to the reserved keys in R6.
+
+**Result (2026-12-28)**: Ctrl+Tab and Ctrl+Shift+Tab change the sheet's tab before a control gets them, so they are in R6. Tab, Enter, and Esc go to the focused control first, and to the sheet when the control returns false. The capture field returns false for them alone, and reads Enter with Ctrl or Alt, since Alt+Enter is the default for Full screen. The other keys, with any modifiers, go to the focused control first.
 
 ## R11. Machine keys today
 

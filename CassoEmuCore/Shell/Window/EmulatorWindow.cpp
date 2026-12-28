@@ -832,8 +832,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         m_chrome->LayoutSwitchBar (dpi);
     }
 
-    // Load accelerator table
-    hr = m_window->LoadAcceleratorTable (hInstance);
+    hr = m_window->SetShortcuts (ShortcutSet());
     CHR (hr);
 
 Error:
@@ -1491,6 +1490,25 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
     // sheet is Casso too, and XInput was measured still delivering while
     // another application was in front, so the gate has to be ours.
     m_input->GetControllers().SetControllersActive (active);
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnInputLanguageChange
+//
+//  The menus show a shortcut in the characters of the current layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnInputLanguageChange()
+{
+    m_window->RefreshShortcutText();
 
     return DxuiMessageResult::NotHandled;
 }
@@ -2301,6 +2319,7 @@ void EmulatorShell::ReflectMachineChange()
     RefreshMachineChromeFacts();
 
     m_window->UpdateWindowTitle();
+    m_window->RebuildAcceleratorTable();
     m_chrome->ReflowChromeForMachineChange();
 
     // The machine may now sit in front of a different monitor, which

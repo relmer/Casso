@@ -20,6 +20,8 @@ struct DxuiKeyStroke
     bool    ctrl  = false;
     bool    alt   = false;
     bool    shift = false;
+
+    bool  operator== (const DxuiKeyStroke &) const = default;
 };
 
 

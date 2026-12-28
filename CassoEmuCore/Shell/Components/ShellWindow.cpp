@@ -45,6 +45,8 @@
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
+#include "Shell/Input/EmulatorShortcuts.h"
+#include "Seams/Win32KeyboardLayoutInfo.h"
 #include "Shell/Layout/DriveRowLayout.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Core/Prng.h"
@@ -99,7 +101,13 @@ ShellWindow::ShellWindow (EmulatorShell & shell)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ShellWindow::~ShellWindow() = default;
+ShellWindow::~ShellWindow()
+{
+    if (m_accelTable != nullptr)
+    {
+        DestroyAcceleratorTable (m_accelTable);
+    }
+}
 
 
 
@@ -941,21 +949,77 @@ bool ShellWindow::TakeUserStateChange()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellWindow::LoadAcceleratorTable
+//  ShellWindow::SetShortcuts
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellWindow::LoadAcceleratorTable (HINSTANCE hInstance)
+HRESULT ShellWindow::SetShortcuts (const ShortcutSet & shortcuts)
 {
     HRESULT  hr = S_OK;
 
 
 
-    m_accelTable = LoadAccelerators (hInstance, MAKEINTRESOURCE (IDR_ACCELERATOR));
-    CWRA (m_accelTable);
+    m_shortcuts = shortcuts;
+    RefreshShortcutText();
+
+    hr = RebuildAcceleratorTable();
+    CHRA (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellWindow::RebuildAcceleratorTable
+//
+//  A set with no shortcuts has no table, since Windows can't create an empty
+//  one. On a failure the previous table is in effect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellWindow::RebuildAcceleratorTable()
+{
+    HRESULT             hr    = S_OK;
+    std::vector<ACCEL>  rows  = EmulatorShortcuts::MakeAccelerators (m_shortcuts, true);
+    HACCEL              table = nullptr;
+
+
+
+    if (!rows.empty())
+    {
+        table = CreateAcceleratorTableW (rows.data(), (int) rows.size());
+        CWRA (table);
+    }
+
+    if (m_accelTable != nullptr)
+    {
+        DestroyAcceleratorTable (m_accelTable);
+    }
+
+    m_accelTable = table;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellWindow::RefreshShortcutText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellWindow::RefreshShortcutText()
+{
+    m_shell.m_chrome->GetMainMenu().GetCommands().SetShortcutText (m_shortcuts, Win32KeyboardLayoutInfo());
 }
 
 

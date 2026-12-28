@@ -1318,9 +1318,9 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
 //  HandleHostMetaShortcut
 //
 //  Consume host-meta keys that never reach the emulated //e keyboard: menu
-//  mnemonic navigation, F10 menu focus, and Ctrl+V paste. Returns true when
-//  the key was claimed. Every accelerator the menu advertises is dispatched
-//  from the accelerator table instead, so nothing here duplicates one; an
+//  mnemonic navigation and F10 menu focus. Returns true when the key was
+//  claimed. Every shortcut the menus show is dispatched from the accelerator
+//  table instead, before this runs, and no character arrives for it; an
 //  unmatched Alt+key deliberately falls through, since Alt is the //e's
 //  Open / Closed Apple and belongs to the guest.
 //
@@ -1344,15 +1344,6 @@ bool EmulatorShell::HandleHostMetaShortcut (WPARAM vk, bool ctrlHeld, bool altHe
         // (dropdown closed). Exiting the ring is handled inside
         // HandleChromeFocusKey, which intercepts F10 once the ring is active.
         SetChromeFocusIndex (s_kChromeFocusMenuFirst);
-    }
-    else if (vk == 'V' && ctrlHeld && !altHeld)
-    {
-        // Windows has already synthesized this combo's WM_CHAR (^V, 0x16);
-        // without the swallow it lands in the guest keyboard latch AHEAD of
-        // the pasted text, planting an invisible control byte in the input
-        // line (the classic paste-then-SYNTAX-ERROR).
-        m_swallowMetaChar = true;
-        m_input->PasteClipboardText();
     }
     else
     {

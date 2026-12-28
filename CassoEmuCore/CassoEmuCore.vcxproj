@@ -1138,6 +1138,7 @@
     <ClCompile Include="Seams\IntentReplyTracker.cpp" />
     <ClCompile Include="Seams\Win32ProcessLauncher.cpp" />
     <ClCompile Include="Seams\Win32WindowCloak.cpp" />
+    <ClCompile Include="Seams\Win32KeyboardLayoutInfo.cpp" />
     <ClCompile Include="Seams\Win32ShellIcons.cpp" />
     <ClCompile Include="Seams\Win32UserClasses.cpp" />
     <ClCompile Include="Config\FileAssociations.cpp" />
@@ -2141,6 +2142,9 @@
     <ClCompile Include="Shell\FrameClock.cpp" />
     <ClCompile Include="Shell\Input\AppleKeyMapping.cpp" />
     <ClCompile Include="Shell\Input\ShellKeyRouting.cpp" />
+    <ClCompile Include="Shell\Input\EmulatorShortcuts.cpp" />
+    <ClCompile Include="Shell\Input\ShortcutSet.cpp" />
+    <ClCompile Include="Shell\Input\ShortcutText.cpp" />
     <ClCompile Include="Shell\Input\CapsLockTracker.cpp" />
     <ClCompile Include="Shell\Layout\DriveRowLayout.cpp" />
     <ClCompile Include="Shell\Layout\DriveBarFan.cpp" />
@@ -3192,6 +3196,7 @@
     <ClInclude Include="Seams\IShellIcons.h" />
     <ClInclude Include="Seams\Win32ProcessLauncher.h" />
     <ClInclude Include="Seams\Win32WindowCloak.h" />
+    <ClInclude Include="Seams\Win32KeyboardLayoutInfo.h" />
     <ClInclude Include="Seams\Win32ShellIcons.h" />
     <ClInclude Include="Seams\IUserClasses.h" />
     <ClInclude Include="Seams\Win32UserClasses.h" />
@@ -4137,6 +4142,10 @@
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
+    <ClInclude Include="Shell\Input\IKeyboardLayoutInfo.h" />
+    <ClInclude Include="Shell\Input\EmulatorShortcuts.h" />
+    <ClInclude Include="Shell\Input\ShortcutSet.h" />
+    <ClInclude Include="Shell\Input\ShortcutText.h" />
     <ClInclude Include="Shell\Input\CapsLockTracker.h" />
     <ClInclude Include="Shell\Layout\DriveRowLayout.h" />
     <ClInclude Include="Shell\Layout\DriveBarFan.h" />

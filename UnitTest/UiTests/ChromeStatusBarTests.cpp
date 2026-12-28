@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Shell/Input/IKeyboardLayoutInfo.h"
+#include "Shell/Input/ShortcutSet.h"
 #include "resource.h"
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/EmulatorCommands.h"
@@ -218,6 +220,7 @@ public:
 
         scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
         commands.SetDispatch ([&dispatched] (WORD id) { dispatched.push_back (id); });
+        commands.SetShortcutText (ShortcutSet(), NullKeyboardLayoutInfo());
         commands.BuildStatusBar (bar, volume);
         bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
 

@@ -291,7 +291,6 @@
 #define IDM_HELP_ABOUT              40042
 
 // Accelerator table
-#define IDR_ACCELERATOR             101
 
 // Application icons. Windows uses the icon with the lowest numerical
 // resource ID as the EXE's shell icon, so the default app icon
