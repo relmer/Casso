@@ -189,11 +189,16 @@ public:
     // tract position, exposed so tests can assert transitions directly.
     double   GetFormantCenter (int stage) const { return m_fCur[stage]; }
 
-    uint16_t GetInflectionValue  () const;
-    double   GetFrameDurationSec () const;
-    double   GetPhonemeDurationSec () const;
-    double   GetFilterFrequencyHz () const;
-    double   GetInflectionFrequencyHz () const;
+    uint16_t  GetInflectionValue       () const { return GetInflectionValue (m_reg[kRegInflection], m_reg[kRegRateInflection]); }
+    double    GetFrameDurationSec      () const;
+    double    GetPhonemeDurationSec    () const;
+    double    GetFilterFrequencyHz     () const;
+    double    GetInflectionFrequencyHz () const { return GetInflectionFrequencyHz (GetInflectionValue(), m_xckHz); }
+
+    //  The same from two register bytes, and from an inflection and a clock,
+    //  for a chip known only by the values written to it.
+    static uint16_t  GetInflectionValue       (Byte inflection, Byte rateInflection);
+    static double    GetInflectionFrequencyHz (uint16_t inflection, double xckHz);
 
     static Byte  SelectRegister (Byte address);
 

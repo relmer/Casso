@@ -289,6 +289,7 @@ namespace LogGrouperTests
             constexpr Byte         kAe      = 0x0C;
             constexpr Byte         kHalf    = 0x07;
             constexpr Byte         kFull    = 0x0F;
+            constexpr Byte         kPitch   = 0xB7;       // with bit 11, 218 Hz
             SoundLogGrouper        sounds;
             std::vector<CommLane>  lanes;
             std::vector<IoLogRow>  rows;
@@ -306,6 +307,8 @@ namespace LogGrouperTests
             //  from inside it and up to a pause.
             write (1'000,  4, Ssi263::kRegDurationPhoneme, kAe);
             write (1'050,  4, Ssi263::kRegCtlArtAmp,       kFull);
+            write (1'060,  4, Ssi263::kRegInflection,      kPitch);
+            write (1'070,  4, Ssi263::kRegRateInflection,  Ssi263::kInflect11);
             write (20'000, 5, Ssi263::kRegCtlArtAmp,       kHalf);
             write (20'050, 5, Ssi263::kRegDurationPhoneme, kAe);
             write (30'000, 5, Ssi263::kRegDurationPhoneme, kAe);
@@ -322,13 +325,13 @@ namespace LogGrouperTests
 
             Assert::AreEqual ((size_t) 1, lanes[1].segments.size());
             Assert::AreEqual ((uint64_t) 50'000, lanes[1].segments[0].last, L"the power turned off");
-            Assert::AreEqual (SoundLanes::kMaxLevel, lanes[1].segments[0].level);
-            Assert::IsTrue   (lanes[1].segments[0].note.ends_with (L", amplitude 15"), lanes[1].segments[0].note.c_str());
+            Assert::AreEqual (SoundLanes::GetLevel (218.0), lanes[1].segments[0].level);
+            Assert::AreEqual (std::wstring (L"phoneme AE (dad), 218 Hz (A3 -12), amplitude 15"), lanes[1].segments[0].note);
 
             Assert::AreEqual ((size_t) 1, lanes[5].segments.size(), L"the same phoneme again goes on");
             Assert::AreEqual ((uint64_t) 20'000, lanes[5].segments[0].first);
             Assert::AreEqual ((uint64_t) 60'000, lanes[5].segments[0].last);
-            Assert::IsTrue   (lanes[5].segments[0].level < SoundLanes::kMaxLevel);
+            Assert::AreEqual (SoundLanes::GetLevel (0.0), lanes[5].segments[0].level, L"no pitch in the log yet");
 
             rows.back().event.chip = 1;
             sounds.Build      (rows, UINT64_MAX, true);

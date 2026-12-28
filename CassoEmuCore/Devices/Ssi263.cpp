@@ -621,11 +621,11 @@ bool Ssi263::IsSilent() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint16_t Ssi263::GetInflectionValue() const
+uint16_t Ssi263::GetInflectionValue (Byte inflection, Byte rateInflection)
 {
-    uint16_t   high = static_cast<uint16_t> ((m_reg[kRegRateInflection] & kInflect11) != 0 ? 0x800 : 0);
-    uint16_t   mid  = static_cast<uint16_t> (static_cast<uint16_t> (m_reg[kRegInflection]) << 3);
-    uint16_t   low  = static_cast<uint16_t> (m_reg[kRegRateInflection] & kInflectLowMask);
+    uint16_t   high = static_cast<uint16_t> ((rateInflection & kInflect11) != 0 ? 0x800 : 0);
+    uint16_t   mid  = static_cast<uint16_t> (static_cast<uint16_t> (inflection) << 3);
+    uint16_t   low  = static_cast<uint16_t> (rateInflection & kInflectLowMask);
 
 
 
@@ -711,13 +711,13 @@ double Ssi263::GetFilterFrequencyHz() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-double Ssi263::GetInflectionFrequencyHz() const
+double Ssi263::GetInflectionFrequencyHz (uint16_t inflection, double xckHz)
 {
-    double   divisor = 8.0 * (4096.0 - static_cast<double> (GetInflectionValue()));
+    double   divisor = 8.0 * (4096.0 - static_cast<double> (inflection));
 
 
 
-    return (divisor > 0.0) ? (m_xckHz / divisor) : 0.0;
+    return (divisor > 0.0) ? (xckHz / divisor) : 0.0;
 }
 
 

@@ -16,8 +16,8 @@
 //
 //  The sound log's lanes: one for the speaker, one for each channel of each
 //  AY-3-8910 a program wrote to, and one for each speech chip, card by card. A
-//  lane is up while its channel sounds. It is higher for a higher note, and a
-//  speech chip's for a higher amplitude.
+//  lane is up while its channel sounds, and higher for a higher note, which for
+//  a speech chip is its inflection.
 //
 //  A channel has a note once the log has its volume and its period. Without the
 //  mixer's setting in the log, its tone counts as on. A speech chip sounds its

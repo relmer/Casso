@@ -2073,10 +2073,10 @@ Over the sound log's list is a graph with a lane for the speaker, one for
 each channel of each AY-3-8910 a program wrote to, and one for each SSI-263
 speech chip. A lane is up while its channel sounds, and higher for a higher
 note. A speech chip's lane is up from each phoneme to the next pause or power
-down, and higher for a higher amplitude. With more than one card, each lane
+down, at the pitch its inflection sets. With more than one card, each lane
 shows its card's slot. The tip shows each lane's note, noise, volume, or phoneme
-at the pointer. Zoom and pan the graph as you do the serial
-log's, and turn it off with **Graph** on the bar.
+at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
+off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
 of one frame. The picture shows a band for each mode, with the blanking dimmed,

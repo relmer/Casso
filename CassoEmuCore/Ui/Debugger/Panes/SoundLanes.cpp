@@ -59,6 +59,8 @@ SoundLanes::Sound SoundLanes::GetSound (const Chip & chip, int channel)
 //
 //  SoundLanes::GetSpeech
 //
+//  The card runs the chip from the machine's clock, as it does the AY-3-8910.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 SoundLanes::Sound SoundLanes::GetSpeech (const Chip & chip)
@@ -67,6 +69,7 @@ SoundLanes::Sound SoundLanes::GetSpeech (const Chip & chip)
     Byte    phoneme   = chip.registers.values[Ssi263::kRegDurationPhoneme] & Ssi263::kPhonemeMask;
     Byte    control   = chip.registers.values[Ssi263::kRegCtlArtAmp];
     int     amplitude = control & Ssi263::kAmplitudeMask;
+    double  hz        = 0.0;
     Sound   sound;
 
 
@@ -76,18 +79,22 @@ SoundLanes::Sound SoundLanes::GetSpeech (const Chip & chip)
         return sound;
     }
 
-    if (!isKnown (Ssi263::kRegCtlArtAmp))
-    {
-        return { TextEncoding::NarrowToWide (std::format ("phoneme {}", Ssi263::GetPhonemeName (phoneme))), kMaxLevel };
-    }
-
-    if ((control & Ssi263::kCtl) != 0 || amplitude == 0)
+    if (isKnown (Ssi263::kRegCtlArtAmp) && ((control & Ssi263::kCtl) != 0 || amplitude == 0))
     {
         return sound;
     }
 
-    sound.note  = TextEncoding::NarrowToWide (std::format ("phoneme {}, amplitude {}", Ssi263::GetPhonemeName (phoneme), amplitude));
-    sound.level = kBaseLevel + (kMaxLevel - kBaseLevel) * amplitude / Ssi263::kAmplitudeMask;
+    if (isKnown (Ssi263::kRegInflection) && isKnown (Ssi263::kRegRateInflection))
+    {
+        hz = Ssi263::GetInflectionFrequencyHz (Ssi263::GetInflectionValue (chip.registers.values[Ssi263::kRegInflection], chip.registers.values[Ssi263::kRegRateInflection]),
+                                               Ay8910::kDefaultClockHz);
+    }
+
+    sound.level = GetLevel (hz);
+    sound.note  = TextEncoding::NarrowToWide (std::format ("phoneme {}{}{}",
+                                                           Ssi263::GetPhonemeName (phoneme),
+                                                           (hz > 0.0) ? ", " + DeviceValueText::FormatTone (hz) : std::string(),
+                                                           isKnown (Ssi263::kRegCtlArtAmp) ? std::format (", amplitude {}", amplitude) : std::string()));
 
     return sound;
 }
