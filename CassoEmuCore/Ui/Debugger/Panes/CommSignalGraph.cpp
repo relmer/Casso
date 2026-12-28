@@ -391,12 +391,12 @@ void CommSignalGraph::PaintLevels (
     int       level  = lane.restLevel;
     float     x      = GetX (m_first);
     uint64_t  reach  = m_first;
-    auto      levelY = [&] (int value) { return (value != 0) ? high : low; };
+    auto      levelY = [&] (int value) { return low - (low - high) * (float) std::clamp (value, 0, lane.maxLevel) / (float) lane.maxLevel; };
     auto      run    = [&] (float to, int value)
     {
         if (value != level)
         {
-            painter.DrawLine (x, high, x, low, thick, color);
+            painter.DrawLine (x, std::min (levelY (level), levelY (value)), x, std::max (levelY (level), levelY (value)), thick, color);
             level = value;
         }
 

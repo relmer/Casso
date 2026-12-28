@@ -8,6 +8,7 @@
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
+class LogGraphPart;
 class LogHexPart;
 class VideoGraphPart;
 
@@ -53,8 +54,16 @@ public:
     void                         PlaceBar           () override { m_bar.Place(); }
     bool                         RouteBarMouse      (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
     bool                         RouteEditKey       (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+    bool                         RouteEarlyMouse    (const DxuiMouseEvent & ev) override;
+    bool                         RouteContentMouse  (const DxuiMouseEvent & ev) override;
+    bool                         RouteMiddleMouse   (const DxuiMouseEvent & ev) override;
+    bool                         ZoomContent        (float notches, std::optional<POINT> clientPx) override;
+    bool                         ResetContentZoom   () override;
     bool                         AddMenuItems       (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                         AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+
+    //  The graph over the list of a log with one LogGraphPart draws, or null.
+    LogGraphPart               * GetLaneGraph       () const { return m_laneGraph.get(); }
 
 protected:
     //  The model's own text, options and visibility, and the column that
@@ -100,6 +109,17 @@ protected:
     //  The toggle of a log's hex view.
     std::shared_ptr<DxuiCommand> AddHexEntry        (std::vector<DxuiToolbar::Entry> & entries);
 
+    //  The graph's toggle and its zoom, and the pane's least height again once
+    //  the graph's changes.
+    void                         AddGraphEntries    (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
+    void                         OnGraphChanged     ();
+    virtual int                  GetMinimumDip      () const;
+    void                         UpdateMinimum      ();
+
+    //  Its options, or an empty string in a log without one.
+    std::string                  GetGraphOptions    () const;
+    void                         SetGraphOptions    (const std::string & text);
+
     bool                         CopyRows           (bool isAll);
 
     //  The symbol at or before an address, or an empty string.
@@ -120,6 +140,7 @@ protected:
     std::unique_ptr<DebuggerPaneFrame>           m_frame;
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
     ILogGroups                                 * m_groups         = nullptr;
+    std::unique_ptr<LogGraphPart>                m_laneGraph;
     std::shared_ptr<const SymbolTable>           m_symbols;
     std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
     bool                                         m_isOpened       = false;
@@ -261,7 +282,7 @@ public:
     IoLogPane                   & GetModel       () const { return *m_model; }
 
     //  The video log's graph and frame picture; null in the sound log.
-    VideoGraphPart              * GetGraphPart   () const { return m_graph.get(); }
+    VideoGraphPart              * GetGraphPart   () const { return m_videoGraph; }
 
     void                          CreateControls () override;
     void                          Configure      () override;
@@ -269,13 +290,6 @@ public:
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
     bool                          AddMenuItems   (DxuiListView * list, int row, PaneMenuItems & items) override;
-
-    bool                          RouteEarlyMouse   (const DxuiMouseEvent & ev) override;
-    bool                          RouteContentMouse (const DxuiMouseEvent & ev) override;
-    bool                          RouteMiddleMouse  (const DxuiMouseEvent & ev) override;
-    bool                          RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                          ZoomContent       (float notches, std::optional<POINT> clientPx) override;
-    bool                          ResetContentZoom  () override;
 
     //  Moves the machine to just after a row's instruction in its history.
     void                          GoToRow        (int row);
@@ -297,8 +311,6 @@ private:
     bool                   IsVideo         () const { return m_kind == DebugLogKind::Video; }
     void                   SetBarEntries   ();
     void                   AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries);
-    void                   OnGraphChanged  ();
-    void                   UpdateMinimum   ();
     void                   ShowModelRows   ();
     void                   OpenRepeats     (int row, bool isOpen);
     std::optional<size_t>  GetRowIndex     (int row) const;
@@ -311,5 +323,5 @@ private:
     IPaneNavigator                    & m_navigator;
     const LatestSnapshot              & m_latest;
     std::unique_ptr<IoLogPane>          m_model;
-    std::unique_ptr<VideoGraphPart>     m_graph;
+    VideoGraphPart                    * m_videoGraph = nullptr;
 };

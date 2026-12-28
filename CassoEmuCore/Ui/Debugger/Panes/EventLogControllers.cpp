@@ -10,7 +10,9 @@
 #include "Ui/Debugger/Panes/DiskLogPane.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogGraphPart.h"
 #include "Ui/Debugger/Panes/LogHexPart.h"
+#include "Ui/Debugger/Panes/SoundGraphPart.h"
 #include "Ui/Debugger/Panes/VideoFrameModes.h"
 #include "Ui/Debugger/Panes/VideoGraphPart.h"
 #include "Ui/Debugger/ToolbarBoxEntry.h"
@@ -30,9 +32,9 @@ static constexpr int  s_kIoLogClear        = 10;
 static constexpr int  s_kIoLogSave         = 11;
 static constexpr int  s_kVideoRepeats      = 12;
 static constexpr int  s_kVideoReads        = 13;
-static constexpr int  s_kVideoGraph        = 14;
-static constexpr int  s_kVideoZoomIn       = 15;
-static constexpr int  s_kVideoZoomOut      = 16;
+static constexpr int  s_kLogGraph          = 14;
+static constexpr int  s_kLogGraphZoomIn    = 15;
+static constexpr int  s_kLogGraphZoomOut   = 16;
 
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
@@ -494,6 +496,147 @@ void EventLogController::AddGroupEntry (std::vector<DxuiToolbar::Entry> & entrie
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EventLogController::AddGraphEntries
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip)
+{
+    std::shared_ptr<DxuiCommand>  command;
+
+
+
+    command            = AddEntry (entries, s_kLogGraph, L"Graph", tip, DxuiToolbar::Kind::Toggle, 1);
+    command->isChecked = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this]
+    {
+        m_laneGraph->Show  (!m_laneGraph->IsShown());
+        OnGraphChanged();
+        m_paneLayout.RelayoutDock();
+        m_paneLayout.Repaint();
+    };
+
+    command            = AddEntry (entries, s_kLogGraphZoomIn, L"Zoom in", L"Zoom in to half as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2ZoomIn;
+    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this] { (void) m_laneGraph->Zoom (true); };
+    entries.back().iconOnly = true;
+
+    command            = AddEntry (entries, s_kLogGraphZoomOut, L"Zoom out", L"Zoom out to twice as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2ZoomOut;
+    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this] { (void) m_laneGraph->Zoom (false); };
+    entries.back().iconOnly = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::OnGraphChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::OnGraphChanged()
+{
+    UpdateMinimum();
+    SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetMinimumDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int EventLogController::GetMinimumDip() const
+{
+    return (m_laneGraph != nullptr) ? m_laneGraph->GetMinimumDip() : kMinListDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::UpdateMinimum
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::UpdateMinimum()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (GetMinimumDip());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetGraphOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string EventLogController::GetGraphOptions() const
+{
+    return (m_laneGraph != nullptr) ? m_laneGraph->GetOptionsText() : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::SetGraphOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::SetGraphOptions (const std::string & text)
+{
+    if (m_laneGraph != nullptr)
+    {
+        m_laneGraph->SetOptionsText (text);
+        UpdateMinimum();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController mouse and zoom
+//
+//
+//  A log with no graph here has no use for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EventLogController::RouteEarlyMouse   (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteEarlyMouse (ev, m_frame.get()); }
+bool EventLogController::RouteContentMouse (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteMouse (ev); }
+bool EventLogController::RouteMiddleMouse  (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteMiddleMouse (ev); }
+bool EventLogController::ZoomContent       (float notches, std::optional<POINT>)  { return m_laneGraph != nullptr && m_laneGraph->Zoom (notches > 0.0f); }
+bool EventLogController::ResetContentZoom()                                      { return m_laneGraph != nullptr && m_laneGraph->ResetZoom(); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EventLogController::RepaintGroups
 //
 //  A row already in the list has new text once entries are added to it.
@@ -652,12 +795,23 @@ bool EventLogController::CopyRows (bool isAll)
 //
 //  EventLogController::RouteEditKey
 //
-//  Ctrl+C in the log's list copies its selected rows.
+//  Ctrl+C in the log's list copies its selected rows. The graph's keys work
+//  from anywhere in the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EventLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 {
+    std::vector<IDxuiControl *>  controls = GetControls();
+    bool                         isInPane = focused != nullptr && std::ranges::find (controls, focused) != controls.end();
+
+
+
+    if (m_laneGraph != nullptr && isInPane && m_laneGraph->RouteKey (ev))
+    {
+        return true;
+    }
+
     return ev.kind == DxuiKeyEventKind::Down && ev.ctrl && !ev.alt && !ev.shift && ev.vk == 'C' && focused == m_list && CopyRows (false);
 }
 
@@ -1310,7 +1464,14 @@ IoLogController::IoLogController (const DebuggerPaneParts & parts, DebugLogKind 
 {
     if (IsVideo())
     {
-        m_graph = std::make_unique<VideoGraphPart> (parts);
+        std::unique_ptr<VideoGraphPart>  graph = std::make_unique<VideoGraphPart> (parts);
+
+        m_videoGraph = graph.get();
+        m_laneGraph  = std::move (graph);
+    }
+    else
+    {
+        m_laneGraph = std::make_unique<SoundGraphPart> (parts);
     }
 }
 
@@ -1348,13 +1509,13 @@ void IoLogController::CreateControls()
         }
     }, IsVideo());
 
-    if (m_graph == nullptr)
+    m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
+
+    if (!IsVideo())
     {
         ConfigureGroups (*m_model);
         return;
     }
-
-    m_graph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
 
     m_model->SetSymbolFn     ([this] (Word address)         { return FindSymbol (address); });
     m_list->SetOnTreeToggled ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
@@ -1403,28 +1564,10 @@ void IoLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
-    m_frame->AddPart ((m_graph != nullptr) ? m_graph->GetContent() : m_list);
+    m_frame->AddPart (m_laneGraph->GetContent());
     UpdateMinimum();
 
     dock.AddPane (m_id, m_title, m_frame.get());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::UpdateMinimum
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void IoLogController::UpdateMinimum()
-{
-    if (m_frame != nullptr)
-    {
-        m_frame->SetMinFillDip ((m_graph != nullptr) ? m_graph->GetMinimumDip() : kMinListDip);
-    }
 }
 
 
@@ -1443,11 +1586,7 @@ std::vector<IDxuiControl *> IoLogController::GetControls() const
 
 
 
-    if (m_graph != nullptr)
-    {
-        controls.append_range (m_graph->GetControls());
-    }
-
+    controls.append_range (m_laneGraph->GetControls());
     controls.push_back (m_list);
     controls.push_back (m_bar.GetBar());
 
@@ -1487,13 +1626,15 @@ void IoLogController::SetBarEntries()
     command->dispatch = [this] { Save(); };
     entries.back().iconOnly = true;
 
-    if (m_graph != nullptr)
+    if (IsVideo())
     {
+        AddGraphEntries (entries, L"Show the graph of the display switches and the picture of a frame");
         AddVideoEntries (entries);
     }
     else
     {
-        AddGroupEntry (entries);
+        AddGraphEntries (entries, L"Show the graph of the notes of the speaker and each sound channel");
+        AddGroupEntry   (entries);
     }
 
     entries.push_back (m_paneBars.GetFindEntry (m_id));
@@ -1580,10 +1721,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
     m_model->Refresh();
     m_model->FollowScroll();
 
-    if (m_graph != nullptr)
-    {
-        m_graph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
-    }
+    m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
 
     if (m_model->TakeCountChange())
     {
@@ -1608,28 +1746,6 @@ void IoLogController::AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries
     std::shared_ptr<DxuiCommand>  command;
 
 
-
-    command            = AddEntry (entries, s_kVideoGraph, L"Graph", L"Show the graph of the display switches and the picture of a frame", DxuiToolbar::Kind::Toggle, 1);
-    command->isChecked = [this] { return m_graph->IsShown(); };
-    command->dispatch  = [this]
-    {
-        m_graph->Show  (!m_graph->IsShown());
-        OnGraphChanged();
-        m_paneLayout.RelayoutDock();
-        m_paneLayout.Repaint();
-    };
-
-    command            = AddEntry (entries, s_kVideoZoomIn, L"Zoom in", L"Zoom in to half as much time across the graph", DxuiToolbar::Kind::Command, 1);
-    command->glyph     = s_kpszMdl2ZoomIn;
-    command->isEnabled = [this] { return m_graph->IsShown(); };
-    command->dispatch  = [this] { (void) m_graph->Zoom (true); };
-    entries.back().iconOnly = true;
-
-    command            = AddEntry (entries, s_kVideoZoomOut, L"Zoom out", L"Zoom out to twice as much time across the graph", DxuiToolbar::Kind::Command, 1);
-    command->glyph     = s_kpszMdl2ZoomOut;
-    command->isEnabled = [this] { return m_graph->IsShown(); };
-    command->dispatch  = [this] { (void) m_graph->Zoom (false); };
-    entries.back().iconOnly = true;
 
     command            = AddEntry (entries, s_kVideoRepeats, L"All repeats", L"Show every repeat of a change that is the same in each frame", DxuiToolbar::Kind::Toggle, 2);
     command->isChecked = [this] { return m_model->IsRepeatsShown(); };
@@ -1680,22 +1796,6 @@ void IoLogController::OpenRepeats (int row, bool isOpen)
     m_model->OpenRepeats (row, isOpen);
     ShowModelRows();
     m_list->SetTopRow (topRow);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::OnGraphChanged
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void IoLogController::OnGraphChanged()
-{
-    UpdateMinimum();
-    SaveOptions();
 }
 
 
@@ -1771,7 +1871,7 @@ bool IoLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     index = GetRowIndex (row);
 
-    if (m_graph != nullptr && index.has_value() && VideoFrameModes::IsVideo (m_model->GetRows().GetRows()[*index]))
+    if (IsVideo() && index.has_value() && VideoFrameModes::IsVideo (m_model->GetRows().GetRows()[*index]))
     {
         address = (Word) m_model->GetRows().GetRows()[*index].event.block;
 
@@ -1788,110 +1888,13 @@ bool IoLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IoLogController::RouteEarlyMouse
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::RouteEarlyMouse (const DxuiMouseEvent & ev)
-{
-    return m_graph != nullptr && m_graph->RouteEarlyMouse (ev, m_frame.get());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::RouteContentMouse
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::RouteContentMouse (const DxuiMouseEvent & ev)
-{
-    return m_graph != nullptr && m_graph->RouteMouse (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::RouteMiddleMouse
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::RouteMiddleMouse (const DxuiMouseEvent & ev)
-{
-    return m_graph != nullptr && m_graph->RouteMiddleMouse (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::RouteEditKey
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
-{
-    std::vector<IDxuiControl *>  controls = GetControls();
-    bool                         isInPane = focused != nullptr && std::ranges::find (controls, focused) != controls.end();
-
-
-
-    return (m_graph != nullptr && isInPane && m_graph->RouteKey (ev)) || EventLogController::RouteEditKey (ev, focused);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::ZoomContent
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::ZoomContent (float notches, std::optional<POINT> clientPx)
-{
-    (void) clientPx;
-
-    return m_graph != nullptr && m_graph->Zoom (notches > 0.0f);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogController::ResetContentZoom
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool IoLogController::ResetContentZoom()
-{
-    return m_graph != nullptr && m_graph->ResetZoom();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  IoLogController::GetOptionsText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string IoLogController::GetOptionsText() const
 {
-    return m_model->GetOptionsText() + ((m_graph != nullptr) ? m_graph->GetOptionsText() : std::string());
+    return m_model->GetOptionsText() + GetGraphOptions();
 }
 
 
@@ -1907,12 +1910,7 @@ std::string IoLogController::GetOptionsText() const
 void IoLogController::SetOptionsText (const std::string & text)
 {
     m_model->SetOptionsText (text);
-
-    if (m_graph != nullptr)
-    {
-        m_graph->SetOptionsText (text);
-        UpdateMinimum();
-    }
+    SetGraphOptions         (text);
 }
 
 

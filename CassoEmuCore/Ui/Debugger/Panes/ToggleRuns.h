@@ -24,6 +24,14 @@ class ToggleRuns
 public:
     static constexpr double  kClockHz = 1020484.0;
 
+    struct Run
+    {
+        uint64_t  firstCycle = 0;
+        uint64_t  lastCycle  = 0;
+        size_t    count      = 0;
+        bool      isTone     = true;     // every cycle so far is as long as the first
+    };
+
     void    Restart ();
     void    End     () { m_current.reset(); }
 
@@ -34,6 +42,11 @@ public:
     //  of a first row.
     std::wstring  Format (size_t first) const;
 
+    //  The runs, each by its first row, and a run's tone in Hz, or 0 for one
+    //  with no steady rate.
+    const std::map<size_t, Run> &  GetRuns () const { return m_runs; }
+    static double                  GetRate (const Run & run);
+
     //  "250 ms" or "1.2 s".
     static std::string  FormatLength (uint64_t cycles);
 
@@ -41,14 +54,6 @@ private:
     //  Half a cycle of the lowest tone a run can have, 20 Hz.
     static constexpr uint64_t  kMaxGap      = 25'512;
     static constexpr size_t    kToneToggles = 6;     // the fewest a tone has
-
-    struct Run
-    {
-        uint64_t  firstCycle = 0;
-        uint64_t  lastCycle  = 0;
-        size_t    count      = 0;
-        bool      isTone     = true;     // every cycle so far is as long as the first
-    };
 
     static bool  IsSame (uint64_t period, uint64_t other);
 

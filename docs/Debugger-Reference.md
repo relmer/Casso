@@ -2069,6 +2069,12 @@ frames. Click the arrow there, or press the Right arrow key, to show each one,
 and the Left arrow key to hide them again. **All repeats** on the bar shows
 every row, and **Timing reads** adds the reads described above.
 
+Over the sound log's list is a graph with a lane for the speaker and one for
+each channel of each AY-3-8910 a program wrote to. A lane is up while its
+channel sounds, and higher for a higher note. The tip shows each lane's note,
+noise and volume at the pointer. Zoom and pan the graph as you do the serial
+log's, and turn it off with **Graph** on the bar.
+
 Over the video log's list are a graph with a lane for each switch and a picture
 of one frame. The picture shows a band for each mode, with the blanking dimmed,
 and a mark at the selected row's place in the frame. Point to it for the mode, the scanline
@@ -2186,7 +2192,9 @@ where the program and not the hardware caused the entry.
   INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
   and the //c's ROM bank. The Memory column shows what reads and writes go to
   after the change. A change that one instruction makes again and again is one
-  row with the number of times.
+  row with the number of times. The graph over the list has a lane for each
+  language card switch, and for any other switch that was on in the time it
+  covers. Zoom, pan and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the address it interrupted. A request is
   one row, with the cycles until the CPU took it, the cycles until it ended,

@@ -148,9 +148,30 @@ std::string ToggleRuns::FormatLength (uint64_t cycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ToggleRuns::Format
+//  ToggleRuns::GetRate
+//
 //
 //  Two toggles are one cycle of the tone, so its rate is half the toggles'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double ToggleRuns::GetRate (const Run & run)
+{
+    if (!run.isTone || run.count < kToneToggles || run.lastCycle == run.firstCycle)
+    {
+        return 0.0;
+    }
+
+    return kClockHz * (double) (run.count - 1) / (2.0 * (double) (run.lastCycle - run.firstCycle));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ToggleRuns::Format
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -158,7 +179,7 @@ std::wstring ToggleRuns::Format (size_t first) const
 {
     std::map<size_t, Run>::const_iterator  found  = m_runs.find (first);
     uint64_t                               cycles = 0;
-    double                                 half   = 0.0;
+    double                                 hz     = 0.0;
 
 
 
@@ -168,13 +189,12 @@ std::wstring ToggleRuns::Format (size_t first) const
     }
 
     cycles = found->second.lastCycle - found->second.firstCycle;
+    hz     = GetRate (found->second);
 
-    if (!found->second.isTone || found->second.count < kToneToggles || cycles == 0)
+    if (hz <= 0.0)
     {
         return std::format (L"Toggled {} times in {}", DebuggerStatusText::FormatCount (found->second.count), TextEncoding::NarrowToWide (FormatLength (cycles)));
     }
 
-    half = (double) cycles / (double) (found->second.count - 1);
-
-    return TextEncoding::NarrowToWide (std::format ("{} for {}", DeviceValueText::FormatTone (kClockHz / (2.0 * half)), FormatLength (cycles + (uint64_t) half)));
+    return TextEncoding::NarrowToWide (std::format ("{} for {}", DeviceValueText::FormatTone (hz), FormatLength (cycles + (uint64_t) (kClockHz / (2.0 * hz)))));
 }

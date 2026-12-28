@@ -46,10 +46,13 @@ struct CommTimeScale
     double    baud     = 0.0;
 };
 
+//  A level is drawn at its part of `maxLevel` up the lane, and any level over
+//  that at the top.
 struct CommLane
 {
     std::wstring              name;
     int                       restLevel = 1;
+    int                       maxLevel  = 1;
     std::wstring              restNote;
     std::vector<CommSegment>  segments;
     std::vector<CommMark>     marks;

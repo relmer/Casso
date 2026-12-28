@@ -30,6 +30,7 @@ public:
 
 protected:
     void    Restart   () override;
+    void    EndGroups (bool isUnknown) override;
     size_t  FindGroup (const Rows & rows, size_t index) override;
 
 private:

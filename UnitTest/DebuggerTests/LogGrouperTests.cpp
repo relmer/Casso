@@ -13,6 +13,7 @@
 #include "Ui/Debugger/Panes/MemoryLogGrouper.h"
 #include "Ui/Debugger/Panes/ProDosFileMap.h"
 #include "Ui/Debugger/Panes/SectorFileMap.h"
+#include "Ui/Debugger/Panes/SoundLanes.h"
 #include "Ui/Debugger/Panes/XmodemFrame.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -195,6 +196,80 @@ namespace LogGrouperTests
 
         //  A write of both halves of a tone's period and of its volume. The
         //  AY's clock is the machine's, and it divides that by 16.
+        TEST_METHOD (ARowBeforeAResetKeepsItsTone)
+        {
+            DxuiListView           list;
+            IoLogPane              pane (&list, [] (const DebugLogRequest &) {}, false);
+            std::vector<IoLogRow>  rows;
+
+
+
+            for (uint64_t i = 0; i < 100; i++)
+            {
+                rows.push_back (MakeIo (i + 1, { .cycle = 1000 + i * 1160, .kind = IoEventKind::Speaker, .address = 0xC030 }));
+            }
+
+            rows.push_back (MakeIo (101, { .cycle = 200'000 }));
+            rows.back().kind = DebugLogRowKind::Reset;
+
+            Show (pane, rows);
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::IsTrue   (GetColumn (pane, IoLogPane::kEvent)[1].starts_with (L"440 Hz (A4"), GetColumn (pane, IoLogPane::kEvent)[1].c_str());
+        }
+
+
+        TEST_METHOD (TheSpeakerAndEachChannelHaveALane)
+        {
+            constexpr size_t               kSpeaker = 0;
+            constexpr size_t               kA       = 1;
+            constexpr size_t               kB       = 2;
+            std::set<SoundLanes::ChipKey>  chips;
+            std::vector<CommLane>          lanes;
+            std::vector<IoLogRow>          rows;
+            uint64_t                       position = 1;
+            auto                           write    = [&] (uint64_t cycle, Byte reg, Byte value)
+            {
+                rows.push_back (MakeIo (position++, { .cycle = cycle, .kind = IoEventKind::AyWrite, .slot = 4, .reg = reg, .value = value }));
+            };
+
+
+
+            //  A note on channel A, an octave higher at 40000, off at 60000.
+            write (1000,   0, 145);
+            write (1040,   1, 0);
+            write (1080,   7, 0x3E);
+            write (1120,   8, 12);
+            write (40'000, 0, 72);
+            write (60'000, 8, 0);
+
+            for (uint64_t i = 0; i < 20; i++)
+            {
+                rows.push_back (MakeIo (position++, { .cycle = 100'000 + i * 1160, .kind = IoEventKind::Speaker, .address = 0xC030 }));
+            }
+
+            SoundLanes::Build (rows, rows.size() - 1, UINT64_MAX, 10'000, 200'000, chips, lanes);
+
+            Assert::AreEqual ((size_t) 4, lanes.size());
+            Assert::AreEqual (std::wstring (L"AY 1 A"), lanes[kA].name);
+            Assert::AreEqual ((size_t) 2, lanes[kA].segments.size());
+            Assert::IsTrue   (lanes[kA].segments[0].note.starts_with (L"440 Hz (A4"), lanes[kA].segments[0].note.c_str());
+            Assert::IsTrue   (lanes[kA].segments[0].note.ends_with (L", volume 12"), L"from the writes before the span");
+            Assert::AreEqual ((uint64_t) 40'000, lanes[kA].segments[1].first);
+            Assert::AreEqual ((uint64_t) 60'000, lanes[kA].segments[1].last);
+            Assert::AreEqual (12, lanes[kA].segments[1].level - lanes[kA].segments[0].level, L"an octave up");
+            Assert::IsTrue   (lanes[kB].segments.empty());
+
+            Assert::AreEqual ((size_t) 1, lanes[kSpeaker].segments.size());
+            Assert::AreEqual ((uint64_t) 100'000, lanes[kSpeaker].segments[0].first);
+            Assert::IsTrue   (lanes[kSpeaker].segments[0].note.starts_with (L"440 Hz (A4"));
+
+            SoundLanes::Build (rows, 0, rows[1].position, 0, 200'000, chips, lanes);
+            Assert::AreEqual ((size_t) 4, lanes.size(), L"the chip still has its lanes");
+            Assert::IsTrue   (lanes[kA].segments.empty(), L"the machine is before the note");
+        }
+
+
         TEST_METHOD (WritesOfOneUpdateAreOneRowWithItsNotes)
         {
             constexpr std::array<std::pair<Byte, Byte>, 3>  kWrites = { { { 0, 145 }, { 1, 0 }, { 8, 12 } } };

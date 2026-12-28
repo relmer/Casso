@@ -17,7 +17,8 @@ class LogHexPart;
 //
 //  The drive, DOS, memory, interrupt or device log. Its bar has Find; its
 //  columns' chevrons filter its rows. The drive, DOS and device logs also have
-//  a hex view of the bytes their selected rows read, wrote or printed.
+//  a hex view of the bytes their selected rows read, wrote or printed, and the
+//  memory log has a graph of the map's switches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,6 +48,7 @@ protected:
     std::wstring       GetModelText     (bool isSelectedOnly) const override;
     std::string        GetOptionsText   () const override;
     void               SetOptionsText   (const std::string & text) override;
+    int                GetMinimumDip    () const override;
     void               SetModelShown    (bool isShown) override;
     size_t             GetTextColumn    () const override;
     void               SetMenus         () override {}
@@ -56,7 +58,8 @@ private:
     static const wchar_t *  GetPaneId    (DebugLogKind kind);
     static const wchar_t *  GetPaneTitle (DebugLogKind kind);
 
-    void  OnHexChanged ();
+    void                   OnHexChanged ();
+    std::optional<size_t>  GetRowIndex  (int row) const;
 
     IPaneBars                       & m_paneBars;
     IPanePlaces                     & m_panePlaces;

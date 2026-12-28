@@ -301,6 +301,11 @@
     <ClCompile Include="Ui\Debugger\Panes\UndoListPanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameModes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogLanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\MemoryGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SoundGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SoundLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoLogRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoLogText.cpp" />
@@ -2565,6 +2570,11 @@
     <ClInclude Include="Ui\Debugger\Panes\UndoListPanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoFrameModes.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoFrameView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogLanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\MemoryGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SoundGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SoundLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoLogRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoLogText.h" />

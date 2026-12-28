@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/DebugLogDelta.h"
+#include "Ui/Debugger/Panes/LogLanes.h"
 
 
 
@@ -41,5 +42,5 @@ public:
 
     static bool               IsVideo   (const IoLogRow & row);
     static uint64_t           GetStart  (const IoEvent & event) { return event.cycle - event.cycleInFrame; }
-    static uint16_t           GetBefore (const IoEvent & event) { return (uint16_t) ((event.length & ~event.turnedOn) | event.turnedOff); }
+    static uint16_t           GetBefore (const IoEvent & event) { return LogLanes::GetBefore (event); }
 };
