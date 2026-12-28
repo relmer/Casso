@@ -786,6 +786,11 @@ under the same disk.
 - **FR-024**: A drive MUST also move by drag and drop in the tree and by a
   "Move to..." command. A drive MUST be deletable, with a confirmation, since
   its runs are deleted with it.
+- **FR-024a**: An attached drive's menu MUST have "Replace with...", with the
+  entries of its position's dropdown except the drive itself. An external or
+  slot drive MUST be deletable while its computer is connected, unless a test
+  is running on it. Its position is empty afterward, and the dropdown there
+  MUST have no drive selected.
 - **FR-025**: The drive's page MUST display the date of the last test, the
   latest health of each check as green, yellow, red, or untested, whether the
   drive is verified, and commands for the full suite and for each test.

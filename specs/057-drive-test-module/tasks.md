@@ -285,6 +285,7 @@ This phase is after T139 and before Phase 19.
 - [X] T163 [US13] Draw a track with no sector read as a plain ring (FR-062)
 - [X] T164 [US3] Stop the suite's clock while a question is open (FR-042a)
 - [X] T166 [US13] Remove the dots and X's from the disk picture and its legend (FR-065)
+- [X] T167 [US2] Add "Replace with..." to a drive's menu, and enable Delete for a drive on a connected computer (FR-024a)
 - [ ] T165 [US13] Run the read test on a copy-protected disk on the owner's //c (FR-058b)
 
 ## Dependencies after the redesign

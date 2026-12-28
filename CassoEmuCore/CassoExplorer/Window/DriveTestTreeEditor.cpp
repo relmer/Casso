@@ -509,10 +509,64 @@ void DriveTestTreeEditor::AddMoveToRows (std::vector<DxuiPopupMenuItem> & rows, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeEditor::AddReplaceRows
+//
+//  A row for each other drive that fits the position, then New drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::AddReplaceRows (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId)
+{
+    for (const ComputerDriveOption & option : DriveTestTreeActions::GetReplacements (m_services.store->GetCatalog(), driveId))
+    {
+        if (option.isNewDrive && !rows.empty())
+        {
+            rows.push_back (DxuiPopupMenuItem::ForSeparator());
+        }
+
+        AddMenuCommand (rows, ComputerPage::EscapeAmpersands (option.text), std::wstring(), true, [this, driveId, option]()
+        {
+            ReplaceDrive (driveId, option);
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::AddSubmenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::AddSubmenu (
+    std::vector<DxuiPopupMenuItem> & items,
+    const DriveTestMenuEntry       & entry,
+    std::vector<DxuiPopupMenuItem>   rows)
+{
+    std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+
+
+
+    command->label     = entry.label;
+    command->isEnabled = [isEnabled = entry.isEnabled]() { return isEnabled; };
+
+    m_menuCommands.push_back (command);
+    items.push_back (DxuiPopupMenuItem::ForSubmenu (command, std::move (rows)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeEditor::AddEntryRow
 //
-//  Move to... opens a list of the places. The
-//  rest are commands. Delete has a separator above it.
+//  Move to... opens a list of the places, and Replace with... a list of the
+//  drives. The rest are commands. Delete has a separator above it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -523,7 +577,6 @@ void DriveTestTreeEditor::AddEntryRow (
     const DriveTestSelection       & selection)
 {
     std::vector<DxuiPopupMenuItem>  rows;
-    std::shared_ptr<DxuiCommand>    command;
 
 
 
@@ -558,14 +611,12 @@ void DriveTestTreeEditor::AddEntryRow (
 
         case DriveTestTreeAction::MoveTo:
             AddMoveToRows (rows, selection.driveId);
+            AddSubmenu    (items, entry, std::move (rows));
+            break;
 
-
-            command           = std::make_shared<DxuiCommand>();
-            command->label    = entry.label;
-            command->isEnabled = [isEnabled = entry.isEnabled]() { return isEnabled; };
-
-            m_menuCommands.push_back (command);
-            items.push_back (DxuiPopupMenuItem::ForSubmenu (command, std::move (rows)));
+        case DriveTestTreeAction::ReplaceWith:
+            AddReplaceRows (rows, selection.driveId);
+            AddSubmenu     (items, entry, std::move (rows));
             break;
     }
 }
@@ -597,7 +648,7 @@ std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstr
         return items;
     }
 
-    entries = DriveTestTreeActions::GetMenu (m_services.store->GetCatalog(), selection, m_services.connections->GetLinkTextsByComputer());
+    entries = DriveTestTreeActions::GetMenu (m_services.store->GetCatalog(), selection, m_services.connections->GetLinkTextsByComputer(), m_services.isTesting (selection.driveId));
 
     m_menuCommands.clear();
 
@@ -630,6 +681,30 @@ void DriveTestTreeEditor::MoveDriveTo (const std::string & driveId, const DriveM
     m_tree->BeginRowSlides();
 
     hr = DriveTestTreeActions::MoveDrive (*m_services.store, driveId, target, selectId);
+
+    Apply (hr, selectId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::ReplaceDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::ReplaceDrive (const std::string & driveId, const ComputerDriveOption & option)
+{
+    HRESULT       hr = S_OK;
+    std::wstring  selectId;
+
+
+
+    m_tree->BeginRowSlides();
+
+    hr = DriveTestTreeActions::Replace (*m_services.store, driveId, option, selectId);
 
     Apply (hr, selectId);
 }
@@ -691,7 +766,7 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
     std::wstring        selectId;
     int                 answer    = IDCANCEL;
     bool                isParsed  = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
-    bool                canDelete = isParsed && DriveTestTreeActions::CanDelete (m_services.store->GetCatalog(), selection, links);
+    bool                canDelete = isParsed && DriveTestTreeActions::CanDelete (m_services.store->GetCatalog(), selection, links, m_services.isTesting (selection.driveId));
 
 
 
@@ -710,7 +785,10 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
                                           { L"Delete", L"Cancel" },
                                           0);
 
-    if (answer == IDOK)
+    //  A test may have started or a drive may have changed while the box was open.
+    canDelete = DriveTestTreeActions::CanDelete (m_services.store->GetCatalog(), selection, links, m_services.isTesting (selection.driveId));
+
+    if (answer == IDOK && canDelete)
     {
         hr = DriveTestTreeActions::Delete (*m_services.store, selection, links, selectId);
         Apply (hr, selectId);

@@ -151,11 +151,12 @@ void DriveTestTreeActions::AddEntry (
 //  DriveTestTreeActions::GetMenu
 //
 //  A computer has Rename and Delete. A drive has Rename, Move to... unless it
-//  is built in, Export report..., and Delete. A run has Choose disk..., Export
+//  is built in, Replace with... when it is also attached, Export report...,
+//  and Delete. A run has Choose disk..., Export
 //  report..., and Delete; it moves only with its drive. A disk has Rename and
 //  Delete.
-//  Delete is disabled for a computer that is connected and a drive that is
-//  detected, and Move to... when the drive has nowhere to go. The Not
+//  Delete is disabled for a node CanDelete returns false for, and Move to...
+//  when the drive has nowhere to go. The Not
 //  attached group and a node that is not in the catalog have no menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -163,11 +164,12 @@ void DriveTestTreeActions::AddEntry (
 std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
     const DiagnosticCatalogData & catalog,
     const DriveTestSelection    & selection,
-    const ComputerLinks         & links)
+    const ComputerLinks         & links,
+    bool                          isTesting)
 {
     std::vector<DriveTestMenuEntry>  entries;
     const Drive                    * drive     = FindDrive (catalog, selection.driveId);
-    bool                             canDelete = CanDelete (catalog, selection, links);
+    bool                             canDelete = CanDelete (catalog, selection, links, isTesting);
 
 
 
@@ -190,6 +192,11 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
                 if (!drive->isBuiltIn)
                 {
                     AddEntry (entries, DriveTestTreeAction::MoveTo, L"&Move to...", L"", !GetDriveMoveTargets (catalog, drive->id).empty());
+                }
+
+                if (!GetReplacements (catalog, drive->id).empty())
+                {
+                    AddEntry (entries, DriveTestTreeAction::ReplaceWith, L"Re&place with...", L"", true);
                 }
 
                 AddEntry (entries, DriveTestTreeAction::ExportReport, L"E&xport report...", L"Ctrl+Shift+E", true);
@@ -280,12 +287,13 @@ bool DriveTestTreeActions::CanRename (const DiagnosticCatalogData & catalog, con
 //
 //  DriveTestTreeActions::CanDelete
 //
-//  A run, a disk, a drive that is not detected, and a computer that is not
-//  connected.
+//  A run, a disk, a computer that is not connected, and a drive with no test
+//  running on it. A built-in drive that is detected can't be deleted, because
+//  its computer always has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestTreeActions::CanDelete (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const ComputerLinks & links)
+bool DriveTestTreeActions::CanDelete (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const ComputerLinks & links, bool isTesting)
 {
     const Drive  * drive     = nullptr;
     bool           canDelete = false;
@@ -300,7 +308,7 @@ bool DriveTestTreeActions::CanDelete (const DiagnosticCatalogData & catalog, con
 
         case DriveTestNodeKind::Drive:
             drive     = FindDrive (catalog, selection.driveId);
-            canDelete = drive != nullptr && !drive->isDetected;
+            canDelete = drive != nullptr && !isTesting && (!drive->isBuiltIn || !drive->isDetected);
             break;
 
         case DriveTestNodeKind::Run:
@@ -786,13 +794,93 @@ std::wstring DriveTestTreeActions::GetNodeIdAfterLeaving (const DiagnosticCatalo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeActions::GetReplacements
+//
+//  The entries of the position's drop-down on the computer's page, without the
+//  drive that is there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ComputerDriveOption> DriveTestTreeActions::GetReplacements (const DiagnosticCatalogData & catalog, const std::string & driveId)
+{
+    std::vector<ComputerDriveOption>  options;
+    const Drive                     * drive = FindDrive (catalog, driveId);
+
+
+
+    if (drive != nullptr && !drive->isBuiltIn && !drive->computerId.empty())
+    {
+        options = ComputerPageModel::GetDriveOptions (catalog, drive->computerId, drive->position);
+
+        std::erase_if (options, [&driveId] (const ComputerDriveOption & each) { return each.driveId == driveId; });
+    }
+
+    return options;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::Replace
+//
+//  The option must be one GetReplacements returns for the drive. The drive that
+//  takes its place is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestTreeActions::Replace (
+    DiagnosticStore           & store,
+    const std::string         & driveId,
+    const ComputerDriveOption & option,
+    std::wstring              & outSelectId)
+{
+    HRESULT                           hr       = S_OK;
+    std::vector<ComputerDriveOption>  options  = GetReplacements (store.GetCatalog(), driveId);
+    const Drive                     * drive    = FindDrive (store.GetCatalog(), driveId);
+    bool                              isListed = std::any_of (options.begin(), options.end(), [&option] (const ComputerDriveOption & each)
+    {
+        return each.isNewDrive == option.isNewDrive && each.driveId == option.driveId;
+    });
+    std::string                       computerId;
+    DrivePosition                     position;
+    ComputerPickResult                result;
+
+
+
+    CBREx (isListed, kCannotMove);
+
+    computerId = drive->computerId;
+    position   = drive->position;
+
+    hr = ComputerPageModel::PickDrive (store, computerId, position, option, result);
+    CHR (hr);
+
+    hr = store.Save();
+    CHR (hr);
+
+    outSelectId = DriveTestTreeModel::MakeDriveNodeId (result.selectDriveId);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeActions::Delete
 //
 //  A run's file is deleted. A drive is deleted with its runs, and a disk
 //  without them. A computer is
 //  deleted with its built-in drives and their runs, and its other drives are
 //  not attached afterward. ERROR_BUSY for a computer that is connected, a
-//  drive that is detected, and a node that is not in the catalog.
+//  built-in drive that is detected, and a node that is not in the catalog. The
+//  caller doesn't delete a drive while a test runs on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

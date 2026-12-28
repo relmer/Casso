@@ -175,6 +175,7 @@ private:
     DiskReadPage * GetRunningRead ();
 
     DriveRunState  GetRunState    (const std::string & driveId);
+    bool           IsTesting      (const std::string & driveId);
 
     static void CALLBACK  OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
 

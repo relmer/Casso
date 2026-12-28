@@ -77,9 +77,12 @@ private:
     bool  IsLabelAcceptable  () const;
     void  Apply              (HRESULT hr, const std::wstring & selectNodeId);
     void  MoveDriveTo        (const std::string & driveId, const DriveMoveTarget & target);
+    void  ReplaceDrive       (const std::string & driveId, const ComputerDriveOption & option);
     void  AddMenuCommand     (std::vector<DxuiPopupMenuItem> & items, const std::wstring & label, const std::wstring & accelerator, bool isEnabled, std::function<void()> dispatch);
     void  ChooseDisk         (const std::wstring & nodeId, const DriveTestSelection & selection);
     void  AddMoveToRows      (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId);
+    void  AddReplaceRows     (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId);
+    void  AddSubmenu         (std::vector<DxuiPopupMenuItem> & items, const DriveTestMenuEntry & entry, std::vector<DxuiPopupMenuItem> rows);
     void  AddEntryRow        (std::vector<DxuiPopupMenuItem> & items, const DriveTestMenuEntry & entry, const std::wstring & nodeId, const DriveTestSelection & selection);
 
     ExplorerContext                           & m_context;

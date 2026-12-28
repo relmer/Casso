@@ -297,7 +297,7 @@ public:
 
 
 
-    TEST_METHOD (GetMenu_ExternalDrive_HasRenameMoveToAndDelete)
+    TEST_METHOD (GetMenu_ExternalDrive_HasRenameMoveToReplaceWithAndDelete)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -306,7 +306,7 @@ public:
 
 
 
-        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::MoveTo, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
+        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::Rename, DriveTestTreeAction::MoveTo, DriveTestTreeAction::ReplaceWith, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::MoveTo)->isEnabled);
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::ExportReport)->isEnabled);
     }
@@ -328,7 +328,22 @@ public:
 
 
 
-    TEST_METHOD (GetMenu_DetectedDrive_DisablesDelete)
+    TEST_METHOD (GetMenu_DriveThatIsNotAttached_HasNoReplaceWith)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world = Build (store);
+        auto                menu  = DriveTestTreeActions::GetMenu (store.GetCatalog(), DriveNode (world.spare), {});
+
+
+
+        Assert::IsNull (FindEntry (menu, DriveTestTreeAction::ReplaceWith));
+        Assert::IsNotNull (FindEntry (menu, DriveTestTreeAction::MoveTo));
+    }
+
+
+
+    TEST_METHOD (GetMenu_DetectedDrive_EnablesDeleteUnlessATestRunsOnIt)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -338,9 +353,11 @@ public:
 
         store.FindDrive (world.denExternal)->isDetected = true;
 
-        auto  menu = DriveTestTreeActions::GetMenu (store.GetCatalog(), DriveNode (world.denExternal), {});
+        auto  menu    = DriveTestTreeActions::GetMenu (store.GetCatalog(), DriveNode (world.denExternal), {});
+        auto  testing = DriveTestTreeActions::GetMenu (store.GetCatalog(), DriveNode (world.denExternal), {}, true);
 
-        Assert::IsFalse (FindEntry (menu, DriveTestTreeAction::Delete)->isEnabled);
+        Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::Delete)->isEnabled);
+        Assert::IsFalse (FindEntry (testing, DriveTestTreeAction::Delete)->isEnabled);
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::Rename)->isEnabled);
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::MoveTo)->isEnabled);
     }
@@ -404,6 +421,7 @@ public:
         Assert::AreEqual (std::wstring (L"&Rename"),   FindEntry (drive, DriveTestTreeAction::Rename)->label);
         Assert::AreEqual (std::wstring (L"F2"),        FindEntry (drive, DriveTestTreeAction::Rename)->accelerator);
         Assert::AreEqual (std::wstring (L"&Move to..."), FindEntry (drive, DriveTestTreeAction::MoveTo)->label);
+        Assert::AreEqual (std::wstring (L"Re&place with..."), FindEntry (drive, DriveTestTreeAction::ReplaceWith)->label);
         Assert::AreEqual (std::wstring (L"&Delete"),   FindEntry (drive, DriveTestTreeAction::Delete)->label);
         Assert::AreEqual (std::wstring (L"Del"),       FindEntry (drive, DriveTestTreeAction::Delete)->accelerator);
     }
@@ -1054,7 +1072,7 @@ public:
 
 
 
-    TEST_METHOD (Delete_DetectedDrive_FailsAndChangesNothing)
+    TEST_METHOD (Delete_DetectedExternalDrive_LeavesItsPositionEmpty)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -1065,8 +1083,116 @@ public:
 
         store.FindDrive (world.denExternal)->isDetected = true;
 
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), DriveTestTreeActions::Delete (store, DriveNode (world.denExternal), {}, select));
-        Assert::IsNotNull (store.FindDrive (world.denExternal));
+        Assert::AreEqual (S_OK, DriveTestTreeActions::Delete (store, DriveNode (world.denExternal), {}, select));
+        Assert::IsNull (store.FindDrive (world.denExternal));
+        Assert::AreEqual (DriveTestTreeModel::MakeComputerNodeId (world.den), select);
+
+        for (const Drive & drive : store.GetCatalog().drives)
+        {
+            Assert::IsTrue (drive.computerId != world.den || drive.isBuiltIn);
+        }
+    }
+
+
+
+    TEST_METHOD (Delete_DetectedBuiltInDrive_FailsAndChangesNothing)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world = Build (store);
+        std::wstring        select;
+
+
+
+        store.FindDrive (world.denBuiltIn)->isDetected = true;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), DriveTestTreeActions::Delete (store, DriveNode (world.denBuiltIn), {}, select));
+        Assert::IsNotNull (store.FindDrive (world.denBuiltIn));
+    }
+
+
+
+    //  Replace with
+
+
+    TEST_METHOD (GetReplacements_ExternalDrive_ListsTheOtherDrivesThatFitThenNewDrive)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world   = Build (store);
+        auto                options = DriveTestTreeActions::GetReplacements (store.GetCatalog(), world.denExternal);
+
+
+
+        Assert::AreEqual<size_t> (3, options.size());
+        Assert::AreEqual (std::wstring (L"Spare (not attached)"), options[0].text);
+        Assert::AreEqual (std::wstring (L"Spare 3.5 (not attached)"), options[1].text);
+        Assert::IsTrue (options[2].isNewDrive);
+
+        Assert::IsTrue (DriveTestTreeActions::GetReplacements (store.GetCatalog(), world.denBuiltIn).empty());
+        Assert::IsTrue (DriveTestTreeActions::GetReplacements (store.GetCatalog(), world.spare).empty());
+        Assert::IsTrue (DriveTestTreeActions::GetReplacements (store.GetCatalog(), "d99").empty());
+    }
+
+
+
+    TEST_METHOD (Replace_WithADrive_SwapsThemAndSavesIt)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        DiagnosticStore     reloaded (fs, kRoot);
+        World               world = Build (store);
+        std::wstring        select;
+
+
+
+        store.FindDrive (world.denExternal)->isDetected = true;
+
+        Assert::AreEqual (S_OK, DriveTestTreeActions::Replace (store, world.denExternal, DriveTestTreeActions::GetReplacements (store.GetCatalog(), world.denExternal)[0], select));
+        Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (world.spare), select);
+        Assert::AreEqual (world.den, store.FindDrive (world.spare)->computerId);
+        Assert::IsTrue (store.FindDrive (world.spare)->isDetected);
+        Assert::IsTrue (store.FindDrive (world.denExternal)->computerId.empty());
+
+        Assert::AreEqual (S_OK, reloaded.Load());
+        Assert::AreEqual (world.den, reloaded.FindDrive (world.spare)->computerId);
+    }
+
+
+
+    TEST_METHOD (Replace_WithANewDrive_SelectsIt)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world  = Build (store);
+        size_t              before = store.GetCatalog().drives.size();
+        std::wstring        select;
+
+
+
+        Assert::AreEqual (S_OK, DriveTestTreeActions::Replace (store, world.denExternal, DriveTestTreeActions::GetReplacements (store.GetCatalog(), world.denExternal).back(), select));
+        Assert::AreEqual (before + 1, store.GetCatalog().drives.size());
+        Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (store.GetCatalog().drives.back().id), select);
+        Assert::AreEqual (world.den, store.GetCatalog().drives.back().computerId);
+    }
+
+
+
+    TEST_METHOD (Replace_WithADriveThatWasNotOffered_Fails)
+    {
+        InMemoryFileSystem   fs;
+        DiagnosticStore      store (fs, kRoot);
+        World                world = Build (store);
+        ComputerDriveOption  option;
+        std::wstring         select;
+
+
+
+        option.driveId = world.labDiskII;
+
+        Assert::IsTrue (IsFailure (DriveTestTreeActions::Replace (store, world.denExternal, option, select)));
+        Assert::AreEqual (world.den, store.FindDrive (world.denExternal)->computerId);
+        Assert::AreEqual (world.lab, store.FindDrive (world.labDiskII)->computerId);
     }
 
 

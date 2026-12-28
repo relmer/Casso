@@ -234,10 +234,11 @@ void ComputerPage::CreateDriveRow (const ComputerDriveRow & row, size_t index)
             items.push_back (option.text);
         }
 
-        combo->SetPopupHost (m_host.GetPopupHost());
-        combo->SetItems     (items);
-        combo->SetSelected  (row.selectedIndex);
-        combo->SetSelect    ([this, index] (int optionIndex) { PickDrive (index, optionIndex); });
+        combo->SetPopupHost   (m_host.GetPopupHost());
+        combo->SetPlaceholder (ComputerPageModel::kChooseDriveText);
+        combo->SetItems       (items);
+        combo->SetSelected    (row.selectedIndex);
+        combo->SetSelect      ([this, index] (int optionIndex) { PickDrive (index, optionIndex); });
 
         controls.drive = combo;
 

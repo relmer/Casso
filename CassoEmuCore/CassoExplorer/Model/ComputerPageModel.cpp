@@ -150,14 +150,12 @@ void ComputerPageModel::AddRows (
         }
         else
         {
-            for (const DriveChoice & choice : DriveAssignment::GetDrivesForPosition (catalog, m_computerId, place))
+            row.options = GetDriveOptions (catalog, m_computerId, place);
+
+            for (size_t index = 0; index < row.options.size(); index++)
             {
-                row.selectedIndex = (current != nullptr && choice.driveId == current->id) ? (int) row.options.size() : row.selectedIndex;
-
-                row.options.push_back (ComputerDriveOption { choice.driveId, GetDriveOptionText (catalog, choice), false });
+                row.selectedIndex = (current != nullptr && row.options[index].driveId == current->id) ? (int) index : row.selectedIndex;
             }
-
-            row.options.push_back (ComputerDriveOption { std::string(), kNewDriveText, true });
         }
 
         m_rows.push_back (std::move (row));
@@ -319,6 +317,32 @@ std::wstring ComputerPageModel::GetDrivesHeadingText()
 std::vector<std::wstring> ComputerPageModel::GetColumnHeadings()
 {
     return { L"Position", L"Drive", L"Health", L"Last test" };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputerPageModel::GetDriveOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ComputerDriveOption> ComputerPageModel::GetDriveOptions (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position)
+{
+    std::vector<ComputerDriveOption>  options;
+
+
+
+    for (const DriveChoice & choice : DriveAssignment::GetDrivesForPosition (catalog, computerId, position))
+    {
+        options.push_back (ComputerDriveOption { choice.driveId, GetDriveOptionText (catalog, choice), false });
+    }
+
+    options.push_back (ComputerDriveOption { std::string(), kNewDriveText, true });
+
+    return options;
 }
 
 

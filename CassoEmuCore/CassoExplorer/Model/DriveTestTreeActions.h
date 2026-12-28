@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/ComputerPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 
@@ -21,6 +22,7 @@ enum class DriveTestTreeAction : Byte
 {
     Rename,
     MoveTo,
+    ReplaceWith,
     ChooseDisk,
     ExportReport,
     Delete
@@ -83,11 +85,15 @@ struct DriveMoveTarget
 //  afterward in outSelectId, which is empty when the tree's first node is
 //  to be selected. A change to the catalog is saved.
 //
-//  A computer that is connected and a drive that is detected cannot be
-//  deleted. A built-in drive can be renamed and cannot move. A drive moves to
+//  A computer that is connected, its built-in drives, and a drive with a test
+//  running on it cannot be deleted. A position whose drive is deleted is empty.
+//  A built-in drive can be renamed and cannot move. A drive moves to
 //  another computer at its external position, or at another position of
 //  that computer that fits it, when no drive is there or a drive of the same
 //  kind is. A drive that was at the position is not attached afterward.
+//
+//  An attached drive can be replaced with any drive that fits its position, or
+//  with a new one. The drive replaced is not attached afterward.
 //
 //  A disk can be renamed and deleted, both sides at a time, and its runs stay
 //  under their drives. The disk of a run can be chosen.
@@ -103,10 +109,12 @@ public:
 
     static std::vector<DriveTestMenuEntry>  GetMenu (const DiagnosticCatalogData & catalog,
                                                      const DriveTestSelection    & selection,
-                                                     const ComputerLinks         & links);
+                                                     const ComputerLinks         & links,
+                                                     bool                          isTesting = false);
 
+    //  isTesting is true while a test runs on the selected drive.
     static bool  CanRename (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
-    static bool  CanDelete (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const ComputerLinks & links);
+    static bool  CanDelete (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const ComputerLinks & links, bool isTesting = false);
 
     //  The label as it is saved: trimmed, and at most kMaxLabelLength
     //  characters. False for a label that is empty or too long.
@@ -117,6 +125,10 @@ public:
     static std::wstring  GetLabel (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
 
     static std::vector<DriveMoveTarget>  GetDriveMoveTargets (const DiagnosticCatalogData & catalog, const std::string & driveId);
+
+    //  The other drives that fit the drive's position, then New drive. Empty
+    //  for a built-in drive and one that is not attached.
+    static std::vector<ComputerDriveOption>  GetReplacements (const DiagnosticCatalogData & catalog, const std::string & driveId);
 
     //  Whether the drive can be dropped on the node, and where it goes: on
     //  a computer, or on Not attached. A drive or run counts as the computer
@@ -130,6 +142,7 @@ public:
 
     static HRESULT  Rename    (DiagnosticStore & store, const DriveTestSelection & selection, const std::wstring & label, std::wstring & outSelectId);
     static HRESULT  MoveDrive (DiagnosticStore & store, const std::string & driveId, const DriveMoveTarget & target, std::wstring & outSelectId);
+    static HRESULT  Replace   (DiagnosticStore & store, const std::string & driveId, const ComputerDriveOption & option, std::wstring & outSelectId);
     static HRESULT  Delete    (DiagnosticStore & store, const DriveTestSelection & selection, const ComputerLinks & links, std::wstring & outSelectId);
 
     //  The text of the confirmation before a node is deleted, including

@@ -54,6 +54,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.onChanged   = [this] (const std::wstring & nodeId) { OnChanged (nodeId); };
     m_services.exportReport = [this] (const std::string & driveId, const std::string & runId) { ExportReport (driveId, runId); };
     m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
+    m_services.isTesting   = [this] (const std::string & driveId) { return IsTesting (driveId); };
     m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); };
     m_services.chooseDisk  = [this] (const std::string & runId) { return m_chooser.Choose (runId); };
     m_services.setDisk     = [this] (const std::string & runId, const DiskChoice & choice) { return m_chooser.Apply (runId, choice); };
@@ -1061,6 +1062,31 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::IsTesting
+//
+//  Whether a test runs on the drive. A cross-check uses two drives of its
+//  computer, so it counts for each of the computer's drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::IsTesting (const std::string & driveId)
+{
+    const Drive    * drive   = m_store.FindDrive (driveId);
+    std::string      link    = (drive != nullptr) ? m_connections.FindLinkOfComputer (drive->computerId) : std::string();
+    DriveRunState    state   = GetRunState (driveId);
+    bool             isCross = m_crossPage.IsRunning() && !link.empty() && link == m_crossPage.GetLink();
+
+
+
+    return isCross || (state != DriveRunState::Idle && state != DriveRunState::Busy);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::GetRunningRead
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1860,7 +1886,7 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //  DriveTestWindow::OnKey
 //
 //  A rename in the tree or a drag has every key. Escape hides the window, or
-//  ends a rename in the page. F2 starts a rename of the selected node in the
+//  ends a rename or closes a drop-down's list in the page. F2 starts a rename of the selected node in the
 //  tree, or of the page's label. F6 moves between the tree and the page, and
 //  Alt+Left goes back from a test. Ctrl+Shift+E exports the report. Tab walks
 //  the controls. The rest go to the part with the keyboard.

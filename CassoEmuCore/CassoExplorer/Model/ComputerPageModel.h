@@ -116,6 +116,9 @@ struct ComputerPickResult
 class ComputerPageModel
 {
 public:
+    //  The hint in the drop-down of a position with no drive.
+    static constexpr const wchar_t  * kChooseDriveText = L"Choose a drive";
+
     void  Set (const DiagnosticCatalogData       & catalog,
                const std::string                 & computerId,
                const std::string                 & connectedLink,
@@ -153,6 +156,9 @@ public:
                                   const ComputerOption  & option,
                                   const std::string     & now,
                                   std::string           & outComputerId);
+
+    //  The drives that fit a position, each with its place, then New drive.
+    static std::vector<ComputerDriveOption>  GetDriveOptions (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
 
     static std::wstring  GetDriveOptionText (const DiagnosticCatalogData & catalog, const DriveChoice & choice);
 
