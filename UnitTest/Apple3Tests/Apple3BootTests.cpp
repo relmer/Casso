@@ -113,4 +113,30 @@ public:
     {
         Assert::AreEqual ((Byte) 0x67, ResetWithEnvironment (0x67));
     }
+
+
+    //  A program such as System Demo turns the reset key off, and Reboot has
+    //  to work there. Memory is as the program left it.
+    TEST_METHOD (Reboot_Resets_WithBit4Clear)
+    {
+        constexpr Word  kPowerUpByte = 0x03F4;
+        constexpr Byte  kMarker      = 0x42;
+        TestMachine     machine ("Apple3");
+        Word            resetVector = 0;
+
+
+
+        machine.GetRunner().RunCycles (kTicksPerSecond / 10);
+        machine.GetCpu()->WriteByte (kPowerUpByte, kMarker);
+        machine.GetCpu()->WriteByte (0xFFD3, 0xFF);
+        machine.GetCpu()->WriteByte (0xFFDF, 0x67);
+
+        machine.Reboot();
+
+        resetVector = (Word) (machine.GetCpu()->ReadByte (0xFFFC) | (machine.GetCpu()->ReadByte (0xFFFD) << 8));
+
+        Assert::AreEqual ((Byte) 0xFF, machine.GetApple3()->GetMmu().GetEnvironment());
+        Assert::AreEqual (resetVector, machine.GetCpu()->GetPC());
+        Assert::AreEqual (kMarker, machine.GetCpu()->ReadByte (kPowerUpByte));
+    }
 };

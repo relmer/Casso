@@ -251,7 +251,8 @@ public:
     void  PowerCycle();
 
     //  The Reboot button: a cold start of the software. Memory, cards and
-    //  disks stay.
+    //  disks stay. It works on an Apple /// even while a program has turned
+    //  the reset key off.
     void  Reboot();
 
     //  A hash of every ROM image the machine was built with, computed again
@@ -285,6 +286,7 @@ private:
     void  OnMediaChanged        ();
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();
+    void  ResetDevices          ();
     int   GetStartupDiskSlot    () const;
 
     // Before the devices, so it is freed after them: a disk controller freed

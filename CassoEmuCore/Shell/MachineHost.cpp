@@ -430,23 +430,36 @@ void MachineHost::ReleaseDiskOwnership()
 //
 //  MachineHost::SoftReset
 //
-//  Dirty disks are flushed through the store before the devices reset, so
-//  the guest's writes survive a reset and every safeguard on a write
-//  applies: not while reverse execution has the disks, nor during a replay
-//  of a reset from history. The tape stops, and stays in. On the Apple ///,
-//  environment bit 4 clear turns the reset key off (SVC 8.8), so nothing
-//  resets.
+//  On the Apple ///, environment bit 4 clear turns the reset key off (SVC
+//  8.8), so nothing resets.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SoftReset()
 {
-    HRESULT  hr = S_OK;
+    if (m_parts.apple3 == nullptr || m_parts.apple3->IsResetKeyEnabled())
+    {
+        ResetDevices();
+    }
+}
 
 
 
-    BAIL_OUT_IF (m_parts.apple3 != nullptr && !m_parts.apple3->IsResetKeyEnabled(), S_OK);
 
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::ResetDevices
+//
+//  Dirty disks are flushed through the store before the devices reset, so
+//  the guest's writes survive a reset and every safeguard on a write
+//  applies: not while reverse execution has the disks, nor during a replay
+//  of a reset from history. The tape stops, and stays in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::ResetDevices()
+{
     m_diskStore->SoftReset();
 
     //  A reset replayed from history is not a reset of the recorder.
@@ -500,9 +513,6 @@ void MachineHost::SoftReset()
     }
 
     PressEscapeForReset();
-
-Error:
-    return;
 }
 
 
@@ -712,6 +722,10 @@ void MachineHost::PressEscapeForReset()
 //  vector the CPU has just loaded is $FF59 only on that ROM. With no disk
 //  controller the reset alone is the reboot.
 //
+//  An Apple ///'s ROM starts its internal drive at every reset, so the reset
+//  is all it needs. The devices are reset even while a program has turned the
+//  reset key off, since Reboot isn't a key of the machine.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::Reboot()
@@ -734,7 +748,7 @@ void MachineHost::Reboot()
         keyboard->HoldAppleKeysThroughReset (true, false);
     }
 
-    SoftReset();
+    ResetDevices();
 
     isOldRom = keyboard == nullptr && m_parts.cpu != nullptr && m_parts.cpu->GetPC() == kOldMonitorReset;
 
@@ -742,7 +756,7 @@ void MachineHost::Reboot()
     {
         m_runner.SetBootSlot (GetStartupDiskSlot());
     }
-    else if (keyboard == nullptr)
+    else if (keyboard == nullptr && m_parts.apple3 == nullptr)
     {
         validTag = static_cast<Byte> (m_parts.memoryBus->ReadByte (kSoftEntryHi) ^ kPowerUpXor);
         m_parts.memoryBus->WriteByte (kPowerUpByte, static_cast<Byte> (~validTag));
