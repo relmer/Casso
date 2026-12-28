@@ -56,7 +56,7 @@ static constexpr LPCWSTR  s_kpszSectionsBody   =
 
 static constexpr LPCWSTR  s_kpszBanksTitle     = L"Banks of memory";
 static constexpr LPCWSTR  s_kpszBanksBody      =
-    L"This machine has more memory than the CPU can address at one time. Bank chooses which memory the map shows.\n\n"
+    L"This lets you switch between banked memory sections.\n\n"
     L"CPU, the default, is the 64 KB the CPU addresses, with whichever banks were switched in at each access. The other choices "
     L"each show one bank by itself, even when it isn't switched in.";
 
