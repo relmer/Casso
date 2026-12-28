@@ -265,6 +265,9 @@ change it.
   and a FOR frame's variable, limit and step).
 - `breakpointSet` and `breakpointList` entries gain `name` (string, empty for
   the default).
-- A `project` data kind (`scope`, `key`, `label`, `file`, `isAutomatic`)
-  answers `PROJECT`; `scope` is `debugFile`, `binary`, `machineBoot` or
-  `machine`.
+- A `project` data kind (`levels`, `newItems`) is the reply to `PROJECT` and
+  each of its forms. `levels` has an entry for each level in effect, the machine's
+  first: `{"level","scope","key","label","file","isAutomatic","items"}`.
+  `level` and `newItems` are `machine`, `disk` or `program`, and `items` is
+  the count of the level's items. `scope` is `machine`,
+  `disk`, `diskFile` or `hostFile`.

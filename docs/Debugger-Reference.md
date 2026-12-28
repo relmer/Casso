@@ -271,7 +271,8 @@ rows.
   `SYM<table> CLEAR` does), Load breakpoints..., Save breakpoints..., Save
   trace..., Load file into memory..., Save memory to file..., Load BASIC
   program..., Save BASIC program..., Open project..., Save project as...,
-  Project settings... and Close.
+  Project settings..., Debug projects (a row for each open project) and
+  Close.
 - **Edit**: Copy, Select all, Find, Find next and Find previous.
 - **Machine**: Reset, Power cycle, and Reboot.
 - **View**: every pane, in sections divided by separators. The code first:
@@ -370,9 +371,8 @@ A file that a console line mentions, such as the file `SYM LOAD`, `BLOAD`,
 `BSAVE` or `BPSAVE` read or wrote, is a link with the file's name in place of
 its full path. Its tip shows the full path, and a click on it opens a new File
 Explorer window at the file's folder with the file selected. When a debug project
-loads, the console shows "Loaded the debug project for symbols-demo.dbg", where
-"project" is a link to the `.cassoproj` file and the debug file's name is a
-link to the debug file, or to the binary for a binary's project. The debug
+opens, the console shows "Opened the disk project for demo.dsk: 3 breakpoints",
+where "project" is a link to the `.cassoproj` file. The debug
 channel and batch mode write the full paths, without links.
 
 ### The status bar
@@ -405,6 +405,8 @@ A status bar runs along the bottom of the window. From the right:
   used, for example `Ln 12, Col 5`. The column is the caret's on the focused
   line, and 1 on a line the keys moved to. It is blank while no source line
   is focused.
+- **The debug projects open**, for the machine, the disk last booted and the
+  program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
   or a step back out has searched for longer than about 200 ms, the note adds
@@ -2941,12 +2943,34 @@ set of columns has separate column widths and a separate Bytes setting.
 
 ## Projects
 
-A debug project, one for each program, has the debugger's configuration:
+A debug project has the debugger's configuration for one machine, one disk or
+one program, and up to three are open together:
+
+1. **Machine**: the machine type, such as Apple //e. It is always open.
+2. **Disk**: the disk last booted, found by its path. Changing the disk in the
+   drive doesn't change it until the new disk boots.
+3. **Program**: the program last started from that disk or loaded from a host
+   file. On a ProDOS disk that is the last system program started. Under DOS
+   3.3 or BASIC.SYSTEM it is also a file started with `BRUN` and a BASIC
+   program started with `RUN` or loaded with `LOAD`. A host file is one loaded
+   with **File > Load file into memory...**, `BLOAD`, `BASICLOAD` or a drop.
+
+A boot opens the disk's project and closes the last program's, and a program's
+start opens the program's. Its breakpoints are set before its first instruction
+runs, so one at its entry stops. The console prints a line for each project
+opened. `BLOAD` typed on the machine and programs loaded from tape don't open a
+project.
+
+The items of all three projects are in effect at once:
 
 - breakpoints and the name of each, watches, zero-page pointers, bookmarks,
-  data directives, step filters, loaded symbol files, the symbols you added
-  with `SYM name = addr` or **Add symbol here...**, and which symbol tables
-  are on;
+  data directives, step filters and loaded symbol files.
+
+The rest come from the innermost project, which is the program's when one is
+open:
+
+- the symbols you added with `SYM name = addr` or **Add symbol here...**, and
+  which symbol tables are on;
 - the command mode, the `CD` directory, the instruction trace and trace file,
   the profiler, the stopwatch and where the trip count starts;
 - the console history, each pane's find history and options, the column
@@ -2955,35 +2979,73 @@ A debug project, one for each program, has the debugger's configuration:
 - the disassembly options, the heat map's options and range sets, and the
   Disk II and input logs' filters and columns.
 
-Each breakpoint, data breakpoint, watch and bookmark comes back under the
-number it had, and the next one you add takes the number it would have taken
-before. The key scheme, the theme, the text size, the history settings and the
-window's layout (the panes, the closed panes, the pane with the focus, the
-docks and the open views) are yours rather than a program's, and are the same
-for every project, so opening another project doesn't change them. The program
-is the most specific of these:
+The key scheme, the theme, the text size, the history settings and the window's
+layout (the panes, the closed panes, the pane with the focus, the docks and the
+open views) are yours rather than a program's, and are the same for every
+project.
 
-1. the debug or symbol file `SYM LOAD` last loaded, by its content rather
-   than its path, so moving the file doesn't break the match;
-2. the binary `BLOAD` last loaded, by its content and address;
-3. the machine with the disk drive 1 had at its last power-on, by the disk's
-   path;
-4. the machine.
+### Where an item is saved
+
+A new item goes to the innermost project. To send new items to another one,
+choose it in **New items go to** on the status bar's project menu. Two kinds of
+breakpoint go elsewhere: one at a ROM address goes to the machine's project,
+and one on a source line or a symbol goes to the project of its debug file.
+
+The **Kept for** column of the Breakpoints, Watches, Bookmarks, Step filters
+and Data ranges panes shows each item's project as **Machine**, **Disk** or
+**Program**, and a heading in the symbols panes shows it for a loaded file. To
+move items to another project, select them and choose **Keep for** on the row's
+menu, or on the heading's for a symbol file. The breakpoint dialog has
+**Keep for** too.
+
+Each breakpoint, data breakpoint, watch and bookmark comes back under the
+number it had. When two open projects have an item with the same number, the
+program's item gets it before the disk's, and the disk's before the machine's.
+The other takes the next free number.
+
+### The project menu
+
+The status bar and the window's title show the open projects, as in
+`Apple //e › demo.dsk › HELLO`. Clicking them on the status bar opens a menu
+with a row for each project and the number of its items. **File > Debug
+projects** has the same rows for the keyboard. Each project's submenu has:
+
+- **Show in folder**, once the project has been saved;
+- **Open...**, which puts another file's items in place of the project's and
+  saves to that file from then on;
+- **Save as...**, which writes the project to a file of your choosing and
+  saves to that file from then on;
+- **Delete all items...**, after a confirmation.
+
+**File > Open project...** and **File > Save project as...** do the same for the
+innermost project.
+
+| Command | Effect |
+|---|---|
+| `PROJECT` | List the open projects, the number of items and the file of each, and where new items go |
+| `PROJECT KEEP level BP #...` | Move breakpoints to `MACHINE`, `DISK` or `PROGRAM`; `W`, `BM` and `ZP` in place of `BP` move watches, bookmarks and zero-page pointers |
+| `PROJECT KEEP level SKIP range` | Move a step filter, given by its range or its routine's name |
+| `PROJECT KEEP level DATA addr` | Move the data directive that starts at an address |
+| `PROJECT KEEP level SYM table` | Move the file loaded into a symbol table |
+| `PROJECT NEW level` | Set where new items go |
+| `PROJECT CLEAR level` | Delete a project's items |
+| `PROJECT SAVEAS [level] file` | Save a project to a file, the innermost with no level |
+| `PROJECT OPEN [level] file` | Open a file as a project, the innermost with no level |
+| `PROJECT MERGE` | Add the items of the project open before the last switch |
+
+### Saving
 
 Projects are saved in `%LOCALAPPDATA%\Casso\DebugProjects` two seconds after a
-change and when the debugger is closed. Loading a more specific program that
-has a project replaces the debugger's items with that project's; answer Yes to
-the prompt that follows to add the items set before as well. A program with no
-project yet starts from the items set so far.
+change and when the debugger is closed. A program with no project yet starts
+from the program items set so far. A symbol file that is missing when its
+project opens prints a line in the console and stays in the project. A saved
+machine state has the disk last booted and the program last started, so loading
+the state opens their projects.
 
-**File > Save project as...** writes the project to a file of your choosing,
-and that file is the program's project from then on; **File > Open
-project...** opens one. `PROJECT` lists the open project and its file,
-`PROJECT SAVEAS file` and `PROJECT OPEN file` match the two menu items, and
-`PROJECT MERGE` adds the items of the project open before the last switch.
+### Startup commands and unreadable files
 
 **File > Project settings...** lists the startup commands, each with its
-command mode, which run in order each time the project opens. The list is
+command mode, which run in order each time the innermost project opens. The list is
 edited in place, as the heat map's ranges are: the last row, **Add startup
 command**, adds one, a click on a command or its mode edits it, a mode left
 empty is AppleWin, a row's gripper drags it to another place in the order, and
