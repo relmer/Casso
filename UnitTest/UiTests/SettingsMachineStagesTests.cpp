@@ -19,7 +19,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SettingsMachineStagesTests
 //
-//  The staged copy of every machine the Settings window visits: a pick
+//  The staged copy of every machine Machine configuration visits: a pick
 //  brings back a stored machine with its edits, loads a new one once, and
 //  changes nothing when the load fails.
 //

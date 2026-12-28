@@ -124,7 +124,7 @@ public:
     void               SetMouseConnected (bool connected) { m_mouseConnected = connected; }
 
     // The game controllers and the players. The controller service is for
-    // the Settings sheet's Controllers page; null before Start and after
+    // Machine configuration's Controllers page; null before Start and after
     // Stop.
     ShellControllers        & GetControllers       () { return m_controllers; }
     ControllerInputService  * GetControllerService () const { return m_controllers.GetControllerService(); }

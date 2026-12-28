@@ -21,7 +21,7 @@ class SettingsPanelState;
 //
 //  SettingsMachineCatalog
 //
-//  Off-disk machine catalog plumbing for the Settings panel.
+//  Off-disk machine catalog plumbing for Machine configuration.
 //  Loads a machine's JSON for SettingsMachineStages, populates
 //  the Machine dropdown, and -- on commit -- runs the
 //  asset bootstrap flow (ROM + Disk II audio download) before posting

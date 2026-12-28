@@ -28,9 +28,9 @@ class UserConfigStore;
 //  The preferences and the two windows that edit them: the global preferences
 //  and the store that keeps them and each machine's own, the UI thread's file
 //  system they are read and written through, the theme catalog, and the
-//  modeless Settings and Machine configuration sheets. What a preference DOES when it changes is the
-//  business of whichever part of the emulator it configures; this is where
-//  it is kept, saved and edited.
+//  modeless Settings and Machine configuration sheets. What a preference DOES
+//  when it changes is the business of whichever part of the emulator it
+//  configures; this is where it is kept, saved and edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,7 +86,7 @@ public:
     void  RecordActiveMachineSelection ();
 
     // Writes the picked color mode into the machine's UI prefs, the same key
-    // the Settings panel saves on OK.
+    // Machine configuration saves on OK.
     void  PersistColorModeForMachine (int settingsColorModeIndex);
 
     // Activates the named theme in ThemeManager (which notifies the chrome

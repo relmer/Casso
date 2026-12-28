@@ -279,7 +279,7 @@ void ShellSettings::RecordActiveMachineSelection()
 //  PersistColorModeForMachine
 //
 //  Writes the picked color mode into the machine's UI prefs, the same key
-//  the Settings panel saves on OK. The View menu's color commands
+//  Machine configuration saves on OK. The View menu's color commands
 //  deliberately do not persist -- they are a momentary look -- but a picker
 //  that shows the current value has to remember the one it was given.
 //

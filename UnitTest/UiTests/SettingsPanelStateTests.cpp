@@ -21,7 +21,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SettingsPanelStateTests
 //
-//  The Settings sheet's model: baseline versus staged state, dirty tracking,
+//  Machine configuration's model: baseline versus staged state, dirty tracking,
 //  and the reset-required question.
 //
 //  Cancel is the behavior under test, and it is a RESTORE rather than a

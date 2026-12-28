@@ -127,7 +127,7 @@ class EmulatorShell : public IDxuiHostClient,
                       private ICpuMachineCommands
 {
 public:
-    // The input component, for the Settings sheet's Controllers page.
+    // The input component, for Machine configuration's Controllers page.
     ShellInput       &  GetInput ()       { return *m_input; }
     const ShellInput &  GetInput () const { return *m_input; }
 
@@ -275,8 +275,9 @@ public:
     void  SetRunBlockAttachments (const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & hd,
                                   const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & smartPort);
 
-    // The preferences and the Settings dialog: the global preferences, the
-    // config store, the theme catalog and the Settings sheet.
+    // The preferences and the windows that edit them: the global
+    // preferences, the config store, the theme catalog, and the Settings
+    // and Machine configuration sheets.
     ShellSettings &  GetSettings();
 
     bool                 IsTracing      () const { return m_traceCapacity > 0; }
@@ -1082,7 +1083,7 @@ private:
     std::unique_ptr<ShellAudio>  m_audio;
 
     // The preferences, the store that keeps them, the UI thread's file system,
-    // the theme catalog and the Settings sheet. Declared early so it outlives
+    // the theme catalog and both settings sheets. Declared early so it outlives
     // every component and manager that holds a reference into it.
     std::unique_ptr<ShellSettings>  m_settings;
 

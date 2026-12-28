@@ -530,7 +530,7 @@ void MachineConfigApplyController::CommitApply()
     // the startup message already explained why, but that was minutes ago and
     // said nothing about the change the user just made.
     //
-    // POSTED, not shown. This runs inside SettingsSheet::OnOk, which has not
+    // POSTED, not shown. This runs inside MachineConfigSheet::OnOk, which has not
     // returned and so has not closed the sheet; a modal opened here would run
     // a nested message loop against a sheet still mid-commit.
     if (savesRefused)

@@ -24,7 +24,7 @@ class UserConfigStore;
 //  SettingsPanelState
 //
 //  / — pure-logic transient snapshot backing the
-//  consolidated Settings panel. Holds two parallel copies of every
+//  Machine configuration window. Holds two parallel copies of every
 //  user-mutable setting:
 //
 //      * `original`  -- the values as merged from the embedded default
@@ -302,7 +302,7 @@ public:
 //
 //  SettingsPanelState
 //
-//  The Settings sheet's model: the machine's settings as loaded, as currently
+//  Machine configuration's model: the machine's settings as loaded, as currently
 //  staged, and the questions the pages ask about the difference.
 //
 //  Two copies are held -- baseline and current -- which is what makes Cancel

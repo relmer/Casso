@@ -158,7 +158,7 @@ public:
 
     // Live-set the text color used on the Color monitor (0xAARRGGBB),
     // resolved from a ColorMonitorTextMode + custom color. Like
-    // SetColorModeLive, the Settings panel calls this on hover / select so
+    // SetColorModeLive, Machine configuration calls this on hover / select so
     // the change shows on the next CPU frame, and on Cancel to restore.
     void  SetColorMonitorTextArgbLive (uint32_t argb);
 

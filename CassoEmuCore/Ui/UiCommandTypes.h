@@ -12,7 +12,7 @@
 //  ColorMode
 //
 //  Video output color treatment selected by the user. Wired from the
-//  View menu / Settings panel into VideoOutput so the framebuffer is
+//  View menu / Machine configuration into VideoOutput so the framebuffer is
 //  re-shaded on the next frame.
 //
 ////////////////////////////////////////////////////////////////////////////////

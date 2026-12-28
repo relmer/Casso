@@ -275,7 +275,7 @@ void ShellToolbarEntries::BuildToolbar (PrinterStatusLed & printerLed)
 //  ShellToolbarEntries::WireToolbarPickers
 //
 //  The command bar's theme and monitor-color pickers, wired to the same
-//  live-apply channels the Settings panel uses, so a pick has the same effect
+//  live-apply channels the two settings windows use, so a pick has the same effect
 //  in either.
 //
 //  A HIGHLIGHT PREVIEWS: it activates the theme (or the color treatment)

@@ -15,7 +15,7 @@ class IMachineSettingsSource;
 //
 //  SettingsMachineStages
 //
-//  The staged settings of every machine visited while the Settings window is
+//  The staged settings of every machine visited while Machine configuration is
 //  open. The sheet's SettingsPanelState has the picked machine's stage; every
 //  other visited machine's stage is stored here, with whether it had unsaved
 //  edits when it was stored. A stored stage can't change until it is picked

@@ -59,6 +59,10 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Move the machine's settings to a Machine configuration window
+  (Ctrl+Shift+,), which opens from the Machine menu or the status bar.
+  Settings now has the General, Theme, and Screenshots tabs, and both windows
+  can be open at the same time.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 

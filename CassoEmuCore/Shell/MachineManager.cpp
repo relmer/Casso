@@ -130,7 +130,7 @@ MachineManager::MachineManager (EmulatorShell & shell)
 //  ShowMachinePicker
 //
 //  Legacy `MachinePickerDialog` is retired (FR-027). The consolidated
-//  Settings panel hosts the machine selector and routes the actual
+//  Machine configuration window hosts the machine selector and routes the actual
 //  switch through `SwitchMachine` / `SettingsPanelState::Apply` on
 //  commit. Old entry points (`IDM_FILE_OPEN`, status-bar machine cell)
 //  funnel here so they keep working with no behavioral surprise to

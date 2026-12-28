@@ -19,7 +19,7 @@ class SettingsPanelState;
 //
 //  SettingsDisplayCrtBridge
 //
-//  Per-monitor CRT plumbing for the Settings panel's Display page.
+//  Per-monitor CRT plumbing for Machine configuration's Display page.
 //  Bridges three sources of truth -- monitor presets (CrtPresets),
 //  active theme overrides (ThemeManager::GetActiveTheme), and the
 //  user's stored overrides (GlobalUserPrefs::crtOverrides) -- into the

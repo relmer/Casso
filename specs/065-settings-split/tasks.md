@@ -112,11 +112,11 @@
 ## Phase 7: Polish
 
 - [ ] T056 Walk quickstart section 5: Tab forward and back through every page of both windows on an Apple //e and an Apple //c, and compare the order with a build of `f764e8dc4`. Reach the status bar button from the keyboard and press it (FR-022, FR-024)
-- [ ] T057 Search for names the split made wrong: `rg -n "SettingsSheet|OpenSettings|GetSheet" -g "*.cpp" -g "*.h"`, and check that each hit refers to the Settings window and not to a machine tab. Fix comments about the one-window design
-- [ ] T058 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Code moved between files, so check for orphaned `////` banners in `SettingsSheet.cpp`, `MachineConfigSheet.cpp`, and the two apply controllers
-- [ ] T059 Run the full unit test suite with `scripts/RunTests.ps1`, sharded
-- [ ] T060 Build Release x64 with `scripts/Build.ps1` and run Code Analysis. Fix every warning
-- [ ] T061 Add the `CHANGELOG.md` entries and update `README.md`'s feature text. Run `Check-Prose.ps1` on both and on each commit message
+- [X] T057 Search for names the split made wrong: `rg -n "SettingsSheet|OpenSettings|GetSheet" -g "*.cpp" -g "*.h"`, and check that each hit refers to the Settings window and not to a machine tab. Fix comments about the one-window design
+- [X] T058 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Code moved between files, so check for orphaned `////` banners in `SettingsSheet.cpp`, `MachineConfigSheet.cpp`, and the two apply controllers
+- [X] T059 Run the full unit test suite with `scripts/RunTests.ps1`, sharded
+- [X] T060 Build Release x64 with `scripts/Build.ps1` and run Code Analysis. Fix every warning (one error remains, in `UnitTest/DebuggerTests/CallRecorderCostTests.cpp`. It is outside this feature and occurs only in Release, which CI does not analyze)
+- [X] T061 Add the `CHANGELOG.md` entries and update `README.md`'s feature text. Run `Check-Prose.ps1` on both and on each commit message
 - [ ] T062 Mark the checked items in this file, record anything found during the walks in research.md, and commit `docs(settings): Update the changelog for the Settings split`
 
 ## Dependencies
