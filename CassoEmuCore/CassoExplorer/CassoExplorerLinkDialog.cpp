@@ -1166,19 +1166,19 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
                                                                const std::vector<std::wstring> & otherNames, const std::vector<std::wstring> & comPorts,
                                                                bool adding, BrowseFn browse, BrowseImageFn browseImage)
 {
-    HRESULT                   hr     = S_OK;
-    CassoExplorerLinkDialog   dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                                   hr     = S_OK;
+    std::unique_ptr<CassoExplorerLinkDialog>  dialog = std::make_unique<CassoExplorerLinkDialog>();
+    DxuiWindow::CreateParams                  params;
 
 
 
-    dialog.m_theme        = theme;
-    dialog.m_initial      = initial;
-    dialog.m_otherNames   = otherNames;
-    dialog.m_comPorts     = comPorts;
-    dialog.m_adding       = adding;
-    dialog.m_browseFolder = std::move (browse);
-    dialog.m_browseImage  = std::move (browseImage);
+    dialog->m_theme        = theme;
+    dialog->m_initial      = initial;
+    dialog->m_otherNames   = otherNames;
+    dialog->m_comPorts     = comPorts;
+    dialog->m_adding       = adding;
+    dialog->m_browseFolder = std::move (browse);
+    dialog->m_browseImage  = std::move (browseImage);
 
     params.title                    = adding ? L"Add a CassoLink connection" : L"Edit the CassoLink connection";
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -1189,17 +1189,17 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
 
-    hr = dialog.Create (params);
+    hr = dialog->Create (params);
 
     if (FAILED (hr))
     {
         return Outcome();
     }
 
-    dialog.SetTheme (theme);
-    dialog.ShowModalDialog (IDOK);
+    dialog->SetTheme (theme);
+    dialog->ShowModalDialog (IDOK);
 
-    return dialog.m_outcome;
+    return dialog->m_outcome;
 }
 
 

@@ -1442,20 +1442,20 @@ LPCWSTR CassoExplorerOptionsDialog::GetCursorForPoint (POINT clientPx) const
 
 bool CassoExplorerOptionsDialog::Ask (HWND owner, const IDxuiTheme * theme, const DisplayHost & display, Choices & inOutChoices)
 {
-    HRESULT                     hr     = S_OK;
-    CassoExplorerOptionsDialog  dialog;
-    DxuiWindow::CreateParams    params;
+    HRESULT                                      hr     = S_OK;
+    std::unique_ptr<CassoExplorerOptionsDialog>  dialog = std::make_unique<CassoExplorerOptionsDialog>();
+    DxuiWindow::CreateParams                     params;
 
 
 
-    dialog.m_theme    = theme;
-    dialog.m_display  = display;
-    dialog.m_original = inOutChoices;
-    dialog.m_choices  = inOutChoices;
+    dialog->m_theme    = theme;
+    dialog->m_display  = display;
+    dialog->m_original = inOutChoices;
+    dialog->m_choices  = inOutChoices;
 
     //  OK and Cancel alone: every page commits on OK.
-    dialog.SetApplyVisible   (false);
-    dialog.SetDesignWidthDip (s_kSheetWidthDip);
+    dialog->SetApplyVisible   (false);
+    dialog->SetDesignWidthDip (s_kSheetWidthDip);
 
     params.title                    = L"Options";
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -1468,21 +1468,21 @@ bool CassoExplorerOptionsDialog::Ask (HWND owner, const IDxuiTheme * theme, cons
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
 
-    hr = dialog.Create (params);
+    hr = dialog->Create (params);
 
     if (FAILED (hr))
     {
         return false;
     }
 
-    dialog.SetTheme (theme);
-    dialog.SeedDisplay();
-    dialog.ShowModalDialog (IDOK);
+    dialog->SetTheme (theme);
+    dialog->SeedDisplay();
+    dialog->ShowModalDialog (IDOK);
 
-    if (dialog.m_confirmed)
+    if (dialog->m_confirmed)
     {
-        inOutChoices = dialog.m_choices;
+        inOutChoices = dialog->m_choices;
     }
 
-    return dialog.m_confirmed;
+    return dialog->m_confirmed;
 }
