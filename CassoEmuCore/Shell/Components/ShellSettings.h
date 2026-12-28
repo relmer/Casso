@@ -121,6 +121,10 @@ public:
     SettingsSheet       *  GetSheet              () const { return m_settingsSheet.get(); }
     MachineConfigSheet  *  GetMachineConfigSheet () const { return m_machineConfigSheet.get(); }
 
+    // Destroys both windows if they are open and undoes their unsaved edits.
+    // For Casso closing.
+    void                   DestroyWindows          ();
+
     // After any change of the active theme: each open window repaints in it,
     // and Machine configuration's CRT effects page gets its defaults.
     void                   OnThemeChanged          ();
