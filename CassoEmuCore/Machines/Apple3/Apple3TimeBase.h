@@ -77,6 +77,7 @@ public:
     uint64_t   GetMasterClocks () const;
     uint32_t   GetLine         () const        { return m_line; }
     uint32_t   GetTickInLine   () const        { return m_tickInLine; }
+    uint32_t   GetStateInLine  () const        { return m_tickInLine / kTicksPerState; }
     bool       IsDisplayActive () const;
 
     static bool  IsRefreshState (uint32_t state);

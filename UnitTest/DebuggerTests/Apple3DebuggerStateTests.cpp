@@ -589,6 +589,32 @@ namespace DebuggerTests
         }
 
 
+        //  The scanline and cycle come from the Apple ///'s time base, so the
+        //  status bar, the beam breakpoints and the video log have its beam.
+        TEST_METHOD (VideoPosition_FollowsTheTimeBase)
+        {
+            static constexpr int  kSteps = 200;
+
+            TestMachine            machine ("Apple3");
+            MachineDebugTarget     target  (machine);
+            Apple3TimeBase       & time    = machine.GetApple3()->GetTimeBase();
+            uint32_t               last    = 0;
+
+
+
+            for (int i = 0; i < kSteps; i++)
+            {
+                machine.GetRunner().StepOne();
+                last = std::max (last, target.GetVideoPosition().scanline);
+
+                Assert::AreEqual (time.GetLine(),        target.GetVideoPosition().scanline);
+                Assert::AreEqual (time.GetStateInLine(), target.GetVideoPosition().cycleInLine);
+            }
+
+            Assert::IsTrue (last > 1, L"the beam moves");
+        }
+
+
         //  A history rebuild connects its map to the replaying machine
         //  before it starts the map, so the map has the machine's banks.
         TEST_METHOD (HistoryRebuild_HeatMapHasTheReplayingMachinesBanks)

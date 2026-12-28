@@ -306,6 +306,11 @@ __forceinline Byte MachineRunner::FinishStep()
     if (m_parts.apple3 != nullptr)
     {
         cycles = (Byte) m_parts.apple3->OnInstruction (cycles, *cpu.GetInstructionStartPtr());
+
+        if (m_parts.videoTiming != nullptr)
+        {
+            m_parts.videoTiming->SetPosition (m_parts.apple3->GetTimeBase().GetLine(), m_parts.apple3->GetTimeBase().GetStateInLine());
+        }
     }
 
     cpu.AddCycles (cycles);
