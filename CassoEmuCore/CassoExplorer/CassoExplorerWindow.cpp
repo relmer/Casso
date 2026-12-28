@@ -696,7 +696,7 @@ DxuiMessageResult CassoExplorerWindow::OnEndSession (bool ending)
 {
     if (ending && m_context.host != nullptr)
     {
-        m_context.host->ExitAll();
+        m_context.host->EndSession();
     }
 
     return DxuiMessageResult::NotHandled;

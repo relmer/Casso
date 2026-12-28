@@ -395,6 +395,16 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
+    // WM_QUERYENDSESSION. A reason blocks the sign-out or shutdown, and
+    // Windows displays it on the screen that lists the apps it is waiting
+    // for. Empty, the default, lets it go on. The user can end the session
+    // anyway, and then OnEndSession follows with `ending` true. No dialog
+    // can open here, since Windows waits only a few seconds for the reply.
+    virtual std::wstring  GetSessionBlockReason () const
+    {
+        return {};
+    }
+
     // WM_ENDSESSION. `ending` is true when Windows is signing out or shutting
     // down; the process can end any time after this returns, so anything to
     // save is written here.

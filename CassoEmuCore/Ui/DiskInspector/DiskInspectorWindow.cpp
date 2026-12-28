@@ -575,6 +575,24 @@ bool DiskInspectorWindow::ConfirmDiscardEdits (const std::wstring & action, std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskInspectorWindow::GetSessionBlockReason
+//
+//  A closed window is hidden until its host releases it, and its edits were
+//  discarded or saved already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskInspectorWindow::GetSessionBlockReason() const
+{
+    return IsWindowVisible (GetHwnd()) ? EditingPart::GetUnsavedText (m_session) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskInspectorWindow::RenderFrame
 //
 //  Once per host frame: replies from the host, then analysis results, then

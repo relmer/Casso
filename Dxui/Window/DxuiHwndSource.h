@@ -638,6 +638,12 @@ public:
     void          SetSuppressInputInvalidate (bool suppress) { m_suppressInputInvalidate = suppress; }
 
     void          SetDefaultProcForTest      (std::function<LRESULT (HWND, UINT, WPARAM, LPARAM)> defaultProc);
+
+    //
+    //  Called in place of ShutdownBlockReasonCreate, and of
+    //  ShutdownBlockReasonDestroy with a null reason.
+    //
+    void          SetSessionBlockForTest     (std::function<void (LPCWSTR reason)> setSessionBlock) { m_setSessionBlockForTest = std::move (setSessionBlock); }
     void          SetTrackMouseEventForTest  (std::function<BOOL (TRACKMOUSEEVENT *)> trackMouseEvent);
 
     //
@@ -951,6 +957,8 @@ private:
     bool  DispatchHostMessage   (UINT msg, WPARAM wp, LPARAM lp, LRESULT & result);
     bool  DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRESULT & result);
     bool  IsClaimed             (DxuiMessageResult clientResult, RepaintOnClaim repaint);
+    bool  IsSessionBlocked      ();
+    void  SetSessionBlock       (LPCWSTR reason);
 
     LRESULT      HandleNcCalcSize            (WPARAM wp, LPARAM lp);
     int          GetMaximizedFramePx         () const;
@@ -1097,6 +1105,8 @@ private:
     std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_animationLayerPaintHook;
     std::function<LRESULT (HWND, UINT, WPARAM, LPARAM)>    m_defaultProcForTest;
     std::function<BOOL (TRACKMOUSEEVENT *)>                m_trackMouseEventForTest;
+    std::function<void (LPCWSTR)>                          m_setSessionBlockForTest;
+    bool            m_isSessionBlocked         = false;   // Windows has this window's reason for blocking a sign-out
     IDxuiControl  * m_lastHoveredNcControl     = nullptr;
     bool            m_clientMouseLeaveTracking = false;
 
