@@ -228,6 +228,30 @@ bool MachineConfigApplyController::WillPowerCycle() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FollowRunningMachine
+//
+//  A machine whose settings can't be read is the running machine all the same,
+//  so the title and the OK button are for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigApplyController::FollowRunningMachine (const std::string & machineId)
+{
+    HRESULT  hr = m_stages->SetRunningMachine (machineId);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_baselineColorMode = (int) m_stages->GetRunningSavedPrefs().colorMode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetOkLabel
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -256,10 +280,10 @@ std::wstring MachineConfigApplyController::GetSheetTitle (const std::wstring & m
 {
     if (machine.empty())
     {
-        return L"Settings";
+        return L"Machine configuration";
     }
 
-    return std::format (L"Settings for {} ({})", machine, isRunning ? L"running" : L"pending switch");
+    return std::format (L"Machine configuration for {} ({})", machine, isRunning ? L"running" : L"pending switch");
 }
 
 

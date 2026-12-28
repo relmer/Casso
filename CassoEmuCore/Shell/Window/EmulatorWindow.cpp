@@ -1072,7 +1072,7 @@ int EmulatorShell::RunMessageLoop()
         // reset here avoids tearing the window down from its own message handler.
         if (m_settings->TryDestroyClosedSheet())
         {
-            // The sheet may have created, renamed or deleted profiles, and
+            // Machine configuration may have created, renamed or deleted profiles, and
             // the command bar's profile list is built from them.
             m_input->GetControllers().SyncPaddleSourceList();
         }
@@ -1107,9 +1107,10 @@ int EmulatorShell::RunMessageLoop()
             // no WM_SIZE / OnSize would otherwise re-evaluate it).
             // A notification raised off the UI thread. lParam owns a
             // heap-allocated copy of the text, handed over by ShowNotification.
-            // Modeless Settings: let the sheet claim its dialog-navigation keys
-            // (Tab / Enter / Escape) first (Dxui's IsDialogMessage equivalent).
-            if (m_settings->GetSheet() != nullptr && m_settings->GetSheet()->GetKeyRouter().ProcessDialogMessage (msg))
+            // Modeless Settings and Machine configuration: each sheet's
+            // dialog-navigation keys (Tab / Enter / Escape) come first (Dxui's
+            // IsDialogMessage equivalent).
+            if (m_settings->TryProcessDialogMessage (msg))
             {
                 continue;
             }
@@ -1119,13 +1120,12 @@ int EmulatorShell::RunMessageLoop()
                 continue;
             }
 
-            // Suppress the emulator's accelerators while the settings sheet is
+            // Suppress the emulator's accelerators while either settings sheet is
             // the active window, so keystrokes meant for it (the color-picker
             // hex field, Ctrl chords) never leak into emulator menu commands.
             // The debugger window and its floating panes have keys of their
             // own, so they are left alone too.
-            bool  settingsActive = (m_settings->GetSheet() != nullptr &&
-                                    m_settings->GetSheet()->GetHwnd() == GetActiveWindow());
+            bool  settingsActive = m_settings->IsSheetActive();
 
             // Keystrokes sent to the disk inspector, or a popup owned by it,
             // skip the main window's accelerators: Ctrl+0 there resets the

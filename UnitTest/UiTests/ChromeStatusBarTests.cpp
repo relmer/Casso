@@ -199,6 +199,48 @@ public:
     }
 
 
+    //  The button is beside the machine it configures, and next in keyboard
+    //  order.
+    TEST_METHOD (StatusBar_MachineConfigurationButton_IsNextToTheMachine)
+    {
+        std::vector<WORD>  dispatched;
+        EmulatorCommands   commands;
+        VolumeFlyout       volume;
+        DxuiToolbar        bar;
+        DxuiDpiScaler      scaler;
+        RECT               machine    = {};
+        RECT               configure  = {};
+        RECT               speed      = {};
+        RECT               anchor     = {};
+        const wchar_t    * tip        = nullptr;
+
+
+
+        scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
+        commands.SetDispatch ([&dispatched] (WORD id) { dispatched.push_back (id); });
+        commands.BuildStatusBar (bar, volume);
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        Assert::AreEqual ((int) EmulatorCommands::kIdMachine,    bar.GetEntryCommandId (0));
+        Assert::AreEqual ((int) IDM_MACHINE_CONFIGURATION, bar.GetEntryCommandId (1));
+
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdMachine,    machine));
+        Assert::IsTrue  (bar.TryGetEntryRect (IDM_MACHINE_CONFIGURATION, configure));
+        Assert::IsTrue  (bar.TryGetEntryRect (EmulatorCommands::kIdSpeed,      speed));
+        Assert::IsTrue  (configure.left >= machine.right && configure.right <= speed.left);
+        Assert::IsFalse (bar.IsLabeled (IDM_MACHINE_CONFIGURATION), L"the button is an icon at every width");
+
+        tip = bar.GetTooltipAt ((configure.left + configure.right) / 2, (configure.top + configure.bottom) / 2, anchor);
+        Assert::IsNotNull (tip);
+        Assert::AreEqual  (std::wstring (L"Machine configuration (Ctrl+Shift+,)"), std::wstring (tip));
+
+        Click (bar, configure);
+        bar.SetFocusIndex (1);
+        bar.ActivateFocused();
+        Assert::IsTrue (dispatched == std::vector<WORD> { IDM_MACHINE_CONFIGURATION, IDM_MACHINE_CONFIGURATION });
+    }
+
+
     TEST_METHOD (StatusFaces_ShowTheValues)
     {
         EmulatorCommands  commands;

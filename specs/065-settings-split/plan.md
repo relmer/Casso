@@ -91,6 +91,7 @@ CassoEmuCore/Ui/Settings/
 ├── SettingsThemeCatalog.h/.cpp      # new: PopulateThemeList, factored out of SettingsMachineCatalog
 ├── SettingsMachineCatalog.h/.cpp    # machine list only
 ├── SettingsWindowSetup.h/.cpp       # new: shared CreateParams, offset origin, reveal test
+├── SettingsSheetFit.h/.cpp          # new: fits, grows, and stores the size of either window
 ├── IWindowCloak.h                   # new: hide and show a window, faked in tests
 ├── SettingsSheetSize.h/.cpp         # PrefsWindow argument
 ├── SettingsPreviewScene.h/.cpp      # stays with SettingsSheet

@@ -198,6 +198,8 @@ public:
         { L"IDM_VIEW_SWITCH_BAR",           IDM_VIEW_SWITCH_BAR           },
         { L"IDM_VIEW_FLOPPY_PAIR_BESIDE",   IDM_VIEW_FLOPPY_PAIR_BESIDE   },
         { L"IDM_VIEW_CONTROLLER_SETTINGS",  IDM_VIEW_CONTROLLER_SETTINGS  },
+        { L"IDM_VIEW_CRT_SETTINGS",         IDM_VIEW_CRT_SETTINGS         },
+        { L"IDM_MACHINE_CONFIGURATION",     IDM_MACHINE_CONFIGURATION     },
         { L"IDM_DEBUG_SAVE_TRACE",          IDM_DEBUG_SAVE_TRACE          },
         { L"IDM_HELP_KEYMAP",              IDM_HELP_KEYMAP               },
         { L"IDM_HELP_CHECK_UPDATES",       IDM_HELP_CHECK_UPDATES        },
@@ -313,6 +315,21 @@ public:
         Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_REBOOT)     == MachineRestart::Reboot);
         Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_RESET)      == MachineRestart::Reset);
         Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_POWERCYCLE) == MachineRestart::PowerCycle);
+    }
+
+
+    TEST_METHOD (Settings_Windows_Route_To_The_View_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        for (WORD id : { IDM_VIEW_SETTINGS, IDM_MACHINE_CONFIGURATION, IDM_VIEW_CONTROLLER_SETTINGS, IDM_VIEW_CRT_SETTINGS })
+        {
+            Assert::IsTrue (WindowCommandManager::GetCommandRoute (id) == WindowCommandRoute::View);
+            Assert::IsTrue (commands.IsHandled (id));
+        }
     }
 
 

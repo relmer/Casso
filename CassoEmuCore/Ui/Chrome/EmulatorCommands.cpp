@@ -39,6 +39,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_MACHINE_ARROWS_JOYSTICK,  MainMenuId::Machine, L"Map arrows to &joystick", L"Ctrl+Shift+J",  true   },
     { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },
     { 0,                            MainMenuId::Machine, nullptr,                   nullptr          },
+    { IDM_MACHINE_CONFIGURATION,    MainMenuId::Machine, L"Co&nfiguration...",      L"Ctrl+Shift+,"  },
     { IDM_VIEW_CONTROLLER_SETTINGS, MainMenuId::Machine, L"&Controller settings...", nullptr         },
     { IDM_DISK_INSERT1,             MainMenuId::Disk,    L"&Insert drive 1...",     L"Ctrl+1"        },
     { IDM_DISK_EJECT1,              MainMenuId::Disk,    L"Eject dri&ve 1",         L"Ctrl+Shift+1"  },
@@ -130,6 +131,7 @@ struct ToolbarRow
 
 // Segoe MDL2 Assets codepoints.
 static constexpr const wchar_t * s_kGlyphSettings   = L"\uE713";   // gear
+static constexpr const wchar_t * s_kGlyphConfigure  = L"\uE9E9";   // three sliders
 static constexpr const wchar_t * s_kGlyphScreenshot = L"\uE722";   // camera
 static constexpr const wchar_t * s_kGlyphReset      = L"\uE72C";   // refresh arrow
 static constexpr const wchar_t * s_kGlyphPower      = L"\uE7E8";   // power symbol
@@ -210,6 +212,7 @@ static constexpr ToolbarRow  s_kToolbarRows[] =
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
     { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
+    { IDM_MACHINE_CONFIGURATION,    DxuiToolbar::Kind::Command,  0, s_kGlyphConfigure, nullptr,    nullptr,                        0, 0, false },
     { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
     { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
     { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
@@ -424,11 +427,12 @@ EmulatorCommands::EmulatorCommands()
 
 void EmulatorCommands::BindStatusFaces()
 {
-    std::shared_ptr<DxuiCommand>  machine = FindMutable (kIdMachine);
-    std::shared_ptr<DxuiCommand>  speed   = FindMutable (kIdSpeed);
-    std::shared_ptr<DxuiCommand>  color   = FindMutable (kIdColor);
-    std::shared_ptr<DxuiCommand>  theme   = FindMutable (kIdTheme);
-    std::shared_ptr<DxuiCommand>  zoom    = FindMutable (kIdZoom);
+    std::shared_ptr<DxuiCommand>  machine   = FindMutable (kIdMachine);
+    std::shared_ptr<DxuiCommand>  configure = FindMutable (IDM_MACHINE_CONFIGURATION);
+    std::shared_ptr<DxuiCommand>  speed     = FindMutable (kIdSpeed);
+    std::shared_ptr<DxuiCommand>  color     = FindMutable (kIdColor);
+    std::shared_ptr<DxuiCommand>  theme     = FindMutable (kIdTheme);
+    std::shared_ptr<DxuiCommand>  zoom      = FindMutable (kIdZoom);
 
 
 
@@ -436,6 +440,13 @@ void EmulatorCommands::BindStatusFaces()
     {
         machine->tip       = machine->label;
         machine->labelText = [this] () { return m_machineName.empty() ? std::wstring (L"Machine") : m_machineName; };
+    }
+
+    // The menu row's label is "Configuration...", under the Machine menu, so
+    // the button's tip has the window's full title.
+    if (configure != nullptr)
+    {
+        configure->tip = L"Machine configuration (Ctrl+Shift+,)";
     }
 
     if (speed != nullptr)
@@ -1792,8 +1803,8 @@ std::vector<DxuiPopupMenuItem> EmulatorCommands::GetPaddlePickerItems() const
 //
 //  EmulatorCommands::MakeEntries
 //
-//  One strip entry per row. The settings gear is pinned at the right edge
-//  and never labeled.
+//  One strip entry per row. The settings gear is pinned at the right edge.
+//  It and the Machine configuration button are never labeled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1814,7 +1825,7 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
         e.overflowPriority = row.rank;
         e.vectorIcon       = (row.id == IDM_DISK_OPEN_CASSO_EXPLORER) ? &s_kExplorerIcon : nullptr;
         e.trailing      = row.trailing;
-        e.iconOnly      = row.id == IDM_VIEW_SETTINGS;
+        e.iconOnly      = row.id == IDM_VIEW_SETTINGS || row.id == IDM_MACHINE_CONFIGURATION;
         e.pinned        = row.trailing;
 
         entries.push_back (std::move (e));

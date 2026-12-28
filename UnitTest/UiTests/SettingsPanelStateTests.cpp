@@ -1593,10 +1593,12 @@ public:
         cv = ParseOrFail (cJson);
         AssertSucceeded (cSt.LoadFromMachine ("Apple //c", cv, cv));
         Assert::IsTrue (cSt.GetMachineInfo().supportsExternalDrive, L"//c has optional external drive");
+        Assert::IsFalse (cSt.HasSlots(), L"//c has ports in place of slots");
 
         ev = ParseOrFail (eJson);
         AssertSucceeded (eSt.LoadFromMachine ("Apple //e", ev, ev));
         Assert::IsFalse (eSt.GetMachineInfo().supportsExternalDrive, L"//e second drive is fixed hardware");
+        Assert::IsTrue (eSt.HasSlots(), L"//e has slots");
     }
 
 

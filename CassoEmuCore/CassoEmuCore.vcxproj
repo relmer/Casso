@@ -1858,6 +1858,9 @@
     <ClCompile Include="Ui\Settings\SettingsMachineCatalog.cpp" />
     <ClCompile Include="Ui\Settings\SettingsMachineStages.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheet.cpp" />
+    <ClCompile Include="Ui\Settings\MachineConfigSheet.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsWindowSetup.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsSheetFit.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
     <ClCompile Include="Ui\Settings\SettingsDriveAudition.cpp" />
@@ -3839,6 +3842,12 @@
     <ClInclude Include="Ui\Settings\IMachineSettingsSource.h" />
     <ClInclude Include="Ui\Settings\SettingsCompositor.h" />
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
+    <ClInclude Include="Ui\Settings\MachineConfigSheet.h" />
+    <ClInclude Include="Ui\Settings\SettingsWindowSetup.h" />
+    <ClInclude Include="Ui\Settings\SettingsSheetFit.h" />
+    <ClInclude Include="Ui\Settings\IDriveAuditionHost.h" />
+    <ClInclude Include="Ui\Settings\ITabSparkleHost.h" />
+    <ClInclude Include="Ui\Settings\IPreviewSceneHost.h" />
     <ClInclude Include="Ui\Settings\SettingsTabSparkle.h" />
     <ClInclude Include="Ui\Settings\SettingsPreviewScene.h" />
     <ClInclude Include="Ui\Settings\SettingsDriveAudition.h" />

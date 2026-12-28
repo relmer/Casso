@@ -45,6 +45,7 @@ class WindowCommandManager;
 struct DialogDefinition;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
+class MachineConfigSheet;
 class SettingsSheet;
 class SettingsPanelState;
 class DriveWidget;
@@ -1015,6 +1016,7 @@ private:
     friend class EmulatorUpdaterHost;
     friend class MachineManager;
     friend class WindowCommandManager;
+    friend class MachineConfigSheet;
     friend class SettingsSheet;
     friend class SettingsApplyHost;
     friend class SettingsDisplayCrtBridge;

@@ -429,6 +429,10 @@ public:
         return false;
     }
 
+    // The //c has built-in ports in place of slots, so a banked system ROM
+    // means there are none.
+    bool HasSlots           () const { return !m_machineInfo.supportsExternalDrive; }
+
     // The cassette port is an internal device, and the //c doesn't have one.
     bool HasCassettePort    () const;
     bool HasStorageSettings () const { return HasDiskIIController() || HasCassettePort(); }

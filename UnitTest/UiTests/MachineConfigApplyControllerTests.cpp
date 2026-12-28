@@ -52,6 +52,16 @@ public:
                    { "name": "serial2", "device": "imagewriter" } ]
     })JSON";
 
+    static constexpr const char *  kApple2cAmberJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2c",
+        "$cassoUiPrefs": { "colorMode": "amber" },
+        "internalDevices": [ { "type": "keyboard" } ],
+        "ports": [ { "name": "disk",    "device": "" },
+                   { "name": "serial1", "device": "" },
+                   { "name": "serial2", "device": "imagewriter" } ]
+    })JSON";
+
 
     // The window open on the running //e, over loaded preferences.
     // settingsWindow is the Settings window, for a test that has it open too.
@@ -180,9 +190,9 @@ public:
 
     TEST_METHOD (TheTitleHasThePickedMachineAndWhetherItIsRunning)
     {
-        Assert::AreEqual (std::wstring (L"Settings for Apple //c (running)"),                 MachineConfigApplyController::GetSheetTitle (L"Apple //c", true));
-        Assert::AreEqual (std::wstring (L"Settings for Apple //e Enhanced (pending switch)"), MachineConfigApplyController::GetSheetTitle (L"Apple //e Enhanced", false));
-        Assert::AreEqual (std::wstring (L"Settings"),                                         MachineConfigApplyController::GetSheetTitle (L"", true));
+        Assert::AreEqual (std::wstring (L"Machine configuration for Apple //c (running)"),                 MachineConfigApplyController::GetSheetTitle (L"Apple //c", true));
+        Assert::AreEqual (std::wstring (L"Machine configuration for Apple //e Enhanced (pending switch)"), MachineConfigApplyController::GetSheetTitle (L"Apple //e Enhanced", false));
+        Assert::AreEqual (std::wstring (L"Machine configuration"),                                         MachineConfigApplyController::GetSheetTitle (L"", true));
     }
 
 
@@ -237,6 +247,46 @@ public:
 
         Assert::IsTrue  (f.apply.WillMachineChange());
         Assert::IsFalse (f.apply.WillPowerCycle(), L"a switch is not a power cycle");
+    }
+
+
+    // A switch from the status bar with the window open on the //e. The title
+    // and the OK button change, since OK now switches back to the //e.
+    TEST_METHOD (SwitchMadeOutsideTheWindow_TheTitleAndOkFollow)
+    {
+        Fixture  f;
+
+
+
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+        f.ChangeACard();
+
+        f.apply.FollowRunningMachine ("Apple2c");
+
+        Assert::AreEqual (std::string ("Apple2c"), f.stages.GetRunningMachine());
+        Assert::AreEqual (std::string ("Apple2e"), f.stages.GetPickedMachine());
+        Assert::IsTrue   (f.apply.WillMachineChange());
+        Assert::IsFalse  (f.apply.WillPowerCycle(), L"the card is in a machine that isn't running");
+        Assert::AreEqual (std::wstring (L"Machine configuration for Apple //e (pending switch)"), MachineConfigApplyController::GetSheetTitle (L"Apple //e", f.stages.IsRunningPicked()));
+        Assert::IsTrue   (f.state->GetPrefs().speedMode == SettingsSpeedMode::Maximum, L"the //e's edits remain");
+        Assert::IsTrue   (f.stages.GetEditedMachines().contains ("Apple2e"));
+        Assert::IsFalse  (f.stages.GetEditedMachines().contains ("Apple2c"));
+    }
+
+
+    TEST_METHOD (SwitchMadeOutsideTheWindow_CancelRestoresTheNewMachinesMonitorType)
+    {
+        Fixture  f;
+
+
+
+        f.source.documents["Apple2c"] = kApple2cAmberJson;
+        f.apply.FollowRunningMachine ("Apple2c");
+        f.host.calls.clear();
+
+        f.apply.Cancel (f.preview);
+
+        Assert::AreEqual ((size_t) 1, f.host.CountCalls (std::format ("colorMode:{}", (int) SettingsColorMode::Amber)), L"the new machine's saved monitor type is back");
     }
 
 

@@ -6,7 +6,8 @@
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Ui/Scene/DeskSceneLayout.h"
-#include "Ui/Settings/SettingsSheet.h"
+#include "Ui/Settings/IPreviewSceneHost.h"
+#include "Ui/Settings/ThemePage.h"
 
 
 
@@ -41,28 +42,28 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
     int                             fbH      = 0;
     const uint32_t                * fbPixels = nullptr;
     CrtUvRect                       uv       = { 0.0f, 0.0f, 1.0f, 1.0f };
-    RECT                            viewport = {};
+    std::optional<RECT>             viewport;
+    ThemePage                     * page     = m_host.GetPreviewPage();
+    EmulatorShell                 * shell    = m_host.GetPreviewShell();
+    DxuiHwndSource                * source   = m_host.GetPreviewSource();
     bool                            pictured = false;
 
 
 
-    if (m_sheet.m_themePage == nullptr || rtv == nullptr || widthPx <= 0 || heightPx <= 0)
+    if (page == nullptr || rtv == nullptr || widthPx <= 0 || heightPx <= 0)
     {
         return;
     }
 
-    request = m_sheet.m_themePage->TakeSceneRequest();
+    request = page->TakeSceneRequest();
 
     // This pass runs after the panel tree, outside the sheet's page clip, so
     // a scrolled preview has to be cropped to the viewport here as well.
-    if (m_sheet.IsPageScrollable())
-    {
-        viewport = m_sheet.GetPageViewportPx();
+    viewport = m_host.GetPreviewViewportPx();
 
-        if (IntersectRect (&request.clipPx, &request.clipPx, &viewport) == FALSE)
-        {
-            return;
-        }
+    if (viewport.has_value() && IntersectRect (&request.clipPx, &request.clipPx, &*viewport) == FALSE)
+    {
+        return;
     }
 
     if (request.mode == ThemePage::PreviewSceneMode::None ||
@@ -79,9 +80,9 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
     {
         m_previewSceneTried = true;
 
-        if (m_sheet.GetPopupHost() != nullptr)
+        if (source != nullptr)
         {
-            hr = m_previewScene.Initialize (m_sheet.GetPopupHost()->GetDevice(), m_sheet.GetPopupHost()->GetContext());
+            hr = m_previewScene.Initialize (source->GetDevice(), source->GetContext());
 
             if (SUCCEEDED (hr))
             {
@@ -99,7 +100,7 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
 
     // The machine can change under a staged pick, and the desk wears what the
     // machine wore.
-    if (m_sheet.m_emuShell != nullptr && m_sheet.m_emuShell->GetDisks().HasDiskIicDrives() != m_previewSceneIsC)
+    if (shell != nullptr && shell->GetDisks().HasDiskIicDrives() != m_previewSceneIsC)
     {
         hr = LoadModels();
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -138,7 +139,7 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
         // The picture comes from the emulator's framebuffer bytes: this
         // device has no CRT chain of its own, and the preview already has the
         // pixels for the flat blit it used to do.
-        fbPixels = m_sheet.m_themePage->FramebufferPixels (fbW, fbH);
+        fbPixels = page->FramebufferPixels (fbW, fbH);
 
         if (fbPixels != nullptr && fbW > 0 && fbH > 0)
         {
@@ -173,23 +174,24 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
 
 HRESULT SettingsPreviewScene::LoadModels()
 {
-    HRESULT  hr  = S_OK;
-    bool     isC = (m_sheet.m_emuShell != nullptr) && m_sheet.m_emuShell->GetDisks().HasDiskIicDrives();
+    HRESULT          hr    = S_OK;
+    EmulatorShell  * shell = m_host.GetPreviewShell();
+    bool             isC   = shell != nullptr && shell->GetDisks().HasDiskIicDrives();
 
 
 
     // The shell has already parsed and baked the pair this machine wears, and
     // the result is device-independent, so take it rather than doing all of
     // that again on the way into the Theme tab.
-    CBRA (m_sheet.m_emuShell != nullptr);
+    CBRA (shell != nullptr);
 
     {
-        bool  shellHasModels = m_sheet.m_emuShell->GetDeskScene().GetScene().HasModels();
+        bool  shellHasModels = shell->GetDeskScene().GetScene().HasModels();
 
         CBRA (shellHasModels);
     }
 
-    hr = m_previewScene.AdoptModelsFrom (m_sheet.m_emuShell->GetDeskScene().GetScene());
+    hr = m_previewScene.AdoptModelsFrom (shell->GetDeskScene().GetScene());
     CHRA (hr);
 
     m_previewScene.SetPowerLampOn (true);

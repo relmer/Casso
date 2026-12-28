@@ -90,6 +90,23 @@ public:
     }
 
 
+    //  Shift is the only difference between the two windows' shortcuts.
+    TEST_METHOD (Comma_OpensSettings_AndMachineConfigurationWithShift)
+    {
+        std::vector<std::string>  settings = ReadEntries ("IDM_VIEW_SETTINGS");
+        std::vector<std::string>  machine  = ReadEntries ("IDM_MACHINE_CONFIGURATION");
+        std::vector<std::string>  comma    = ReadEntries ("VK_OEM_COMMA");
+
+
+
+        Assert::AreEqual ((size_t) 1, settings.size());
+        Assert::AreEqual ((size_t) 1, machine.size());
+        Assert::AreEqual ((size_t) 2, comma.size(), L"no other command has the key");
+        Assert::IsTrue   (HasEntry (settings, "VK_OEM_COMMA", true, false),       L"Ctrl+, opens Settings");
+        Assert::IsTrue   (HasEntry (machine,  "VK_OEM_COMMA", true, false, true), L"Ctrl+Shift+, opens Machine configuration");
+    }
+
+
 private:
 
     static std::string GetRcPath()
@@ -136,8 +153,8 @@ private:
     }
 
 
-    //  Whether an entry has the key with exactly these modifiers, without Shift.
-    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool ctrl, bool alt)
+    //  Whether an entry has the key with exactly these modifiers.
+    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool ctrl, bool alt, bool shift = false)
     {
         bool  found = false;
 
@@ -150,7 +167,7 @@ private:
             bool  isShift = entry.find ("SHIFT")   != std::string::npos;
             bool  isAlt   = entry.find ("ALT")     != std::string::npos;
 
-            found = found || (isKey && isCtrl == ctrl && !isShift && isAlt == alt);
+            found = found || (isKey && isCtrl == ctrl && isShift == shift && isAlt == alt);
         }
 
         return found;

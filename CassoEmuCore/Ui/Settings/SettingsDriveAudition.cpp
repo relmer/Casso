@@ -2,8 +2,8 @@
 
 #include "Ui/Settings/SettingsDriveAudition.h"
 
-#include "Shell/EmulatorShell.h"
-#include "Ui/Settings/SettingsSheet.h"
+#include "Ui/Settings/IDriveAuditionHost.h"
+#include "Ui/Settings/SettingsPanelState.h"
 #include "resource.h"
 
 
@@ -25,14 +25,9 @@ void SettingsDriveAudition::Audition (int drive, int kind, bool centered)
     char                     test[16] = {};
     float                    pan0     = 0.0f;
     float                    pan1     = 0.0f;
-    const SettingsUiPrefs  & prefs    = m_sheet.m_state.GetPrefs();
+    const SettingsUiPrefs  & prefs    = m_host.GetAuditionPrefs();
 
 
-
-    if (m_sheet.m_emuShell == nullptr)
-    {
-        return;
-    }
 
     pan0 = prefs.driveOnePan;
     pan1 = prefs.driveTwoPan;
@@ -54,7 +49,7 @@ void SettingsDriveAudition::Audition (int drive, int kind, bool centered)
     m_isDirty = true;
 
     sprintf_s (test, "%d,%d", drive, kind);
-    m_sheet.m_emuShell->PostCommand (IDM_AUDIO_DRIVE_TEST, test);
+    m_host.PostAuditionCommand (IDM_AUDIO_DRIVE_TEST, test);
 }
 
 
@@ -161,25 +156,20 @@ void SettingsDriveAudition::Push (
 
 
 
-    if (m_sheet.m_emuShell == nullptr)
-    {
-        return;
-    }
-
     sprintf_s (vol, "%d,%d,%d",
                (int) std::lround (motor * 100.0f),
                (int) std::lround (head  * 100.0f),
                (int) std::lround (door  * 100.0f));
-    m_sheet.m_emuShell->PostCommand (IDM_AUDIO_DRIVE_VOLUMES, vol);
+    m_host.PostAuditionCommand (IDM_AUDIO_DRIVE_VOLUMES, vol);
 
     if (mechanism != m_lastMechanism)
     {
-        m_sheet.m_emuShell->PostCommand (IDM_AUDIO_DRIVE_MECHANISM, mechanism);
+        m_host.PostAuditionCommand (IDM_AUDIO_DRIVE_MECHANISM, mechanism);
         m_lastMechanism = mechanism;
     }
 
     sprintf_s (pan, "%d,%d",
                (int) std::lround (pan0 * 100.0f),
                (int) std::lround (pan1 * 100.0f));
-    m_sheet.m_emuShell->PostCommand (IDM_AUDIO_DRIVE_PAN, pan);
+    m_host.PostAuditionCommand (IDM_AUDIO_DRIVE_PAN, pan);
 }

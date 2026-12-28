@@ -82,7 +82,7 @@
 //  action. The payload carries the bay and the chosen answer. It is never
 //  sent as WM_COMMAND, so its value is outside the Disk range OnCommand checks.
 #define IDM_DISK_RESOLVE_CHANGE     40074
-#define IDM_VIEW_CONTROLLER_SETTINGS 40075  // Settings, opened on the Controllers tab
+#define IDM_VIEW_CONTROLLER_SETTINGS 40075  // Machine configuration, opened on the Controllers tab
 
 //  Debugger work for the CPU thread. Neither is sent as WM_COMMAND: they are
 //  posted to the CPU queue so a debugger command and a user pause run on the
@@ -241,7 +241,7 @@
 // The status bar along the bottom of the window.
 #define IDM_VIEW_STATUS_BAR         40506
 
-// Settings, opened on the CRT effects tab.
+// Machine configuration, opened on the CRT effects tab.
 #define IDM_VIEW_CRT_SETTINGS       40507
 
 // Show or hide the desk scene's monitor frame and the //c's switch bar.
@@ -281,6 +281,10 @@
 // Start once from a slot, given as the payload, when the machine next stops
 // in slot 6's ROM or at the monitor's prompt, as C600G does.
 #define IDM_START_FROM_SLOT_ONCE    40620
+
+// The Machine configuration window. Taken from a separate block above every
+// open branch's ids.
+#define IDM_MACHINE_CONFIGURATION   40660
 
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041

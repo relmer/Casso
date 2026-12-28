@@ -10,6 +10,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Chrome/CassoTheme.h"
+#include "Ui/Settings/MachineConfigSheet.h"
 #include "Ui/Settings/SettingsSheet.h"
 #include "Ui/ThemeManager.h"
 #include "resource.h"
@@ -91,17 +92,73 @@ void ShellSettings::CreateThemeManager (const std::wstring & themesDir)
 
 bool ShellSettings::TryDestroyClosedSheet()
 {
-    bool  isClosed = m_settingsSheetClosePending;
+    bool  isClosed = m_settingsSheetClosePending || m_machineConfigSheetClosePending;
 
 
 
-    if (isClosed)
+    if (m_settingsSheetClosePending)
     {
         m_settingsSheet.reset();
         m_settingsSheetClosePending = false;
     }
 
+    if (m_machineConfigSheetClosePending)
+    {
+        m_machineConfigSheet.reset();
+        m_machineConfigSheetClosePending = false;
+    }
+
     return isClosed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::TryProcessDialogMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::TryProcessDialogMessage (const MSG & msg)
+{
+    bool  isHandled = false;
+
+
+
+    if (m_settingsSheet != nullptr)
+    {
+        isHandled = m_settingsSheet->GetKeyRouter().ProcessDialogMessage (msg);
+    }
+
+    if (!isHandled && m_machineConfigSheet != nullptr)
+    {
+        isHandled = m_machineConfigSheet->GetKeyRouter().ProcessDialogMessage (msg);
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::IsSheetActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::IsSheetActive() const
+{
+    HWND  active = GetActiveWindow();
+
+
+
+    return active != nullptr &&
+           ((m_settingsSheet      != nullptr && m_settingsSheet->GetHwnd()      == active) ||
+            (m_machineConfigSheet != nullptr && m_machineConfigSheet->GetHwnd() == active));
 }
 
 
@@ -625,39 +682,25 @@ void ShellSettings::OpenSettingsFolder()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenSettings
+//  ShellSettings::OpenSettings
 //
-//  Opens the Settings dialog (View > Settings / Ctrl+,). The bespoke
-//  SettingsPanel + SettingsWindow were retired in T162 slice 3d; this shows
-//  the DxuiPropertySheet-based SettingsSheet MODELESS (FR-041) so the emulator
-//  keeps running behind it. The sheet is heap-owned; its close callback flags
-//  a deferred destroy handled by RunMessageLoop. A second invocation while it
-//  is already open just re-focuses the existing sheet.
-//
-//  showControllers lands on the Controllers tab, for Controller settings...,
-//  whether the sheet is opening or already open.
+//  Opens the Settings window (View > Settings / Ctrl+,) MODELESS (FR-041), so
+//  the emulator keeps running behind it. The sheet is heap-owned; its close
+//  callback flags a deferred destroy handled by RunMessageLoop. While it is
+//  open, the existing sheet is brought to the front.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::OpenSettings (bool showControllers)
+void ShellSettings::OpenSettings()
 {
+    HRESULT    hr    = S_OK;
     HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
 
 
 
     if (m_settingsSheet != nullptr)
     {
-        HWND  existing = m_settingsSheet->GetHwnd();
-        if (existing != nullptr)
-        {
-            SetForegroundWindow (existing);
-        }
-
-        if (showControllers)
-        {
-            m_settingsSheet->ShowControllersPage();
-        }
-
+        SetForegroundWindow (m_settingsSheet->GetHwnd());
         return;
     }
 
@@ -673,14 +716,10 @@ void ShellSettings::OpenSettings (bool showControllers)
         m_settingsSheetClosePending = true;
     });
 
-    (void) m_settingsSheet->OpenModeless (hInst, m_shell.m_hwnd,
-                                          *m_userConfigStore, m_globalPrefs, *m_themeManager,
-                                          m_shell, m_uiFs);
-
-    if (showControllers)
-    {
-        m_settingsSheet->ShowControllersPage();
-    }
+    hr = m_settingsSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                        *m_userConfigStore, m_globalPrefs, *m_themeManager,
+                                        m_shell, m_uiFs);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -689,20 +728,45 @@ void ShellSettings::OpenSettings (bool showControllers)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellSettings::OpenCrtSettings
+//  ShellSettings::OpenMachineConfig
 //
-//  The Settings dialog on the CRT effects tab, for the monitor-color picker.
+//  Opens the Machine configuration window (Machine > Configuration... /
+//  Ctrl+Shift+,) the same way. An open one is brought to the front with its
+//  edits, on the tab it is on unless the command is for a tab.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::OpenCrtSettings()
+void ShellSettings::OpenMachineConfig (MachineConfigTab tab)
 {
-    OpenSettings();
+    HRESULT    hr    = S_OK;
+    HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
 
-    if (m_settingsSheet != nullptr)
+
+
+    if (m_machineConfigSheet != nullptr)
     {
-        m_settingsSheet->ShowDisplayPage();
+        SetForegroundWindow (m_machineConfigSheet->GetHwnd());
     }
+    else
+    {
+        m_machineConfigSheet = std::make_unique<MachineConfigSheet>();
+        m_machineConfigSheet->SetOnDialogEnd ([this] (int)
+        {
+            if (m_machineConfigSheet->TryStoreResizedSize())
+            {
+                SaveGlobalPrefs();
+            }
+
+            m_machineConfigSheetClosePending = true;
+        });
+
+        hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                                 *m_userConfigStore, m_globalPrefs, *m_themeManager,
+                                                 m_shell, m_uiFs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_machineConfigSheet->SelectTab (tab);
 }
 
 

@@ -1100,6 +1100,7 @@
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
     <ClCompile Include="UiTests\SettingsApplyControllerTests.cpp" />
     <ClCompile Include="UiTests\MachineConfigApplyControllerTests.cpp" />
+    <ClCompile Include="UiTests\SettingsSheetPagesTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
     <ClCompile Include="UiTests\SettingsThemeCatalogTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />

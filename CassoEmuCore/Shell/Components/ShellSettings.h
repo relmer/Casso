@@ -9,9 +9,11 @@
 
 class EmulatorShell;
 class JsonValue;
+class MachineConfigSheet;
 class SettingsSheet;
 class ThemeManager;
 class UserConfigStore;
+enum class MachineConfigTab;
 
 
 
@@ -21,10 +23,10 @@ class UserConfigStore;
 //
 //  ShellSettings
 //
-//  The preferences and the Settings dialog: the global preferences and the
-//  store that keeps them and each machine's own, the UI thread's file
+//  The preferences and the two windows that edit them: the global preferences
+//  and the store that keeps them and each machine's own, the UI thread's file
 //  system they are read and written through, the theme catalog, and the
-//  modeless Settings sheet. What a preference DOES when it changes is the
+//  modeless Settings and Machine configuration sheets. What a preference DOES when it changes is the
 //  business of whichever part of the emulator it configures; this is where
 //  it is kept, saved and edited.
 //
@@ -109,16 +111,25 @@ public:
     // The data folder, where the preferences files live.
     static std::wstring  GetSettingsFolder ();
 
-    // The Settings dialog, shown modeless so the emulator keeps running
-    // behind it. `showControllers` lands on the Controllers tab.
-    void              OpenSettings          (bool showControllers = false);
-    void              OpenCrtSettings       ();
-    SettingsSheet  *  GetSheet              () const { return m_settingsSheet.get(); }
+    // The Settings and Machine configuration windows, shown modeless so the
+    // emulator keeps running behind them. Both can be open. Each is brought to
+    // the front when it is open already, with its edits.
+    void                   OpenSettings          ();
+    void                   OpenMachineConfig     (MachineConfigTab tab);
+    SettingsSheet       *  GetSheet              () const { return m_settingsSheet.get(); }
+    MachineConfigSheet  *  GetMachineConfigSheet () const { return m_machineConfigSheet.get(); }
 
-    // Destroys a sheet that has closed, and says whether there was one.
-    // Called from the message loop, a safe point -- not from inside the
-    // sheet's own EndDialog handler.
-    bool              TryDestroyClosedSheet ();
+    // Offers a message to each open window for its dialog navigation keys;
+    // true when one of them handled it.
+    bool                   TryProcessDialogMessage (const MSG & msg);
+
+    // Whether either window is the active window.
+    bool                   IsSheetActive           () const;
+
+    // Destroys each sheet that has closed; true when there was one. Called
+    // from the message loop, a safe point -- not from inside the sheet's own
+    // EndDialog handler.
+    bool                   TryDestroyClosedSheet   ();
 
 private:
     EmulatorShell                      & m_shell;
@@ -128,7 +139,7 @@ private:
     Win32FileSystem                      m_uiFs;
 
     // ThemeManager + UserConfigStore + GlobalUserPrefs are owned here and
-    // handed to the SettingsSheet each time it opens (OpenSettings).
+    // handed to each sheet as it opens.
     std::unique_ptr<ThemeManager>        m_themeManager;
     std::unique_ptr<UserConfigStore>     m_userConfigStore;
     GlobalUserPrefs                      m_globalPrefs;
@@ -138,9 +149,11 @@ private:
     // SaveGlobalPrefs that SwitchMachine calls.
     std::atomic<bool>                    m_globalPrefsDirty = false;
 
-    // Heap-owned + null when closed; OpenSettings creates it and the close
-    // callback flags m_settingsSheetClosePending so the message loop destroys
+    // Heap-owned + null when closed; each sheet's Open creates it and the
+    // close callback sets its close-pending flag so the message loop destroys
     // it at a safe point (not from inside its own EndDialog handler).
     std::unique_ptr<SettingsSheet>       m_settingsSheet;
-    bool                                 m_settingsSheetClosePending = false;
+    std::unique_ptr<MachineConfigSheet>  m_machineConfigSheet;
+    bool                                 m_settingsSheetClosePending      = false;
+    bool                                 m_machineConfigSheetClosePending = false;
 };

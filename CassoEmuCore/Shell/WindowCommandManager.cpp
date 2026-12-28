@@ -53,6 +53,7 @@
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
+#include "Ui/Settings/MachineConfigSheet.h"
 
 
 
@@ -202,6 +203,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_FILE_SAVE_STATE || id == IDM_FILE_LOAD_STATE)        { route = WindowCommandRoute::File; }
     else if (id >= IDM_MACHINE_REBOOT && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_MACHINE_RESET_KEY)                                   { route = WindowCommandRoute::Machine; }
+    else if (id == IDM_MACHINE_CONFIGURATION)                               { route = WindowCommandRoute::View; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
@@ -1012,15 +1014,21 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
+        COMMAND_CASE (IDM_MACHINE_CONFIGURATION)
+        {
+            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::None);
+            break;
+        }
+
         COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
         {
-            m_shell.m_settings->OpenSettings (true);
+            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::Controllers);
             break;
         }
 
         COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
-            m_shell.m_settings->OpenCrtSettings();
+            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::CrtEffects);
             break;
         }
 

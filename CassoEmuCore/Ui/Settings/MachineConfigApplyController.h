@@ -54,9 +54,10 @@ public:
 
     void  SnapshotBaselines   ();
 
-    //  Sets the monitor type Cancel restores, after a switch of the running
-    //  machine while the window is open.
-    void  SetBaselineColorMode (int colorMode) { m_baselineColorMode = colorMode; }
+    //  Follows a switch of the running machine made outside the window while
+    //  it is open: the stages have the new machine as the running one, and
+    //  Cancel restores its monitor type.
+    void  FollowRunningMachine (const std::string & machineId);
 
     // True when the picked machine is not the running machine, so OK
     // switches machines.
