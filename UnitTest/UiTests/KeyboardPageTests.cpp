@@ -90,7 +90,7 @@ public:
         }
 
         //  Every control Tab visits, from the search box on.
-        std::vector<IDxuiControl *> Walk()
+        std::vector<IDxuiControl *> Walk (bool isBack = false)
         {
             std::vector<IDxuiControl *>  walked;
 
@@ -101,7 +101,7 @@ public:
             while (walked.size() < 40 && (walked.empty() || focus.GetFocusedControl() != walked.front()))
             {
                 walked.push_back (focus.GetFocusedControl());
-                Tab();
+                Tab (isBack);
             }
 
             return walked;
@@ -135,12 +135,17 @@ public:
 
     TEST_METHOD (TabOrder_IsTheContracts)
     {
-        std::unique_ptr<Fixture>  f = MakeFixture();
-        KeyboardPage            & p = f->page;
+        std::unique_ptr<Fixture>     f = MakeFixture();
+        KeyboardPage               & p = f->page;
+        std::vector<IDxuiControl *>  walked;
 
 
 
         Assert::IsTrue (f->Walk() == std::vector<IDxuiControl *> { &p.GetSearchBox(), &p.GetSearchKeysButton(), &p.GetCommandList(), &p.GetRemoveButton (0), &p.GetCaptureField() });
+
+        walked = f->Walk();
+        std::reverse (walked.begin() + 1, walked.end());
+        Assert::IsTrue (f->Walk (true) == walked, L"Shift+Tab has the same stops");
 
         f->focus.SetFocused (&p.GetCaptureField());
         Assert::IsTrue (f->Press (VK_F9, true));
