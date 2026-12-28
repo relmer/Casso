@@ -80,7 +80,7 @@ public:
     ShortcutContext      MakeContext  () const;
 
     //  The titles and commands that match the filter. A menu with no matching
-    //  command has no title row.
+    //  command has no title row, and a fixed command has no row.
     std::vector<KeyboardPageRow>  GetRows () const;
 
     //  A command matches text that is in its label or its name, in any case.
@@ -90,6 +90,8 @@ public:
     void                  SetFilterStroke     (const DxuiKeyStroke & stroke);
     const std::wstring  & GetFilterText       () const { return m_filterText; }
     std::wstring          GetFilterStrokeText () const;
+    bool                  HasFilterStroke     () const { return m_filterStroke.has_value(); }
+    bool                  IsFiltered          () const { return HasFilterStroke() || !m_filterText.empty(); }
 
     //  The command whose shortcuts are listed under the list, or 0.
     void                                SelectCommand       (WORD commandId);

@@ -20,9 +20,9 @@ class DxuiHwndSource;
 //  Settings > Keyboard: the shortcuts of the menu commands, and the PC keys for
 //  the running machine's keys.
 //
-//      * Search box and "Search by shortcut" button
-//      * The commands under their menus' titles, with the name and shortcuts
-//        of each
+//      * A search box for text, and a field that finds a command by its keys
+//      * The commands with the name and shortcuts of each, in a group for each
+//        menu
 //      * The selected command's shortcuts, each with a Remove button
 //      * A field that reads the keys of a new shortcut, and the reset buttons
 //      * An infobar with the message or question about the last keys pressed
@@ -67,7 +67,6 @@ public:
 
     DxuiSearchBox         & GetSearchBox          () { return m_search; }
     ShortcutCaptureField  & GetSearchKeys         () { return m_searchKeys; }
-    DxuiIconButton        & GetSearchKeysButton   () { return m_searchKeysButton; }
     DxuiListView          & GetCommandList        () { return m_list; }
     ShortcutCaptureField  & GetCaptureField       () { return m_capture; }
     DxuiButton            & GetResetCommandButton () { return m_resetCommand; }
@@ -104,7 +103,8 @@ private:
     void  SyncNotice           ();
     void  SyncMachineKeys      ();
     void  OnMachineKeysChanged ();
-    void  SetSearchByKeys      (bool isByKeys);
+    void  OpenGroupOf          (int row);
+    void  EndKeySearch         ();
     void  OnCommandChanged     ();
     void  OnSearchStroke       (const DxuiKeyStroke & stroke);
     void  OnNewStroke          (const DxuiKeyStroke & stroke, bool isWindowsKeyDown);
@@ -128,15 +128,13 @@ private:
     DxuiDpiScaler                                 m_lastScaler;
     bool                                          m_hasLayout       = false;
 
-    //  The command in each of the list's rows, 0 for a title, and whether it
-    //  is changed.
+    //  The command in each of the list's rows, and whether it is changed.
     std::vector<std::pair<WORD, bool>>            m_rowCommands;
-    int                                           m_selectedRow     = -1;
 
-    //  The search reads keys rather than text. It returns to text once Tab
-    //  moves the focus out of m_searchKeys.
-    bool                                          m_isSearchByKeys  = false;
-    bool                                          m_isSearchEnding  = false;
+    //  The titles of the groups that were collapsed before the search, which
+    //  opens every group.
+    std::set<std::wstring>                        m_collapsedTitles;
+    bool                                          m_wasFiltered     = false;
 
     //  Rows are added as needed and hidden when not. They are never removed,
     //  because a Remove button's click hides the row it is in.
@@ -146,7 +144,6 @@ private:
     DxuiLabel             m_heading;
     DxuiSearchBox         m_search;
     ShortcutCaptureField  m_searchKeys;
-    DxuiIconButton        m_searchKeysButton;
     DxuiListView          m_list;
     DxuiLabel             m_selectedLabel;
     DxuiLabel             m_noShortcut;

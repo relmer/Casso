@@ -112,24 +112,33 @@ public:
     static std::unique_ptr<Fixture> MakeFixture() { return std::make_unique<Fixture>(); }   // heap: the page overflows the frame (C6262)
 
 
-    TEST_METHOD (TheList_HasTheStatesRows)
+    TEST_METHOD (TheList_HasAGroupForEachMenu)
     {
-        std::unique_ptr<Fixture>      f       = MakeFixture();
-        DxuiListView                & list    = f->page.GetCommandList();
-        std::vector<KeyboardPageRow>  rows    = f->state.GetRows();
-        int                           listRow = 0;
+        std::unique_ptr<Fixture>  f        = MakeFixture();
+        DxuiListView            & list     = f->page.GetCommandList();
+        int                       listRow  = 0;
+        size_t                    group    = 0;
 
 
 
-        Assert::AreEqual ((int) rows.size(), list.GetRowCount());
-
-        for (const KeyboardPageRow & row : rows)
+        for (const KeyboardPageRow & row : f->state.GetRows())
         {
+            if (row.isTitle)
+            {
+                Assert::AreEqual (row.text, list.GetGroups().at (group).label);
+                Assert::AreEqual (listRow,  list.GetGroups().at (group).firstRow);
+                group++;
+                continue;
+            }
+
             Assert::AreEqual (row.text,      list.GetCellsOfRow (listRow)[KeyboardPage::kCommandColumn].text);
             Assert::AreEqual (row.name,      list.GetCellsOfRow (listRow)[KeyboardPage::kNameColumn].text);
             Assert::AreEqual (row.shortcuts, list.GetCellsOfRow (listRow)[KeyboardPage::kShortcutColumn].text);
             listRow++;
         }
+
+        Assert::AreEqual (listRow, list.GetRowCount());
+        Assert::AreEqual (group,   list.GetGroups().size());
     }
 
 
@@ -141,7 +150,7 @@ public:
 
 
 
-        Assert::IsTrue (f->Walk() == std::vector<IDxuiControl *> { &p.GetSearchBox(), &p.GetSearchKeysButton(), &p.GetCommandList(), &p.GetRemoveButton (0), &p.GetCaptureField() });
+        Assert::IsTrue (f->Walk() == std::vector<IDxuiControl *> { &p.GetSearchBox(), &p.GetSearchKeys(), &p.GetCommandList(), &p.GetRemoveButton (0), &p.GetCaptureField() });
 
         walked = f->Walk();
         std::reverse (walked.begin() + 1, walked.end());
@@ -149,7 +158,7 @@ public:
 
         f->focus.SetFocused (&p.GetCaptureField());
         Assert::IsTrue (f->Press (VK_F9, true));
-        Assert::IsTrue (f->Walk() == std::vector<IDxuiControl *> { &p.GetSearchBox(), &p.GetSearchKeysButton(), &p.GetCommandList(), &p.GetRemoveButton (0), &p.GetRemoveButton (1),
+        Assert::IsTrue (f->Walk() == std::vector<IDxuiControl *> { &p.GetSearchBox(), &p.GetSearchKeys(), &p.GetCommandList(), &p.GetRemoveButton (0), &p.GetRemoveButton (1),
                                                                    &p.GetCaptureField(), &p.GetResetCommandButton(), &p.GetResetAllButton() });
     }
 
@@ -232,16 +241,12 @@ public:
         f->Press (VK_HOME);
         Assert::AreEqual ((int) EmulatorShortcuts::GetCommands().front().commandId, (int) f->state.GetSelectedCommand());
 
-        f->Press (VK_UP);
-        Assert::AreEqual (1, list.GetSelectedRow(), L"the title above the first command is passed over");
+        f->Press (VK_DOWN);
+        Assert::AreEqual ((int) IDM_FILE_LOAD_STATE, (int) f->state.GetSelectedCommand());
 
-        for (int i = 0; i < 20; i++)
-        {
-            f->Press (VK_DOWN);
-            Assert::AreNotEqual (0, (int) f->state.GetSelectedCommand());
-        }
-
-        Assert::IsTrue   (list.GetSelectedRow() > 21, L"twenty moves from row 1, and the titles between");
+        f->Press (VK_NEXT);
+        Assert::AreEqual (list.GetSelectedRow() >= 0, f->state.GetSelectedCommand() != 0);
+        Assert::AreNotEqual ((int) IDM_FILE_LOAD_STATE, (int) f->state.GetSelectedCommand(), L"Page Down selects a command too");
 
         f->Press (VK_END);
         Assert::AreEqual ((int) IDM_MACHINE_RESET_KEY, (int) f->state.GetSelectedCommand());
@@ -252,28 +257,83 @@ public:
     }
 
 
-    TEST_METHOD (SearchByShortcut_ReadsKeysUntilTab)
+    TEST_METHOD (AMenusTitle_SelectsNoCommandAndCollapses)
+    {
+        std::unique_ptr<Fixture>  f    = MakeFixture();
+        DxuiListView            & list = f->page.GetCommandList();
+
+
+
+        f->focus.SetFocused (&list);
+        f->Press (VK_HOME);
+        f->Press (VK_UP);
+        Assert::AreEqual (0, list.GetFocusedGroup());
+        Assert::AreEqual (0, (int) f->state.GetSelectedCommand());
+        Assert::IsFalse  (f->page.GetCaptureField().IsEnabled());
+
+        f->Press (VK_LEFT);
+        Assert::IsTrue   (list.IsGroupCollapsed (0));
+
+        f->Press (VK_DOWN);
+        Assert::AreEqual (1, list.GetFocusedGroup(), L"past the hidden commands to the next menu");
+
+        f->Press (VK_DOWN);
+        Assert::AreNotEqual (0, (int) f->state.GetSelectedCommand());
+        Assert::IsTrue   (f->page.GetCaptureField().IsEnabled());
+
+        list.OnChar (L'l');
+        list.OnChar (L'o');
+        Assert::AreEqual ((int) IDM_FILE_LOAD_STATE, (int) f->state.GetSelectedCommand());
+        Assert::IsFalse  (list.IsGroupCollapsed (0), L"opened for the command that was typed");
+    }
+
+
+    TEST_METHOD (Search_OpensEveryMenuUntilItEnds)
+    {
+        std::unique_ptr<Fixture>  f    = MakeFixture();
+        DxuiListView            & list = f->page.GetCommandList();
+
+
+
+        list.SetGroupCollapsed (0, true);
+        f->focus.SetFocused (&f->page.GetSearchBox());
+        f->page.GetSearchBox().OnChar (L'e');
+        Assert::AreEqual (std::wstring (L"e"), f->state.GetFilterText());
+
+        for (size_t i = 0; i < list.GetGroups().size(); i++)
+        {
+            Assert::IsFalse (list.IsGroupCollapsed ((int) i));
+        }
+
+        f->page.GetSearchBox().Clear();
+        Assert::IsTrue  (list.IsGroupCollapsed (0));
+        Assert::IsFalse (list.IsGroupCollapsed (1));
+    }
+
+
+    TEST_METHOD (SearchByShortcut_ListsTheCommandWhileFocused)
     {
         std::unique_ptr<Fixture>  f = MakeFixture();
 
 
 
         f->Select (IDM_FILE_EXIT);
-        f->page.GetSearchKeysButton().Click();
+        f->focus.SetFocused (&f->page.GetSearchBox());
+        f->page.GetSearchBox().OnChar (L'e');
+        f->Tab();
         Assert::IsTrue   (f->focus.GetFocusedControl() == &f->page.GetSearchKeys());
-        Assert::IsFalse  (f->page.GetSearchBox().IsVisible());
 
         f->Press (VK_F12, true);
         Assert::AreEqual (std::wstring (L"Ctrl+F12"), f->page.GetSearchKeys().GetText());
-        Assert::AreEqual (2, f->page.GetCommandList().GetRowCount(), L"a title and the command");
+        Assert::AreEqual (std::wstring(),             f->page.GetSearchBox().GetText());
+        Assert::AreEqual (1, f->page.GetCommandList().GetRowCount());
         Assert::AreEqual ((int) IDM_MACHINE_RESET, (int) f->state.GetSelectedCommand());
 
         f->Tab();
-        Assert::IsTrue   (f->page.GetSearchBox().IsVisible());
-        Assert::IsFalse  (f->page.GetSearchKeys().IsVisible());
-        Assert::IsTrue   (f->focus.GetFocusedControl() == &f->page.GetSearchKeysButton());
+        Assert::IsTrue   (f->focus.GetFocusedControl() == &f->page.GetCommandList());
+        Assert::AreEqual (std::wstring(), f->page.GetSearchKeys().GetText());
         Assert::AreEqual ((int) IDM_MACHINE_RESET, (int) f->state.GetSelectedCommand());
-        Assert::IsTrue   (f->page.GetCommandList().GetRowCount() > 2);
+        Assert::IsTrue   (f->page.GetCommandList().GetRowCount() > 1);
     }
 
 

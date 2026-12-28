@@ -89,9 +89,32 @@ public:
         }
 
         Assert::IsTrue   (titles == std::vector<std::wstring> { L"File", L"Edit", L"Machine", L"Storage", L"View", L"Debug", L"Help", L"Other" });
-        Assert::AreEqual (EmulatorShortcuts::GetCommands().size(), GetListedCommands (state).size());
+        Assert::AreEqual (EmulatorShortcuts::GetCommands().size(), GetListedCommands (state).size() + 1, L"every command but Paste");
         Assert::AreEqual (std::wstring (L"Reset key"), rows.back().text);
         Assert::AreEqual (std::wstring (L"F12"),       rows.back().shortcuts);
+    }
+
+
+    TEST_METHOD (Paste_IsNotListedAndCtrlVIsReserved)
+    {
+        NullKeyboardLayoutInfo  layout;
+        KeyboardPageState       state { layout };
+
+
+
+        state.Start         (ShortcutSet());
+        state.SetFilterText (L"edit.paste");
+        Assert::IsTrue   (state.GetRows().empty());
+
+        state.SetFilterStroke ({ 'V', true });
+        Assert::IsTrue   (state.GetRows().empty());
+        Assert::AreEqual (std::wstring (L"Ctrl+V is reserved by Windows or by the menus."), state.GetNotice().text);
+
+        state.SetFilterText (L"");
+        state.SelectCommand (IDM_MACHINE_PAUSE);
+        state.AssignStroke  ({ 'V', true });
+        Assert::AreEqual (std::wstring (L"Ctrl+V is reserved by Windows or by the menus."), state.GetNotice().text);
+        Assert::IsFalse  (state.HasChangedShortcuts());
     }
 
 

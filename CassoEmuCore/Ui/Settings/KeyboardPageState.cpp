@@ -53,7 +53,7 @@ std::vector<KeyboardPageRow> KeyboardPageState::GetRows() const
         int           index = -1;
         wchar_t       key   = 0;
 
-        if (!IsListed (command.commandId, command.label, command.name))
+        if (command.isFixed || !IsListed (command.commandId, command.label, command.name))
         {
             continue;
         }
@@ -148,6 +148,13 @@ void KeyboardPageState::SetFilterStroke (const DxuiKeyStroke & stroke)
     m_filterStroke = stroke;
     m_noticeStroke = stroke;
     m_notice       = m_shortcuts.FindCommand (stroke).has_value() ? Notice::None : Notice::NoMatch;
+
+    if (EmulatorShortcuts::IsFixedStroke (stroke))
+    {
+        m_notice  = Notice::Rejected;
+        m_verdict = ShortcutVerdict::RejectReserved;
+    }
+
     SelectFirstListed();
 }
 

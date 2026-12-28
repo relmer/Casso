@@ -43,7 +43,7 @@ KeyboardPage::KeyboardPage (std::wstring title)
 
 
     for (IDxuiControl * control : std::initializer_list<IDxuiControl *> {
-             &m_heading, &m_search, &m_searchKeys, &m_searchKeysButton, &m_list, &m_selectedLabel, &m_noShortcut,
+             &m_heading, &m_search, &m_searchKeys, &m_list, &m_selectedLabel, &m_noShortcut,
              &m_addLabel, &m_capture, &m_resetCommand, &m_resetAll, &m_notice })
     {
         Adopt (*control);
@@ -53,12 +53,8 @@ KeyboardPage::KeyboardPage (std::wstring title)
     m_heading.SetTextRole (DxuiTextRole::Heading);
     m_heading.SetFontWeight (DxuiFontWeight::SemiBold);
 
-    m_search.SetPlaceholder             (L"Search commands");
-    m_searchKeys.SetPlaceholder         (L"Press the shortcut to find");
-    m_searchKeys.SetVisible             (false);
-    m_searchKeysButton.SetGlyph          (s_kpszMdl2Keyboard);
-    m_searchKeysButton.SetAccessibleName (L"Search by shortcut");
-    m_searchKeysButton.SetTip            (L"Search by shortcut");
+    m_search.SetPlaceholder     (L"Search by command or name");
+    m_searchKeys.SetPlaceholder (L"Press a shortcut to find it");
 
     columns[kCommandColumn].title     = L"Command";
     columns[kCommandColumn].widthDip  = s_kCommandColumnDp;
@@ -226,12 +222,6 @@ void KeyboardPage::WireCallbacks()
         }
     });
 
-    m_searchKeysButton.SetOnClick ([this] ()
-    {
-        SetSearchByKeys (!m_isSearchByKeys);
-        RequestFocus    (m_isSearchByKeys ? static_cast<IDxuiControl &> (m_searchKeys) : m_search);
-    });
-
     m_list.SetOnSelectionChanged ([this] (int row) { OnRowSelected (row); });
     m_searchKeys.SetOnStroke  ([this] (const DxuiKeyStroke & stroke, bool)                  { OnSearchStroke (stroke); });
     m_capture.SetOnStroke     ([this] (const DxuiKeyStroke & stroke, bool isWindowsKeyDown) { OnNewStroke (stroke, isWindowsKeyDown); });
@@ -359,17 +349,33 @@ void KeyboardPage::Rebuild()
 //
 //  SyncList
 //
-//  Fills the list with the commands that match the search, under a row for
-//  each menu's title.
+//  Fills the list with the commands that match the search, in a group for each
+//  menu. Every group is open during a search. After it, a group is collapsed
+//  again if it was before, except the selected command's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void KeyboardPage::SyncList()
 {
     std::vector<std::vector<DxuiListView::Cell>>  rows;
-    int                                           selected = -1;
+    std::vector<DxuiListView::Group>              groups;
+    bool                                          isFiltered = m_state->IsFiltered();
+    int                                           selected   = -1;
 
 
+
+    if (isFiltered && !m_wasFiltered)
+    {
+        m_collapsedTitles.clear();
+
+        for (const DxuiListView::Group & group : m_list.GetGroups())
+        {
+            if (group.collapsed)
+            {
+                m_collapsedTitles.insert (group.label);
+            }
+        }
+    }
 
     m_rowCommands.clear();
 
@@ -377,24 +383,39 @@ void KeyboardPage::SyncList()
     {
         std::vector<DxuiListView::Cell>  cells (3);
 
-        if (!row.isTitle && row.commandId == m_state->GetSelectedCommand())
+        if (row.isTitle)
+        {
+            groups.push_back ({ row.text, (int) rows.size(), !isFiltered && m_collapsedTitles.contains (row.text) });
+            continue;
+        }
+
+        if (row.commandId == m_state->GetSelectedCommand())
         {
             selected = (int) rows.size();
         }
 
-        cells[kCommandColumn].text     = (row.isChanged ? std::wstring (s_kpszBlackCircle) + L" " : std::wstring()) + row.text;
-        cells[kCommandColumn].weight   = row.isTitle ? DxuiFontWeight::SemiBold : DxuiFontWeight::Normal;
-        cells[kCommandColumn].spansRow = row.isTitle;
-        cells[kNameColumn].text        = row.name;
-        cells[kNameColumn].dim         = true;
-        cells[kShortcutColumn].text    = row.shortcuts;
+        cells[kCommandColumn].text      = (row.isChanged ? std::wstring (s_kpszBlackCircle) + L" " : std::wstring()) + row.text;
+        cells[kCommandColumn].treeDepth = 0;
+        cells[kNameColumn].text         = row.name;
+        cells[kNameColumn].dim          = true;
+        cells[kShortcutColumn].text     = row.shortcuts;
 
         rows.push_back (std::move (cells));
         m_rowCommands.push_back ({ row.commandId, row.isChanged });
     }
 
     m_list.SetRows (std::move (rows));
-    SelectRow      (selected);
+
+    //  A group set again has the state it had, so the groups are removed first
+    //  when the search changes which are open.
+    if (isFiltered != m_wasFiltered)
+    {
+        m_list.SetGroups ({});
+    }
+
+    m_list.SetGroups (std::move (groups));
+    m_wasFiltered = isFiltered;
+    SelectRow (selected);
 }
 
 
@@ -405,24 +426,41 @@ void KeyboardPage::SyncList()
 //
 //  SelectRow
 //
-//  Selects a command's row in the list and scrolls it into view, with the
-//  title above it when it is the title's first command.
+//  Selects a command's row in the list and scrolls it into view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void KeyboardPage::SelectRow (int row)
 {
-    m_selectedRow = row;
+    OpenGroupOf (row);
     m_list.SetSelectedRow (row);
+}
 
-    if (row > 0 && m_rowCommands[(size_t) row - 1].first == 0)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OpenGroupOf
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OpenGroupOf (int row)
+{
+    const std::vector<DxuiListView::Group>  & groups = m_list.GetGroups();
+    int                                       found  = -1;
+
+
+
+    for (size_t i = 0; row >= 0 && i < groups.size() && groups[i].firstRow <= row; i++)
     {
-        m_list.EnsureVisible (row - 1);
+        found = (int) i;
     }
 
-    if (row >= 0)
+    if (m_list.IsGroupCollapsed (found))
     {
-        m_list.EnsureVisible (row);
+        m_list.SetGroupCollapsed (found, false);
     }
 }
 
@@ -434,30 +472,24 @@ void KeyboardPage::SelectRow (int row)
 //
 //  OnRowSelected
 //
-//  A title can't be selected: the selection goes past it, in the direction it
-//  was moving, to a command.
+//  The row is -1 when a menu's title is selected, and then no command is. Typing
+//  in the list can select a command in a collapsed group.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void KeyboardPage::OnRowSelected (int row)
 {
-    int  target = row;
-
-
-
-    if (m_state == nullptr || row < 0 || row >= (int) m_rowCommands.size())
+    if (m_state == nullptr || row >= (int) m_rowCommands.size())
     {
         return;
     }
 
-    //  The first row is a title, and a title is always followed by a command.
-    if (m_rowCommands[(size_t) row].first == 0)
+    if (row >= 0)
     {
-        target = (row > 0 && row < m_selectedRow) ? row - 1 : row + 1;
+        SelectRow (row);
     }
 
-    SelectRow              (target);
-    m_state->SelectCommand (m_rowCommands[(size_t) target].first);
+    m_state->SelectCommand (row >= 0 ? m_rowCommands[(size_t) row].first : (WORD) 0);
     OnCommandChanged();
 }
 
@@ -576,29 +608,18 @@ void KeyboardPage::OnCommandChanged()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetSearchByKeys
+//  EndKeySearch
 //
-//  Switches the search between text and keys. Either way every command is
-//  listed until the user types or presses something, and the selected command
-//  stays selected.
+//  Lists every command again, with the one that was found selected. Its keys are
+//  in the field only while it has the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void KeyboardPage::SetSearchByKeys (bool isByKeys)
+void KeyboardPage::EndKeySearch()
 {
-    m_isSearchByKeys = isByKeys;
-    m_isSearchEnding = false;
-
-    m_search.SetText        (L"");
-    m_searchKeys.SetText    (L"");
-    m_search.SetVisible     (!isByKeys);
-    m_searchKeys.SetVisible (isByKeys);
-
-    if (m_state != nullptr)
-    {
-        m_state->SetFilterText (L"");
-        Rebuild();
-    }
+    m_searchKeys.SetText   (L"");
+    m_state->SetFilterText (L"");
+    Rebuild();
 }
 
 
@@ -615,6 +636,7 @@ void KeyboardPage::OnSearchStroke (const DxuiKeyStroke & stroke)
 {
     if (m_state != nullptr)
     {
+        m_search.SetText         (L"");
         m_state->SetFilterStroke (stroke);
         m_searchKeys.SetText     (m_state->GetFilterStrokeText());
         Rebuild();
@@ -786,13 +808,6 @@ bool KeyboardPage::OnDescendantKey (const DxuiKeyEvent & ev)
         return false;
     }
 
-    if (ev.vk == VK_TAB && m_isSearchByKeys && m_searchKeys.IsFocused())
-    {
-        m_isSearchEnding = true;
-
-        return false;
-    }
-
     if (ev.vk == VK_ESCAPE && m_state->GetNotice().IsQuestion())
     {
         OnNoticeAnswer (false);
@@ -827,9 +842,15 @@ void KeyboardPage::Tick (int64_t nowMs)
 {
     DxuiPropertyPage::Tick (nowMs);
 
-    if (m_isSearchEnding && !m_searchKeys.IsFocused())
+    if (m_state != nullptr && m_state->HasFilterStroke() && !m_searchKeys.IsFocused())
     {
-        SetSearchByKeys (false);
+        EndKeySearch();
+    }
+
+    //  A group that opens or closes slides over several frames.
+    if (m_list.IsGroupSliding())
+    {
+        DxuiFrameRequest::NoteNow();
     }
 }
 
@@ -1021,7 +1042,8 @@ void KeyboardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 //
 //  LayoutSearch
 //
-//  The search box, its button, and the list. Returns the y under them.
+//  The search box, the field for keys at its right, and the list. Returns the y
+//  under them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1029,13 +1051,13 @@ int KeyboardPage::LayoutSearch (int x, int y, int width)
 {
     int  row    = m_lastScaler.ToPx (s_kRowDp);
     int  gap    = m_lastScaler.ToPx (s_kGapDp);
+    int  keysW  = m_lastScaler.ToPx (s_kCaptureDp);
     int  height = 0;
 
 
 
-    m_search.Layout           (MakeRect (x, y, width - row - gap, row), m_lastScaler);
-    m_searchKeys.Layout       (MakeRect (x, y, width - row - gap, row), m_lastScaler);
-    m_searchKeysButton.Layout (MakeRect (x + width - row, y, row, row), m_lastScaler);
+    m_search.Layout     (MakeRect (x, y, width - keysW - gap, row), m_lastScaler);
+    m_searchKeys.Layout (MakeRect (x + width - keysW, y, keysW, row), m_lastScaler);
     y += row + gap;
 
     //  The header's height depends on the scale the list was laid out at.
