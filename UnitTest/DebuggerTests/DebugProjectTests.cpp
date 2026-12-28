@@ -305,6 +305,8 @@ namespace DebuggerTests
             Assert::IsFalse  (list.breakpoints[1].enabled);
             Assert::AreEqual (std::string ("five"), list.breakpoints[1].name);
         }
+
+
         //  A logging breakpoint's message and its running on come back with
         //  the project, through its JSON.
         TEST_METHOD (ABreakpointsLogComesBackWithTheProject)
