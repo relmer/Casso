@@ -32,6 +32,9 @@
     A file already present at the right size is left alone unless -Force is
     given.
 
+    When a download fails from every source, the script repeats it for about
+    five minutes, after the other files.
+
 .PARAMETER Fixtures
     Write into UnitTest/Fixtures/ (flat) rather than into CassoData.
 
@@ -93,6 +96,7 @@ if ($Fixtures) {
 $downloaded = 0
 $present    = 0
 $failed     = 0
+$pending    = @()
 
 foreach ($rom in $romFiles) {
     $fixtureDir = if ($Fixtures) { Get-AssetProperty $rom 'scenarioFixture' 'UnitTest/Fixtures' } else { '' }
@@ -129,49 +133,63 @@ foreach ($rom in $romFiles) {
         continue
     }
 
-    Write-Host "  GET   $label ($($rom.description))..." -NoNewline
+    $pending += [pscustomobject]@{ Rom = $rom; Path = $destPath; Label = $label; Reasons = @() }
+}
 
-    $reasons = @()
-    $served  = $null
+#  The first pass downloads every file, and each later one only the files that
+#  failed. A server outage usually ends within a few minutes, so the pauses
+#  add up to about five.
+foreach ($delay in 0, 5, 10, 20, 40, 60, 60, 60, 60) {
+    if ($pending.Count -eq 0) {
+        break
+    }
 
-    #  A server that refuses or drops a connection is usually back a few
-    #  seconds later, so every source is tried again after a pause.
-    foreach ($delay in 0, 5, 20) {
-        if ($served) {
-            break
-        }
-
+    if ($delay -gt 0) {
+        Write-Host "  $($pending.Count) file(s) failed. Trying again in $delay seconds." -ForegroundColor Yellow
         Start-Sleep -Seconds $delay
+    }
 
-        foreach ($source in $rom.sources) {
+    $stillPending = @()
+
+    foreach ($item in $pending) {
+        Write-Host "  GET   $($item.Label) ($($item.Rom.description))..." -NoNewline
+
+        $served       = $null
+        $item.Reasons = @()
+
+        foreach ($source in $item.Rom.sources) {
             try {
                 $bytes  = Get-AssetSourceBytes $source
-                $reason = Test-AssetBytes $rom $source $bytes
+                $reason = Test-AssetBytes $item.Rom $source $bytes
             }
             catch {
                 $reason = "$_"
             }
 
             if (-not $reason) {
-                [System.IO.File]::WriteAllBytes($destPath, $bytes)
+                [System.IO.File]::WriteAllBytes($item.Path, $bytes)
                 $served = $source.label
                 break
             }
 
-            $reasons += "$($source.label): $reason"
+            $item.Reasons += "$($source.label): $reason"
+        }
+
+        if ($served) {
+            Write-Host " OK (from $served)" -ForegroundColor Green
+            $downloaded++
+        }
+        else {
+            Write-Host " FAILED" -ForegroundColor Red
+            $item.Reasons | ForEach-Object { Write-Host "        $_" -ForegroundColor Red }
+            $stillPending += $item
         }
     }
 
-    if ($served) {
-        Write-Host " OK (from $served)" -ForegroundColor Green
-        $downloaded++
-    }
-    else {
-        Write-Host " FAILED" -ForegroundColor Red
-        $reasons | ForEach-Object { Write-Host "        $_" -ForegroundColor Red }
-        $failed++
-    }
+    $pending = $stillPending
 }
+
+$failed += $pending.Count
 
 Write-Host ""
 

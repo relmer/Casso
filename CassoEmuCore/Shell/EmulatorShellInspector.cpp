@@ -11,6 +11,7 @@
 #include "Ui/DiskInspector/DiskInspectorWindow.h"
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Core/TextEncoding.h"
+#include "Core/WalkthroughOptOut.h"
 #include "Devices/Disk/DiskThumbnailCommand.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "DiskCheck/ThumbnailStore.h"
@@ -147,8 +148,9 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
         entry->window->ApplyPrefs (m_settings->GetPrefs().diskInspector, !std::any_of (m_diskInspectors.begin(), m_diskInspectors.end(),
                                                                                        [] (const std::unique_ptr<DiskInspectorEntry> & open) { return !open->isClosed; }));
 
-        //  The walkthrough opens the first time the inspector does (FR-153).
-        if (!m_settings->GetPrefs().diskInspector.isWalkthroughSeen)
+        //  The walkthrough opens the first time the inspector does, except
+        //  with WalkthroughOptOut set.
+        if (!m_settings->GetPrefs().diskInspector.isWalkthroughSeen && !WalkthroughOptOut::IsSet())
         {
             entry->window->OpenWalkthrough();
             m_settings->GetPrefs().diskInspector.isWalkthroughSeen = true;

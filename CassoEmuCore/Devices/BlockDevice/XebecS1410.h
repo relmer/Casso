@@ -144,6 +144,7 @@ private:
     void      RunTransfer       (Byte code, uint32_t sector, uint32_t count);
     void      RunFormat         (Byte code, uint32_t sector);
     void      RunSeek           (uint32_t sector);
+    void      EmitNotReady      (Byte code, uint32_t sector, uint32_t count);
     void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result);
     void      Delay             (uint64_t cycles);
     void      ApplyMechanics    ();

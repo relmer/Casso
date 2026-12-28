@@ -246,7 +246,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
              { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  m_isNetwork },
-             { L"Text",      DxuiTextHAlign::Left,  160,  true        },
+             { L"Text",      DxuiTextHAlign::Left,  210,  true        },
              { L"Hex",       DxuiTextHAlign::Left,    0,  true        } };
 }
 

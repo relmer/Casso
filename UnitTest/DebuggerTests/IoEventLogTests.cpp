@@ -230,6 +230,26 @@ namespace DebuggerTests
         }
 
 
+        //  A printed character is listed after its byte; a space or a control
+        //  code has the byte alone.
+        TEST_METHOD (APrintedSpaceHasNoCommaAfterItsByte)
+        {
+            IoEvent  entry;
+
+
+
+            entry.kind  = IoEventKind::PrinterByte;
+            entry.value = 0xC8;
+            Assert::AreEqual (std::string ("Wrote $C8, H"), IoEventLog::FormatEvent (entry));
+
+            entry.value = 0xA0;
+            Assert::AreEqual (std::string ("Wrote $A0"), IoEventLog::FormatEvent (entry));
+
+            entry.value = 0x8D;
+            Assert::AreEqual (std::string ("Wrote $8D"), IoEventLog::FormatEvent (entry));
+        }
+
+
         static std::string FormatSpeech (Byte reg, Byte value)
         {
             IoEvent  entry;
