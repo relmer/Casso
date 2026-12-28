@@ -89,6 +89,10 @@ public:
     //  reached at $D000. A breakpoint or a symbol is on that address.
     static Word            GetCpuAddress       (Bank bank, Word address);
 
+    //  Whether the bank has memory at the address: ROM starts at $C100, so a
+    //  symbol or a breakpoint below that isn't on ROM.
+    static bool            HasCpuAddress       (Bank bank, Word address);
+
     //  Whether a machine whose bank map is given has the bank.
     static bool            IsAvailable         (Bank bank, const HeatBankMap & bankMap);
 

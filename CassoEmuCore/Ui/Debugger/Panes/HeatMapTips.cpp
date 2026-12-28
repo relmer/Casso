@@ -314,6 +314,11 @@ std::wstring HeatMapTips::DescribeMarks (Word address) const
         text += L"\nSelf-modifying: run as code and written";
     }
 
+    if (!HeatMapOptions::HasCpuAddress (m_model.GetShownBank(), address))
+    {
+        return text;
+    }
+
     for (const HeatMapCells::Breakpoint & breakpoint : m_model.GetBreakpoints())
     {
         if (cpu < breakpoint.first || cpu > breakpoint.last)
