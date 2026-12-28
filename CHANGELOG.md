@@ -16,6 +16,8 @@ Entries before versioning was introduced use dates only.
   drive.
 - Fix a CassoLink capture that could stop with a read error when the cable
   damaged a request.
+- Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
+  with an Uthernet II.
 
 ## [1.35.1] - 2026-12-26
 
