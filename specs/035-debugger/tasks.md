@@ -2608,3 +2608,4 @@ The 033 copy-protection session used the casso MCP server to debug the //c's ser
 - [ ] T1642 Replace "speaker" in the sound log's Event column, where it repeats the Source column, with what happened, such as "Toggled".
 - [ ] T1643 Use "Return" for the Return key in the input log's Meaning column, in place of `key='.'`.
 - [ ] T1644 Add a Cycle column to the Disk II and input logs, as in the other logs.
+- [ ] T1645 Use the chip in the sound log's Source column, such as "6522 1" or "AY 2", in place of "Mockingboard 1" and "Mockingboard 2" (`IoLogPane`). The number is the 6522 and AY pair on one card, and it reads as a second card. The Slot column has the card. Match the Event text ("Mockingboard chip 1 AY R07 = $38" in `IoEventLog::FormatEvent`) and the filter's list.
