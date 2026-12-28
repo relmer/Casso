@@ -98,6 +98,9 @@ public:
     // A label in the banked region is placed in bank.
     HRESULT  LoadFrom     (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error, const DebugAddress & bank = {});
 
+    // Adds a file's symbols to what the table has, each label in the space.
+    HRESULT  AddFrom      (SymbolTableId table, const std::string & content, const DebugAddress & space, std::string & error);
+
     // The files a table was loaded from, by file name, in load order; a
     // table filled any other way, such as a built-in one, has none.
     void                              AddOrigin  (SymbolTableId table, const std::string & fileName);

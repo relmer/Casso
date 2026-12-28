@@ -40,6 +40,12 @@ namespace DebuggerTests
         static constexpr Byte  kLockedOutputs = 0x4F;
         static constexpr Byte  kLockedPort    = 0x00;
         static constexpr Byte  kEmulationEnv  = 0xFC;      // the environment the emulation disk locks
+        static constexpr Word  kRwtsJmp       = 0x03D9;
+        static constexpr Word  kProDosGlobal  = 0xBF00;
+        static constexpr Word  kDriverVector  = 0xBF1C;    // slot 6, drive 1
+        static constexpr Byte  kJmp           = 0x4C;
+
+        static constexpr const char *  kpszMonitorRoutine = "HOME";
 
 
         //  The writes the Apple II Emulation disk ends with.
@@ -52,13 +58,20 @@ namespace DebuggerTests
         }
 
 
-        static bool HasSymbol (DebugSession & session, const std::string & name)
+        static bool HasSymbol (DebugSession & session, const std::string & name, SymbolTableId table = SymbolTableId::Main)
         {
             Word  address = 0;
 
 
 
-            return session.GetSymbols().TryResolveIn (SymbolTableId::Main, name, address);
+            return session.GetSymbols().TryResolveIn (table, name, address);
+        }
+
+
+        //  A routine of the Apple II's Monitor that isn't in the Apple ///'s.
+        static bool HasMonitor (DebugSession & session)
+        {
+            return HasSymbol (session, kpszMonitorRoutine);
         }
 
 
@@ -158,19 +171,98 @@ namespace DebuggerTests
 
 
 
-            Assert::IsFalse (HasSymbol (rig->session, "COUT"));
+            Assert::IsFalse (HasMonitor (rig->session));
             rig->RunOk ("SYMMAIN MINE = 1234");
 
             EnterEmulation (rig->machine);
             rig->RunOk ("SYM");
-            Assert::IsTrue   (HasSymbol (rig->session, "COUT"), L"a Monitor routine");
+            Assert::IsTrue   (HasMonitor (rig->session), L"a Monitor routine");
             Assert::IsTrue   (rig->session.GetSymbols().TryResolveIn (SymbolTableId::Main, "MINE", user));
             Assert::AreEqual ((Word) 0x1234, user);
 
             rig->machine.GetApple3()->GetVias().Reset();
             rig->RunOk ("SYM");
-            Assert::IsFalse (HasSymbol (rig->session, "COUT"), L"a reset ends the mode");
+            Assert::IsFalse (HasMonitor (rig->session), L"a reset ends the mode");
             Assert::IsTrue  (HasSymbol (rig->session, "MINE"));
+        }
+
+
+        //  SOS runs from RAM at the ROM's addresses.
+        TEST_METHOD (RomLabels_AreOnlyForTheRom)
+        {
+            static constexpr Word  kBlockIo = 0xF479;
+
+            auto           rig         = std::make_unique<Rig> ("Apple3");
+            Apple3Mmu    & mmu         = rig->machine.GetApple3()->GetMmu();
+            Byte           environment = mmu.GetEnvironment();
+            SymbolTableId  table       = SymbolTableId::User;
+            std::string    name;
+
+
+
+            mmu.SetEnvironment (environment | Apple3Mmu::kEnvRomSelect);
+            Assert::IsTrue   (rig->session.GetSymbols().TryFindName (kBlockIo, name, table));
+            Assert::AreEqual (std::string ("BLOCKIO"), name);
+
+            mmu.SetEnvironment (environment & ~Apple3Mmu::kEnvRomSelect);
+            Assert::IsFalse (rig->session.GetSymbols().TryFindName (kBlockIo, name, table), L"RAM");
+        }
+
+
+        //  SOS has its code at Applesoft's addresses.
+        TEST_METHOD (Applesoft_IsOnlyInEmulation)
+        {
+            auto  rig = std::make_unique<Rig> ("Apple3");
+
+
+
+            Assert::IsFalse (HasSymbol (rig->session, "FRMNUM", SymbolTableId::Basic));
+
+            EnterEmulation (rig->machine);
+            rig->RunOk ("SYM");
+            Assert::IsTrue (HasSymbol (rig->session, "FRMNUM", SymbolTableId::Basic));
+
+            rig->machine.GetApple3()->GetVias().Reset();
+            rig->RunOk ("SYM");
+            Assert::IsFalse (HasSymbol (rig->session, "FRMNUM", SymbolTableId::Basic), L"a reset ends the mode");
+        }
+
+
+        //  The bytes of DOS 3.3's and ProDOS's vectors are SOS's memory in the
+        //  native mode, whatever they are.
+        TEST_METHOD (DiskCalls_ResolveOnlyInEmulation)
+        {
+            auto  rig = std::make_unique<MachineHandlerRig<BreakpointHandlers>> ("Apple3");
+
+
+
+            for (Word at : { kRwtsJmp, kProDosGlobal, kDriverVector })
+            {
+                rig->target.TryPoke (at,              kJmp);
+                rig->target.TryPoke ((Word) (at + 1), 0x34);
+                rig->target.TryPoke ((Word) (at + 2), 0x12);
+            }
+
+            rig->RunOk ("BPDISK RWTS");
+            rig->RunOk ("BPDISK DRIVER");
+
+            for (const Breakpoint & entry : rig->session.GetBreakpoints().GetAll())
+            {
+                Assert::IsFalse (entry.resolved.has_value(), L"SOS's memory");
+            }
+
+            EnterEmulation (rig->machine);
+            rig->RunOk ("BPL");
+            Assert::AreEqual ((Word) 0x1234, rig->session.GetBreakpoints().GetAll().at (0).resolved.value_or (0));
+            Assert::IsTrue   (rig->session.GetBreakpoints().GetAll().at (1).resolved.has_value());
+
+            rig->machine.GetApple3()->GetVias().Reset();
+            rig->RunOk ("BPL");
+
+            for (const Breakpoint & entry : rig->session.GetBreakpoints().GetAll())
+            {
+                Assert::IsFalse (entry.resolved.has_value(), L"a reset ends the mode");
+            }
         }
 
 
@@ -178,14 +270,14 @@ namespace DebuggerTests
         {
             auto              rig  = std::make_unique<Rig> ("Apple3");
             DebugSessionView  view;
-            Word              cout = 0;
+            Word              home = 0;
 
 
 
             EnterEmulation (rig->machine);
             rig->session.TakeView (view);
 
-            Assert::IsTrue (view.symbols->TryResolveIn (SymbolTableId::Main, "COUT", cout));
+            Assert::IsTrue (view.symbols->TryResolveIn (SymbolTableId::Main, kpszMonitorRoutine, home));
         }
 
 
@@ -250,21 +342,21 @@ namespace DebuggerTests
             machine.GetRunner().RunCycles (kAfterCycles);
             Assert::IsTrue (mmu.IsLockedOut(), L"past the switch");
             rig->RunOk ("SYM");
-            Assert::IsTrue (HasSymbol (rig->session, "COUT"));
+            Assert::IsTrue (HasMonitor (rig->session));
 
             hr = controller.GetSeeker().SeekToCycle (before, result);
             AssertSucceeded  (hr, L"SeekToCycle before");
             rig->RunOk ("SYM");
             Assert::IsFalse  (mmu.IsLockedOut(), L"before the switch");
             Assert::AreEqual (std::string ("Apple3"), rig->target.GetMachineInfo().machineId);
-            Assert::IsFalse  (HasSymbol (rig->session, "COUT"));
+            Assert::IsFalse  (HasMonitor (rig->session));
 
             hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
             AssertSucceeded  (hr, L"SeekToCycle live");
             rig->RunOk ("SYM");
             Assert::IsTrue   (mmu.IsLockedOut(), L"after the switch");
             Assert::AreEqual (std::string ("Apple2Plus"), rig->target.GetMachineInfo().machineId);
-            Assert::IsTrue   (HasSymbol (rig->session, "COUT"));
+            Assert::IsTrue   (HasMonitor (rig->session));
         }
     };
 }

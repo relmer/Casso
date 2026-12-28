@@ -147,6 +147,9 @@ public:
     //  through history or a keyframe loaded under it.
     void   ResolveDiskCalls      ();
 
+    //  The routine an RWTS or driver breakpoint stops at, from its vector.
+    std::optional<Word>  TryResolveDiskCall (const Breakpoint & entry, int slot) const;
+
     //  Takes the values the Applesoft variable breakpoints compare against
     //  from memory as it is now, for a machine that moved through history.
     void   TakeBasicValues       () { m_parts->basicMonitor.TakeValues (*this); }
@@ -258,12 +261,13 @@ public:
     // The shipped tables for the target's machine into Main, Basic, Dos33
     // and ProDos; the constructor and a machine switch do this.
     void   LoadRomSymbols        ();
-    void   LoadMainSymbols       ();
+    void   LoadBuiltInTable      (SymbolTableId table);
 
-    //  An Apple ///'s Main symbols are an Apple II's while it is in Apple II
+    //  An Apple ///'s symbols are an Apple II's while it is in Apple II
     //  emulation. Its program, a reset, a loaded state or a seek in history
     //  changes the mode, so it is checked at each stop, command and view.
     void   FollowEmulationMode   ();
+    void   ReloadBuiltInTable    (SymbolTableId table);
 
     // The video and sound logs VIDEOLOG and SOUNDLOG list; only the debugger
     // window's shell and a batch run have them, and without them both

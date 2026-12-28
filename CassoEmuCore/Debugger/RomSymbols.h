@@ -22,12 +22,20 @@ public:
     // tables add the memory-management and video switches of those machines,
     // and the Apple /// table replaces the Monitor table.
     static const char *  GetMain    (const std::string & machineName);
+
+    // The labels that are for the ROM alone, not for RAM at its addresses,
+    // or null for a machine whose Main table has its ROM's labels.
+    static const char *  GetRomOnly (const std::string & machineName);
+
+    // An Apple /// has no Applesoft, DOS 3.3 or ProDOS. In its Apple II
+    // emulation the machine's name is an Apple II's.
+    static bool          IsApple3   (const std::string & machineName);
+
     static const char *  GetBasic   ();
     static const char *  GetDos33   ();
     static const char *  GetProDos  ();
 
 private:
-    static bool         IsApple3 (const std::string & machineName);
     static bool         IsIie    (const std::string & machineName);
     static bool         IsIic    (const std::string & machineName);
     static std::string  MakeIic  (const std::string & iie);

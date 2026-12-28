@@ -75,6 +75,59 @@ public:
     }
 
 
+    TEST_METHOD (RomTable_HasTheRomsRoutinesInTheRomAlone)
+    {
+        SymbolTable  table;
+        std::string  error;
+        SymbolInfo   symbol;
+        HRESULT      hr     = table.AddFrom (SymbolTableId::Main, Apple3Symbols::GetRom(), DebugAddress::MakeRom (0), error);
+
+
+
+        Assert::AreEqual (S_OK, hr, TextEncoding::Utf8ToWide (error).c_str());
+
+        for (const auto & [name, at] : { std::pair<const char *, Word> { "REGRWTS", 0xF000 },
+                                         std::pair<const char *, Word> { "BLOCKIO", 0xF479 },
+                                         std::pair<const char *, Word> { "DIAGN",   0xF4EE },
+                                         std::pair<const char *, Word> { "MON",     0xF904 },
+                                         std::pair<const char *, Word> { "COUT",    0xFC39 },
+                                         std::pair<const char *, Word> { "RDKEY",   0xFD0C } })
+        {
+            Assert::IsTrue   (table.TryFindSymbolIn (SymbolTableId::Main, name, symbol), TextEncoding::Utf8ToWide (name).c_str());
+            Assert::AreEqual (at, symbol.address, TextEncoding::Utf8ToWide (name).c_str());
+            Assert::IsTrue   (symbol.space == DebugAddress::MakeRom (at), TextEncoding::Utf8ToWide (name).c_str());
+        }
+    }
+
+
+    //  The two tables are loaded into one, and a label in both would have the
+    //  ROM's address alone.
+    TEST_METHOD (RomTable_HasNoLabelOfTheRegisters)
+    {
+        SymbolTable              registers;
+        SymbolTable              rom;
+        size_t                   loaded = 0;
+        std::string              error;
+        std::vector<SymbolInfo>  symbols;
+        SymbolInfo               other;
+        HRESULT                  hr     = registers.LoadFrom (SymbolTableId::Main, Apple3Symbols::GetMain(), 0, loaded, error);
+
+
+
+        Assert::AreEqual (S_OK, hr);
+        hr = rom.LoadFrom (SymbolTableId::Main, Apple3Symbols::GetRom(), 0, loaded, error);
+        Assert::AreEqual (S_OK, hr);
+
+        rom.GetAll (SymbolTableId::Main, symbols);
+        Assert::IsFalse (symbols.empty());
+
+        for (const SymbolInfo & symbol : symbols)
+        {
+            Assert::IsFalse (registers.TryFindSymbolIn (SymbolTableId::Main, symbol.name, other), TextEncoding::Utf8ToWide (symbol.name).c_str());
+        }
+    }
+
+
     TEST_METHOD (TheAppleIiiMachines_GetTheAppleIiiTable)
     {
         Assert::AreEqual (Apple3Symbols::GetMain(), RomSymbols::GetMain ("Apple ///"));

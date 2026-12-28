@@ -733,6 +733,40 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolTable::AddFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SymbolTable::AddFrom (SymbolTableId table, const std::string & content, const DebugAddress & space, std::string & error)
+{
+    HRESULT                       hr     = S_OK;
+    std::vector<SymbolFileEntry>  symbols;
+    SymbolFileFormat              format = SymbolFileFormat::Unknown;
+
+
+
+    hr = SymbolFileReader::Read (content, symbols, format, error);
+    CHR (hr);
+
+    for (const SymbolFileEntry & symbol : symbols)
+    {
+        DebugAddress  address = symbol.isConstant ? DebugAddress (symbol.address) : DebugAddress::MakeInSpace (space, symbol.address);
+
+
+
+        Add (table, symbol.name, address, symbol.isConstant, symbol.size);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SymbolTable::Format
 //
 //  NAME=$ADDR lines in address order, which the reader takes back. The

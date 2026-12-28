@@ -83,19 +83,12 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
 
 void DebugSession::LoadRomSymbols()
 {
-    std::string  error;
-    size_t       loaded = 0;
-    HRESULT      hr     = S_OK;
+    m_isApple2Emulation = m_target.IsApple2Emulation();
 
-
-
-    LoadMainSymbols();
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    for (SymbolTableId table : { SymbolTableId::Main, SymbolTableId::Basic, SymbolTableId::Dos33, SymbolTableId::ProDos })
+    {
+        LoadBuiltInTable (table);
+    }
 }
 
 
@@ -104,22 +97,51 @@ void DebugSession::LoadRomSymbols()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebugSession::LoadMainSymbols
+//  DebugSession::LoadBuiltInTable
+//
+//  Applesoft's table is empty on a machine without it, since other code has
+//  its addresses there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugSession::LoadMainSymbols()
+void DebugSession::LoadBuiltInTable (SymbolTableId table)
 {
-    std::string  error;
-    size_t       loaded = 0;
-    HRESULT      hr     = S_OK;
+    SymbolTable  & symbols = m_parts->symbols;
+    std::string    machine = m_target.GetMachineInfo().name;
+    const char   * content = nullptr;
+    const char   * romOnly = nullptr;
+    std::string    error;
+    size_t         loaded  = 0;
+    HRESULT        hr      = S_OK;
 
 
 
-    m_isApple2Emulation = m_target.IsApple2Emulation();
+    switch (table)
+    {
+    case SymbolTableId::Main:
+        content = RomSymbols::GetMain    (machine);
+        romOnly = RomSymbols::GetRomOnly (machine);
+        break;
 
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    case SymbolTableId::Basic:  content = RomSymbols::IsApple3 (machine) ? nullptr : RomSymbols::GetBasic(); break;
+    case SymbolTableId::Dos33:  content = RomSymbols::GetDos33();                                            break;
+    case SymbolTableId::ProDos: content = RomSymbols::GetProDos();                                           break;
+    default:                                                                                                 break;
+    }
+
+    symbols.Clear (table);
+
+    if (content != nullptr)
+    {
+        hr = symbols.LoadFrom (table, content, 0, loaded, error);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (romOnly != nullptr)
+    {
+        hr = symbols.AddFrom (table, romOnly, DebugAddress::MakeRom (0), error);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 
@@ -130,42 +152,60 @@ void DebugSession::LoadMainSymbols()
 //
 //  DebugSession::FollowEmulationMode
 //
-//  The symbols the user added to Main are added again. A Main table loaded
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FollowEmulationMode()
+{
+    if (m_target.IsApple2Emulation() == m_isApple2Emulation)
+    {
+        return;
+    }
+
+    m_isApple2Emulation = !m_isApple2Emulation;
+
+    ReloadBuiltInTable (SymbolTableId::Main);
+    ReloadBuiltInTable (SymbolTableId::Basic);
+    ResolveDiskCalls();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ReloadBuiltInTable
+//
+//  The symbols the user added to the table are added again. A table loaded
 //  from a file is the user's, and isn't replaced.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugSession::FollowEmulationMode()
+void DebugSession::ReloadBuiltInTable (SymbolTableId table)
 {
     std::vector<SymbolInfo>  added;
     SymbolInfo               symbol;
 
 
 
-    if (m_target.IsApple2Emulation() == m_isApple2Emulation)
+    if (!m_parts->symbols.GetOrigins (table).empty())
     {
-        return;
-    }
-
-    if (!m_parts->symbols.GetOrigins (SymbolTableId::Main).empty())
-    {
-        m_isApple2Emulation = !m_isApple2Emulation;
         return;
     }
 
     for (const DebugProgramFiles::AddedSymbol & each : m_parts->files.GetAddedSymbols())
     {
-        if (each.table == SymbolTableId::Main && m_parts->symbols.TryFindSymbolIn (SymbolTableId::Main, each.name, symbol))
+        if (each.table == table && m_parts->symbols.TryFindSymbolIn (table, each.name, symbol))
         {
             added.push_back (symbol);
         }
     }
 
-    LoadMainSymbols();
+    LoadBuiltInTable (table);
 
     for (const SymbolInfo & each : added)
     {
-        m_parts->symbols.Add (SymbolTableId::Main, each.name, each.space, each.isConstant, each.size);
+        m_parts->symbols.Add (table, each.name, each.space, each.isConstant, each.size);
     }
 }
 
@@ -1087,10 +1127,30 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::TryResolveDiskCall
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> DebugSession::TryResolveDiskCall (const Breakpoint & entry, int slot) const
+{
+    bool  hasVectors = entry.IsDiskCall() && !RomSymbols::IsApple3 (m_target.GetMachineInfo().name);
+
+
+
+    return hasVectors ? DiskCallVector::TryResolve (*entry.disk, slot, *this) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::ResolveDiskCalls
 //
 //  A machine with no Disk II controller resolves a driver breakpoint as
-//  slot 6's.
+//  slot 6's. SOS has other code and data at the vectors' addresses, so on
+//  an Apple /// they are resolved only in its Apple II emulation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1122,7 +1182,7 @@ void DebugSession::ResolveDiskCalls()
 
 
         m_parts->breakpoints.TryFind (id, entry);
-        m_parts->breakpoints.TrySetResolved (id, DiskCallVector::TryResolve (*entry.disk, slot, *this));
+        m_parts->breakpoints.TrySetResolved (id, TryResolveDiskCall (entry, slot));
     }
 
     std::ranges::sort (bytes);

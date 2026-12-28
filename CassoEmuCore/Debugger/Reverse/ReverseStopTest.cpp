@@ -297,7 +297,7 @@ void ReverseStopTest::ResolveRoutines()
 
     for (const Breakpoint & entry : m_session.GetBreakpoints().GetAll())
     {
-        std::optional<Word>  routine = entry.IsDiskCall() ? DiskCallVector::TryResolve (*entry.disk, slot, m_session) : std::nullopt;
+        std::optional<Word>  routine = m_session.TryResolveDiskCall (entry, slot);
 
 
 

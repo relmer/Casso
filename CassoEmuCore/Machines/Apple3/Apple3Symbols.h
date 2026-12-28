@@ -16,10 +16,14 @@
 //  those of the Apple /// Level 2 Service Reference Manual and the SOS
 //  Device Driver Writer's Guide, listed in the spec's hardware map.
 //
+//  The ROM's labels are apart from these: SOS runs from RAM at the ROM's
+//  addresses, so a label is for the ROM alone.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Apple3Symbols
 {
 public:
     static const char *  GetMain ();
+    static const char *  GetRom  ();
 };

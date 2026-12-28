@@ -210,11 +210,12 @@ static constexpr const char * s_kpszProDosSymbols =
 //
 //  RomSymbols::GetMain
 //
-//  The Apple /// gets its I/O and VIA table. The //e and //c get the Monitor table with the memory-management switches
-//  appended; the ][ and ][+ get the Monitor table alone. The //c has no
-//  cassette port: $C028 flips its ROM bank and $C060 reads its 80/40
-//  switch, so ROMBANK and RD80SW take the place of TAPEOUT and TAPEIN.
-//  Source: Apple IIc Technical Reference Manual, chapter 2.
+//  The Apple /// gets its I/O and VIA table. The //e and //c get the Monitor
+//  table with the memory-management switches appended; the ][ and ][+ get the
+//  Monitor table alone. The //c has no cassette port: $C028 flips its ROM
+//  bank and $C060 reads its 80/40 switch, so ROMBANK and RD80SW take the
+//  place of TAPEOUT and TAPEIN. Source: Apple IIc Technical Reference
+//  Manual, chapter 2.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -236,6 +237,21 @@ const char * RomSymbols::GetMain (const std::string & machineName)
     }
 
     return IsIie (machineName) ? s_iie.c_str() : s_kpszMonitorSymbols;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RomSymbols::GetRomOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * RomSymbols::GetRomOnly (const std::string & machineName)
+{
+    return IsApple3 (machineName) ? Apple3Symbols::GetRom() : nullptr;
 }
 
 
