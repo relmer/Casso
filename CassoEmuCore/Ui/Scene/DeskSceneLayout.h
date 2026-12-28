@@ -350,6 +350,9 @@ public:
     // translated by (tx, ty, tz).
     static void     MakeDeviceWorld (float tx, float ty, float tz, float scale, float out[16]);
 
+    // Whether the window needs room under the desk for the drives' labels.
+    static bool     HasLabelsUnderDesk (const DeskSceneMetrics & metrics, int driveCount);
+
     // The Ctrl+0 inverse: the center (viewport) size at which the emulator
     // picture -- aspect-fitted INSIDE the projected glass, like the image on
     // a real tube -- lands at the requested pixel size. The glass's own

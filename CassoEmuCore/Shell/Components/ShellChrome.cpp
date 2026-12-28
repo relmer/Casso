@@ -853,18 +853,19 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, float slidePro
 //  ShellChrome::GetDeskLabelStripPx
 //
 //  The room under the desk for the drives' labels: a disk name row, a caption
-//  row and their gap. None with no drive on the desk, and none with auto-hide
-//  on, where the labels are drawn in the scene.
+//  row and their gap. None with no drive on the desk, none beside an Apple
+//  ///'s keyboard, and none with auto-hide on, where the labels are drawn in
+//  the scene.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ShellChrome::GetDeskLabelStripPx() const
 {
-    bool  hasDrives = m_shell.m_scene->DeskSceneDriveCount() > 0 || m_shell.m_scene->GetScene().Metrics().extraCount > 0;
+    bool  hasLabels = DeskSceneLayout::HasLabelsUnderDesk (m_shell.m_scene->GetScene().Metrics(), m_shell.m_scene->DeskSceneDriveCount());
 
 
 
-    return (hasDrives && !m_shell.IsDeskSlideActive()) ? m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp) : 0;
+    return (hasLabels && !m_shell.IsDeskSlideActive()) ? m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp) : 0;
 }
 
 

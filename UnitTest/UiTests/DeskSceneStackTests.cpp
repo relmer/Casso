@@ -531,6 +531,62 @@ public:
     }
 
 
+    //  A //e's drives are the lowest things on the desk, so their labels need
+    //  room below it. An Apple ///'s keyboard is lower than its drives.
+    TEST_METHOD (OnlyDrivesAtTheFrontNeedRoomForLabels)
+    {
+        DeskSceneMetrics  apple3 = MakeApple3();
+        DeskSceneMetrics  apple2 = MakeApple3();
+        DeskSceneMetrics  none   = MakeApple3();
+
+
+
+        apple2.extraCount = 0;
+        none.extraCount   = 0;
+
+        Assert::IsFalse (DeskSceneLayout::HasLabelsUnderDesk (apple3, 2));
+        Assert::IsTrue  (DeskSceneLayout::HasLabelsUnderDesk (apple2, 2));
+        Assert::IsFalse (DeskSceneLayout::HasLabelsUnderDesk (none,   0));
+
+        AddExtra (none, DeskDriveModel::HardDisk20SC, DeskDriveSpot::LeftStack, 0);
+        Assert::IsTrue  (DeskSceneLayout::HasLabelsUnderDesk (none,   0));
+    }
+
+
+    //  The machine is in the middle of the window, top to bottom.
+    TEST_METHOD (TheDefaultViewIsCenteredTopToBottom)
+    {
+        static constexpr RECT  s_kViewports[] =
+        {
+            { 0, 0, 1218, 829 },
+            { 0, 0, 1600, 1000 },
+            { 0, 0, 1000, 1000 },
+        };
+        static constexpr int   kMostOffPx     = 6;
+
+        DeskSceneMetrics  metrics = MakeApple3();
+
+
+
+        for (const RECT & viewport : s_kViewports)
+        {
+            DeskSceneComposition  comp;
+            int                   above = 0;
+            int                   below = 0;
+
+
+
+            AssertSucceeded (DeskSceneLayout::Compute (viewport, 96, 2, metrics, comp));
+
+            above = comp.sceneRectPx.top    - viewport.top;
+            below = viewport.bottom - comp.sceneRectPx.bottom;
+
+            Assert::IsTrue (std::abs (above - below) <= kMostOffPx,
+                            std::format (L"{} x {}: {} pixels above, {} below", viewport.right, viewport.bottom, above, below).c_str());
+        }
+    }
+
+
     //  At 100%, the keyboard and the drive beside the machine are both next to
     //  the window's edges. A window fitted to one box around the machine and
     //  the drive has room for a keyboard as wide as the two together.

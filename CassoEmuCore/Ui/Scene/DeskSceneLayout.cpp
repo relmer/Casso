@@ -1981,6 +1981,30 @@ bool DeskSceneLayout::IsDockedExtra (const DeskExtraMetrics & extra)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::HasLabelsUnderDesk
+//
+//  Whether the drives' labels are at the bottom of the picture, so the window
+//  needs room for them under the desk. The Apple ///'s keyboard is far in
+//  front of the drives, and their labels are beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneLayout::HasLabelsUnderDesk (const DeskSceneMetrics & metrics, int driveCount)
+{
+    std::span<const DeskExtraMetrics>  extras (metrics.extras, (size_t) metrics.extraCount);
+    bool                               isApple3 = std::ranges::any_of (extras, [] (const DeskExtraMetrics & extra) { return extra.model == DeskDriveModel::Apple3Body; });
+
+
+
+    return !isApple3 && (driveCount > 0 || !extras.empty());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::GetSetBackMm
 //
 //  How far behind a device's front the front of what is on top of it is. Only
