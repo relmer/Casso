@@ -57,10 +57,6 @@ std::wstring DiskPortPage::GetDriveLabel (const std::string & device)
     {
         label = L"5.25-inch drive";
     }
-    else if (device == kpszDisk3Drive)
-    {
-        label = L"Disk ///";
-    }
 
     return label;
 }
@@ -77,7 +73,12 @@ std::wstring DiskPortPage::GetDriveLabel (const std::string & device)
 
 DiskPortPage::DiskPortPage()
 {
+    Adopt (m_countLabel);
+    Adopt (m_countDropdown);
     Adopt (m_subtitle);
+
+    m_countLabel.SetText      (L"Drives:");
+    m_countDropdown.SetSelect ([this] (int choice) { ChooseCount (choice); });
 
     for (size_t i = 0; i < kMaxRows; i++)
     {
@@ -124,7 +125,8 @@ void DiskPortPage::SetState (SettingsPanelState * state)
 
 void DiskPortPage::SetPopupHost (DxuiHwndSource * host)
 {
-    m_addDropdown.SetPopupHost (host);
+    m_countDropdown.SetPopupHost (host);
+    m_addDropdown.SetPopupHost   (host);
 
     for (DxuiComboBox & dropdown : m_rowDropdowns)
     {
@@ -153,11 +155,6 @@ std::vector<std::string> DiskPortPage::GetRowChoices (size_t row) const
     const SettingsMachineInfo  & info    = m_state->GetMachineInfo();
 
 
-
-    if (m_isCounted)
-    {
-        return { kpszDisk3Drive };
-    }
 
     others.erase (others.begin() + (ptrdiff_t) row);
     fitting = DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, others);
@@ -188,21 +185,11 @@ std::vector<std::string> DiskPortPage::GetRowChoices (size_t row) const
 
 std::vector<std::string> DiskPortPage::GetAddChoices() const
 {
-    const SettingsMachineInfo  & info    = m_state->GetMachineInfo();
-    std::vector<std::string>     choices;
+    const SettingsMachineInfo & info = m_state->GetMachineInfo();
 
 
 
-    if (!m_isCounted)
-    {
-        choices = DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, m_drives);
-    }
-    else if ((int) m_drives.size() < info.maxExternalDrives)
-    {
-        choices.push_back (kpszDisk3Drive);
-    }
-
-    return choices;
+    return DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, m_drives);
 }
 
 
@@ -214,8 +201,7 @@ std::vector<std::string> DiskPortPage::GetAddChoices() const
 //  DiskPortPage::Rebuild
 //
 //  The subtitle depends on the machine's internal drive, which the ROM
-//  numbers ahead of the drives on the port. An Apple ///'s port takes Disk ///
-//  drives only, so its setting is how many there are.
+//  numbers ahead of the drives on the port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -224,35 +210,20 @@ void DiskPortPage::Rebuild()
     std::vector<std::wstring>  addItems    = { L"Add a drive" };
     std::vector<bool>          addEnabled  = { false };
     bool                       isPlus      = false;
-    int                        maxCounted  = 0;
 
 
 
     m_drives.clear();
-    m_isCounted = false;
+    RebuildCount();
 
-    if (m_state != nullptr)
+    if (m_state != nullptr && !m_isCounted)
     {
-        maxCounted  = std::min (m_state->GetMachineInfo().maxExternalDrives, (int) kMaxRows);
-        m_isCounted = maxCounted > 0;
-        isPlus      = m_state->GetMachineInfo().diskPortApple35 > 0;
+        m_drives = m_state->GetDiskPortDrives();
+        isPlus   = m_state->GetMachineInfo().diskPortApple35 > 0;
     }
 
-    if (m_isCounted)
-    {
-        m_drives.assign ((size_t) std::clamp (m_state->GetPrefs().externalDrives, 0, maxCounted), kpszDisk3Drive);
-        m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the built-in drive. The port takes up to {} drives.", maxCounted));
-    }
-    else
-    {
-        if (m_state != nullptr)
-        {
-            m_drives = m_state->GetDiskPortDrives();
-        }
-
-        m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the internal {} drive. The port takes up to {} drives.",
-                                         isPlus ? L"3.5-inch" : L"5.25-inch", kMaxRows));
-    }
+    m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the internal {} drive. The port takes up to {} drives.",
+                                     isPlus ? L"3.5-inch" : L"5.25-inch", kMaxRows));
 
     for (size_t row = 0; row < kMaxRows && row < m_drives.size(); row++)
     {
@@ -272,7 +243,7 @@ void DiskPortPage::Rebuild()
         m_rowDropdowns[row].SetSelected (current);
     }
 
-    for (const std::string & device : (m_state != nullptr) ? GetAddChoices() : std::vector<std::string>())
+    for (const std::string & device : (m_state != nullptr && !m_isCounted) ? GetAddChoices() : std::vector<std::string>())
     {
         addItems.push_back   (GetDriveLabel (device));
         addEnabled.push_back (true);
@@ -295,6 +266,70 @@ void DiskPortPage::Rebuild()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskPortPage::RebuildCount
+//
+//  An Apple ///'s disk port takes Disk /// drives only, so its one setting is
+//  how many there are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPortPage::RebuildCount()
+{
+    std::vector<std::wstring>  items;
+    int                        most  = (m_state != nullptr) ? m_state->GetMachineInfo().maxExternalDrives : 0;
+
+
+
+    m_isCounted = most > 0;
+    m_count     = m_isCounted ? std::clamp (m_state->GetPrefs().externalDrives, 0, most) : 0;
+
+    for (int count = 0; m_isCounted && count <= most; count++)
+    {
+        items.push_back (std::to_wstring (count));
+    }
+
+    m_countDropdown.SetItems    (items);
+    m_countDropdown.SetSelected (m_count);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPortPage::ChooseCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPortPage::ChooseCount (int count)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_state == nullptr || !m_isCounted || count == m_count)
+    {
+        return;
+    }
+
+    hr = m_state->SetExternalDrives (count);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    Rebuild();
+
+    if (m_onChange)
+    {
+        m_onChange();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskPortPage::GetSummary
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -305,9 +340,9 @@ std::wstring DiskPortPage::GetSummary() const
 
 
 
-    if (m_isCounted && m_drives.size() > 1)
+    if (m_isCounted && m_count > 0)
     {
-        return std::format (L"{} Disk /// drives", m_drives.size());
+        text = (m_count == 1) ? std::wstring (L"Disk ///") : std::format (L"{} Disk /// drives", m_count);
     }
 
     for (const std::string & device : m_drives)
@@ -383,7 +418,7 @@ int DiskPortPage::GetLargestHeightPx (int width, const DxuiDpiScaler & scaler)
 //  DiskPortPage::Place
 //
 //  The note, then a row for each drive, its dropdown and its Remove button,
-//  then the add row.
+//  then the add row. On an Apple ///, the number of drives alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -404,9 +439,17 @@ int DiskPortPage::Place (int x, int y, int width, const DxuiDpiScaler & scaler)
     m_scaler   = scaler;
     m_isPlaced = true;
 
+    m_countLabel.Layout        (m_countLabel.GetBounds(), s);
+    m_countDropdown.Layout     (m_countDropdown.GetBounds(), s);
+    m_countLabel.SetRect       (MakeRect (x, y, m_labelColumnPx, rowH));
+    m_countDropdown.SetRect    (MakeRect (x + m_labelColumnPx, y, std::max (0, width - m_labelColumnPx), rowH));
+    m_countLabel.SetVisible    (m_isCounted);
+    m_countDropdown.SetVisible (m_isCounted);
+
     noteH = GetNoteHeightPx (width, s);
-    m_subtitle.SetRect (MakeRect (x, y, width, noteH));
-    y += noteH + 2 * gap;
+    m_subtitle.SetRect    (MakeRect (x, y, width, noteH));
+    m_subtitle.SetVisible (!m_isCounted);
+    y += m_isCounted ? rowH + gap : noteH + 2 * gap;
 
     for (size_t row = 0; row < kMaxRows; row++)
     {
@@ -450,20 +493,7 @@ int DiskPortPage::Place (int x, int y, int width, const DxuiDpiScaler & scaler)
 
 void DiskPortPage::SetDrives (std::vector<std::string> drives)
 {
-    HRESULT  hr = S_OK;
-
-
-
-    if (m_isCounted)
-    {
-        hr = m_state->SetExternalDrives ((int) drives.size());
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-    else
-    {
-        m_state->SetDiskPortDrives (std::move (drives));
-    }
-
+    m_state->SetDiskPortDrives (std::move (drives));
     Rebuild();
 
     if (m_onChange)

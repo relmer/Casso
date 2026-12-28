@@ -391,6 +391,7 @@ void PortsPage::Relayout()
     }
 
     // The disk port's chain editor, in the same column as the ports' options.
+    m_diskPort.SetLabelColumnPx (labelW);
     diskBottom = m_diskPort.Place (x, top, labelW + controlsWidth, s);
     largest    = std::max (largest, m_diskPort.GetLargestHeightPx (labelW + controlsWidth, s));
     bottom     = (m_selectedRow == kDiskRow) ? diskBottom : bottom;

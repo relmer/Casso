@@ -430,21 +430,30 @@ public:
         Assert::AreEqual ((int) PortsPage::kDiskRow, page->GetSelectedRow());
         Assert::IsTrue   (page->IsRowDetailVisible (PortsPage::kDiskRow));
 
-        page->GetDiskPort().AddDrive (1);
+        //  The number of drives is the panel's one control, level with the
+        //  serial port's device.
+        Assert::IsTrue   (page->GetDiskPort().GetCountDropdown().IsVisible());
+        Assert::IsFalse  (page->GetDiskPort().IsAddRowShown());
+        Assert::AreEqual (page->GetPanelRect().top + scaler.ToPx (SettingsRowPanel::kPagePadDp) / 2, page->GetDiskPort().GetCountDropdown().GetBounds().top);
+
+        page->GetDiskPort().ChooseCount (1);
         Assert::AreEqual (1, state.GetPrefs().externalDrives);
         Assert::AreEqual (std::wstring (L"Disk ///"), page->GetRowValue (PortsPage::kDiskRow).GetText());
 
-        page->GetDiskPort().AddDrive (1);
-        page->GetDiskPort().AddDrive (1);
+        page->GetDiskPort().ChooseCount (3);
         Assert::AreEqual (3, state.GetPrefs().externalDrives);
+        Assert::AreEqual (3, page->GetDiskPort().GetCountDropdown().GetSelectedIndex());
         Assert::AreEqual (std::wstring (L"3 Disk /// drives"), page->GetRowValue (PortsPage::kDiskRow).GetText());
-        Assert::IsFalse  (page->GetDiskPort().IsAddRowShown(), L"the port is full");
         Assert::IsTrue   (state.IsDirty());
 
-        page->GetDiskPort().RemoveDrive (0);
-        Assert::AreEqual (2, state.GetPrefs().externalDrives);
-        Assert::AreEqual ((size_t) 2, page->GetDiskPort().GetRowCount());
-        Assert::IsTrue   (page->GetDiskPort().IsAddRowShown());
+        page->GetDiskPort().ChooseCount (0);
+        Assert::AreEqual (std::wstring (L"Empty"), page->GetRowValue (PortsPage::kDiskRow).GetText());
+
+        //  The same page on a //c has the drive rows again.
+        LoadMachine (state, "Apple2c", IDR_MACHINE_APPLE2C);
+        page->Rebuild();
+        Assert::IsFalse (page->GetDiskPort().GetCountDropdown().IsVisible());
+        Assert::IsTrue  (page->GetDiskPort().IsAddRowShown());
     }
 
 
