@@ -1712,6 +1712,30 @@ namespace EventLogPaneTests
         }
 
 
+        //  The video log has no Source column, where the sound log's reset
+        //  rows have their label.
+        TEST_METHOD (AResetRowOfTheVideoLogIsLabeled)
+        {
+            DxuiListView  list;
+            IoLogPane     pane  (&list, [] (const DebugLogRequest &) {}, true);
+            IoLogDelta    delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset       = true;
+            delta.isAtStart     = true;
+            delta.newer         = { MakeIoRow (1, 100, IoEventKind::VideoMode, 0xC050) };
+            delta.newer[0].kind = DebugLogRowKind::Reset;
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (std::wstring (EventLogText::GetResetLabel()), GetColumn (pane, IoLogPane::kEvent)[1]);
+        }
+
+
         TEST_METHOD (AVideoRowInAppleIIModeHasNoAppleIIILabel)
         {
             DxuiListView  list;

@@ -1099,8 +1099,14 @@ private:
 
     void  SetMarkCells (Cells & out, const wchar_t * label, const wchar_t * text) const
     {
+        bool  isLabelShown = GetSpecs()[GetLabelColumn()].isShown;
+        bool  hasText      = text[0] != L'\0';
+
+
+
+        //  A log with no column for the label has it in the text's column.
         out[GetLabelColumn()].text = label;
-        out[GetTextColumn()].text  = text;
+        out[GetTextColumn()].text  = (isLabelShown || hasText) ? text : label;
         out[GetLabelColumn()].dim  = true;
         out[GetTextColumn()].dim   = true;
     }
