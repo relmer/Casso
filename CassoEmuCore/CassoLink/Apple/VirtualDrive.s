@@ -144,6 +144,11 @@ dvtries: lda dvmax
         lda #0
         sta dvhear
 dvagain:
+        ifndef W5100
+        lda sltx                ; each byte sent is an absolute store to the
+        ora #<ACIADATA          ; port in use, as an indexed store reads the
+        sta pbsta+1             ; 6551 first, which would drop a byte received
+        endif
         ifdef DIALLEN
         lda dvlink
         bne dvreq
@@ -589,7 +594,7 @@ pbwait: lda ACIASTAT,x
         and #TDRE
         beq pbwait
         pla
-        sta ACIADATA,x
+pbsta:  sta ACIADATA            ; set for the port at dvagain
         rts
         endif
 

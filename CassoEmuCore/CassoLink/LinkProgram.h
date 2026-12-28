@@ -106,7 +106,7 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 134;
+    static constexpr Word    kProgramVersion    = 135;
     static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 

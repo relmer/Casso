@@ -54,6 +54,12 @@ Entries before versioning was introduced use dates only.
 - Fix the blank preview of an empty file, text file, or BASIC program.
 - Remove the black border around a picture preview with CRT effects.
 - Reopen a context menu when the same spot is right-clicked again.
+- Fix damaged sectors on some protected disks that CassoLink wrote in a real
+  drive.
+- Fix a CassoLink capture that could stop with a read error when the cable
+  damaged a request.
+- Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
+  with an Uthernet II.
 
 ## [1.35.1] - 2026-12-26
 

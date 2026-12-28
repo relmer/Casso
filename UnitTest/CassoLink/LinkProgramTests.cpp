@@ -397,6 +397,56 @@ public:
 
 
 
+    //  A 6502's indexed store reads the address before it writes there. A read
+    //  of the W5100's data port advances its pointer, and a read of the 6551's
+    //  data register drops a byte received, so every store to either is
+    //  absolute. The bytes are searched for because an emulated CPU without
+    //  that read runs both kinds of store the same way.
+    TEST_METHOD (NoStoreToADataPort_IsIndexed)
+    {
+        static constexpr Byte  kStoreX     = 0x9D;   // STA address,X
+        static constexpr Byte  kStoreY     = 0x99;   // STA address,Y
+        static constexpr Byte  kW5100Data  = 0x87;
+        static constexpr Byte  kAciaData   = 0x88;
+        static constexpr Byte  kDevicePage = 0xC0;
+
+        LinkShimOptions                 options;
+        std::vector<std::vector<Byte>>  images;
+        std::string                     errors;
+        HRESULT                         hr = S_OK;
+
+
+
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100 })
+        {
+            for (bool faults : { false, true })
+            {
+                hr = LinkProgram::AssembleProgram (images.emplace_back(), errors, chip, faults);
+                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+            }
+        }
+
+        hr = LinkProgram::BuildVirtualDrive (options, images.emplace_back(), errors);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+        for (size_t i = 0; i < images.size(); i++)
+        {
+            for (Byte store : { kStoreX, kStoreY })
+            {
+                for (Byte port : { kW5100Data, kAciaData })
+                {
+                    const Byte  indexed[] = { store, port, kDevicePage };
+                    auto        found     = std::search (images[i].begin(), images[i].end(), std::begin (indexed), std::end (indexed));
+
+                    Assert::IsTrue (found == images[i].end(), std::format (L"image {}: an indexed store to ${:02X}{:02X}", i, kDevicePage, port).c_str());
+                }
+            }
+        }
+    }
+
+
+
+
     //  An Apple keeps the program it has while its version matches the
     //  host's, so a change to the program with no new version never reaches
     //  it. The SOS disk's program at a version is checked by its CRC, so a
@@ -405,10 +455,10 @@ public:
     //  new version fails here.
     TEST_METHOD (Program_ChangesOnlyWithANewVersion)
     {
-        static constexpr Word      s_kHashedVersion = 134;
-        static constexpr uint64_t  s_kAciaHash      = 0x0BD36172DC520C14;
-        static constexpr uint64_t  s_kW5100Hash     = 0x474284A22B626F26;
-        static constexpr uint64_t  s_kSosHash       = 0x50207C47458CAAB0;
+        static constexpr Word      s_kHashedVersion = 135;
+        static constexpr uint64_t  s_kAciaHash      = 0xE1B3A41F6F3B9732;
+        static constexpr uint64_t  s_kW5100Hash     = 0x83FD1FB9AEFE6AF5;
+        static constexpr uint64_t  s_kSosHash       = 0xBB88DA1EBCAC01CC;
 
         std::vector<Byte>  acia;
         std::vector<Byte>  w5100;

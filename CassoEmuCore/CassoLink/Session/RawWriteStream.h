@@ -243,6 +243,8 @@ private:
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
     static constexpr double  s_kOtherShare    = 0.5;      // the share of a sector or a stream found in no track beside it that makes it different data (HasOtherData)
+    static constexpr double  s_kMisreadStarts = 0.25;     // the most of an off-center read's sector starts that are in no track beside it
+    static constexpr size_t  s_kMisreadBytes  = 4;        // the most bytes of such a start, of s_kSectorBytes, that differ from one beside it. Other data differs by 7 or more on the disks measured
     static constexpr double  s_kUnreadable    = 0.05;     // the most of a stream that is unreadable when it is a track rather than an off-center read
     static constexpr size_t  s_kMinSector     = 128;      // the bytes from a D5 AA to the next, below which it is an address field or a piece of a sector
     static constexpr size_t  s_kChunkBytes    = 12;       // the chunk GetSharedPart looks for in the tracks beside
