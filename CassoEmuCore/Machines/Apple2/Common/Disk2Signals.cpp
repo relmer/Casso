@@ -190,7 +190,7 @@ void Disk2Signals::OnWriteProtected()
 
 void Disk2Signals::OnDiskInserted (int drive)
 {
-    if (drive < 0 || drive >= Disk2Drive::kPerController)
+    if (drive < 0 || drive >= kMaxDrives)
     {
         return;
     }
@@ -210,7 +210,7 @@ void Disk2Signals::OnDiskInserted (int drive)
 
 void Disk2Signals::OnDiskEjected (int drive)
 {
-    if (drive < 0 || drive >= Disk2Drive::kPerController)
+    if (drive < 0 || drive >= kMaxDrives)
     {
         return;
     }

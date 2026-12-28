@@ -715,7 +715,8 @@ one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
 cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
 card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
 to that slot's card. The slot must have a Disk II card. The breakpoint
-dialog's **Drive** list has each card's drives.
+dialog's **Drive** list has each card's drives. An Apple /// also has `D3` and
+`D4`: `D1` is the built-in drive, and `D2` to `D4` are the external ones.
 
 | Example | Stops |
 |---|---|
@@ -771,7 +772,8 @@ the head is; `DISK.ADDR.TRACK` is the track written on the disk, which a
 copy-protected disk can make differ. `DISK.ATRACK`, `DISK.ASECTOR` and
 `DISK.AVOLUME` are older names for the address field's values. They come from the
 controller, never through the bus, so reading them changes nothing, and they
-take precedence over a program symbol of the same name. On a machine with no
+take precedence over a program symbol of the same name. An Apple /// also has
+`DISK.QTRACK3` and `DISK.QTRACK4`. On a machine with no
 Disk II they are unknown. They are the main card's, except in the `IF` of a
 disk breakpoint, where they are the values of the card with the event.
 
@@ -789,6 +791,8 @@ The routine is looked up again whenever a vector's bytes change. Until the
 vector has a target the breakpoint is unresolved, which `BPL` and the pane's
 Address column indicate, and it stops on nothing. A call that does not go
 through the vector, as DOS's calls through $B7B5 do, stops at the routine too.
+SOS uses neither vector, so on an Apple /// these breakpoints are unresolved
+outside its Apple II emulation.
 
 **The head.** Casso's stepper moves the head in half-track steps, so a head
 breakpoint matches whole and half tracks only; a `QT` range matches whatever
@@ -1200,7 +1204,11 @@ walk through the symbol tips and the source pane on the symbols demo.
 A symbol table maps addresses to symbols for the disassembly and for
 expressions. Casso
 builds the Monitor, Applesoft, DOS 3.3 and ProDOS tables in, adding the
-//e and //c memory soft switches on those machines.
+//e and //c memory soft switches on those machines. On an Apple /// the Main
+table has its I/O addresses, VIA registers, and ROM routines, and the
+Applesoft table is empty. A ROM routine's label appears only while the ROM is
+mapped, since SOS runs from RAM at the same addresses. In Apple II emulation
+the tables are an Apple II's.
 
 ```
 SYM LOAD "game.dbg"       load into the User table

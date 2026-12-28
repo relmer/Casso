@@ -31,6 +31,9 @@ public:
     // per-instruction dispatch.
     static constexpr uint32_t  kIdleCallbackCycles = 17030;
 
+    // The most drives one controller has: an Apple ///'s has four.
+    static constexpr int  kMaxDrives = 4;
+
     // One sink covers both drives; per-drive routing happens at the mixer.
     void               SetAudioSink (IDriveAudioSink * sink) { m_audioSink = sink; }
     IDriveAudioSink  * GetAudioSink () const                 { return m_audioSink; }

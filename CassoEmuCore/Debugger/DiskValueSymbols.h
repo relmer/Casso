@@ -13,7 +13,7 @@ class IDebugTarget;
 //  DiskValueSymbols
 //
 //  The Disk II controller's state as expression symbols: DISK.DRIVE,
-//  DISK.QTRACK, DISK.QTRACK1, DISK.QTRACK2, DISK.MOTOR, DISK.WRITING,
+//  DISK.QTRACK, DISK.QTRACK1 to DISK.QTRACK4, DISK.MOTOR, DISK.WRITING,
 //  DISK.PROTECTED, DISK.INSERTED, and DISK.ADDR.TRACK, DISK.ADDR.SECTOR and
 //  DISK.ADDR.VOLUME (or the older DISK.ATRACK, DISK.ASECTOR and DISK.AVOLUME)
 //  from the selected drive's last address field with a good

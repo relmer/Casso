@@ -316,6 +316,7 @@
     <ClCompile Include="Apple3ConfidenceTests.cpp" />
     <ClCompile Include="Apple3SosTests.cpp" />
     <ClCompile Include="Apple3HistoryTests.cpp" />
+    <ClCompile Include="Apple3DiskBreakpointTests.cpp" />
     <ClCompile Include="Apple3UtilitiesTests.cpp" />
     <ClCompile Include="PlatterZoomTimingTests.cpp" />
   </ItemGroup>
