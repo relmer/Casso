@@ -125,7 +125,7 @@ namespace LogGrouperTests
         block[0x23]         = 39;
         block[0x24]         = 13;
         block[0x27]         = 6;
-        block[kEntryAt]     = (Byte) ((storage << 4) | file.size());
+        block[kEntryAt]     = (Byte) (((size_t) storage << 4) | file.size());
         block[kEntryAt+0x11] = (Byte) key;
         block[kEntryAt+0x12] = (Byte) (key >> 8);
 

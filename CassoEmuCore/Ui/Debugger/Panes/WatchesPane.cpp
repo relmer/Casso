@@ -1710,7 +1710,12 @@ std::map<ProjectLevel, WatchesPane::KeptRows> WatchesPane::GetKeptRows (const st
 
 
 
-    for (const Row & row : (snapshot != nullptr) ? rows : std::vector<Row>())
+    if (snapshot == nullptr)
+    {
+        return kept;
+    }
+
+    for (const Row & row : rows)
     {
         bool                                                   isWatch = row.kind == RowKind::Manual;
         const std::vector<DebuggerViewSnapshot::WatchLine>   & lines   = isWatch ? snapshot->watches : snapshot->zeroPagePointers;

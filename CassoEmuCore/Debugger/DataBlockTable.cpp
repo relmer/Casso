@@ -45,9 +45,9 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
         return;
     }
 
-    for (size_t level = (size_t) entry.level; level < m_levels.size(); level++)
+    for (auto & entries : std::span (m_levels).subspan ((size_t) entry.level))
     {
-        RemoveFrom (m_levels[level], entry.first, entry.last);
+        RemoveFrom (entries, entry.first, entry.last);
     }
 
     m_levels[(size_t) entry.level].push_back (entry);

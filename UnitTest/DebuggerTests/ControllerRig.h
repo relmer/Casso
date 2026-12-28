@@ -36,14 +36,17 @@ public:
     InMemoryFileSystem                   files;
     std::unique_ptr<DebuggerController>  controllerOwner;
     DebuggerController                 & controller;
-    DebuggerViewState                    view;
+    std::unique_ptr<DebuggerViewState>   viewOwner;     // on the heap, since many tests have a rig and snapshots on the stack
+    DebuggerViewState                  & view;
 
 
 
     explicit ControllerRig (const std::string & machineName = "Apple2e", TestMachine::Slots slots = TestMachine::Slots::Empty) :
         machine         (machineName, slots),
         controllerOwner (std::make_unique<DebuggerController> (machine, Paused (cpuManager), transport, files, nullptr, 1)),
-        controller      (*controllerOwner)
+        controller      (*controllerOwner),
+        viewOwner       (std::make_unique<DebuggerViewState>()),
+        view            (*viewOwner)
     {
         machine.GetMemoryBus().WriteByte (0x0300, 0xA9);
         machine.GetMemoryBus().WriteByte (0x0301, 0x41);

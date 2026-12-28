@@ -1495,17 +1495,18 @@ namespace DebuggerTests
         //  card, which the //e's MMU panel covers.
         TEST_METHOD (TheBuiltInDevicesHavePanels)
         {
-            TestMachine               iie  ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
-            TestMachine               iic  ("Apple2c",         TestMachine::Slots::AsShipped);
-            TestMachine               plus ("Apple2Plus",      TestMachine::Slots::AsShipped);
-            std::vector<std::string>  iieIds = GetIds (iie);
+            TestMachine                   iie     ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
+            TestMachine                   iic     ("Apple2c",         TestMachine::Slots::AsShipped);
+            std::unique_ptr<TestMachine>  plus    = std::make_unique<TestMachine> ("Apple2Plus", TestMachine::Slots::AsShipped);
+            std::vector<std::string>      iieIds  = GetIds (iie);
+            std::vector<std::string>      plusIds = GetIds (*plus);
 
 
 
             Assert::IsTrue  (Contains (iieIds,        "speaker"),       L"the //e's speaker");
-            Assert::IsTrue  (Contains (GetIds (plus), "game"),          L"the ][+'s game port");
+            Assert::IsTrue  (Contains (plusIds,       "game"),          L"the ][+'s game port");
             Assert::IsTrue  (Contains (GetIds (iic),  "mouse"),         L"the //c's mouse");
-            Assert::IsTrue  (Contains (GetIds (plus), "language-card"), L"a ][+ shows its language card");
+            Assert::IsTrue  (Contains (plusIds,       "language-card"), L"a ][+ shows its language card");
             Assert::IsFalse (Contains (iieIds,        "language-card"), L"the //e's MMU panel covers it");
             Assert::IsFalse (Contains (iieIds,        "hard-disks"),    L"no hard disk card, no panel");
         }

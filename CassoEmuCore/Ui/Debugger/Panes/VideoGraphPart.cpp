@@ -134,7 +134,7 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
         framed = selected.has_value() ? selected : FindWholeFrame (*rows, newest);
     }
 
-    if (framed.has_value())
+    if (rows != nullptr && framed.has_value())
     {
         spans = VideoFrameModes::Build (*rows, *framed, before);
     }

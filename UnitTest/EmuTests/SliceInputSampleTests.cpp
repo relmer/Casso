@@ -145,31 +145,31 @@ public:
     //  asserted; the numbers mean something in Release.
     TEST_METHOD (SampleCostIsLogged)
     {
-        TestMachine        plain      ("Apple2e");
-        TestMachine        sampledOff ("Apple2e");
-        TestMachine        recorded   ("Apple2e");
-        ReverseController  controller (recorded);
-        double             plainUs    = 0;
-        double             offUs      = 0;
-        double             onUs       = 0;
-        double             callNs     = 0;
-        HRESULT            hr         = S_OK;
+        std::unique_ptr<TestMachine>  plain      = std::make_unique<TestMachine> ("Apple2e");
+        TestMachine                   sampledOff ("Apple2e");
+        TestMachine                   recorded   ("Apple2e");
+        ReverseController             controller (recorded);
+        double                        plainUs    = 0;
+        double                        offUs      = 0;
+        double                        onUs       = 0;
+        double                        callNs     = 0;
+        HRESULT                       hr         = S_OK;
 
 
 
-        ReverseSessionRig::Prepare (plain);
+        ReverseSessionRig::Prepare (*plain);
         ReverseSessionRig::Prepare (sampledOff);
         ReverseSessionRig::Prepare (recorded);
 
         hr = controller.Start (ReverseSettings());
         AssertSucceeded (hr, L"Start");
 
-        plainUs = TimeSlices (plain,      false);
+        plainUs = TimeSlices (*plain,     false);
         offUs   = TimeSlices (sampledOff, true);
         onUs    = TimeSlices (recorded,   true);
         callNs  = TimeCalls  (sampledOff) * 1000 / s_kSampleCallCount;
 
-        Assert::AreEqual<uint64_t> (plain.GetRunner().GetPosition(), sampledOff.GetRunner().GetPosition(), L"both ran the same instructions");
+        Assert::AreEqual<uint64_t> (plain->GetRunner().GetPosition(), sampledOff.GetRunner().GetPosition(), L"both ran the same instructions");
 
         Logger::WriteMessage (std::format ("{} frames in slices: no sampling {:.1f} ms; sampling, journal off {:.1f} ms ({:+.2f}%); sampling while recording {:.1f} ms; one call with the journal off {:.2f} ns, {:.3f} us per frame\n",
                                            s_kSampleCostFrames,

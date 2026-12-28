@@ -49,17 +49,17 @@ namespace ProjectShellTests
         InMemoryFileSystem               files;
         InMemoryFileSystem               channelFiles;
         std::unique_ptr<EmulatorShell>   shell    = std::make_unique<EmulatorShell>();
+        MachineBuildServices             services;
+        MachineBuilder                   builder  { shell->GetMachine(), services };     // the machine's memory calls it on each bank switch
         DebuggerController             * debugger = nullptr;
 
 
 
         explicit ProjectRig (TestMachine::Slots slots = TestMachine::Slots::Empty)
         {
-            MachineBuildServices  services;
-            MachineBuilder        builder (shell->GetMachine(), services);
-            FixtureRomSource      source;
-            std::string           error;
-            HRESULT               hr      = S_OK;
+            FixtureRomSource  source;
+            std::string       error;
+            HRESULT           hr      = S_OK;
 
 
 

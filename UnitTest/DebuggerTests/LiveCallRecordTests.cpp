@@ -566,17 +566,17 @@ namespace LiveCallRecordTests
         //  Calls past the most a record has room for, with no return.
         TEST_METHOD (ARunawayRecursionIsRecordedAsIfEachCallWereJudgedAtOnce)
         {
-            static constexpr Byte  kProgram[] = { 0x20, 0x00, 0x08 };    // $0800 JSR $0800
-            static constexpr int   kSteps     = 900;
-            LiveRig                direct;
-            LiveRig                live;
-            DirectCallRecord       reference (direct.machine);
+            static constexpr Byte     kProgram[] = { 0x20, 0x00, 0x08 };    // $0800 JSR $0800
+            static constexpr int      kSteps     = 900;
+            std::unique_ptr<LiveRig>  direct     = std::make_unique<LiveRig>();
+            LiveRig                   live;
+            DirectCallRecord          reference (direct->machine);
 
 
 
             live.StartLive();
 
-            for (LiveRig * rig : { &direct, &live })
+            for (LiveRig * rig : { direct.get(), &live })
             {
                 rig->Write (LiveRig::kStart, kProgram);
                 rig->SetRegisters (LiveRig::kStart, LiveRig::kStackTop);
