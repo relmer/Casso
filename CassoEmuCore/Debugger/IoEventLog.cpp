@@ -28,6 +28,8 @@ static constexpr IoEventLog::VideoModeName s_kVideoModeNames[] =
     { IoEventLog::kDhires,     "DHIRES"     },
     { IoEventLog::kAltCharset, "ALTCHARSET" },
     { IoEventLog::k80Store,    "80STORE"    },
+    { IoEventLog::kColor,      "COLOR"      },
+    { IoEventLog::kScroll,     "SCROLL"     },
 };
 
 
@@ -106,6 +108,8 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::ViaWrite:
     case IoEventKind::AyWrite:
     case IoEventKind::SpeechWrite:
+    case IoEventKind::DacLevel:
+    case IoEventKind::Beeper:
         return IoLogKind::Sound;
 
     case IoEventKind::SerialSettings:
@@ -137,6 +141,7 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
         return IoLogKind::Dos;
 
     case IoEventKind::MemorySwitch:
+    case IoEventKind::Apple3Register:
         return IoLogKind::Memory;
 
     case IoEventKind::InterruptOn:
@@ -258,6 +263,8 @@ void IoEventLog::FormatEntry (
     case IoEventKind::Speaker:
     case IoEventKind::ViaWrite:
     case IoEventKind::SpeechWrite:
+    case IoEventKind::DacLevel:
+    case IoEventKind::Beeper:
         line = std::format ("cycle {:>12}  {:>8}  ${:04X}  {}", entry.cycle, sinceText, entry.address, FormatEvent (entry));
         break;
 
@@ -301,6 +308,8 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
     case IoEventKind::ViaWrite:
     case IoEventKind::AyWrite:
     case IoEventKind::SpeechWrite:
+    case IoEventKind::DacLevel:
+    case IoEventKind::Beeper:
         text = GetSoundSource (entry) + " " + FormatSoundAction (entry);
         break;
 
@@ -447,6 +456,8 @@ std::string IoEventLog::GetSoundSource (const IoEvent & entry)
     case IoEventKind::ViaWrite:    return std::format ("6522 {}", entry.chip + 1);
     case IoEventKind::AyWrite:     return std::format ("AY {}",   entry.chip + 1);
     case IoEventKind::SpeechWrite: return "SSI-263";
+    case IoEventKind::DacLevel:    return "DAC";
+    case IoEventKind::Beeper:      return "Beeper";
     default:                       return std::string();
     }
 }
@@ -469,6 +480,8 @@ std::string IoEventLog::FormatSoundAction (const IoEvent & entry)
     case IoEventKind::ViaWrite:    return std::format ("{} = ${:02X}", s_kViaRegisterNames[entry.reg & kRegisterMask], entry.value);
     case IoEventKind::AyWrite:     return std::format ("R{:02} = ${:02X}", entry.reg, entry.value);
     case IoEventKind::SpeechWrite: return FormatSpeechWrite (entry);
+    case IoEventKind::DacLevel:    return std::format ("level ${:02X}", entry.value);
+    case IoEventKind::Beeper:      return "started";
     default:                       return std::string();
     }
 }

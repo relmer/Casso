@@ -2,6 +2,7 @@
 
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
 #include "Devices/Floppy35/Floppy35Event.h"
 #include "Devices/Network/W5100Registers.h"
@@ -309,6 +310,14 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
 
     case IoEventKind::MemorySwitch:
         return FormatMapBits (entry.turnedOn, entry.turnedOff);
+
+    case IoEventKind::Apple3Register:
+        switch (static_cast<ChangedRegister> (entry.chip))
+        {
+        case ChangedRegister::Environment: return std::format ("Environment ${:02X} to ${:02X}", entry.reg, entry.value);
+        case ChangedRegister::ZeroPage:    return std::format ("Zero page ${:02X} to ${:02X}",   entry.reg, entry.value);
+        default:                           return std::format ("Bank {} to {}",                  entry.reg, entry.value);
+        }
 
     case IoEventKind::InterruptOn:
         return "Requested an interrupt";

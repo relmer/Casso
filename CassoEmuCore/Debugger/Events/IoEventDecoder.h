@@ -96,6 +96,7 @@ private:
 
     const uint64_t    m_noCycles  = 0;
     const uint64_t  * m_cycles    = &m_noCycles;
+    bool              m_isApple3  = false;
     uint16_t          m_videoBits = 0;
     uint16_t          m_mapBits   = 0;
 

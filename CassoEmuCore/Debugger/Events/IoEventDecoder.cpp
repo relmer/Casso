@@ -11,6 +11,7 @@
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Machines/Apple3/Apple3Mmu.h"
 #include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/Apple3Video.h"
 #include "Shell/MachineHost.h"
 
 
@@ -31,6 +32,7 @@ void IoEventDecoder::Seed (MachineHost & machine)
 
 
     m_cycles      = machine.GetCpu()->GetCycleCounterPtr();
+    m_isApple3    = machine.GetApple3() != nullptr;
     m_videoBits   = GetVideoModeBits (machine);
     m_mapBits     = GetMemoryMapBits (machine);
     m_hasBoard    = {};
@@ -57,7 +59,7 @@ void IoEventDecoder::Seed (MachineHost & machine)
 //  IoEventDecoder::GetFilter
 //
 //  The ranges IoEventLog::IsVideoSwitch, IsMapSwitch and IsSpeaker take, and
-//  each card's page for writes.
+//  each card's page for writes. The Apple /// has its smooth scroll switch too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,6 +82,12 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
     outFilter.AddWrites (IoEventLog::kLcFirst,       IoEventLog::kLcLast);
     outFilter.AddReads  (IoEventLog::kRomBankSwitch, IoEventLog::kRomBankSwitch);
     outFilter.AddWrites (IoEventLog::kRomBankSwitch, IoEventLog::kRomBankSwitch);
+
+    if (m_isApple3)
+    {
+        outFilter.AddReads  (Apple3Video::kSmoothScrollOff, Apple3Video::kSmoothScrollOn);
+        outFilter.AddWrites (Apple3Video::kSmoothScrollOff, Apple3Video::kSmoothScrollOn);
+    }
 
     for (int slot = 0; slot < kSlotCount; slot++)
     {
@@ -117,12 +125,13 @@ size_t IoEventDecoder::DecodeOther (
     uint64_t             cycle  = 0;
     uint16_t             after  = 0;
     int                  slot   = isWrite ? GetBoardSlot (address) : 0;
+    bool                 scroll = m_isApple3 && address >= Apple3Video::kSmoothScrollOff && address <= Apple3Video::kSmoothScrollOn;
     size_t               count  = 0;
     IoEvent              entry;
 
 
 
-    if (IoEventLog::IsVideoSwitch (address, isWrite))
+    if (scroll || IoEventLog::IsVideoSwitch (address, isWrite))
     {
         after = GetVideoModeBits (machine);
     }
@@ -355,7 +364,9 @@ bool IoEventDecoder::DecodeAyWrite (
 //
 //  The display switches that are on, each where the machine has it, as
 //  IoEventLog's mode bits. With 80STORE on, PAGE2 selects main or auxiliary
-//  memory and page 1 is displayed, so PAGE2 is off here.
+//  memory and page 1 is displayed, so PAGE2 is off here. The Apple ///'s
+//  switches at the same addresses select color, 80 columns and graphics,
+//  except in Apple II mode.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -365,6 +376,7 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
     const Apple2eMmu             * mmu  = machine.GetMmu();
     const AppleSoftSwitchBank    * bank = refs.softSwitches;
     const Apple2eSoftSwitchBank  * iie  = refs.iieSoftSwitches;
+    const Apple3Video            * a3   = (machine.GetApple3() != nullptr) ? &machine.GetApple3()->GetVideo() : nullptr;
     bool                           is80 = mmu != nullptr && mmu->Get80Store();
     uint16_t                       bits = 0;
 
@@ -383,6 +395,25 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
         bits |= iie->Is80ColMode()   ? IoEventLog::k80Col      : 0;
         bits |= iie->IsDoubleHiRes() ? IoEventLog::kDhires     : 0;
         bits |= iie->IsAltCharSet()  ? IoEventLog::kAltCharset : 0;
+    }
+
+    if (a3 != nullptr)
+    {
+        bits |= a3->IsPage2() ? IoEventLog::kPage2 : 0;
+
+        if (a3->IsEmulationMode())
+        {
+            bits |= a3->IsApple2Text()  ? IoEventLog::kText  : 0;
+            bits |= a3->IsApple2Mixed() ? IoEventLog::kMixed : 0;
+            bits |= a3->IsApple2HiRes() ? IoEventLog::kHires : 0;
+        }
+        else
+        {
+            bits |= !a3->IsGraphics()    ? IoEventLog::kText   : 0;
+            bits |= a3->Is80Columns()    ? IoEventLog::k80Col  : 0;
+            bits |= a3->IsColor()        ? IoEventLog::kColor  : 0;
+            bits |= a3->IsSmoothScroll() ? IoEventLog::kScroll : 0;
+        }
     }
 
     bits |= is80 ? IoEventLog::k80Store : 0;

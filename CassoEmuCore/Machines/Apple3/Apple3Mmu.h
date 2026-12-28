@@ -12,6 +12,7 @@
 #include "IExtendedAddressing.h"
 
 class DebugAddress;
+class ICommEventSink;
 class IRegisterChangeSink;
 class MemoryBus;
 class Prng;
@@ -78,6 +79,9 @@ public:
     //  The debugger's listener for a change of the three registers; null, the
     //  default, for none.
     void     SetRegisterChangeSink (IRegisterChangeSink * sink) { m_registerSink = sink; }
+
+    //  The debugger's memory log, or null for none.
+    void     SetCommEventSink      (ICommEventSink * sink)      { m_commSink = sink; }
 
     Byte     GetEnvironment () const { return m_environment; }
     Byte     GetZeroPage    () const { return m_zeroPage;    }
@@ -176,6 +180,7 @@ private:
     bool               m_isLockedOut   = false;
 
     IRegisterChangeSink  * m_registerSink = nullptr;
+    ICommEventSink       * m_commSink     = nullptr;
 
     std::array<Byte *, kPageCount>  m_readMap  = {};
     std::array<Byte *, kPageCount>  m_writeMap = {};

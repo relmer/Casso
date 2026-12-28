@@ -7,6 +7,9 @@
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 
+class ICommEventSink;
+enum class IoEventKind : uint8_t;
+
 
 
 
@@ -49,6 +52,9 @@ public:
     void            SetTickSource   (const uint64_t * ticks, double ticksPerSecond);
 
     AppleSpeaker  & GetSpeaker      () { return m_speaker; }
+
+    //  The debugger's sound log, or null for none.
+    void            SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
 
     //  An access to $C040-$C04D starts the tone, or restarts it.
     void            TriggerBeep     ();
@@ -93,8 +99,10 @@ private:
     uint64_t        GetNow          () const { return (m_ticks != nullptr) ? *m_ticks : 0; }
     float           RenderSample    (uint64_t tick);
     void            NoteTrace       (Byte level);
+    void            Emit            (IoEventKind kind, Word address, Byte value);
 
     AppleSpeaker             m_speaker;
+    ICommEventSink         * m_commSink       = nullptr;
     const uint64_t         * m_ticks          = nullptr;
     double                   m_ticksPerSecond = 1.0;
     std::vector<DacChange>   m_changes;

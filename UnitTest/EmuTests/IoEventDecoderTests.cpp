@@ -187,6 +187,37 @@ namespace IoEventDecoderTests
         }
 
 
+        //  The Apple ///'s switches at the same addresses are its color, 80
+        //  column, page and graphics switches.
+        TEST_METHOD (AnApple3sSwitchesMakeEntriesOfItsModes)
+        {
+            TestMachine     machine ("Apple3");
+            DecodingSink    sink    (machine);
+            IoAccessFilter  filter;
+
+
+
+            machine.PowerCycle();
+            sink.decoder.Seed      (machine);
+            sink.decoder.GetFilter (filter);
+            machine.GetMemoryBus().SetIoAccessSink (ObserverSlot::History, &sink, filter);
+
+            for (Word address : { 0xC051, 0xC053, 0xC055, 0xC057, 0xC0D9 })
+            {
+                machine.GetMemoryBus().WriteByte (address, 0);
+            }
+
+            machine.GetMemoryBus().SetIoAccessSink (ObserverSlot::History, nullptr, IoAccessFilter());
+
+            Assert::AreEqual ((size_t) 5, sink.events.size());
+            Assert::AreEqual (std::string ("COLOR on"),  IoEventLog::FormatEvent (sink.events[0]));
+            Assert::AreEqual (std::string ("80COL on"),  IoEventLog::FormatEvent (sink.events[1]));
+            Assert::AreEqual (std::string ("PAGE2 on"),  IoEventLog::FormatEvent (sink.events[2]));
+            Assert::AreEqual (std::string ("TEXT off"),  IoEventLog::FormatEvent (sink.events[3]));
+            Assert::AreEqual (std::string ("SCROLL on"), IoEventLog::FormatEvent (sink.events[4]));
+        }
+
+
         //  With 80STORE on, PAGE2 selects the memory the CPU accesses and page
         //  1 stays on the screen, so it isn't a mode change. Turning 80STORE
         //  off with PAGE2 on displays page 2.

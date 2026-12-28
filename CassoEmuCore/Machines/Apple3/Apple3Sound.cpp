@@ -3,6 +3,8 @@
 #include "Machines/Apple3/Apple3Sound.h"
 #include "Core/StateReader.h"
 #include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/Events/ICommEventSink.h"
+#include "Debugger/IoEventLog.h"
 #include "Core/StateWriter.h"
 
 
@@ -11,6 +13,8 @@
 
 static constexpr double  s_kMsPerSecond    = 1000.0;
 static constexpr size_t  s_kMaxDacChanges  = 1 << 16;
+static constexpr Word    s_kBeeperAddress  = 0xC040;
+static constexpr Word    s_kDacPort        = 0xFFE0;
 
 
 
@@ -43,6 +47,38 @@ void Apple3Sound::TriggerBeep()
 {
     m_beepStart = GetNow();
     m_beepEnd   = m_beepStart + (uint64_t) (m_ticksPerSecond * kBeepMs / s_kMsPerSecond);
+
+    Emit (IoEventKind::Beeper, s_kBeeperAddress, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Emit
+//
+//  An entry in the debugger's sound log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Sound::Emit (IoEventKind kind, Word address, Byte value)
+{
+    IoEvent  event;
+
+
+
+    if (m_commSink == nullptr)
+    {
+        return;
+    }
+
+    event.kind    = kind;
+    event.address = address;
+    event.value   = value;
+
+    m_commSink->OnCommEvent (event, {});
 }
 
 
@@ -91,6 +127,7 @@ void Apple3Sound::SetDacPort (Byte portB)
 
     m_latestLevel = level;
     NoteTrace (level);
+    Emit      (IoEventKind::DacLevel, s_kDacPort, level);
 
     if (m_changes.size() >= s_kMaxDacChanges)
     {

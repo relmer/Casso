@@ -70,7 +70,9 @@ void MachineEventFeed::Attach (MachineHost & machine)
 
 
 
-    for (IoLogKind kind : { IoLogKind::Serial, IoLogKind::Network, IoLogKind::Interrupt, IoLogKind::Device })
+    //  The Apple ///'s memory registers, DAC and beeper report their events
+    //  this way.
+    for (IoLogKind kind : { IoLogKind::Serial, IoLogKind::Network, IoLogKind::Interrupt, IoLogKind::Device, IoLogKind::Memory, IoLogKind::Sound })
     {
         isComm = isComm || HasOutput (kind);
     }

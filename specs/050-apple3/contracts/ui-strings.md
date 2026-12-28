@@ -103,6 +103,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Video panel row | Apple II emulation | approved 2026-12-23 |
 | Video panel, Mode | 40-column text; 40-column color text; 80-column text; 280 x 192, monochrome; 280 x 192, 16 colors; 560 x 192, monochrome; 140 x 192, 16 colors | awaiting approval |
 | Video panel in Apple II emulation, Mode and switches | text, hi-res, lo-res, with ", mixed"; TEXT, MIXED, HIRES (the Apple II panel's text) | awaiting approval |
+| Memory log event, Apple /// | Environment $74 to $F4; Zero page $18 to $1A; Bank 2 to 5 | awaiting approval |
+| Sound log source and event, Apple /// | DAC, level $15; Beeper, started | awaiting approval |
+| Video log event, Apple /// | COLOR on, SCROLL off (with the Apple II's TEXT, 80COL, and PAGE2) | awaiting approval |
 | Error for a BASIC command with no Business BASIC program in memory | no Business BASIC | awaiting approval |
 | VIA E panel, port A bit | Apple II lockout | approved 2026-12-26 |
 | MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | approved 2026-12-23 |

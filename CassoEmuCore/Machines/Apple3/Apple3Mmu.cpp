@@ -7,6 +7,7 @@
 #include "Core/StateWriter.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/IRegisterChangeSink.h"
 #include "Prng.h"
 
@@ -14,6 +15,9 @@
 
 
 
+static constexpr Word    s_kZeroPagePort          = 0xFFD0;
+static constexpr Word    s_kEnvironmentPort       = 0xFFDF;
+static constexpr Word    s_kBankPort              = 0xFFEF;
 static constexpr int     s_kPageShift             = 8;
 static constexpr Word    s_kPageMask              = 0xFF00;
 static constexpr Word    s_kOffsetMask            = 0x00FF;
@@ -196,15 +200,33 @@ void Apple3Mmu::SetBank (Byte value)
 //  NoteRegisterChange
 //
 //  Calls the debugger's listener, while there is one, on a change of the
-//  environment, bank or zero page register.
+//  environment, bank or zero page register, and adds the change to the
+//  memory log.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple3Mmu::NoteRegisterChange (ChangedRegister reg, Byte previous, Byte value)
 {
+    IoEvent  event;
+
+
+
     if (m_registerSink != nullptr)
     {
         m_registerSink->OnRegisterChange (reg, previous, value);
+    }
+
+    if (m_commSink != nullptr)
+    {
+        event.kind    = IoEventKind::Apple3Register;
+        event.address = (reg == ChangedRegister::Environment) ? s_kEnvironmentPort
+                      : (reg == ChangedRegister::ZeroPage)    ? s_kZeroPagePort
+                      :                                         s_kBankPort;
+        event.chip    = static_cast<Byte> (reg);
+        event.reg     = previous;
+        event.value   = value;
+
+        m_commSink->OnCommEvent (event, {});
     }
 }
 

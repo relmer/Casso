@@ -76,6 +76,11 @@ struct SoftSwitch;
 //      TapeOut, TapeIn   the level in `value`
 //      ClockRead         the clock in `chip` (kClock*), the time as text in
 //                        the cache entry's bytes
+//      Apple3Register    an Apple /// memory register (ChangedRegister) in
+//                        `chip`, its new value in `value` and the one before
+//                        it in `reg`
+//      DacLevel          the Apple ///'s DAC level in `value`
+//      Beeper            the Apple ///'s beeper started
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -116,6 +121,9 @@ enum class IoEventKind : uint8_t
     TapeOut,
     TapeIn,
     ClockRead,
+    Apple3Register,
+    DacLevel,
+    Beeper,
 };
 
 
@@ -227,6 +235,8 @@ public:
     static constexpr uint16_t  kDhires     = 0x20;
     static constexpr uint16_t  kAltCharset = 0x40;
     static constexpr uint16_t  k80Store    = 0x80;
+    static constexpr uint16_t  kColor      = 0x100;    // the Apple ///'s
+    static constexpr uint16_t  kScroll     = 0x200;
 
     //  A serial entry's line levels, each bit set while that line is on.
     static constexpr Byte  kLineDtr = 0x01;
