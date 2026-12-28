@@ -1622,9 +1622,10 @@ void WindowCommandManager::OpenCassoExplorer()
 //
 //  OnHelpCommand
 //
-//  The Help menu: the keyboard map, the update check, and the About box.
+//  The Help menu: the keyboard map, the update check, and the About box. The
+//  keyboard map is the Keyboard tab in Settings.
 //
-//  Both are built as DialogDefinition data and handed to the shared modal
+//  The other two are built as DialogDefinition data for the shared modal
 //  renderer rather than being dialog resources, so they pick up the active
 //  theme and DPI like the rest of the chrome instead of appearing as stock
 //  Win32 dialogs in the middle of custom skeuomorphic UI.

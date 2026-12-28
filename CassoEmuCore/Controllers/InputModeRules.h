@@ -179,12 +179,13 @@ public:
     static State       AfterSettingArrows       (State state, bool on);
     static State       AfterSettingMousePaddle  (State state, bool on);
 
-    // PB0 and PB1 as the keys-as-joystick fire keys drive them: X or left Alt,
-    // and Z or right Alt. With the Joyport attached the Alt keys are left out.
-    static std::bitset<2>  GetFireKeyButtons (bool xDown,
-                                              bool zDown,
-                                              bool leftAltDown,
-                                              bool rightAltDown,
+    // PB0 and PB1 as the keys drive them in joystick mode: button 0's key or
+    // Open Apple's, and button 1's key or Closed Apple's. With the Joyport
+    // attached the Apple keys are left out.
+    static std::bitset<2>  GetFireKeyButtons (bool button0Down,
+                                              bool button1Down,
+                                              bool openAppleDown,
+                                              bool closedAppleDown,
                                               bool isJoyportAttached);
 
 private:

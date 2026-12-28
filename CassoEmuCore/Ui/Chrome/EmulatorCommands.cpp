@@ -1058,8 +1058,8 @@ std::shared_ptr<DxuiCommand> EmulatorCommands::FindMutable (int commandId)
 //  Reset and Power say which machine they act on, so the tips are composed
 //  rather than fixed. Reset's also carries the reboot chord on a line of its
 //  own, written as the two keycaps and nothing else: a chord is a picture of
-//  what to hold. Which host key stands in for the apple is the keyboard map's
-//  job, and repeating it in every tip that mentions the key made each one wrap.
+//  which keys to press. The PC key used for the Apple key is on the Keyboard tab
+//  in Settings, and repeating it in every tip with that key made each one wrap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

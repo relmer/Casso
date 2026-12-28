@@ -196,3 +196,12 @@ On a layout with AltGr, Windows reports Right Alt as Ctrl and Alt together, and 
 **Rationale**: The reset with an Apple key held then follows the user's keys and the user's Apple keys. With Menu as the only Apple key in use, no row is added, because Menu is not a modifier and the plain stroke already matches.
 
 **Consequence**: The Reset key (F12) also works with an Alt key held, which it does not today. `RequestReset` already handles the Apple keys for it.
+
+## R19. On-screen checks (2026-12-28)
+
+Quickstart sections 1 through 4 and 6 were done in the Debug build with posted keys, on an Apple //e, an Apple //e Enhanced, an Apple //c, an Apple ][ plus, and an Apple ][.
+
+- SC-001: one change of a shortcut, from opening Settings to OK with the keyboard, took 7.5 seconds by script. The goal is under 30.
+- Three defects were found and fixed: the heading had the previous machine's text after a machine switch; a reset button was drawn with a focus border after it was disabled; and Shift+Tab from the command list had one stop more than Tab, on the list's header.
+- Not checked on screen, because they need real key presses or the clipboard: a reset with an Apple key down, a joystick button in a game, Copy text, and Paste. Unit tests check the first two at the points where the keys are read.
+- Section 7 is the owner's, since only one keyboard layout is installed here.

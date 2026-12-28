@@ -682,26 +682,26 @@ InputModeRules::State InputModeRules::AfterSettingMousePaddle (State state, bool
 //
 //  GetFireKeyButtons
 //
-//  The Alt keys are also the //e's Open Apple and Closed Apple. With the
-//  Joyport attached those keys must change nothing the guest reads, so a held
-//  left Alt cannot close the Joyport's fire switch; X and Z still fire.
+//  With the Joyport attached the Apple keys must change nothing the guest
+//  reads, so Open Apple cannot close the Joyport's fire switch. Only the two
+//  button keys fire.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::bitset<2> InputModeRules::GetFireKeyButtons (
-    bool  xDown,
-    bool  zDown,
-    bool  leftAltDown,
-    bool  rightAltDown,
+    bool  button0Down,
+    bool  button1Down,
+    bool  openAppleDown,
+    bool  closedAppleDown,
     bool  isJoyportAttached)
 {
     std::bitset<2>  buttons;
-    bool            isAltUsed = !isJoyportAttached;
+    bool            isAppleUsed = !isJoyportAttached;
 
 
 
-    buttons.set (0, xDown || (isAltUsed && leftAltDown));
-    buttons.set (1, zDown || (isAltUsed && rightAltDown));
+    buttons.set (0, button0Down || (isAppleUsed && openAppleDown));
+    buttons.set (1, button1Down || (isAppleUsed && closedAppleDown));
 
     return buttons;
 }

@@ -15,6 +15,11 @@ Entries before versioning was introduced use dates only.
 - Add double lo-res graphics on the //e, //c, and //c Plus.
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
+- Change the shortcut of any command on the new Keyboard tab in Settings. It
+  warns about a shortcut that another command or the emulated machine uses, and
+  can go back to the defaults.
+- Choose the PC keys for Open Apple, Closed Apple, and the joystick buttons on
+  the same tab.
 
 #### Casso Explorer
 
@@ -63,6 +68,7 @@ Entries before versioning was introduced use dates only.
   (Ctrl+Shift+,), which opens from the Machine menu or the status bar.
   Settings now has the General, Theme, and Screenshots tabs, and both windows
   can be open at the same time.
+- Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 
@@ -71,6 +77,8 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Fix a crash when Casso closes while Settings is open.
+- Fix the shortcuts for Copy text (Ctrl+Shift+C) and for ejecting a disk
+  (Ctrl+Shift+1, 2, and 3), which did nothing.
 - Make the picture visible through the window while you drag a CRT effects
   slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen

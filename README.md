@@ -758,13 +758,18 @@ Storage menu, or by right-clicking it, if you don't use tapes.
 emulation speed, disk write mode, floppy sound and mechanism, write protect, the
 CRT controls, controllers, and printer options. Selecting a new machine on the
 Machine tab immediately shows that machine's settings on the other tabs.
-**Settings** (Ctrl+,) has the options for Casso itself: updates, the theme, and
-screenshots. Both windows are non-modal, can be open at the same time, and have
-full keyboard navigation. Preferences persist to
+**Settings** (Ctrl+,) has the options for Casso itself: updates, the theme,
+screenshots, and the keyboard. Both windows are non-modal, can be open at the
+same time, and have full keyboard navigation. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
 <p align="center"><img src="Assets/feat-settings.png" alt="The Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, in the Machine configuration window, beside tabs for Slots, Storage, CRT effects, Controllers, and Printing" width="540" /></p>
+
+Change any command's shortcut on the **Keyboard** tab in Settings, which **F1**
+also opens. The tab warns about a shortcut that another command or the
+emulated machine uses, and has a button to go back to the defaults. The PC keys
+for Open Apple, Closed Apple, and the two joystick buttons are there too.
 
 Press **F10** to drive the painted chrome from the keyboard: a Tab focus ring
 walks the menu titles and the drive widgets, and never leaks keystrokes through
@@ -882,7 +887,8 @@ is wrong. With the no-slot clock's driver, the year is right in every version.
 ### Input
 
 Analog game I/O via the PREAD timer, and a **Map arrows to joystick** mode that
-puts the arrow keys on paddle 0/1 with **X** / **Z** on buttons 0/1, so
+puts the arrow keys on paddle 0/1 with **X** / **Z** on buttons 0/1 (change
+them on the **Keyboard** tab in Settings), so
 *Karateka*, *Choplifter* and *Lode Runner* play from the host keyboard with no
 physical stick. The //e keyboard generates hardware-faithful auto-repeat — initial
 delay, then steady cadence — rather than leaning on host-OS key repeat, so
