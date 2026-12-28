@@ -711,6 +711,60 @@ public:
         Assert::AreEqual (size_t (1), loaded.recentDisks.size(),       L"the other instance's own change is still saved");
     }
 
+    TEST_METHOD (Shortcuts_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.shortcuts["machine.reset"] = { "Ctrl+F9", "F9" };
+        saved.shortcuts["view.zoomIn"]   = {};
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.shortcuts == saved.shortcuts);
+    }
+
+
+    TEST_METHOD (Shortcuts_AreNotWrittenWhenEmpty)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("shortcuts", object));
+    }
+
+
+    TEST_METHOD (Shortcuts_AValueThatIsNotAListOfText_IsIgnored)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"),
+                              "{\"$cassoGlobalPrefsVersion\":1,\"activeTheme\":\"X\",\"shortcuts\":{\"machine.reset\":\"Ctrl+F9\",\"machine.pause\":[\"F5\",7],\"edit.paste\":[\"F6\"]}}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual ((size_t) 1, prefs.shortcuts.size());
+        Assert::AreEqual (string ("F6"), prefs.shortcuts["edit.paste"].front());
+        Assert::AreEqual (string ("X"),  prefs.activeTheme);
+    }
+
+
     TEST_METHOD (DebuggerLayout_RoundTrips)
     {
         InMemoryFileSystem  fs;

@@ -1863,6 +1863,7 @@
     <ClCompile Include="Ui\Settings\MachineConfigSheet.cpp" />
     <ClCompile Include="Ui\Settings\SettingsWindowOpener.cpp" />
     <ClCompile Include="Ui\Settings\SettingsWindowSetup.cpp" />
+    <ClCompile Include="Ui\Settings\KeyboardPageState.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheetFit.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
@@ -2143,6 +2144,7 @@
     <ClCompile Include="Shell\Input\AppleKeyMapping.cpp" />
     <ClCompile Include="Shell\Input\ShellKeyRouting.cpp" />
     <ClCompile Include="Shell\Input\EmulatorShortcuts.cpp" />
+    <ClCompile Include="Shell\Input\ShortcutRules.cpp" />
     <ClCompile Include="Shell\Input\ShortcutSet.cpp" />
     <ClCompile Include="Shell\Input\ShortcutText.cpp" />
     <ClCompile Include="Shell\Input\CapsLockTracker.cpp" />
@@ -3855,6 +3857,7 @@
     <ClInclude Include="Ui\Settings\MachineConfigTab.h" />
     <ClInclude Include="Ui\Settings\SettingsWindowOpener.h" />
     <ClInclude Include="Ui\Settings\SettingsWindowSetup.h" />
+    <ClInclude Include="Ui\Settings\KeyboardPageState.h" />
     <ClInclude Include="Ui\Settings\IWindowCloak.h" />
     <ClInclude Include="Ui\Settings\SettingsSheetFit.h" />
     <ClInclude Include="Ui\Settings\IDriveAuditionHost.h" />
@@ -4144,6 +4147,7 @@
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\IKeyboardLayoutInfo.h" />
     <ClInclude Include="Shell\Input\EmulatorShortcuts.h" />
+    <ClInclude Include="Shell\Input\ShortcutRules.h" />
     <ClInclude Include="Shell\Input\ShortcutSet.h" />
     <ClInclude Include="Shell\Input\ShortcutText.h" />
     <ClInclude Include="Shell\Input\CapsLockTracker.h" />

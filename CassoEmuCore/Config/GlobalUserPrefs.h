@@ -320,6 +320,11 @@ struct GlobalUserPrefs
     int          machineConfigWidthDip    = 0;
     int          machineConfigHeightDip   = 0;
 
+    //  The keyboard shortcuts the user changed: command name to its list of
+    //  saved stroke text (ShortcutSet::Overrides). An empty list is a command
+    //  whose shortcuts were removed.
+    std::map<std::string, std::vector<std::string>>  shortcuts;
+
     bool         reverseRecording         = true;
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
@@ -440,6 +445,7 @@ private:
                                              std::vector<std::string> & recentDisks);
     static void         RecentDiskTimesFromJson (const JsonValue           & loadedArr,
                                                  std::vector<std::int64_t> & loadedAtUnix);
-    static JsonValue    FolderMapToJson   (const std::map<std::string, std::vector<std::string>> & folders);
-    static void         FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static JsonValue  FolderMapToJson   (const std::map<std::string, std::vector<std::string>> & folders);
+    static void       FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static void       ShortcutsFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands);
 };

@@ -172,6 +172,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     HICON                         hIconBig          = nullptr;
     HICON                         hIconSm           = nullptr;
     DxuiHwndSource::CreateParams  params;
+    ShortcutSet                   shortcuts;
 
 
 
@@ -832,7 +833,8 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         m_chrome->LayoutSwitchBar (dpi);
     }
 
-    hr = m_window->SetShortcuts (ShortcutSet());
+    shortcuts.ApplyOverrides (m_settings->GetPrefs().shortcuts);
+    hr = m_window->SetShortcuts (shortcuts);
     CHR (hr);
 
 Error:

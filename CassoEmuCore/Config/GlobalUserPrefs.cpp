@@ -93,6 +93,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "printerAudioPan",
     "masterVolume",
     "masterMuted",
+    "shortcuts",
     "settingsWidthDip",
     "settingsHeightDip",
     "machineConfigWidthDip",
@@ -956,6 +957,41 @@ void GlobalUserPrefs::FolderMapFromJson (const JsonValue & object, std::map<std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GlobalUserPrefs::ShortcutsFromJson
+//
+//  A command whose value is not a list of text is ignored. An empty list is
+//  read, since it is a command whose shortcuts were removed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::ShortcutsFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands)
+{
+    for (const auto & member : object.GetObjectEntries())
+    {
+        std::vector<std::string>  strokes;
+        bool                      isValid = member.second.GetType() == JsonType::Array;
+
+        for (size_t i = 0; isValid && i < member.second.GetArraySize(); i++)
+        {
+            const JsonValue  & entry = member.second.GetArrayElement (i);
+
+            isValid = entry.GetType() == JsonType::String;
+            strokes.push_back (entry.GetString());
+        }
+
+        if (isValid)
+        {
+            commands[member.first] = std::move (strokes);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GlobalUserPrefs::GetFilePath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1401,6 +1437,11 @@ JsonValue GlobalUserPrefs::ToJson() const
         root.emplace_back ("settingsHeightDip", JsonValue ((double) settingsHeightDip));
     }
 
+    if (!shortcuts.empty())
+    {
+        root.emplace_back ("shortcuts", FolderMapToJson (shortcuts));
+    }
+
     if (machineConfigWidthDip > 0 && machineConfigHeightDip > 0)
     {
         root.emplace_back ("machineConfigWidthDip",  JsonValue ((double) machineConfigWidthDip));
@@ -1497,6 +1538,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * realSpeedArr     = nullptr;
     const JsonValue  * inspectorObj     = nullptr;
     const JsonValue  * printerObj       = nullptr;
+    const JsonValue  * shortcutObj      = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
     bool               legacyArrows     = false;
@@ -1759,6 +1801,11 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     masterVolume = std::clamp (masterVolume, 0.0f, 1.0f);
 
     // The Settings sheet's size; a negative one reads as never resized.
+    if (v.HasObject ("shortcuts", shortcutObj))
+    {
+        ShortcutsFromJson (*shortcutObj, shortcuts);
+    }
+
     settingsWidthDip  = std::max (GetIntOpt (v, "settingsWidthDip",  settingsWidthDip),  0);
     settingsHeightDip = std::max (GetIntOpt (v, "settingsHeightDip", settingsHeightDip), 0);
 

@@ -155,6 +155,7 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="UiTests\KeyboardPageStateTests.cpp" />
     <ClCompile Include="UiTests\PortsPageTests.cpp" />
     <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
     <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
@@ -1383,6 +1384,7 @@
     <ClCompile Include="DiskMruTests.cpp" />
     <ClCompile Include="RepoCheckoutTests.cpp" />
     <ClCompile Include="KeyboardMapTextTests.cpp" />
+    <ClCompile Include="ShortcutRulesTests.cpp" />
     <ClCompile Include="ShortcutSetTests.cpp" />
     <ClCompile Include="ShortcutTableTests.cpp" />
     <ClCompile Include="ShortcutTextTests.cpp" />
