@@ -55,6 +55,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
+#include "Shell/Layout/DriveLamp.h"
 #include "Shell/Layout/DriveRowLayout.h"
 #include "Render/SceneCamera.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -5267,16 +5268,23 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
 
         // Each desk drive's lamp is lit for a tenth of a second after a hard
         // disk command, so a run of reads reads as steady activity, and while
-        // a 3.5-inch drive's motor runs. A 3.5-inch drive with a disk in is
+        // a 3.5-inch drive's motor runs. A ProFile's is its READY light, dark
+        // with no image. A 3.5-inch drive with a disk in is
         // drawn with the disk in its slot. An HD20SC's front has its card's
         // model label ("20SC").
         for (int i = 0; i < m_deskScene.GetExtraCount(); i++)
         {
-            const DeskDrive  & drive = m_deskScene.GetExtraDrive (i);
+            const DeskDrive  & drive  = m_deskScene.GetExtraDrive (i);
+            bool               lampOn = IsDriveBusy (drive);
 
 
 
-            m_deskScene.SetExtraVisuals (i, IsDriveBusy (drive), HasDiskIn (drive), GetDriveModelLabel (drive));
+            if (drive.model == DeskDriveModel::ProFile)
+            {
+                lampOn = !GetDriveImagePath (drive).empty() && DriveLamp::IsReadyLit (lampOn, nowMs);
+            }
+
+            m_deskScene.SetExtraVisuals (i, lampOn, HasDiskIn (drive), GetDriveModelLabel (drive));
         }
 
         m_deskScene.SetCaseSwitch (m_shell.GetChromeFacts().hasInterlaceSwitch, TextInterlaceSwitch::IsOn (m_shell.m_machine));
