@@ -762,15 +762,15 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
 {
     (void) clientPx;
 
-    if (m_panelId == "video")
+    if (m_panelId == "video" || m_panelId == "apple3.video")
     {
         items.push_back ({ L"Open video log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kVideoLog, true); } });
     }
-    else if (m_panelId.starts_with ("mockingboard"))
+    else if (m_panelId.starts_with ("mockingboard") || m_panelId == "apple3.sound")
     {
         items.push_back ({ L"Open sound log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kSoundLog, true); } });
     }
-    else if (m_panelId == "serial-card" || m_panelId.starts_with ("serial-port-"))
+    else if (m_panelId == "serial-card" || m_panelId.starts_with ("serial-port-") || m_panelId == "apple3.serial")
     {
         items.push_back ({ L"Open serial log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kSerialLog, true); } });
     }
@@ -782,7 +782,7 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
     {
         items.push_back ({ L"Open drive log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kDriveLog, true); } });
     }
-    else if (m_panelId == "mmu" || m_panelId == "language-card")
+    else if (m_panelId == "mmu" || m_panelId == "language-card" || m_panelId == "apple3.memory")
     {
         items.push_back ({ L"Open memory log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kMemoryLog, true); } });
     }

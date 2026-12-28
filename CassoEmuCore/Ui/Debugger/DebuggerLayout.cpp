@@ -36,6 +36,19 @@ static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
     { "printer",           L"Printer"           },
     { "cassette",          L"Cassette"          },
 
+    { "apple3.memory",     L"Memory and banking" },
+    { "apple3.slots",      L"Slots"              },
+    { "apple3.via.d",      L"VIA D"              },
+    { "apple3.via.e",      L"VIA E"              },
+    { "apple3.clock",      L"Clock"              },
+    { "apple3.disk",       L"Floppy drives"      },
+    { "apple3.keyboard",   L"Keyboard"           },
+    { "apple3.joystick",   L"Joystick ports"     },
+    { "apple3.video",      L"Video"              },
+    { "apple3.charset",    L"Character set"      },
+    { "apple3.sound",      L"Sound"              },
+    { "apple3.serial",     L"Serial port"        },
+
     //  A second card's, by its slot.
     { "disk-1",         L"Disk II, slot 1" },
     { "disk-2",         L"Disk II, slot 2" },
@@ -706,6 +719,17 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
         { "serial",            5 },
         { "printer",           5 },
         { "uthernet",          5 },
+        { "apple3.memory",     0 },
+        { "apple3.slots",      0 },
+        { "apple3.via",        0 },
+        { "apple3.clock",      0 },
+        { "apple3.disk",       1 },
+        { "apple3.keyboard",   2 },
+        { "apple3.joystick",   2 },
+        { "apple3.video",      3 },
+        { "apple3.charset",    3 },
+        { "apple3.sound",      4 },
+        { "apple3.serial",     5 },
     };
     int  order = 6;
 
