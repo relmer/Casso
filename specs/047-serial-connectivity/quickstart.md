@@ -79,6 +79,3 @@ the format the Enhanced //e in Casso chose.
 | Both directions at once | 23 of 1024 bytes were missing at 9600, and 24 at 19,200. A Windows program in place of Casso was missing 28 and 29, and the //c reported overruns. The //c's serial clock is 3% slow (9310 baud at 9600), so its transmitter falls behind. |
 | USB adapter unplugged for about 9 seconds, then plugged back in | The infobar read "Super Serial Card, slot 2: COM3 is not on this PC." within a second, and closed after the adapter was back. The next run received data with no errors, and Casso was not restarted. |
 | DTR off from the //c | Not tested. With this cable, the PC's DSR and CD follow the PC's DTR, and its CTS follows its RTS, so the //c's DTR has no effect on them. |
-
-With this adapter and cable, DSR, CD, and CTS drop for about 2 ms, 3 or 4 times
-a second. A Windows program measured this with Casso closed.
