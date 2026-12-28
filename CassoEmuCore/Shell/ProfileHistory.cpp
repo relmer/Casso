@@ -706,6 +706,23 @@ void ProfileHistory::AddToCache (const Block & block, const ProfileBlockPtr & co
     m_cached[GetKey (block)]  = counts;
     m_cachedBytes            += counts->GetSize();
 
+    TrimCache();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileHistory::TrimCache
+//
+//  Drops the oldest blocks until the rest fit the limit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileHistory::TrimCache()
+{
     while (m_cachedBytes > m_maxCachedBytes && !m_cached.empty())
     {
         DropCached (m_cached.begin());

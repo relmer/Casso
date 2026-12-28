@@ -110,7 +110,7 @@ public:
     void    SetBlockPositions (uint64_t positions) { m_blockPositions = std::max<uint64_t> (positions, 1); ClearCache(); }
 
     //  The cache's limit in place of kMaxCachedBytes, and its size; for a test.
-    void    SetMaxCachedBytes (size_t bytes) { m_maxCachedBytes = bytes; }
+    void    SetMaxCachedBytes (size_t bytes) { m_maxCachedBytes = bytes; TrimCache(); }
     size_t  GetCachedBytes    () const       { return m_cachedBytes; }
 
 private:
@@ -127,6 +127,7 @@ private:
     bool                                             IsStopped     () const;
     bool                                             MergeBlocks   ();
     void                                             AddToCache    (const Block & block, const ProfileBlockPtr & counts);
+    void                                             TrimCache     ();
     void                                             DropCached    (std::map<BlockKey, ProfileBlockPtr>::iterator at);
     void                                             ClearCache    () { m_cached.clear(); m_cachedBytes = 0; }
     void                                             CancelAll     ();
