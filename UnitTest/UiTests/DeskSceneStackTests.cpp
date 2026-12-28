@@ -509,4 +509,48 @@ public:
 
         AssertNear (GetExtraBox (comp, metrics, 0).hi[0] + DeskSceneLayout::kRecorderGapMm, drive.lo[0], L"the first drive on the desk is next to the machine");
     }
+
+
+    //  At 100%, the keyboard and the drive beside the machine are both next to
+    //  the window's edges. A window fitted to one box around the machine and
+    //  the drive has room for a keyboard as wide as the two together.
+    TEST_METHOD (TheWindowAt100PercentFitsTheMachineAndItsDrives)
+    {
+        static constexpr int   kDisplayW    = 560;
+        static constexpr int   kDisplayH    = 384;
+        static constexpr LONG  kMostEmptyPx = 12;
+
+
+
+        for (int drives = 0; drives <= 3; drives++)
+        {
+            DeskSceneMetrics      metrics = MakeApple3();
+            DeskSceneComposition  comp;
+            SIZE                  center  = {};
+            RECT                  devices = {};
+            std::wstring          where   = std::format (L"{} drives beside the machine", drives);
+
+
+
+            for (int level = 0; level < drives; level++)
+            {
+                AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, level);
+            }
+
+            center = DeskSceneLayout::CenterSizeForDisplayPx (kDisplayW, kDisplayH, 96, 1, metrics);
+            AssertSucceeded (DeskSceneLayout::Compute ({ 0, 0, center.cx, center.cy }, 96, 1, metrics, comp));
+
+            devices = comp.monitorRectPx;
+
+            for (int i = 0; i < metrics.extraCount; i++)
+            {
+                UnionRect (&devices, &devices, &comp.extraRectPx[i]);
+            }
+
+            Assert::IsTrue (devices.left >= 0 && devices.right <= center.cx,             (where + L" are in the window").c_str());
+            Assert::IsTrue (devices.left <= kMostEmptyPx,                                (where + L": the left edge").c_str());
+            Assert::IsTrue (center.cx - devices.right <= kMostEmptyPx,                   (where + L": the right edge").c_str());
+            Assert::AreEqual ((float) kDisplayH, DeskSceneLayout::MeasurePictureHeightPx (comp, metrics.glass, kDisplayW, kDisplayH), 3.0f, where.c_str());
+        }
+    }
 };

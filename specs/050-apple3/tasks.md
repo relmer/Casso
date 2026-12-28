@@ -304,6 +304,7 @@ in `-owner` are the owner's.
 - [x] T166 Fix the Screenshot button with the monitor hidden. The picture's area came from the desk scene, which is empty without the monitor, so the capture failed. The rectangles are now chosen in `ScreenshotPlan::PlaceSurfaces`
 - [x] T167 Make Reboot work while a program has turned the Apple ///'s reset key off, as System Demo does. Reboot reset the machine through `MachineHost::SoftReset`, which does nothing then. It now calls `ResetDevices`, and on an Apple /// it doesn't write the Apple II's power-up byte at $03F4
 - [x] T168 [US10] Offer Show Apple /// case while the monitor is hidden too. The monitor comes back with the case
+- [x] T169 [US10] Trim the empty sides of the 100% view. The camera is fitted to each device's box and centered on the picture, not on one box around the whole desk, and the window's height includes the drive label rows
 
 ---
 

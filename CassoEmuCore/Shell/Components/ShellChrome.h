@@ -178,6 +178,10 @@ public:
     RECT    ComputeViewportRect           (int widthPx, int heightPx);
     SIZE    GetClientSizeForCenterPx      (int centerWidthPx, int centerHeightPx);
 
+    // The height of the drives' label rows under the desk. They are in the
+    // center, below the part the camera is fitted to.
+    int     GetDeskLabelStripPx           () const;
+
     // The scale the drives are drawn at in the scene. The window's 100% size
     // is computed at the drives' own scale, whatever the current one is.
     float  GetSceneScale () const       { return m_chromeSceneScale; }

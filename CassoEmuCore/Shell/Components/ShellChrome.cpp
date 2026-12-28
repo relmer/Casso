@@ -552,13 +552,11 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         //
         // With auto-hide on, the camera frames the monitor alone and the
         // drives and the recorder rise onto the desk in front of it, as far
-        // as the slide has brought them. No label strip is reserved: the disk
-        // labels are drawn in the scene.
+        // as the slide has brought them.
         bool              sliding      = m_shell.IsDeskSlideActive();
         int               driveCount   = m_shell.m_scene->DeskSceneDriveCount();
         DeskSceneMetrics  metrics      = m_shell.m_scene->GetScene().Metrics();
-        bool              deskDrives   = driveCount > 0 || metrics.extraCount > 0;
-        int               labelStripPx = (sliding || !deskDrives) ? 0 : m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp);
+        int               labelStripPx = GetDeskLabelStripPx();
 
         for (int pass = 0; pass < s_kSceneScaleSettlePasses; pass++)
         {
@@ -844,6 +842,29 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, float slidePro
     }
 
     return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetDeskLabelStripPx
+//
+//  The room under the desk for the drives' labels: a disk name row, a caption
+//  row and their gap. None with no drive on the desk, and none with auto-hide
+//  on, where the labels are drawn in the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetDeskLabelStripPx() const
+{
+    bool  hasDrives = m_shell.m_scene->DeskSceneDriveCount() > 0 || m_shell.m_scene->GetScene().Metrics().extraCount > 0;
+
+
+
+    return (hasDrives && !m_shell.IsDeskSlideActive()) ? m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp) : 0;
 }
 
 

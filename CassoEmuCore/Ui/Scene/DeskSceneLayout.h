@@ -573,6 +573,54 @@ public:
                                      RECT         & outPx);
 
 private:
+    // A device's box in world space.
+    struct DeviceBox
+    {
+        float  lo[3] = {};
+        float  hi[3] = {};
+    };
+
+    // Two sets of bounds, and the difference matters. `scene` includes each
+    // device's contact-shadow ground clearance and is what the camera fit
+    // must contain, or the shadows are clipped away. `device` is the hardware
+    // alone, and is what the composition REPORTS as its footprint. Ctrl+0
+    // shrink-wraps the window around that footprint, so reporting the padded
+    // bounds sized the window around a skirt of empty floor.
+    //
+    // The camera is fitted to each device's box and not to the box around all
+    // of them: the Apple ///'s keyboard is far in front of the drive beside
+    // it, and the big box has a corner beside the keyboard where the desk is
+    // empty.
+    struct SceneBounds
+    {
+        float                   deviceMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+        float                   deviceMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        float                   sceneMin[3]  = { FLT_MAX, FLT_MAX, FLT_MAX };
+        float                   sceneMax[3]  = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        std::vector<DeviceBox>  deviceBoxes;
+        std::vector<DeviceBox>  sceneBoxes;
+
+        void  Add (const float lo[3], const float hi[3], float padSideMm = 0.0f, float padDepthMm = 0.0f);
+    };
+
+    // How much of the view the boxes take, across and down, as tangents from
+    // the gaze, and how far right the eye has to move to center them.
+    struct ViewSpan
+    {
+        bool   isSeen        = false;
+        float  tanLo[2]      = {};
+        float  tanHi[2]      = {};
+        float  centerShiftMm = 0.0f;
+    };
+
+    static ViewSpan GetViewSpan   (const float view[16], const std::vector<DeviceBox> & boxes);
+    static RECT     ProjectBoxes  (const std::vector<DeviceBox> & boxes, const float viewProj[16], const RECT & viewportPx);
+
+    // The camera fit's passes, and the corrections too small to make another.
+    static constexpr int    kFitPasses           = 6;
+    static constexpr float  kFitTanTolerance     = 0.002f;
+    static constexpr float  kFitShiftToleranceMm = 0.5f;
+
     static void     SolveStandoff (const float             sceneMin[3],
                                    const float             sceneMax[3],
                                    float                   eyeY,
@@ -605,10 +653,7 @@ private:
     // Places the cassette recorder beside the stack and grows the bounds.
     static void     PlaceRecorder   (const DeskSceneMetrics & metrics,
                                      float                    frontZ,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out);
     static float    GetSetBackMm    (DeskDriveModel bottom);
     static void     PlaceStack      (const DeskSceneMetrics & metrics,
@@ -617,10 +662,7 @@ private:
                                      int                      driveCount,
                                      float                    driveZ,
                                      float                    frontZ,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out,
                                      bool                     hardDisksOnly = false);
     static void     MagnifyStrip    (const DeskSceneMetrics & metrics,
@@ -631,10 +673,7 @@ private:
                                      DeskSceneComposition   & out);
     static void     PlaceStripRow   (const DeskSceneMetrics & metrics,
                                      int                      driveCount,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out);
 
     // One full composition solve at a specific drive drop; Compute wraps it

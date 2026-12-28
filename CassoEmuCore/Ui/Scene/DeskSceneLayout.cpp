@@ -428,10 +428,7 @@ void DeskSceneLayout::PlaceSlidingDevices (const DeskSceneMetrics & metrics,
     float  forwardMm   = -metrics.monitorMin[1] + kSlideMonitorGapMm + metrics.driveMax[1];
     float  frontZ      = forwardMm - metrics.driveFrontY;
     float  x           = 0.0f;
-    float  rowMin[3]   = {};
-    float  rowMax[3]   = {};
-    float  spareMin[3] = {};
-    float  spareMax[3] = {};
+    float  rowRight    = 0.0f;
     float  shiftX      = 0.0f;
     bool   hasDocked   = false;
 
@@ -465,14 +462,18 @@ void DeskSceneLayout::PlaceSlidingDevices (const DeskSceneMetrics & metrics,
     }
 
     // The recorder's left edge is kRecorderGapMm right of the row's.
-    rowMax[0] = (x > 0.0f) ? x - kDriveGapMm : -kRecorderGapMm;
+    rowRight = (x > 0.0f) ? x - kDriveGapMm : -kRecorderGapMm;
 
     if (metrics.hasRecorder)
     {
-        PlaceRecorder (metrics, frontZ, rowMin, rowMax, spareMin, spareMax, out);
+        SceneBounds  row;
+
+        row.deviceMax[0] = rowRight;
+        PlaceRecorder (metrics, frontZ, row, out);
+        rowRight = row.deviceMax[0];
     }
 
-    shiftX = -(std::min (rowMin[0], 0.0f) + rowMax[0]) * 0.5f;
+    shiftX = -rowRight * 0.5f;
 
     for (int i = 0; i < driveCount; i++)
     {
@@ -1242,6 +1243,169 @@ void DeskSceneLayout::ApplyViewTransform (const DeskSceneView & view, float proj
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::SceneBounds::Add
+//
+//  Adds a device's box in world space, and the ground its contact shadow
+//  covers: `padSideMm` to each side and `padDepthMm` toward the viewer. A
+//  shadow has no height, and the far side is behind the device.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::SceneBounds::Add (const float lo[3], const float hi[3], float padSideMm, float padDepthMm)
+{
+    DeviceBox  device = { { lo[0], lo[1], lo[2] }, { hi[0], hi[1], hi[2] } };
+    DeviceBox  padded = { { lo[0] - padSideMm, lo[1], lo[2] }, { hi[0] + padSideMm, hi[1], hi[2] + padDepthMm } };
+
+
+
+    for (int axis = 0; axis < 3; axis++)
+    {
+        deviceMin[axis] = std::min (deviceMin[axis], device.lo[axis]);
+        deviceMax[axis] = std::max (deviceMax[axis], device.hi[axis]);
+        sceneMin[axis]  = std::min (sceneMin[axis],  padded.lo[axis]);
+        sceneMax[axis]  = std::max (sceneMax[axis],  padded.hi[axis]);
+    }
+
+    deviceBoxes.push_back (device);
+    sceneBoxes.push_back  (padded);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::GetViewSpan
+//
+//  The boxes' extent in the frame, as tangents from the gaze, and how far
+//  sideways the eye has to move to center them across it. A corner at or
+//  behind the eye is skipped, since the near clip has that case.
+//
+//  The leftmost point at (xl, dl) and the rightmost at (xr, dr) are equally
+//  far from the middle once (xr - s) / dr = -(xl - s) / dl.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeskSceneLayout::ViewSpan DeskSceneLayout::GetViewSpan (const float view[16], const std::vector<DeviceBox> & boxes)
+{
+    ViewSpan  span;
+    float     leftX      = 0.0f;
+    float     leftDepth  = 0.0f;
+    float     rightX     = 0.0f;
+    float     rightDepth = 0.0f;
+
+
+
+    for (const DeviceBox & box : boxes)
+    {
+        for (int corner = 0; corner < 8; corner++)
+        {
+            float  pt[3]  = { (corner & 1) ? box.hi[0] : box.lo[0],
+                              (corner & 2) ? box.hi[1] : box.lo[1],
+                              (corner & 4) ? box.hi[2] : box.lo[2] };
+            float  eye[3] = {};
+            float  depth  = 0.0f;
+            float  tanX   = 0.0f;
+            float  tanY   = 0.0f;
+
+
+
+            if (!SceneCamera::TransformPoint (view, pt, eye) || -eye[2] <= kNearMm)
+            {
+                continue;
+            }
+
+            depth = -eye[2];
+            tanX  = eye[0] / depth;
+            tanY  = eye[1] / depth;
+
+            if (!span.isSeen || tanX < span.tanLo[0])
+            {
+                span.tanLo[0] = tanX;
+                leftX         = eye[0];
+                leftDepth     = depth;
+            }
+
+            if (!span.isSeen || tanX > span.tanHi[0])
+            {
+                span.tanHi[0] = tanX;
+                rightX        = eye[0];
+                rightDepth    = depth;
+            }
+
+            span.tanLo[1] = span.isSeen ? std::min (span.tanLo[1], tanY) : tanY;
+            span.tanHi[1] = span.isSeen ? std::max (span.tanHi[1], tanY) : tanY;
+            span.isSeen   = true;
+        }
+    }
+
+    if (span.isSeen)
+    {
+        span.centerShiftMm = (rightX * leftDepth + leftX * rightDepth) / (leftDepth + rightDepth);
+    }
+
+    return span;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::ProjectBoxes
+//
+//  The bounds on screen of world space boxes. Empty when a corner doesn't
+//  project.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DeskSceneLayout::ProjectBoxes (const std::vector<DeviceBox> & boxes, const float viewProj[16], const RECT & viewportPx)
+{
+    RECT   bounds   = {};
+    float  pxMin[2] = { FLT_MAX, FLT_MAX };
+    float  pxMax[2] = { -FLT_MAX, -FLT_MAX };
+
+
+
+    for (const DeviceBox & box : boxes)
+    {
+        for (int corner = 0; corner < 8; corner++)
+        {
+            float  pt[3] = { (corner & 1) ? box.hi[0] : box.lo[0],
+                             (corner & 2) ? box.hi[1] : box.lo[1],
+                             (corner & 4) ? box.hi[2] : box.lo[2] };
+            float  px[2] = {};
+
+
+
+            if (!SceneCamera::ProjectToScreen (viewProj, pt, viewportPx, px))
+            {
+                return bounds;
+            }
+
+            pxMin[0] = std::min (pxMin[0], px[0]);
+            pxMin[1] = std::min (pxMin[1], px[1]);
+            pxMax[0] = std::max (pxMax[0], px[0]);
+            pxMax[1] = std::max (pxMax[1], px[1]);
+        }
+    }
+
+    bounds.left   = (LONG) std::floor (pxMin[0]);
+    bounds.top    = (LONG) std::floor (pxMin[1]);
+    bounds.right  = (LONG) std::ceil  (pxMax[0]);
+    bounds.bottom = (LONG) std::ceil  (pxMax[1]);
+
+    return bounds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::SolveComposition
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1269,6 +1433,7 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     float             driveW        = metrics.driveMax[0] - metrics.driveMin[0];
     float             driveCx       = (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f;
     float             glassCy       = 0.0f;
+    float             eyeX          = 0.0f;
     float             eyeY          = 0.0f;
     float             eyeZ          = 0.0f;
     float             forwardMm     = 0.0f;
@@ -1276,10 +1441,9 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     float             underTopMm    = 0.0f;
     std::vector<int>  under;
     int               driveUnder    = 0;
-    float             sceneMin[3]   = {};
-    float             sceneMax[3]   = {};
-    float             deviceMin[3]  = {};
-    float             deviceMax[3]  = {};
+    float             monitorLo[3]  = {};
+    float             monitorHi[3]  = {};
+    SceneBounds       bounds;
     float             driveTx[2]    = {};
 
 
@@ -1391,40 +1555,18 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     // Scene bounds in world space: the monitor spans its model box remapped
     // (y_world from model z, z_world from -model y), drives likewise scaled
     // and shifted forward.
-    // Each device contributes its own body PLUS the ground clearance its
-    // contact shadow needs (X and the toward-viewer Z only -- a shadow has no
-    // height and the far side hides behind its own device).
-    // TWO bounds are tracked, and the difference matters.
-    //
-    // `scene` includes each device's contact-shadow ground clearance and is
-    // what the camera fit must contain, or the shadows are clipped away.
-    // `device` is the hardware alone, and is what the composition REPORTS as
-    // its footprint. Ctrl+0 shrink-wraps the window around that footprint, so
-    // reporting the padded bounds sized the window around a skirt of empty
-    // floor -- a wide band of dead space down both sides and along the
-    // bottom, which is exactly where the ground pads lie.
-    deviceMin[0] = metrics.monitorMin[0] - monitorCx;
-    deviceMax[0] = metrics.monitorMax[0] - monitorCx;
-    deviceMin[1] = metrics.monitorMin[2] + monitorLiftMm;
-    deviceMax[1] = metrics.monitorMax[2] + monitorLiftMm;
-    deviceMin[2] = -metrics.monitorMax[1];
-    deviceMax[2] = -metrics.monitorMin[1];
+    monitorLo[0] = metrics.monitorMin[0] - monitorCx;
+    monitorHi[0] = metrics.monitorMax[0] - monitorCx;
+    monitorLo[1] = metrics.monitorMin[2] + monitorLiftMm;
+    monitorHi[1] = metrics.monitorMax[2] + monitorLiftMm;
+    monitorLo[2] = -metrics.monitorMax[1];
+    monitorHi[2] = -metrics.monitorMin[1];
 
     // A device STANDING ON another device has no ground shadow to reserve
     // for: the monitor's would fall on the drive lids it sits on, hidden
     // behind the drives themselves. Reserving it anyway cost the frame a
     // wide band of empty floor on three sides for a shadow nobody can see.
-    {
-        float  monPadSide  = (monitorLiftMm > 0.0f) ? 0.0f : metrics.monitorPadSideMm;
-        float  monPadDepth = (monitorLiftMm > 0.0f) ? 0.0f : metrics.monitorPadDepthMm;
-
-        sceneMin[0] = deviceMin[0] - monPadSide;
-        sceneMax[0] = deviceMax[0] + monPadSide;
-        sceneMin[1] = deviceMin[1];
-        sceneMax[1] = deviceMax[1];
-        sceneMin[2] = deviceMin[2];
-        sceneMax[2] = deviceMax[2] + monPadDepth;
-    }
+    bounds.Add (monitorLo, monitorHi, (monitorLiftMm > 0.0f) ? 0.0f : metrics.monitorPadSideMm, (monitorLiftMm > 0.0f) ? 0.0f : metrics.monitorPadDepthMm);
 
     // Sliding, the drives and the recorder are excluded from the framing;
     // PlaceSlidingDevices puts them in front of the monitor afterward.
@@ -1436,16 +1578,12 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         float   dhi[3] = { metrics.driveMax[0] - driveCx + driveTx[i],
                            metrics.driveMax[2],
                            forwardMm - metrics.driveMin[1] };
-        float   lo[3]  = { dlo[0] - metrics.drivePadSideMm, dlo[1], dlo[2] };
-        float   hi[3]  = { dhi[0] + metrics.drivePadSideMm, dhi[1],
-                           dhi[2] + metrics.drivePadDepthMm };
 
-        for (int axis = 0; axis < 3 && !sliding; axis++)
+
+
+        if (!sliding)
         {
-            deviceMin[axis] = std::min (deviceMin[axis], dlo[axis]);
-            deviceMax[axis] = std::max (deviceMax[axis], dhi[axis]);
-            sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis]);
-            sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis]);
+            bounds.Add (dlo, dhi, metrics.drivePadSideMm, metrics.drivePadDepthMm);
         }
     }
 
@@ -1469,31 +1607,24 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         out.extraCount = metrics.extraCount;
         underTopMm     = hi[1];
 
-        for (int axis = 0; axis < 3; axis++)
-        {
-            deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-            deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-            sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis]);
-            sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis]);
-        }
+        bounds.Add (lo, hi);
     }
 
     // The stacks beside the monitor, the right one first so the recorder
     // lies outside it.
     // Sliding, only the hard disks stay in the stacks; the rest are docked.
     PlaceStack (metrics, DeskDriveSpot::RightStack, false, sliding ? 0 : driveCount - driveUnder, forwardMm, forwardMm - metrics.driveFrontY,
-                deviceMin, deviceMax, sceneMin, sceneMax, out, sliding);
+                bounds, out, sliding);
 
     // The cassette recorder joins both bounds, so the camera fit contains it
     // and its shadow exactly as it does the stack.
     if (metrics.hasRecorder && !sliding)
     {
-        PlaceRecorder (metrics, forwardMm - metrics.driveFrontY, deviceMin, deviceMax,
-                       sceneMin, sceneMax, out);
+        PlaceRecorder (metrics, forwardMm - metrics.driveFrontY, bounds, out);
     }
 
     PlaceStack (metrics, DeskDriveSpot::LeftStack, false, 0, forwardMm, forwardMm - metrics.driveFrontY,
-                deviceMin, deviceMax, sceneMin, sceneMax, out, sliding);
+                bounds, out, sliding);
 
     if (sliding)
     {
@@ -1514,14 +1645,16 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     // monitor's top, looking at the middle of the screen. Every perspective
     // in the frame follows from that one position.
     //
-    // Center on everything on the desk, not on the monitor. The eye, the gaze
-    // and the orbit pivot sit over the middle of all the devices, so a scene
-    // with the recorder beside the stack is framed and turned as one group
-    // rather than about the monitor with the recorder off to one side. Without
-    // the recorder the stack is symmetric and this is the monitor's center.
+    // Center on everything on the desk, not on the monitor. The orbit pivot is
+    // the middle of all the devices, so a scene with the recorder beside the
+    // stack is turned as one group rather than about the monitor with the
+    // recorder off to one side. The eye and the gaze start there and move
+    // sideways until the devices are centered in the frame: the Apple ///'s
+    // keyboard is much nearer the eye than a drive beside the machine, so the
+    // middle of the desk isn't the middle of the picture.
     {
-        float   midX      = (deviceMin[0] + deviceMax[0]) * 0.5f;
-        float   midZ      = (deviceMin[2] + deviceMax[2]) * 0.5f;
+        float   midX      = (bounds.deviceMin[0] + bounds.deviceMax[0]) * 0.5f;
+        float   midZ      = (bounds.deviceMin[2] + bounds.deviceMax[2]) * 0.5f;
         float   at[3]     = { midX, glassCy, 0.0f };
         float   eyeUp     = metrics.monitorMax[2] + monitorLiftMm + kEyeAboveMonitorTopMm;
         float   backOff   = 1.0f;
@@ -1542,55 +1675,27 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         // LEAN BACK. Moving the eye away along its own sight line is the
         // physical answer to "it does not all fit", and it keeps a
         // pathological viewport from turning the frame into a fisheye.
-        for (int pass = 0; pass < 4; pass++)
+        for (int pass = 0; pass < kFitPasses; pass++)
         {
-            float   eye[3]   = { midX, glassCy + (eyeUp - glassCy) * backOff, kViewingDistanceMm * backOff };
-            float   needTanX = 0.0f;
-            float   needTanY = 0.0f;
-            float   tanLo    = FLT_MAX;
-            float   tanHi    = -FLT_MAX;
+            float   eye[3]   = { at[0], glassCy + (eyeUp - glassCy) * backOff, kViewingDistanceMm * backOff };
+            ViewSpan  span;
 
             SceneCamera::LookAtRH (eye, at, out.view);
 
             // The only free variable is how much of that view the window
             // shows. Widening the fov never moves the camera, so the
-            // geometry stays exact while the scene is fitted: for each scene
-            // corner in view space (right-handed, looking down -Z), the
-            // half-tangents it demands are |x| / depth and |y| / depth.
-            for (int corner = 0; corner < 8; corner++)
-            {
-                float   pt[3]   = { (corner & 1) ? sceneMax[0] : sceneMin[0],
-                                    (corner & 2) ? sceneMax[1] : sceneMin[1],
-                                    (corner & 4) ? sceneMax[2] : sceneMin[2] };
-                float   view[3] = {};
-                float   depth   = 0.0f;
-
-                if (!SceneCamera::TransformPoint (out.view, pt, view))
-                {
-                    continue;
-                }
-
-                depth = -view[2];
-
-                // A corner at or behind the eye cannot constrain a fov; the
-                // near clip owns that case.
-                if (depth <= kNearMm)
-                {
-                    continue;
-                }
-
-                needTanX = std::max (needTanX, std::abs (view[0]) / depth);
-                needTanY = std::max (needTanY, std::abs (view[1]) / depth);
-
-                tanLo = std::min (tanLo, view[1] / depth);
-                tanHi = std::max (tanHi, view[1] / depth);
-            }
+            // geometry stays exact while the scene is fitted: for each corner
+            // of each device in view space (right-handed, looking down -Z),
+            // the half-tangents it demands are |x| / depth and |y| / depth.
+            span = GetViewSpan (out.view, bounds.sceneBoxes);
 
             // Fit the tighter axis: a wide window is bounded by height, a
             // tall one by width.
-            tanHalfY = std::max (needTanY, needTanX / aspect) * kContainMargin;
+            tanHalfY = std::max (std::max (std::abs (span.tanLo[1]), std::abs (span.tanHi[1])),
+                                 std::max (std::abs (span.tanLo[0]), std::abs (span.tanHi[0])) / aspect) * kContainMargin;
             tanHalfX = tanHalfY * aspect;
 
+            eyeX = eye[0];
             eyeY = eye[1];
             eyeZ = eye[2];
 
@@ -1600,23 +1705,25 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
                 continue;
             }
 
-            // Tilt the gaze so the scene's vertical span sits centered, then
-            // re-solve against the new aim. Converges in a pass or two; a
+            // Tilt the gaze so the scene's vertical span sits centered, and
+            // move the eye and the gaze sideways together so its horizontal
+            // span does too, then re-solve. Converges in a pass or two; a
             // negligible correction means it already is centered.
-            if (tanLo <= tanHi)
+            if (!span.isSeen)
             {
-                float   midTan = (tanLo + tanHi) * 0.5f;
+                break;
+            }
 
-                if (std::abs (midTan) <= 0.002f)
+            {
+                float   midTan = (span.tanLo[1] + span.tanHi[1]) * 0.5f;
+
+                if (std::abs (midTan) <= kFitTanTolerance && std::abs (span.centerShiftMm) <= kFitShiftToleranceMm)
                 {
                     break;
                 }
 
+                at[0] += span.centerShiftMm;
                 at[1] += midTan * kViewingDistanceMm * backOff;
-            }
-            else
-            {
-                break;
             }
         }
 
@@ -1659,9 +1766,9 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
 
             // RotY(-yaw) * RotX(+pitch), row-vector convention, then the
             // pivot subtracted and added back: p' = (p - pivot) * R + pivot.
-            // The pivot is the gaze target pushed back to the middle of the
-            // devices' depth, so a turn spins the group about its own center.
-            float  pivot[3] = { at[0], at[1], midZ };
+            // The pivot is the middle of the devices at the height of the gaze,
+            // so a turn spins the group about its center.
+            float  pivot[3] = { midX, at[1], midZ };
 
             float  rot[16] =
             {
@@ -1705,7 +1812,7 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         // front.
         if (sliding && std::cos (view.orbitYawRad) * std::cos (view.orbitPitchRad) > 0.0f)
         {
-            float  eye[3] = { midX, eyeY, eyeZ };
+            float  eye[3] = { eyeX, eyeY, eyeZ };
 
             BringDockForward (out, metrics, driveCount, eye);
         }
@@ -1722,44 +1829,12 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         SceneCamera::Mul44            (out.view, out.proj, out.viewProj);
     }
 
-    {
-
-        // The HARDWARE's projected footprint, for aspect-matched sizing
-        // (Ctrl+0 shrink-wraps the window around it). Deliberately the
-        // device bounds and not the padded scene: wrapping the window around
-        // the contact shadows' ground clearance surrounds the machine with a
-        // band of empty floor on the two sides and the near edge.
-        {
-            float   pxMin[2] = { FLT_MAX, FLT_MAX };
-            float   pxMax[2] = { -FLT_MAX, -FLT_MAX };
-            bool    all      = true;
-
-            for (int corner = 0; corner < 8; corner++)
-            {
-                float   pt[3] = { (corner & 1) ? deviceMax[0] : deviceMin[0],
-                                  (corner & 2) ? deviceMax[1] : deviceMin[1],
-                                  (corner & 4) ? deviceMax[2] : deviceMin[2] };
-                float   px[2] = {};
-
-                if (!SceneCamera::ProjectToScreen (out.viewProj, pt, viewportPx, px))
-                {
-                    all = false;
-                    break;
-                }
-
-                pxMin[0] = std::min (pxMin[0], px[0]);  pxMax[0] = std::max (pxMax[0], px[0]);
-                pxMin[1] = std::min (pxMin[1], px[1]);  pxMax[1] = std::max (pxMax[1], px[1]);
-            }
-
-            if (all)
-            {
-                out.sceneRectPx.left   = (LONG) std::floor (pxMin[0]);
-                out.sceneRectPx.top    = (LONG) std::floor (pxMin[1]);
-                out.sceneRectPx.right  = (LONG) std::ceil (pxMax[0]);
-                out.sceneRectPx.bottom = (LONG) std::ceil (pxMax[1]);
-            }
-        }
-    }
+    // The HARDWARE's projected footprint, for aspect-matched sizing (Ctrl+0
+    // shrink-wraps the window around it). Deliberately the device boxes and
+    // not the padded ones: wrapping the window around the contact shadows'
+    // ground clearance surrounds the machine with a band of empty floor on the
+    // two sides and the near edge.
+    out.sceneRectPx = ProjectBoxes (bounds.deviceBoxes, out.viewProj, viewportPx);
 
     // Projected per-device bounds: each device's model box through its own
     // world matrix. The monitor rect is what the in-scene chrome (the
@@ -1832,13 +1907,10 @@ Error:
 
 void DeskSceneLayout::PlaceRecorder (const DeskSceneMetrics & metrics,
                                      float                    frontZ,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out)
 {
-    float   tx     = deviceMax[0] + kRecorderGapMm - metrics.recorderMin[0];
+    float   tx     = bounds.deviceMax[0] + kRecorderGapMm - metrics.recorderMin[0];
     float   tz     = frontZ + kRecorderForwardMm;
     float   lo[3]  = { metrics.recorderMin[0] + tx, metrics.recorderMin[2], tz - metrics.recorderMax[1] };
     float   hi[3]  = { metrics.recorderMax[0] + tx, metrics.recorderMax[2], tz - metrics.recorderMin[1] };
@@ -1848,18 +1920,7 @@ void DeskSceneLayout::PlaceRecorder (const DeskSceneMetrics & metrics,
     MakeDeviceWorld (tx, 0.0f, tz, 1.0f, out.recorderWorld);
     out.hasRecorder = 1;
 
-    for (int axis = 0; axis < 3; axis++)
-    {
-        deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-        deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-    }
-
-    sceneMin[0] = std::min (sceneMin[0], lo[0] - metrics.recorderPadSideMm);
-    sceneMax[0] = std::max (sceneMax[0], hi[0] + metrics.recorderPadSideMm);
-    sceneMin[1] = std::min (sceneMin[1], lo[1]);
-    sceneMax[1] = std::max (sceneMax[1], hi[1]);
-    sceneMin[2] = std::min (sceneMin[2], lo[2]);
-    sceneMax[2] = std::max (sceneMax[2], hi[2] + metrics.recorderPadDepthMm);
+    bounds.Add (lo, hi, metrics.recorderPadSideMm, metrics.recorderPadDepthMm);
 }
 
 
@@ -1920,10 +1981,7 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
                                   int                      driveCount,
                                   float                    driveZ,
                                   float                    frontZ,
-                                  float                    deviceMin[3],
-                                  float                    deviceMax[3],
-                                  float                    sceneMin[3],
-                                  float                    sceneMax[3],
+                                  SceneBounds            & bounds,
                                   DeskSceneComposition   & out,
                                   bool                     hardDisksOnly)
 {
@@ -1993,8 +2051,8 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
         }
     }
 
-    columnX = (spot == DeskDriveSpot::RightStack) ? deviceMax[0] + kRecorderGapMm + columnW * 0.5f
-                                                  : deviceMin[0] - kRecorderGapMm - columnW * 0.5f;
+    columnX = (spot == DeskDriveSpot::RightStack) ? bounds.deviceMax[0] + kRecorderGapMm + columnW * 0.5f
+                                                  : bounds.deviceMin[0] - kRecorderGapMm - columnW * 0.5f;
 
     first = 0;
 
@@ -2022,13 +2080,7 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
             left    = hi[0] + kDriveGapMm;
             rowBack = std::max (rowBack, item.doorClearMm);
 
-            for (int axis = 0; axis < 3; axis++)
-            {
-                deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-                deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-                sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis]);
-                sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis]);
-            }
+            bounds.Add (lo, hi);
         }
 
         y = rowTop;
@@ -2361,10 +2413,7 @@ Error:
 
 void DeskSceneLayout::PlaceStripRow (const DeskSceneMetrics & metrics,
                                      int                      driveCount,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out)
 {
     struct Item
@@ -2409,18 +2458,7 @@ void DeskSceneLayout::PlaceStripRow (const DeskSceneMetrics & metrics,
             MakeDeviceWorld (x - item.lo[0], -item.lo[2], item.z, 1.0f, item.world);
             x = hi[0] + kDriveGapMm;
 
-            for (int axis = 0; axis < 3; axis++)
-            {
-                float  padLo = (axis == 0) ? metrics.drivePadSideMm : 0.0f;
-                float  padHi = (axis == 0) ? metrics.drivePadSideMm : (axis == 2) ? metrics.drivePadDepthMm : 0.0f;
-
-
-
-                deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-                deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-                sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis] - padLo);
-                sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis] + padHi);
-            }
+            bounds.Add (lo, hi, metrics.drivePadSideMm, metrics.drivePadDepthMm);
         }
     }
 
@@ -2456,19 +2494,16 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
                                        int                      headroomPx,
                                        const DeskDockHover    & dock)
 {
-    HRESULT   hr           = S_OK;
-    int       viewportW    = viewportPx.right - viewportPx.left;
-    int       viewportH    = viewportPx.bottom - viewportPx.top;
-    float     aspect       = 0.0f;
-    float     tanHalfY     = std::tan (kFovY * 0.5f);
-    float     rowCy        = 0.0f;
-    float     rowCz        = 0.0f;
-    float     dist         = 0.0f;
-    float     sceneMin[3]  = { FLT_MAX, FLT_MAX, FLT_MAX };
-    float     sceneMax[3]  = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    float     deviceMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
-    float     deviceMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    float     shiftX       = 0.0f;
+    HRESULT      hr           = S_OK;
+    int          viewportW    = viewportPx.right - viewportPx.left;
+    int          viewportH    = viewportPx.bottom - viewportPx.top;
+    float        aspect       = 0.0f;
+    float        tanHalfY     = std::tan (kFovY * 0.5f);
+    float        rowCy        = 0.0f;
+    float        rowCz        = 0.0f;
+    float        dist         = 0.0f;
+    float        shiftX       = 0.0f;
+    SceneBounds  bounds;
 
 
 
@@ -2488,16 +2523,16 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
     // that shows the drives shows it too. The row is then shifted sideways to
     // center the whole group, since the camera solve below points straight
     // down the middle.
-    PlaceStripRow (metrics, driveCount, deviceMin, deviceMax, sceneMin, sceneMax, out);
+    PlaceStripRow (metrics, driveCount, bounds, out);
 
     if (metrics.hasRecorder)
     {
-        PlaceRecorder (metrics, -metrics.driveFrontY, deviceMin, deviceMax, sceneMin, sceneMax, out);
+        PlaceRecorder (metrics, -metrics.driveFrontY, bounds, out);
     }
 
-    shiftX                 = -(sceneMin[0] + sceneMax[0]) * 0.5f;
-    sceneMin[0]           += shiftX;
-    sceneMax[0]           += shiftX;
+    shiftX                 = -(bounds.sceneMin[0] + bounds.sceneMax[0]) * 0.5f;
+    bounds.sceneMin[0]    += shiftX;
+    bounds.sceneMax[0]    += shiftX;
     out.recorderWorld[12] += metrics.hasRecorder ? shiftX : 0.0f;
 
     for (int i = 0; i < driveCount; i++)
@@ -2513,10 +2548,10 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
     // The aim is the row's center in height and in depth. Aiming at the
     // front edge framed the row about that edge, which left the lower part of
     // the view empty below the drives.
-    rowCy = (sceneMin[1] + sceneMax[1]) * 0.5f;
-    rowCz = (sceneMin[2] + sceneMax[2]) * 0.5f;
+    rowCy = (bounds.sceneMin[1] + bounds.sceneMax[1]) * 0.5f;
+    rowCz = (bounds.sceneMin[2] + bounds.sceneMax[2]) * 0.5f;
 
-    SolveStandoffTilted (sceneMin, sceneMax, rowCy, rowCz, gazeDownRad, tanHalfY, tanHalfY * aspect, dist);
+    SolveStandoffTilted (bounds.sceneMin, bounds.sceneMax, rowCy, rowCz, gazeDownRad, tanHalfY, tanHalfY * aspect, dist);
 
     {
         float   eye[3] = { 0.0f, rowCy + std::sin (gazeDownRad) * dist, rowCz + std::cos (gazeDownRad) * dist };

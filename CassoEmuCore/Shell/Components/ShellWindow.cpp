@@ -287,7 +287,7 @@ SIZE ShellWindow::GetClientSizeForFramebufferPx (int framebufferWidthDp, int fra
         float  savedScale = m_shell.m_chrome->GetSceneScale();
 
         m_shell.m_chrome->SetSceneScale (s_kDeskDriveScale);
-        client = m_shell.m_chrome->GetClientSizeForCenterPx (center.cx, center.cy);
+        client = m_shell.m_chrome->GetClientSizeForCenterPx (center.cx, center.cy + m_shell.m_chrome->GetDeskLabelStripPx());
         m_shell.m_chrome->SetSceneScale (savedScale);
     }
     else
