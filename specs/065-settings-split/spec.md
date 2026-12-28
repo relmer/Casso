@@ -17,11 +17,14 @@ This feature splits the window in two along that line:
 | Machine configuration | Settings |
 |---|---|
 | Machine | General |
-| Slots, or Ports on the //c models | Theme |
-| Storage | Screenshots |
-| CRT effects | Keyboard (added by spec 066) |
+| Slots, on a machine with slots | Theme |
+| Ports, on a machine with built-in ports | Screenshots |
+| Storage | Keyboard (added by spec 066) |
+| CRT effects | |
 | Controllers | |
 | Printing | |
+
+Slots and Ports don't depend on each other. The ][ and //e models have only Slots, the //c models have only Ports, and an Apple /// has both.
 
 The controls on each tab do not move between tabs. This feature covers which window each tab is in, and makes OK and Cancel in one window apply only to that window's edits.
 
@@ -57,13 +60,14 @@ A user wants to put a different card in slot 4. They open Machine configuration 
 
 **Acceptance Scenarios**:
 
-1. **Given** a machine with slots is running, **When** the user opens Machine configuration, **Then** its tabs are Machine, Slots, Storage, CRT effects, Controllers, and Printing.
+1. **Given** a machine with slots and no built-in ports is running, **When** the user opens Machine configuration, **Then** its tabs are Machine, Slots, Storage, CRT effects, Controllers, and Printing.
 2. **Given** a //c is running, **When** the user opens Machine configuration, **Then** it has a Ports tab in place of the Slots tab.
 3. **Given** a card change on the Slots tab, **When** the user looks at the bottom of the window, **Then** the OK button reads "OK (power cycle)" and the pending notice appears, as in today's Settings window.
 4. **Given** another machine is picked on the Machine tab, **When** the user looks at the window, **Then** its title has the picked machine and "pending switch", and its tabs show that machine's settings.
 5. **Given** edits to two machines, with the second one picked, **When** the user clicks OK and confirms, **Then** both machines' edits are saved and Casso switches to the second.
 6. **Given** a CRT effect was changed and the picture updated, **When** the user clicks Cancel, **Then** the picture returns to what it was when the window opened.
 7. **Given** the status bar, **When** the user clicks the button next to its machine menu, **Then** Machine configuration opens.
+8. **Given** an Apple /// is running, **When** the user opens Machine configuration, **Then** its tabs are Machine, Slots, Ports, Storage, CRT effects, Controllers, and Printing. This can be checked on screen once `050-Apple-III` is combined with this feature.
 
 ---
 
@@ -135,7 +139,7 @@ A user picks Controller settings... from the Machine menu, and Machine configura
 
 **The two windows**
 
-- **FR-001**: Casso MUST have a Machine configuration window with these tabs in this order: Machine, Slots or Ports, Storage, CRT effects, Controllers, Printing.
+- **FR-001**: Casso MUST have a Machine configuration window with these tabs in this order: Machine, Slots, Ports, Storage, CRT effects, Controllers, Printing. Slots MUST be present only on a machine with slots, and Ports only on a machine with built-in ports. A machine with both MUST have both tabs.
 - **FR-002**: The Settings window MUST have these tabs in this order: General, Theme, Screenshots. Spec 066 adds Keyboard.
 - **FR-003**: Each control MUST be on the same tab it is on today, with the same label, effect, and saved value.
 - **FR-004**: Every requirement of spec 062 MUST apply to Machine configuration: its machine tabs follow the picked machine, each edited machine has separate pending edits, and tabs that depend on the machine appear and disappear with the pick. The Controllers tab stays with the running machine.
@@ -201,6 +205,6 @@ A user picks Controller settings... from the Machine menu, and Machine configura
 
 - **Built on `047-serial-connectivity`.** This feature merges after 047, which merges after `Debugger`.
 - **Specs 060 and 062** are part of 047. This feature moves the Ports tab and the picked machine's behavior to Machine configuration without changing either, apart from the window title in 062's FR-028.
-- **`050-Apple-III`** has edits to the same Settings code as 047, so those two conflict with or without this feature. When 050 is combined with this feature, the Apple ///'s settings go in Machine configuration.
+- **`050-Apple-III`** has edits to the same Settings code as 047, so those two conflict with or without this feature. When 050 is combined with this feature, the Apple ///'s settings go in Machine configuration. Its connectors go on the same Ports tab the //c uses, and 050 changes that page's rows.
 - **Spec 066** adds the Keyboard tab to Settings and is built on this feature.
 - **[relmer/Casso#149](https://github.com/relmer/Casso/issues/149)** tracks this feature.

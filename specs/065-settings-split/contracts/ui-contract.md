@@ -6,10 +6,11 @@ New and changed user-facing text and behavior. The owner approved all of the tex
 
 | Window | Tabs, in order |
 |---|---|
-| Machine configuration | Machine, Slots or Ports, Storage, CRT effects, Controllers, Printing |
+| Machine configuration | Machine, Slots, Ports, Storage, CRT effects, Controllers, Printing |
 | Settings | General, Theme, Screenshots |
 
 - Slots, Ports, and Storage come and go with the picked machine, as in spec 062.
+- Slots is present on a machine with slots, and Ports on a machine with built-in ports. An Apple /// has both.
 - Tab titles are today's titles.
 
 ## Window titles
