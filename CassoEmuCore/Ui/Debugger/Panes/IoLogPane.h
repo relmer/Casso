@@ -77,6 +77,9 @@ public:
 
     bool  IsVideo      () const { return m_isVideo; }
 
+    //  The sound log's entries as sounds; null in the video log.
+    const SoundLogGrouper *  GetSounds () const { return m_isVideo ? nullptr : static_cast<const SoundLogGrouper *> (GetGrouper()); }
+
     void  SetLaneShown (Lane lane, bool isShown);
     bool  IsLaneShown  (Lane lane) const { return m_lanes[lane]; }
 

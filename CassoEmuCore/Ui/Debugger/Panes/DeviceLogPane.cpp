@@ -269,7 +269,7 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  140,  hasSource,  L"The device or program the entry is from" },
              { L"Instruction", DxuiTextHAlign::Left, 160, hasInstruction, L"The instruction the CPU was at, and its symbol" },
-             { L"Memory",  DxuiTextHAlign::Left,  260,  m_kind == IoLogKind::Memory, L"What the program's reads and writes go to after the change" },
+             { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"What the program's reads and writes go to after the change" },
              { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file the blocks or the call are for, from the directories the program read before it" },
              { L"Event",   DxuiTextHAlign::Left,    0,  true,       L"What happened" } };
 }

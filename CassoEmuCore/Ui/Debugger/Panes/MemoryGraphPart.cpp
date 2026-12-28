@@ -9,7 +9,7 @@
 
 
 //  The lanes, in the order the soft switches panel has them.
-static constexpr LogLanes::Switch  s_kLanes[] =
+static constexpr LogLanes::Switch  s_kMemoryLanes[] =
 {
     { L"RAMRD",      IoEventLog::kMapRamRd     },
     { L"RAMWRT",     IoEventLog::kMapRamWrt    },
@@ -59,7 +59,7 @@ void MemoryGraphPart::AddLanes (
     std::vector<CommLane>  & outLanes,
     std::vector<bool>      & outShown)
 {
-    LogLanes::BuildSwitches (rows, IoLogKind::Memory, s_kLanes, anchor, before, first, last, outLanes);
+    LogLanes::BuildSwitches (rows, IoLogKind::Memory, s_kMemoryLanes, anchor, before, first, last, outLanes);
 
     if (rows.empty())
     {
@@ -68,7 +68,7 @@ void MemoryGraphPart::AddLanes (
 
     for (size_t lane = 0; lane < outLanes.size(); lane++)
     {
-        m_seen |= outLanes[lane].segments.empty() ? 0 : s_kLanes[lane].bit;
-        outShown.push_back ((m_seen & s_kLanes[lane].bit) != 0);
+        m_seen |= outLanes[lane].segments.empty() ? 0 : s_kMemoryLanes[lane].bit;
+        outShown.push_back ((m_seen & s_kMemoryLanes[lane].bit) != 0);
     }
 }

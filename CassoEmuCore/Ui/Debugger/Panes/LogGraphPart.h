@@ -21,7 +21,6 @@ struct DebuggerPaneParts;
 //
 //  LogGraphPart
 //
-//
 //  The graph over a log's list, with a splitter between them. A log's graph
 //  is a class derived from this one that builds its lanes.
 //
@@ -40,8 +39,9 @@ public:
 
     static constexpr int  kLabelDip = 92;
 
-    //  `name` is the graph's accessible name.
-    LogGraphPart (const DebuggerPaneParts & parts, std::wstring name);
+    //  `name` is the graph's accessible name, and `span` the cycles it covers
+    //  until a zoom.
+    LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, uint64_t span = CommGraphZoom::kDefaultSpan);
     virtual ~LogGraphPart();
 
     //  Creates the graph and the splitter as children of the window.

@@ -10,6 +10,7 @@ class InputLogPane;
 class IoLogPane;
 class LogGraphPart;
 class LogHexPart;
+class SoundGraphPart;
 class VideoGraphPart;
 
 
@@ -323,5 +324,6 @@ private:
     IPaneNavigator                    & m_navigator;
     const LatestSnapshot              & m_latest;
     std::unique_ptr<IoLogPane>          m_model;
-    VideoGraphPart                    * m_videoGraph = nullptr;
+    VideoGraphPart                    * m_videoGraph = nullptr;     // m_laneGraph, as the log's kind of graph
+    SoundGraphPart                    * m_soundGraph = nullptr;
 };

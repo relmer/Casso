@@ -224,7 +224,8 @@ namespace LogGrouperTests
             constexpr size_t               kSpeaker = 0;
             constexpr size_t               kA       = 1;
             constexpr size_t               kB       = 2;
-            std::set<SoundLanes::ChipKey>  chips;
+            SoundLogGrouper                sounds;
+            SoundLogGrouper                earlier;
             std::vector<CommLane>          lanes;
             std::vector<IoLogRow>          rows;
             uint64_t                       position = 1;
@@ -248,7 +249,8 @@ namespace LogGrouperTests
                 rows.push_back (MakeIo (position++, { .cycle = 100'000 + i * 1160, .kind = IoEventKind::Speaker, .address = 0xC030 }));
             }
 
-            SoundLanes::Build (rows, rows.size() - 1, UINT64_MAX, 10'000, 200'000, chips, lanes);
+            sounds.Build      (rows, UINT64_MAX, true);
+            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 200'000, lanes);
 
             Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::AreEqual (std::wstring (L"AY 1 A"), lanes[kA].name);
@@ -264,9 +266,18 @@ namespace LogGrouperTests
             Assert::AreEqual ((uint64_t) 100'000, lanes[kSpeaker].segments[0].first);
             Assert::IsTrue   (lanes[kSpeaker].segments[0].note.starts_with (L"440 Hz (A4"));
 
-            SoundLanes::Build (rows, 0, rows[1].position, 0, 200'000, chips, lanes);
-            Assert::AreEqual ((size_t) 4, lanes.size(), L"the chip still has its lanes");
+            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 50'000, 55'000, lanes);
+            Assert::AreEqual ((size_t) 1, lanes[kA].segments.size(), L"the note goes on through a span with no writes");
+
+            earlier.Build     (rows, rows[1].position, true);
+            SoundLanes::Build (rows, earlier, 0, rows[1].position, 0, 200'000, lanes);
+            Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::IsTrue   (lanes[kA].segments.empty(), L"the machine is before the note");
+
+            rows[4].kind = DebugLogRowKind::Reset;
+            sounds.Build (rows, UINT64_MAX, true);
+            Assert::IsNotNull (sounds.FindRegisters ({ 4, 0 }, 3));
+            Assert::IsNull    (sounds.FindRegisters ({ 4, 0 }, 5), L"a reset clears the registers");
         }
 
 
@@ -450,7 +461,7 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"/W/A"), GetColumn (pane, DeviceLogPane::kFile)[2]);
             Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[1].contains (L", done after "),   GetColumn (pane, DeviceLogPane::kEvent)[1].c_str());
-            Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[2].contains (L", failed: $4C"), GetColumn (pane, DeviceLogPane::kEvent)[2].c_str());
+            Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[2].contains (L", failed after "), GetColumn (pane, DeviceLogPane::kEvent)[2].c_str());
         }
 
 

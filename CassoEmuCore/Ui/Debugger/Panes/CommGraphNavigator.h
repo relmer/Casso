@@ -39,9 +39,12 @@ public:
     bool                   RouteDrag  (const DxuiMouseEvent & ev);
     bool                   RoutePan   (const DxuiMouseEvent & ev);
     void                   ZoomStep   (bool isIn);
-    void                   Reset      () { SetState (State(), true); }
-    bool                   GoBack     ();
-    bool                   GoForward  ();
+    void                   Reset      () { SetState (m_default, true); }
+
+    //  The span Reset goes back to, which the graph also starts at.
+    void  SetDefaultSpan (uint64_t span) { m_default.span = span; m_zoom.Replace (m_default); }
+    bool  GoBack         ();
+    bool  GoForward      ();
 
 private:
     static constexpr int64_t  kWheelGestureMs = 600;    // a pause in the wheel that starts a new state
@@ -55,6 +58,7 @@ private:
     ChangedFn            m_onChanged;
     CommSignalGraph    * m_graph       = nullptr;
     CommGraphZoom        m_zoom;
+    State                m_default;
     int64_t              m_lastWheelMs = 0;
     std::optional<int>   m_dragFromX;
     std::optional<int>   m_dragToX;

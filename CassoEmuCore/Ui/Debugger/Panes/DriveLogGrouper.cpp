@@ -284,6 +284,6 @@ void DriveLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
 
     if (fields > 0)
     {
-        text += std::format (L", {} address fields passed", fields);
+        text += std::format (L", {} address field{} passed", fields, (fields == 1) ? L"" : L"s");
     }
 }

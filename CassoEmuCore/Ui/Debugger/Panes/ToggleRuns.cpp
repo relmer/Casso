@@ -150,7 +150,6 @@ std::string ToggleRuns::FormatLength (uint64_t cycles)
 //
 //  ToggleRuns::GetRate
 //
-//
 //  Two toggles are one cycle of the tone, so its rate is half the toggles'.
 //
 ////////////////////////////////////////////////////////////////////////////////

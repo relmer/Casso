@@ -12,7 +12,7 @@
 
 
 //  The lanes, in the order the soft switches panel has them.
-static constexpr LogLanes::Switch  s_kLanes[] =
+static constexpr LogLanes::Switch  s_kVideoLanes[] =
 {
     { L"TEXT",       IoEventLog::kText       },
     { L"MIXED",      IoEventLog::kMixed      },
@@ -159,7 +159,7 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
 
 void VideoGraphPart::BuildLanes (const Rows & rows, size_t anchor, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
 {
-    LogLanes::BuildSwitches (rows, IoLogKind::Video, s_kLanes, anchor, before, first, last, outLanes);
+    LogLanes::BuildSwitches (rows, IoLogKind::Video, s_kVideoLanes, anchor, before, first, last, outLanes);
 }
 
 

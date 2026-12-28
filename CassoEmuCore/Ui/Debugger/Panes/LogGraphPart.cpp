@@ -17,7 +17,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, std::wstring name) :
+LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, uint64_t span) :
     m_window    (parts.window),
     m_layout    (parts.layout),
     m_routing   (parts.routing),
@@ -25,6 +25,7 @@ LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, std::wstring name) 
     m_name      (std::move (name)),
     m_navigator ([this] { OnNavigated(); })
 {
+    m_navigator.SetDefaultSpan (span);
 }
 
 

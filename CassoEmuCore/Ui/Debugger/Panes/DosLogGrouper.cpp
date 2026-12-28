@@ -264,6 +264,7 @@ void DosLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & out) c
     std::map<size_t, Call>::const_iterator    found  = m_calls.find (index);
     const IoEvent                           & event  = rows[index].event;
     std::string                               result;
+    std::string                               length;
     size_t                                    at     = 0;
 
 
@@ -282,17 +283,19 @@ void DosLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & out) c
 
     const IoEvent  & end = *found->second.result;
 
+    length = ToggleRuns::FormatLength (end.cycle - event.cycle);
+
     if (end.kind == IoEventKind::DosReturn || end.kind == IoEventKind::DosData)
     {
-        result = ", done";
+        result = ", done after " + length;
     }
     else
     {
         //  "OPEN failed: $46, file not found", from "failed" on.
         result = IoEventLog::FormatEvent (end);
         at     = result.find (" failed");
-        result = (at != std::string::npos) ? "," + result.substr (at) : ", " + result;
+        result = (at != std::string::npos) ? ", failed after " + length + result.substr (at + std::size (" failed") - 1) : ", " + result + " after " + length;
     }
 
-    out[DeviceLogPane::kEvent].text += TextEncoding::NarrowToWide (std::format ("{} after {}", result, ToggleRuns::FormatLength (end.cycle - event.cycle)));
+    out[DeviceLogPane::kEvent].text += TextEncoding::NarrowToWide (result);
 }

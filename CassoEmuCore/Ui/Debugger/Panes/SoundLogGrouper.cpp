@@ -34,6 +34,9 @@ void SoundLogGrouper::Restart()
     m_speaker.Restart();
     m_chips.clear();
     m_updates.clear();
+    m_chipUpdates.clear();
+    m_resets.clear();
+    m_lastRow = 0;
 }
 
 
@@ -43,7 +46,6 @@ void SoundLogGrouper::Restart()
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  SoundLogGrouper::EndGroups
-//
 //
 //  A reset clears the chips' registers.
 //
@@ -55,6 +57,67 @@ void SoundLogGrouper::EndGroups (bool isUnknown)
 
     m_speaker.End();
     m_chips.clear();
+    m_resets.push_back (m_lastRow + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::GetAyChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<SoundLogGrouper::ChipKey> SoundLogGrouper::GetAyChips() const
+{
+    std::vector<ChipKey>  chips;
+
+
+
+    for (const std::pair<const ChipKey, std::vector<size_t>> & each : m_chipUpdates)
+    {
+        chips.push_back (each.first);
+    }
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::FindRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SoundLogGrouper::Registers * SoundLogGrouper::FindRegisters (ChipKey chip, size_t row) const
+{
+    std::map<ChipKey, std::vector<size_t>>::const_iterator  found = m_chipUpdates.find (chip);
+    std::vector<size_t>::const_iterator                     update;
+    std::vector<size_t>::const_iterator                     reset;
+
+
+
+    if (found == m_chipUpdates.end())
+    {
+        return nullptr;
+    }
+
+    update = std::ranges::lower_bound (found->second, row);
+
+    if (update == found->second.begin())
+    {
+        return nullptr;
+    }
+
+    --update;
+    reset = std::ranges::upper_bound (m_resets, *update);
+
+    return (reset != m_resets.end() && *reset <= row) ? nullptr : &m_updates.at (*update);
 }
 
 
@@ -72,6 +135,8 @@ size_t SoundLogGrouper::FindGroup (const Rows & rows, size_t index)
     const IoEvent  & event = rows[index].event;
 
 
+
+    m_lastRow = index;
 
     switch (event.kind)
     {
@@ -118,6 +183,13 @@ size_t SoundLogGrouper::FindUpdate (const IoEvent & event, size_t index)
         chip.registers.values[event.reg % kRegisters] = event.value;
         chip.registers.known                         |= bit;
         chip.registers.written                       |= bit;
+
+        std::vector<size_t>  & updates = m_chipUpdates[{ event.slot, event.chip }];
+
+        if (updates.empty() || updates.back() != chip.first)
+        {
+            updates.push_back (chip.first);
+        }
     }
 
     m_updates[chip.first] = chip.registers;

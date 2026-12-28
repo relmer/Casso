@@ -620,7 +620,6 @@ void EventLogController::SetGraphOptions (const std::string & text)
 //
 //  EventLogController mouse and zoom
 //
-//
 //  A log with no graph here has no use for them.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1471,7 +1470,10 @@ IoLogController::IoLogController (const DebuggerPaneParts & parts, DebugLogKind 
     }
     else
     {
-        m_laneGraph = std::make_unique<SoundGraphPart> (parts);
+        std::unique_ptr<SoundGraphPart>  graph = std::make_unique<SoundGraphPart> (parts);
+
+        m_soundGraph = graph.get();
+        m_laneGraph  = std::move (graph);
     }
 }
 
@@ -1513,7 +1515,8 @@ void IoLogController::CreateControls()
 
     if (!IsVideo())
     {
-        ConfigureGroups (*m_model);
+        m_soundGraph->SetSounds (m_model->GetSounds());
+        ConfigureGroups         (*m_model);
         return;
     }
 

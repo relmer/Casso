@@ -40,10 +40,5 @@ void SoundGraphPart::AddLanes (
 {
     (void) outShown;
 
-    if (rows.empty())
-    {
-        m_chips.clear();
-    }
-
-    SoundLanes::Build (rows, anchor, before, first, last, m_chips, outLanes);
+    SoundLanes::Build (rows, (m_sounds != nullptr) ? *m_sounds : SoundLogGrouper(), anchor, before, first, last, outLanes);
 }

@@ -27,20 +27,7 @@
 class SoundLogGrouper : public LogGrouper<IoEvent>
 {
 public:
-    void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
-
-    //  Whether a 6522's row has writes to its AY-3-8910 under it.
-    bool  HasAyWrites   (size_t first) const;
-
-protected:
-    void    Restart   () override;
-    void    EndGroups (bool isUnknown) override;
-    size_t  FindGroup (const Rows & rows, size_t index) override;
-
-private:
-    static constexpr int       kRegisters  = 16;
-    static constexpr uint64_t  kMaxGap     = 2'000;      // cycles between writes of one update
-    static constexpr uint64_t  kMaxLength  = 17'030;     // a frame, so a player's updates are apart
+    static constexpr int  kRegisters = 16;
 
     using ChipKey = std::pair<Byte, Byte>;     // the slot and the chip
 
@@ -50,6 +37,27 @@ private:
         uint16_t                      known   = 0;
         uint16_t                      written = 0;     // since the update began
     };
+
+    void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
+
+    //  Whether a 6522's row has writes to its AY-3-8910 under it.
+    bool  HasAyWrites   (size_t first) const;
+
+    //  The speaker's sounds; the AY-3-8910s written to; and one's registers
+    //  after its last update that begins before a row, or null for none since
+    //  a reset.
+    const ToggleRuns                  & GetSpeaker    () const { return m_speaker; }
+    std::vector<ChipKey>                GetAyChips    () const;
+    const Registers                   * FindRegisters (ChipKey chip, size_t row) const;
+
+protected:
+    void    Restart   () override;
+    void    EndGroups (bool isUnknown) override;
+    size_t  FindGroup (const Rows & rows, size_t index) override;
+
+private:
+    static constexpr uint64_t  kMaxGap     = 2'000;      // cycles between writes of one update
+    static constexpr uint64_t  kMaxLength  = 17'030;     // a frame, so a player's updates are apart
 
     struct Chip
     {
@@ -67,4 +75,9 @@ private:
     ToggleRuns                    m_speaker;
     std::map<ChipKey, Chip>       m_chips;
     std::map<size_t, Registers>   m_updates;     // each update's registers, by its first row
+
+    //  Each chip's updates' first rows, and the rows after each reset.
+    std::map<ChipKey, std::vector<size_t>>  m_chipUpdates;
+    std::vector<size_t>                     m_resets;
+    size_t                                  m_lastRow = 0;
 };

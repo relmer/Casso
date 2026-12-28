@@ -14,7 +14,6 @@ class VideoFrameView;
 //
 //  VideoGraphPart
 //
-//
 //  The video log's graph, with a lane for each display switch, and beside it a
 //  picture of one frame's modes. The picture is of the selected row's frame, or
 //  with no row selected of the last whole frame before the newest row, if it

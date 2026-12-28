@@ -12,7 +12,6 @@
 //
 //  MemoryGraphPart
 //
-//
 //  The memory log's graph, with a lane for each switch of the memory map. The
 //  language card's lanes are always in it, and any other switch's once the
 //  graph has covered a time it was on.
