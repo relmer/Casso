@@ -11,6 +11,7 @@ A row of the defaults table, one for each command that can have a shortcut.
 | `menu` | `MainMenuId` or none | The menu the command is on. None for the Reset key |
 | `label` | text | The menu row's text without `&` and `...`, or fixed text for a command on no menu |
 | `defaults` | list of `DxuiKeyStroke` | Zero or more |
+| `isFixed` | yes or no | Whether the shortcuts can't be changed. Only Paste's can't. The page doesn't list a fixed command, and its strokes are reserved |
 
 Rules:
 
@@ -24,7 +25,7 @@ For each command, the list of its strokes, in the order they were added.
 | Operation | Result |
 |---|---|
 | `MakeDefaults ()` | Every command has its defaults |
-| `ApplyOverrides (overrides)` | Each command in `overrides` has that list. A stroke in an override is removed from every command that is not in `overrides` |
+| `ApplyOverrides (overrides)` | Each command in `overrides` has that list, except a fixed command and a fixed command's strokes, which are ignored. A stroke in an override is removed from every command that is not in `overrides` |
 | `GetOverrides ()` | Each command whose list differs from its defaults, with its whole list |
 | `FindCommand (stroke)` | The command that has the stroke, or none |
 | `Assign (command, stroke)` | The stroke is added to `command` and removed from the command that had it |
@@ -106,7 +107,7 @@ A row of the fixed keys list on the page. The keys that can be changed have cont
 |---|---|
 | `shortcuts` | The staged `ShortcutSet` |
 | `machineKeys` | The staged `MachineKeys` |
-| `filterText`, `filterStroke` | The filter in effect: text, a stroke, or neither. Text matches a command when it is a substring of the label or of `name`, compared without case. A menu's title row is listed when one of its commands is |
+| `filterText`, `filterStroke` | The filter in effect: text, a stroke, or neither. Text matches a command when it is a substring of the label or of `name`, compared without case. A menu's group is listed when one of its commands is |
 | `selectedCommand` | The command whose shortcuts are shown below the list |
 | `pendingAssign` | A stroke waiting for the user's answer to a conflict or warning, with its verdict and the command that has it |
 

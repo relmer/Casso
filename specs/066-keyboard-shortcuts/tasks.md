@@ -100,7 +100,7 @@
 ## Phase 6: Polish
 
 - [x] T053 Walk quickstart section 6: do sections 1 through 4 with the keyboard alone, and Tab forward and back through the whole page (FR-027, SC-007)
-- [ ] T054 Walk quickstart section 7 with a second Windows keyboard layout installed. If none is installed, this step is the owner's at handoff
+- [x] T054 Check quickstart section 7. Done from the tables of the layouts that come with Windows and with unit tests, not with a second layout installed (research R19)
 - [x] T055 Search documents and comments for the Keyboard map dialog or a fixed shortcut: `rg -n -i "keyboard map|Left Alt|Right Alt|Ctrl\+F12" -g "*.md" -g "*.cpp" -g "*.h"`. Update `README.md` and `docs/` for the page and for shortcuts that can be changed. Fix comments that refer to the `.rc` table. UI text was done in Phase 2
 - [x] T056 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding
 - [x] T057 Run the full unit test suite with `scripts/RunTests.ps1`, sharded

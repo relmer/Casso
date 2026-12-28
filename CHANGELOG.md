@@ -15,9 +15,9 @@ Entries before versioning was introduced use dates only.
 - Add double lo-res graphics on the //e, //c, and //c Plus.
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
-- Change the shortcut of any command on the new Keyboard tab in Settings. It
-  warns about a shortcut that another command or the emulated machine uses, and
-  can go back to the defaults.
+- Change the shortcuts of the menu commands on the new Keyboard tab in
+  Settings. It warns about a shortcut that another command or the emulated
+  machine uses, and can go back to the defaults.
 - Choose the PC keys for Open Apple, Closed Apple, and the joystick buttons on
   the same tab.
 
@@ -79,6 +79,8 @@ Entries before versioning was introduced use dates only.
 - Fix a crash when Casso closes while Settings is open.
 - Fix the shortcuts for Copy text (Ctrl+Shift+C) and for ejecting a disk
   (Ctrl+Shift+1, 2, and 3), which did nothing.
+- Fix a shortcut running when AltGr types a character, such as AltGr+P on a
+  Slovak keyboard, which power cycled the machine.
 - Make the picture visible through the window while you drag a CRT effects
   slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen

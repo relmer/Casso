@@ -141,7 +141,7 @@ An Apple /// has both Apple keys at the left of the space bar. A user running on
 - **Saved shortcuts that can't be read, or for a command that no longer exists.** Each unreadable entry is ignored, and the default is used for that command. The rest are used.
 - **A later Casso has a new default that conflicts with the user's shortcut.** The user's shortcut is used, and the new command has no shortcut until the user assigns one.
 - **A different Windows keyboard layout.** Shortcuts are shown by the characters printed on the current layout's keys.
-- **Right Alt on layouts with AltGr.** Right Alt produces characters there. The page warns when it is picked for an Apple key on such a layout.
+- **Right Alt on layouts with AltGr.** Right Alt produces characters there. The page warns when it is picked for an Apple key on such a layout. Windows reports AltGr as Ctrl and Alt together, and a character typed with AltGr doesn't run a shortcut.
 - **Joystick mode.** Shortcuts take priority over the joystick keys, as today. The page warns when a joystick button's key is also a shortcut, whichever of the two the user is setting.
 - **A joystick button on an Apple key.** Menu and the Windows keys can't be joystick buttons, because they can be Apple keys.
 - **The page is open and the machine is switched.** The machine keys change to the new machine's.
@@ -152,11 +152,12 @@ An Apple /// has both Apple keys at the left of the space bar. A user running on
 
 **The list of shortcuts**
 
-- **FR-001**: Settings MUST have a Keyboard tab that lists every command in Casso's menus, grouped by menu in menu order, with its shortcuts or a blank.
+- **FR-001**: Settings MUST have a Keyboard tab that lists every command in Casso's menus except Paste, grouped by menu in menu order, with its shortcuts or a blank. The user MUST be able to collapse each menu's group.
 - **FR-002**: The list MUST also include the shortcut commands that are on no menu, such as the Reset key.
 - **FR-003**: The user MUST be able to find a command by typing part of its text or of its command name, or by pressing a shortcut. Each command has a command name, such as `machine.reset`, shown in the list. The typed text matches anywhere in the text or the name, and upper and lower case are the same, as in Visual Studio's keyboard options.
 - **FR-004**: A command MAY have more than one shortcut. The user MUST be able to add and remove each one.
 - **FR-005**: Shortcuts MUST be the same on every machine.
+- **FR-029**: Paste MUST always be Ctrl+V, as in other Windows programs. It is not in the list, and Ctrl+V MUST be rejected for any other command.
 - **FR-006**: Changes MUST take effect on OK, without a restart, and Cancel MUST discard them.
 - **FR-007**: Changed shortcuts MUST be saved and used the next time Casso starts. Only the differences from the defaults are saved, so when a later Casso has a different default for a command the user never changed, the new default is used.
 - **FR-008**: Every menu row, tooltip, and message that shows a shortcut MUST show the one in effect.
@@ -207,7 +208,7 @@ An Apple /// has both Apple keys at the left of the space bar. A user running on
 ### Measurable Outcomes
 
 - **SC-001**: A user can change a command's shortcut in under 30 seconds from opening Settings.
-- **SC-002**: Every command in Casso's menus can be given a shortcut, and every shortcut shown in a menu works.
+- **SC-002**: Every command in Casso's menus except Paste can be given a shortcut, and every shortcut shown in a menu works.
 - **SC-003**: After any set of changes, resetting everything restores the shortcuts and machine keys of a new installation.
 - **SC-004**: No set of changes made on the page can assign the same keys to two commands.
 - **SC-005**: Every key listed in the Keyboard map dialog for a machine is on the page for that machine.

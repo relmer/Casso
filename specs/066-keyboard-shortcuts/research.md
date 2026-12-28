@@ -40,6 +40,8 @@ Ctrl+V is handled in `HandleHostMetaShortcut`, after the check for which part of
 
 **Result (2026-12-28)**: `CassoEmuCore/Ui/Chrome` and `CassoEmuCore/Shell` have no `DxuiTextInput`, `DxuiSearchBox`, `DxuiToolbarEditBox`, or editable combo box, so Ctrl+V needs no exception.
 
+**Owner decision (2026-12-28)**: The standard clipboard keys can't be changed. Paste's row in the table is fixed: the page doesn't list it, a saved override for it is ignored, and Ctrl+V is reserved. Ctrl+C is not a shortcut, because the machine uses it to stop a program, so copying the screen's text is Ctrl+Shift+C and can be changed.
+
 ## R4. A stable key for each command
 
 Command ids are numbers in `resource.h`. They have collided between branches before and been renumbered, so a saved shortcut can't refer to one.
@@ -163,8 +165,8 @@ The spec's Dependencies section already has this split.
 
 `KeyboardPage` and `KeyboardPageState` in `CassoEmuCore/Ui/Settings`, after Screenshots in `SettingsSheet`. The state has the staged `ShortcutSet` and `MachineKeys`, the filter, and the selection, and is tested without a window. The layout is in [contracts/ui-contract.md](contracts/ui-contract.md).
 
-- The command list is a `DxuiListView` with a row for each menu's title and a row for each command, built from `EmulatorCommands::GetMenuEntries` and the commands that are on no menu.
-- The filter is a `DxuiSearchBox`. Its text is matched as a substring of each command's label and command name, without case, in `KeyboardPageState`, so the match has a unit test. A button beside it switches it to read a shortcut and select the command that has it (FR-003).
+- The command list is a `DxuiListView` with a collapsible group for each menu and a row for each command, built from `EmulatorCommands::GetMenuEntries` and the commands that are on no menu.
+- The filter is a `DxuiSearchBox`. Its text is matched as a substring of each command's label and command name, without case, in `KeyboardPageState`, so the match has a unit test. A `ShortcutCaptureField` beside it reads a shortcut and lists the command that has it (FR-003).
 - Conflicts and warnings are shown in an infobar on the page with its buttons, not in a message box.
 - The page is taller than the window, so it is in a `DxuiScrollPanel`, as other long pages are.
 
@@ -179,6 +181,8 @@ The page shows the running machine's keys (FR-017). `SettingsSheet` already gets
 On a layout with AltGr, Windows reports Right Alt as Ctrl and Alt together, and it produces characters.
 
 **Decision**: `IKeyboardLayoutInfo::HasAltGr ()`, implemented by checking whether any key of the current layout produces a character with Ctrl and Alt. The page shows a warning when Right Alt is chosen for an Apple key and it returns true. Tests fake it.
+
+The same report made a typed character run a shortcut: AltGr+P, the apostrophe on the Slovak layout, arrived as Ctrl+Alt+P and turned the machine's power off and on. **Decision**: `ShortcutRules::IsAltGrTyping` returns true for a key pressed with Ctrl and Right Alt that has a character only with AltGr (`IKeyboardLayoutInfo::HasAltGrCharacter`), and `ShellWindow` doesn't match that key with a shortcut.
 
 ## R17. Tests
 
@@ -204,4 +208,4 @@ Quickstart sections 1 through 4 and 6 were done in the Debug build with posted k
 - SC-001: one change of a shortcut, from opening Settings to OK with the keyboard, took 7.5 seconds by script. The goal is under 30.
 - Three defects were found and fixed: the heading had the previous machine's text after a machine switch; a reset button was drawn with a focus border after it was disabled; and Shift+Tab from the command list had one stop more than Tab, on the list's header.
 - Not checked on screen, because they need real key presses or the clipboard: a reset with an Apple key down, a joystick button in a game, Copy text, and Paste. Unit tests check the first two at the points where the keys are read.
-- Section 7 is the owner's, since only one keyboard layout is installed here.
+- Section 7 was done from the layouts' tables instead of with a second layout installed. Shortcuts are matched by virtual key code, not by scan code, so a shortcut with a letter or a digit is on the key with that character on each of the layouts that come with Windows. Some layouts have no key for `OemPlus` (Bulgarian, Latvian, Slovak, Spanish Variation, Swiss French, Swiss German, and Turkish Q) or for `OemMinus` (French Legacy, Central Atlas Tamazight, and Wolof), so Zoom in and Zoom out need the number pad there, or a new shortcut. The menu text is set again when the Windows layout changes.

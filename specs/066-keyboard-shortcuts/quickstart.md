@@ -35,6 +35,8 @@ On the build this branch started from, press Ctrl+Shift+C with text on the Apple
 7. Remove one of Zoom in's shortcuts. The others work.
 8. Close Casso and start it. The changes are in effect.
 9. Ctrl+Shift+C copies the screen's text. Ctrl+Shift+1 ejects drive 1. Ctrl+V pastes.
+10. Collapse a menu's group with the mouse, and with Left on its title. Type `RESET` in the search box: every group is open. Clear it: the group is collapsed again.
+11. Press a shortcut in the shortcut search field. The list has its command. Press Tab: the list has every command, with that one selected.
 
 ### 2. Defaults (User Story 2)
 
@@ -52,7 +54,7 @@ On the build this branch started from, press Ctrl+Shift+C with text on the Apple
 | Ctrl+C | The warning for a machine key. Assign anyway assigns it |
 | Alt+Z | The warning for an Apple key |
 | Z, Shift+Z, 5, Space, Left arrow | Rejected as a typing key |
-| Alt+F4, F10, a Windows key with a letter | Rejected as reserved |
+| Alt+F4, F10, Ctrl+V, a Windows key with a letter | Rejected as reserved |
 | F9, Pause, Ctrl+F9 | Assigned with no message |
 | The key that is joystick button 0, after section 4 step 5 | The warning for a joystick button |
 
@@ -79,4 +81,4 @@ Do sections 1 through 4 without the mouse. Tab forward and back through the whol
 
 ### 7. Layout
 
-Switch Windows to a layout with different punctuation, such as German. The menu and the page show the characters on that layout's keys, and each shortcut works when the keys shown for it are pressed.
+Switch Windows to a layout with different punctuation, such as German. The menu and the page show the characters on that layout's keys, and each shortcut works when the keys shown for it are pressed. A character typed with AltGr, such as the one on AltGr+P with the Slovak layout, doesn't run a shortcut.

@@ -15,9 +15,9 @@ New and changed user-facing text and behavior. None of the text here is approved
 | Control | Text | Notes |
 |---|---|---|
 | Heading | `Shortcuts` | |
-| Search box | Placeholder: `Search commands` | Filters the list as the user types. A command matches when the typed text is anywhere in its text or its command name, with upper and lower case the same. `reset` and `MACHINE.` both find `machine.reset` |
-| Button beside it | Icon only. Tooltip: `Search by shortcut` | A field with the placeholder `Press the shortcut to find` replaces the search box. It reads the next keys pressed and selects the command that has them. A second press of the button, or Tab, returns it to text |
-| List | Columns `Command`, `Name`, and `Shortcut` | A row for each menu's title, then that menu's commands in menu order. Commands on no menu are under `Other`. A title can't be selected |
+| Search box | Placeholder: `Search by command or name` | Filters the list as the user types. A command matches when the typed text is anywhere in its text or its command name, with upper and lower case the same. `reset` and `MACHINE.` both find `machine.reset` |
+| Shortcut search field | Placeholder: `Press a shortcut to find it` | At the right of the search box. It reads the next keys pressed, and the list has only the command with that shortcut. When the focus moves out of the field, the list has every command again, with the found one selected |
+| List | Columns `Command`, `Name`, and `Shortcut` | A group for each menu, with the menu's commands indented under its title in menu order. Commands on no menu are under `Other`. A click on a title's chevron, a double-click on the title, or the Left and Right arrow keys collapse and expand the group. While a title is selected, no command is. A search opens every group until it ends |
 | Changed mark | A dot before the command's text. Tooltip: `Changed from the default` | |
 | Under the list | `Shortcuts for <command>:` | For the selected command |
 | Each shortcut | Its keys, and a `Remove` button | Left to right, on more than one line when they need it. `None` for a command with no shortcut |
@@ -26,6 +26,8 @@ New and changed user-facing text and behavior. None of the text here is approved
 | Button | `Reset all shortcuts` | Disabled when nothing is changed |
 
 The Command column has the text of the menu table, so a row whose menu text changes with its state has one fixed text here. Menu rows built while Casso runs are not listed. The Name column has the command name, such as `machine.reset`, which is also the name in `UserPrefs.json`. A command with no shortcut has a blank in the Shortcut column. A command with several shows them separated by commas.
+
+Paste is not in the list. Ctrl+V is the same in every Windows program, so it can't be changed or given to another command.
 
 ### Messages
 
@@ -83,8 +85,8 @@ Messages for machine keys, in an infobar under the Reset machine keys button:
 
 ## Keyboard
 
-- Tab reaches the search box, its button, the list, each Remove button, the capture field, the reset buttons, the infobar's buttons when shown, and every machine key control, in that order.
-- In the list, the arrow keys move the selection, and typing moves to a command by its first letters.
+- Tab goes to the search box, the shortcut search field, the list, each Remove button, the capture field, the reset buttons, the infobar's buttons when shown, and every machine key control, in that order.
+- In the list, the arrow keys move the selection, and typing moves to a command by its first letters. On a menu's title, Left collapses the group and Right expands it.
 - Tab, Shift+Tab, Enter, and Esc are never read as a shortcut. Tab and Shift+Tab leave a capture field, and Enter and Esc are OK and Cancel, as on every page.
 - Delete on a shortcut's Remove button removes that shortcut.
 - A message with buttons gets the focus, on its first button. Esc is then Cancel for the message, and the window stays open.

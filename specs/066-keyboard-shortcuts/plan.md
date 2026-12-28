@@ -134,7 +134,7 @@ The decisions and their reasons are in [research.md](research.md). The types are
 - **One table (R2, R4).** `EmulatorShortcuts` has a row for each command: id, command name, menu, label, and default strokes. `ShellWindow` builds the accelerator table from the `ShortcutSet` in effect with `CreateAcceleratorTable`. `EmulatorCommands` sets each command's text from it.
 - **The model (R5).** `ShortcutSet` starts from the defaults and applies the saved overrides. After every change, a stroke is on at most one command.
 - **Rules and text (R6, R7).** `ShortcutRules::Classify` returns allowed, a warning, or a rejection. `ShortcutText` formats a stroke for the current layout and for saving.
-- **Paste (R3).** Ctrl+V becomes a default in the table.
+- **Paste (R3).** Ctrl+V becomes a default in the table that can't be changed.
 - **Resets with an Apple key held (R18).** The accelerator table gets a row with Alt added for each stroke of Reset, the Reset key, and Reboot while an Alt key is an Apple key. The defaults lose the Ctrl+Alt+F12 row.
 - **Machine keys (R11, R12).** `MachineKeys` returns whether each Apple key is down and which key is each joystick button. Left Alt, Right Alt, and Menu are available here. The Windows keys become available with 050's keyboard hook.
 - **The page (R10, R14).** `KeyboardPageState` has the staged copies and the pending question. `ShortcutCaptureField` reports the keys pressed while it has the keyboard. OK commits through `SettingsApplyController`.
@@ -164,9 +164,8 @@ Each step builds and passes its tests before the next starts. Spec 065 is finish
 
 ## Open items for the owner
 
-- All text in [contracts/ui-contract.md](contracts/ui-contract.md), the icon of the "Search by shortcut" button, and the command names, which can't change once released.
+- All text in [contracts/ui-contract.md](contracts/ui-contract.md), and the command names, which can't change once released.
 - A menu row shows only its command's first shortcut (research R7), as Zoom in does today.
-- Paste becomes a shortcut the user can change (research R3). Today it is fixed at Ctrl+V.
 - A joystick button can be any single key that is not a modifier, an arrow, Tab, Enter, Esc, Menu, or a Windows key (research R11).
 - The Reset key, F12, also works with an Alt key held, which it does not today (research R18).
 - The list has a Name column with the command names.

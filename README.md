@@ -766,8 +766,8 @@ per-machine deltas under `machines`.
 
 <p align="center"><img src="Assets/feat-settings.png" alt="The Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, in the Machine configuration window, beside tabs for Slots, Storage, CRT effects, Controllers, and Printing" width="540" /></p>
 
-Change any command's shortcut on the **Keyboard** tab in Settings, which **F1**
-also opens. The tab warns about a shortcut that another command or the
+Change the menu commands' shortcuts on the **Keyboard** tab in Settings, which
+**F1** also opens. The tab warns about a shortcut that another command or the
 emulated machine uses, and has a button to go back to the defaults. The PC keys
 for Open Apple, Closed Apple, and the two joystick buttons are there too.
 
