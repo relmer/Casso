@@ -382,6 +382,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBasicFollowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCodeMenuTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SerialLogRunsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMenuTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneListTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterLayoutTests.cpp" />

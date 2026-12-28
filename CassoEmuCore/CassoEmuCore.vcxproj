@@ -576,6 +576,7 @@
     <ClCompile Include="Ui\Debugger\Panes\CommGraph.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SerialLogRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommSignalGraph.cpp" />
     <ClCompile Include="Ui\Debugger\TrackSectorPredicate.cpp" />
     <ClCompile Include="Ui\Debugger\ToolbarBoxEntry.cpp" />
@@ -2703,6 +2704,7 @@
     <ClInclude Include="Ui\Debugger\Panes\CommGraph.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogController.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SerialLogRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommSignalGraph.h" />
     <ClInclude Include="Ui\Debugger\TrackSectorPredicate.h" />
     <ClInclude Include="Ui\Debugger\ToolbarBoxEntry.h" />

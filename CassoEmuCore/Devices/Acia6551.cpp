@@ -290,9 +290,10 @@ void Acia6551::SetCpuClockHz (uint32_t hz)
 //  Tick
 //
 //  Advances the shift register and the receive delivery by `cycles` CPU
-//  cycles, after polling a host link whose interval has run out. An idle
-//  chip, with nothing shifting, nothing waiting to shift, nothing queued and
-//  no modem input change, returns after the first test.
+//  cycles, after polling a host link whose interval has run out. A connection
+//  closed since the last tick is logged first. An idle chip, with nothing
+//  shifting, nothing waiting to shift, nothing queued and no modem input
+//  change, returns after the first test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -308,6 +309,11 @@ void Acia6551::Tick (uint32_t cycles)
 
 
     m_elapsedCycles += cycles;
+
+    if (m_closedPeer.has_value())
+    {
+        NoteClosedConnection (cycles);
+    }
 
     if (m_isHostLink)
     {
@@ -356,12 +362,15 @@ Error:
 //  Any change of attachment empties the receive queue and restores the modem
 //  inputs to true, which is what a disconnected 6551 reads. The current DTR
 //  and RTS states and the format are then passed to the new attachment, and
-//  a host link is polled at the next tick.
+//  a host link is polled at the next tick. The old attachment's connection
+//  closes with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
 {
+    CloseConnection();
+
     m_rxInbox.Clear();
     m_rxQueue.Clear();
     m_rxActive    = false;
@@ -412,6 +421,60 @@ void Acia6551::DropConnection()
     {
         m_endpoint->DropConnection();
     }
+
+    CloseConnection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CloseConnection
+//
+//  The attachment's open connection, if any, is closed outside its poll. The
+//  next live tick logs it, since the journal takes input only during a tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::CloseConnection()
+{
+    if (m_connectedPeer.has_value())
+    {
+        m_closedPeer = std::exchange (m_connectedPeer, std::nullopt);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteClosedConnection
+//
+//  Behind live it waits, as the input an attachment brings in does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::NoteClosedConnection (uint32_t cycles)
+{
+    std::string  peer;
+
+
+
+    if (m_inputGate != nullptr && m_inputGate->IsHeld())
+    {
+        return;
+    }
+
+    peer         = *std::exchange (m_closedPeer, std::nullopt);
+    m_tickCycles = cycles;
+
+    NoteHostConnection (false, peer);
+
+    m_tickCycles = 0;
 }
 
 
@@ -611,6 +674,8 @@ void Acia6551::NoteHostConnection (bool isOpen, std::string_view peer)
     std::span<const Byte>  bytes ((const Byte *) peer.data(), peer.size());
 
 
+
+    m_connectedPeer = isOpen ? std::optional<std::string> (peer) : std::nullopt;
 
     if (m_inputJournal != nullptr)
     {

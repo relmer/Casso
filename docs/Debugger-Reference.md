@@ -2038,12 +2038,19 @@ of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received.
 
-The list shows a row for each byte a port sent or received, or each send and
-receive of a socket, with the bytes as text and in hex. A byte received with
-a framing, parity or overrun error lists the error beside **Received**. A
-port attached to a COM port, TCP or the modem also shows a row for each
-connection opening and closing, with the other end's address as its text. The
-network log also shows a row for each register the program writes, each command
+The serial log's list groups the bytes a port sent or received into rows, each
+with its length and its bytes as text and in hex. A row ends with a line of
+text, after a pause of half a second, at 64 bytes, or when the other end
+answers. An echo doesn't end a row, so a command and its echo are one row each.
+The text ignores the high bit, which Apple software sets in text. Bytes that
+arrived before the program read the last one are lost, as on the chip, and are
+in rows marked **Lost**. Bytes received with a framing, parity or overrun error
+list the error beside **Received**. A port attached to TCP or the modem also
+shows a row for each connection opening and closing, with the other end's
+address as its text.
+
+The network log's list shows a row for each send and receive of a socket. It
+also shows a row for each register the program writes, each command
 to open, listen, connect or close, each change of a socket's state, and each
 DHCP message, with its type and address. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound

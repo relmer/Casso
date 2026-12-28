@@ -135,6 +135,7 @@ bool CommLogPane::IsDataRow (const IoEvent & event)
     {
     case IoEventKind::SerialSent:
     case IoEventKind::SerialReceived:
+    case IoEventKind::SerialOverrun:
     case IoEventKind::SerialConnection:
     case IoEventKind::SocketSent:
     case IoEventKind::SocketReceived:
@@ -161,6 +162,7 @@ const wchar_t * CommLogPane::GetEventName (const IoEvent & event)
     {
     case IoEventKind::SerialReceived:
     case IoEventKind::SocketReceived:   return L"Received";
+    case IoEventKind::SerialOverrun:    return L"Lost";
     case IoEventKind::SerialConnection: return (event.value != 0) ? L"Connected" : L"Disconnected";
     case IoEventKind::SocketState:      return L"State";
     case IoEventKind::NetworkRegister:  return L"Register";
@@ -233,9 +235,32 @@ std::wstring CommLogPane::FormatText (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommLogPane::GetColumnSpecs
+//  CommLogPane::FormatSerialText
 //
-//  The length only for the network log; a serial row is a byte.
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommLogPane::FormatSerialText (std::span<const Byte> bytes)
+{
+    constexpr Byte     kCharacterMask = 0x7F;
+    std::vector<Byte>  characters (bytes.begin(), bytes.end());
+
+
+
+    for (Byte & character : characters)
+    {
+        character &= kCharacterMask;
+    }
+
+    return FormatText (characters);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetColumnSpecs
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -245,7 +270,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
              { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
-             { L"Length",    DxuiTextHAlign::Right,  60,  m_isNetwork },
+             { L"Length",    DxuiTextHAlign::Right,  60,  true        },
              { L"Text",      DxuiTextHAlign::Left,  210,  true        },
              { L"Hex",       DxuiTextHAlign::Left,    0,  true        } };
 }
@@ -256,7 +281,50 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::PrepareView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::PrepareView (
+    const std::vector<Row>  & rows,
+    size_t                    from)
+{
+    if (!m_isNetwork)
+    {
+        m_runs.Build (rows, from == 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetSettledCount
+//
+//  A run's row changes as bytes are added to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CommLogPane::GetSettledCount (
+    const std::vector<Row>  & rows,
+    size_t                    count) const
+{
+    (void) rows;
+
+    return m_isNetwork ? count : std::min (count, m_runs.GetSettledCount());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::Matches
+//
+//  A byte's row is listed when it is the first of its run.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -264,9 +332,30 @@ bool CommLogPane::Matches (
     const Row  & row,
     size_t       index) const
 {
-    (void) index;
+    return m_isNetwork || (IsDataRow (row.event) && (!SerialLogRuns::IsByte (row.event) || m_runs.IsFirst (index)));
+}
 
-    return m_isNetwork || IsDataRow (row.event);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetRunBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
+{
+    const std::vector<Row>  & rows  = GetRows().GetRows();
+    size_t                    index = static_cast<size_t> (&row - rows.data());
+    std::vector<Byte>         bytes;
+
+
+
+    m_runs.GetBytes (rows, index, GetShownBefore(), bytes);
+
+    return bytes;
 }
 
 
@@ -288,6 +377,7 @@ void CommLogPane::MakeCells (
 {
     const IoEvent          & event        = row.event;
     bool                     isConnection = event.kind == IoEventKind::SerialConnection;
+    std::vector<Byte>        run;
     std::span<const Byte>    bytes;
 
 
@@ -298,7 +388,8 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        bytes = std::span<const Byte> (&event.value, 1);
+        run   = GetRunBytes (row);
+        bytes = run;
     }
 
     if (m_isNetwork)
@@ -331,9 +422,9 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        out[kText].text   = FormatText (bytes);
+        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatSerialText (bytes);
         out[kHex].text    = FormatHex (bytes);
-        out[kLength].text = m_isNetwork ? std::format (L"{}", event.length) : std::wstring();
+        out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }
 
@@ -345,14 +436,24 @@ void CommLogPane::MakeCells (
 //
 //  CommLogPane::GetFilterKey
 //
+//  A direction's text also depends on a received byte's errors and on whether
+//  a connection opened or closed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t column) const
 {
+    constexpr int  kDetailShift = 8;
+    uint64_t       detail       = (row.event.kind == IoEventKind::SerialReceived)   ? row.event.reg
+                                : (row.event.kind == IoEventKind::SerialConnection) ? row.event.value
+                                                                                    : 0;
+
+
+
     switch (column)
     {
         case kPort:      return row.event.chip;
-        case kDirection: return (uint64_t) row.event.kind;
+        case kDirection: return (uint64_t) row.event.kind | (detail << kDetailShift);
         default:         return std::nullopt;
     }
 }

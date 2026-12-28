@@ -316,6 +316,8 @@ private:
     void     NoteLines               ();
     void     NoteFormat              ();
     void     PollHostLink            (uint32_t cycles);
+    void     CloseConnection         ();
+    void     NoteClosedConnection    (uint32_t cycles);
     void     EmitComm                (IoEventKind kind, Byte value, Byte errors = 0, std::span<const Byte> bytes = {});
 
     Word                     m_baseAddress = 0;
@@ -369,6 +371,8 @@ private:
     Byte                      m_notedControl  = 0;          // the format last passed to the endpoint
     Byte                      m_notedCommand  = 0;
     bool                      m_isFormatSent  = false;
+    optional<string>          m_connectedPeer;              // the far end of the attachment's open connection
+    optional<string>          m_closedPeer;                 // of one closed outside a poll, for the next live tick to log
 
     InputJournal         *    m_inputJournal = nullptr;
     uint16_t                  m_chipIndex    = 0;

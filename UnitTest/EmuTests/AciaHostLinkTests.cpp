@@ -382,6 +382,99 @@ namespace AciaHostLinkTestNs
         }
 
 
+        //  Another attachment, or none, closes the connection the last one
+        //  had. It is logged and journaled once, by the next tick.
+        TEST_METHOD (ChangingTheAttachmentLogsTheConnectionClosing)
+        {
+            Acia6551           acia (kBase);
+            ScriptedHostLink   link (acia);
+            InputJournal       journal;
+            CommEventRecorder  recorder;
+            uint64_t           cycle = 1000;
+
+
+
+            journal.SetOn (true);
+            journal.SetCycleSource (&cycle);
+            acia.SetInputJournal (&journal, 0);
+            acia.SetCommEventSink (&recorder);
+            acia.SetEndpoint (&link);
+
+            link.hasConnection = true;
+            link.isOpen        = true;
+            acia.Tick (1);
+
+            acia.SetEndpoint (nullptr);
+            cycle += 4;
+            acia.Tick (4);
+            acia.Tick (4);
+
+            Assert::AreEqual<size_t> (2, recorder.events.size(), L"opened, then closed once");
+            Assert::IsTrue (recorder.events[1].kind == IoEventKind::SerialConnection);
+            Assert::AreEqual<Byte> (0, recorder.events[1].value);
+            Assert::AreEqual (std::string ("host:23"), recorder.texts[1]);
+
+            Assert::AreEqual<size_t> (2, journal.GetEndIndex() - journal.GetBeginIndex());
+            Assert::AreEqual<uint64_t> (1000, journal.GetRecord (1).cycle, L"stamped where the instruction began");
+            Assert::AreEqual (std::string ("host:23"), journal.GetRecord (1).payload);
+        }
+
+
+        TEST_METHOD (AConnectionClosedBehindLiveIsLoggedOnceLive)
+        {
+            Acia6551           acia (kBase);
+            ScriptedHostLink   link (acia);
+            HostInputGate      gate;
+            CommEventRecorder  recorder;
+
+
+
+            acia.SetHostInputGate (&gate);
+            acia.SetCommEventSink (&recorder);
+            acia.SetEndpoint (&link);
+
+            link.hasConnection = true;
+            link.isOpen        = true;
+            acia.Tick (1);
+
+            gate.Hold();
+            acia.DropConnection();
+            acia.Tick (4);
+            Assert::AreEqual<size_t> (1, recorder.events.size(), L"a replay adds nothing to the log");
+
+            gate.Release();
+            acia.Tick (4);
+            Assert::AreEqual<size_t> (2, recorder.events.size());
+            Assert::AreEqual<Byte> (0, recorder.events[1].value, L"closed");
+        }
+
+
+        TEST_METHOD (AConnectionTheFarEndClosedIsNotLoggedAgain)
+        {
+            Acia6551           acia (kBase);
+            ScriptedHostLink   link (acia);
+            CommEventRecorder  recorder;
+
+
+
+            acia.SetCommEventSink (&recorder);
+            acia.SetEndpoint (&link);
+
+            link.hasConnection = true;
+            link.isOpen        = true;
+            acia.Tick (1);
+
+            link.hasConnection = true;
+            link.isOpen        = false;
+            acia.Tick (Acia6551::kIdlePollCycles);
+
+            acia.SetEndpoint (nullptr);
+            acia.Tick (4);
+
+            Assert::AreEqual<size_t> (2, recorder.events.size(), L"opened and closed");
+        }
+
+
         TEST_METHOD (TheNowMethodsAreNotJournaled)
         {
             Acia6551      acia (kBase);
