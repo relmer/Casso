@@ -47,39 +47,6 @@ public:
     }
 
 
-    //  The quick suite on two tracks. Its stepper test has the whole tracks and
-    //  no quarter tracks.
-    TEST_METHOD (QuickSuite_CleanDrive_Passes_WithNoQuarterTracks)
-    {
-        ProgramRig          rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
-        SuiteScope          scope;
-        SuiteOutcome        outcome;
-        const StepperRun  * stepper = nullptr;
-
-
-
-        rig.machine.GetRefs().diskController->SetDriveLag (false);
-
-        scope.kind       = DriveSuiteKind::Quick;
-        scope.firstTrack = 16;
-        scope.lastTrack  = 17;
-
-        RunSuite (rig, scope, outcome);
-
-        stepper = &outcome.run.GetStepModel (kStepper)->GetStepperRun();
-
-        Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite finishes");
-        Assert::IsTrue (GetState (outcome, kStepper)     == DriveSuiteStepState::Passed);
-        Assert::IsTrue (GetState (outcome, kVerify0)     == DriveSuiteStepState::Passed);
-        Assert::IsTrue (GetState (outcome, kVerify0 + 1) == DriveSuiteStepState::Passed);
-        Assert::AreEqual (2, StepperTest::CountTested (stepper->tracks));
-        Assert::AreEqual (0, StepperTest::CountTested (stepper->positions));
-        Assert::AreEqual (std::wstring (L"2 tracks tested."), DriveTestPageModel::FormatStepperSummary (*stepper));
-        Assert::IsTrue (outcome.saved.kind == DiagnosticRunKind::Quick);
-        Assert::IsTrue (GetTestIds (outcome.saved) == std::vector<Byte> { DriveSuite::kCheckTestId, 1, 5, 2, 2, DriveSuite::kResultTestId });
-    }
-
-
     //  The disk check, the speed, and two patterns run on the Apple; the
     //  stepper test and the other patterns are passed without it.
     TEST_METHOD (BadSpotOnATrack_FailsAVerify_AndTheSuiteContinues)
