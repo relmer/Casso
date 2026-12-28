@@ -45,13 +45,13 @@ PortsPage::PortsPage (std::wstring title)
         {
             if (row != m_selectedRow)
             {
-                m_rows.SetNewlyFocusedRow (row);
+                m_rows.SetNewlyFocusedRow (GetRowIndex (row));
                 SelectRow (row);
             }
         });
         m_rowValues[(size_t) row].SetOnMove ([this, row] (int delta)
         {
-            FocusRow (std::clamp (row + delta, 0, GetShownRowCount() - 1));
+            FocusRow (GetRowAt (std::clamp (GetRowIndex (row) + delta, 0, GetShownRowCount() - 1)));
         });
 
     }
@@ -169,8 +169,8 @@ void PortsPage::SetOnBrowse (SerialAttachmentView::BrowseFn fn)
 //
 //  Each port's device from the staged machine, and its row's text. Port 1
 //  offers TCP port 6501 for CassoLink, and port 2, 6502. The disk port's
-//  row is the drives on it. On a machine with one serial port, the other
-//  rows are hidden.
+//  row is the drives on it. On a machine with one serial port, port 2's row
+//  is hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -188,12 +188,12 @@ void PortsPage::Rebuild()
 
     for (row = 0; row < kRowCount; row++)
     {
-        m_rowLabels[(size_t) row].SetVisible (row < GetShownRowCount());
-        m_rowValues[(size_t) row].SetVisible (row < GetShownRowCount());
+        m_rowLabels[(size_t) row].SetVisible (IsRowShown (row));
+        m_rowValues[(size_t) row].SetVisible (IsRowShown (row));
     }
 
     // The selected row's options are hidden with the row.
-    m_selectedRow = std::min (m_selectedRow, GetShownRowCount() - 1);
+    m_selectedRow = GetShownRow (m_selectedRow);
 
     for (row = 0; row < kSerialRowCount; row++)
     {
@@ -369,8 +369,8 @@ void PortsPage::Relayout()
     for (row = 0; row < kRowCount; row++)
     {
         m_rowLabels[(size_t) row].Layout  (m_rowLabels[(size_t) row].GetBounds(), s);
-        m_rowLabels[(size_t) row].SetRect (m_rows.GetRowLabelRect (row));
-        m_rowValues[(size_t) row].Layout  (m_rows.GetRowValueRect (row), s);
+        m_rowLabels[(size_t) row].SetRect (m_rows.GetRowLabelRect (GetRowIndex (row)));
+        m_rowValues[(size_t) row].Layout  (m_rows.GetRowValueRect (GetRowIndex (row)), s);
     }
 
     for (row = 0; row < kSerialRowCount; row++)
@@ -412,7 +412,7 @@ void PortsPage::Relayout()
     // Tab goes to the selected row's options right after the row: their group
     // sorts level with the row's text and before the next row.
     m_detailGroup.SetBounds (m_panelRect);
-    m_detailGroup.SetPlace  ({ x, m_rows.GetRowValueRect (m_selectedRow).top, x + labelW + controlsWidth, m_rows.GetRowValueRect (m_selectedRow).top + rowH });
+    m_detailGroup.SetPlace  ({ x, m_rows.GetRowValueRect (GetRowIndex (m_selectedRow)).top, x + labelW + controlsWidth, m_rows.GetRowValueRect (GetRowIndex (m_selectedRow)).top + rowH });
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx   (bottom + pad - rect.top);
@@ -436,7 +436,7 @@ void PortsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 {
     DxuiPanel::Paint (painter, text, theme);
 
-    m_rows.PaintOutline (painter, theme, m_selectedRow, m_panelRect);
+    m_rows.PaintOutline (painter, theme, GetRowIndex (m_selectedRow), m_panelRect);
 }
 
 
@@ -454,14 +454,14 @@ void PortsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 
 bool PortsPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    int   row     = m_rows.GetPressedRow (ev, m_selectedRow);
-    bool  handled = row >= 0;
+    int   index   = m_rows.GetPressedRow (ev, GetRowIndex (m_selectedRow));
+    bool  handled = index >= 0;
 
 
 
     if (handled)
     {
-        FocusRow (row);
+        FocusRow (GetRowAt (index));
     }
     else
     {
@@ -477,13 +477,32 @@ bool PortsPage::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PortsPage::GetShownRow
+//
+//  The row itself, or the first row in place of one the machine lacks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PortsPage::GetShownRow (int row) const
+{
+    row = std::clamp (row, 0, kRowCount - 1);
+
+    return IsRowShown (row) ? row : kPort1Row;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PortsPage::SelectRow
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PortsPage::SelectRow (int row)
 {
-    row = std::clamp (row, 0, GetShownRowCount() - 1);
+    row = GetShownRow (row);
 
     if (row == m_selectedRow)
     {
@@ -517,7 +536,7 @@ void PortsPage::FocusRow (int row)
 
 
 
-    row = std::clamp (row, 0, GetShownRowCount() - 1);
+    row = GetShownRow (row);
     SelectRow (row);
 
     // Only the row moved to has the look of having the focus.

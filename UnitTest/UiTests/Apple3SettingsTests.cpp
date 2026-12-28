@@ -360,10 +360,10 @@ public:
     }
 
 
-    //  The Ports tab has one row on the Apple ///, whose options are the
-    //  ones every serial connector has. The other machines' rows are hidden,
-    //  and the arrow keys don't move to them.
-    TEST_METHOD (SerialPort_IsTheOnePortsRow)
+    //  The Ports tab has the serial port's row on the Apple ///, whose
+    //  options are the ones every serial connector has, and the disk port's
+    //  row right below it. Port 2's row is hidden.
+    TEST_METHOD (SerialPort_IsTheFirstPortsRow)
     {
         SettingsPanelState             state;
         std::unique_ptr<PortsPage>     page    = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
@@ -378,9 +378,9 @@ public:
         Assert::AreEqual (std::wstring (L"Serial port:"), page->GetRowLabel (PortsPage::kPort1Row));
         Assert::IsTrue   (page->GetRowValue (PortsPage::kPort1Row).IsVisible());
         Assert::IsFalse  (page->GetRowValue (PortsPage::kPort2Row).IsVisible());
-        Assert::IsFalse  (page->GetRowValue (PortsPage::kDiskRow).IsVisible());
+        Assert::IsTrue   (page->GetRowValue (PortsPage::kDiskRow).IsVisible());
 
-        page->SelectRow (PortsPage::kDiskRow);
+        page->SelectRow (PortsPage::kPort2Row);
         Assert::AreEqual ((int) PortsPage::kPort1Row, page->GetSelectedRow());
 
         for (const std::string & device : devices)
@@ -397,6 +397,54 @@ public:
         Assert::AreEqual (std::wstring (L"Port 1 (Printer):"), page->GetRowLabel (PortsPage::kPort1Row));
         Assert::IsTrue   (page->GetRowValue (PortsPage::kPort2Row).IsVisible());
         Assert::IsTrue   (page->GetRowValue (PortsPage::kDiskRow).IsVisible());
+    }
+
+
+    //  The disk port's row stages how many Disk /// drives are plugged in,
+    //  up to the three the port takes.
+    TEST_METHOD (DiskPort_StagesTheExternalDrives)
+    {
+        SettingsPanelState          state;
+        std::unique_ptr<PortsPage>  page         = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+        DxuiDpiScaler               scaler;
+        DxuiKeyEvent                down;
+        int                         serialBottom = 0;
+
+
+
+        down.vk = VK_DOWN;
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        AssertSucceeded (state.SetExternalDrives (0));
+        page->SetState (&state);
+        page->Layout ({ 0, 0, 900, 700 }, scaler);
+
+        Assert::AreEqual (std::wstring (L"Disk port:"), page->GetRowLabel (PortsPage::kDiskRow));
+        Assert::AreEqual (std::wstring (L"Empty"),      page->GetRowValue (PortsPage::kDiskRow).GetText());
+
+        //  The row is right below the serial port's, and Down moves to it.
+        serialBottom = static_cast<IDxuiControl &> (page->GetRowValue (PortsPage::kPort1Row)).GetBounds().bottom;
+        Assert::IsTrue (static_cast<IDxuiControl &> (page->GetRowValue (PortsPage::kDiskRow)).GetBounds().top - serialBottom < serialBottom,
+                        L"no gap for a hidden row");
+        Assert::IsTrue (static_cast<IDxuiControl &> (page->GetRowValue (PortsPage::kPort1Row)).OnKey (down));
+        Assert::AreEqual ((int) PortsPage::kDiskRow, page->GetSelectedRow());
+        Assert::IsTrue   (page->IsRowDetailVisible (PortsPage::kDiskRow));
+
+        page->GetDiskPort().AddDrive (1);
+        Assert::AreEqual (1, state.GetPrefs().externalDrives);
+        Assert::AreEqual (std::wstring (L"Disk ///"), page->GetRowValue (PortsPage::kDiskRow).GetText());
+
+        page->GetDiskPort().AddDrive (1);
+        page->GetDiskPort().AddDrive (1);
+        Assert::AreEqual (3, state.GetPrefs().externalDrives);
+        Assert::AreEqual (std::wstring (L"3 Disk /// drives"), page->GetRowValue (PortsPage::kDiskRow).GetText());
+        Assert::IsFalse  (page->GetDiskPort().IsAddRowShown(), L"the port is full");
+        Assert::IsTrue   (state.IsDirty());
+
+        page->GetDiskPort().RemoveDrive (0);
+        Assert::AreEqual (2, state.GetPrefs().externalDrives);
+        Assert::AreEqual ((size_t) 2, page->GetDiskPort().GetRowCount());
+        Assert::IsTrue   (page->GetDiskPort().IsAddRowShown());
     }
 
 
@@ -548,16 +596,11 @@ public:
     }
 
 
-    TEST_METHOD (DriveAndPlacementChoices)
+    TEST_METHOD (PlacementChoices)
     {
-        std::vector<std::wstring>  drives     = HardwarePage::MakeDriveChoices (3);
         std::vector<std::wstring>  placements = HardwarePage::MakeProFileChoices();
 
 
-
-        Assert::AreEqual ((size_t) 4,            drives.size());
-        Assert::AreEqual (std::wstring (L"None"), drives[0]);
-        Assert::AreEqual (std::wstring (L"3"),    drives[3]);
 
         Assert::AreEqual ((size_t) 3,                       placements.size());
         Assert::AreEqual (std::wstring (L"On the computer"), placements[(size_t) SettingsProFilePlacement::OnComputer]);

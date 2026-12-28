@@ -165,7 +165,6 @@ public:
     // Pure helpers: the Apple ///'s external drive choices, "None" then the
     // counts, and its ProFile placements, in SettingsProFilePlacement order.
     // Exposed for unit tests.
-    static std::vector<std::wstring>  MakeDriveChoices   (int maxDrives);
     static std::vector<std::wstring>  MakeProFileChoices ();
 
     // The CPU speed choices for a CPU clock in Hz, in SettingsSpeedMode order.
@@ -236,8 +235,6 @@ private:
     // The Apple ///'s memory size, on the Memory row, its external drives and
     // where its ProFile is drawn.
     DxuiComboBox                                             m_memorySizeDropdown;
-    DxuiLabel                                                m_drivesLabel;
-    DxuiComboBox                                             m_drivesDropdown;
     DxuiLabel                                                m_proFileLabel;
     DxuiComboBox                                             m_proFileDropdown;
     bool                                                     m_showBanked  = false;

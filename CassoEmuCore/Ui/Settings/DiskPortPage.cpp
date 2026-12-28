@@ -57,6 +57,10 @@ std::wstring DiskPortPage::GetDriveLabel (const std::string & device)
     {
         label = L"5.25-inch drive";
     }
+    else if (device == kpszDisk3Drive)
+    {
+        label = L"Disk ///";
+    }
 
     return label;
 }
@@ -150,6 +154,11 @@ std::vector<std::string> DiskPortPage::GetRowChoices (size_t row) const
 
 
 
+    if (m_isCounted)
+    {
+        return { kpszDisk3Drive };
+    }
+
     others.erase (others.begin() + (ptrdiff_t) row);
     fitting = DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, others);
 
@@ -179,11 +188,21 @@ std::vector<std::string> DiskPortPage::GetRowChoices (size_t row) const
 
 std::vector<std::string> DiskPortPage::GetAddChoices() const
 {
-    const SettingsMachineInfo & info = m_state->GetMachineInfo();
+    const SettingsMachineInfo  & info    = m_state->GetMachineInfo();
+    std::vector<std::string>     choices;
 
 
 
-    return DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, m_drives);
+    if (!m_isCounted)
+    {
+        choices = DiskPortChainRule::GetFittingDevices (info.diskPortApple35, info.diskPortFloppies, m_drives);
+    }
+    else if ((int) m_drives.size() < info.maxExternalDrives)
+    {
+        choices.push_back (kpszDisk3Drive);
+    }
+
+    return choices;
 }
 
 
@@ -195,7 +214,8 @@ std::vector<std::string> DiskPortPage::GetAddChoices() const
 //  DiskPortPage::Rebuild
 //
 //  The subtitle depends on the machine's internal drive, which the ROM
-//  numbers ahead of the drives on the port.
+//  numbers ahead of the drives on the port. An Apple ///'s port takes Disk ///
+//  drives only, so its setting is how many there are.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,19 +224,35 @@ void DiskPortPage::Rebuild()
     std::vector<std::wstring>  addItems    = { L"Add a drive" };
     std::vector<bool>          addEnabled  = { false };
     bool                       isPlus      = false;
+    int                        maxCounted  = 0;
 
 
 
     m_drives.clear();
+    m_isCounted = false;
 
     if (m_state != nullptr)
     {
-        m_drives = m_state->GetDiskPortDrives();
-        isPlus   = m_state->GetMachineInfo().diskPortApple35 > 0;
+        maxCounted  = std::min (m_state->GetMachineInfo().maxExternalDrives, (int) kMaxRows);
+        m_isCounted = maxCounted > 0;
+        isPlus      = m_state->GetMachineInfo().diskPortApple35 > 0;
     }
 
-    m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the internal {} drive. The port takes up to {} drives.",
-                                     isPlus ? L"3.5-inch" : L"5.25-inch", kMaxRows));
+    if (m_isCounted)
+    {
+        m_drives.assign ((size_t) std::clamp (m_state->GetPrefs().externalDrives, 0, maxCounted), kpszDisk3Drive);
+        m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the built-in drive. The port takes up to {} drives.", maxCounted));
+    }
+    else
+    {
+        if (m_state != nullptr)
+        {
+            m_drives = m_state->GetDiskPortDrives();
+        }
+
+        m_subtitle.SetText (std::format (L"Plugged into the back of the machine, after the internal {} drive. The port takes up to {} drives.",
+                                         isPlus ? L"3.5-inch" : L"5.25-inch", kMaxRows));
+    }
 
     for (size_t row = 0; row < kMaxRows && row < m_drives.size(); row++)
     {
@@ -268,6 +304,11 @@ std::wstring DiskPortPage::GetSummary() const
     std::wstring  text;
 
 
+
+    if (m_isCounted && m_drives.size() > 1)
+    {
+        return std::format (L"{} Disk /// drives", m_drives.size());
+    }
 
     for (const std::string & device : m_drives)
     {
@@ -409,7 +450,20 @@ int DiskPortPage::Place (int x, int y, int width, const DxuiDpiScaler & scaler)
 
 void DiskPortPage::SetDrives (std::vector<std::string> drives)
 {
-    m_state->SetDiskPortDrives (std::move (drives));
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_isCounted)
+    {
+        hr = m_state->SetExternalDrives ((int) drives.size());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else
+    {
+        m_state->SetDiskPortDrives (std::move (drives));
+    }
+
     Rebuild();
 
     if (m_onChange)

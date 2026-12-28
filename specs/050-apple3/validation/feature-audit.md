@@ -19,7 +19,7 @@ and fixed. "On screen" is not checked: no window was opened for this audit.
 | "Open in Casso" in Casso Explorer | The target had no /// drives | Fixed for drives 1 and 2. Open item 2 |
 | Disk menu, drag and drop, `--disk1` to `--disk4` | Four drives | Works |
 | `DISK INSERT`, `DISK EJECT`, MCP `insert_disk` and `eject_disk` | Drives 1 and 2 only | Fixed: drives 1 to 4 |
-| Attach and detach drive commands | Offered for an Apple II's second drive | Fixed: hidden. External drives are set on the Machine page |
+| Attach and detach drive commands | Offered for an Apple II's second drive | Fixed: hidden. External drives are set on the Ports page |
 | WOZ compatibility | The machine flags include the /// and the /// Plus. The RAM check read 0K | Fixed: `MachineConfig::GetTotalRamK` |
 | Disk check in Casso Explorer (Does it boot?) | An SOS disk wasn't tested, with "Apple /// not available" | Fixed: SOS disks boot on the ///, and SOS's error messages have verdicts |
 | Disk inspector, CassoLink, file commands | Work on images, not on the machine | Works |

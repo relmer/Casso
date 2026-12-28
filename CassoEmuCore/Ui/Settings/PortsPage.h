@@ -23,9 +23,9 @@ class SettingsPanelState;
 //  Settings > Ports, on a //c or an Apple ///: the machine's connectors down
 //  the left, each with the device on it as text, and the selected connector's
 //  device and options in the panel at the right. Port 1 is the printer port
-//  and port 2 the modem port; both take the same devices. An Apple /// has one
-//  row, its serial port. The disk port's row has the drives on the port, and
-//  its panel the chain editor. Tab goes through the
+//  and port 2 the modem port; both take the same devices. An Apple /// has two
+//  rows, its serial port and its disk port. The disk port's row has the
+//  drives on the port, and its panel the chain editor. Tab goes through the
 //  connectors in order, and through the selected one's options right after
 //  it. Up and Down move from one connector to the next. Present only while
 //  the staged machine has the ports. Edits are staged in SettingsPanelState.
@@ -82,7 +82,14 @@ public:
 
 private:
     static int           GetPortRow       (SerialPortId port) { return (port == SerialPortId::Port2) ? kPort2Row : kPort1Row; }
-    int                  GetShownRowCount () const { return m_hasOnePort ? 1 : kRowCount; }
+    int                  GetShownRowCount () const { return m_hasOnePort ? kRowCount - 1 : kRowCount; }
+
+    // A row's place in the list, and the row at a place. With one serial port
+    // the disk port's row is right after it, and port 2's row is hidden.
+    bool                 IsRowShown       (int row) const   { return !m_hasOnePort || row != kPort2Row; }
+    int                  GetRowIndex      (int row) const   { return (m_hasOnePort && row == kDiskRow) ? kPort2Row : row; }
+    int                  GetRowAt         (int index) const { return (m_hasOnePort && index == kPort2Row) ? kDiskRow : index; }
+    int                  GetShownRow      (int row) const;
     static SerialPortId  GetRowPort       (int row)           { return (row == kPort2Row) ? SerialPortId::Port2 : SerialPortId::Port1; }
 
     SerialAttachmentView  & GetView (int row) { return (row == kPort2Row) ? m_port2 : m_port1; }
@@ -112,7 +119,7 @@ private:
     SettingsDetailGroup                     m_detailGroup;
 
     int                                     m_selectedRow = kPort1Row;
-    bool                                    m_hasOnePort  = false;       // the Apple ///'s serial port alone
+    bool                                    m_hasOnePort  = false;       // the Apple ///: no port 2
     bool                                    m_hasLayout   = false;
     RECT                                    m_baseRect    = {};
     RECT                                    m_panelRect   = {};

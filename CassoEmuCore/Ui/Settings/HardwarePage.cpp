@@ -166,8 +166,6 @@ HardwarePage::HardwarePage(std::wstring title)
     }
 
     Adopt (m_memorySizeDropdown);
-    Adopt (m_drivesLabel);
-    Adopt (m_drivesDropdown);
     Adopt (m_proFileLabel);
     Adopt (m_proFileDropdown);
     Adopt (m_interlace);
@@ -585,7 +583,6 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     }
 
     m_memorySizeDropdown.SetPopupHost (host);
-    m_drivesDropdown.SetPopupHost     (host);
     m_proFileDropdown.SetPopupHost    (host);
     m_memoryDropdown.SetPopupHost     (host);
 
@@ -1280,9 +1277,8 @@ std::string HardwarePage::MakeJoystickDevice (int choice, size_t port)
 //
 //  HardwarePage::RebuildBanked
 //
-//  The Apple ///'s memory size, external drives and ProFile placement. A
-//  change in whether the machine has them moves every row below, so the page
-//  is laid out again.
+//  The Apple ///'s memory size and ProFile placement. A change in whether the
+//  machine has them moves every row below, so the page is laid out again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1318,15 +1314,6 @@ void HardwarePage::RebuildBanked (SettingsPanelState & state)
 
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
-    });
-
-    m_drivesDropdown.SetItems    (MakeDriveChoices (info.maxExternalDrives));
-    m_drivesDropdown.SetSelected (prefs.externalDrives);
-    m_drivesDropdown.SetSelect   ([statePtr = &state] (int choice)
-    {
-        HRESULT  hr = statePtr->SetExternalDrives (choice);
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
     });
 
     m_proFileDropdown.SetItems    (MakeProFileChoices());
@@ -1395,61 +1382,28 @@ void HardwarePage::SyncInterlace()
 //
 //  HardwarePage::PlaceBankedRows
 //
-//  The Apple ///'s external drives and ProFile placement rows, below the
-//  joystick ports. Returns the top of the next row.
+//  The Apple ///'s ProFile placement row, below the joystick ports. Returns
+//  the top of the next row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int HardwarePage::PlaceBankedRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap)
 {
-    m_drivesLabel.SetText     (L"External drives:");
-    m_proFileLabel.SetText    (L"ProFile placement:");
-    m_drivesLabel.SetVisible     (m_showBanked);
-    m_drivesDropdown.SetVisible  (m_showBanked);
+    m_proFileLabel.SetText       (L"ProFile placement:");
     m_proFileLabel.SetVisible    (m_showBanked);
     m_proFileDropdown.SetVisible (m_showBanked);
 
     if (m_showBanked)
     {
-        m_drivesLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-        m_drivesDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
-        y += rowHeight + sectionGap;
-
         m_proFileLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
         m_proFileDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
         y += rowHeight + sectionGap;
     }
 
-    m_drivesLabel.Layout     (m_drivesLabel.GetBounds(), m_scaler);
-    m_drivesDropdown.Layout  (m_drivesDropdown.GetBounds(), m_scaler);
     m_proFileLabel.Layout    (m_proFileLabel.GetBounds(), m_scaler);
     m_proFileDropdown.Layout (m_proFileDropdown.GetBounds(), m_scaler);
 
     return y;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HardwarePage::MakeDriveChoices
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<std::wstring> HardwarePage::MakeDriveChoices (int maxDrives)
-{
-    std::vector<std::wstring>  choices = { L"None" };
-
-
-
-    for (int count = 1; count <= maxDrives; count++)
-    {
-        choices.push_back (std::to_wstring (count));
-    }
-
-    return choices;
 }
 
 
