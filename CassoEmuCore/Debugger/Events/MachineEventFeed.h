@@ -19,6 +19,7 @@
 #include "Machines/Apple2/Common/Disk2Event.h"
 
 class MachineHost;
+class ProgramStartMonitor;
 
 
 
@@ -116,18 +117,20 @@ public:
     void  OnCall           (Word target)         override;
     void  OnReturn         (Word pc)             override;
     void  OnInterrupt      (Word pc, bool isNmi) override;
+    void  OnJump           (Word from, Word target) override;
 
 private:
-    void                 Attach          (MachineHost & machine);
-    void                 AttachDiskCards ();
-    void                 AttachCpu       ();
-    void                 ClearOutputs    ();
-    bool                 HasOutput       (IoLogKind kind) const;
-    CpuFetchObservers  * GetCpuObservers () const;
-    bool                 IsRecording     () const { return *m_isRecording; }
-    void                 EmitInput       (InputEventType type, Word address, Byte value, uint8_t flags);
-    void                 EmitIo          (const IoEvent & event, std::span<const Byte> bytes = {});
-    void                 EmitSpeaker     (Word address);
+    void                 Attach            (MachineHost & machine);
+    void                 AttachDiskCards   ();
+    void                 AttachCpu         ();
+    void                 ClearOutputs      ();
+    void                 UpdateReturnWatch ();
+    bool                 HasOutput         (IoLogKind kind) const;
+    CpuFetchObservers  * GetCpuObservers   () const;
+    bool                 IsRecording       () const { return *m_isRecording; }
+    void                 EmitInput         (InputEventType type, Word address, Byte value, uint8_t flags);
+    void                 EmitIo            (const IoEvent & event, std::span<const Byte> bytes = {});
+    void                 EmitSpeaker       (Word address);
 
     static constexpr bool  s_kAlways = true;
 
@@ -138,6 +141,7 @@ private:
     std::vector<DiskEntry>       * m_diskOut      = nullptr;
     std::vector<InputEntry>      * m_inputOut     = nullptr;
     const bool                   * m_isRecording  = &s_kAlways;
+    ProgramStartMonitor          * m_starts       = nullptr;     // the running machine's
     IoEventDecoder                 m_decoder;
     IoEventDecoder::Events         m_ioEvents;
     IoAccessFilter                 m_ioFilter;

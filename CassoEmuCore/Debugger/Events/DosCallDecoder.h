@@ -62,6 +62,20 @@ public:
     //  A call is in progress, so returns matter.
     bool  IsPending () const { return m_mliReturn != 0 || m_fileReturn != 0 || m_sectorReturn != 0; }
 
+    //  The entry points and the file manager's parameters, and whether the
+    //  operating system is there.
+    static constexpr Word  kMliEntry        = 0xBF00;
+    static constexpr Word  kFileVector      = 0x03D6;
+    static constexpr Word  kFileExternal    = 0xAAFD;
+    static constexpr Word  kFileManager     = 0xAB06;
+    static constexpr Word  kFileParameters  = 0xB5BB;
+
+    static Byte  Read        (MachineHost & machine, Word address);
+    static Word  ReadWord    (MachineHost & machine, Word address);
+    static bool  IsProDos    (MachineHost & machine);
+    static bool  IsDos       (MachineHost & machine);
+    static bool  IsFileEntry (Word target) { return target == kFileVector || target == kFileExternal || target == kFileManager; }
+
 private:
     //  Bytes of memory a call reads or writes.
     struct Range
@@ -70,13 +84,8 @@ private:
         Word  length  = 0;
     };
 
-    static constexpr Word  kMliEntry        = 0xBF00;
     static constexpr Word  kMliActive       = 0xBF9B;
     static constexpr Word  kMliReturn       = 0xBF9C;
-    static constexpr Word  kFileVector      = 0x03D6;
-    static constexpr Word  kFileExternal    = 0xAAFD;
-    static constexpr Word  kFileManager     = 0xAB06;
-    static constexpr Word  kFileParameters  = 0xB5BB;
     static constexpr Word  kFileSubcall     = 1;
     static constexpr Byte  kFileReadCall    = 0x03;
     static constexpr Byte  kFileWriteCall   = 0x04;
@@ -89,11 +98,6 @@ private:
     static constexpr int   kMaxPath         = 64;
     static constexpr int   kDosNameLength   = 30;
 
-    static Byte  Read           (MachineHost & machine, Word address);
-    static Word  ReadWord       (MachineHost & machine, Word address);
-    static bool  IsProDos       (MachineHost & machine);
-    static bool  IsDos          (MachineHost & machine);
-    static bool  IsFileEntry    (Word target) { return target == kFileVector || target == kFileExternal || target == kFileManager; }
     static void  ReadProDosCall (MachineHost & machine, Word returnPc, Decoded & outDecoded);
     static void  ReadFileCall   (MachineHost & machine, Decoded & outDecoded);
     static void  ReadSectorCall (MachineHost & machine, Word block, Decoded & outDecoded);

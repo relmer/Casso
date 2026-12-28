@@ -25,6 +25,9 @@ void MachineEventFeed::AttachToCaches (
     m_inputCache  = caches.input;
     m_ioCaches    = caches.io;
     m_isRecording = (isRecording != nullptr) ? isRecording : &s_kAlways;
+    m_starts      = &machine.GetStartMonitor();
+
+    m_starts->Follow (m_isRecording);
 
     Attach (machine);
 }
@@ -107,6 +110,7 @@ void MachineEventFeed::ClearOutputs()
     m_ioCaches    = {};
     m_ioOuts      = {};
     m_isRecording = &s_kAlways;
+    m_starts      = nullptr;
 }
 
 
@@ -189,6 +193,11 @@ void MachineEventFeed::AttachCpu()
 
     observers->SetCallSink (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
 
+    if (m_starts != nullptr)
+    {
+        observers->SetJumpPages (ProgramStartMonitor::GetJumpPages());
+    }
+
     OnKeyframe();
 }
 
@@ -234,6 +243,11 @@ void MachineEventFeed::Detach (MachineHost & machine)
     if (GetCpuObservers() != nullptr)
     {
         GetCpuObservers()->SetCallSink (nullptr, nullptr);
+    }
+
+    if (m_starts != nullptr)
+    {
+        m_starts->Follow (nullptr);
     }
 
     m_machine  = nullptr;
@@ -293,7 +307,7 @@ void MachineEventFeed::OnKeyframe()
     }
 
     m_dosDecoder.Seed (*m_machine);
-    observers->SetReturnWatch (m_dosDecoder.IsPending());
+    UpdateReturnWatch();
 }
 
 
@@ -751,6 +765,12 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 
 void MachineEventFeed::OnCall (Word target)
 {
+    if (m_starts != nullptr)
+    {
+        m_starts->OnCall (target);
+        UpdateReturnWatch();
+    }
+
     if (!m_dosDecoder.OnCall (*m_machine, target, m_dosCall))
     {
         return;
@@ -786,15 +806,52 @@ void MachineEventFeed::OnReturn (Word pc)
 
 
 
-    if (!m_dosDecoder.IsPending())
+    if (m_starts != nullptr)
     {
-        GetCpuObservers()->SetReturnWatch (false);
+        m_starts->OnReturn (pc);
     }
+
+    UpdateReturnWatch();
 
     if (isListed)
     {
         OnCommEvent (m_dosCall.event, m_dosCall.data);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnJump
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnJump (Word from, Word target)
+{
+    if (m_starts != nullptr)
+    {
+        m_starts->OnJump (from, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::UpdateReturnWatch
+//
+//  Returns matter only while a call one of the two decodes is in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::UpdateReturnWatch()
+{
+    GetCpuObservers()->SetReturnWatch (m_dosDecoder.IsPending() || (m_starts != nullptr && m_starts->IsPending()));
 }
 
 

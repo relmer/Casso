@@ -231,6 +231,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\DirectBootGuestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestDiskAccessTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestFileTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProgramStartTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestMerlinTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSerialLoaderTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestStartupProgramTests.cpp" />
