@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/DriveLogGrouper.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DeviceEventText.h"
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
 #include "Devices/Floppy35/Floppy35Event.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
@@ -44,33 +45,6 @@ void DriveLogGrouper::EndGroups (bool isUnknown)
     {
         m_maps.clear();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveLogGrouper::GetFloppyBlock
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint32_t DriveLogGrouper::GetFloppyBlock (int track, int side, int sector)
-{
-    constexpr int  kZoneTracks   = 16;
-    constexpr int  kOuterSectors = 12;
-    constexpr int  kSides        = 2;
-    int            block         = 0;
-
-
-
-    for (int i = 0; i < track; i++)
-    {
-        block += kSides * (kOuterSectors - i / kZoneTracks);
-    }
-
-    return (uint32_t) (block + side * (kOuterSectors - track / kZoneTracks) + sector);
 }
 
 
@@ -134,7 +108,7 @@ std::string DriveLogGrouper::AddBlocks (const IoLogRow & row, uint32_t & outFirs
     else
     {
         isBlocks = event.reg == (Byte) Floppy35Op::DataRead || event.reg == (Byte) Floppy35Op::DataWrite;
-        outFirst = isBlocks ? GetFloppyBlock (event.value, event.lines, event.command) : 0;
+        outFirst = isBlocks ? DeviceEventText::GetFloppyBlock (event.value, event.lines, event.command) : 0;
         outCount = isBlocks ? 1 : 0;
 
         if (event.reg == (Byte) Floppy35Op::Insert || event.reg == (Byte) Floppy35Op::Eject)
@@ -255,7 +229,8 @@ void DriveLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
     const IoEvent  & event  = rows[first].event;
     const IoEvent  & last   = rows[GetLast (first)].event;
     std::wstring   & text   = out[DeviceLogPane::kEvent].text;
-    size_t           fields = 0;
+    size_t           passed = 0;
+    size_t           latest = first;
     bool             isStep = false;
 
 
@@ -276,14 +251,22 @@ void DriveLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
 
     for (size_t at = first; at < rows.size(); at = GetNext (at))
     {
-        isStep  = isStep || rows[at].event.reg == (Byte) Floppy35Op::Step;
-        fields += rows[at].event.reg == (Byte) Floppy35Op::AddressMark ? 1 : 0;
+        isStep = isStep || rows[at].event.reg == (Byte) Floppy35Op::Step;
+
+        if (rows[at].event.reg == (Byte) Floppy35Op::AddressMark)
+        {
+            passed++;
+            latest = at;
+        }
     }
 
     text = std::format (L"{} track {}, side {}", isStep ? L"Seek to" : L"On", last.value, last.lines);
 
-    if (fields > 0)
+    if (passed > 0)
     {
-        text += std::format (L", {} address field{} passed", fields, (fields == 1) ? L"" : L"s");
+        const IoEvent  & mark  = rows[latest].event;
+        uint32_t         block = DeviceEventText::GetFloppyBlock (mark.value, mark.lines, mark.command);
+
+        text += (passed == 1) ? std::format (L", block {} passed", block) : std::format (L", {} blocks passed, the last block {}", passed, block);
     }
 }

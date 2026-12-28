@@ -1063,7 +1063,7 @@ void BreakpointDialog::ShowFieldsForType()
 
     default:
         m_addressLabel.SetText   (L"Address");
-        m_address.SetPlaceholder (L"An address, symbol or range");
+        m_address.SetPlaceholder (L"An address, symbol, or range");
         break;
     }
 
@@ -1640,8 +1640,8 @@ std::wstring BreakpointDialog::GetConditionTip (Type type)
 
 
     tip  = std::format (L"{} breakpoint can set conditions using these items:\n", GetTypeArticle (type));
-    tip += L"The registers: A, X, Y, S, P and PC\n";
-    tip += L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V and P.N, each 0 or 1\n";
+    tip += L"The registers: A, X, Y, S, P, and PC\n";
+    tip += L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V, and P.N, each 0 or 1\n";
     tip += L"Memory: *addr for the byte at addr, and symbols by name\n";
 
     if (isMemory)
@@ -1802,7 +1802,7 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 
 
     tip  = L"Each hit writes this message to the console, with each expression in braces evaluated at the hit, in hex.\n";
-    tip += L"An expression reads the registers, the flags, memory and symbols, as a condition does.\n";
+    tip += L"An expression reads the registers, the flags, memory, and symbols, as a condition does.\n";
     tip += L"A .b or .w after a symbol reads its byte or word.\n";
 
     if (isMemory)

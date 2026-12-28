@@ -466,7 +466,7 @@ HeatStrip::HeadingTip HeatStrip::GetHeadingTip (bool isTokens)
 
     tip.text = isTokens ? L"How often BASIC ran the line: the hotter the color, the\n"
                           L"more often. A line that hasn't run has no color.\n"
-                        : L"How often the line's bytes were run, read or written.\n"
+                        : L"How often the line's bytes were run, read, or written.\n"
                           L"Each block is a byte, or a share of a long line's bytes,\n"
                           L"in the color of what was done to it most.\n"
                           L"A byte that nothing touched has no color.\n";

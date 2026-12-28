@@ -1567,7 +1567,7 @@ void ExecutionHandlers::ShowCycles (DebugSession & session, const DebugCommand &
     else if (which == "PART")                 { reply.data = CyclesData { session.GetTripCycles (total) }; }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL or PART.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL, or PART.");
     }
 }
 
@@ -1759,7 +1759,7 @@ bool ExecutionHandlers::TryParseCount (const std::string & text, uint64_t & outV
 
 bool ExecutionHandlers::TryParseSeek (const std::string & text, ReverseCommand & command, uint64_t & argument, std::string & error)
 {
-    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n or INSTR n.";
+    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n, or INSTR n.";
     static constexpr uint64_t     kMsPerS = 1000;
     static constexpr uint64_t     kMaxMs  = UINT64_MAX / kMsPerS;
     std::istringstream            words (text);

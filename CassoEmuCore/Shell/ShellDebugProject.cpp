@@ -711,7 +711,7 @@ void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
     else if (!verb.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PROJECT takes SAVEAS [level] file, OPEN [level] file, KEEP level item, NEW level, CLEAR level or MERGE, or nothing.");
+                        "PROJECT takes SAVEAS [level] file, OPEN [level] file, KEEP level item, NEW level, CLEAR level, or MERGE, or nothing.");
     }
 
     if (reply.status == CommandStatus::Ok)
@@ -804,7 +804,7 @@ void ShellDebugProject::RunKeep (std::string text, ProjectLevel level, Reply & r
 
     if (text.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "Type BP, W, BM, ZP, SKIP, DATA or SYM and which one after the level.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "Type BP, W, BM, ZP, SKIP, DATA, or SYM and which one after the level.");
         return;
     }
 

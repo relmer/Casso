@@ -268,7 +268,7 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Address", DxuiTextHAlign::Left,   70,  hasAddress, L"The address the CPU accessed or called" },
              { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  140,  hasSource,  L"The device or program the entry is from" },
-             { L"Instruction", DxuiTextHAlign::Left, 160, hasInstruction, L"The instruction the CPU was at, and its symbol" },
+             { L"Instruction", DxuiTextHAlign::Left, 160, hasInstruction, L"The instruction and symbol at the PC" },
              { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The program's interrupt handler, and its symbol. When the CPU's vector is to Apple's ROM, it is the address at $03FE" },
              { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"What the program's reads and writes go to after the change" },
              { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file the blocks or the call are for, from the directories the program read before it" },

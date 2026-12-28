@@ -564,7 +564,7 @@ void MemoryWindowGroup::Configure()
     m_commands     = std::make_unique<MemoryBarCommands>  (std::move (handlers));
     m_addressEntry = std::make_unique<MemoryAddressEntry> (m_box);
 
-    m_addressEntry->SetTooltips (L"Address: a hex address, a register, a symbol or an expression such as (3E),Y; Enter goes there",
+    m_addressEntry->SetTooltips (L"Address: a hex address, a register, a symbol, or an expression such as (3E),Y; Enter goes there",
                                  L"Addresses entered before");
 
     m_bar->SetTextRenderer  (m_paneWindow.GetTextRenderer());

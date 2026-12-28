@@ -793,7 +793,7 @@ namespace DebugModeTests
             rig.AssertContains ("Tape: Stopped, 0:00.0 of 0:10.0");
             rig.AssertContains ("Tape: Playing, 0:00.0 of 0:10.0");
             rig.AssertContains ("Tape: none");
-            rig.AssertContains ("TAPE takes INFO, INSERT file, PLAY, STOP, REWIND or EJECT.");
+            rig.AssertContains ("TAPE takes INFO, INSERT file, PLAY, STOP, REWIND, or EJECT.");
         }
 
         //  TAPE INSERT reads the file through the session; a run with the

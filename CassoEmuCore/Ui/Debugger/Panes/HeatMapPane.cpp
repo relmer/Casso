@@ -20,7 +20,7 @@
 //  The address box's entry on the bar, and its tip while what it has is an
 //  address.
 static constexpr int              s_kAddressEntryId = 1000;
-static constexpr const wchar_t *  s_kAddressTip     = L"Address: a hex address, a register, a symbol or an expression; Enter moves the map to it at the largest zoom";
+static constexpr const wchar_t *  s_kAddressTip     = L"Address: a hex address, a register, a symbol, or an expression; Enter moves the map to it at the largest zoom";
 
 //  The rows a menu on a byte or a heat map cell gets for its last accesses.
 static constexpr HeatMapView::PickAction  s_kAccessRows[] =

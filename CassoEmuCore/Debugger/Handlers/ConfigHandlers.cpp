@@ -453,7 +453,7 @@ void ConfigHandlers::SaveAll (DebugSession & session, const DebugCommand & comma
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers and bookmarks{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers, and bookmarks{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
 }
 
 
@@ -518,7 +518,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK takes INFO, SLOT, EJECT, INSERT or PROTECT.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK takes INFO, SLOT, EJECT, INSERT, or PROTECT.");
     }
 }
 
@@ -684,7 +684,7 @@ void ConfigHandlers::Tape (DebugSession & session, const DebugCommand & command,
     }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "TAPE takes INFO, INSERT file, PLAY, STOP, REWIND or EJECT.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "TAPE takes INFO, INSERT file, PLAY, STOP, REWIND, or EJECT.");
     }
 }
 
@@ -816,7 +816,7 @@ void ConfigHandlers::Log (DebugSession & session, const DebugCommand & command, 
     else if (level == "ALL")                                                              { session.SetLogLevel (LogLevel::All); }
     else if (!level.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "LOG takes NONE, ERROR, WARN, INFO, DEFAULT, ALL, OFF or ON.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "LOG takes NONE, ERROR, WARN, INFO, DEFAULT, ALL, OFF, or ON.");
         return;
     }
 

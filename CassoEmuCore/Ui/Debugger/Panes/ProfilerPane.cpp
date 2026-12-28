@@ -730,7 +730,7 @@ void ProfilerPane::SetBarEntries()
     add (s_kProfileReset, L"Reset",   L"Start the counts over",           DxuiToolbar::Kind::Command, 0, [this] { RunProfile ("RESET"); }, s_kpszMdl2Refresh);
     add (s_kProfileSave,  L"Save...", L"Save the profile to a text file", DxuiToolbar::Kind::Command, 0, [this] { Save(); },            s_kpszMdl2Save);
 
-    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses or opcodes", DxuiToolbar::Kind::DropDown, 1, [] {});
+    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses, or opcodes", DxuiToolbar::Kind::DropDown, 1, [] {});
     command->labelText = [this] { return std::wstring (ProfileRows::GetViewLabel (m_view)); };
 
     m_bar.GetBar()->SetEntries (std::move (entries));

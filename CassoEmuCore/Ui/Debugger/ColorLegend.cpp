@@ -261,7 +261,7 @@ const wchar_t * ColorLegend::GetText (Meaning meaning)
     {
     case Meaning::PcMarker:           return L"Next instruction to run (PC); drag it to set the next statement";
     case Meaning::PcRow:              return L"Next instruction to run (PC)";
-    case Meaning::NavigatedRow:       return L"Line brought into view by Go to, the call stack or a branch arrow";
+    case Meaning::NavigatedRow:       return L"Line brought into view by Go to, the call stack, or a branch arrow";
     case Meaning::TargetRow:          return L"Where the branch at the PC goes";
     case Meaning::BranchTaken:        return L"Branch taken: the flags as they stand send the PC to the target";
     case Meaning::BranchNotTaken:     return L"Branch not taken: the flags as they stand fall through";

@@ -194,7 +194,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
 
     { DebuggerArea::HelpMenu, L"More walkthroughs",
       L"Help > Walkthroughs lists a walkthrough for each big feature: going back in time, debugging assembly, C, and BASIC, the heat "
-      L"map, logs and device panels, and the profiler.\n\n"
+      L"map, logs, and device panels, and the profiler.\n\n"
       L"Each also opens by itself the first time you use its feature.",
       DebuggerDemo::OpenMenu },
 };

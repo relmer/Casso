@@ -1108,8 +1108,8 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         }
 
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "BPEDIT # takes one definition as BP, BPX, BPR, BPM, BPMR, BPMW, BPMV, BPDISK, BPBASIC, BPBASICVAR or BRKOP would take it, "
-                        "or BRK ON, BRKINT ON or BRKBASIC ON.");
+                        "BPEDIT # takes one definition as BP, BPX, BPR, BPM, BPMR, BPMW, BPMV, BPDISK, BPBASIC, BPBASICVAR, or BRKOP would take it, "
+                        "or BRK ON, BRKINT ON, or BRKBASIC ON.");
         return;
     }
 

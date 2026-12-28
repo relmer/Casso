@@ -628,13 +628,40 @@ std::string DeviceEventText::FormatBlockDrive (const IoEvent & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeviceEventText::GetFloppyBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DeviceEventText::GetFloppyBlock (int track, int side, int sector)
+{
+    constexpr int  kZoneTracks   = 16;
+    constexpr int  kOuterSectors = 12;
+    constexpr int  kSides        = 2;
+    int            block         = 0;
+
+
+
+    for (int i = 0; i < track; i++)
+    {
+        block += kSides * (kOuterSectors - i / kZoneTracks);
+    }
+
+    return (uint32_t) (block + side * (kOuterSectors - track / kZoneTracks) + sector);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeviceEventText::FormatFloppy35
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
 {
-    std::string  place = std::format ("track {}, side {}, sector {}", entry.value, entry.lines, entry.command);
+    std::string  place = std::format ("block {}, track {}, side {}, sector {}", GetFloppyBlock (entry.value, entry.lines, entry.command), entry.value, entry.lines, entry.command);
 
 
 
@@ -646,7 +673,7 @@ std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
     case Floppy35Op::Side:        return std::format ("Select side {}", entry.lines);
     case Floppy35Op::Eject:       return "Eject";
     case Floppy35Op::Insert:      return "Insert";
-    case Floppy35Op::AddressMark: return "Address field, " + place;
+    case Floppy35Op::AddressMark: return "Passed " + place;
     case Floppy35Op::DataRead:    return "Read " + place;
     case Floppy35Op::DataWrite:   return "Write " + place;
     }

@@ -70,7 +70,7 @@ do is documented here, with links there for the syntax.
    - [The Mockingboard](#the-mockingboard)
    - [Video and sound logs](#video-and-sound-logs)
    - [Serial and network logs](#serial-and-network-logs)
-   - [Drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs)
+   - [Drive, DOS, memory, interrupt, and device logs](#drive-dos-memory-interrupt-and-device-logs)
    - [The input log](#the-input-log)
    - [The cassette deck](#the-cassette-deck)
 9. [Applesoft BASIC](#applesoft-basic)
@@ -405,7 +405,7 @@ A status bar runs along the bottom of the window. From the right:
   used, for example `Ln 12, Col 5`. The column is the caret's on the focused
   line, and 1 on a line the keys moved to. It is blank while no source line
   is focused.
-- **The debug projects open**, for the machine, the disk last booted and the
+- **The debug projects open**, for the machine, the disk last booted, and the
   program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
@@ -1932,14 +1932,14 @@ These rows put a device's state in words:
 | Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
 | Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
-| Super Serial Card | The switches as a mode, a baud rate and a data format, and what is attached and its connection. |
+| Super Serial Card | The switches as a mode, a baud rate, and a data format, and what is attached and its connection. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
 | Printer | The printer attached and the last line of text printed. |
 | No-Slot Clock | The time a program would read now. |
 
 The logs are in the **View > Logs** submenu, in the same sections as the device
 panels: the Disk II, input, video, sound, serial and network logs, and the
-[drive, DOS, memory, interrupt and device
+[drive, DOS, memory, interrupt, and device
 logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
@@ -2044,13 +2044,13 @@ are those at the access.
 The debugger window lists each log in a separate pane, **Video log** and
 **Sound log**, opened from **View > Logs** or from the Video and Mockingboard
 panels' menus. A row is an entry, with the text the command lists divided into
-columns that can be sorted, displayed or hidden. The video log shows the
+columns that can be sorted, displayed, or hidden. The video log shows the
 scanline and the line cycle (the CPU cycle within the scanline), whether the
-beam was in the picture, in horizontal blanking or in vertical blanking, the
+beam was in the picture, in horizontal blanking, or in vertical blanking, the
 instruction that made the access, and the display mode after it. The sound log
 shows the cycles since the last entry of its kind, the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
-speaker, a 6522, an AY-3-8910 or the SSI-263. A Mockingboard has two 6522s with
+speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
 heading's chevron narrows the rows to the sources checked. Its Instruction
 column shows the instruction that made the sound. Scrolling to the top rebuilds older entries from history. Clear and
@@ -2060,7 +2060,7 @@ command always list the same log.
 The sound log combines entries into sounds. The speaker's toggles are one row
 for each tone, such as `440 Hz (A4) for 250 ms`, or `Toggled 312 times in 40 ms`
 for a sound with no steady pitch. A program's writes to a Mockingboard chip for
-one update are one row with the notes, volumes and noise they set. How to open
+one update are one row with the notes, volumes, and noise they set. How to open
 these rows is in [one row for several entries](#one-row-for-several-entries).
 
 Many programs change the mode at the same place in every frame. The video log
@@ -2080,7 +2080,7 @@ log's, and turn it off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
 of one frame. The picture shows a band for each mode, with the blanking dimmed,
-and a mark at the selected row's place in the frame. Point to it for the mode, the scanline
+and a mark at the selected row's place in the frame. Point to it for the mode, the scanline,
 and the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
 the bar hides both.
 
@@ -2136,7 +2136,7 @@ shows a row for each connection opening and closing, with the other end's
 address as its text.
 
 A block of an XMODEM transfer is one row with its number and whether its
-checksum or CRC is good. The `ACK`, `NAK`, `EOT` and `CAN` between blocks are
+checksum or CRC is good. The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are
 shown by name.
 
 The AT commands a program sends to a modem and the modem's replies are dimmed,
@@ -2148,7 +2148,7 @@ The network log's list shows a row for each send and receive of a socket. It
 also shows a row for each register the program writes, each command
 to open, listen, connect or close, each change of a socket's state, and each
 DHCP message, with its type and address. The registers written for a command are
-one row with it, or one row with the address, port or value they set when no
+one row with it, or one row with the address, port, or value they set when no
 command follows. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound
 logs are, so they follow a rewind or a seek.
@@ -2171,22 +2171,22 @@ attachments themselves are in [Serial ports](Serial.md).
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
 
-### Drive, DOS, memory, interrupt and device logs
+### Drive, DOS, memory, interrupt, and device logs
 
 Each of these opens from **View > Logs**, and all but the DOS and interrupt
 logs from their devices' panels too. A row shows the time, the cycle, the
 address of the access or call, the slot, the source and what happened. They
 follow a rewind or a seek as the other logs do, and go back as far as history.
-The memory, interrupt and device logs also show the instruction the CPU was at,
+The memory, interrupt, and device logs also show the instruction the CPU was at,
 where the program and not the hardware caused the entry.
 
 - The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
-  block or by track, side and sector, seeks, steps, ejects, the motor, and
-  errors. The File column shows the ProDOS file each block is in, from the
+  block, with the track, side, and sector on a 3.5-inch disk, seeks, steps, ejects,
+  the motor, and errors. The File column shows the ProDOS file each block is in, from the
   directories and index blocks the program read or wrote before it. A file's
   blocks read one after another are one row, such as `Read blocks 63-65`.
 - The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
-  calls: the call, its file, block or track and sector, how long it took, and,
+  calls: the call, its file, block, or track and sector, how long it took, and,
   if it fails, the error and what it means. A call for an open file shows the
   file's name in the File column. A call that DOS or BASIC.SYSTEM makes for a
   program shows the address of the program's call. DOS 3.3 is found only at its
@@ -2197,7 +2197,7 @@ where the program and not the hardware caused the entry.
   after the change. A change that one instruction makes again and again is one
   row with the number of times. The graph over the list has a lane for each
   language card switch, and for any other switch that was on in the time it
-  covers. Zoom, pan and hide it as you do the sound log's.
+  covers. Zoom, pan, and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
   one row, with the cycles until the CPU took it, the cycles until it ended,
@@ -2208,12 +2208,12 @@ where the program and not the hardware caused the entry.
   handler. A request for a movement of the mouse shows its directions.
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
-  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette
+  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
   and a movement of the mouse are one row each.
 
 #### One row for several entries
 
-In the Disk II, sound, input, network, drive, DOS, memory, interrupt and device
+In the Disk II, sound, input, network, drive, DOS, memory, interrupt, and device
 logs, entries that are parts of one thing are one row. Click its arrow, or press
 the Right arrow key, to show each entry under it, and the Left arrow key to hide
 them again. The row's tip shows the number of entries and the first of them.
@@ -2221,8 +2221,8 @@ them again. The row's tip shows the number of entries and the first of them.
 row but not an entry under it, the log shows that entry on a row. In the DOS
 log, a call's row shows its result, so it has no arrow.
 
-Under the Disk II, drive, DOS and device logs' lists, a hex view shows what the selected
-rows read, wrote or printed, or the newest row's bytes when none is selected. They are
+Under the Disk II, drive, DOS, and device logs' lists, a hex view shows what the selected
+rows read, wrote, or printed, or the newest row's bytes when none is selected. They are
 the bytes at the time of the row, so two writes of the same block each show
 their data, also after a rewind or a seek. For a DOS call they are the bytes
 the program read or wrote, and the RWTS and drive rows after it show each
@@ -2669,7 +2669,7 @@ stack pointer rises back to where it was before the call, so RTS, RTI and a
 routine that pulls its return address all end it. A disk that boots ends every
 routine, because the code that started the boot never gets control back. Code
 outside any call is Top level. `PROFILE LIST ROUTINES` lists each routine's
-self cycles, its total with every routine it called, its calls and its cycles
+self cycles, its total with every routine it called, its calls, and its cycles
 per call; a routine that calls itself is counted once in its total. `PROFILE
 LIST TREE` lists the call tree, each routine under its caller. `PROFILE SAVE
 file` writes every table; `PROFILE RESET` clears them.
@@ -2681,7 +2681,7 @@ machine is paused. Its bar builds the profile of a period of history with
 **Show** (Last 5 s, Last 10 s, Last 60 s, Last 5 min or Since history start),
 starts the counts over with the Reset glyph, writes them to a text file with
 the Save glyph, and chooses **Routines**, the view it opens on, **Call tree**,
-**Flame graph**, **Addresses** or **Opcodes**. While the pane is open, the
+**Flame graph**, **Addresses**, or **Opcodes**. While the pane is open, the
 chosen period's profile is built again at a stop a frame or more from the last
 build, so a step doesn't rebuild it. "Loading profile... (n%)" appears over the
 list during a build that takes longer than half a second. When you choose
@@ -2720,10 +2720,10 @@ moves the disassembly to it and selects its row the next time you switch to
 the routines or the call tree; a double-click zooms into it, and a
 double-click on Top level or a caller above zooms back out. Ctrl+wheel over the
 flame graph zooms it around the pointer, so a bar too narrow to read gets
-wider, and Shift+wheel, a horizontal wheel or a drag pans it. The timeline and
+wider, and Shift+wheel, a horizontal wheel, or a drag pans it. The timeline and
 its period don't change.
 
-Ctrl+Plus, Ctrl+Minus and Ctrl+0 zoom the timeline from anywhere in the pane.
+Ctrl+Plus, Ctrl+Minus, and Ctrl+0 zoom the timeline from anywhere in the pane.
 While the flame graph has the focus, from a click or Tab, they zoom it instead,
 around the selected bar. Left and Right pan whichever of the two has the focus.
 
@@ -3023,7 +3023,7 @@ set of columns has separate column widths and a separate Bytes setting.
 
 ## Projects
 
-A debug project has the debugger's configuration for one machine, one disk or
+A debug project has the debugger's configuration for one machine, one disk, or
 one program, and up to three are open together:
 
 1. **Machine**: the machine type, such as Apple //e. It is always open.
@@ -3033,7 +3033,7 @@ one program, and up to three are open together:
    file. On a ProDOS disk that is the last system program started. Under DOS
    3.3 or BASIC.SYSTEM it is also a file started with `BRUN` and a BASIC
    program started with `RUN` or loaded with `LOAD`. A host file is one loaded
-   with **File > Load file into memory...**, `BLOAD`, `BASICLOAD` or a drop.
+   with **File > Load file into memory...**, `BLOAD`, `BASICLOAD`, or a drop.
 
 A boot opens the disk's project and closes the last program's, and a program's
 start opens the program's. Its breakpoints are set before its first instruction
@@ -3044,7 +3044,7 @@ project.
 The items of all three projects are in effect at once:
 
 - breakpoints and the name of each, watches, zero-page pointers, bookmarks,
-  data directives, step filters and loaded symbol files.
+  data directives, step filters, and loaded symbol files.
 
 The rest come from the innermost project, which is the program's when one is
 open:
@@ -3059,8 +3059,8 @@ open:
 - the disassembly options, the heat map's options and range sets, and the
   Disk II and input logs' filters and columns.
 
-The key scheme, the theme, the text size, the history settings and the window's
-layout (the panes, the closed panes, the pane with the focus, the docks and the
+The key scheme, the theme, the text size, the history settings, and the window's
+layout (the panes, the closed panes, the pane with the focus, the docks, and the
 open views) are yours rather than a program's, and are the same for every
 project.
 
@@ -3071,8 +3071,8 @@ choose it in **New items go to** on the status bar's project menu. Two kinds of
 breakpoint go elsewhere: one at a ROM address goes to the machine's project,
 and one on a source line or a symbol goes to the project of its debug file.
 
-The **Kept for** column of the Breakpoints, Watches, Bookmarks, Step filters
-and Data ranges panes shows each item's project as **Machine**, **Disk** or
+The **Kept for** column of the Breakpoints, Watches, Bookmarks, Step filters,
+and Data ranges panes shows each item's project as **Machine**, **Disk**, or
 **Program**, and a heading in the symbols panes shows it for a loaded file. To
 move items to another project, select them and choose **Keep for** on the row's
 menu, or on the heading's for a symbol file. The breakpoint dialog has
@@ -3103,7 +3103,7 @@ innermost project.
 | Command | Effect |
 |---|---|
 | `PROJECT` | List the open projects, the number of items and the file of each, and where new items go |
-| `PROJECT KEEP level BP #...` | Move breakpoints to `MACHINE`, `DISK` or `PROGRAM`; `W`, `BM` and `ZP` in place of `BP` move watches, bookmarks and zero-page pointers |
+| `PROJECT KEEP level BP #...` | Move breakpoints to `MACHINE`, `DISK`, or `PROGRAM`; `W`, `BM`, and `ZP` in place of `BP` move watches, bookmarks, and zero-page pointers |
 | `PROJECT KEEP level SKIP range` | Move a step filter, given by its range or its routine's name |
 | `PROJECT KEEP level DATA addr` | Move the data directive that starts at an address |
 | `PROJECT KEEP level SYM table` | Move the file loaded into a symbol table |

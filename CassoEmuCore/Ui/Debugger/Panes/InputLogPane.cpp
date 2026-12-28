@@ -203,7 +203,7 @@ const wchar_t * InputLogPane::GetLaneTip (Lane lane)
         L"List the guest's keyboard soft-switch reads ($C000, $C010)",
         L"List game-port reads for pairs viewed as a joystick",
         L"List game-port reads for pairs viewed as paddles",
-        L"List the host's keys, auto-repeat and pastes",
+        L"List the host's keys, auto-repeat, and pastes",
         L"List the host's mouse moves and buttons",
     };
 
@@ -574,7 +574,7 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
              { L"Instruction", DxuiTextHAlign::Left, 160, true, L"The instruction that read or wrote the soft switch, and its symbol" },
-             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis or port, for host and guest rows alike" },
+             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis, or port, for host and guest rows alike" },
              { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
              { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
 }

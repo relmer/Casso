@@ -33,6 +33,10 @@ public:
     //  or empty for one that is not for a movement.
     static std::string  GetMovement    (const IoEvent & entry);
 
+    //  The block a two-sided 3.5-inch disk's sector is in. The outer tracks
+    //  have more sectors than the inner ones, in five zones of 16 tracks.
+    static uint32_t     GetFloppyBlock (int track, int side, int sector);
+
     //  The program's handler for an interrupt the CPU took, which is the
     //  address in its vector unless the ROM jumps to another; 0 for unknown.
     static Word         GetHandler     (const IoEvent & entry);

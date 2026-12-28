@@ -263,7 +263,7 @@ void SymbolHandlers::List (DebugSession & session, const DebugCommand & command,
     if (!text.empty() && !SymbolTable::TryGetTableId (text, table))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "SYMLIST takes a table: MAIN, BASIC, ASM, USER, USER2, SRC, SRC2, DOS33 or PRODOS.");
+                        "SYMLIST takes a table: MAIN, BASIC, ASM, USER, USER2, SRC, SRC2, DOS33, or PRODOS.");
         return;
     }
 

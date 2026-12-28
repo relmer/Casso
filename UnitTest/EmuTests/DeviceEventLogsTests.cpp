@@ -792,7 +792,7 @@ path:   .byte 2,"/A"
 
             entries = session.GetRebuilt (IoLogKind::Drive);
             AssertHas (entries, "3.5-inch drive 1", "Motor on");
-            AssertHas (entries, "3.5-inch drive 1", "Read track 0, side 0, sector 0");
+            AssertHas (entries, "3.5-inch drive 1", "Read block 0, track 0, side 0, sector 0");
             Assert::IsTrue (std::ranges::all_of (entries, [] (const Entry & e) { return e.event.reg != static_cast<Byte> (Floppy35Op::DataRead) || (e.data != nullptr && e.data->size() == Gcr35Track::kDataBytes); }),
                             L"every sector read has its bytes");
         }

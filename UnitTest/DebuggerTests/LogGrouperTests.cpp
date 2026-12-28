@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/DeviceEventText.h"
 #include "Debugger/DiskLogicalMap.h"
 #include "Debugger/IoEventLog.h"
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
@@ -517,11 +518,33 @@ namespace LogGrouperTests
         //  with 11 sectors.
         TEST_METHOD (AFloppySectorsBlockFollowsTheDisksZones)
         {
-            Assert::AreEqual (0u,    DriveLogGrouper::GetFloppyBlock (0,  0, 0));
-            Assert::AreEqual (12u,   DriveLogGrouper::GetFloppyBlock (0,  1, 0));
-            Assert::AreEqual (384u,  DriveLogGrouper::GetFloppyBlock (16, 0, 0));
-            Assert::AreEqual (395u,  DriveLogGrouper::GetFloppyBlock (16, 1, 0));
-            Assert::AreEqual (1599u, DriveLogGrouper::GetFloppyBlock (79, 1, 7));
+            Assert::AreEqual (0u,    DeviceEventText::GetFloppyBlock (0,  0, 0));
+            Assert::AreEqual (12u,   DeviceEventText::GetFloppyBlock (0,  1, 0));
+            Assert::AreEqual (384u,  DeviceEventText::GetFloppyBlock (16, 0, 0));
+            Assert::AreEqual (395u,  DeviceEventText::GetFloppyBlock (16, 1, 0));
+            Assert::AreEqual (1599u, DeviceEventText::GetFloppyBlock (79, 1, 7));
+        }
+
+
+        TEST_METHOD (AFloppysSeekShowsTheBlocksItPassed)
+        {
+            constexpr Byte  kStep = (Byte) Floppy35Op::Step;
+            constexpr Byte  kMark = (Byte) Floppy35Op::AddressMark;
+            constexpr Byte  kRead = (Byte) Floppy35Op::DataRead;
+            DxuiListView    list;
+            DeviceLogPane   pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+
+
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, { .cycle = 1000, .kind = IoEventKind::Floppy35, .reg = kStep, .value = 18, .lines = 1 }),
+                MakeIo (2, { .cycle = 2000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 1, .lines = 1 }),
+                MakeIo (3, { .cycle = 3000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 2, .lines = 1 }),
+                MakeIo (4, { .cycle = 4000, .kind = IoEventKind::Floppy35, .reg = kRead, .value = 18, .command = 3, .lines = 1 }) });
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Seek to track 18, side 1, 2 blocks passed, the last block 441"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Read block 442, track 18, side 1, sector 3"),                   GetColumn (pane, DeviceLogPane::kEvent)[2]);
         }
 
 

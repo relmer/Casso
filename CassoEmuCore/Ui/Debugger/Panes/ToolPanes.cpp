@@ -1740,7 +1740,7 @@ void StepFiltersPane::AddFilter()
 
 
 
-        error = isOk ? std::wstring() : std::format (L"{} is not a symbol, an address or a range.", text);
+        error = isOk ? std::wstring() : std::format (L"{} is not a symbol, an address, or a range.", text);
         return isOk;
     });
 

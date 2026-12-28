@@ -110,7 +110,7 @@ void BreakpointGroupHandlers::ActOnGroup (DebugSession & session, const std::vec
 
     if (!isKnown || words.size() != (isRename ? 3u : 2u))
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "BPGROUP takes a name and breakpoint ids, ! and ids, ENABLE, DISABLE, UNGROUP or DELETE and a name, or RENAME and two names.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "BPGROUP takes a name and breakpoint ids, ! and ids, ENABLE, DISABLE, UNGROUP, or DELETE and a name, or RENAME and two names.");
         return;
     }
 

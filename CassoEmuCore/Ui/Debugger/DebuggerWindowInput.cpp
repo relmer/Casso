@@ -1994,7 +1994,7 @@ bool DebuggerWindow::GoToAddressInPane()
         return FindPane (pane) != nullptr && FindPane (pane)->OnGoToKey();
     }
 
-    text = RunTextDialog (L"Go to", L"Address", L"A hex address, PC or a symbol", [this] (const std::wstring & typed, std::wstring & error)
+    text = RunTextDialog (L"Go to", L"Address", L"A hex address, PC, or a symbol", [this] (const std::wstring & typed, std::wstring & error)
     {
         Word  ignored = 0;
 

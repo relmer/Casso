@@ -30,10 +30,6 @@ public:
     //  The file of a row's first block, or empty.
     std::string  GetFile (size_t index) const;
 
-    //  The block a two-sided 3.5-inch disk's sector is in. The outer tracks
-    //  have more sectors than the inner ones, in five zones of 16 tracks.
-    static uint32_t  GetFloppyBlock (int track, int side, int sector);
-
 protected:
     void    Restart   () override;
     void    EndGroups (bool isUnknown) override;
