@@ -5,6 +5,8 @@
 #include "Devices/Serial/TelnetCodec.h"
 #include "Seams/IHostNetwork.h"
 
+class ListenGate;
+
 
 
 
@@ -26,6 +28,11 @@
 //  waits in the PC's socket buffer. With Telnet on, both directions go
 //  through a TelnetCodec, and its replies to the remote end's negotiation
 //  are sent with the data.
+//
+//  A port Windows Firewall would block is not opened, as Windows prompts
+//  the user when a program listens on one. The link is then deferred, and the caller
+//  calls Listen again once IsListenDue is true. A 127.x.x.x address has no
+//  prompt, and is always opened.
 //
 //  Emulation thread only.
 //
@@ -65,6 +72,7 @@ public:
     explicit TcpSerialLink (IHostNetwork * network) : m_network (network) {}
 
     void     SetTelnet      (bool isOn) { m_isTelnet = isOn; }
+    void     SetListenGate  (const ListenGate * gate) { m_gate = gate; }
     HRESULT  Connect        (const std::string & host, uint16_t port);
     HRESULT  Listen         (uint32_t address, uint16_t port);
     void     StopListening  ();
@@ -77,11 +85,19 @@ public:
     bool                 IsConnected     () const { return m_state == State::Connected; }
     bool                 IsListening     () const { return m_listener != nullptr; }
     bool                 HasRemoteClosed () const { return m_hasRemoteClosed; }
+
+    //  The port deferred for the firewall, 0 for none, and whether the
+    //  firewall was read again since.
+    uint16_t             GetDeferredPort () const { return m_deferredPort; }
+    bool                 IsListenDue     () const;
+
     bool                 IsBacklogged    () const { return m_isBacklogged; }
     const std::string  & GetPeer         () const { return m_peer; }
 
 private:
-    static constexpr size_t  kReadChunk = 512;
+    static constexpr size_t    kReadChunk       = 512;
+    static constexpr uint32_t  kLoopbackNetwork = 127;      // the first of an IPv4 address's four numbers
+    static constexpr int       kNetworkShift    = 24;
 
     static std::string  FormatEndpoint (const HostEndpoint & endpoint);
 
@@ -98,6 +114,9 @@ private:
     void  EndConnection  (PollResult & outResult);
 
     IHostNetwork                      * m_network         = nullptr;
+    const ListenGate                  * m_gate            = nullptr;
+    uint16_t                            m_deferredPort    = 0;
+    uint32_t                            m_gateVersion     = 0;      // the gate's version when the port was deferred
     State                               m_state           = State::Idle;
     std::unique_ptr<IHostNameLookup>    m_lookup;
     std::unique_ptr<IHostSocket>        m_socket;

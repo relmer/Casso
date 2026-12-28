@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Serial/TcpSerialLink.h"
+#include "Net/ListenGate.h"
 
 
 
@@ -47,13 +48,16 @@ Error:
 //
 //  TcpSerialLink::Listen
 //
-//  A port another program has bound fails with WSAEADDRINUSE.
+//  A port another program has bound fails with WSAEADDRINUSE. A port the
+//  firewall would block is deferred, which is not a failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TcpSerialLink::Listen (uint32_t address, uint16_t port)
 {
-    HRESULT                       hr       = S_OK;
+    HRESULT                       hr         = S_OK;
+    bool                          isLoopback = (address >> kNetworkShift) == kLoopbackNetwork;
+    bool                          isBlocked  = m_gate != nullptr && !isLoopback && !m_gate->Admits (HostSocketKind::Tcp, port);
     std::unique_ptr<IHostSocket>  listener;
 
 
@@ -61,6 +65,14 @@ HRESULT TcpSerialLink::Listen (uint32_t address, uint16_t port)
     StopListening();
 
     CBREx (m_network != nullptr, E_NOT_VALID_STATE);
+
+    if (isBlocked)
+    {
+        m_deferredPort = port;
+        m_gateVersion  = m_gate->GetVersion();
+    }
+
+    BAIL_OUT_IF (isBlocked, S_OK);
 
     hr = m_network->CreateSocket (HostSocketKind::Tcp, listener);
     CHR (hr);
@@ -83,6 +95,21 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TcpSerialLink::IsListenDue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TcpSerialLink::IsListenDue() const
+{
+    return m_deferredPort != 0 && m_gate->GetVersion() != m_gateVersion;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TcpSerialLink::StopListening
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -90,6 +117,7 @@ Error:
 void TcpSerialLink::StopListening()
 {
     m_listener.reset();
+    m_deferredPort = 0;
 }
 
 

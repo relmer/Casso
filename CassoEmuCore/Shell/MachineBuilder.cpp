@@ -121,7 +121,8 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     m_host.GetSerialLinkReports().Clear();
     m_host.GetConnectors().SetHostServices (MachineConnectors::HostServices { m_services.hostNetwork,
                                                                               m_services.hostSerialPorts,
-                                                                              (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr });
+                                                                              (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr,
+                                                                              m_services.listenGate });
 
     hr = CreateMemoryDevices (config);
     CHR (hr);

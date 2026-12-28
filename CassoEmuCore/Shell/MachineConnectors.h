@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Seams/IHostFirewall.h"
+
 class Acia6551;
 class AciaBridgeEndpoint;
 class AciaPrinterEndpoint;
@@ -9,6 +11,7 @@ class IAciaEndpoint;
 class IByteStream;
 class IHostNetwork;
 class IHostSerialPorts;
+class ListenGate;
 class PrinterByteRing;
 class PrinterCard;
 class SscSwitches;
@@ -19,6 +22,7 @@ struct MachineConfig;
 struct MachineRefs;
 struct SerialPortDevice;
 class SuperSerialCard;
+class TcpSerialLink;
 
 
 
@@ -45,12 +49,13 @@ public:
     //  What the serial attachments reach on the PC, and where they report
     //  problems. A null network or serial port list leaves those attachments
     //  with no PC connectivity, which they report; a null traffic log
-    //  captures nothing.
+    //  captures nothing. With a null gate every port is opened.
     struct HostServices
     {
         IHostNetwork      * network     = nullptr;
         IHostSerialPorts  * serialPorts = nullptr;
         SerialTrafficLog  * trafficLog  = nullptr;
+        const ListenGate  * listenGate  = nullptr;
     };
 
     MachineConnectors (MachineRefs & refs, PrinterByteRing & printerRing, const MachineConfig & config, SerialLinkReports & reports);
@@ -83,6 +88,12 @@ public:
     //  whether a port is a Super Serial Card's. Called on the CPU thread.
     int   GetSerialPortOnTcp (uint16_t tcpPort) const;
     bool  IsSerialPortOnCard (int port) const;
+
+    //  The TCP ports the serial attachments don't listen on because Windows
+    //  Firewall would block them. PublishOpenedPorts publishes each of those
+    //  that has opened since. Called on the CPU thread.
+    std::vector<FirewallPort>  GetDeferredPorts   () const;
+    void                       PublishOpenedPorts ();
 
     //  The parallel card in each slot, and the ImageWriter II attached to the
     //  card in `slot` or taken off it while the machine runs. Called on the
@@ -126,17 +137,28 @@ public:
     const ParallelCards  & GetParallelCards () const noexcept { return m_parallelCards; }
 
 private:
+    //  An attachment that listens on TCP, null for none; and for a TCP
+    //  attachment deferred for the firewall, what to publish once it opens.
+    struct Listener
+    {
+        const TcpSerialLink  * link         = nullptr;
+        uint16_t               tcpPort      = 0;
+        uint32_t               address      = 0;
+        bool                   isPublishDue = false;
+    };
+
     //  Puts `endpoint` on the port in place of whatever was there, closing
     //  the old bridge's stream. `bridge` is the endpoint when it is one.
     void  InstallSerialEndpoint (int port, std::unique_ptr<IAciaEndpoint> endpoint, AciaBridgeEndpoint * bridge);
 
     //  The kinds of device ConnectSerialPort attaches: the ImageWriter II,
     //  a loopback plug or file, and TCP, the modem or a COM port.
-    void     NotifyChange        () const;
-    void     AttachSerialPrinter (int port);
-    HRESULT  AttachCardEndpoint  (int port, const std::string & device, const std::string & path);
-    void     AttachHostLink      (int port, const SerialPortDevice & device);
-    void     UpdatePrinterRing   ();
+    void     NotifyChange         () const;
+    void     AttachSerialPrinter  (int port);
+    HRESULT  AttachCardEndpoint   (int port, const std::string & device, const std::string & path);
+    void     AttachHostLink       (int port, const SerialPortDevice & device);
+    void     UpdatePrinterRing    ();
+    void     PublishListeningPort (int port, const Listener & listener);
 
     //  "Serial port 2" or "Super Serial Card, slot 2", for reports.
     std::string  GetPortTitle (int port) const;
@@ -152,6 +174,7 @@ private:
     std::array<AciaBridgeEndpoint *, kPortCount + 1>              m_serialBridges   = {};
     std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};
     std::array<uint16_t, kPortCount + 1>                          m_serialTcpPorts  = {};   // each connector's TCP port, 0 for none
+    std::array<Listener, kPortCount + 1>                          m_listeners       = {};
 
     //  The ImageWriter II's endpoint on each serial port that has the
     //  printer, ticked with the bridges.

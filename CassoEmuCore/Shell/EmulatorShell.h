@@ -448,7 +448,7 @@ private:
     // the drive status.
     void  ServiceCpuThread             ();
     void  ExecuteCpuSlices             ();
-    void  ReportUthernetListenFailures ();
+    void  ReportListenProblems         ();
     void  CheckImageFiles              ();
 
     // One slice of a frame, watching input held back behind live.
@@ -1046,7 +1046,7 @@ private:
     Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
-    ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens
+    ListenGate              m_listenGate;   // the firewall's verdicts, for the CPU thread's listens
 
     //  Notices raised before the window exists, displayed once it does.
     std::vector<std::wstring>                                          m_pendingNotices;

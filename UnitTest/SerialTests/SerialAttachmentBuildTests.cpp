@@ -9,6 +9,7 @@
 #include "Devices/Serial/AciaTcpEndpoint.h"
 #include "Devices/Serial/SerialLinkReports.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Net/ListenGate.h"
 #include "../EmuTests/TestMachine.h"
 #include "FakeHostSerialPorts.h"
 #include "../NetworkTests/FakeHostNetwork.h"
@@ -270,6 +271,59 @@ namespace SerialAttachmentBuildTestNs
             Assert::IsNull  (acia.GetEndpoint());
             Assert::IsFalse (com3->isOpen);
             Assert::AreEqual<size_t> (0, machine.GetSerialLinkReports().GetReports().size(), L"the problems of each are cleared");
+        }
+
+
+        //  A TCP connection that listens and a modem that takes calls, both
+        //  blocked by the firewall and then allowed.
+        TEST_METHOD (PortsTheFirewallBlocksOpenOnceTheyAreAllowed)
+        {
+            static constexpr uint16_t  kTcpPort   = 1977;
+            static constexpr uint16_t  kModemPort = 6400;
+
+            FakeHostNetwork   network;
+            ListenGate        gate;
+            FirewallSnapshot  snapshot;
+            FirewallProgram   program;
+            FirewallRule      rule;
+            TestMachine       machine ("Apple2c", TestMachine::Slots::AsShipped, [&] (MachineConfig &, MachineBuildServices & services)
+            {
+                services.hostNetwork = &network;
+                services.listenGate  = &gate;
+            });
+            MachineConnectors  & links = machine.GetConnectors();
+
+
+
+            program.path     = L"C:\\Casso\\Casso.exe";
+            rule.name        = L"Casso";
+            rule.application = program.path;
+            rule.profiles    = FirewallProfile::Private;
+            snapshot.active  = FirewallProfile::Private;
+            gate.Set (snapshot, program);
+
+            AssertSucceeded (links.ConnectSerialPort (1, "tcp:1977"));
+            AssertSucceeded (links.ConnectSerialPort (2, "modem:6400"));
+
+            Assert::IsTrue   (links.GetDeferredPorts() == std::vector<FirewallPort> { { HostSocketKind::Tcp, kTcpPort }, { HostSocketKind::Tcp, kModemPort } });
+            Assert::AreEqual (0, links.GetSerialPortOnTcp (kTcpPort), L"the port isn't open, so nothing can connect to it");
+            Assert::IsNull   (network.FindBound (HostSocketKind::Tcp, kTcpPort).get());
+            Assert::AreEqual<size_t> (0, machine.GetSerialLinkReports().GetReports().size(), L"a blocked port is not a failed one");
+
+            snapshot.rules.push_back (rule);
+            gate.Set (snapshot, program);
+
+            for (Acia6551 * acia : machine.GetRefs().serialChips)
+            {
+                acia->Tick (Acia6551::kIdlePollCycles);
+            }
+
+            links.PublishOpenedPorts();
+
+            Assert::IsTrue    (links.GetDeferredPorts().empty());
+            Assert::AreEqual  (1, links.GetSerialPortOnTcp (kTcpPort));
+            Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, kTcpPort).get());
+            Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, kModemPort).get());
         }
     };
 }

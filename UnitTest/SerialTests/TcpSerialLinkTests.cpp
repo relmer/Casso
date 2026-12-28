@@ -2,6 +2,7 @@
 
 #include "Devices/Serial/TcpSerialLink.h"
 #include "Devices/Serial/TelnetCodec.h"
+#include "Net/ListenGate.h"
 #include "../NetworkTests/FakeHostNetwork.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -428,6 +429,85 @@ namespace TcpSerialLinkTestNs
             hr = link.Listen (0, kListenPort);
 
             Assert::AreEqual (HRESULT_FROM_WIN32 (WSAEADDRINUSE), hr);
+        }
+
+
+        //  The firewall with no rule for Casso, or with one that allows it
+        //  every port.
+        static void SetGate (ListenGate & gate, bool isAllowed)
+        {
+            FirewallSnapshot  snapshot;
+            FirewallProgram   program;
+            FirewallRule      rule;
+
+
+
+            program.path     = L"C:\\Casso\\Casso.exe";
+            rule.name        = L"Casso";
+            rule.application = program.path;
+            rule.profiles    = FirewallProfile::Private;
+            snapshot.active  = FirewallProfile::Private;
+
+            if (isAllowed)
+            {
+                snapshot.rules.push_back (rule);
+            }
+
+            gate.Set (snapshot, program);
+        }
+
+
+        TEST_METHOD (APortTheFirewallBlocksIsNotOpenedUntilItIsAllowed)
+        {
+            FakeHostNetwork  network;
+            ListenGate       gate;
+            TcpSerialLink    link (&network);
+            HRESULT          hr = S_OK;
+
+
+
+            SetGate (gate, false);
+            link.SetListenGate (&gate);
+
+            hr = link.Listen (0, kListenPort);
+
+            Assert::AreEqual (S_OK, hr, L"a deferred port is not a failure");
+            Assert::IsFalse  (link.IsListening());
+            Assert::IsNull   (network.FindBound (HostSocketKind::Tcp, kListenPort).get(), L"no socket is opened, so Windows has no prompt");
+            Assert::AreEqual (kListenPort, link.GetDeferredPort());
+            Assert::IsFalse  (link.IsListenDue(), L"nothing has changed yet");
+
+            SetGate (gate, true);
+            Assert::IsTrue (link.IsListenDue(), L"the firewall was read again");
+
+            hr = link.Listen (0, kListenPort);
+
+            Assert::AreEqual  (S_OK, hr);
+            Assert::IsTrue    (link.IsListening());
+            Assert::IsNotNull (network.FindBound (HostSocketKind::Tcp, kListenPort).get());
+            Assert::AreEqual  ((uint16_t) 0, link.GetDeferredPort());
+            Assert::IsFalse   (link.IsListenDue());
+        }
+
+
+        TEST_METHOD (APortOnThisPcOnlyOpensWithoutTheFirewall)
+        {
+            static constexpr uint32_t  kThisPc = 0x7F000001;
+
+            FakeHostNetwork  network;
+            ListenGate       gate;
+            TcpSerialLink    link (&network);
+            HRESULT          hr = S_OK;
+
+
+
+            SetGate (gate, false);
+            link.SetListenGate (&gate);
+
+            hr = link.Listen (kThisPc, kListenPort);
+
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsTrue   (link.IsListening());
         }
 
 

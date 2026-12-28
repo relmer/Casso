@@ -58,6 +58,9 @@ public:
     bool  Poll              (uint64_t cycles) override;
     void  DropConnection    () override;
 
+    //  Set before the chip attaches the endpoint, which is when it listens.
+    void  SetListenGate (const ListenGate * gate) { m_link.SetListenGate (gate); }
+
     const TcpSerialLink &  GetLink () const { return m_link; }
 
 private:

@@ -160,6 +160,11 @@ bool AciaModemEndpoint::Poll (uint64_t cycles)
         m_link.DiscardInbound();
     }
 
+    if (m_link.IsListenDue())
+    {
+        StartListening();
+    }
+
     m_received.clear();
     m_link.Poll (m_modem.IsDataMode() ? room : 0, m_received, result);
 

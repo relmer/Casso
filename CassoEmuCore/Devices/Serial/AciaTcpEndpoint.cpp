@@ -146,6 +146,11 @@ bool AciaTcpEndpoint::Poll (uint64_t cycles)
 
 
 
+    if (m_link.IsListenDue())
+    {
+        StartListening();
+    }
+
     m_received.clear();
     m_link.Poll (room, m_received, result);
 

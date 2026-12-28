@@ -58,7 +58,11 @@ public:
     bool  Poll              (uint64_t cycles) override;
     void  DropConnection    () override;
 
-    const HayesModem &  GetModem () const { return m_modem; }
+    //  Set before the chip attaches the endpoint, which is when it listens.
+    void  SetListenGate (const ListenGate * gate) { m_link.SetListenGate (gate); }
+
+    const HayesModem     & GetModem () const { return m_modem; }
+    const TcpSerialLink  & GetLink  () const { return m_link; }
 
 private:
     static constexpr size_t  kReceiveQueueLimit = 64;

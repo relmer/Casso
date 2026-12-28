@@ -532,25 +532,26 @@ void EmulatorShell::ConfigureNetworkCard (const NetworkCardSettings & settings)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReportUthernetListenFailures
+//  ReportListenProblems
 //
-//  The network card's infobar text: the ports deferred until the firewall
-//  admits them, the listeners moved to a later port, and the ports the guest
+//  The network infobar's text: the Uthernet II's and the serial attachments'
+//  ports deferred until the firewall admits them, the listeners moved to a later port, and the ports the guest
 //  cannot listen on, with the machine's serial connector when that connector
 //  has the port. Passed to the infobar only when it changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::ReportUthernetListenFailures()
+void EmulatorShell::ReportListenProblems()
 {
-    UthernetCard *                                 card     = m_machine.GetRefs().uthernet;
+    UthernetCard *                                 card           = m_machine.GetRefs().uthernet;
     std::vector<W5100SocketBridge::ListenFailure>  failures;
     std::vector<W5100SocketBridge::MovedListen>    moved;
     std::vector<FirewallPort>                      deferred;
+    std::vector<FirewallPort>                      serialDeferred = m_machine.GetConnectors().GetDeferredPorts();
     std::wstring                                   text;
     std::wstring                                   serialText;
     std::wstring                                   sentence;
-    int                                            serial   = 0;
+    int                                            serial         = 0;
 
 
 
@@ -561,7 +562,11 @@ void EmulatorShell::ReportUthernetListenFailures()
         deferred = card->GetDeferredPorts();
     }
 
-    text = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, deferred);
+    m_machine.GetConnectors().PublishOpenedPorts();
+    deferred.insert (deferred.end(), serialDeferred.begin(), serialDeferred.end());
+
+    text       = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, deferred);
+    serialText = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, serialDeferred);
 
     for (const W5100SocketBridge::MovedListen & listen : moved)
     {
@@ -960,7 +965,7 @@ void EmulatorShell::RunCpuThreadFrame()
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();
     UpdateAcceleratorSlowdown();
-    ReportUthernetListenFailures();
+    ReportListenProblems();
     CheckImageFiles();
 
     isPublishDue = m_renderer->PublishFrameIfChanged();

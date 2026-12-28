@@ -485,7 +485,8 @@ void MachineConnectors::UpdatePrinterRing()
 //  attaches it and reports a problem in it to the machine's
 //  SerialLinkReports, so the port has its attachment whether or not the
 //  connection opens. A TCP attachment is published only while it is
-//  listening, since the TCP port of one that is not may be another Casso's.
+//  listening, since the TCP port of one that is not may be another Casso's;
+//  one deferred for the firewall is published once it opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,7 +495,7 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
     Acia6551                        & acia          = *m_serialPorts[(size_t) port];
     std::string                       title         = GetPortTitle (port);
     std::unique_ptr<IAciaEndpoint>    endpoint;
-    const TcpSerialLink             * link          = nullptr;
+    Listener                          listener;
     uint32_t                          listenAddress = 0;
 
 
@@ -513,16 +514,23 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
                                                                                                                device.isTelnet,
                                                                                                                listenAddress });
 
-        link     = &tcp->GetLink();
+        tcp->SetListenGate (m_services.listenGate);
+
+        listener = { &tcp->GetLink(), device.tcpPort, listenAddress, device.IsListening() };
         endpoint = std::move (tcp);
     }
     else if (device.kind == SerialPortDevice::Kind::Modem)
     {
-        endpoint = std::make_unique<AciaModemEndpoint> (acia,
-                                                        m_services.network,
-                                                        m_reports,
-                                                        title,
-                                                        AciaModemEndpoint::Settings { device.isTelnet, device.tcpPort, listenAddress });
+        std::unique_ptr<AciaModemEndpoint>  modem = std::make_unique<AciaModemEndpoint> (acia,
+                                                                                         m_services.network,
+                                                                                         m_reports,
+                                                                                         title,
+                                                                                         AciaModemEndpoint::Settings { device.isTelnet, device.tcpPort, listenAddress });
+
+        modem->SetListenGate (m_services.listenGate);
+
+        listener = { &modem->GetLink(), device.tcpPort, listenAddress, false };
+        endpoint = std::move (modem);
     }
     else
     {
@@ -536,18 +544,80 @@ void MachineConnectors::AttachHostLink (int port, const SerialPortDevice & devic
 
     InstallSerialEndpoint (port, std::move (endpoint), nullptr);
 
-    if (link == nullptr || !link->IsListening())
+    m_listeners[(size_t) port] = listener;
+    PublishOpenedPorts();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::GetDeferredPorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<FirewallPort> MachineConnectors::GetDeferredPorts() const
+{
+    std::vector<FirewallPort>  ports;
+
+
+
+    for (const Listener & listener : m_listeners)
     {
-        return;
+        if (listener.link != nullptr && listener.link->GetDeferredPort() != 0)
+        {
+            ports.push_back ({ HostSocketKind::Tcp, listener.link->GetDeferredPort() });
+        }
     }
 
-    m_serialTcpPorts[(size_t) port] = device.tcpPort;
+    return ports;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::PublishOpenedPorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::PublishOpenedPorts()
+{
+    for (int port = 1; port <= kPortCount; port++)
+    {
+        Listener  & listener = m_listeners[(size_t) port];
+
+        if (listener.isPublishDue && listener.link->IsListening())
+        {
+            listener.isPublishDue = false;
+            PublishListeningPort (port, listener);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::PublishListeningPort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::PublishListeningPort (int port, const Listener & listener)
+{
+    m_serialTcpPorts[(size_t) port] = listener.tcpPort;
 
     //  Casso Explorer finds the port by its file; one that cannot be written
     //  does not stop the port; the port is only unlisted.
     if (m_runningRegistry != nullptr)
     {
-        HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config.name, device.tcpPort, m_serialOnCard[(size_t) port], listenAddress);
+        HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config.name, listener.tcpPort, m_serialOnCard[(size_t) port], listener.address);
 
         IGNORE_RETURN_VALUE (published, S_OK);
     }
@@ -675,6 +745,7 @@ void MachineConnectors::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEn
         UpdatePrinterRing();
     }
 
+    m_listeners[(size_t) port] = Listener();
     m_serialPorts[(size_t) port]->SetEndpoint (endpoint.get());
 
     m_serialBridges[(size_t) port]   = bridge;
@@ -723,6 +794,7 @@ void MachineConnectors::DetachSerialPorts()
     m_serialEndpoints  = {};
     m_serialOnCard     = {};
     m_serialTcpPorts   = {};
+    m_listeners        = {};
     m_printerEndpoints = {};
     m_parallelCards    = {};
     m_parallelPrinters = {};
