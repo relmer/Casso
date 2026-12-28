@@ -31,8 +31,8 @@ ShortcutSet::ShortcutSet()
 //  Starts from the defaults. An override's stroke is removed from a command
 //  that has it only by default, so a new default in a later Casso does not take
 //  the user's shortcut. A stroke in two overrides goes to the first command in
-//  table order. A stroke that can't be parsed is ignored, and a command with no
-//  stroke that can be parsed has its defaults.
+//  table order. A stroke that can't be parsed, or that is a fixed command's, is
+//  ignored, and a command with no other stroke has its defaults.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,7 +49,7 @@ void ShortcutSet::ApplyOverrides (const Overrides & overrides)
         auto    saved     = overrides.find (command.name);
         size_t  firstMine = wanted.size();
 
-        if (saved == overrides.end())
+        if (command.isFixed || saved == overrides.end())
         {
             continue;
         }
@@ -58,7 +58,7 @@ void ShortcutSet::ApplyOverrides (const Overrides & overrides)
         {
             DxuiKeyStroke  stroke;
 
-            if (ShortcutText::TryParseSaved (text, stroke))
+            if (ShortcutText::TryParseSaved (text, stroke) && !EmulatorShortcuts::IsFixedStroke (stroke))
             {
                 wanted.emplace_back (command.commandId, stroke);
             }

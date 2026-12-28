@@ -16,7 +16,8 @@ enum class MainMenuId;
 //  ShortcutCommand
 //
 //  A command that can have a shortcut. `name` is in UserPrefs.json, so it is
-//  never changed once released. A command on no menu has no `menu`.
+//  never changed once released. A command on no menu has no `menu`. A fixed
+//  command always has its defaults, and is not on the Keyboard page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +28,7 @@ struct ShortcutCommand
     std::optional<MainMenuId>   menu;
     std::wstring                label;
     std::vector<DxuiKeyStroke>  defaults;
+    bool                        isFixed   = false;
 };
 
 
@@ -51,6 +53,9 @@ public:
     //  Null when no command has the id or name.
     static const ShortcutCommand  * Find       (WORD commandId);
     static const ShortcutCommand  * FindByName (std::string_view name);
+
+    //  Whether the keys are a fixed command's.
+    static bool  IsFixedStroke (const DxuiKeyStroke & stroke);
 
     static std::vector<ACCEL>  MakeAccelerators (const ShortcutSet & shortcuts, bool isAltAnAppleKey);
 

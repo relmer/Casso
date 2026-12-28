@@ -27,7 +27,7 @@ static constexpr ShortcutNameRow  s_kNameRows[] =
     { IDM_PRINTER_COPY,              "file.copyPrintout"            },
     { IDM_PRINTER_DISCARD,           "file.discardPrintout"         },
     { IDM_FILE_EXIT,                 "file.exit"                    },
-    { IDM_EDIT_COPY_TEXT,            "edit.copyText"                },
+    { IDM_EDIT_COPY_TEXT,            "edit.copyScreenText"          },
     { IDM_EDIT_COPY_SCREENSHOT,      "edit.copyScreenshot"          },
     { IDM_EDIT_PASTE,                "edit.paste"                   },
     { IDM_MACHINE_RESET,             "machine.reset"                },
@@ -168,7 +168,8 @@ const std::vector<ShortcutCommand> & EmulatorShortcuts::GetCommands()
 //  BuildCommands
 //
 //  The menu and the label are the menu table's, so a row added there with no
-//  name here has an empty name, which a unit test reports.
+//  name here has an empty name, which a unit test reports. Paste is Ctrl+V in
+//  every Windows program, so it is fixed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -192,6 +193,7 @@ std::vector<ShortcutCommand> EmulatorShortcuts::BuildCommands()
 
         command.commandId = entry.commandId;
         command.menu      = entry.menu;
+        command.isFixed   = entry.commandId == IDM_EDIT_PASTE;
 
         DxuiMenuBar::ParseMnemonic (entry.label, command.label, mnemonicIndex, mnemonic);
 
@@ -258,6 +260,24 @@ const ShortcutCommand * EmulatorShortcuts::FindByName (std::string_view name)
 
 
     return (it != GetCommands().end()) ? &*it : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFixedStroke
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShortcuts::IsFixedStroke (const DxuiKeyStroke & stroke)
+{
+    return std::ranges::any_of (GetCommands(), [&stroke] (const ShortcutCommand & command)
+    {
+        return command.isFixed && std::ranges::find (command.defaults, stroke) != command.defaults.end();
+    });
 }
 
 

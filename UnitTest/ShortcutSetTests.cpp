@@ -239,10 +239,24 @@ public:
 
 
 
-        set.ApplyOverrides ({ { "machine.pause", { "Ctrl+F9" } }, { "edit.paste", { "Ctrl+F9" } } });
+        set.ApplyOverrides ({ { "machine.pause", { "Ctrl+F9" } }, { "edit.copyScreenText", { "Ctrl+F9" } } });
 
-        Assert::IsTrue (set.FindCommand (kCtrlF9) == (WORD) IDM_EDIT_PASTE);
+        Assert::IsTrue (set.FindCommand (kCtrlF9) == (WORD) IDM_EDIT_COPY_TEXT);
         Assert::IsTrue (set.GetStrokes (IDM_MACHINE_PAUSE).empty());
+    }
+
+
+    //  A UserPrefs.json edited by hand.
+    TEST_METHOD (ApplyOverrides_NeverChangesPaste)
+    {
+        ShortcutSet  set;
+
+
+
+        set.ApplyOverrides ({ { "edit.paste", { "Ctrl+F9" } }, { "machine.pause", { "Ctrl+V" } } });
+
+        Assert::IsFalse (set.HasChanges());
+        Assert::IsTrue  (set.FindCommand ({ 'V', true }) == (WORD) IDM_EDIT_PASTE);
     }
 
 
