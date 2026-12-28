@@ -12,6 +12,7 @@
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
+#include "Debugger/MachineDebugTarget.h"
 #include "Core/MachineConfig.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineGamePortSink.h"
@@ -148,6 +149,21 @@ public:
 
         Guest::RunCommand (machine, "PRINT 6*7");
         CheckScreenHas    (machine, "\n42 ");
+    }
+
+
+    //  The heat map puts every page on the bus's reported path, the disk's
+    //  registers and the ROM that polls them included.
+    TEST_METHOD (HeatMapOn_BootsBusinessBasic)
+    {
+        TestMachine         machine ("Apple3");
+        MachineDebugTarget  target  (machine);
+
+
+
+        target.SetHeatMapOn  (true);
+        Guest::MountBytes    (machine, Guest::kDrive1, "basic.dsk", DiskFormat::Dsk, Guest::MakeBasicWithNoStartup());
+        Guest::RequireScreen (machine, kpszPrompt);
     }
 
 

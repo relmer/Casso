@@ -667,11 +667,15 @@ void MemoryBus::StoreToPage (Byte * page, Word address, Byte value)
 //  memory write replaces is read before the store and reported with it; a
 //  device write reports none, since reading a device back has side effects.
 //
+//  A write at $C000 or above is dispatched to the device whether or not the
+//  MMU mapped a page, as WriteByte does. The Apple /// maps RAM at its I/O
+//  and VIA addresses.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryBus::WriteWatchedPage (Word address, Byte value)
 {
-    Byte *               page     = m_shadowWritePage[address >> 8];
+    Byte *               page     = (address < s_kIoStart) ? m_shadowWritePage[address >> 8] : nullptr;
     std::optional<Byte>  previous;
 
 
