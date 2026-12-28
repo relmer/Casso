@@ -230,10 +230,10 @@ namespace CallRecorderCostTests
         std::vector<double>                & recordingRatios,
         std::vector<double>                & attachedRatios)
     {
-        Rig                                  bare      (Config::Bare);
-        Rig                                  attached  (Config::Attached);
-        Rig                                  recording (Config::Recording);
-        std::array<Rig *, kConfigCount>      rigs      = { &bare, &attached, &recording };
+        std::unique_ptr<Rig>                 bare      = std::make_unique<Rig> (Config::Bare);
+        std::unique_ptr<Rig>                 attached  = std::make_unique<Rig> (Config::Attached);
+        std::unique_ptr<Rig>                 recording = std::make_unique<Rig> (Config::Recording);
+        std::array<Rig *, kConfigCount>      rigs      = { bare.get(), attached.get(), recording.get() };
         std::array<uint64_t, kConfigCount>   spent     = {};
         uint64_t                             budget    = (workload == Workload::Boot) ? kBootCycles : kLoopCycles;
         uint64_t                             start     = 0;
