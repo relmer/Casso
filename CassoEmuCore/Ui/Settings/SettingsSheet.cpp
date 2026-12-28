@@ -81,7 +81,8 @@ SettingsSheet::~SettingsSheet()
 {
     // A sheet destroyed without OK or Cancel, as when Casso closes, undoes
     // its unsaved preference edits so no later save writes them.
-    m_apply.DiscardUnsavedEdits();
+    m_machineApply.DiscardUnsavedEdits();
+    m_settingsApply.DiscardUnsavedEdits();
 
     if (GetPopupHost() != nullptr)
     {
@@ -308,10 +309,10 @@ HRESULT SettingsSheet::OpenModeless (
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
 
-    // Wire the pages against a fresh SettingsPanelState + machine/theme
-    // catalog (the same objects the legacy SettingsPanel owns).
-    m_catalog.Bind (&emuShell, &ucs, &prefs, &fs, &themes, &m_state,
-                    m_hardwarePage, m_themePage);
+    // Wire the pages against a fresh SettingsPanelState and the machine and
+    // theme catalogs.
+    m_catalog.Bind (&emuShell, &ucs, &prefs, &fs, &m_state, m_hardwarePage);
+    m_themeCatalog.Bind (&themes, m_themePage);
     m_stages.Bind (&m_state, &m_catalog);
     // The chrome-theme hook fires on Apply now, on OK, and on the Cancel
     // that puts the baseline theme back. The sheet repaints in the new
@@ -320,15 +321,14 @@ HRESULT SettingsSheet::OpenModeless (
     // rather than waiting for a relaunch.
     m_applyHost = std::make_unique<SettingsApplyHost> (emuShell);
 
-    m_apply.Bind (&m_state, &ucs, &prefs, &fs, m_applyHost.get(),
-                  [this] ()
-                  {
-                      SetTheme (&m_emuShell->GetChrome().GetTheme());
-                      m_crt.AdoptThemeDefaults();
-                  },
-                  &m_catalog,
-                  &m_stages);
-    m_apply.SetOnRestoreRunningSounds ([this] (const SettingsUiPrefs & runningPrefs)
+    m_settingsApply.Bind (&ucs, &prefs, &fs, m_applyHost.get(),
+                          [this] ()
+                          {
+                              SetTheme (&m_emuShell->GetChrome().GetTheme());
+                              m_crt.AdoptThemeDefaults();
+                          });
+    m_machineApply.Bind (&m_state, &ucs, &prefs, &fs, m_applyHost.get(), &m_catalog, &m_stages);
+    m_machineApply.SetOnRestoreRunningSounds ([this] (const SettingsUiPrefs & runningPrefs)
     {
         m_audition.PushPrefs (runningPrefs);
     });
@@ -365,13 +365,13 @@ HRESULT SettingsSheet::OpenModeless (
     });
     m_themePage->SetOnThemeSelected ([this] (const std::string & name)
     {
-        if (!name.empty()) { m_apply.StagePendingTheme (name); }
+        if (!name.empty()) { m_settingsApply.StagePendingTheme (name); }
     });
     // FR-132: "Apply now" reskins the real chrome immediately (still staged
     // for OK; a later Cancel reverts to the theme active at open).
     m_themePage->SetOnApplyThemeNow ([this] ()
     {
-        m_apply.ApplyThemeLive (m_themePage->GetSelectedThemeId());
+        m_settingsApply.ApplyThemeLive (m_themePage->GetSelectedThemeId());
     });
 
     // The CRT monitor and auto-hide checkboxes are staged like the theme pick:
@@ -380,19 +380,19 @@ HRESULT SettingsSheet::OpenModeless (
     m_themePage->SetCrtMonitorChecked (prefs.crtMonitor);
     m_themePage->SetOnCrtMonitorToggled ([this] (bool enabled)
     {
-        m_apply.StageCrtMonitor (enabled);
+        m_settingsApply.StageCrtMonitor (enabled);
     });
 
     m_themePage->SetAutoHideDrivesChecked (prefs.autoHideDrives);
     m_themePage->SetOnAutoHideDrivesToggled ([this] (bool enabled)
     {
-        m_apply.StageAutoHideDrives (enabled);
+        m_settingsApply.StageAutoHideDrives (enabled);
     });
 
     m_themePage->SetSwitchBarChecked (prefs.showSwitchBar);
     m_themePage->SetOnSwitchBarToggled ([this] (bool shown)
     {
-        m_apply.StageSwitchBar (shown);
+        m_settingsApply.StageSwitchBar (shown);
     });
 
     // The General page: every control is live and persisted on the click, so
@@ -668,14 +668,14 @@ HRESULT SettingsSheet::OpenModeless (
             Invalidate();
         });
 
-        m_apply.BindControllers (&m_controllersState, service);
+        m_machineApply.BindControllers (&m_controllersState, service);
 
         // Save on the profile-switch prompt commits through the same prefs
         // and service the sheet's OK does.
         m_controllersPage->SetOnCommitProfile ([this] (const std::map<std::string, ControllerModelSettings> & models,
                                                        const std::map<std::string, ControllerCalibration>   & calibrations)
         {
-            return m_apply.CommitControllerSettings (models, calibrations);
+            return m_machineApply.CommitControllerSettings (models, calibrations);
         });
 
         // Laid out again now that the page HAS the machine's mode, not the
@@ -759,7 +759,7 @@ HRESULT SettingsSheet::OpenModeless (
     IGNORE_RETURN_VALUE (hr, S_OK);
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
     m_catalog.PopulateMachineList();
-    m_catalog.PopulateThemeList();
+    m_themeCatalog.PopulateThemeList();
 
     // Seed the Disk tab's presence from the loaded config before the first
     // Layout so the tab strip is correct on the very first paint.
@@ -788,7 +788,8 @@ HRESULT SettingsSheet::OpenModeless (
     // Capture the CRT / color / theme baseline so OnCancel can revert any
     // live-preview edits, plus the drive-audio baseline so OnCancel can undo a
     // play-button audition that pushed dialed values live to the engine.
-    m_apply.SnapshotBaselines();
+    m_machineApply.SnapshotBaselines();
+    m_settingsApply.SnapshotBaselines();
     m_audition.SnapshotBaseline (m_state.GetPrefs());
 
     // Modeless: show + return immediately. The emulator keeps running behind
@@ -1015,15 +1016,17 @@ HRESULT SettingsSheet::OnOk()
 
     SyncRunningMachine();
 
-    if (m_emuShell != nullptr && m_apply.WillPowerCycle())
-    {
-        m_emuShell->DeleteAutoState();
-    }
-
-    m_apply.CommitApply();
+    // Settings first, so the staged theme is applied ahead of a machine
+    // switch: the chrome is then in its final geometry when the switch
+    // resizes and repaints it. The store writes the machine tabs' preference
+    // edits as they were at open in the theme's save, and the machine commit
+    // saves them.
+    m_settingsApply.CommitApply();
+    m_machineApply.CommitApply();
 
     // The sheet closes now, so the preferences stay as OK set them.
-    m_apply.EndUnsavedEdits();
+    m_settingsApply.EndUnsavedEdits();
+    m_machineApply.EndUnsavedEdits();
 
 Error:
     return hr;
@@ -1044,7 +1047,10 @@ Error:
 
 void SettingsSheet::OnCancel()
 {
-    m_apply.Cancel (m_preview);
+    // The machine tabs first: undoing an "Apply now" fills the CRT sliders
+    // again, from the CRT values and the monitor type as Cancel restored them.
+    m_machineApply.Cancel (m_preview);
+    m_settingsApply.Cancel();
     m_audition.RevertIfDirty();
 }
 
@@ -1395,9 +1401,9 @@ void SettingsSheet::RaiseOwnerBehindSheet()
 
 void SettingsSheet::RefreshOkLabel()
 {
-    bool          isSwitch = m_apply.WillMachineChange();
-    bool          isCycle  = !isSwitch && m_apply.IsResetRequired();
-    std::wstring  want     = SettingsApplyController::GetOkLabel (isSwitch, isCycle);
+    bool          isSwitch = m_machineApply.WillMachineChange();
+    bool          isCycle  = !isSwitch && m_machineApply.IsResetRequired();
+    std::wstring  want     = MachineConfigApplyController::GetOkLabel (isSwitch, isCycle);
 
 
 
@@ -1420,7 +1426,7 @@ void SettingsSheet::RefreshOkLabel()
 
 void SettingsSheet::RefreshTitle()
 {
-    std::wstring  title = SettingsApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
+    std::wstring  title = MachineConfigApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
 
 
 
@@ -1516,9 +1522,9 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 
 void SettingsSheet::UpdateRestartNotice()
 {
-    bool          isSwitch = m_apply.WillMachineChange();
+    bool          isSwitch = m_machineApply.WillMachineChange();
     std::wstring  name     = (isSwitch && m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring();
-    std::wstring  notice   = SettingsApplyController::GetPendingNotice (isSwitch, m_apply.IsResetRequired(), name);
+    std::wstring  notice   = MachineConfigApplyController::GetPendingNotice (isSwitch, m_machineApply.IsResetRequired(), name);
 
 
 
@@ -1677,7 +1683,7 @@ void SettingsSheet::SyncRunningMachine()
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     // Cancel restores the new machine's monitor type and drive sounds.
-    m_apply.SetBaselineColorMode ((int) m_stages.GetRunningSavedPrefs().colorMode);
+    m_machineApply.SetBaselineColorMode ((int) m_stages.GetRunningSavedPrefs().colorMode);
     m_audition.SnapshotBaseline  (m_stages.GetRunningSavedPrefs());
 
     changes = m_emuShell->GetRunningCardChanges();

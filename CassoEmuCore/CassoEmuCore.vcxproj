@@ -1852,6 +1852,7 @@
     <ClCompile Include="Ui\Settings\PendingPrefsEdits.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyHost.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyController.cpp" />
+    <ClCompile Include="Ui\Settings\MachineConfigApplyController.cpp" />
     <ClCompile Include="Ui\Settings\SettingsDisplayCrtBridge.cpp" />
     <ClCompile Include="Ui\Settings\SettingsCompositor.cpp" />
     <ClCompile Include="Ui\Settings\SettingsMachineCatalog.cpp" />
@@ -1861,6 +1862,7 @@
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
     <ClCompile Include="Ui\Settings\SettingsDriveAudition.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheetSize.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsThemeCatalog.cpp" />
     <ClCompile Include="Ui\Settings\SettingsConnectors.cpp" />
     <ClCompile Include="Ui\Settings\SettingsJson.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPanelState.cpp" />
@@ -3827,6 +3829,10 @@
     <ClInclude Include="Ui\Settings\ISettingsApplyHost.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyHost.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyController.h" />
+    <ClInclude Include="Ui\Settings\MachineConfigApplyController.h" />
+    <ClInclude Include="Ui\Settings\IMachineConfigApplyHost.h" />
+    <ClInclude Include="Ui\Settings\IMachineSwitcher.h" />
+    <ClInclude Include="Ui\Settings\SettingsSaveNotice.h" />
     <ClInclude Include="Ui\Settings\SettingsDisplayCrtBridge.h" />
     <ClInclude Include="Ui\Settings\SettingsMachineCatalog.h" />
     <ClInclude Include="Ui\Settings\SettingsMachineStages.h" />
@@ -3837,6 +3843,7 @@
     <ClInclude Include="Ui\Settings\SettingsPreviewScene.h" />
     <ClInclude Include="Ui\Settings\SettingsDriveAudition.h" />
     <ClInclude Include="Ui\Settings\SettingsSheetSize.h" />
+    <ClInclude Include="Ui\Settings\SettingsThemeCatalog.h" />
     <ClInclude Include="Ui\Settings\SettingsConnectors.h" />
     <ClInclude Include="Ui\Settings\SettingsJson.h" />
     <ClInclude Include="Ui\Settings\SettingsPanelState.h" />

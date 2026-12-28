@@ -32,6 +32,10 @@ Callers of `ShellSettings::GetSheet`:
 
 **Rationale**: FR-016 and FR-017 are then true by construction. `SettingsApplyController` has no reference to the stages, the apply adapter, or `DoMachineSelect`.
 
+**Order while one sheet has both**: OK runs the Settings commit first, so the theme is applied before a machine switch resizes and repaints the chrome. Cancel runs the machine cancel first, because undoing "Apply now" fills the CRT sliders again from the preferences.
+
+**Failed saves**: `MachineConfigApplyController` posts no switch and no power cycle after a failed save. The machine is rebuilt from its saved settings, so it would come up without the edits. `SettingsApplyController` saves once more after the theme and check box calls, since those report no failure. While one sheet has both controllers, a failed save with edits in both posts the notification twice; after Phase 4 each window posts one.
+
 ## R4. Edits that reach the shared preferences before OK
 
 These controls write to the one `GlobalUserPrefs` object as the user edits:

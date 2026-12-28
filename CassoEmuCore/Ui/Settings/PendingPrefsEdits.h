@@ -5,6 +5,7 @@
 #include "Config/GlobalUserPrefs.h"
 
 
+class IFileSystem;
 class UserConfigStore;
 
 
@@ -38,6 +39,10 @@ public:
     void  FinishSave (HRESULT hrSave);
     void  Discard    ();
     void  End        ();
+
+    // Writes the preferences file through the store, or to baseDir when
+    // there is no store.
+    HRESULT  SavePrefs (IFileSystem & fs, const std::wstring & baseDir) const;
 
 
 private:

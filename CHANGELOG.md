@@ -109,6 +109,9 @@ Entries before versioning was introduced use dates only.
 - Changes to CRT effects, text color, printing, and screenshots in Settings are
   saved at OK, and Cancel undoes them. A save made while Settings was open,
   such as a window move, used to write them.
+- After a failed save at OK in Settings, the machine is not power cycled or
+  switched, since it would start without the changes. A theme that can't be
+  saved is now reported.
 
 #### Casso Explorer
 

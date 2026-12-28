@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/DiskPortPage.h"
-#include "Ui/Settings/SettingsApplyController.h"
+#include "Ui/Settings/MachineConfigApplyController.h"
 
 #include "Core/JsonParser.h"
 
@@ -164,15 +164,15 @@ public:
     //  power-cycles.
     TEST_METHOD (AChainChangePowerCyclesOnOk)
     {
-        SettingsPanelState       st;
-        DiskPortPage             page;
-        SettingsApplyController  apply;
+        SettingsPanelState            st;
+        DiskPortPage                  page;
+        MachineConfigApplyController  apply;
 
 
 
         Load (st, "Apple2c");
         page.SetState (&st);
-        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
         Assert::IsFalse (apply.WillPowerCycle(), L"nothing to apply");
 

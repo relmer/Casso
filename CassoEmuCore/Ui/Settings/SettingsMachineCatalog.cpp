@@ -4,9 +4,7 @@
 #include "Seams/IByteStreamFactory.h"
 
 #include "HardwarePage.h"
-#include "ThemePage.h"
 
-#include "../ThemeManager.h"
 #include "Shell/EmulatorShell.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "../../AssetBootstrap.h"
@@ -64,19 +62,15 @@ void SettingsMachineCatalog::Bind (
     UserConfigStore    * ucs,
     GlobalUserPrefs    * prefs,
     IFileSystem        * fs,
-    ThemeManager       * themes,
     SettingsPanelState * state,
-    HardwarePage       * machinePage,
-    ThemePage          * themePage)
+    HardwarePage       * machinePage)
 {
     m_emuShell    = emuShell;
     m_ucs         = ucs;
     m_prefs       = prefs;
     m_fs          = fs;
-    m_themes      = themes;
     m_state       = state;
     m_machinePage = machinePage;
-    m_themePage   = themePage;
 }
 
 
@@ -252,59 +246,6 @@ void SettingsMachineCatalog::GetMachineList (
         outDisplayNames.push_back (TextEncoding::NarrowToWide (activeMachine));
         outActiveIndex = 0;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PopulateThemeList
-//
-//  Walks the ThemeManager's discovered themes, builds parallel id +
-//  display-name vectors, and hands them to the theme page so the user
-//  can pick from the live catalog rather than a hardcoded list.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsMachineCatalog::PopulateThemeList()
-{
-    std::vector<std::string>   themeIds;
-    std::vector<std::wstring>  displayNames;
-    std::string                activeName;
-    int                        activeIndex = -1;
-    int                        i           = 0;
-
-
-
-    if (m_themes == nullptr || m_themePage == nullptr)
-    {
-        return;
-    }
-
-    activeName = m_themes->GetActiveThemeName();
-
-    for (const LoadedTheme & t : m_themes->GetAvailableThemes())
-    {
-        if (t.name == activeName)
-        {
-            activeIndex = i;
-        }
-
-        themeIds.push_back (t.name);
-        displayNames.emplace_back (t.name.begin(), t.name.end());
-        i++;
-    }
-
-    if (themeIds.empty() && !activeName.empty())
-    {
-        themeIds.push_back (activeName);
-        displayNames.emplace_back (activeName.begin(), activeName.end());
-        activeIndex = 0;
-    }
-
-    m_themePage->SetThemes (std::move (themeIds), std::move (displayNames), activeIndex);
 }
 
 

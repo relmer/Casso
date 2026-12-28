@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "IMachineConfigApplyHost.h"
 #include "ISettingsApplyHost.h"
 
 
@@ -15,11 +16,12 @@ class EmulatorShell;
 //
 //  SettingsApplyHost
 //
-//  ISettingsApplyHost over the running EmulatorShell.
+//  ISettingsApplyHost and IMachineConfigApplyHost over the running
+//  EmulatorShell.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SettingsApplyHost : public ISettingsApplyHost
+class SettingsApplyHost : public ISettingsApplyHost, public IMachineConfigApplyHost
 {
 public:
     explicit SettingsApplyHost (EmulatorShell & shell) : m_shell (shell) {}
@@ -35,6 +37,7 @@ public:
     void          SetSwitchBarShown     (bool shown) override;
     void          SetColorModeLive      (int colorMode) override;
     void          SyncPaddleSourceList  () override;
+    void          DeleteAutoState       () override;
     void          PostNotification      (const std::wstring & message) override;
     std::wstring  GetCurrentMachineName () const override;
     std::wstring  GetAssetBaseDir       () const override;

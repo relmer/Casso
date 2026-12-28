@@ -83,8 +83,11 @@ CassoEmuCore/Ui/Settings/
 ├── SettingsSheet.h/.cpp             # General, Theme, Screenshots, theme scene
 ├── SettingsApplyController.h/.cpp   # theme, Theme check boxes, Screenshots
 ├── PendingPrefsEdits.h/.cpp         # new: one window's baseline, from open to OK or Cancel
-├── ISettingsApplyHost.h             # new: what the apply controllers call on the shell, faked in tests
-├── SettingsApplyHost.h/.cpp         # new: ISettingsApplyHost over EmulatorShell
+├── ISettingsApplyHost.h             # new: what SettingsApplyController calls on the shell, faked in tests
+├── IMachineConfigApplyHost.h        # new: what MachineConfigApplyController calls on the shell, faked in tests
+├── IMachineSwitcher.h               # new: DoMachineSelect, implemented by SettingsMachineCatalog
+├── SettingsSaveNotice.h             # new: the "Settings not saved" text both controllers post
+├── SettingsApplyHost.h/.cpp         # new: both host interfaces over EmulatorShell
 ├── SettingsThemeCatalog.h/.cpp      # new: PopulateThemeList, factored out of SettingsMachineCatalog
 ├── SettingsMachineCatalog.h/.cpp    # machine list only
 ├── SettingsWindowSetup.h/.cpp       # new: shared CreateParams, offset origin, reveal test

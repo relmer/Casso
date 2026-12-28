@@ -1099,7 +1099,9 @@
     <ClCompile Include="UpdateTests\ZipArchiveTests.cpp" />
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
     <ClCompile Include="UiTests\SettingsApplyControllerTests.cpp" />
+    <ClCompile Include="UiTests\MachineConfigApplyControllerTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
+    <ClCompile Include="UiTests\SettingsThemeCatalogTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />
@@ -1620,6 +1622,8 @@
     <ClInclude Include="NetworkTests\DhcpTestPackets.h" />
     <ClInclude Include="NetworkTests\RecordingPacketSink.h" />
     <ClInclude Include="UiTests\SettingsRecordingSink.h" />
+    <ClInclude Include="UiTests\SettingsApplyFakes.h" />
+    <ClInclude Include="UiTests\FakeMachineSettingsSource.h" />
     <ClInclude Include="EmuTests\Woz35Builder.h" />
     <ClInclude Include="Devices\ImageHeadBuilder.h" />
     <ClInclude Include="DiskCheck\BootWorkerRig.h" />

@@ -8,6 +8,7 @@
 #include "SettingsMachineCatalog.h"
 #include "SettingsMachineStages.h"
 #include "SettingsDisplayCrtBridge.h"
+#include "MachineConfigApplyController.h"
 #include "SettingsApplyController.h"
 #include "SettingsApplyHost.h"
 #include "SettingsPreviewController.h"
@@ -15,6 +16,7 @@
 #include "SettingsDriveAudition.h"
 #include "SettingsPreviewScene.h"
 #include "SettingsTabSparkle.h"
+#include "SettingsThemeCatalog.h"
 #include "Ui/Scene/DeskScene.h"
 #include "ColorPickerOverlay.h"
 #include "GeneralPage.h"
@@ -58,7 +60,8 @@ class PortsPage;
 //  emulator through a see-through region while a Display control is being
 //  adjusted (#8); when idle the same hook draws the panel sharp + opaque.
 //  The cross-cutting commit / revert lives in OnOk / OnCancel (delegating to
-//  SettingsApplyController, whose ordering is load-bearing).
+//  SettingsApplyController and MachineConfigApplyController, whose ordering
+//  is load-bearing).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -117,10 +120,11 @@ public:
 protected:
     void     OnBuildPages () override;
 
-    //  Commit / revert hooks. OnOk runs the apply controller's full commit
-    //  pipeline (save deltas, persist CRT, activate staged theme, machine
-    //  switch) and closes; OnCancel rolls back live-preview edits + an
-    //  "Apply now" theme. Ordering is load-bearing -- see SettingsApplyController.
+    //  Commit / revert hooks. OnOk runs the Settings commit (activate the
+    //  staged theme, save the Screenshots edits) and then the machine commit
+    //  (save deltas, persist CRT, machine switch) and closes; OnCancel rolls
+    //  back live-preview edits + an "Apply now" theme. Ordering is
+    //  load-bearing -- see OnOk and OnCancel.
     HRESULT  OnOk     () override;
     void     OnCancel () override;
 
@@ -197,16 +201,18 @@ private:
     EmulatorShell   * m_emuShell = nullptr;
     IFileSystem     * m_fs       = nullptr;
 
-    SettingsPanelState        m_state;
-    SettingsMachineCatalog    m_catalog;
-    SettingsMachineStages     m_stages;
-    std::wstring              m_title;
-    SettingsDisplayCrtBridge  m_crt;
-    SettingsApplyController   m_apply;
-    SettingsPreviewController m_preview;
-    ColorPickerOverlay        m_colorPicker;
+    SettingsPanelState            m_state;
+    SettingsMachineCatalog        m_catalog;
+    SettingsThemeCatalog          m_themeCatalog;
+    SettingsMachineStages         m_stages;
+    std::wstring                  m_title;
+    SettingsDisplayCrtBridge      m_crt;
+    MachineConfigApplyController  m_machineApply;
+    SettingsApplyController       m_settingsApply;
+    SettingsPreviewController     m_preview;
+    ColorPickerOverlay            m_colorPicker;
 
-    // What m_apply calls on the running emulator.
+    // What m_machineApply and m_settingsApply call on the running emulator.
     std::unique_ptr<SettingsApplyHost>  m_applyHost;
 
     // Live-preview post-process (#8): installed as the window's compose hook.

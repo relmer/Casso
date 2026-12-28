@@ -182,3 +182,36 @@ void PendingPrefsEdits::End()
         m_ucs->ClearUnsavedEdits (m_window);
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavePrefs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PendingPrefsEdits::SavePrefs (IFileSystem & fs, const std::wstring & baseDir) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    CBRA (m_prefs != nullptr);
+
+    if (m_ucs != nullptr)
+    {
+        hr = m_ucs->SaveAll (*m_prefs, fs);
+    }
+    else
+    {
+        hr = m_prefs->Save (baseDir, fs);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}

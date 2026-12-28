@@ -1,15 +1,12 @@
 #include "Pch.h"
 
-#include "InMemoryFileSystem.h"
+#include "SettingsApplyFakes.h"
 
 #include "Config/GlobalUserPrefs.h"
 #include "Config/UserConfigStore.h"
 #include "HResultAssert.h"
-#include "Ui/ColorUtil.h"
-#include "Ui/Settings/ISettingsApplyHost.h"
+#include "Ui/Settings/PendingPrefsEdits.h"
 #include "Ui/Settings/SettingsApplyController.h"
-#include "Ui/Settings/SettingsPanelState.h"
-#include "Ui/Settings/SettingsPreviewController.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -21,11 +18,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SettingsApplyControllerTests
 //
-//  OK and Cancel for the preference edits that take effect before OK: the CRT
-//  overrides, the Color monitor's text color, the printing fields and the
-//  screenshot fields. OK saves them, Cancel restores them, and a save made
-//  while the window is open does not write them. Run with a fake host and an
-//  in-memory file system.
+//  OK and Cancel for the Settings window: the staged theme, "Apply now", the
+//  Theme page's check boxes, and the Screenshots edits, which take effect
+//  before OK. Run with a fake host and an in-memory file system.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,62 +28,20 @@ TEST_CLASS (SettingsApplyControllerTests)
 {
 public:
 
-    class FakeHost : public ISettingsApplyHost
-    {
-    public:
-        std::vector<std::wstring>  notifications;
-        std::vector<int>           colorModes;
-
-        HRESULT ApplyMachineState (const SettingsPanelState &, JsonValue &, bool & outIsResetQueued) override
-        {
-            outIsResetQueued = false;
-
-            return S_OK;
-        }
-
-        HRESULT       ApplyThemeLive (const std::string &) override             { return S_OK; }
-        HRESULT       ApplyAndPersistTheme (const std::string &) override       { return S_OK; }
-        void          SetCrtMonitorEnabled (bool) override                      {}
-        void          SetAutoHideDrives (bool) override                         {}
-        void          SetSwitchBarShown (bool) override                         {}
-        void          SetColorModeLive (int colorMode) override                 { colorModes.push_back (colorMode); }
-        void          SyncPaddleSourceList() override                           {}
-        void          PostNotification (const std::wstring & message) override  { notifications.push_back (message); }
-        std::wstring  GetCurrentMachineName() const override                    { return L""; }
-        std::wstring  GetAssetBaseDir() const override                          { return L"C:\\Casso"; }
-    };
-
-
-    // Fails each write while fFailWrite is set.
-    class WriteFailFileSystem : public InMemoryFileSystem
-    {
-    public:
-        bool  fFailWrite = false;
-
-        HRESULT WriteAllText (const std::wstring & path, const std::string & content) override
-        {
-            if (fFailWrite)
-            {
-                return E_ACCESSDENIED;
-            }
-
-            return InMemoryFileSystem::WriteAllText (path, content);
-        }
-    };
-
-
-    // A window open over loaded preferences: the store, the live preferences,
-    // a copy of them from before any edit, and the controller.
+    // The Settings window open over loaded preferences: the store, the live
+    // preferences, a copy of them from before any edit, and the controller.
+    // machineWindow is the Machine configuration window, for a test that has
+    // it open too.
     struct Fixture
     {
-        WriteFailFileSystem        fs;
-        UserConfigStore            store { L"C:\\Casso" };
-        GlobalUserPrefs            prefs;
-        GlobalUserPrefs            before;
-        FakeHost                   host;
-        SettingsPanelState         state;
-        SettingsPreviewController  preview;
-        SettingsApplyController    apply;
+        WriteFailFileSystem      fs;
+        UserConfigStore          store { L"C:\\Casso" };
+        GlobalUserPrefs          prefs;
+        GlobalUserPrefs          before;
+        FakeSettingsApplyHost    host;
+        PendingPrefsEdits        machineWindow;
+        SettingsApplyController  apply;
+        int                      themeChanges = 0;
 
         Fixture()
         {
@@ -100,18 +53,28 @@ public:
             hr = store.SaveAll (prefs, fs);
             AssertSucceeded (hr);
 
-            before = prefs;
+            before     = prefs;
+            host.prefs = &prefs;
 
-            apply.Bind (&state, &store, &prefs, &fs, &host, nullptr, nullptr, nullptr);
+            machineWindow.Bind (PrefsWindow::MachineConfig, &prefs, &store);
+
+            apply.Bind (&store, &prefs, &fs, &host, [this] () { ++themeChanges; });
             apply.SnapshotBaselines();
         }
 
-        void EditEveryField()
+        void EditScreenshots()
         {
-            prefs.crtOverrides["color/color"].brightness = 0.25f;
-            prefs.colorMonitorTextMode                   = ColorMonitorTextMode::Amber;
-            prefs.printOutputDpi                         = 288;
-            prefs.screenshotFolder                       = "C:\\Shots";
+            prefs.screenshotMode     = "crt";
+            prefs.screenshotSaveFile = !before.screenshotSaveFile;
+            prefs.screenshotFolder   = "C:\\Shots";
+        }
+
+        void StageEveryPick()
+        {
+            apply.StagePendingTheme   ("DarkModern");
+            apply.StageCrtMonitor     (!before.crtMonitor);
+            apply.StageAutoHideDrives (!before.autoHideDrives);
+            apply.StageSwitchBar      (!before.showSwitchBar);
         }
 
         GlobalUserPrefs ReadFile()
@@ -123,37 +86,25 @@ public:
 
             return onDisk;
         }
-
-        bool HasEdits (const GlobalUserPrefs & prefsToCheck) const
-        {
-            return prefsToCheck.HasMachineConfigEdits (before) || prefsToCheck.HasSettingsEdits (before);
-        }
-
-        void AssertHasEveryEdit (const GlobalUserPrefs & prefsToCheck, const wchar_t * what) const
-        {
-            Assert::IsFalse (prefsToCheck.HasMachineConfigEdits (prefs), what);
-            Assert::IsFalse (prefsToCheck.HasSettingsEdits (prefs),      what);
-            Assert::IsTrue  (prefsToCheck.HasMachineConfigEdits (before), what);
-            Assert::IsTrue  (prefsToCheck.HasSettingsEdits (before),      what);
-        }
     };
 
 
-    TEST_METHOD (Ok_SavesTheEdits)
+    TEST_METHOD (Ok_SavesTheScreenshotsEdits)
     {
         Fixture  f;
 
 
 
-        f.EditEveryField();
+        f.EditScreenshots();
         f.apply.CommitApply();
 
-        f.AssertHasEveryEdit (f.ReadFile(), L"the file after OK");
+        Assert::IsFalse  (f.ReadFile().HasSettingsEdits (f.prefs), L"the file after OK");
+        Assert::IsTrue   (f.ReadFile().HasSettingsEdits (f.before));
         Assert::AreEqual (size_t (0), f.host.notifications.size());
     }
 
 
-    TEST_METHOD (Ok_WithNoEdits_DoesNotWriteTheFile)
+    TEST_METHOD (Ok_WithNothingToSave_DoesNotWriteTheFile)
     {
         Fixture  f;
 
@@ -163,25 +114,124 @@ public:
         f.apply.CommitApply();
 
         Assert::AreEqual (size_t (0), f.host.notifications.size(), L"no save ran, so none failed");
+        Assert::AreEqual (size_t (0), f.host.calls.size());
     }
 
 
-    TEST_METHOD (Cancel_RestoresTheEdits)
+    TEST_METHOD (Ok_AppliesAndSavesTheStagedThemeAndCheckBoxes)
+    {
+        Fixture          f;
+        GlobalUserPrefs  onDisk;
+
+
+
+        f.StageEveryPick();
+        Assert::AreEqual (size_t (0), f.host.calls.size(), L"a staged pick waits for OK");
+
+        f.apply.CommitApply();
+        onDisk = f.ReadFile();
+
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("theme:DarkModern"));
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("crtMonitor:"));
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("autoHideDrives:"));
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("switchBar:"));
+        Assert::AreEqual (1, f.themeChanges, L"the theme hook ran once");
+
+        Assert::AreEqual (std::string ("DarkModern"), onDisk.activeTheme);
+        Assert::AreEqual (!f.before.crtMonitor,     onDisk.crtMonitor);
+        Assert::AreEqual (!f.before.autoHideDrives, onDisk.autoHideDrives);
+        Assert::AreEqual (!f.before.showSwitchBar,  onDisk.showSwitchBar);
+        Assert::AreEqual (size_t (0), f.host.notifications.size());
+    }
+
+
+    TEST_METHOD (Ok_AppliesEachStagedPickOnce)
+    {
+        Fixture  f;
+        size_t   callsAfterOk = 0;
+
+
+
+        f.StageEveryPick();
+        f.apply.CommitApply();
+        callsAfterOk = f.host.calls.size();
+
+        f.apply.CommitApply();
+
+        Assert::AreEqual (callsAfterOk, f.host.calls.size());
+    }
+
+
+    TEST_METHOD (ApplyNow_ThenCancel_PutsTheThemeBack)
+    {
+        Fixture  f;
+
+
+
+        f.apply.ApplyThemeLive ("DarkModern");
+
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("themeLive:DarkModern"));
+        Assert::AreEqual (1, f.themeChanges);
+
+        f.apply.Cancel();
+
+        Assert::AreEqual (std::string ("themeLive:") + f.before.activeTheme, f.host.calls.back());
+        Assert::AreEqual (2, f.themeChanges);
+        Assert::AreEqual (size_t (0), f.host.CountCalls ("theme:"), L"nothing was saved");
+        Assert::AreEqual (f.before.activeTheme, f.ReadFile().activeTheme);
+
+        f.apply.CommitApply();
+        Assert::AreEqual (size_t (0), f.host.CountCalls ("theme:"), L"Cancel dropped the staged theme");
+    }
+
+
+    TEST_METHOD (ApplyNow_ThenOk_SavesTheTheme)
+    {
+        Fixture  f;
+
+
+
+        f.apply.ApplyThemeLive ("DarkModern");
+        f.apply.CommitApply();
+
+        Assert::AreEqual (std::string ("DarkModern"), f.ReadFile().activeTheme);
+
+        f.apply.Cancel();
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("themeLive:"), L"after OK there is no Apply now to undo");
+    }
+
+
+    TEST_METHOD (Cancel_RestoresTheScreenshotsEdits)
     {
         Fixture  f;
         HRESULT  hr = S_OK;
 
 
 
-        f.EditEveryField();
-        Assert::IsTrue (f.HasEdits (f.prefs));
+        f.EditScreenshots();
+        Assert::IsTrue (f.prefs.HasSettingsEdits (f.before));
 
-        f.apply.Cancel (f.preview);
-        Assert::IsFalse (f.HasEdits (f.prefs), L"the live preferences after Cancel");
+        f.apply.Cancel();
+        Assert::IsFalse (f.prefs.HasSettingsEdits (f.before), L"the live preferences after Cancel");
 
         hr = f.store.SaveAll (f.prefs, f.fs);
         AssertSucceeded (hr);
-        Assert::IsFalse (f.HasEdits (f.ReadFile()), L"the file after Cancel and a save");
+        Assert::IsFalse (f.ReadFile().HasSettingsEdits (f.before), L"the file after Cancel and a save");
+    }
+
+
+    TEST_METHOD (Cancel_DropsTheStagedPicks)
+    {
+        Fixture  f;
+
+
+
+        f.StageEveryPick();
+        f.apply.Cancel();
+        f.apply.CommitApply();
+
+        Assert::AreEqual (size_t (0), f.host.calls.size());
+        Assert::AreEqual (0, f.themeChanges);
     }
 
 
@@ -192,40 +242,15 @@ public:
 
 
 
-        f.EditEveryField();
+        f.EditScreenshots();
         f.prefs.masterVolume = 0.5f;
 
         hr = f.store.SaveAll (f.prefs, f.fs);
         AssertSucceeded (hr);
 
-        Assert::IsFalse (f.HasEdits (f.ReadFile()), L"the file after a save from elsewhere");
+        Assert::IsFalse  (f.ReadFile().HasSettingsEdits (f.before), L"the file after a save from elsewhere");
         Assert::AreEqual (0.5f, f.ReadFile().masterVolume, L"the save wrote the volume change");
-        Assert::IsTrue (f.HasEdits (f.prefs), L"the live preferences have the edits for the preview");
-
-        f.apply.Cancel (f.preview);
-
-        hr = f.store.SaveAll (f.prefs, f.fs);
-        AssertSucceeded (hr);
-        Assert::IsFalse (f.HasEdits (f.ReadFile()));
-    }
-
-
-    TEST_METHOD (ControllerSettingsSavedAheadOfOk_DoNotWriteTheEdits)
-    {
-        Fixture  f;
-        HRESULT  hr = S_OK;
-
-
-
-        f.EditEveryField();
-
-        hr = f.apply.CommitControllerSettings ({}, {});
-        AssertSucceeded (hr);
-
-        Assert::IsFalse (f.HasEdits (f.ReadFile()));
-
-        f.apply.CommitApply();
-        f.AssertHasEveryEdit (f.ReadFile(), L"the file after OK");
+        Assert::IsTrue   (f.prefs.HasSettingsEdits (f.before), L"the live preferences have the edits");
     }
 
 
@@ -236,7 +261,7 @@ public:
 
 
 
-        f.EditEveryField();
+        f.EditScreenshots();
 
         f.fs.fFailWrite = true;
         f.apply.CommitApply();
@@ -247,10 +272,52 @@ public:
 
         hr = f.store.SaveAll (f.prefs, f.fs);
         AssertSucceeded (hr);
-        Assert::IsFalse (f.HasEdits (f.ReadFile()), L"a later save does not write what OK could not");
+        Assert::IsFalse (f.ReadFile().HasSettingsEdits (f.before), L"a later save does not write what OK could not");
 
-        f.apply.Cancel (f.preview);
-        Assert::IsFalse (f.HasEdits (f.prefs), L"Cancel restores the values from before the window opened");
+        f.apply.Cancel();
+        Assert::IsFalse (f.prefs.HasSettingsEdits (f.before), L"Cancel restores the values from before the window opened");
+    }
+
+
+    TEST_METHOD (FailedSaveAtOk_WithOnlyAThemeStaged_Notifies)
+    {
+        Fixture  f;
+
+
+
+        f.apply.StagePendingTheme ("DarkModern");
+
+        f.fs.fFailWrite = true;
+        f.apply.CommitApply();
+
+        Assert::AreEqual (size_t (1), f.host.notifications.size());
+        Assert::IsTrue (f.host.notifications[0].starts_with (L"Settings not saved"));
+    }
+
+
+    //  The theme's save writes the whole file while Machine configuration has
+    //  an unsaved edit.
+    TEST_METHOD (Ok_DoesNotWriteTheOtherWindowsUnsavedEdits)
+    {
+        Fixture          f;
+        GlobalUserPrefs  onDisk;
+
+
+
+        f.machineWindow.Begin();
+        f.prefs.printOutputDpi = f.before.printOutputDpi * 2;
+
+        f.EditScreenshots();
+        f.apply.StagePendingTheme ("DarkModern");
+        f.apply.CommitApply();
+        onDisk = f.ReadFile();
+
+        Assert::AreEqual (std::string ("DarkModern"), onDisk.activeTheme);
+        Assert::IsFalse  (onDisk.HasSettingsEdits (f.prefs));
+        Assert::AreEqual (f.before.printOutputDpi, onDisk.printOutputDpi, L"the other window has not had its OK");
+        Assert::AreEqual (f.before.printOutputDpi * 2, f.prefs.printOutputDpi, L"the edit is live for its window");
+
+        f.machineWindow.Discard();
     }
 
 
@@ -261,18 +328,18 @@ public:
 
 
 
-        f.EditEveryField();
+        f.EditScreenshots();
         f.apply.CommitApply();
         f.apply.EndUnsavedEdits();
 
-        f.prefs.printOutputDpi = 576;
+        f.prefs.screenshotFolder = "C:\\Later";
 
         hr = f.store.SaveAll (f.prefs, f.fs);
         AssertSucceeded (hr);
-        Assert::AreEqual (576, f.ReadFile().printOutputDpi);
+        Assert::AreEqual (std::string ("C:\\Later"), f.ReadFile().screenshotFolder);
 
         f.apply.DiscardUnsavedEdits();
-        Assert::AreEqual (576, f.prefs.printOutputDpi, L"nothing is open, so nothing is undone");
+        Assert::AreEqual (std::string ("C:\\Later"), f.prefs.screenshotFolder, L"nothing is open, so nothing is undone");
     }
 
 
@@ -283,15 +350,38 @@ public:
 
 
 
-        f.EditEveryField();
+        f.EditScreenshots();
         f.apply.DiscardUnsavedEdits();
 
-        Assert::IsFalse (f.HasEdits (f.prefs));
+        Assert::IsFalse (f.prefs.HasSettingsEdits (f.before));
 
-        f.EditEveryField();
+        f.EditScreenshots();
 
         hr = f.store.SaveAll (f.prefs, f.fs);
         AssertSucceeded (hr);
-        f.AssertHasEveryEdit (f.ReadFile(), L"no window is open, so a save writes every field");
+        Assert::IsTrue (f.ReadFile().HasSettingsEdits (f.before), L"no window is open, so a save writes every field");
+    }
+
+
+    //  FR-017. ISettingsApplyHost has no call that resets, power cycles, or
+    //  switches the machine, and the fake counts the calls that could.
+    TEST_METHOD (OkAndCancel_MakeNoMachineCall)
+    {
+        Fixture  f;
+
+
+
+        f.EditScreenshots();
+        f.StageEveryPick();
+        f.apply.ApplyThemeLive ("DarkModern");
+        f.apply.CommitApply();
+
+        f.EditScreenshots();
+        f.StageEveryPick();
+        f.apply.ApplyThemeLive ("Phosphor");
+        f.apply.Cancel();
+
+        Assert::IsTrue   (f.host.calls.size() > 0);
+        Assert::AreEqual (size_t (0), f.host.CountMachineCalls());
     }
 };
