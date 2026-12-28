@@ -237,8 +237,8 @@ namespace ProfileHistoryTests
         //
         //  A part of a period already counted is added up from its blocks: at
         //  most the block at each end is replayed, and the one at the far end
-        //  only to the first keyframe past it. The two
-        //  halves together have the whole's cycles.
+        //  only to the first keyframe past it. The two halves together have
+        //  the whole's cycles.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
@@ -254,6 +254,7 @@ namespace ProfileHistoryTests
             uint64_t                            now    = rig.machine.GetCpu()->GetTotalCycles();
             uint64_t                            middle = first + (now - first) * 5 / 9;
             size_t                              next   = 0;
+            size_t                              limit  = 0;
 
 
 
@@ -280,11 +281,12 @@ namespace ProfileHistoryTests
 
             //  Past its limit the cache drops the oldest blocks, and a build
             //  of the whole has the same counts.
-            rig.logs.GetProfileHistory().SetMaxCachedBytes (rig.logs.GetProfileHistory().GetCachedBytes() / 2);
+            limit = rig.logs.GetProfileHistory().GetCachedBytes() / 2;
+            rig.logs.GetProfileHistory().SetMaxCachedBytes (limit);
             (void) rig.BuildFrom (first, middle);
             late  = rig.BuildFrom (middle, now);
             whole = rig.BuildFrom (0);
-            Assert::IsTrue (rig.logs.GetProfileHistory().GetCachedBytes() > 0);
+            Assert::IsTrue (rig.logs.GetProfileHistory().GetCachedBytes() > 0 && rig.logs.GetProfileHistory().GetCachedBytes() <= limit, L"the cache is within its limit");
 
             Assert::AreEqual (whole->table.GetInstructionCount(), early->table.GetInstructionCount() + late->table.GetInstructionCount());
             Assert::AreEqual (whole->table.GetTotalCycles(),      early->table.GetTotalCycles()      + late->table.GetTotalCycles());
