@@ -144,6 +144,11 @@ public:
     //  interrupt.
     static void  MarkOpcodes (bool * opcodes);
 
+    //  A jump from a card's firmware to $0801, which starts the boot sector it
+    //  read. The code that started the boot never gets control back, so its
+    //  calls are over, though the stack pointer is where they left it.
+    static bool  IsDiskBoot (Word from, Byte opcode, Word to) { return to == kBootAddress && opcode == kJmp && from >= kCardFirst && from <= kCardLast; }
+
     //  The store running while a bus write is made, given the PC the CPU
     //  has reached by then; the PC itself where no store fits.
     static Word  FindStoreInProgress (const Microcode * set, Word pc, const CallStackPeek & peek);
@@ -189,6 +194,11 @@ private:
     //  program whose stack wraps forever does not grow the record forever.
     static constexpr size_t  kMaxFrames = 256;
 
+    static constexpr Word  kBootAddress = 0x0801;
+    static constexpr Word  kCardFirst   = 0xC100;
+    static constexpr Word  kCardLast    = 0xCFFF;
+    static constexpr Byte  kJmp         = 0x4C;
+
     struct Pending
     {
         Word      pc     = 0;
@@ -210,6 +220,7 @@ private:
     void  Push              (CallFrameKind kind, const Pending & held, Word target);
     void  Return            (const Pending & held, Word pc, Byte sp);
     void  Jump              (const Pending & held, Byte sp);
+    void  StartAtBoot       (const Pending & held);
     void  Pull              (const Pending & held, Byte sp);
     void  ReloadStack       (const Pending & held, Byte sp);
     void  PopFrame          ();

@@ -511,6 +511,7 @@
     <ClCompile Include="Debugger\Handlers\WatchHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\ConfigHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\CallStackHandlers.cpp" />
+    <ClCompile Include="Debugger\ProfileNames.cpp" />
     <ClCompile Include="Debugger\ProfileTable.cpp" />
     <ClCompile Include="Debugger\RoutineProfile.cpp" />
     <ClCompile Include="Debugger\CycleStopwatch.cpp" />
@@ -2640,6 +2641,7 @@
     <ClInclude Include="Debugger\Handlers\WatchHandlers.h" />
     <ClInclude Include="Debugger\Handlers\ConfigHandlers.h" />
     <ClInclude Include="Debugger\Handlers\CallStackHandlers.h" />
+    <ClInclude Include="Debugger\ProfileNames.h" />
     <ClInclude Include="Debugger\ProfileTable.h" />
     <ClInclude Include="Debugger\RoutineProfile.h" />
     <ClInclude Include="Debugger\CycleStopwatch.h" />

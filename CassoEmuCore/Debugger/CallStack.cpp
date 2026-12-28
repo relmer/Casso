@@ -301,7 +301,7 @@ __forceinline bool CallStackRecorder::TryApplyPlain (const WatchedFetch & held, 
 
 
 
-    if (moved != GetStackDelta (held.opcode) || held.opcode == s_kBrk || held.opcode == s_kTxs)
+    if (moved != GetStackDelta (held.opcode) || held.opcode == s_kBrk || held.opcode == s_kTxs || IsDiskBoot (held.pc, held.opcode, pc))
     {
         return false;
     }
@@ -784,6 +784,15 @@ void CallStackRecorder::Apply (const Pending & held, Word pc, Byte sp)
         break;
 
     case s_kJmp:
+        if (IsDiskBoot (held.pc, held.opcode, pc))
+        {
+            StartAtBoot (held);
+            break;
+        }
+
+        Jump (held, sp);
+        break;
+
     case s_kJmpIndirect:
     case s_kJmpIndexed:
         Jump (held, sp);
@@ -989,6 +998,25 @@ void CallStackRecorder::Return (const Pending & held, Word pc, Byte sp)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CallStackRecorder::StartAtBoot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::StartAtBoot (const Pending & held)
+{
+    m_frames.clear();
+    m_breaks.clear();
+    m_lastReturn.reset();
+
+    AddBreak (CallBreakKind::DiskBoot, held);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CallStackRecorder::Jump
 //
 //  A jump with SP back at a frame's level ends that frame without a return.
@@ -1186,7 +1214,7 @@ void CallStackRecorder::AddBreak (CallBreakKind kind, const Pending & held)
 
 bool CallStackRecorder::IsBottom (CallBreakKind kind)
 {
-    return kind == CallBreakKind::Reset || kind == CallBreakKind::PowerOn || IsMidRunBottom (kind);
+    return kind == CallBreakKind::Reset || kind == CallBreakKind::PowerOn || kind == CallBreakKind::DiskBoot || IsMidRunBottom (kind);
 }
 
 
@@ -1545,6 +1573,7 @@ const char * CallStack::GetBreakKindName (CallBreakKind kind)
     case CallBreakKind::PowerOn:           return "powerOn";
     case CallBreakKind::HistoryBegan:      return "historyBegan";
     case CallBreakKind::TrackingRestarted: return "trackingRestarted";
+    case CallBreakKind::DiskBoot:          return "diskBoot";
     default:                               return "trackingBegan";
     }
 }
@@ -1577,6 +1606,7 @@ std::string CallStack::DescribeBreak (const CallStackBreak & chainBreak)
     case CallBreakKind::PowerOn:           return std::format ("power-on at ${:04X}, cycle 0", pc);
     case CallBreakKind::HistoryBegan:      return std::format ("Calls before history starts at ${:04X} are not available.", pc);
     case CallBreakKind::TrackingRestarted: return std::format ("Calls before ${:04X} are not available.", pc);
+    case CallBreakKind::DiskBoot:          return std::format ("disk boot at ${:04X}", pc);
     default:                               return std::format ("debugger opened at ${:04X}, and no calls before it were recorded", pc);
     }
 }

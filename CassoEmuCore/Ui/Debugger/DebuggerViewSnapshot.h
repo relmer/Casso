@@ -437,6 +437,9 @@ struct DebuggerViewSnapshot
     {
         std::vector<SymbolTableRow>  tables;
         std::vector<SymbolInfo>      symbols;
+
+        //  The tables those rows are from, to look an address up in.
+        std::shared_ptr<const SymbolTable>  lookup;
     };
 
     std::shared_ptr<const SymbolsState>   symbols;

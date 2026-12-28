@@ -803,6 +803,53 @@ namespace DebuggerTests
         }
 
 
+        //  A boot ends the calls that led to it, whether the record gets each
+        //  instruction or the CPU's buffered fetches.
+        TEST_METHOD (ADiskBootDiscardsTheRecord)
+        {
+            static constexpr Byte  kJsr = 0x20;
+            static constexpr Byte  kJmp = 0x4C;
+            static constexpr Byte  kLda = 0xA9;
+
+            for (bool isBuffered : { false, true })
+            {
+                CallStackRecorder                         recorder;
+                std::vector<WatchedFetch>                 fetches;
+                std::vector<std::tuple<Word, Byte, Byte>> run = { { (Word) 0x0300, (Byte) 0xFF, kJsr }, { (Word) 0xC6F8, (Byte) 0xFD, kJmp }, { (Word) 0x0801, (Byte) 0xFD, kLda } };
+
+
+
+                recorder.SetPeek ([] (Word) { return (Byte) 0; });
+                recorder.Begin   (0x0300, kJsr);
+
+                for (const auto & [pc, sp, opcode] : run)
+                {
+                    WatchedFetch  fetch;
+
+                    fetch.pc     = pc;
+                    fetch.sp     = sp;
+                    fetch.opcode = opcode;
+                    fetches.push_back (fetch);
+
+                    if (!isBuffered)
+                    {
+                        recorder.OnInstruction (pc, sp, opcode);
+                    }
+                }
+
+                if (isBuffered)
+                {
+                    recorder.OnFetches (fetches);
+                }
+
+                Assert::IsTrue   (recorder.GetFrames().empty(), L"the call before the boot is over");
+                Assert::IsTrue   (recorder.GetBottom().has_value() && recorder.GetBottom()->kind == CallBreakKind::DiskBoot);
+                Assert::AreEqual (std::string ("disk boot at $C6F8"), CallStack::DescribeBreak (*recorder.GetBottom()));
+                Assert::AreEqual (std::string ("diskBoot"), std::string (CallStack::GetBreakKindName (CallBreakKind::DiskBoot)));
+            }
+        }
+
+
         TEST_METHOD (AResetDiscardsTheRecord)
         {
             Rig            rig;

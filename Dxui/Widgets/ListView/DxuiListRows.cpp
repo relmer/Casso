@@ -1234,11 +1234,14 @@ void DxuiListRows::PaintCell (
         iconShift = (float) (scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx());
     }
 
-    if (cell.swatch != 0)
+    if (cell.swatch != 0 || cell.hasSwatchSpace)
     {
         float  swatchPx = scaler.ToPxf ((float) DxuiListColumns::s_kCellSwatchDip);
 
-        painter.FillRect (place.left + padL + iconShift, place.top + std::round ((place.height - swatchPx) * 0.5f), swatchPx, swatchPx, cell.swatch);
+        if (cell.swatch != 0)
+        {
+            painter.FillRect (place.left + padL + iconShift, place.top + std::round ((place.height - swatchPx) * 0.5f), swatchPx, swatchPx, cell.swatch);
+        }
 
         iconShift += swatchPx + scaler.ToPxf ((float) DxuiListColumns::s_kCellIconGapDip);
     }

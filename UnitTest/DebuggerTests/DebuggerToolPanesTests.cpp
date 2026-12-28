@@ -834,6 +834,186 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  Ctrl+wheel over the flame graph zooms the graph, with no build and
+        //  the timeline as it was, and is a step for back and forward.
+        TEST_METHOD (CtrlWheelOverTheFlameGraphZoomsTheGraph)
+        {
+            constexpr int64_t     kFrame   = (int64_t) RoutineProfile::kCyclesPerFrame;
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost     host;
+            ToolWindow            window   (theme, host);
+            DxuiDpiScaler         scaler;
+            auto                  snapshot = std::make_shared<DebuggerViewSnapshot>();
+            FlameGraphView      * graph    = nullptr;
+            DxuiMouseEvent        wheel;
+            FlameGraphView::View  zoomed;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            pane.SetView (ProfileRows::View::Flame);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            snapshot->isPaused              = true;
+            snapshot->history.hasHistory    = true;
+            snapshot->history.cycle         = 600 * kFrame;
+            snapshot->profile               = MakeRoutineProfile();
+            snapshot->profile->historyRange = CycleRange (0, 600 * kFrame);
+            snapshot->profile->historyBuild = 1;
+            window.TakeSnapshot (snapshot);
+            host.commands.clear();
+
+            for (IDxuiControl * control : pane.GetControls())
+            {
+                graph = (graph != nullptr) ? graph : dynamic_cast<FlameGraphView *> (control);
+            }
+
+            Assert::IsNotNull (graph);
+
+            wheel.kind        = DxuiMouseEventKind::Wheel;
+            wheel.ctrl        = true;
+            wheel.wheelDelta  = 2.0f;
+            wheel.positionDip = POINT { graph->GetBounds().left + 100, graph->GetBounds().top + 5 };
+
+            Assert::IsTrue  (window.OnMouse (wheel));
+            zoomed = graph->GetView();
+            Assert::IsTrue  (zoomed != FlameGraphView::kWholeView, L"the graph zoomed in");
+            Assert::IsFalse (pane.GetNavigator().GetZoom().GetState().view.has_value(), L"and the timeline did not");
+            Assert::IsTrue  (host.commands.empty(), L"with no build");
+
+            Assert::IsTrue  (pane.GetNavigator().GoBack());
+            Assert::IsTrue  (graph->GetView() == FlameGraphView::kWholeView);
+            Assert::IsTrue  (pane.GetNavigator().GoForward());
+            Assert::IsTrue  (graph->GetView() == zoomed);
+
+            Assert::IsTrue  (pane.ResetContentZoom(), L"Ctrl+0");
+            Assert::IsTrue  (graph->GetView() == FlameGraphView::kWholeView);
+            Assert::IsTrue  (pane.ZoomContent (2.0f, std::nullopt), L"Ctrl+Plus");
+            Assert::IsTrue  (graph->GetView().first > 0.0 && graph->GetView().second < 1.0, L"around the middle");
+            Assert::IsFalse (pane.GetNavigator().GetZoom().GetState().view.has_value());
+
+            zoomed = graph->GetView();
+            Assert::IsTrue  (pane.GetNavigator().PanFlame (1.0f), L"Shift+Right");
+            Assert::IsTrue  (graph->GetView().first > zoomed.first);
+        }
+
+
+        //  After a period is chosen, the profile on screen is dimmed until that
+        //  period's arrives, and a build of the period before it, ending
+        //  late, isn't displayed under the new label.
+        TEST_METHOD (AChosenPeriodsProfileReplacesOnlyByItsBuild)
+        {
+            constexpr uint64_t  kCycle   = 100'000'000;
+            CassoTheme          theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost   host;
+            ToolWindow          window   (theme, host);
+            DxuiDpiScaler       scaler;
+            auto                snapshot = std::make_shared<DebuggerViewSnapshot>();
+            auto                take     = [&] (double seconds, uint64_t build, std::optional<double> progress)
+            {
+                snapshot                        = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+                snapshot->profile->historyRange = CycleRange (kCycle - (uint64_t) (seconds * HistoryStatus::kCyclesPerSecond), kCycle);
+                snapshot->profile->historyBuild = build;
+                snapshot->profileProgress       = progress;
+                window.TakeSnapshot (snapshot);
+            };
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            snapshot->isPaused           = true;
+            snapshot->history.hasHistory = true;
+            snapshot->history.cycle      = kCycle;
+            snapshot->profile            = MakeRoutineProfile();
+            take (5.0, 1, std::nullopt);
+            Assert::IsFalse (pane.IsPeriodDue());
+
+            pane.ChoosePeriod (2);
+            Assert::IsTrue  (pane.IsPeriodDue(), L"the 5 second profile is dimmed");
+
+            take (10.0, 2, 0.5);
+            Assert::IsTrue  (pane.IsPeriodDue(), L"a build of another period");
+            Assert::IsTrue  (pane.GetNavigator().GetLists().byOpcode->historyBuild == 1, L"isn't displayed");
+
+            take (60.0, 3, std::nullopt);
+            Assert::IsFalse (pane.IsPeriodDue());
+            Assert::IsTrue  (pane.GetNavigator().GetLists().byOpcode->historyBuild == 3);
+        }
+
+
+        //  Symbols loaded after a profile was taken appear in it.
+        TEST_METHOD (SymbolsLoadedLaterLabelTheProfile)
+        {
+            CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window   (theme, host);
+            DxuiDpiScaler      scaler;
+            auto               symbols  = std::make_shared<SymbolTable>();
+            auto               state    = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            auto               snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            snapshot->isPaused              = true;
+            snapshot->profile               = MakeRoutineProfile();
+            snapshot->profile->historyRange = CycleRange (0, 1'000'000);
+            snapshot->profile->historyBuild = 1;
+            snapshot->profile->topAddresses = { { 0x0305, "", 100 } };
+            window.TakeSnapshot (snapshot);
+
+            size_t  index   = pane.GetNavigator().GetLists().byOpcode->routines.size() - 1;
+            Word    address = pane.GetNavigator().GetLists().byOpcode->routines[index].address;
+
+            symbols->Add (SymbolTableId::Main, "MYCODE", address);
+            symbols->Add (SymbolTableId::User, "MYLOOP", 0x0300);
+
+            snapshot          = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            state->lookup     = symbols;
+            snapshot->symbols = state;
+            window.TakeSnapshot (snapshot);
+
+            Assert::AreEqual (std::string ("MYCODE"),    pane.GetNavigator().GetLists().byOpcode->routines[index].symbol);
+            Assert::AreEqual (std::string ("MYLOOP+$5"), pane.GetNavigator().GetLists().byOpcode->topAddresses[0].symbol);
+        }
+
+
+        //  A row with no color in the timeline starts its text where the rows
+        //  beside it with one do, so the call tree's indents are by depth.
+        TEST_METHOD (EveryCallTreeRowHasRoomForASwatch)
+        {
+            for (ProfileRows::View view : { ProfileRows::View::Tree, ProfileRows::View::Routines })
+            {
+                for (const std::vector<DxuiListView::Cell> & row : ProfileRows::GetCells (MakeRoutineProfile(), view, false, nullptr))
+                {
+                    Assert::IsTrue (row[0].hasSwatchSpace, row[0].text.c_str());
+                }
+            }
+        }
+
+
         //  Ctrl+wheel anywhere in the profiler zooms its timeline rather than
         //  the panes' text, not only over the timeline, and Ctrl+Plus and
         //  Ctrl+0 zoom it while the pane has the focus.
@@ -1201,6 +1381,52 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (1000.0f, find (bars, 1).width, 0.01f, L"DRAW zoomed");
             Assert::AreEqual (571.43f, find (bars, 2).width, 0.01f, L"PLOT: 40 of DRAW's 70");
             Assert::AreEqual (2,       find (bars, 2).row);
+        }
+
+
+
+        //  The wheel's zoom widens the bars around the pointer: a bar too
+        //  narrow to draw gets a width, one out of view is left out, and one
+        //  partly in view is cut to it.
+        TEST_METHOD (TheFlameGraphsViewWidensNarrowBars)
+        {
+            ProfileData                       profile;
+            std::vector<FlameGraphView::Bar>  bars;
+            FlameGraphView                    view;
+            FlameGraphView::View              zoomed;
+            DxuiDpiScaler                     scaler;
+            auto                              find = [&bars] (size_t node) { return std::ranges::find_if (bars, [node] (const FlameGraphView::Bar & bar) { return bar.node == node; }); };
+
+
+
+            profile.routines = { { 0, RoutineKind::Top }, { 0x0400, RoutineKind::Call }, { 0x0500, RoutineKind::Call } };
+            profile.tree     = { { 0, 0, 100, 1'000'000, 0 }, { 1, 1, 0, 999'900, 1 }, { 2, 1, 0, 100, 1 } };
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f);
+            Assert::IsTrue   (find (2) == bars.end(), L"a tenth of a pixel wide");
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f, { 0.999, 1.0 });
+            Assert::IsTrue   (find (2) != bars.end());
+            Assert::AreEqual (100.0f,  find (2)->width, 0.1f, L"a thousand times as wide");
+            Assert::AreEqual (900.0f,  find (1)->width, 0.1f, L"cut to the view");
+            Assert::AreEqual (0.0f,    find (1)->x,     0.1f);
+            Assert::AreEqual (1000.0f, find (0)->width, 0.1f);
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f, { 0.0, 0.5 });
+            Assert::IsTrue   (find (2) == bars.end(), L"out of view");
+
+            scaler.SetDpi (96);
+            view.Layout  (RECT { 0, 0, 1000, 200 }, scaler);
+            view.SetData (profile);
+
+            zoomed = view.ZoomAround (250, 0.5);
+            Assert::AreEqual (0.125, zoomed.first,  1e-9, L"the place under the pointer stays under it");
+            Assert::AreEqual (0.625, zoomed.second, 1e-9);
+
+            view.SetView (zoomed);
+            Assert::AreEqual (0.175, view.Pan (0.1).first, 1e-9);
+            Assert::AreEqual (0.5,   view.Pan (9.0).first, 1e-9, L"no further than the edge");
+            Assert::IsTrue   (view.ZoomAround (250, 100.0) == FlameGraphView::kWholeView);
         }
 
 

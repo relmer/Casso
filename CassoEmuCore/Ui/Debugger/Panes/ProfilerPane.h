@@ -37,6 +37,8 @@ class ProfilerPane : public ToolListPane, private IProfileNavigatorOwner
 public:
     static constexpr int       kTotalsHeightDip  = 22;
     static constexpr int       kProgressWidthDip = 280;
+    static constexpr int64_t   kBarDelayMs       = 500;     // a build done before this has no bar, so a quick one doesn't flash it
+    static constexpr int64_t   kNoBuildMs        = 1000;    // with no build for this long, the profile the machine has is taken whatever its period
     static constexpr uint64_t  kRebuildCycles    = 17030;   // a frame: a stop nearer than this to the last build doesn't rebuild the profile
 
     //  The periods in the Show profile drop-down: the words PROFILE HISTORY
@@ -74,6 +76,8 @@ public:
     //  Builds the profile of the period the user chose, and saves the choice for the next session.
     void  ChoosePeriod (size_t period);
     bool  IsBuilding   () const { return m_isBuilding; }
+    bool  IsPeriodDue  () const { return m_isPeriodDue; }
+    bool  IsBarShown   () const { return m_isBarShown; }
 
     //  The timeline's zoom and selection, and the profile the list is drawn
     //  from.
@@ -105,6 +109,13 @@ private:
     void  RunProfile     (const char * words) override;
     void  Refresh        () override;
     void  BuildIfDue     ();
+    bool  IsStale        (const DebuggerViewSnapshot & snapshot);
+    void  UpdateBar      ();
+
+    //  Whether a build's cycles are those of a period that ends where the
+    //  build does.
+    static bool  IsOfPeriod (const CycleRange & range, size_t period);
+
     bool  ApplySample    (const DebuggerViewSnapshot & snapshot);
     void  SetBarEntries  ();
     void  SetViewMenu    ();
@@ -126,6 +137,11 @@ private:
     DxuiLabel                                  * m_totals          = nullptr;
     std::unique_ptr<ToolbarLabelEntry>           m_showLabel;
     size_t                                       m_period          = 0;
+    bool                                         m_isPeriodDue     = false;   // the profile on screen is of the period before the one chosen
+    std::optional<int64_t>                       m_waitSinceMs;               // when the build the bar is for began
+    bool                                         m_isBarShown      = false;
+    uint64_t                                     m_symbolRevision  = 0;       // of the symbols set in the profiles
+    int64_t                                      m_lastBuildingMs  = 0;       // when the chosen period was last seen building
     bool                                         m_isPeriodRead    = false;
     bool                                         m_isBuilding      = false;
     bool                                         m_isPaused        = false;

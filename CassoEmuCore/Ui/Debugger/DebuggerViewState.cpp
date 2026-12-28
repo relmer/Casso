@@ -382,6 +382,7 @@ void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapsh
             session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
         }
 
+        state->lookup     = std::make_shared<const SymbolTable> (session.GetSymbols());
         m_symbols         = state;
         m_symbolsRevision = session.GetSymbols().GetRevision();
     }

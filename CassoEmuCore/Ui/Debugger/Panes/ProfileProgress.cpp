@@ -50,13 +50,15 @@ void ProfileProgress::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 
 void ProfileProgress::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    constexpr float  kTint  = 0.45f;
-    float            left   = (float) m_boundsDip.left;
-    float            top    = (float) m_boundsDip.top;
-    float            width  = (float) (m_boundsDip.right - m_boundsDip.left);
-    float            height = (float) (m_boundsDip.bottom - m_boundsDip.top);
-    DxuiFontHandle   font   = theme.BodyFont();
-    HRESULT          hr     = S_OK;
+    constexpr float      kTint  = 0.45f;
+    constexpr uint32_t   kScrim = 0xB0000000u;
+    std::optional<RECT>  dim    = m_getDimArea ? m_getDimArea() : std::nullopt;
+    float                left   = (float) m_boundsDip.left;
+    float                top    = (float) m_boundsDip.top;
+    float                width  = (float) (m_boundsDip.right - m_boundsDip.left);
+    float                height = (float) (m_boundsDip.bottom - m_boundsDip.top);
+    DxuiFontHandle       font   = theme.BodyFont();
+    HRESULT              hr     = S_OK;
 
 
 
@@ -66,6 +68,12 @@ void ProfileProgress::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     }
 
     (void) painter;
+
+    if (dim.has_value())
+    {
+        text.FillRect ((float) dim->left, (float) dim->top, (float) (dim->right - dim->left), (float) (dim->bottom - dim->top),
+                       (theme.ContentBackground() & 0x00FFFFFFu) | kScrim);
+    }
 
     text.FillRect (left, top, width, height, theme.ContentBackground() | 0xFF000000u);
     text.FillRect (left, top, width * (float) m_share, height, DxuiColor::Mix (theme.ContentBackground(), theme.Accent(), kTint) | 0xFF000000u);

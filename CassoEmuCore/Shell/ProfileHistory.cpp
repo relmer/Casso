@@ -19,7 +19,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static std::unique_ptr<IDebugEventProbe<ProfileCountsPtr>> MakeProbe (ProfileEventProbe *& outProbe)
+static std::unique_ptr<IDebugEventProbe<ProfileBlockPtr>> MakeProbe (ProfileEventProbe *& outProbe)
 {
     auto  probe = std::make_unique<ProfileEventProbe>();
 
@@ -53,7 +53,7 @@ ProfileHistory::ProfileHistory (MachineHost & machine, DebugEventHistory & histo
     {
         Worker  worker;
 
-        worker.runner = std::make_unique<ScratchEventReplayer<ProfileCountsPtr>> (MakeProbe (worker.probe));
+        worker.runner = std::make_unique<ScratchEventReplayer<ProfileBlockPtr>> (MakeProbe (worker.probe));
         m_workers.push_back (std::move (worker));
     }
 }
@@ -90,7 +90,7 @@ void ProfileHistory::Start (ReverseController * controller)
     Stop();
 
     m_controller = controller;
-    m_cached.clear();
+    ClearCache();
 
     for (Worker & worker : m_workers)
     {
@@ -361,6 +361,23 @@ void ProfileHistory::GetBlocks (
 
     std::erase_if (outBlocks, [&] (const Block & block) { return cycleAt (block.bounds.startPosition).value_or (0) >= *toCycle; });
 
+    if (!outBlocks.empty())
+    {
+        Block  & last = outBlocks.back();
+
+        for (index = 0; index < keyframes->GetArena().GetCount(); index++)
+        {
+            const KeyframeInfo  & info = keyframes->GetArena().GetInfo (index);
+
+            if (info.cycle >= *toCycle && info.position > last.bounds.startPosition && info.position < last.bounds.endPosition)
+            {
+                last.bounds.endPosition = info.position;
+                last.endChecksum        = info.checksum;
+                break;
+            }
+        }
+    }
+
     for (Block & block : outBlocks)
     {
         block.isCacheable = block.isCacheable && cycleAt (block.bounds.endPosition).value_or (UINT64_MAX) <= *toCycle;
@@ -414,7 +431,17 @@ HRESULT ProfileHistory::Build (
     CancelAll();
     WaitForWork();
 
+    //  Blocks history has dropped since.
+    while (!m_cached.empty() && m_controller != nullptr && std::get<0> (m_cached.begin()->first) < m_controller->GetKeyframes().GetArena().GetInfo (0).position)
+    {
+        DropCached (m_cached.begin());
+    }
+
     m_blockCounts.assign (m_blocks.size(), nullptr);
+    m_isIn.assign (m_blocks.size(), false);
+    m_sum    = std::make_shared<ProfileCounts>();
+    m_merged = 0;
+    m_sum->routines.SetFramesCoverAll (true);
     m_blockAt.clear();
     m_totalSpan  = 0;
     m_doneSpan   = 0;
@@ -437,6 +464,7 @@ HRESULT ProfileHistory::Build (
         if (cached != m_cached.end())
         {
             m_blockCounts[i]  = cached->second;
+            m_isIn[i]         = true;
             m_doneSpan       += span;
             m_reused++;
         }
@@ -585,8 +613,7 @@ std::map<uint64_t, std::vector<CallStackFrame>> ProfileHistory::GetStartCalls (c
 //  ProfileHistory::Pump
 //
 //  Each block's result has that block's counts, which are cached when
-//  the block is cacheable; once the last is in, the blocks' counts are added up in
-//  order, oldest first. A block that could not be replayed adds nothing,
+//  the block is cacheable, and are added up as they come in. A block that could not be replayed adds nothing,
 //  and since a failed stretch ends its job, neither do the job's blocks
 //  after it.
 //
@@ -594,8 +621,7 @@ std::map<uint64_t, std::vector<CallStackFrame>> ProfileHistory::GetStartCalls (c
 
 bool ProfileHistory::Pump (ProfileCountsPtr & outCounts)
 {
-    DebugEventStretchResult<ProfileCountsPtr>  result;
-    std::shared_ptr<ProfileCounts>             sum;
+    DebugEventStretchResult<ProfileBlockPtr>  result;
 
 
 
@@ -614,12 +640,13 @@ bool ProfileHistory::Pump (ProfileCountsPtr & outCounts)
             {
                 m_blockCounts[found->second] = result.entries.back().event;
 
-                if (m_blocks[found->second].isCacheable && m_cached.size() < kMaxCached)
+                if (m_blocks[found->second].isCacheable)
                 {
-                    m_cached[GetKey (m_blocks[found->second])] = result.entries.back().event;
+                    AddToCache (m_blocks[found->second], result.entries.back().event);
                 }
             }
 
+            m_isIn[found->second] = true;
             worker.blocks.erase (found->second);
             m_doneSpan += m_blocks[found->second].bounds.endPosition - m_blocks[found->second].bounds.startPosition;
             m_remaining--;
@@ -628,6 +655,7 @@ bool ProfileHistory::Pump (ProfileCountsPtr & outCounts)
             {
                 for (size_t block : worker.blocks)
                 {
+                    m_isIn[block] = true;
                     m_doneSpan += m_blocks[block].bounds.endPosition - m_blocks[block].bounds.startPosition;
                     m_remaining--;
                 }
@@ -637,29 +665,104 @@ bool ProfileHistory::Pump (ProfileCountsPtr & outCounts)
         }
     }
 
-    if (!m_isBuilding || m_remaining > 0)
+    if (!m_isBuilding || !MergeBlocks())
     {
         return false;
     }
 
-    sum = std::make_shared<ProfileCounts>();
-    sum->routines.SetFramesCoverAll (true);
-    sum->historyRange = m_range;
-    sum->isFromHistoryStart = m_isFromStart;
-
-    for (const ProfileCountsPtr & counts : m_blockCounts)
-    {
-        if (counts != nullptr)
-        {
-            sum->table.Add       (counts->table);
-            sum->routines.Merge  (counts->routines);
-        }
-    }
+    m_sum->historyRange       = m_range;
+    m_sum->isFromHistoryStart = m_isFromStart;
 
     m_isBuilding = false;
     m_blockCounts.clear();
-    outCounts = std::move (sum);
+    outCounts = std::move (m_sum);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileHistory::AddToCache
+//
+//  The blocks are in order of their positions, so past the limit the oldest
+//  part of history goes first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileHistory::AddToCache (const Block & block, const ProfileBlockPtr & counts)
+{
+    auto  found = m_cached.find (GetKey (block));
+
+
+
+    if (found != m_cached.end())
+    {
+        DropCached (found);
+    }
+
+    m_cached[GetKey (block)]  = counts;
+    m_cachedBytes            += counts->GetSize();
+
+    while (m_cachedBytes > m_maxCachedBytes && !m_cached.empty())
+    {
+        DropCached (m_cached.begin());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileHistory::DropCached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileHistory::DropCached (std::map<BlockKey, ProfileBlockPtr>::iterator at)
+{
+    m_cachedBytes -= at->second->GetSize();
+    m_cached.erase (at);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileHistory::MergeBlocks
+//
+//  The blocks in so far added up in order, oldest first, from where the last
+//  call stopped, for kMergeTime at most. True once every block is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileHistory::MergeBlocks()
+{
+    using Clock = std::chrono::steady_clock;
+
+    Clock::time_point  began = Clock::now();
+
+
+
+    while (m_merged < m_blocks.size() && m_isIn[m_merged] && Clock::now() - began < kMergeTime)
+    {
+        const ProfileBlockPtr  & counts = m_blockCounts[m_merged];
+
+        if (counts != nullptr)
+        {
+            m_sum->table.Add      (counts->table);
+            m_sum->routines.Merge (counts->routines);
+        }
+
+        m_merged++;
+    }
+
+    return m_merged >= m_blocks.size();
 }
 
 

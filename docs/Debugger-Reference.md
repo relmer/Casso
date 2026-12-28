@@ -1213,7 +1213,9 @@ for them, and nothing is guessed below it. History may not go back that far:
 its oldest part is dropped to stay within its budget, and a stretch with
 another disk in a drive cannot be replayed over the disk there now. The chain
 then ends where the history it could replay starts, with the note "Calls before
-history starts at $xxxx are not available.", and the walk guesses below. When
+history starts at $xxxx are not available.", and the walk guesses below. The
+chain also ends at "disk boot at $xxxx" once a disk has booted, because the
+code that started the boot never gets control back. When
 no rebuild can follow a move, because history was turned off, could not get to
 where the machine landed, or the rebuild failed, the record shows the calls
 since the landing and the note is "Calls before $xxxx are not available."
@@ -2523,8 +2525,9 @@ history, and `PROFILE HISTORY ALL` of all of it: the history is replayed on a
 scratch machine in the background, so the machine does not slow down, and the
 finished counts become the profile the lists below read. The history is cut
 into blocks at keyframes and the blocks are replayed on several scratch
-machines at once; each block's counts are cached, so a longer period, or the
-same one built again, replays only the blocks not counted before.
+machines at once; each block's counts are cached, so a longer period, the
+same one built again, or a zoom into part of it replays only the blocks not
+counted before.
 
 `PROFILE ON` counts every instruction the machine executes, in a run the
 debugger starts or one the machine makes by itself, and `PROFILE OFF` stops.
@@ -2536,24 +2539,27 @@ that cross a page. `PROFILE LIST ADDR` lists the twenty hottest addresses.
 Profiling also counts the cycles of each routine. A JSR, a BRK or an interrupt
 starts a routine at the address it lands on, and the routine ends when the
 stack pointer rises back to where it was before the call, so RTS, RTI and a
-routine that pulls its return address all end it. Code outside any call
-is Top level. `PROFILE LIST ROUTINES` lists each routine's self cycles, its
-total with every routine it called, its calls and its cycles per call; a
-routine that calls itself is counted once in its total. `PROFILE LIST
-TREE` lists the call tree, each routine under its caller. `PROFILE SAVE file`
-writes every table; `PROFILE RESET` clears them.
+routine that pulls its return address all end it. A disk that boots ends every
+routine, because the code that started the boot never gets control back. Code
+outside any call is Top level. `PROFILE LIST ROUTINES` lists each routine's
+self cycles, its total with every routine it called, its calls and its cycles
+per call; a routine that calls itself is counted once in its total. `PROFILE
+LIST TREE` lists the call tree, each routine under its caller. `PROFILE SAVE
+file` writes every table; `PROFILE RESET` clears them.
 
 ### The Profiler pane
 
 **View > Profiler** lists the profile as `PROFILE` lists it, read while the
 machine is paused. Its bar builds the profile of a period of history with
 **Show** (Last 5 s, Last 10 s, Last 60 s, Last 5 min or Since history start),
-with "Loading profile... (n%)" over the list while the profile builds, starts
-the counts over with the Reset glyph, writes them to a text file with the Save
-glyph, and chooses **Routines**, the view it opens on, **Call tree**, **Flame
-graph**, **Addresses** or **Opcodes**. While the pane is open, the chosen
-period's profile is built again at a stop a frame or more from the last build,
-so a step doesn't rebuild it.
+starts the counts over with the Reset glyph, writes them to a text file with
+the Save glyph, and chooses **Routines**, the view it opens on, **Call tree**,
+**Flame graph**, **Addresses** or **Opcodes**. While the pane is open, the
+chosen period's profile is built again at a stop a frame or more from the last
+build, so a step doesn't rebuild it. "Loading profile... (n%)" appears over the
+list during a build that takes longer than half a second. When you choose
+another period, the profile on screen is dimmed until the new one is ready.
+Symbols you load later appear in the profile without building it again.
 
 A click on a column's heading sorts the list by it, and a second click reverses
 the order; each view opens sorted by cycles, by self for the routines, or by
@@ -2573,7 +2579,8 @@ cycles by routine, the eight hottest in color and the rest in gray; resting
 the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
-history, so its bars are single frames. A drag across the timeline selects
+history, so its bars are single frames. A zoom into a period that was already
+profiled takes a moment at most. A drag across the timeline selects
 whole frames, and the list and the flame graph then cover only the selection;
 a click on the timeline clears it.
 
@@ -2581,7 +2588,12 @@ The flame graph draws Top level across the top and each routine under its
 caller, as wide as its total: a click selects a routine, outlining its bar,
 moves the disassembly to it and selects its row the next time you switch to
 the routines or the call tree; a double-click zooms into it, and a
-double-click on Top level or a caller above zooms back out.
+double-click on Top level or a caller above zooms back out. Ctrl+wheel over the
+flame graph zooms it around the pointer, so a bar too narrow to read gets
+wider, and Shift+wheel or a horizontal wheel pans it. While the flame graph is
+on screen, Ctrl+Plus, Ctrl+Minus and Ctrl+0 zoom it around the selected bar,
+and Shift+Left and Shift+Right pan it. The timeline and its period don't
+change.
 
 Each zoom, selection and flame graph zoom is a step that the mouse's back
 and forward buttons, or Alt+Left and Alt+Right, move through, as in a

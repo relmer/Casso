@@ -39,6 +39,28 @@ using ProfileCountsPtr = std::shared_ptr<const ProfileCounts>;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileBlock
+//
+//  One stretch's counts, packed, since many are stored at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct ProfileBlock
+{
+    ProfileTable::Packed    table;
+    RoutineProfile::Packed  routines;
+
+    size_t  GetSize () const { return table.GetSize() + routines.GetSize(); }
+};
+
+using ProfileBlockPtr = std::shared_ptr<const ProfileBlock>;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileEventProbe
 //
 //  The profiler as a rebuild's probe. While a stretch replays, each fetch
@@ -52,7 +74,7 @@ using ProfileCountsPtr = std::shared_ptr<const ProfileCounts>;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ProfileEventProbe : public IDebugEventProbe<ProfileCountsPtr>, public IOpcodeWatcher
+class ProfileEventProbe : public IDebugEventProbe<ProfileBlockPtr>, public IOpcodeWatcher
 {
 public:
     ProfileEventProbe();
@@ -67,7 +89,7 @@ public:
     void    SetStartCalls (std::map<uint64_t, std::vector<CallStackFrame>> calls) { m_startCalls = std::move (calls); }
     double  GetProgress   () const { return m_progress.load (std::memory_order_relaxed); }
 
-    HRESULT  Attach (MachineHost & machine, std::vector<DebugEventEntry<ProfileCountsPtr>> & entries) override;
+    HRESULT  Attach (MachineHost & machine, std::vector<DebugEventEntry<ProfileBlockPtr>> & entries) override;
     void     Detach (MachineHost & machine) override;
 
     // IOpcodeWatcher
@@ -89,7 +111,7 @@ private:
     ProfileCounts                                       m_counts;
     std::optional<Pending>                              m_pending;
     MachineHost                                       * m_machine   = nullptr;
-    std::vector<DebugEventEntry<ProfileCountsPtr>>    * m_entries   = nullptr;
+    std::vector<DebugEventEntry<ProfileBlockPtr>>     * m_entries   = nullptr;
     uint64_t                                            m_fromCycle = 0;
     uint64_t                                            m_toCycle   = 0;
     uint32_t                                            m_untilNote = 0;

@@ -37,6 +37,9 @@ public:
         std::optional<Range>  view;            // none for the whole profile
         std::optional<Range>  selection;       // none for all of the view
         size_t                flameZoom = 0;   // the flame graph's zoomed node
+
+        //  The part of that node's width in view; none for all of it.
+        std::optional<std::pair<double, double>>  flameView;
     };
 
     //  Which of the pane's parts a profile is for; Whole for a new profile,
@@ -93,6 +96,7 @@ public:
     //  The most ranges m_requested has; the oldest goes first.
     static constexpr size_t  kMaxRequested = 64;
     Target  GetTarget  (const Request & request) const;
+    bool    IsSeen     (uint64_t build) const { return build <= m_seenBuild; }
 
     //  The view zoomed by factor around anchor, less than 1 zooming in, and
     //  moved along by some cycles, each within limit and no narrower than

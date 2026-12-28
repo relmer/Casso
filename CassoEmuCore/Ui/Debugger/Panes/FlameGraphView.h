@@ -17,6 +17,9 @@
 //  routine, outlining the bar, and moves the disassembly to it; a
 //  double-click zooms to it, so a double-click on Top level zooms out.
 //
+//  The view is the part of the zoomed routine's width on screen, so a bar
+//  too narrow to read can be widened without a zoom to its routine.
+//
 //  Bounds are pixels, like every Dxui control.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -31,6 +34,12 @@ public:
         float   x     = 0.0f;
         float   width = 0.0f;
     };
+
+    //  The first and last place in view, as shares of the zoomed node's width.
+    using View = std::pair<double, double>;
+
+    static constexpr View    kWholeView = { 0.0, 1.0 };
+    static constexpr double  kMinView   = 1e-7;
 
     using ActivateFn = std::function<void (Word address)>;
     using SelectFn   = std::function<void (size_t routine)>;
@@ -49,16 +58,30 @@ public:
     void  SetOnActivate (ActivateFn activate) { m_activate = std::move (activate); }
     void  SetOnSelect   (SelectFn select)     { m_select   = std::move (select); }
     void  SetOnZoom     (ZoomFn zoom)         { m_onZoom   = std::move (zoom); }
+    //  A node to zoom to, with all of its width in view; and the part of the
+    //  width in view.
     void  SetZoom       (size_t node);
+    void  SetView       (const View & view);
 
     size_t                    GetZoom     () const { return m_zoom; }
+    const View              & GetView     () const { return m_view; }
     std::optional<size_t>     GetSelected () const { return m_selected; }
+
+    //  Where a zoom from the keyboard is centered: the middle of the selected
+    //  bar, or of the graph when the bar is out of view or none is selected.
+    int                       GetZoomX    () const;
     const std::vector<Bar>  & GetBars     () const { return m_bars; }
 
     //  The bars over a width: the zoomed node's callers full width, one row
     //  each, then the zoomed node, then its callees by their share of its
-    //  total. A bar under a pixel wide is left out, with its callees.
-    static std::vector<Bar>  LayoutBars (const std::vector<ProfileTreeEntry> & tree, size_t zoom, float left, float width);
+    //  total. A bar under a pixel wide is left out, with its callees, and so
+    //  is one out of view; one partly in view is cut to it.
+    static std::vector<Bar>  LayoutBars (const std::vector<ProfileTreeEntry> & tree, size_t zoom, float left, float width, const View & view = kWholeView);
+
+    //  The view scaled by factor around the place at x, less than 1 zooming
+    //  in, and moved along by a share of its width.
+    View  ZoomAround (int x, double factor) const;
+    View  Pan        (double share) const;
 
     //  A routine's color, one of a few hues by its place in the routines.
     static uint32_t  GetRoutineColor (size_t routine);
@@ -102,6 +125,7 @@ private:
     std::function<std::string (const ProfileRoutineEntry & routine)>  m_tipHead;
     std::vector<Bar>                  m_bars;
     size_t                            m_zoom  = 0;
+    View                              m_view  = kWholeView;
     std::optional<size_t>             m_selected;
     int64_t                           m_nowMs = 0;
     std::optional<Click>              m_click;
