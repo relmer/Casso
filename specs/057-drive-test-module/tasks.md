@@ -104,7 +104,7 @@ Commit at least once per phase. Every module change updates
 
 - [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
-- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. The speed adjustment (SC-002, C9) is T160, in the emulator
+- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. The speed adjustment (SC-002, C9) is T160, in the emulator. On 2026-12-27 the speed test (299.9 RPM) and the quick suite passed on it
 - [X] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 
 ## Dependencies
@@ -280,6 +280,7 @@ This phase is after T139 and before Phase 19.
 - [ ] T150 [US14] On the owner's //c, check SC-016
 - [X] T151 [US14] Add a label for each side of a disk to the store, the tree, the disk page, and the disk choice (FR-068, FR-073)
 - [X] T152 [US13] Fix the picture's unread tracks, which rotated during a read test and a recovery scan
+- [X] T161 Fix the lowest and highest speeds on a saved run's page, which could be 0.1 RPM more than in its summary
 
 ## Dependencies after the redesign
 

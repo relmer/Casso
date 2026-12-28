@@ -145,16 +145,17 @@ Error:
 //
 //  The header with the test's id, the status, slot, and drive, then a record
 //  for each reading. A reading's time is stored as the milliseconds after the
-//  first, and its speed as thousandths of an RPM. An empty range is stored as
-//  zeros.
+//  first, and its speed as thousandths of an RPM. The range is rounded to tenths,
+//  the precision on screen, so its numbers are the same in a saved run and a
+//  live one. An empty range is stored as zeros.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveSpeedTest::BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults, const SpeedRange & range)
 {
     int64_t  first   = readings.empty() ? 0 : readings.front().timeMs;
-    Word     lowest  = (Word) std::clamp<long> (std::lround (range.lowest  * kRangeScale), 0, (std::numeric_limits<Word>::max) ());
-    Word     highest = (Word) std::clamp<long> (std::lround (range.highest * kRangeScale), 0, (std::numeric_limits<Word>::max) ());
+    Word     lowest  = (Word) std::clamp<long> (std::lround (range.lowest  * kRangeRounding) * kRangeUnits, 0, (std::numeric_limits<Word>::max) ());
+    Word     highest = (Word) std::clamp<long> (std::lround (range.highest * kRangeRounding) * kRangeUnits, 0, (std::numeric_limits<Word>::max) ());
 
 
 

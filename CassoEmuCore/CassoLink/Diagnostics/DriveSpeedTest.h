@@ -96,6 +96,8 @@ public:
     static constexpr size_t  kReadingRecordSize = 2 * ResultsBytes::kWordSize;
     static constexpr double  kRpmScale          = 1000.0;
     static constexpr double  kRangeScale        = 100.0;
+    static constexpr double  kRangeRounding     = 10.0;
+    static constexpr long    kRangeUnits        = 10;
 
     static void        BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults, const SpeedRange & range = {});
     static SpeedRange  DecodeRange  (std::span<const Byte> results);

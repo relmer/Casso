@@ -1149,7 +1149,8 @@ under the same disk.
 - **SC-016**: The owner's old CassoLink disk is one disk in the tree, with side
   A's format and verify and side B's read tests from both drives under it.
 - **SC-017**: The quick suite finishes in under 5 minutes on a clean drive (4.0
-  on an emulated one).
+  on an emulated one). Checked on the owner's //c on 2026-12-27: 4:06, with
+  every step passed.
 
 ## Assumptions
 

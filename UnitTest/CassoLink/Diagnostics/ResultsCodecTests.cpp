@@ -83,12 +83,12 @@ public:
 
 
 
-        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, kSlot, kDrive, results, SpeedRange { 291.84, 304.37 });
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, kSlot, kDrive, results, SpeedRange { 291.849, 304.351 });
         range = DriveSpeedTest::DecodeRange (results);
 
         Assert::IsTrue (range.IsRecorded());
-        Assert::AreEqual (291.84, range.lowest,  0.001);
-        Assert::AreEqual (304.37, range.highest, 0.001);
+        Assert::AreEqual (291.8, range.lowest,  0.001, L"rounded once, to 291.8 and not 291.9");
+        Assert::AreEqual (304.4, range.highest, 0.001);
         Assert::AreEqual (S_OK, DriveSpeedTest::DecodeReadings (results, decoded));
         Assert::AreEqual<size_t> (2, decoded.size());
 
