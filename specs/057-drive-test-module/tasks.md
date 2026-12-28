@@ -104,7 +104,7 @@ Commit at least once per phase. Every module change updates
 
 - [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
-- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. Time a speed adjustment from 295 to inside 299.5 to 300.5 RPM with the page alone, which must take under 5 minutes (SC-002, C9)
+- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. The speed adjustment (SC-002, C9) is T160, in the emulator
 - [X] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 
 ## Dependencies
@@ -197,6 +197,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T157 Fade the cells of the format and verify grid, the stepper map, the suite's segments, and the quarter-track scan's map when their colors change, with `DxuiColorFade` (FR-029)
 - [X] T158 [US1] Count a speed test stopped after 10 seconds, by the average of its last 10 seconds, with a countdown and a Cancel button before that (FR-003a)
 - [X] T159 [US1] Save the lowest and highest speeds of the whole speed test, and display them in the text and on the chart (FR-003b)
+- [X] T160 [US1] Adjust a drive's speed from 295 RPM to inside 299.5 to 300.5 with the speed page alone, in the emulator (SC-002, C9). 2026-12-27: from 294.3 to 299.8 RPM in 35 seconds, past the target to 300.9 and back. The owner's drives are already adjusted, so it isn't run on them
 
 ## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
 

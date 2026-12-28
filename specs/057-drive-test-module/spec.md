@@ -1114,7 +1114,7 @@ under the same disk.
 - **SC-001**: On a drive whose speed has been measured by another tool, the speed
   test result is within 0.5 RPM of that measurement.
 - **SC-002**: A user can bring a drive's speed into the 299.5 to 300.5 RPM range with the
-  speed test alone, in under 5 minutes.
+  speed test alone, in under 5 minutes. Checked in the emulator.
 - **SC-003**: A full single-pass format and verify of 35 tracks finishes in under 3
   minutes.
 - **SC-004**: The full suite with default settings finishes in under 35 minutes

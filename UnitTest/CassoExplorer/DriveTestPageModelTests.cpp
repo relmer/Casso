@@ -319,7 +319,7 @@ public:
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNotFound, 1));
 
-        Assert::AreEqual (std::wstring (L"The disk isn't formatted"), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"The disk isn't formatted."), model.GetStateText());
     }
 
 

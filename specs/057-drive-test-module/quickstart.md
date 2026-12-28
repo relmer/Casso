@@ -39,6 +39,14 @@ speed math, and the quarter-track findings. The scenario tests run
 8. Run a surface test on a scratch image. On a drive that isn't verified, the
    setup page has a warning. The result is one verdict, and the run is in the
    tree under the drive.
+9. Run the quick suite on the same image. It takes about 4 minutes.
+10. Adjust a drive's speed. The bits on a WOZ track set the emulated drive's
+    speed, so make copies of `dos33-51024.woz` with sync bytes added to or
+    removed from the gaps, a whole number of 10-bit sync bytes at a time.
+    51,894 bits is 295 RPM. Start the speed test on the slowest one, then
+    write each of the others over the mounted file and choose Insert the
+    modified disk. The reading follows each change, about 0.7 RPM low. A
+    change during a reading makes that one reading wrong (SC-002).
 
 ## On real hardware
 

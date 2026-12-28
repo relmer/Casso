@@ -247,7 +247,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorNotFound)
     {
-        Fail (L"The disk isn't formatted");
+        Fail (L"The disk isn't formatted.");
     }
     else if (status.error == CassoLinkHost::kErrorWriteProtected)
     {
