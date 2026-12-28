@@ -609,6 +609,24 @@ it, and a DOS disk in drive 1.
 - **Why the emulator missed it:** its head changes a quarter track to each
   side, so a write at 34.5 doesn't change track 34.
 
+### 37. Trimming a track removed a sector's first byte (2026-12-27)
+
+- **Symptom:** The Coveted Mirror's side A was written raw to drive 2, and six
+  sectors, on tracks 5, 11, 12, 13, 28, and 32, failed their checksum on every
+  read. The other sectors matched the original.
+- **Evidence:** each of the six is missing its first data byte, `$AD`. In the
+  bytes sent to the drive it is missing too, so the drive wrote what it was
+  sent.
+- **Cause:** a turn of drive 2 is a little shorter than these tracks, so bytes
+  between sectors are removed to make them fit. This disk has two extra zero
+  bits after each data prolog, `D5 AA AD`, as sync bytes do. The prolog's
+  `$AD` followed by data starting with `$AD` was taken for filler, and one
+  was removed.
+- **Fix:** `ba1399e59`. The bytes of a data prolog don't count as sync bytes.
+  Written again, side A read back with every sector matching the original.
+- **Why the emulator missed it:** its drive turns slowly enough that the tracks
+  fit without trimming.
+
 ## Link errors
 
 The cable's noise so far has been on the control lines (item 8). No data
