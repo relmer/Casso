@@ -158,8 +158,10 @@ void ReadTest::AddTrack (const DiskSectorReader::TrackRead & read, ReadTestPhase
     for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
     {
         size_t  at        = ReadTestData::GetIndex (read.track, sector);
+        Byte    result    = read.results[(size_t) sector];
         bool    isCounted = read.retry == 0 || m_passes[at] == 0;
-        bool    isPassed  = read.results[(size_t) sector] == DiskSectorReader::kResultRead;
+        bool    isPassed  = result == DiskSectorReader::kResultRead;
+        bool    hasMarks  = result != DiskSectorReader::kResultNoData && result != DiskSectorReader::kResultNoAddress && result != DiskSectorReader::kResultNotRead;
 
         if (isCounted && isPassed)
         {
@@ -170,9 +172,14 @@ void ReadTest::AddTrack (const DiskSectorReader::TrackRead & read, ReadTestPhase
             m_data.failures[at]++;
         }
 
-        if (isCounted && read.results[(size_t) sector] == DiskSectorReader::kResultNoData)
+        if (isCounted && result == DiskSectorReader::kResultNoData)
         {
             m_data.noData.set (at);
+        }
+
+        if (hasMarks)
+        {
+            m_hasMarks.set (at);
         }
 
         Classify (at);
@@ -273,6 +280,8 @@ void ReadTest::Finish()
 
     m_data.owners    = AffectedFiles::FindOwners (sectors);
     m_progress.phase = ReadTestPhase::Finished;
+
+    m_data.FindTracksWithNoData (m_hasMarks);
 }
 
 

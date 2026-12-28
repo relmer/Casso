@@ -128,6 +128,64 @@ public:
     }
 
 
+    //  A track with no address field has no standard data. With one sector
+    //  that reads, it is damaged.
+    TEST_METHOD (TrackWithNoAddressFields_IsProtected)
+    {
+        FakeRecoveryLink  link;
+        ReadTest          test;
+        ReadTest          damaged;
+
+
+
+        link.failResult = DiskSectorReader::kResultNoAddress;
+
+        for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+        {
+            link.failures[{ 4, sector }] = FakeRecoveryLink::kNeverReads;
+        }
+
+        AssertSucceeded (test.Run (link, MakeOptions()));
+        Assert::IsTrue (test.GetData().GetProtectedTracks() == std::vector<int> { 4 });
+        Assert::IsTrue (test.GetData().IsOnlyProtected());
+
+        link.failures.erase ({ 4, 9 });
+
+        AssertSucceeded (damaged.Run (link, MakeOptions()));
+        Assert::IsTrue  (damaged.GetData().GetProtectedTracks().empty());
+        Assert::IsFalse (damaged.GetData().IsOnlyProtected());
+    }
+
+
+    //  A disk with a catalog has a format on every track.
+    TEST_METHOD (TrackWithNoAddressFields_OnADiskWithACatalog_IsAnError)
+    {
+        ReadTestData             protectedDisk;
+        ReadTestData             damagedMark;
+        ReadTestData             withCatalog;
+        ReadTestData::SectorSet  hasMarks;
+
+
+
+        protectedDisk.classes.fill (ReadClass::Good);
+        std::fill_n (protectedDisk.classes.begin() + (ptrdiff_t) ReadTestData::GetIndex (4, 0), ReadTestData::kSectorsPerTrack, ReadClass::Unreadable);
+
+        damagedMark                = protectedDisk;
+        withCatalog                = protectedDisk;
+        withCatalog.owners.isKnown = true;
+
+        protectedDisk.FindTracksWithNoData (hasMarks);
+        withCatalog.FindTracksWithNoData   (hasMarks);
+
+        hasMarks.set (ReadTestData::GetIndex (4, 9));
+        damagedMark.FindTracksWithNoData   (hasMarks);
+
+        Assert::IsTrue (protectedDisk.GetProtectedTracks() == std::vector<int> { 4 });
+        Assert::IsTrue (withCatalog.GetProtectedTracks().empty());
+        Assert::IsTrue (damagedMark.GetProtectedTracks().empty());
+    }
+
+
     //  A page the link damaged isn't a failure of the disk, and the second
     //  read has the data.
     TEST_METHOD (LostPage_IsNotAFailedRead)

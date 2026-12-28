@@ -64,9 +64,9 @@ struct ReadCounts
 //  for a sector that isn't good or whose bytes are all the same, since an empty
 //  sector can't be used to recognize a disk.
 //
-//  A copy-protected disk often has data fields that don't start with the
-//  standard bytes. On a damaged track some address fields are unreadable too, so
-//  a track with good address fields and no data fields is a sign of protection.
+//  A copy-protected disk often has address or data fields that don't start
+//  with the standard bytes. A damaged track has at least one standard field that
+//  reads badly, so a track with no standard data field is a sign of protection.
 //
 //  The results area of a saved run is the 8-byte header of every diagnostic,
 //  then the classes, the failed reads, the angles, and then the files as
@@ -84,6 +84,8 @@ struct ReadTestData
     static constexpr int     kSectorsPerTrack  = NibbleFormat::kSectorsPerTrack;
     static constexpr size_t  kSectorCount      = (size_t) kTrackCount * kSectorsPerTrack;
 
+    using SectorSet = std::bitset<kSectorCount>;
+
     DiagnosticStatus                     status        = DiagnosticStatus::Running;
     Byte                                 slot          = 0;
     Byte                                 drive         = 0;
@@ -95,7 +97,7 @@ struct ReadTestData
     std::string                          comparedRunId;
     std::string                          comparedLabel;
     std::array<Word, kSectorCount>       checksums     = {};
-    std::bitset<kSectorCount>            noData;                  // the sectors with an address field and no data field
+    SectorSet                            noData;                  // the sectors with no standard data field on the disk
 
     static size_t  GetIndex (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
 
@@ -108,6 +110,10 @@ struct ReadTestData
 
     //  True for a disk with such tracks and no error on any other.
     bool              IsOnlyProtected    () const;
+
+    //  Sets noData for each sector of a track with no standard data, from the
+    //  sectors that had a standard field in any read.
+    void              FindTracksWithNoData (const SectorSet & hasMarks);
 
     //  Never zero for a sector with bytes that differ.
     static Word  ComputeChecksum (std::span<const Byte> sector);

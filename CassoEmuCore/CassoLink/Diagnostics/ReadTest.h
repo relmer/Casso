@@ -132,6 +132,7 @@ private:
     std::vector<SectorData>  m_sectors;
     std::vector<Byte>        m_hasData;
     std::vector<Byte>        m_passes;
+    ReadTestData::SectorSet  m_hasMarks;                     // the sectors with a standard data field or a bad address field in any read
 
     std::atomic<bool>        m_isStopRequested { false };
 };

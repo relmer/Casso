@@ -55,6 +55,45 @@ bool ReadTestData::HasChecksums() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestData::FindTracksWithNoData
+//
+//  A copy-protected disk can have tracks with other address marks, with no
+//  format, or with another track's sectors. The Apple doesn't find an address
+//  field for any sector there. A disk with a DOS 3.3 or ProDOS catalog has a
+//  format on every track, so there such a track is an error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestData::FindTracksWithNoData (const SectorSet & hasMarks)
+{
+    static constexpr size_t  kPerTrack = (size_t) kSectorsPerTrack;
+
+
+
+    noData &= ~hasMarks;
+
+    for (size_t first = 0; first < kSectorCount && !owners.isKnown; first += kPerTrack)
+    {
+        bool  hasData = false;
+
+        for (size_t at = first; at < first + kPerTrack; at++)
+        {
+            hasData = hasData || hasMarks[at] || classes[at] != ReadClass::Unreadable;
+        }
+
+        for (size_t at = first; at < first + kPerTrack && !hasData; at++)
+        {
+            noData.set (at);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestData::GetProtectedTracks
 //
 ////////////////////////////////////////////////////////////////////////////////

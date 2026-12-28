@@ -1014,9 +1014,10 @@ under the same disk.
   surface is damaged, since a weak recording has the same errors.
 - **FR-058a**: With unreadable sectors, the result MUST suggest Save image first,
   and then format and verify, with text that it erases the disk.
-- **FR-058b**: When every sector of a track has a readable address field and no
-  standard data field, the verdict MUST be that the disk may be copy-protected,
-  with a list of those tracks. If the other tracks have no errors, the result
+- **FR-058b**: When no read of a track finds a standard data field, or an
+  address field with a bad checksum, the verdict MUST be that the disk may be
+  copy-protected, with a list of those tracks. On a disk with a readable DOS 3.3
+  or ProDOS catalog, a track with no address fields is an error instead. If the other tracks have no errors, the result
   MUST NOT suggest a fault of the disk or the drive, a recovery scan, or format
   and verify, and the disk's health MUST be a warning.
 - **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
