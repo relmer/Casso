@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/OpenViewsText.h"
@@ -127,36 +128,42 @@ DebuggerWindow::~DebuggerWindow()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::UpdateProjectCaption
+//  DebuggerWindow::UpdateProjects
 //
-//  The project's label, read at most every kProjectLabelMs, since a switch
-//  happens on the CPU thread and no notice of it is sent here.
+//  The debug project's levels in effect, from the latest snapshot, in the
+//  title, the status bar and the File menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::UpdateProjectCaption (int64_t now)
+void DebuggerWindow::UpdateProjects()
 {
-    DebugProject  project;
-    std::wstring  label;
+    const ProjectData  * projects = (m_latest.Get() != nullptr) ? m_latest.Get()->projects.get() : nullptr;
+    ProjectData          now      = (projects != nullptr) ? *projects : ProjectData();
+    RECT                 bounds   = {};
 
 
 
-    if (m_host == nullptr || now - m_projectLabelAt < kProjectLabelMs)
+    if (now != m_projects)
     {
-        return;
-    }
-
-    m_projectLabelAt = now;
-
-    if (m_host->TryGetDebuggerProject (project))
-    {
-        label = TextEncoding::NarrowToWide (project.scope.label);
-    }
-
-    if (label != m_projectLabel)
-    {
-        m_projectLabel = label;
+        m_projects           = std::move (now);
+        m_projectLabel       = ProjectLevelText::GetChain (m_projects);
+        m_isProjectMenuStale = true;
         SetTitle (DebuggerWindowText::GetCaption (m_titlePrefix, m_projectLabel));
+
+        if (m_statusBar != nullptr)
+        {
+            bounds = m_statusBar->GetBounds();
+            m_statusBar->SetText (kStatusProject, m_projectLabel);
+            FitProjectField (bounds.right - bounds.left);
+            m_statusBar->Layout (bounds, m_scaler);
+        }
+    }
+
+    //  An open menu bar's rows are replaced once it closes.
+    if (m_isProjectMenuStale && m_menuBar != nullptr && !m_menuBar->IsOpen())
+    {
+        m_isProjectMenuStale = false;
+        SetWindowMenus();
     }
 }
 
@@ -1064,7 +1071,7 @@ bool DebuggerWindow::TakeHostUpdates (int64_t now)
 
 
     SaveUndoHistories();
-    UpdateProjectCaption (now);
+    UpdateProjects();
 
     if (std::exchange (m_isCursorRefreshDue, false))
     {
@@ -1413,6 +1420,7 @@ void DebuggerWindow::TakeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> s
 {
     m_machineSnapshot = std::move (snapshot);
     m_latest.Set (m_samples.Apply (m_machineSnapshot, m_sample));
+    UpdateProjects();
     ApplySnapshot();
     m_code->ApplyHistory (m_latest.Get()->history);
     NoteWalkthroughSnapshot();

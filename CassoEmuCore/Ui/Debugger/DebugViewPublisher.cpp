@@ -159,6 +159,8 @@ void DebugViewPublisher::MergeLive (const DebuggerViewSnapshot & live, DebuggerV
     snapshot.dataBlocks       = live.dataBlocks;
     snapshot.stepFilters      = live.stepFilters;
     snapshot.traceFind        = live.traceFind;
+    snapshot.symbolFiles      = live.symbolFiles;
+    snapshot.projects         = live.projects;
 
     snapshot.trace.entryCount        = live.trace.entryCount;
     snapshot.trace.skip              = live.trace.skip;

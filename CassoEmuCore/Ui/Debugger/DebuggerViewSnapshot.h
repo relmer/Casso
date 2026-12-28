@@ -432,7 +432,15 @@ struct DebuggerViewSnapshot
         bool                      enabled = true;
         SymbolTableId             id      = SymbolTableId::Main;
         std::vector<std::string>  origins;   // the files the table was loaded from, by file name
-        std::wstring              path;      // the full path of the file last loaded into it, or empty
+    };
+
+    struct SymbolFileRow
+    {
+        SymbolTableId  table = SymbolTableId::Main;
+        std::wstring   path;
+        ProjectLevel   level = ProjectLevel::Machine;
+
+        bool operator== (const SymbolFileRow &) const = default;
     };
 
     struct SymbolsState
@@ -445,6 +453,12 @@ struct DebuggerViewSnapshot
     };
 
     std::shared_ptr<const SymbolsState>   symbols;
+
+    //  The file each symbol table was loaded from, and its debug project level.
+    std::vector<SymbolFileRow>            symbolFiles;
+
+    //  The debug project's levels in effect; null with no debug projects.
+    std::shared_ptr<const ProjectData>    projects;
 
     //  The bytes at each symbol's address, for a symbol that is not a
     //  constant or an I/O switch: as many as its size, from one to

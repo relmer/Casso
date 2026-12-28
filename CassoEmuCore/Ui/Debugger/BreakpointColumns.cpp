@@ -5,6 +5,7 @@
 #include "Debugger/DiskBreakSpecText.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 
 
 
@@ -18,7 +19,7 @@
 
 std::wstring BreakpointColumns::GetHeading (Column column)
 {
-    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data" };
+    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszColumn };
 
 
 
@@ -67,6 +68,7 @@ BreakpointColumns::Cells BreakpointColumns::GetCells (const DebuggerViewSnapshot
     cells[(size_t) Column::Function]  = (info.kind == BreakpointKind::Address || HasRoutine (info)) ? bp.label : std::string();
     cells[(size_t) Column::Address]   = HasAddress (info) ? GetRange (info) : GetDiskAddress (info);
     cells[(size_t) Column::Data]      = (info.kind == BreakpointKind::Disk) ? GetDiskData (snapshot, info) : GetData (info);
+    cells[(size_t) Column::KeptFor]   = TextEncoding::WideToNarrow (ProjectLevelText::GetColumnText (info.level));
 
     return cells;
 }
@@ -188,7 +190,7 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
 //  BreakpointColumns::GetOrder
 //
 //  Hit count and Address sort by number, Kind by the order RowKind lists
-//  the kinds in; the rest by their text, ignoring case. Address puts the
+//  the kinds in, Kept for from the machine inward; the rest by their text, ignoring case. Address puts the
 //  rows with no address after the rest, by their text.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -231,6 +233,11 @@ std::vector<size_t> BreakpointColumns::GetOrder (const DebuggerViewSnapshot & sn
             return descending ? kinds[b] < kinds[a] : kinds[a] < kinds[b];
         }
 
+        if (column == Column::KeptFor)
+        {
+            return left.level < right.level;
+        }
+
         //  Rows with an address go first, by start and then end; the rest
         //  by their text. Comparing number with text between two rows was
         //  no strict weak ordering.
@@ -271,6 +278,7 @@ BreakpointColumns::Shown BreakpointColumns::GetDefaultShown()
     shown[(size_t) Column::HitCount]  = true;
     shown[(size_t) Column::Kind]      = true;
     shown[(size_t) Column::Trigger]   = true;
+    shown[(size_t) Column::KeptFor]   = true;
     return shown;
 }
 
@@ -325,7 +333,7 @@ BreakpointColumns::Shown BreakpointColumns::ParseShown (const std::string & text
     std::istringstream  in (text);
     std::string         token;
     unsigned            mask       = 0;
-    int                 found      = 0;   // 0 none, 1 "bpcols", 2 "bpcols2", 3 "bpcols3"
+    int                 found      = 0;   // 0 none, 1 "bpcols", 2 "bpcols2", 3 "bpcols3", 4 "bpcols4"
 
 
 
@@ -334,7 +342,13 @@ BreakpointColumns::Shown BreakpointColumns::ParseShown (const std::string & text
         if (TryReadMask (token, kpszToken, mask))
         {
             shown = MakeShown (mask);
-            found = 3;
+            found = 4;
+        }
+        else if (found < 4 && TryReadMask (token, kpszTriggerToken, mask))
+        {
+            shown                           = MakeShown (mask);
+            shown[(size_t) Column::KeptFor] = true;
+            found                           = 3;
         }
         else if (found < 3 && TryReadMask (token, kpszKindToken, mask))
         {
@@ -455,6 +469,7 @@ BreakpointColumns::Shown BreakpointColumns::MigrateShown (unsigned mask)
 
     shown[(size_t) Column::Kind]    = true;
     shown[(size_t) Column::Trigger] = true;
+    shown[(size_t) Column::KeptFor] = true;
     shown[(size_t) Column::Name]    = true;
     return shown;
 }
@@ -489,6 +504,7 @@ BreakpointColumns::Shown BreakpointColumns::MigrateKindShown (unsigned mask)
     }
 
     shown[(size_t) Column::Trigger] = shown[(size_t) Column::Kind];
+    shown[(size_t) Column::KeptFor] = true;
     shown[(size_t) Column::Name]    = true;
     return shown;
 }

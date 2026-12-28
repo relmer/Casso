@@ -95,6 +95,9 @@ public:
     //  The loaded debug file's sources by name; empty without a debug file.
     static std::vector<std::wstring>  GetSourceFiles (const DebuggerViewSnapshot * snapshot);
 
+    //  The debug project's levels in effect, for the dialog's Keep for.
+    static std::vector<ProjectLevel>  GetLevels      (const DebuggerViewSnapshot * snapshot);
+
     //  The actions the breakpoint dialog's OK runs: the definition, as an
     //  edit of editedId or a new breakpoint, then BPLOG when the message or
     //  whether a hit goes on running differs from the original's. A new
@@ -136,6 +139,7 @@ private:
     std::shared_ptr<DxuiCommand>                       MakeTypeCommand  (BreakpointDialog::Type type, const wchar_t * label);
     DebuggerAction                                     GetClearAction   (const DebuggerViewSnapshot::BreakpointLine & bp) const;
     void                                               RunStep          (BreakpointStep step);
+    void                                               AddKeepForItems  (const std::vector<DebuggerViewSnapshot::BreakpointLine> & selected, PaneMenuItems & items);
     std::vector<DebuggerViewSnapshot::BreakpointLine>  GetSelected      () const;
     int                                                GetIdOfRow       (int row) const;
     int                                                GetRowOfId       (int id) const;

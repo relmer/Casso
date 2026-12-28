@@ -21,7 +21,8 @@
 //
 //  The status bar along the bottom of the window: a replay note at the left,
 //  which takes whatever width the fixed parts leave and so leaves room for
-//  more, then where the beam is, which a press turns its mark on the screen
+//  more, then the debug project's levels, whose click opens their menu, then
+//  where the beam is, which a press turns its mark on the screen
 //  on and off, then the history section, whose bar under its text fills as
 //  the history budget does, and the text zoom at the right. Pressing the zoom opens a slider over
 //  it, from the smallest text size to the largest in the steps the keys take.
@@ -38,6 +39,7 @@ void DebuggerWindow::CreateStatusBar()
 
 
     fields[kStatusReplay].stretch   = true;
+    fields[kStatusProject].onClick  = [this] (const RECT &) { m_isProjectPressed = true; };
     fields[kStatusCursor].widthDip  = kStatusCursorDip;
     fields[kStatusBeam].widthDip    = kStatusBeamDip;
     fields[kStatusBeam].onClick     = [this] (const RECT &) { ToggleBeamMark(); };
@@ -102,6 +104,8 @@ int DebuggerWindow::PlaceStatusBar (
         FitHistoryField (*text);
     }
 
+    FitProjectField (width);
+
     m_statusBar->Layout (RECT { 0, top, width, height }, m_scaler);
 
     m_windowZoom.PlaceAtButton (m_statusBar->GetFieldRect (kStatusZoom), RECT { 0, 0, width, height }, m_scaler,
@@ -138,6 +142,46 @@ void DebuggerWindow::FitHistoryField (IDxuiTextRenderer & text)
     }
 
     m_statusBar->SetWidth (kStatusHistory, widthDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::FitProjectField
+//
+//  The levels' item as wide as its text, no wider than the room the other
+//  parts have not taken, and with no width when there are no levels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::FitProjectField (int widthPx)
+{
+    IDxuiTextRenderer  * text     = GetTextRenderer();
+    int                  widthDip = kStatusProjectMinDip;
+    int                  roomDip  = MulDiv (widthPx, USER_DEFAULT_SCREEN_DPI, (int) m_scaler.GetDpi()) - kStatusProjectMinDip;
+
+
+
+    if (m_statusBar == nullptr)
+    {
+        return;
+    }
+
+    for (size_t i = kStatusCursor; i <= kStatusZoom; i++)
+    {
+        roomDip -= m_statusBar->GetField (i).widthDip;
+    }
+
+    if (text != nullptr)
+    {
+        widthDip = DxuiStatusBar::MeasureFieldWidthDip (*text, { m_projectLabel });
+    }
+
+    widthDip = std::min (widthDip, std::clamp (roomDip, kStatusProjectMinDip, kStatusProjectMaxDip));
+    m_statusBar->SetWidth (kStatusProject, m_projectLabel.empty() ? 0 : widthDip);
 }
 
 
@@ -511,6 +555,19 @@ bool DebuggerWindow::RouteStatusBarMouse (const DxuiMouseEvent & ev)
         if (m_statusBar->FindFieldAt (point) == (int) kStatusHistory)
         {
             OpenOptions();
+            return true;
+        }
+    }
+
+    //  The levels' menu opens as the click on its field ends, as the speed
+    //  menu does.
+    if (ev.kind == DxuiMouseEventKind::Up && m_isProjectPressed)
+    {
+        m_isProjectPressed = false;
+
+        if (m_statusBar->FindFieldAt (point) == (int) kStatusProject)
+        {
+            OpenProjectMenu (m_statusBar->GetFieldRect (kStatusProject));
             return true;
         }
     }

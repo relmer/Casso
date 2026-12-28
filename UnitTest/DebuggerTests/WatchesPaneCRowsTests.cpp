@@ -445,8 +445,8 @@ namespace WatchesPaneCRowsTests
         }
 
 
-        //  Only the Watches pane has the ID column. The Autos and Locals panes
-        //  list Name, Value and Type, and the row gripper is hidden in every pane.
+        //  Only the Watches pane has the ID and Kept for columns. The Autos and
+        //  Locals panes list Name, Value and Type, and the row gripper is hidden in every pane.
         TEST_METHOD (OnlyTheWatchesPaneHasTheIdColumn)
         {
             Rig            rig;
@@ -462,7 +462,7 @@ namespace WatchesPaneCRowsTests
 
             Assert::IsNotNull (autos);
             Assert::IsNotNull (locals);
-            Assert::AreEqual  (std::wstring (L"-|ID|Watch|Value|Type|"), GetTitles (*rig.GetGrid()));
+            Assert::AreEqual  (std::wstring (L"-|ID|Watch|Value|Type|Kept for|"), GetTitles (*rig.GetGrid()));
             Assert::AreEqual  (std::wstring (L"-|Name|Value|Type|"),     GetTitles (*autos->GetList()));
             Assert::AreEqual  (std::wstring (L"-|Name|Value|Type|"),     GetTitles (*locals->GetList()));
         }

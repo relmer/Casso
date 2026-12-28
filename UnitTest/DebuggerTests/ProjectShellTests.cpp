@@ -275,6 +275,36 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  TheSessionHasTheLevelsAndTheirCounts
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (TheSessionHasTheLevelsAndTheirCounts)
+        {
+            ProjectRig                          rig;
+            std::shared_ptr<const ProjectData>  data;
+
+
+
+            rig.Attach();
+            rig.Start ("C:\\Disks\\game.dsk");
+            rig.Run ("BP 300");
+            rig.Run ("PROJECT NEW machine");
+            data = rig.debugger->GetSession().GetLevels().GetProjects();
+
+            Assert::IsNotNull (data.get(), L"the windows' copy of the levels");
+            Assert::AreEqual  ((size_t) 2, data->levels.size());
+            Assert::AreEqual  (std::string ("game.dsk"), data->levels[1].label);
+            Assert::AreEqual  ((size_t) 1, data->levels[1].items, L"the breakpoint is counted");
+            Assert::IsTrue    (data->newItems == ProjectLevel::Machine, L"new items go to the machine now");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  SaveAsWritesTheFileAndPointsTheScopeAtIt
         //
         ////////////////////////////////////////////////////////////////////////////////

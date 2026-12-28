@@ -517,6 +517,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\BasicStopTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointNameTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ProjectShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ProjectLevelUiTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugProjectTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ReverseConsoleVerbTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\StepWhileRunningTests.cpp" />

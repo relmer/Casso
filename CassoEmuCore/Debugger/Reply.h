@@ -714,10 +714,14 @@ struct ProjectData
         std::string   file;
         bool          isAutomatic = true;
         size_t        items       = 0;
+
+        bool operator== (const Entry &) const = default;
     };
 
     std::vector<Entry>  levels;
     ProjectLevel        newItems = ProjectLevel::Machine;
+
+    bool operator== (const ProjectData &) const = default;
 };
 
 // SCREEN: the text screen as displayed, 40 or 80 columns, a string a row.

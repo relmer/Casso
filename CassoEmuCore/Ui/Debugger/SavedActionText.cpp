@@ -19,6 +19,7 @@ static constexpr std::pair<DebugVerb, const char *>  s_kSavedVerbs[] =
     { DebugVerb::EnterBytes,           "MEB" },
     { DebugVerb::EnterWords,           "MEW" },
     { DebugVerb::SetRegister,          "R"   },
+    { DebugVerb::Project,              "PROJECT" },
 };
 
 

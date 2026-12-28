@@ -95,6 +95,7 @@ private:
     bool            TryAllowSwitch         (const ProjectScope & scope);
     void            RunFileRequest         (const std::string & verb, std::string path, Level & level, Reply & reply);
     void            RunKeep                (std::string text, ProjectLevel level, Reply & reply);
+    ProjectData     GetProjects            ();
     void            ReportLevels           (Reply & reply);
     void            OpenRequested          ();
     void            ClearRequested         ();

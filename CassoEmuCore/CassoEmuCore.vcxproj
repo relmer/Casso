@@ -313,6 +313,7 @@
     <ClCompile Include="Ui\Debugger\BreakpointImport.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerActions.cpp" />
     <ClCompile Include="Ui\Debugger\SessionActions.cpp" />
+    <ClCompile Include="Ui\Debugger\ProjectLevelText.cpp" />
     <ClCompile Include="Ui\Debugger\SymbolActions.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryActions.cpp" />
     <ClCompile Include="Ui\Debugger\WatchActions.cpp" />
@@ -2450,6 +2451,7 @@
     <ClInclude Include="Ui\Debugger\BreakpointImport.h" />
     <ClInclude Include="Ui\Debugger\DebuggerActions.h" />
     <ClInclude Include="Ui\Debugger\SessionActions.h" />
+    <ClInclude Include="Ui\Debugger\ProjectLevelText.h" />
     <ClInclude Include="Ui\Debugger\SymbolActions.h" />
     <ClInclude Include="Ui\Debugger\MemoryActions.h" />
     <ClInclude Include="Ui\Debugger\WatchActions.h" />

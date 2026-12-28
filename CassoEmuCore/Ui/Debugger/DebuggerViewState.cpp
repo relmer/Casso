@@ -373,14 +373,9 @@ void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapsh
 
         for (int table = 0; table < SymbolTable::kTableCount; table++)
         {
-            auto  load = std::ranges::find_if (session.GetFiles().GetSymbolLoads(), [table] (const DebugSession::SymbolLoad & each) { return each.table == (SymbolTableId) table; });
-
-
-
             state->tables.push_back ({ ReplyJson::GetSymbolTableName ((SymbolTableId) table), session.GetSymbols().GetCount ((SymbolTableId) table),
                                        session.GetSymbols().IsEnabled ((SymbolTableId) table), (SymbolTableId) table,
-                                       session.GetSymbols().GetOrigins ((SymbolTableId) table),
-                                       (load != session.GetFiles().GetSymbolLoads().end()) ? load->path : std::wstring() });
+                                       session.GetSymbols().GetOrigins ((SymbolTableId) table) });
             session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
         }
 

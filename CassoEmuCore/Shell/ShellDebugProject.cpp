@@ -197,6 +197,7 @@ void ShellDebugProject::Service()
     {
         m_projectCheckedAt = now;
         Save();
+        Publish();
     }
 }
 
@@ -716,6 +717,7 @@ void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
     if (reply.status == CommandStatus::Ok)
     {
         ReportLevels (reply);
+        Publish();
     }
 }
 
@@ -886,11 +888,13 @@ bool ShellDebugProject::TryKeep (DebugSession & session, const std::string & kin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::ReportLevels
+//  ShellDebugProject::GetProjects
+//
+//  The levels in effect, with the count of each one's items now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::ReportLevels (Reply & reply)
+ProjectData ShellDebugProject::GetProjects()
 {
     ProjectData  data;
 
@@ -911,12 +915,35 @@ void ShellDebugProject::ReportLevels (Reply & reply)
         entry.isAutomatic = (m_toOpen.has_value() && m_toOpen->scope == project.scope) ? m_toOpen->isAutomatic : project.isAutomatic;
         entry.items       = DebugProject::CountItems (GetSession(), entry.level);
 
-        reply.files.push_back (entry.file);
         data.levels.push_back (std::move (entry));
     }
 
     data.newItems = GetSession().GetLevels().GetNewItemLevel();
-    reply.data    = std::move (data);
+    return data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::ReportLevels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::ReportLevels (Reply & reply)
+{
+    ProjectData  data = GetProjects();
+
+
+
+    for (const ProjectData::Entry & entry : data.levels)
+    {
+        reply.files.push_back (entry.file);
+    }
+
+    reply.data = std::move (data);
 }
 
 
@@ -1320,11 +1347,22 @@ bool ShellDebugProject::TakeWindowState()
 
 void ShellDebugProject::Publish()
 {
-    std::lock_guard<std::mutex>  lock (m_projectMutex);
+    ProjectItemLevels                  & levels   = GetSession().GetLevels();
+    std::shared_ptr<const ProjectData>   projects = m_levels.empty() ? nullptr : std::make_shared<const ProjectData> (GetProjects());
 
 
 
-    m_projectCopy = m_levels.empty() ? std::nullopt : std::optional<DebugProject> (m_levels.back().project);
+    {
+        std::lock_guard<std::mutex>  lock (m_projectMutex);
+
+        m_projectCopy = m_levels.empty() ? std::nullopt : std::optional<DebugProject> (m_levels.back().project);
+    }
+
+    if (projects == nullptr || levels.GetProjects() == nullptr || *projects != *levels.GetProjects())
+    {
+        levels.SetProjects (std::move (projects));
+        m_viewModel.MarkDirty();
+    }
 }
 
 

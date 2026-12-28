@@ -4,6 +4,7 @@
 
 struct Breakpoint;
 struct DebugCommand;
+struct ProjectData;
 class  DebugSession;
 
 
@@ -44,13 +45,18 @@ public:
     void                         EndRestore   ()                   { m_restoring.reset(); }
     std::optional<ProjectLevel>  GetRestoring () const             { return m_restoring; }
 
+    //  The levels in effect, for the window; null with no debug projects.
+    void                                SetProjects (std::shared_ptr<const ProjectData> projects) { m_projects = std::move (projects); }
+    std::shared_ptr<const ProjectData>  GetProjects () const                                      { return m_projects; }
+
     void          Assign            (DebugSession & session, const DebugCommand * command = nullptr) const;
 
 private:
     ProjectLevel  GetBreakpointLevel (DebugSession & session, const Breakpoint & entry, const DebugCommand * command) const;
 
-    ProjectLevel                 m_innermost   = ProjectLevel::Machine;
-    ProjectLevel                 m_newItems    = ProjectLevel::Machine;
-    std::optional<ProjectLevel>  m_restoring;
-    bool                         m_isCompanion = false;
+    ProjectLevel                        m_innermost   = ProjectLevel::Machine;
+    ProjectLevel                        m_newItems    = ProjectLevel::Machine;
+    std::optional<ProjectLevel>         m_restoring;
+    bool                                m_isCompanion = false;
+    std::shared_ptr<const ProjectData>  m_projects;
 };

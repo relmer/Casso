@@ -189,7 +189,7 @@ namespace DebuggerToolPanesTests
             SymbolsPane::Contents                         user    = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User);
             SymbolsPane::Contents                         machine = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::Machine);
             std::vector<std::vector<DxuiListView::Cell>>  cells   = SymbolsPane::GetCells (user.rows);
-            std::vector<DxuiListView::Group>              groups  = SymbolsPane::GetGroups (*symbols, user.tables);
+            std::vector<DxuiListView::Group>              groups  = SymbolsPane::GetGroups (*symbols, user.tables, {});
 
 
 
@@ -251,7 +251,7 @@ namespace DebuggerToolPanesTests
 
 
             symbols->tables[1].origins = { "demo.dbg" };
-            groups = SymbolsPane::GetGroups (*symbols, SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User).tables);
+            groups = SymbolsPane::GetGroups (*symbols, SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User).tables, {});
 
             Assert::IsTrue   (groups[0].collapsed);
             Assert::AreEqual (std::wstring (L"demo.dbg (2)"), groups[0].label);

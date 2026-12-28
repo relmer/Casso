@@ -236,6 +236,17 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     live.isProfiling     = controller.GetHandlers().GetExecution().IsProfiling();
     live.profileProgress = m_eventLogs.GetProfileHistory().GetProgress();
     live.traceFind       = controller.GetTraceFinder().GetState();
+    live.projects        = session.GetLevels().GetProjects();
+
+    for (int table = 0; table < SymbolTable::kTableCount; table++)
+    {
+        std::optional<DebugSession::SymbolLoad>  load = session.GetFiles().GetTableLoad ((SymbolTableId) table);
+
+        if (load.has_value())
+        {
+            live.symbolFiles.push_back ({ load->table, load->path, load->level });
+        }
+    }
 
     live.trace.markStartWallTime = session.GetTraceMarks().start.has_value() ? m_history.GetWallTimeAt (*session.GetTraceMarks().start) : 0;
     live.trace.markEndWallTime   = session.GetTraceMarks().end.has_value()   ? m_history.GetWallTimeAt (*session.GetTraceMarks().end)   : 0;

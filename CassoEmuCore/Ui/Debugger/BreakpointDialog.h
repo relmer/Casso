@@ -138,6 +138,10 @@ public:
         BreakpointDefinition  definition;
         std::string           log;
         bool                  isLogGo = false;
+
+        //  The debug project level chosen; none for a new breakpoint's
+        //  Automatic, or with only one level in effect.
+        std::optional<ProjectLevel>  level;
     };
 
     //  The fields a type uses, which are the dialog's only visible fields
@@ -227,12 +231,24 @@ public:
 
     static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type = std::nullopt,
                                             Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
-                                            std::optional<SourcePlace> sourcePlace = std::nullopt);
+                                            std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {});
 
     //  A new breakpoint's dialog for the type chosen: an execution address
     //  starts at the PC, and every other type's fields start empty.
     static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator = {},
-                                            std::vector<std::wstring> sourceFiles = {});
+                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {});
+
+    //  The Keep for list's rows, Automatic first for a new breakpoint, and the
+    //  level a row is, none for Automatic. No rows for fewer than two levels,
+    //  or for a stop with no id, whose setting is the innermost level's.
+    using LevelChoice = std::optional<ProjectLevel>;
+
+    static std::vector<LevelChoice>  GetLevelChoices (const std::vector<ProjectLevel> & levels, Type type, bool isNew);
+
+    static constexpr const wchar_t *  s_kpszAutomatic = L"Automatic";
+    static constexpr const wchar_t *  s_kpszKeepTip   = L"The machine, disk or program whose debug project saves the breakpoint.\n\n"
+                                                        L"Automatic: a breakpoint in ROM is kept for this machine, and one on a source line or a symbol "
+                                                        L"for whatever its debug file is kept for. Any other goes where new items go.";
 
     //  The log row's info tip text.
     static std::wstring     GetLogTip         (Type type);
@@ -305,6 +321,10 @@ private:
     std::vector<DriveChoice>       m_driveChoices;
     std::vector<std::wstring>      m_sourceFiles;
     std::optional<SourcePlace>     m_sourcePlace;
+    std::vector<LevelChoice>       m_levelChoices;
+    DxuiLabel                      m_levelLabel;
+    DxuiComboBox                   m_level;
+    DxuiInfoTip                    m_levelTip;
     DxuiTextInput                  m_address;
     DxuiTextInput                  m_value;
     DxuiTextInput                  m_condition;
