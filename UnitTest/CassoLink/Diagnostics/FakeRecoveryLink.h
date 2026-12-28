@@ -39,6 +39,7 @@ public:
     std::map<std::pair<int, int>, int>  failures;
     std::map<int, TrackAngle>           angles;
     bool                                isSameEdit    = false;
+    Byte                                failResult    = kResultBad;
     Byte                                error         = CassoLinkHost::kErrorNone;
     std::pair<int, int>                 badCrc        = { -1, -1 };
     HRESULT                             hrCapture     = S_OK;
@@ -166,7 +167,7 @@ private:
             if (failure != failures.end() && failure->second > 0)
             {
                 failure->second -= failure->second == kNeverReads ? 0 : 1;
-                ioRow[(size_t) sector] = kResultBad;
+                ioRow[(size_t) sector] = failResult;
                 continue;
             }
 

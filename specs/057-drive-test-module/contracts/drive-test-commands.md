@@ -80,8 +80,9 @@ check's code shared as an include, so a PC fault can't skip the check.
   sector number from the address field. A track's pages come before its
   `CMDDSTRACK`, since a sector's result isn't known until it is decoded.
 - A result byte is 0 for a sector that read, 1 for no address field, 2 for
-  only address fields with a bad checksum, and 3 for no data field or one that
-  doesn't decode. In the results area, `$FF` is a sector not read yet.
+  only address fields with a bad checksum, 3 for a data field that doesn't
+  decode, and 4 for an address field with no data field after it. In the results
+  area, `$FF` is a sector not read yet.
 - Cancel is taken after each read of a track. The scan ends with test status 4
   and `ERRNOTFND` when the drive doesn't return a nibble at the first track, or
   when the first pass doesn't find an address field on any track of the range.

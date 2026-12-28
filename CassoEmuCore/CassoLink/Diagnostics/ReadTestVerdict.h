@@ -16,7 +16,7 @@
 //
 //  What two read tests of one disk, in two drives, add up to. Undetermined is
 //  for two drives with errors in different places, or a test that didn't
-//  finish.
+//  finish. Protected is for tracks with no standard data in both drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +26,7 @@ enum class ReadComparison : Byte
     Disk,
     FirstDrive,
     SecondDrive,
+    Protected,
     Undetermined
 };
 
@@ -87,11 +88,14 @@ public:
     static std::wstring      GetOwnerText       (const SectorOwners & owners, size_t at);
 
 private:
-    static constexpr double  kSameShare = 0.5;
+    static constexpr double           kSameShare     = 0.5;
+    static constexpr const wchar_t  * kProtected     = L"This disk may be copy-protected";
+    static constexpr const wchar_t  * kProtectedNext = L"These tracks aren't a sign of a bad disk or drive. To test the drive, read a disk that isn't copy-protected.";
 
     static bool          IsError      (ReadClass readClass) { return readClass == ReadClass::Weak || readClass == ReadClass::Unreadable; }
     static bool          HasErrorNear (const ReadTestData & data, int track, int sector);
     static std::wstring  GetCount     (int count, const wchar_t * one, const wchar_t * many);
     static std::wstring  GetReadText  (const ReadTestData & data, size_t file);
+    static std::wstring  GetErrorText (int unreadable, int weak);
 };
 

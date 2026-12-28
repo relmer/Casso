@@ -281,6 +281,10 @@ This phase is after T139 and before Phase 19.
 - [X] T151 [US14] Add a label for each side of a disk to the store, the tree, the disk page, and the disk choice (FR-068, FR-073)
 - [X] T152 [US13] Fix the picture's unread tracks, which rotated during a read test and a recovery scan
 - [X] T161 Fix the lowest and highest speeds on a saved run's page, which could be 0.1 RPM more than in its summary
+- [X] T162 [US13] Report a disk with whole tracks of no standard data as one that may be copy-protected (FR-058b)
+- [X] T163 [US13] Draw a track with no sector read as a plain ring (FR-062)
+- [X] T164 [US3] Stop the suite's clock while a question is open (FR-042a)
+- [ ] T165 [US13] Run the read test on a copy-protected disk on the owner's //c (FR-058b)
 
 ## Dependencies after the redesign
 

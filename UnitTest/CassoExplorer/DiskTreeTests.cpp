@@ -262,6 +262,44 @@ public:
     }
 
 
+    TEST_METHOD (History_TracksWithNoData_AreAWarning)
+    {
+        World               world;
+        DiskHistory         history;
+        ReadTestData        data;
+        DiagnosticReport    report;
+        std::vector<Byte>   area;
+
+
+
+        data.status = DiagnosticStatus::Complete;
+        data.classes.fill (ReadClass::Good);
+
+        for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+        {
+            data.classes[ReadTestData::GetIndex (5, sector)] = ReadClass::Unreadable;
+            data.noData.set (ReadTestData::GetIndex (5, sector));
+        }
+
+        data.Encode (area);
+
+        world.Add (world.d1, kA, "10:00", ReadTestData::kTestId, area, DiagnosticStatus::Complete);
+        history = DiskHistory::Build (world.runs, kA);
+        Assert::IsTrue (history.GetFinding() == DiskFinding::Errors);
+        Assert::IsTrue (history.GetHealth()  == DriveHealth::Warning);
+
+        world.Add (world.d2, kA, "11:00", ReadTestData::kTestId, area, DiagnosticStatus::Complete);
+        history = DiskHistory::Build (world.runs, kA);
+        Assert::IsTrue (history.GetFinding() == DiskFinding::Protected);
+        Assert::IsTrue (history.GetHealth()  == DriveHealth::Warning);
+
+        report.testId  = ReadTestData::kTestId;
+        report.status  = DiagnosticStatus::Complete;
+        report.results = area;
+        Assert::IsTrue (DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Warning);
+    }
+
+
     TEST_METHOD (History_ErrorsInOneDrive_AreThatDrives)
     {
         World        world;

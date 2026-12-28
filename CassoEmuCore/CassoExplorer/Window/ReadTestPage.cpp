@@ -249,9 +249,10 @@ void ReadTestPage::CreateControls()
 
 void ReadTestPage::CreateEnded()
 {
-    ReadTestData           data   = m_run.GetData();
-    ReadCounts             counts = data.GetCounts();
-    std::vector<DriveRef>  others = m_getOtherDrives ? m_getOtherDrives (m_drive.id) : std::vector<DriveRef>();
+    ReadTestData           data      = m_run.GetData();
+    ReadCounts             counts    = data.GetCounts();
+    bool                   hasDamage = counts.unreadable > 0 && !data.IsOnlyProtected();
+    std::vector<DriveRef>  others    = m_getOtherDrives ? m_getOtherDrives (m_drive.id) : std::vector<DriveRef>();
 
 
 
@@ -274,10 +275,10 @@ void ReadTestPage::CreateEnded()
 
     if (m_run.CanSave())
     {
-        AddButton (L"Save image", counts.unreadable > 0, [this]() { SaveImage(); });
+        AddButton (L"Save image", hasDamage, [this]() { SaveImage(); });
     }
 
-    if (counts.unreadable > 0 && m_onRecover)
+    if (hasDamage && m_onRecover)
     {
         AddButton (L"Recover sectors...", false, [this]() { m_onRecover (m_drive.id); });
     }
@@ -292,7 +293,7 @@ void ReadTestPage::CreateEnded()
         }
     }
 
-    if (counts.unreadable > 0 && m_onVerify)
+    if (hasDamage && m_onVerify)
     {
         AddButton (L"Format and verify...", false, [this]() { m_onVerify (m_drive.id); });
     }

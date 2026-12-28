@@ -194,7 +194,8 @@ void DiskHistory::Judge()
 {
     std::vector<const DiskRead *>  complete;
     std::vector<const DiskRead *>  failed;
-    bool                           isDisk = false;
+    bool                           isDisk      = false;
+    bool                           isProtected = false;
 
 
 
@@ -215,7 +216,10 @@ void DiskHistory::Judge()
 
         for (const DiskRead * other : failed)
         {
-            isDisk = isDisk || ReadTestVerdict::Compare (read->data, other->data) == ReadComparison::Disk;
+            ReadComparison  comparison = ReadTestVerdict::Compare (read->data, other->data);
+
+            isDisk      = isDisk      || comparison == ReadComparison::Disk;
+            isProtected = isProtected || comparison == ReadComparison::Protected;
         }
 
         failed.push_back (read);
@@ -232,6 +236,10 @@ void DiskHistory::Judge()
     else if (complete.size() == 1)
     {
         m_finding = DiskFinding::Errors;
+    }
+    else if (isProtected)
+    {
+        m_finding = DiskFinding::Protected;
     }
     else if (isDisk)
     {
@@ -275,6 +283,7 @@ DriveHealth DiskHistory::GetHealth() const
             break;
 
         case DiskFinding::Undetermined:
+        case DiskFinding::Protected:
             health = DriveHealth::Warning;
             break;
 
@@ -284,7 +293,7 @@ DriveHealth DiskHistory::GetHealth() const
 
             for (const DiskRead & read : m_reads)
             {
-                health = read.data.GetCounts().unreadable > 0 ? DriveHealth::Bad : health;
+                health = read.data.GetCounts().unreadable > 0 && !read.data.IsOnlyProtected() ? DriveHealth::Bad : health;
             }
 
             break;

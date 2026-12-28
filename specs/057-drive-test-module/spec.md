@@ -903,6 +903,8 @@ under the same disk.
   check on. The passes count MUST be a setting.
 - **FR-042**: The suite MUST stop after the speed measurement when the speed is
   in the red band.
+- **FR-042a**: The times of the suite and its steps MUST NOT include the time a
+  question to the user is open.
 - **FR-043**: When the suite ends, the full results page MUST be displayed,
   with a section for each test.
 - **FR-043a**: The quick suite MUST run the disk check, a 10-second speed
@@ -1000,6 +1002,11 @@ under the same disk.
   surface is damaged, since a weak recording has the same errors.
 - **FR-058a**: With unreadable sectors, the result MUST suggest Save image first,
   and then format and verify, with text that it erases the disk.
+- **FR-058b**: When every sector of a track has a readable address field and no
+  standard data field, the verdict MUST be that the disk may be copy-protected,
+  with a list of those tracks. If the other tracks have no errors, the result
+  MUST NOT suggest a fault of the disk or the drive, a recovery scan, or format
+  and verify, and the disk's health MUST be a warning.
 - **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
   unreadable or weak sector, or state that the errors are in free space. An
   unreadable sector of the catalog or the free-space map MUST be reported as such.
@@ -1018,7 +1025,8 @@ under the same disk.
 - **FR-062**: The page MUST have a picture of the disk: a round platter with a
   ring for each track and a cell for each sector, which fills in as sectors are
   read. The head's place MUST be marked, and the sector being retried MUST be
-  distinct from the ones that are done.
+  distinct from the ones that are done. A track with no sector read MUST be a
+  plain ring.
 - **FR-063**: When the test ends, the picture MUST mark the unreadable areas, with
   an outline around each and a label for its pattern and its tracks. With files on the
   disk, the user MUST be able to highlight the sectors of a file.

@@ -64,12 +64,16 @@ struct ReadCounts
 //  for a sector that isn't good or whose bytes are all the same, since an empty
 //  sector can't be used to recognize a disk.
 //
+//  A copy-protected disk often has data fields that don't start with the
+//  standard bytes. On a damaged track some address fields are unreadable too, so
+//  a track with good address fields and no data fields is a sign of protection.
+//
 //  The results area of a saved run is the 8-byte header of every diagnostic,
 //  then the classes, the failed reads, the angles, and then the files as
 //  SectorOwners::Encode writes them, the compared run's id and drive label, and
-//  the checksums and the volume name. A run saved without checksums or a volume
-//  name ends before them. The first track has no angle, and the sector spacing
-//  is in its place.
+//  the checksums, the volume name, and a bit for each sector in noData. An older
+//  run ends before the parts that were added after it. The first track has no
+//  angle, and the sector spacing is in its place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -91,12 +95,19 @@ struct ReadTestData
     std::string                          comparedRunId;
     std::string                          comparedLabel;
     std::array<Word, kSectorCount>       checksums     = {};
+    std::bitset<kSectorCount>            noData;                  // the sectors with an address field and no data field
 
     static size_t  GetIndex (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
 
     ReadClass   GetClass     (int track, int sector) const { return classes[GetIndex (track, sector)]; }
     ReadCounts  GetCounts    () const;
     bool        HasChecksums () const;
+
+    //  The tracks where every sector is unreadable and in noData.
+    std::vector<int>  GetProtectedTracks () const;
+
+    //  True for a disk with such tracks and no error on any other.
+    bool              IsOnlyProtected    () const;
 
     //  Never zero for a sector with bytes that differ.
     static Word  ComputeChecksum (std::span<const Byte> sector);
@@ -113,6 +124,7 @@ private:
     static constexpr size_t  kOffsetFailures = kHeaderSize + kSectorCount;
     static constexpr size_t  kOffsetAngles   = kOffsetFailures + kSectorCount;
     static constexpr size_t  kChecksumsSize  = kSectorCount * 2;
+    static constexpr size_t  kNoDataSize     = kSectorCount / 8;
     static constexpr size_t  kOffsetOwners   = kOffsetAngles + kTrackCount * TrackAngle::kEncodedSize;
 };
 

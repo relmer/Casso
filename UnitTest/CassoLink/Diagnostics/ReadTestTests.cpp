@@ -102,6 +102,32 @@ public:
     }
 
 
+    TEST_METHOD (SectorsWithNoData_AreSaved_AndTheirTrackIsProtected)
+    {
+        FakeRecoveryLink   link;
+        ReadTest           test;
+        ReadTestData       data;
+        std::vector<Byte>  results;
+
+
+
+        link.failResult = DiskSectorReader::kResultNoData;
+
+        for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+        {
+            link.failures[{ 4, sector }] = FakeRecoveryLink::kNeverReads;
+        }
+
+        AssertSucceeded (test.Run (link, MakeOptions()));
+        test.GetData().Encode (results);
+        AssertSucceeded (ReadTestData::Decode (results, data));
+
+        Assert::IsTrue (data.GetProtectedTracks() == std::vector<int> { 4 });
+        Assert::AreEqual<size_t> (16, data.noData.count());
+        Assert::IsTrue (data.IsOnlyProtected());
+    }
+
+
     //  A page the link damaged isn't a failure of the disk, and the second
     //  read has the data.
     TEST_METHOD (LostPage_IsNotAFailedRead)

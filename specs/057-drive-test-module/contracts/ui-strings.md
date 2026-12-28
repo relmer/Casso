@@ -55,6 +55,13 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `The read test couldn't be started.` | ReadTestPage.cpp | approved 2026-12-26 |
 | `The image couldn't be saved.` | DiskReadPage.cpp | approved 2026-12-26 |
 | `The read test's results couldn't be saved.` | DriveTestWindow.cpp | approved 2026-12-26 |
+| `This disk may be copy-protected` | ReadTestVerdict.h | awaiting approval |
+| `Tracks {} have no standard data, which is common on copy-protected disks.`, or `Track {} has` for one track | ReadTestVerdict.cpp | awaiting approval |
+| ` The other tracks have no errors.` | ReadTestVerdict.cpp | awaiting approval |
+| ` On the other tracks, {}`: `On the other tracks, 3 sectors are unreadable and 1 is weak.` | ReadTestVerdict.cpp | awaiting approval |
+| `These tracks aren't a sign of a bad disk or drive. To test the drive, read a disk that isn't copy-protected.` | ReadTestVerdict.h | awaiting approval |
+| `In both drives, whole tracks have no standard data, which is common on copy-protected disks.` | ReadTestVerdict.cpp | awaiting approval |
+| `In two or more drives, whole tracks have no standard data, which is common on copy-protected disks.` | DiskPageModel.cpp | awaiting approval |
 
 ## Recovery scan
 

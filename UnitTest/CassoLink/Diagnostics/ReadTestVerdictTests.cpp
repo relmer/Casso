@@ -41,6 +41,26 @@ public:
     }
 
 
+    //  Every sector of the tracks unreadable, with no data field.
+    static ReadTestData  MakeProtected (const std::vector<int> & tracks, const std::vector<std::pair<int, int>> & unreadable = {})
+    {
+        ReadTestData  data = MakeData (unreadable);
+
+
+
+        for (int track : tracks)
+        {
+            for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+            {
+                data.classes[ReadTestData::GetIndex (track, sector)] = ReadClass::Unreadable;
+                data.noData.set (ReadTestData::GetIndex (track, sector));
+            }
+        }
+
+        return data;
+    }
+
+
     static void  AssertCompare (ReadComparison expected, const ReadTestData & first, const ReadTestData & second)
     {
         Assert::AreEqual<int> ((int) expected, (int) ReadTestVerdict::Compare (first, second));
@@ -80,6 +100,39 @@ public:
 
         Assert::AreEqual<std::wstring> (L"This disk reads but has a weak sector", ReadTestVerdict::GetHeading (data));
         Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"1 sector was read only after a retry."));
+    }
+
+
+    TEST_METHOD (WholeTracksWithNoData_MayBeProtected)
+    {
+        ReadTestData  data   = MakeProtected ({ 3, 4, 6 });
+        ReadTestData  mixed  = MakeProtected ({ 3 }, { { 20, 5 } });
+        ReadTestData  oneOff = MakeProtected ({ 3 });
+        ReadTestData  noAddr = MakeProtected ({ 3 });
+
+
+
+        Assert::IsTrue (data.IsOnlyProtected());
+        Assert::AreEqual<std::wstring> (L"This disk may be copy-protected", ReadTestVerdict::GetHeading (data));
+        Assert::AreEqual<std::wstring> (L"Tracks 3 to 4 and 6 have no standard data, which is common on copy-protected disks. The other tracks have no errors.", ReadTestVerdict::GetDetail (data));
+        Assert::IsTrue (ReadTestVerdict::GetNextStep (data).starts_with (L"These tracks aren't a sign of a bad disk or drive."));
+
+        Assert::IsFalse (mixed.IsOnlyProtected());
+        Assert::AreEqual<std::wstring> (L"This disk may be copy-protected", ReadTestVerdict::GetHeading (mixed));
+        Assert::AreEqual<std::wstring> (L"Track 3 has no standard data, which is common on copy-protected disks. On the other tracks, 1 sector is unreadable.", ReadTestVerdict::GetDetail (mixed));
+        Assert::IsTrue (ReadTestVerdict::GetNextStep (mixed).starts_with (L"Next, read this disk in another drive"));
+
+        //  One sector of the track reads
+        oneOff.classes[ReadTestData::GetIndex (3, 8)] = ReadClass::Good;
+        Assert::IsTrue (oneOff.GetProtectedTracks().empty());
+        Assert::AreEqual<std::wstring> (L"Track 3 doesn't read fully", ReadTestVerdict::GetHeading (oneOff));
+
+        //  One sector's address field doesn't read
+        noAddr.noData.reset (ReadTestData::GetIndex (3, 8));
+        Assert::IsTrue (noAddr.GetProtectedTracks().empty());
+
+        AssertCompare (ReadComparison::Protected,  data, mixed);
+        AssertCompare (ReadComparison::FirstDrive, data, MakeData());
     }
 
 

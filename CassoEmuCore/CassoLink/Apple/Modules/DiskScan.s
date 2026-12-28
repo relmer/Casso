@@ -24,7 +24,8 @@ DSROWLEN   = 32                 ; a track's row in the results area: 16 results,
 DSOK       = 0                  ; a sector's results: it read and decoded,
 DSNOADDR   = 1                  ; no address field,
 DSBADADDR  = 2                  ; only address fields with a bad checksum,
-DSBADDATA  = 3                  ; no data field, or one that doesn't decode
+DSBADDATA  = 3                  ; a data field that doesn't decode,
+DSNODATA   = 4                  ; an address field with no data field after it
 DSUNREAD   = $FF                ; and not read yet
 DSREPLY    = 22                 ; CMDDSTRACK's payload: the track, 16 results, the retry and the angle
 DSANGLIM   = 25                 ; dsfield's nibbles, in 256s: 6,400, about a revolution
@@ -35,7 +36,7 @@ DSPTRIES   = 34                 ; dspitch's address fields: two revolutions, and
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 6    ; disk scan, version 6
+        .byte 'C', 'M', 8, 7    ; disk scan, version 7
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -395,7 +396,7 @@ dsfnone: sec
 ; vread's states as results: 0 no address field, 1 only address fields with
 ; a bad checksum, 2 a data field read, which dstrack decodes, and 3 no data
 ; field after its address field.
-dsclasses: .byte DSNOADDR, DSBADADDR, DSOK, DSBADDATA
+dsclasses: .byte DSNOADDR, DSBADADDR, DSOK, DSNODATA
 
 ; dsfailed: C set when track vtrack has a sector whose result isn't DSOK.
 dsfailed: jsr dssetrow

@@ -842,7 +842,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         CHR (hr);
 
         readCounts = readData.GetCounts();
-        health     = readCounts.unreadable > 0 ? DriveHealth::Bad : readCounts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
+        health     = readData.IsOnlyProtected() ? DriveHealth::Warning : readCounts.unreadable > 0 ? DriveHealth::Bad : readCounts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
     }
     else if (report.testId == DiskRecoveryScan::kTestId)
     {

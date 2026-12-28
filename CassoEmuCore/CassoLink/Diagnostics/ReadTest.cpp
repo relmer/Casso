@@ -170,6 +170,11 @@ void ReadTest::AddTrack (const DiskSectorReader::TrackRead & read, ReadTestPhase
             m_data.failures[at]++;
         }
 
+        if (isCounted && read.results[(size_t) sector] == DiskSectorReader::kResultNoData)
+        {
+            m_data.noData.set (at);
+        }
+
         Classify (at);
     }
 
@@ -253,6 +258,7 @@ void ReadTest::Finish()
     {
         m_data.classes.fill  (ReadClass::NotRead);
         m_data.failures.fill (0);
+        m_data.noData.reset();
     }
 
     for (size_t at = 0; at < sectors.size(); at++)

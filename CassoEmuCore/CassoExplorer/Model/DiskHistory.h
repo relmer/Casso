@@ -24,6 +24,7 @@ enum class DiskFinding : Byte
     Errors,          // errors in the one drive that read it
     Disk,            // errors in the same places in two drives
     Drive,           // errors in one drive only
+    Protected,       // tracks with no standard data in two drives
     Undetermined
 };
 

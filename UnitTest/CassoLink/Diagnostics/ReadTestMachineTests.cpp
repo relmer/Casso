@@ -60,22 +60,12 @@ public:
     }
 
 
-    //  A sector's address field as bits, one to a byte.
-    static std::vector<uint8_t>  MakeAddressBits (int track, int sector)
+    //  One to a byte, the high bit first.
+    static std::vector<uint8_t>  MakeBits (const std::vector<Byte> & bytes)
     {
-        static constexpr Byte  kVolume = 254;
-
-        std::vector<Byte>     bytes    = { 0xD5, 0xAA, 0x96 };
-        const Byte            fields[] = { kVolume, (Byte) track, (Byte) sector, (Byte) (kVolume ^ track ^ sector) };
         std::vector<uint8_t>  bits;
 
 
-
-        for (Byte each : fields)
-        {
-            bytes.push_back ((Byte) ((each >> 1) | 0xAA));
-            bytes.push_back ((Byte) (each | 0xAA));
-        }
 
         for (Byte each : bytes)
         {
@@ -86,6 +76,26 @@ public:
         }
 
         return bits;
+    }
+
+
+    //  A sector's address field as bits, one to a byte.
+    static std::vector<uint8_t>  MakeAddressBits (int track, int sector)
+    {
+        static constexpr Byte  kVolume = 254;
+
+        std::vector<Byte>  bytes    = { 0xD5, 0xAA, 0x96 };
+        const Byte         fields[] = { kVolume, (Byte) track, (Byte) sector, (Byte) (kVolume ^ track ^ sector) };
+
+
+
+        for (Byte each : fields)
+        {
+            bytes.push_back ((Byte) ((each >> 1) | 0xAA));
+            bytes.push_back ((Byte) (each | 0xAA));
+        }
+
+        return MakeBits (bytes);
     }
 
 
@@ -224,6 +234,48 @@ public:
         Assert::IsTrue   (onTrack >= 1 && onTrack <= 2, std::format (L"{} sectors", onTrack).c_str());
         Assert::AreEqual (onTrack, data.GetCounts().unreadable, L"every error is on the track with the spot");
         Assert::AreEqual (0,       data.GetCounts().weak);
+    }
+
+
+    //  A track whose data fields start with D5 BB CF, as on a disk with copy
+    //  protection. Its address fields are standard.
+    TEST_METHOD (OtherDataMarks_AreAProtectedTrack)
+    {
+        static constexpr int  kTrack = 2;
+
+        const std::vector<uint8_t>  standard = MakeBits ({ 0xD5, 0xAA, 0xAD });
+        const std::vector<uint8_t>  changed  = MakeBits ({ 0xD5, 0xBB, 0xCF });
+        PlacedProgramRig            rig (MakeImage());
+        ReadTest                    test;
+        DiskImage                 * image    = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        int                         slot     = image->ResolveQuarterTrack (kTrack * 4);
+        size_t                      count    = image->GetTrackBitCount (slot);
+        ReadTest::Options           options;
+        Byte                        id       = 0;
+        Byte                        version  = 0;
+
+
+
+        for (ptrdiff_t place = 0; place >= 0;)
+        {
+            place = PlacedProgramRig::FindBits (standard, PlacedProgramRig::GetTrackBits (rig, kTrack * 4));
+
+            for (size_t at = 0; place >= 0 && at < changed.size(); at++)
+            {
+                image->WriteBit (slot, ((size_t) place + at) % count, changed[at]);
+            }
+        }
+
+        options.firstTrack = kFirst;
+        options.lastTrack  = kLast;
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+        AssertSucceeded (test.Run (*rig.host, options));
+
+        Assert::IsTrue   (test.GetData().GetProtectedTracks() == std::vector<int> { kTrack });
+        Assert::IsTrue   (test.GetData().IsOnlyProtected());
+        Assert::AreEqual (2 * 16, test.GetData().GetCounts().good);
     }
 };
 

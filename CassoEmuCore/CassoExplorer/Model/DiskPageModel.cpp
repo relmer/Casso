@@ -220,6 +220,7 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
         case DiskFinding::Clean:         comparison = ReadComparison::BothClean;    break;
         case DiskFinding::Disk:          comparison = ReadComparison::Disk;         break;
         case DiskFinding::Drive:         comparison = ReadComparison::FirstDrive;   break;
+        case DiskFinding::Protected:     comparison = ReadComparison::Protected;    break;
         case DiskFinding::Undetermined:  comparison = ReadComparison::Undetermined; break;
         default:                                                                    break;
     }
@@ -257,6 +258,10 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
     else if (isMany && comparison == ReadComparison::FirstDrive)
     {
         m_detail = L"The other drives read this disk with no errors.";
+    }
+    else if (isMany && comparison == ReadComparison::Protected)
+    {
+        m_detail = L"In two or more drives, whole tracks have no standard data, which is common on copy-protected disks.";
     }
     else if (isMany && comparison == ReadComparison::Undetermined)
     {

@@ -20,7 +20,11 @@ std::wstring ReadTestVerdict::GetHeading (const ReadTestData & data)
 
 
 
-    if (counts.unreadable > 0)
+    if (!data.GetProtectedTracks().empty())
+    {
+        text = kProtected;
+    }
+    else if (counts.unreadable > 0)
     {
         std::vector<int>  tracks = ErrorPattern::Find (data).GetTracks();
 
@@ -56,15 +60,55 @@ std::wstring ReadTestVerdict::GetHeading (const ReadTestData & data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestVerdict::GetErrorText
+//
+//  Empty for no errors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::GetErrorText (int unreadable, int weak)
+{
+    std::wstring  text;
+
+
+
+    if (unreadable > 0 && weak > 0)
+    {
+        text = std::format (L"{} unreadable and {} {} weak.", GetCount (unreadable, L"sector is", L"sectors are"), weak, weak == 1 ? L"is" : L"are");
+    }
+    else if (unreadable > 0)
+    {
+        text = GetCount (unreadable, L"sector is", L"sectors are") + L" unreadable.";
+    }
+    else if (weak > 0)
+    {
+        text = GetCount (weak, L"sector was", L"sectors were") + L" read only after a retry.";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestVerdict::GetDetail
+//
+//  The pattern of the errors isn't in the text of a disk with protected tracks,
+//  since those tracks are most of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
 {
-    ReadCounts    counts  = data.GetCounts();
-    std::wstring  text;
-    std::wstring  pattern = GetPatternText (ErrorPattern::Find (data));
+    ReadCounts        counts   = data.GetCounts();
+    std::wstring      text;
+    std::wstring      pattern  = GetPatternText (ErrorPattern::Find (data));
+    std::vector<int>  tracks   = data.GetProtectedTracks();
+    std::wstring      others   = GetErrorText (counts.unreadable - (int) tracks.size() * ReadTestData::kSectorsPerTrack, counts.weak);
+    bool              isClean  = data.IsOnlyProtected() && counts.good > 0 && counts.notRead == 0;
 
 
 
@@ -73,17 +117,15 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
         return L"The drive is empty, its door is open, or the disk isn't formatted for an Apple II.";
     }
 
-    if (counts.unreadable > 0 && counts.weak > 0)
+    if (!tracks.empty())
     {
-        text = std::format (L"{} unreadable and {} {} weak.", GetCount (counts.unreadable, L"sector is", L"sectors are"), counts.weak, counts.weak == 1 ? L"is" : L"are");
+        text     = GetTracksText (tracks) + (tracks.size() == 1 ? L" has" : L" have") + L" no standard data, which is common on copy-protected disks.";
+        text    += isClean ? L" The other tracks have no errors." : !others.empty() ? L" On the other tracks, " + others : L"";
+        pattern  = L"";
     }
-    else if (counts.unreadable > 0)
+    else if (counts.HasError())
     {
-        text = GetCount (counts.unreadable, L"sector is", L"sectors are") + L" unreadable.";
-    }
-    else if (counts.weak > 0)
-    {
-        text = GetCount (counts.weak, L"sector was", L"sectors were") + L" read only after a retry.";
+        text = GetErrorText (counts.unreadable, counts.weak);
     }
     else if (counts.notRead == 0 && data.status == DiagnosticStatus::Complete)
     {
@@ -119,6 +161,11 @@ std::wstring ReadTestVerdict::GetNextStep (const ReadTestData & data)
     if (data.status == DiagnosticStatus::NoDisk)
     {
         return L"Check the disk and the drive door, then run the test again.";
+    }
+
+    if (data.IsOnlyProtected())
+    {
+        return kProtectedNext;
     }
 
     return data.GetCounts().HasError() ? L"Next, read this disk in another drive to find out whether the disk or the drive is at fault." : L"";
@@ -334,7 +381,8 @@ std::vector<Byte> ReadTestVerdict::GetCommonErrors (const ReadTestData & first, 
 //
 //  The disk is at fault when at least half of the errors of the test with fewer
 //  of them are in the other test too. A drive is the suspect when it has
-//  errors and the other doesn't.
+//  errors and the other doesn't. Tracks with no standard data in both drives are
+//  the disk's protection, and not a fault of either.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -360,6 +408,10 @@ ReadComparison ReadTestVerdict::Compare (const ReadTestData & first, const ReadT
     if (!areComplete)
     {
         comparison = ReadComparison::Undetermined;
+    }
+    else if (!first.GetProtectedTracks().empty() && !second.GetProtectedTracks().empty())
+    {
+        comparison = ReadComparison::Protected;
     }
     else if (errors[0] == 0 && errors[1] == 0)
     {
@@ -403,6 +455,7 @@ std::wstring ReadTestVerdict::GetCompareHeading (ReadComparison comparison, cons
         case ReadComparison::Disk:          text = L"It's the disk, not the drive";                           break;
         case ReadComparison::FirstDrive:    text = std::format (L"It's probably the drive: {}", firstLabel);  break;
         case ReadComparison::SecondDrive:   text = std::format (L"It's probably the drive: {}", secondLabel); break;
+        case ReadComparison::Protected:     text = kProtected;                                                break;
         case ReadComparison::Undetermined:  text = L"The two results are different";                              break;
     }
 
@@ -434,6 +487,10 @@ std::wstring ReadTestVerdict::GetCompareDetail (ReadComparison comparison)
         case ReadComparison::FirstDrive:
         case ReadComparison::SecondDrive:
             text = L"The other drive read this disk with no errors.";
+            break;
+
+        case ReadComparison::Protected:
+            text = L"In both drives, whole tracks have no standard data, which is common on copy-protected disks.";
             break;
 
         case ReadComparison::Undetermined:
@@ -472,6 +529,10 @@ std::wstring ReadTestVerdict::GetCompareNextStep (ReadComparison comparison)
         case ReadComparison::FirstDrive:
         case ReadComparison::SecondDrive:
             text = L"Clean that drive's head and run its full suite with a scratch disk.";
+            break;
+
+        case ReadComparison::Protected:
+            text = kProtectedNext;
             break;
 
         case ReadComparison::Undetermined:

@@ -55,6 +55,60 @@ bool ReadTestData::HasChecksums() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestData::GetProtectedTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> ReadTestData::GetProtectedTracks() const
+{
+    std::vector<int>  tracks;
+
+
+
+    for (int track = 0; track < kTrackCount; track++)
+    {
+        bool  isProtected = true;
+
+        for (int sector = 0; sector < kSectorsPerTrack; sector++)
+        {
+            isProtected = isProtected && GetClass (track, sector) == ReadClass::Unreadable && noData[GetIndex (track, sector)];
+        }
+
+        if (isProtected)
+        {
+            tracks.push_back (track);
+        }
+    }
+
+    return tracks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestData::IsOnlyProtected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReadTestData::IsOnlyProtected() const
+{
+    int         sectors = (int) GetProtectedTracks().size() * kSectorsPerTrack;
+    ReadCounts  counts  = GetCounts();
+
+
+
+    return sectors > 0 && counts.weak == 0 && counts.unreadable == sectors;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestData::ComputeChecksum
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -118,6 +172,18 @@ void ReadTestData::Encode (std::vector<Byte> & outResults) const
     }
 
     SectorOwners::AppendText (owners.volumeName, outResults);
+
+    for (size_t at = 0; at < kSectorCount; at += 8)
+    {
+        Byte  bits = 0;
+
+        for (size_t bit = 0; bit < 8; bit++)
+        {
+            bits |= noData[at + bit] ? (Byte) (1 << bit) : (Byte) 0;
+        }
+
+        outResults.push_back (bits);
+    }
 }
 
 
@@ -191,6 +257,17 @@ HRESULT ReadTestData::Decode (std::span<const Byte> results, ReadTestData & outD
     {
         hasTexts = SectorOwners::TryReadText (results, at, data.owners.volumeName);
         CBREx (hasTexts, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    }
+
+    if (results.size() > at)
+    {
+        isWhole = results.size() - at >= kNoDataSize;
+        CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        for (size_t index = 0; index < kSectorCount; index++)
+        {
+            data.noData[index] = ((results[at + index / 8] >> (index % 8)) & 1) != 0;
+        }
     }
 
     outData = std::move (data);

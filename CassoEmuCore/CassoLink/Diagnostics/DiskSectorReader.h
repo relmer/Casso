@@ -41,6 +41,7 @@ public:
 
     //  A sector's result.
     static constexpr Byte    kResultRead       = 0;
+    static constexpr Byte    kResultNoData     = 4;    // a good address field with no data field after it
     static constexpr Byte    kResultNotRead    = 0xFF;
 
     struct Request
