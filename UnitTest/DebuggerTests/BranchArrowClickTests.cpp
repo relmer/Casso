@@ -262,7 +262,7 @@ namespace BranchArrowClickTests
 
 
         //  A point on a source document's arrow, or nullopt when no arrow is drawn.
-        static std::optional<POINT>  FindSourceArrowPoint (ArrowWindow & window)
+        static std::optional<POINT>  FindSourceArrowPoint (ArrowWindow & window, bool isBranchedFrom = false)
         {
             BranchArrow::Input  input;
             Word                goesTo  = 0;
@@ -271,7 +271,7 @@ namespace BranchArrowClickTests
 
 
 
-            if (!window.GetCodeGroup().GetArrows().GetBranchArrow (DebuggerViewState::kMaxCodeViews, input, goesTo, isTaken))
+            if (!window.GetCodeGroup().GetArrows().GetBranchArrow (DebuggerViewState::kMaxCodeViews, input, goesTo, isTaken, isBranchedFrom))
             {
                 return std::nullopt;
             }
@@ -447,6 +447,45 @@ namespace BranchArrowClickTests
             Click (window, *at);
             Assert::AreEqual (0, view->GetTopLine(), L"the next click scrolls back to the PC's line");
             Assert::IsTrue   (host.addresses.empty());
+        }
+
+
+        //  In a source document, the branch the last step took has its dotted
+        //  arrow, from its line to the PC's, also with its line out of view; a
+        //  click on it scrolls the document to that line. The branch here is
+        //  inside line 150's code, past its first address.
+        TEST_METHOD (ASourceDocumentDrawsTheArrowOfTheBranchTaken)
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            ArrowHost                              host;
+            ArrowWindow                            window (theme, host);
+            DxuiTextView                         * view     = OpenDocument (window, theme, 0x0400);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSourceSnapshot (0x0400);
+            BranchArrow::Input                     input;
+            Word                                   goesTo   = 0;
+            bool                                   isTaken  = false;
+            std::optional<POINT>                   at;
+
+
+
+            Assert::IsFalse (FindSourceArrowPoint (window, true).has_value(), L"no step took a branch here");
+
+            snapshot->source->pcTarget.reset();
+            snapshot->source->branchedFrom = Word (0x0405);
+            snapshot->source->lineRanges   = std::make_shared<const std::map<std::pair<int, int>, std::pair<Word, Word>>> (
+                                                 std::map<std::pair<int, int>, std::pair<Word, Word>> { { { 0, 2 }, { Word (0x0300), Word (0x0302) } }, { { 0, 150 }, { Word (0x0400), Word (0x0406) } } });
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsTrue  (window.GetCodeGroup().GetArrows().GetBranchArrow (DebuggerViewState::kMaxCodeViews, input, goesTo, isTaken, true));
+            Assert::IsTrue  (input.targetY.has_value(),  L"it ends at the PC's line");
+            Assert::IsFalse (input.sourceY.has_value(),  L"its own line is out of view");
+            Assert::IsFalse (input.isTargetBelow,        L"it runs up from line 150");
+
+            at = FindSourceArrowPoint (window, true);
+            Assert::IsTrue (at.has_value());
+
+            Click (window, *at);
+            Assert::IsTrue (view->GetTopLine() > 0 && view->GetTopLine() < 150 && 150 - view->GetTopLine() < view->GetLineCap(), L"line 150 is scrolled into view");
         }
 
 

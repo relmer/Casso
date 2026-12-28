@@ -265,6 +265,9 @@ struct DebuggerViewSnapshot
         //  whether the flags as they stand take it.
         std::optional<Word>           pcTarget;
         bool                          isPcTargetTaken = true;
+
+        //  The address of the branch, jump or call the last step took to the PC.
+        std::optional<Word>           branchedFrom;
     };
 
     //  A window of the instruction trace: the entries from first, of the

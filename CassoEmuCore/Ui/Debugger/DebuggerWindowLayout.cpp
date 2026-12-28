@@ -790,7 +790,7 @@ bool DebuggerWindow::HasTopLayer() const
         const SourceDocumentPane  & document = m_sources->GetDocument (slot);
 
         if (document.IsShown() && document.GetModel().IsActive() && m_latest.Get() != nullptr &&
-            m_latest.Get()->source.has_value() && m_latest.Get()->source->pcTarget.has_value())
+            m_latest.Get()->source.has_value() && (m_latest.Get()->source->pcTarget.has_value() || m_latest.Get()->source->branchedFrom.has_value()))
         {
             return true;
         }

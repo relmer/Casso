@@ -87,8 +87,7 @@ bool DisassemblyBranchArrows::GetBranchArrow (int view, BranchArrow::Input & inp
 //  out of view runs the line to that edge of the rows, and the arrow is
 //  drawn while any part of it crosses them. Without the PC's target in the
 //  snapshot, as while running, the PC's arrow is drawn from its line. A
-//  view past the code views is a source document's, whose pane places the
-//  PC's arrow alone.
+//  view past the code views is a source document's, whose pane places both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -109,7 +108,7 @@ bool DisassemblyBranchArrows::GetOneBranchArrow (int view, BranchArrow::Input & 
     {
         const SourceDocumentPane & document = m_sources.GetDocument (view - DebuggerViewState::kMaxCodeViews);
 
-        return !isBranchedFrom && document.IsShown() && m_paneRouting.IsRoutable (document.GetView()) && document.GetModel().GetBranchArrow (input, goesTo, isTaken);
+        return document.IsShown() && m_paneRouting.IsRoutable (document.GetView()) && document.GetModel().GetBranchArrow (input, goesTo, isTaken, isBranchedFrom);
     }
 
     if (list == nullptr || !m_group.IsOpen (view) || !list->IsVisible() || !m_paneRouting.IsRoutable (list))
@@ -217,7 +216,7 @@ bool DisassemblyBranchArrows::ClickBranchArrow (POINT pointPx)
 
             if (view >= DebuggerViewState::kMaxCodeViews)
             {
-                ClickSourceArrow (m_sources.GetDocument (view - DebuggerViewState::kMaxCodeViews).GetModel());
+                ClickSourceArrow (m_sources.GetDocument (view - DebuggerViewState::kMaxCodeViews).GetModel(), isBranchedFrom);
                 return true;
             }
 
@@ -248,12 +247,13 @@ bool DisassemblyBranchArrows::ClickBranchArrow (POINT pointPx)
 //
 //  DisassemblyBranchArrows::ClickSourceArrow
 //
-//  The document scrolls to the line the PC's branch goes to, and the next
-//  click scrolls back to the PC's line.
+//  The document scrolls to the line the PC's branch goes to, or for the
+//  dotted arrow the line of the branch taken, and the next click scrolls
+//  back to the PC's line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DisassemblyBranchArrows::ClickSourceArrow (SourcePane & document)
+void DisassemblyBranchArrows::ClickSourceArrow (SourcePane & document, bool isBranchedFrom)
 {
     if (m_isArrowAtTarget)
     {
@@ -264,7 +264,7 @@ void DisassemblyBranchArrows::ClickSourceArrow (SourcePane & document)
     {
         //  A target in no line of this file doesn't scroll the document, so
         //  the next click tries it again.
-        m_isArrowAtTarget = document.ShowArrowTarget();
+        m_isArrowAtTarget = document.ShowArrowTarget (isBranchedFrom);
     }
 }
 

@@ -824,6 +824,8 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
             state.pcTarget        = atPcLine->instruction.target;
             state.isPcTargetTaken = !touches.isKnown || touches.after.pc == atPcLine->instruction.target;
         }
+
+        state.branchedFrom = snapshot.branchedFrom;
     }
 
     state.lineOperands = snapshot.isPaused ? m_lineOperands : nullptr;
