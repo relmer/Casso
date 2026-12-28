@@ -949,9 +949,9 @@ private:
             calls.push_back ("LoadMachineState " + CpuCommandDispatcher::PathToPayload (path));
         }
 
-        void     LoadBasicProgram (const std::vector<Byte> & tokenized) override
+        void     LoadBasicProgram (const std::filesystem::path & path, const std::vector<Byte> & tokenized) override
         {
-            calls.push_back (std::format ("LoadBasicProgram {} bytes", tokenized.size()));
+            calls.push_back (std::format ("LoadBasicProgram {}, {} bytes", path.string(), tokenized.size()));
         }
 
         void     RedrawDebugFrame() override

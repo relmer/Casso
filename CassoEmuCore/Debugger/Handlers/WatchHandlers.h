@@ -33,6 +33,11 @@ public:
 
     // The script that recreates a list, as the *SAVE commands write it.
     static std::string    MakeScript (DebugSession & session, WatchListKind kind);
+
+    //  The command that adds an entry again.
+    static std::string    MakeDefinition (WatchListKind kind, const WatchItem & item);
+
+    static bool           TryGetFreeSlot (const WatchTable & table, int & slot);
     //  A BASIC watch's value is read only with isReadingBasic, since a real
     //  is written by running the ROM's FOUT.
     static WatchListData  MakeList   (DebugSession & session, WatchListKind kind, bool isReadingBasic = true);
@@ -72,7 +77,6 @@ private:
     static const char           * GetNoun          (WatchListKind kind);
     static const char           * GetPlural        (WatchListKind kind);
     static bool                   TryGetSlot       (const std::string & sourceName, int & slot);
-    static bool                   TryGetFreeSlot   (const WatchTable & table, int & slot);
     static std::optional<Word>    PeekWord         (DebugSession & session, Word address, WatchListKind kind);
     static void                   SetNoSuch        (Reply & reply, WatchListKind kind, uint32_t id);
     static bool                   IsProgramRunning (DebugSession & session, const ApplesoftProgram & program);

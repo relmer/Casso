@@ -178,8 +178,9 @@ public:
     static bool  IsSeek (ReverseCommand command);
 
     //  A file path as a command payload, in UTF-8, and back.
-    static std::string            PathToPayload (const std::filesystem::path & path);
-    static std::filesystem::path  PayloadToPath (const std::string & payload);
+    static std::string            PathToPayload    (const std::filesystem::path & path);
+    static std::string            MakeBasicPayload (const std::filesystem::path & path, const std::vector<Byte> & tokenized);
+    static std::filesystem::path  PayloadToPath    (const std::string & payload);
 
     static constexpr uint16_t  kResetHoldsOpenApple   = 1;
     static constexpr uint16_t  kResetHoldsClosedApple = 2;
@@ -191,6 +192,7 @@ private:
     static bool  TryGetSlotDisk             (const EmulatorCommand & cmd, const MachineStorage * storage, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchSalvageWrite       (const std::string & payload, ICpuDiskCommands & disks);
+    static void  DispatchBasicLoad          (const std::string & payload, ICpuMachineCommands & machine);
     static void  DispatchResolveSaved       (const std::string & payload, const CpuCommandTargets & targets);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
     static void  DispatchSaveLostDisk       (const std::string & payload, ICpuDiskCommands & disks);

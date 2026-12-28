@@ -776,16 +776,138 @@ void DebugProgramFiles::ListSourceAtPc (Word pc, Reply & reply) const
 //
 //  DebugProgramFiles::NoteSymbolLoad
 //
-//  A load replaces its table's symbols, so it replaces the table's earlier
-//  load too. Otherwise every file ever loaded into the table was replayed
-//  in turn, and one passed over as loaded was replaced by an earlier one.
+//  A load replaces its table's symbols, so it replaces the level's earlier
+//  load too. Another level's load stays, and is loaded again when the levels
+//  inside it end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset)
+void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset, ProjectLevel level, bool isCompanion)
 {
-    std::erase_if (m_symbolLoads, [&] (const SymbolLoad & load) { return load.table == table; });
-    m_symbolLoads.push_back ({ table, path, offset });
+    std::erase_if (m_symbolLoads, [&] (const SymbolLoad & load) { return load.table == table && load.level == level && load.isCompanion == isCompanion; });
+    m_symbolLoads.push_back ({ table, path, offset, level, isCompanion });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ForgetSymbolLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ForgetSymbolLoad (const SymbolLoad & load)
+{
+    std::erase_if (m_symbolLoads, [table = load.table, level = load.level, isCompanion = load.isCompanion] (const SymbolLoad & each)
+    {
+        return each.table == table && each.level == level && each.isCompanion == isCompanion;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::SettleCompanions
+//
+//  The program's level is open, so each file loaded with it is that level's,
+//  in place of the one the table had there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::SettleCompanions()
+{
+    std::vector<SymbolLoad>  loads = m_symbolLoads;
+
+
+
+    for (const SymbolLoad & load : loads)
+    {
+        if (load.isCompanion)
+        {
+            ForgetSymbolLoad (load);
+            NoteSymbolLoad (load.table, load.path, load.offset, load.level);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TrySetLoadLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProgramFiles::TrySetLoadLevel (SymbolTableId table, ProjectLevel level)
+{
+    std::optional<SymbolLoad>  load = GetTableLoad (table);
+
+
+
+    if (!load.has_value())
+    {
+        return false;
+    }
+
+    ForgetSymbolLoad (*load);
+    std::erase_if (m_symbolLoads, [&] (const SymbolLoad & each) { return each.table == table && each.level >= level; });
+    NoteSymbolLoad (table, load->path, load->offset, level);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::GetTableLoad
+//
+//  The load the table has its symbols from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProgramFiles::SymbolLoad> DebugProgramFiles::GetTableLoad (SymbolTableId table) const
+{
+    std::optional<SymbolLoad>  found;
+
+
+
+    for (const SymbolLoad & load : m_symbolLoads)
+    {
+        if (load.table == table && (!found.has_value() || load.level > found->level || (load.level == found->level && load.isCompanion)))
+        {
+            found = load;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::GetTableLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<ProjectLevel> DebugProgramFiles::GetTableLevel (SymbolTableId table) const
+{
+    std::optional<SymbolLoad>  load = GetTableLoad (table);
+
+
+
+    return load.has_value() ? std::optional<ProjectLevel> (load->level) : std::nullopt;
 }
 
 
@@ -815,10 +937,10 @@ void DebugProgramFiles::ForgetSymbolLoads (SymbolTableId table)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, Word address)
+void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, Word address, ProjectLevel level)
 {
     ForgetAddedSymbol (table, name);
-    m_addedSymbols.push_back ({ table, name, address });
+    m_addedSymbols.push_back ({ table, name, address, level });
 }
 
 
@@ -853,40 +975,6 @@ void DebugProgramFiles::ForgetAddedSymbol (SymbolTableId table, const std::strin
 void DebugProgramFiles::ForgetAddedSymbols (SymbolTableId table)
 {
     std::erase_if (m_addedSymbols, [table] (const AddedSymbol & added) { return added.table == table; });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebugProgramFiles::NoteBinaryLoad
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebugProgramFiles::NoteBinaryLoad (const std::string & hash, Word address, const std::string & name, const std::wstring & path)
-{
-    m_binaryKey  = std::format ("{}@{:04X}", hash, address);
-    m_binaryName = name;
-    m_binaryPath = path;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebugProgramFiles::ForgetBinaryLoad
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebugProgramFiles::ForgetBinaryLoad()
-{
-    m_binaryKey.clear();
-    m_binaryName.clear();
-    m_binaryPath.clear();
 }
 
 

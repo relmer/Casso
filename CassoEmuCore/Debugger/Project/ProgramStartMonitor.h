@@ -79,7 +79,11 @@ public:
 
     //  What was last booted and started at the machine's position.
     const ProgramStarts  & GetStarts ();
-    void                   SetStarts (const ProgramStarts & starts);
+    void                   SetStarts (const ProgramStarts & starts, const std::string & prefix = {});
+
+    //  ProDOS's prefix at the last call that set it, which completes a path
+    //  given without one.
+    const std::string  & GetPrefix () const { return m_prefix; }
 
     //  Called on the CPU thread after each change, ahead of the program's
     //  first instruction.

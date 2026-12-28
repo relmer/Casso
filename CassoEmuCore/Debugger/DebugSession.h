@@ -20,6 +20,7 @@
 #include "Debugger/LineTable.h"
 #include "Debugger/MonitorRun.h"
 #include "Debugger/MonitorState.h"
+#include "Debugger/ProjectItemLevels.h"
 #include "Debugger/StepFilter.h"
 #include "Debugger/SymbolTable.h"
 #include "Debugger/WatchTable.h"
@@ -234,6 +235,11 @@ public:
 
     // The routines a step into runs as a step over, in every dialect.
     const StepFilter    & GetStepFilter  () const { return m_parts->stepFilter; }
+    StepFilter          & GetStepFilter  ()       { return m_parts->stepFilter; }
+
+    // The debug project level each new item goes to.
+    ProjectItemLevels        & GetLevels ()       { return m_parts->levels; }
+    const ProjectItemLevels  & GetLevels () const { return m_parts->levels; }
 
     //  Each symbol or debug file loaded, with the table and the offset, for
     //  a debug project to load again (DebugProgramFiles::SymbolLoad).
@@ -501,6 +507,7 @@ private:
         DebugProgramFiles          files        { target, symbols };
         std::deque<std::string>    recentHitLogs;
         StepFilter                 stepFilter;
+        ProjectItemLevels          levels;
         CallRecordKeeper           callRecords  { target, watchpoints };
         DebugHookFilter            hookFilter;
         DebugLineInterpreter       interpreter  { session };

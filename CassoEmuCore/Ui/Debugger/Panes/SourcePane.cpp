@@ -238,7 +238,7 @@ void SourcePane::Apply (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    loadedFor = snapshot.source->debugFilePath + SourcePathList::Utf8ToWide (snapshot.source->programKey);
+    loadedFor = snapshot.source->debugFilePath + SourcePathList::Utf8ToWide (snapshot.source->contentKey);
 
     if (loadedFor != m_loadedFor)
     {

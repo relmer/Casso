@@ -166,6 +166,7 @@ struct DebuggerViewSnapshot
         bool         isValueEditable = true;
         std::string  error;
         bool         isRegister      = false;
+        ProjectLevel level           = ProjectLevel::Machine;
 
         //  A C watch's value, then its members, elements, or target.
         std::vector<CWatchRow>  cRows;
@@ -206,7 +207,8 @@ struct DebuggerViewSnapshot
     struct SourceState
     {
         std::wstring                  debugFilePath;
-        std::string                   programKey;
+        std::string                   programKey;      // the debug file's path, which its source folders are found by
+        std::string                   contentKey;      // the SHA-1 of its text, which changes when it is rebuilt
         std::vector<DebugSourceFile>  files;
 
         //  The text of each file by its id, for a walkthrough's sample, which

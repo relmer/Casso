@@ -281,6 +281,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
         if (handler->TryExecute (*this, command, reply))
         {
             m_parts->hostFiles.ApplyHostAccessFailure (failuresBefore, reply);
+            m_parts->levels.Assign (*this, &command);
 
             if (IsMachineWrite (command.verb))
             {
@@ -1394,7 +1395,7 @@ void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & repl
     switch (command.verb)
     {
     case DebugVerb::AddStepFilter:
-        m_parts->stepFilter.Add (command.text, command.a1, command.a2);
+        m_parts->stepFilter.Add (command.text, command.a1, command.a2, command.level.value_or (m_parts->levels.GetNewItemLevel()));
         break;
 
     case DebugVerb::RemoveStepFilter:

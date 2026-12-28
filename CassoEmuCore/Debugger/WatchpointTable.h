@@ -20,20 +20,21 @@ class IDebugExpressionContext;
 
 struct Watchpoint
 {
-    int          id              = 0;
-    WatchAccess  access          = WatchAccess::ReadWrite;
-    Word         first           = 0;
-    Word         last            = 0;
-    WatchMode    mode            = WatchMode::After;
-    Expression   condition;   // IF: evaluated only on a hit
-    bool         enabled         = true;
-    bool         temporary       = false;   // cleared once it fires
-    bool         stops           = true;   // false: counts hits only
-    uint32_t     hits            = 0;
-    std::string  name;   // BPNAME's; empty for the default
-    std::string  log;   // BPLOG's message; empty for none
-    std::string  group;   // BPGROUP's group; empty for none
-    bool         isFailureLogged = false;   // the message that IF can't be evaluated was written
+    int                          id              = 0;
+    WatchAccess                  access          = WatchAccess::ReadWrite;
+    Word                         first           = 0;
+    Word                         last            = 0;
+    WatchMode                    mode            = WatchMode::After;
+    Expression                   condition;   // IF: evaluated only on a hit
+    bool                         enabled         = true;
+    bool                         temporary       = false;   // cleared once it fires
+    bool                         stops           = true;   // false: counts hits only
+    uint32_t                     hits            = 0;
+    std::string                  name;   // BPNAME's; empty for the default
+    std::string                  log;   // BPLOG's message; empty for none
+    std::string                  group;   // BPGROUP's group; empty for none
+    std::optional<ProjectLevel>  level;   // as a Breakpoint's
+    bool                         isFailureLogged = false;   // the message that IF can't be evaluated was written
 };
 
 
@@ -118,6 +119,7 @@ public:
     bool   TrySetFlags      (int id, bool temporary, bool stops);
     bool   TrySetName       (int id, const std::string & name);
     bool   TrySetLog        (int id, const std::string & log);
+    bool   TrySetLevel      (int id, ProjectLevel level);
     bool   TrySetGroup      (int id, const std::string & group);
     bool   TryAdopt         (const Watchpoint & entry);
     bool   TryChangeId      (int from, int to);

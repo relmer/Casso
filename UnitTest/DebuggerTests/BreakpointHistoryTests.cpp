@@ -104,6 +104,27 @@ namespace BreakpointHistoryTests
         }
 
 
+        //  A breakpoint added back goes to the level it had, not to the one new
+        //  items go to.
+        TEST_METHOD (ADeletedBreakpointComesBackInItsLevel)
+        {
+            HistoryRig          rig;
+            ProjectItemLevels & levels = rig.controller.GetSession().GetLevels();
+
+
+
+            levels.SetInnermost (ProjectLevel::Disk);
+            rig.Run ("BP 300");
+            levels.SetInnermost (ProjectLevel::Program);
+
+            rig.Step ({ BreakpointActions::GetClearBreakpoint (rig.List().at (0).id, CommandMode::AppleWin) });
+            rig.Do   (BreakpointStep::Kind::Undo);
+
+            Assert::AreEqual ((size_t) 1, rig.List().size());
+            Assert::IsTrue   (rig.List().at (0).level == ProjectLevel::Disk);
+        }
+
+
         //  Grouping two breakpoints is one step: one Undo takes both out of
         //  the group and Redo puts them back; deleting a group is undone with
         //  its breakpoints back in it.

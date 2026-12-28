@@ -272,7 +272,7 @@ void WatchesPane::RecordAdded (const DebuggerViewSnapshot & snapshot)
         }
 
         undo.actions = { WatchActions::GetClearWatch (watch.id, m_latest.GetMode()) };
-        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode()) }, std::format (L"add watch {}", watch.id));
+        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode(), watch.level) }, std::format (L"add watch {}", watch.id));
         m_addedText.clear();
         return;
     }
@@ -1561,7 +1561,7 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
     {
         if (std::ranges::binary_search (ids, watch.id))
         {
-            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode()));
+            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode(), watch.level));
         }
     }
 
@@ -1569,7 +1569,7 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
     {
         if (std::ranges::binary_search (slots, pointer.id))
         {
-            undo.actions.push_back (WatchActions::GetAddZeroPagePointerAt (pointer.id, (Byte) pointer.address, m_latest.GetMode()));
+            undo.actions.push_back (WatchActions::GetAddZeroPagePointerAt (pointer.id, (Byte) pointer.address, m_latest.GetMode(), pointer.level));
         }
     }
 
@@ -1633,7 +1633,7 @@ void WatchesPane::RemoveWatch (int id)
     {
         if (watch.id == id)
         {
-            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode()) };
+            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode(), watch.level) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove watch {}", id));
             break;
         }
@@ -1666,7 +1666,7 @@ void WatchesPane::RemovePointer (int slot)
     {
         if (pointer.id == slot)
         {
-            undo.actions = { WatchActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_latest.GetMode()) };
+            undo.actions = { WatchActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_latest.GetMode(), pointer.level) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove zero-page pointer {}", slot));
             break;
         }

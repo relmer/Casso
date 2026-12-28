@@ -2197,14 +2197,6 @@ DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
         return DxuiMessageResult::Handled;
     }
 
-    // A more specific debug project opened, with the last one's items on offer.
-    if (msg == (UINT) AppMessage::ShellConfirmProjectMerge)
-    {
-        m_debugger->GetProject().GetMerge().OnConfirm();
-
-        return DxuiMessageResult::Handled;
-    }
-
     // The players' slots changed, or a controller came or went. Saying so and
     // writing it to the prefs both belong here, not on the controller thread.
     if (msg == (UINT) AppMessage::ShellControllerPick)

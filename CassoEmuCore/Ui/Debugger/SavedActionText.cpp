@@ -41,9 +41,10 @@ std::string SavedActionText::ToText (const DebuggerAction & action)
     {
         if (verb == command.verb)
         {
-            return std::format ("{}.{:X}.{}.{:X}.{}.{}.{}.{}.{}", name, command.a1, command.hasA1 ? 1 : 0, command.count,
+            return std::format ("{}.{:X}.{}.{:X}.{}.{}.{}.{}.{}.{}", name, command.a1, command.hasA1 ? 1 : 0, command.count,
                                 UndoText::FormatBytes (command.values), UndoText::FormatBytes (command.mask),
-                                UndoText::FormatText (action.operand), UndoText::FormatText (command.text), UndoText::FormatText (action.echo));
+                                UndoText::FormatText (action.operand), UndoText::FormatText (command.text), UndoText::FormatText (action.echo),
+                                command.level.has_value() ? ProjectLevelNames::GetName (*command.level) : "");
         }
     }
 
@@ -72,7 +73,7 @@ bool SavedActionText::TryFromText (const std::string & text, DebuggerAction & ac
 
     action = {};
 
-    if (fields.size() != 9)
+    if (fields.size() != 10)
     {
         return false;
     }
@@ -95,6 +96,7 @@ bool SavedActionText::TryFromText (const std::string & text, DebuggerAction & ac
     action.command.a1         = (Word) a1;
     action.command.hasA1      = fields[2] == "1";
     action.command.count      = count;
+    action.command.level      = ProjectLevelNames::TryParse (fields[9]);
 
     //  A typed watch is the only add with its text in the operand.
     action.command.isTypedWatch = action.command.verb == DebugVerb::AddWatch && !action.operand.empty();

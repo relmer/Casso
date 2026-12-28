@@ -592,7 +592,7 @@ void SourceDocumentGroup::Apply()
 
     if (source.has_value())
     {
-        loadedFor = source->debugFilePath + SourcePathList::Utf8ToWide (source->programKey);
+        loadedFor = source->debugFilePath + SourcePathList::Utf8ToWide (source->contentKey);
     }
 
     //  Another debug file closes the last one's documents. A loose file is

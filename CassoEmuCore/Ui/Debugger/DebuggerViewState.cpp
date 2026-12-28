@@ -319,7 +319,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -339,11 +339,13 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
         }
 
         snapshot.zeroPagePointers.push_back ({ entry.id, entry.address, text, entry.enabled });
+        snapshot.zeroPagePointers.back().level = entry.level;
     }
 
     for (const WatchEntry & entry : bookmarks.entries)
     {
         snapshot.bookmarks.push_back ({ entry.id, entry.address, std::string(), entry.enabled });
+        snapshot.bookmarks.back().level = entry.level;
     }
 }
 
@@ -730,7 +732,8 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     }
 
     state.debugFilePath  = session.GetFiles().GetDebugFilePath();
-    state.programKey     = session.GetFiles().GetDebugFileKey();
+    state.programKey     = SourcePathList::WideToUtf8 (session.GetFiles().GetDebugFilePath());
+    state.contentKey     = session.GetFiles().GetDebugFileKey();
     state.files          = file.files;
     state.hasCSymbols    = file.hasCSymbols;
     state.stepBySource   = session.GetFiles().IsStepBySource();

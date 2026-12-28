@@ -194,6 +194,7 @@ struct BreakpointInfo
     std::string          name;                      // BPNAME's; empty for the default
     std::string          log;                       // BPLOG's message; empty for none
     std::string          group;                     // BPGROUP's group; empty for none
+    ProjectLevel         level     = ProjectLevel::Machine;
 
     // A source line breakpoint's addresses after address, ascending.
     std::vector<Word>    moreAddresses;
@@ -245,6 +246,7 @@ struct WatchEntry
     std::string                 expression;
     std::optional<std::string>  valueText;
     bool                        isValueEditable = true;
+    ProjectLevel                level           = ProjectLevel::Machine;
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
     std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
@@ -516,9 +518,10 @@ struct CalcData
 // given by, empty when it was given as an address or a range.
 struct StepFilterEntry
 {
-    std::string  name;
-    Word         first = 0;
-    Word         last  = 0;
+    std::string   name;
+    Word          first = 0;
+    Word          last  = 0;
+    ProjectLevel  level = ProjectLevel::Machine;
 };
 
 struct StepFilterData
@@ -697,15 +700,24 @@ struct TraceData
     std::optional<uint64_t>   historyStart;
 };
 
-// PROJECT: the debug project open: what it is for, its file, and whether
-// that is its scope's automatic file.
+// PROJECT: the debug project's levels in effect, the machine's first: what
+// each is for, its file, whether that is its automatic file, and the count of
+// its items; and the level new items go to.
 struct ProjectData
 {
-    std::string   scope;
-    std::string   key;
-    std::string   label;
-    std::string   file;
-    bool          isAutomatic = true;
+    struct Entry
+    {
+        ProjectLevel  level       = ProjectLevel::Machine;
+        std::string   scope;
+        std::string   key;
+        std::string   label;
+        std::string   file;
+        bool          isAutomatic = true;
+        size_t        items       = 0;
+    };
+
+    std::vector<Entry>  levels;
+    ProjectLevel        newItems = ProjectLevel::Machine;
 };
 
 // SCREEN: the text screen as displayed, 40 or 80 columns, a string a row.

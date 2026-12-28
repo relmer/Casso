@@ -183,7 +183,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
         return;
     }
 
-    isPosted = PostCommand (IDM_BASIC_LOAD, std::string (tokenized.begin(), tokenized.end()));
+    isPosted = PostCommand (IDM_BASIC_LOAD, CpuCommandDispatcher::MakeBasicPayload (path, tokenized));
 
     //  Not posted after a no to the question about the history.
     if (isPosted)
@@ -205,7 +205,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::LoadBasicProgram (const std::vector<Byte> & tokenized)
+void EmulatorShell::LoadBasicProgram (const std::filesystem::path & path, const std::vector<Byte> & tokenized)
 {
     DebugMemoryView  view (m_machine);
     Byte             low  = 0;
@@ -225,6 +225,7 @@ void EmulatorShell::LoadBasicProgram (const std::vector<Byte> & tokenized)
     }
 
     m_machine.NoteDebuggerEdit();
+    m_machine.GetStartMonitor().NoteHostFile (TextEncoding::WideToNarrow (path.native()));
 }
 
 

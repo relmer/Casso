@@ -487,7 +487,7 @@ private:
     void  ShowLoadStateDialog ();
     void  SaveMachineState    (const std::filesystem::path & path) override;
     void  LoadMachineState    (const std::filesystem::path & path) override;
-    void  LoadBasicProgram    (const std::vector<Byte> & tokenized) override;
+    void  LoadBasicProgram    (const std::filesystem::path & path, const std::vector<Byte> & tokenized) override;
 
     static HRESULT       ReadStateFile    (const std::filesystem::path & path, std::vector<Byte> & outBytes);
     static std::wstring  FormatStateError (const wchar_t * verb, const struct MachineStateError & error);

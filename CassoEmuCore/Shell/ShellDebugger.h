@@ -89,10 +89,9 @@ public:
     void NotifyDebugReset          (bool isPowerCycle);
     void NotifyDebugMachineChanged (const std::string & machineName, bool isStateLoaded = false);
 
-    // A machine just built is power cycled with its drives empty and then
-    // has its disks mounted, so the disk now in drive 1 is the one it boots,
-    // and the project's scope.
-    void NotifyDebugDisksMounted   ();
+    // CPU thread, at the end of each slice: the debug project of a program
+    // that just started opens ahead of its first instruction.
+    void NotifyDebugSliceEnded     () { m_project.ServiceStart(); }
 
     // The debugger's parts: the window's view state and its views, reverse
     // execution's history, the questions and the input deferred behind live, and

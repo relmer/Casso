@@ -23,21 +23,22 @@ class IDebugExpressionContext;
 
 struct Breakpoint
 {
-    int                  id        = 0;
-    BreakpointKind       kind      = BreakpointKind::Address;
-    Word                 first     = 0;
-    Word                 last      = 0;
-    Byte                 opcode    = 0;
-    std::optional<Byte>  value;
-    Expression           condition;
-    bool                 enabled   = true;
-    bool                 temporary = false;       // cleared once it fires
-    bool                 stops     = true;        // false: counts hits only
-    uint32_t             hits      = 0;
-    std::string          symbol;                  // the symbol an address breakpoint was set by
-    std::string          name;                    // BPNAME's; empty for the default
-    std::string          log;                     // BPLOG's message; empty for none
-    std::string          group;                   // BPGROUP's group; empty for none
+    int                          id        = 0;
+    BreakpointKind               kind      = BreakpointKind::Address;
+    Word                         first     = 0;
+    Word                         last      = 0;
+    Byte                         opcode    = 0;
+    std::optional<Byte>          value;
+    Expression                   condition;
+    bool                         enabled   = true;
+    bool                         temporary = false;   // cleared once it fires
+    bool                         stops     = true;   // false: counts hits only
+    uint32_t                     hits      = 0;
+    std::string                  symbol;   // the symbol an address breakpoint was set by
+    std::string                  name;   // BPNAME's; empty for the default
+    std::string                  log;   // BPLOG's message; empty for none
+    std::string                  group;   // BPGROUP's group; empty for none
+    std::optional<ProjectLevel>  level;   // the debug project level it is saved in; ProjectItemLevels::Assign sets it
 
     // A source line breakpoint's addresses after first, ascending. Each is a
     // single address that stops as first does.
@@ -114,6 +115,7 @@ public:
     bool  TrySetSymbol     (int id, const std::string & symbol);
     bool  TrySetName       (int id, const std::string & name);
     bool  TrySetLog        (int id, const std::string & log);
+    bool  TrySetLevel      (int id, ProjectLevel level);
 
     bool  TrySetCondition  (int id, const Expression & condition);
     bool  TryMove          (int id, Word first);

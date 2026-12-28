@@ -469,6 +469,7 @@
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
     <ClCompile Include="Debugger\CWatchTipText.cpp" />
     <ClCompile Include="Debugger\WatchTable.cpp" />
+    <ClCompile Include="Debugger\ProjectItemLevels.cpp" />
     <ClCompile Include="Debugger\WinDbgFormatter.cpp" />
     <ClCompile Include="Debugger\DebugSession.cpp" />
     <ClCompile Include="Debugger\MonitorRun.cpp" />
@@ -2107,7 +2108,6 @@
     <ClCompile Include="Shell\Components\ShellDeskScene.cpp" />
     <ClCompile Include="Shell\EmulatorShellCpuThread.cpp" />
     <ClCompile Include="Shell\ShellDebugger.cpp" />
-    <ClCompile Include="Shell\DebugProjectMerge.cpp" />
     <ClCompile Include="Shell\HistoryDivergence.cpp" />
     <ClCompile Include="Shell\ShellDebugProject.cpp" />
     <ClCompile Include="Shell\ShellDebugView.cpp" />
@@ -2609,6 +2609,7 @@
     <ClInclude Include="Debugger\CWatchRow.h" />
     <ClInclude Include="Debugger\CWatchTipText.h" />
     <ClInclude Include="Debugger\WatchTable.h" />
+    <ClInclude Include="Debugger\ProjectItemLevels.h" />
     <ClInclude Include="Debugger\WinDbgFormatter.h" />
     <ClInclude Include="Debugger\DebugSession.h" />
     <ClInclude Include="Debugger\MonitorRun.h" />
@@ -4082,7 +4083,6 @@
     <ClInclude Include="D3DRenderer.h" />
     <ClInclude Include="Shell\EmulatorShell.h" />
     <ClInclude Include="Shell\ShellDebugger.h" />
-    <ClInclude Include="Shell\DebugProjectMerge.h" />
     <ClInclude Include="Shell\HistoryDivergence.h" />
     <ClInclude Include="Shell\ShellDebugProject.h" />
     <ClInclude Include="Shell\ShellDebugView.h" />

@@ -2,10 +2,11 @@
 
 #include "Debugger/Project/DebugProject.h"
 #include "Debugger/Project/DebugProjectStore.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Debugger/Project/ProjectScope.h"
 #include "Debugger/Project/ProjectSwitchGuard.h"
-#include "Shell/DebugProjectMerge.h"
 
+class DebugSession;
 class DebugViewModel;
 class IDebuggerHost;
 class IShellDebugContext;
@@ -22,14 +23,14 @@ struct Reply;
 //
 //  ShellDebugProject
 //
-//  The debug projects (FR-166 to FR-171), on the CPU thread: the store, the
-//  project open and its file's text as last written, and the disk drive 1
-//  had at the last power cycle. The scope the signals choose -- the debug
-//  file, the binary, the boot disk, the machine -- picks the project, and a
-//  change of scope saves the open one and opens the scope's on the service
-//  tick, outside any command. The window strings of a project just opened,
-//  a copy of the open project and the startup commands the window sets are
-//  passed to and from the UI thread under the project lock.
+//  The debug project's levels in effect (FR-490 to FR-502), on the CPU
+//  thread: the store, and for each level the project open and its file's text
+//  as last written, the machine's first. The disk last booted and the program
+//  last started, from the machine's start monitor, choose the levels. A change
+//  saves the ones that end and opens the new ones, on the service tick, or at
+//  the end of the slice that started the program. The window strings of the
+//  innermost level just opened, a copy of its project and the startup commands
+//  the window sets are passed to and from the UI thread under the project lock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,27 +47,27 @@ public:
     ShellDebugProject             (const ShellDebugProject &) = delete;
     ShellDebugProject & operator= (const ShellDebugProject &) = delete;
 
-    //  The console's line once a debug project loads: the word "project"
-    //  linked to the project's file, and the scope's label with the file it
-    //  ends with linked to `targetPath`.
-    static std::string  GetProjectLine (const ProjectScope & scope, const std::wstring & projectPath, const std::wstring & targetPath);
+    //  The console's line when a level changes, such as "Opened the disk
+    //  project for demo.dsk: 3 breakpoints".
+    static std::string  GetLevelLine (const std::string & verb, const DebugProject & project);
 
     //  The store opens with the debug channel; a test sets a different one.
     void   OpenStore     ();
     void   SetStore      (std::unique_ptr<DebugProjectStore> store) { m_projectStore = std::move (store); }
 
-    //  CPU thread: the service tick, a save when the file's text would
-    //  change, and the project closed with the debugger.
+    //  CPU thread: the service tick, the end of a slice, a save when a file's
+    //  text would change, and the levels closed with the debugger or the
+    //  machine.
     void   Service       ();
-    void   Save          (bool isKeepingSymbolFiles = false);
-    void   Close         ();
-    void   NoteBootDisk  ();
+    void   ServiceStart  ();
+    void   Save          ();
+    void   Close         (bool isRemoving = false);
 
     //  PROJECT and its forms, run inside the command.
     void   RunRequest    (const std::string & text, Reply & reply);
 
-    //  UI thread: the window strings of a project just opened, a copy of the
-    //  open project, and the startup commands the window sets.
+    //  UI thread: the window strings of a level just opened, a copy of the
+    //  innermost project, and the startup commands the window sets.
     bool   TakeWindowState    ();
     bool   TryGetCopy         (DebugProject & project);
     void   SetStartupCommands (const std::vector<DebugProject::StartupCommand> & commands);
@@ -76,26 +77,36 @@ public:
     std::map<std::string, std::string>  GetWindowStrings () const;
     void                                SetWindowStrings (const std::map<std::string, std::string> & strings);
 
-    std::mutex          & GetMutex ()       { return m_projectMutex; }
-    DebugProjectMerge   & GetMerge ()       { return m_merge; }
+    std::mutex  & GetMutex () { return m_projectMutex; }
 
 private:
-    //  The Disk II controller's slot, as the machine host has it.
-    static constexpr int  kDiskSlot = 6;
+    struct Level
+    {
+        DebugProject  project;
+        std::string   saved;       // its file's text as last written
+    };
 
-    ProjectScope  GetScope           ();
-    std::wstring  GetBootDisk        ();
-    std::wstring  GetScopeFilePath   (const ProjectScope & scope);
-    void          UnloadProgramFiles ();
-    void          Sync               ();
-    bool          TryAllowSwitch     (const ProjectScope & scope);
-    void          ClearItems         ();
-    void          Apply              (const DebugProject & project);
-    void          RunStartupCommands ();
-    void          Capture            (DebugProject & project);
-    void          Publish            ();
+    void            Sync                   ();
+    void            OpenLevel              (const ProjectScope & scope, const std::optional<DebugProject> & earlier);
+    void            CopyItems              (const DebugProject & from, DebugProject & to);
+    void            RemoveFrom             (size_t first, std::vector<std::string> & failures);
+    void            ApplyInnermostSettings ();
+    void            RunStartupCommands     (size_t first);
+    bool            TryAllowSwitch         (const ProjectScope & scope);
+    void            RunFileRequest         (const std::string & verb, std::string path, Level & level, Reply & reply);
+    void            RunKeep                (std::string text, ProjectLevel level, Reply & reply);
+    void            ReportLevels           (Reply & reply);
+    void            OpenRequested          ();
+    void            ClearRequested         ();
+    void            Merge                  ();
+    void            Capture                (DebugProject & project);
+    void            Publish                ();
+    Level         * FindLevel              (ProjectLevel level);
+    DebugSession  & GetSession             ();
 
-    static bool   IsProgram          (const ProjectScope & scope);
+    static bool         TryKeep   (DebugSession & session, const std::string & kind, const std::string & word, ProjectLevel level);
+    static std::string  GetText   (const DebugProject & project);
+    static std::string  TakeWord  (std::string & text);
 
     IDebuggerHost                                           & m_host;
     MachineHost                                             & m_machine;
@@ -104,25 +115,17 @@ private:
     IShellDebugContext                                      & m_context;
     DebugViewModel                                          & m_viewModel;
     std::unique_ptr<DebugProjectStore>                        m_projectStore;
-    DebugProject                                              m_project;
-    bool                                                      m_hasProject           = false;
-    std::optional<DebugProject>                               m_projectToOpen;
-    std::string                                               m_projectSaved;
-    std::wstring                                              m_bootDisk;
-    bool                                                      m_isBootDiskNoted      = false;
-
-    //  The boot disk while the project is a debug file's or a binary's.
-    std::optional<std::wstring>                               m_programBootDisk;
+    std::vector<Level>                                        m_levels;               // the machine's first
+    std::vector<DebugProject>                                 m_ended;                // at the last change, for PROJECT MERGE
+    std::optional<DebugProject>                               m_toOpen;
+    std::optional<ProjectLevel>                               m_toClear;
+    bool                                                      m_isMergeOwed          = false;
+    bool                                                      m_isStartPending       = false;
     ULONGLONG                                                 m_projectCheckedAt     = 0;
     std::mutex                                                m_projectMutex;
     std::optional<DebugProject>                               m_projectWindowPending;
-    std::optional<DebugProject>                               m_projectCopy;   // a copy of the open project, for the window
+    std::optional<DebugProject>                               m_projectCopy;          // the innermost project, for the window
     std::optional<std::vector<DebugProject::StartupCommand>>  m_startupPending;
-
-    // The scope a project's own symbol files called for once it was applied,
-    // as when a machine's project loads a debug file. Switching to it is part
-    // of the same restore, so the user is not offered a merge.
-    std::optional<ProjectScope>                               m_restoredScope;
+    std::optional<ProgramStarts>                              m_startupStarts;        // the program a startup command loaded
     ProjectSwitchGuard                                        m_switchGuard;
-    DebugProjectMerge                                         m_merge;
 };

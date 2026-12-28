@@ -144,6 +144,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
     info.disk          = entry.disk;
     info.resolved      = entry.resolved;
     info.basicName     = entry.basicName;
+    info.level         = entry.level.value_or (ProjectLevel::Machine);
     return info;
 }
 
@@ -177,6 +178,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
     info.name      = entry.name;
     info.log       = entry.log;
     info.group     = entry.group;
+    info.level     = entry.level.value_or (ProjectLevel::Machine);
     return info;
 }
 
@@ -353,6 +355,12 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
 
     for (const Breakpoint & existing : command.isDuplicateAllowed ? std::vector<Breakpoint>() : session.GetBreakpoints().GetAll())
     {
+        //  Two levels of the debug project may have the same breakpoint.
+        if (session.GetLevels().GetRestoring().has_value() && existing.level != session.GetLevels().GetRestoring())
+        {
+            continue;
+        }
+
         if (existing.kind == BreakpointKind::Address && existing.first == places.front() && existing.last == (moreOfPlaces.empty() ? last : places.front()) &&
             existing.condition.text == command.expression.text && existing.moreAddresses == moreOfPlaces)
         {
@@ -1174,6 +1182,7 @@ bool BreakpointHandlers::TryMakeEntry (
     breakpoint.name      = old.name;
     breakpoint.log       = old.log;
     breakpoint.group     = old.group;
+    breakpoint.level     = old.level;
     watchpoint.id        = id;
     watchpoint.enabled   = old.enabled;
     watchpoint.temporary = old.temporary;
@@ -1181,6 +1190,7 @@ bool BreakpointHandlers::TryMakeEntry (
     watchpoint.name      = old.name;
     watchpoint.log       = old.log;
     watchpoint.group     = old.group;
+    watchpoint.level     = old.level;
     watchpoint.first     = definition.a1;
     watchpoint.last      = last;
     watchpoint.mode      = GetMode (definition);
@@ -1684,12 +1694,14 @@ void BreakpointHandlers::SetState (DebugSession & session, int id, const Breakpo
         session.GetBreakpoints().TrySetFlags (id, info.temporary, info.stops);
         session.GetBreakpoints().TrySetName  (id, info.name);
         session.GetBreakpoints().TrySetGroup (id, info.group);
+        session.GetBreakpoints().TrySetLevel (id, info.level);
     }
     else if (session.GetWatchpoints().TrySetEnabled (id, info.enabled))
     {
         session.GetWatchpoints().TrySetFlags (id, info.temporary, info.stops);
         session.GetWatchpoints().TrySetName  (id, info.name);
         session.GetWatchpoints().TrySetGroup (id, info.group);
+        session.GetWatchpoints().TrySetLevel (id, info.level);
     }
 
     session.OnStopConditionsChanged();

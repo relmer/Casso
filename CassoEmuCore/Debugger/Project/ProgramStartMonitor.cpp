@@ -56,12 +56,12 @@ const ProgramStarts & ProgramStartMonitor::GetStarts()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProgramStartMonitor::SetStarts (const ProgramStarts & starts)
+void ProgramStartMonitor::SetStarts (const ProgramStarts & starts, const std::string & prefix)
 {
     m_changes.clear();
     m_changes.push_back ({ 0, starts });
 
-    m_prefix.clear();
+    m_prefix = prefix;
     m_openFiles.fill (std::string());
     m_systemRead  = FileRead();
     m_commandRead = FileRead();

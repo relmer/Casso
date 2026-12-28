@@ -38,7 +38,7 @@ bool DisassemblySourceText::TryGet (int fileId, int line, std::wstring & text)
     }
 
     source = &*snapshot->source;
-    key    = source->debugFilePath + TextEncoding::NarrowToWide (source->programKey);
+    key    = source->debugFilePath + TextEncoding::NarrowToWide (source->contentKey);
 
     if (m_key != key)
     {

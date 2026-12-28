@@ -267,7 +267,7 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             break;
 
         case IDM_BASIC_LOAD:
-            targets.machine.LoadBasicProgram (std::vector<Byte> (cmd.payload.begin(), cmd.payload.end()));
+            DispatchBasicLoad (cmd.payload, targets.machine);
             break;
 
         case IDM_TAPE_INSERT:
@@ -567,6 +567,32 @@ void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, I
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchBasicLoad
+//
+//  The payload is MakeBasicPayload's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchBasicLoad (const std::string & payload, ICpuMachineCommands & machine)
+{
+    size_t  pathEnd = payload.find ('\0');
+
+
+
+    if (pathEnd == std::string::npos)
+    {
+        return;
+    }
+
+    machine.LoadBasicProgram (PayloadToPath (payload.substr (0, pathEnd)), std::vector<Byte> (payload.begin() + (std::ptrdiff_t) pathEnd + 1, payload.end()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchSalvageWrite
 //
 //  "<slot> <drive> <mediaId> <path>", confirmed in the salvage dialog and
@@ -852,6 +878,28 @@ std::string CpuCommandDispatcher::PathToPayload (const std::filesystem::path & p
 
 
     return std::string (text.begin(), text.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeBasicPayload
+//
+//  The file's path, a zero, and the tokenized program.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CpuCommandDispatcher::MakeBasicPayload (const std::filesystem::path & path, const std::vector<Byte> & tokenized)
+{
+    std::string  payload = PathToPayload (path) + '\0';
+
+
+
+    payload.append (tokenized.begin(), tokenized.end());
+    return payload;
 }
 
 

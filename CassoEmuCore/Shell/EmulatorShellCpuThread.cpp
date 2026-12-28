@@ -1205,6 +1205,8 @@ void EmulatorShell::ExecuteCpuSlices()
         sliceActual = RunWatchedSlice (sliceTarget, hooks);
         executed   += sliceActual;
 
+        m_debugger->NotifyDebugSliceEnded();
+
         // Behind live, the slice ended after a read that input held back
         // would change: the machine stops there and the user is asked.
         if (hooks.heldInputWatch->HasHit())
