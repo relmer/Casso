@@ -511,6 +511,26 @@ public:
     }
 
 
+    //  A tall stack raises the monitor and not the person at the desk.
+    TEST_METHOD (AProFileDoesNotRaiseTheEye)
+    {
+        DeskSceneMetrics  metrics  = MakeApple3();
+        float             plain[3] = {};
+        float             tall[3]  = {};
+
+
+
+        Assert::IsTrue (DeskSceneLayout::TryGetEyePoint (Compose (metrics, 1).viewProj, plain));
+
+        AddExtra (metrics, DeskDriveModel::ProFile, DeskDriveSpot::UnderMonitor, 1);
+
+        Assert::IsTrue (DeskSceneLayout::TryGetEyePoint (Compose (metrics, 1).viewProj, tall));
+
+        Assert::AreEqual (DeskSceneLayout::kMaxEyeAboveDeskMm, tall[1], 1.0f, L"the eye is at a seated person's height");
+        Assert::AreEqual (plain[1], tall[1], 1.0f, L"the ProFile doesn't raise the eye");
+    }
+
+
     //  At 100%, the keyboard and the drive beside the machine are both next to
     //  the window's edges. A window fitted to one box around the machine and
     //  the drive has room for a keyboard as wide as the two together.

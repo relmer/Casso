@@ -1129,14 +1129,6 @@ void ShellDeskScene::ClampSceneView()
 //  is under the cursor stays under it. Center-anchored zoom would push the
 //  part being inspected toward an edge exactly as it grew big enough to see.
 //
-//  The pan solve falls out of the same mapping the projection uses:
-//
-//      ndc = zoom * u + pan          (u == the un-framed NDC of a point)
-//
-//  Holding the cursor's u fixed across a zoom by k gives
-//
-//      pan' = c - k * (c - pan)
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDeskScene::ZoomSceneAt (POINT clientPt, float factor)
@@ -1150,8 +1142,6 @@ void ShellDeskScene::ZoomSceneAt (POINT clientPt, float factor)
     float  height = (float) (box.bottom - box.top);
     float  cx     = 0.0f;
     float  cy     = 0.0f;
-    float  before = m_sceneView.zoom;
-    float  k      = 1.0f;
 
 
 
@@ -1164,15 +1154,10 @@ void ShellDeskScene::ZoomSceneAt (POINT clientPt, float factor)
     cx = ((float) (clientPt.x - box.left) / width)  * 2.0f - 1.0f;
     cy = 1.0f - ((float) (clientPt.y - box.top) / height) * 2.0f;
 
-    m_sceneView.zoom = std::clamp (before * factor, s_kSceneZoomMin, s_kSceneZoomMax);
-
-    // The REALIZED ratio, not the requested one -- at a clamp the two differ,
+    // The REALIZED zoom, not the requested one -- at a clamp the two differ,
     // and anchoring on the request would slide the scene under a cursor that
     // is no longer zooming.
-    k = (before > 0.0f) ? (m_sceneView.zoom / before) : 1.0f;
-
-    m_sceneView.panX = cx - k * (cx - m_sceneView.panX);
-    m_sceneView.panY = cy - k * (cy - m_sceneView.panY);
+    DeskSceneLayout::ZoomViewAt (m_sceneView, std::clamp (m_sceneView.zoom * factor, s_kSceneZoomMin, s_kSceneZoomMax), cx, cy);
 
     ClampSceneView();
     InvalidateSceneComposition();

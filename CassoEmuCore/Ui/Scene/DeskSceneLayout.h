@@ -303,6 +303,11 @@ public:
     // show you a differently-shaped part than the composition does.
     static void     ApplyViewTransform (const DeskSceneView & view, float proj[16]);
 
+    // Changes the zoom to `zoom` about the point (`ndcX`, `ndcY`), so what is
+    // under the pointer stays there. At the fitted size and smaller, it zooms
+    // about the center instead, so the whole desk stays centered.
+    static void     ZoomViewAt (DeskSceneView & view, float zoom, float ndcX, float ndcY);
+
     // The fullscreen presentation: a straight-on camera at the closest
     // distance that does not crop the picture, showing the tube alone on
     // black (the composition sets `glassOnly`). Closest means the glass
@@ -373,7 +378,8 @@ public:
     //
     // Every device sits at TRUE SIZE on one desk surface, and the camera is a
     // seated person's eye -- kViewingDistanceMm back from the monitor's front
-    // plane with the eye kEyeAboveMonitorTopMm above the monitor's top, which
+    // plane with the eye kEyeAboveMonitorTopMm above the monitor's top, and
+    // at most kMaxEyeAboveDeskMm above the desk, which
     // is where a display gets set up. Nothing is scaled or dropped to taste:
     // the drives are seen from a steeper angle than the monitor purely
     // because they stand closer and lower, and the monitor reads nearly
@@ -391,6 +397,10 @@ public:
     // vector is parallel to the gaze and the basis collapses.
     static constexpr float  kOrbitMaxElevRad       = 1.48f;    // ~85 degrees
     static constexpr float  kEyeAboveMonitorTopMm  = 25.0f;
+
+    // The highest a seated person's eye is above the desk. A monitor on a tall
+    // stack, such as an Apple /// and a ProFile, is higher and the eye isn't.
+    static constexpr float  kMaxEyeAboveDeskMm     = 410.0f;
     static constexpr float  kDriveDeskGapMm        = 45.0f;    // monitor front to drive back
 
     static constexpr float  kDriveGapMm            = 32.0f;    // between the two drives

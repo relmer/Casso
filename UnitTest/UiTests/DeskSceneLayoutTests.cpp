@@ -872,6 +872,48 @@ public:
     }
 
 
+    //  Zooming out from the fitted view, then back in, is about the middle of
+    //  the window, so the desk stays centered wherever the pointer is.
+    TEST_METHOD (ZoomingOutFromTheFittedViewStaysCentered)
+    {
+        static constexpr float  kNotch = 1.15f;
+        static constexpr float  kPtrX  = -0.15f;
+        static constexpr float  kPtrY  = -0.84f;
+
+        DeskSceneView           view;
+
+
+
+        DeskSceneLayout::ZoomViewAt (view, 1.0f / kNotch, kPtrX, kPtrY);
+
+        Assert::AreEqual (1.0f / kNotch, view.zoom, 0.0001f);
+        Assert::AreEqual (0.0f, view.panX, 0.0001f, L"across, zoomed out");
+        Assert::AreEqual (0.0f, view.panY, 0.0001f, L"down, zoomed out");
+
+        DeskSceneLayout::ZoomViewAt (view, 1.0f, kPtrX, kPtrY);
+
+        Assert::AreEqual (0.0f, view.panX, 0.0001f, L"across, back at the fitted size");
+        Assert::AreEqual (0.0f, view.panY, 0.0001f, L"down, back at the fitted size");
+    }
+
+
+    //  Zooming in is about the pointer: the point under it doesn't move.
+    TEST_METHOD (ZoomingInKeepsThePointUnderThePointer)
+    {
+        static constexpr float  kPtrX = 0.4f;
+        static constexpr float  kPtrY = -0.3f;
+
+        DeskSceneView           view;
+
+
+
+        DeskSceneLayout::ZoomViewAt (view, 2.0f, kPtrX, kPtrY);
+
+        Assert::AreEqual (kPtrX, view.zoom * kPtrX + view.panX, 0.0001f);
+        Assert::AreEqual (kPtrY, view.zoom * kPtrY + view.panY, 0.0001f);
+    }
+
+
     //  THE EYE IS AT THE CAMERA: in front of the desk, a seated
     //  viewer's distance from the monitor.
     TEST_METHOD (Eye_IsInFrontOfTheDesk)

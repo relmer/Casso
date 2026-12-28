@@ -1243,6 +1243,42 @@ void DeskSceneLayout::ApplyViewTransform (const DeskSceneView & view, float proj
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::ZoomViewAt
+//
+//  The pan solve falls out of the same mapping the projection uses:
+//
+//      ndc = zoom * u + pan          (u == the un-framed NDC of a point)
+//
+//  With the point's u fixed, a zoom by k makes the pan
+//
+//      pan' = c - k * (c - pan)
+//
+//  The whole desk is in view at the fitted size, so there is no detail to
+//  zoom in on, and zooming out about the pointer would move the desk to one
+//  side of the window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::ZoomViewAt (DeskSceneView & view, float zoom, float ndcX, float ndcY)
+{
+    bool   isWhole = view.zoom <= 1.0f && zoom <= 1.0f;
+    float  cx      = isWhole ? 0.0f : ndcX;
+    float  cy      = isWhole ? 0.0f : ndcY;
+    float  k       = (view.zoom > 0.0f) ? (zoom / view.zoom) : 1.0f;
+
+
+
+    view.zoom = zoom;
+    view.panX = cx - k * (cx - view.panX);
+    view.panY = cy - k * (cy - view.panY);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::SceneBounds::Add
 //
 //  Adds a device's box in world space, and the ground its contact shadow
@@ -1643,7 +1679,8 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     // The eye is PLACED, not solved: a seated person kViewingDistanceMm from
     // the monitor's front plane, sitting kEyeAboveMonitorTopMm above the
     // monitor's top, looking at the middle of the screen. Every perspective
-    // in the frame follows from that one position.
+    // in the frame follows from that one position. A tall stack raises the
+    // monitor and not the person, so the eye stops at kMaxEyeAboveDeskMm.
     //
     // Center on everything on the desk, not on the monitor. The orbit pivot is
     // the middle of all the devices, so a scene with the recorder beside the
@@ -1656,7 +1693,7 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         float   midX      = (bounds.deviceMin[0] + bounds.deviceMax[0]) * 0.5f;
         float   midZ      = (bounds.deviceMin[2] + bounds.deviceMax[2]) * 0.5f;
         float   at[3]     = { midX, glassCy, 0.0f };
-        float   eyeUp     = metrics.monitorMax[2] + monitorLiftMm + kEyeAboveMonitorTopMm;
+        float   eyeUp     = std::min (metrics.monitorMax[2] + monitorLiftMm + kEyeAboveMonitorTopMm, kMaxEyeAboveDeskMm);
         float   backOff   = 1.0f;
         float   fovY      = 0.0f;
 

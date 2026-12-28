@@ -307,6 +307,8 @@ in `-owner` are the owner's.
 - [x] T169 [US10] Trim the empty sides of the 100% view. The camera is fitted to each device's box and centered on the picture, not on one box around the whole desk, and the window's height includes the drive label rows
 - [x] T170 [US7] Use the bank everywhere the debugger has an address: saved views and memory windows, undo, the symbols of breakpoints, watches, calls and profiled routines, the routines themselves, automatic watches of an indirect access, Go to disassembly, and SOS calls listed in a capture. A register breakpoint loads in Apple II mode
 - [x] T171 [US4] Offer the 5 MB and 10 MB ProFile, and no drive, for the ProFile card in Settings > Slots
+- [x] T172 [US10] Limit the eye's height above the desk in the default view, so a ProFile under the monitor doesn't raise the camera
+- [x] T173 [US10] Zoom about the center of the window at the fitted size and smaller, so the desk stays centered
 
 ---
 
