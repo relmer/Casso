@@ -135,8 +135,8 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Measuring the speed: {} {second or seconds} left` | DriveTestPageModel.cpp | approved 2026-12-27 |
 | `Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds.` | DriveTestPageModel.cpp | approved 2026-12-27 |
 | `Cancel`, the speed test's Stop button in the first 10 seconds | DriveTestPageModel.cpp | approved 2026-12-27 |
-| `Test complete. The result is {:.1f} RPM, the average of the last 10 seconds.` | DriveTestPageModel.cpp | awaiting approval |
-| `Average {:.1f} RPM over the last 10 seconds` | RunPageModel.cpp | awaiting approval |
-| `Average of the last 10 seconds` | HealthReport.cpp | awaiting approval |
+| `Test complete: {:.1f} RPM (average over the last 10 seconds).` | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Average {:.1f} RPM over the last 10 seconds` | RunPageModel.cpp | approved 2026-12-27 |
+| `Average over the last 10 seconds` | HealthReport.cpp | approved 2026-12-27 |
 | `Lowest {:.1f} and highest {:.1f} RPM over the whole test. Mean {:.1f} RPM over the last minute.` | DriveTestPageModel.cpp | approved 2026-12-27 |
 | `High {:.1f}` and `Low {:.1f}`, on the speed chart | DriveTipCharts.cpp | approved 2026-12-27 |

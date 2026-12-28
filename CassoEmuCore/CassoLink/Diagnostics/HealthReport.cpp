@@ -365,7 +365,7 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
     DriveSpeedTest::TryGetResultRpm (*latest.report, rpm);
 
     out += "<table>\n";
-    out += Row (latest.report->status == DiagnosticStatus::Canceled ? "Average of the last 10 seconds" : "Average speed", std::format ("{:.1f} RPM", rpm));
+    out += Row (latest.report->status == DiagnosticStatus::Canceled ? "Average over the last 10 seconds" : "Average speed", std::format ("{:.1f} RPM", rpm));
     out += Row ("Lowest speed",  std::format ("{:.1f} RPM", lowest));
     out += Row ("Highest speed", std::format ("{:.1f} RPM", highest));
     out += Row ("Readings",      std::format ("{} over {:.0f} seconds", readings.size(), seconds));

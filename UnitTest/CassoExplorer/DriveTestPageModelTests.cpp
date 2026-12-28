@@ -254,7 +254,7 @@ public:
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
 
         Assert::IsTrue (model.GetSpeedNotice().empty());
-        Assert::AreEqual (std::wstring (L"Test complete. The result is 296.7 RPM, the average of the last 10 seconds."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"Test complete: 296.7 RPM (average over the last 10 seconds)."), model.GetStateText());
     }
 
 

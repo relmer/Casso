@@ -488,7 +488,7 @@ std::wstring DriveTestPageModel::GetStateText() const
             break;
 
         case DriveTestState::Canceled:
-            text = m_run.TryGetResult (rpm) ? std::format (L"Test complete. The result is {:.1f} RPM, the average of the last 10 seconds.", rpm) : L"Stopped.";
+            text = m_run.TryGetResult (rpm) ? std::format (L"Test complete: {:.1f} RPM (average over the last 10 seconds).", rpm) : L"Stopped.";
             break;
 
         case DriveTestState::Failed:
