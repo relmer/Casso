@@ -27,7 +27,7 @@ that size, is a damaged file.
 
 ## Payload: one `SFIL` section
 
-Section header: tag `SFIL` (u32), version 4 (u16), size (u32).
+Section header: tag `SFIL` (u32), version 5 (u16), size (u32).
 
 | Field | Encoding |
 |---|---|
@@ -38,8 +38,12 @@ Section header: tag `SFIL` (u32), version 4 (u16), size (u32).
 | saved at | u64 `FILETIME`, UTC |
 | thumbnail | u32 length + PNG bytes, 280 by 192; length 0 for none |
 | image count | u32, then per image: kind u8, slot u8, drive u8, path (u32 length + bytes), has file identity u8, file size u64, file modified time u64, write protected u8, unflushed writes u8, image size u64, position u64, packed size u64, hash of the packed bytes u64 |
+| boot disk | its image file's path (u32 length + bytes, empty for none), slot u8, drive u8 |
+| program | kind u8 (0 none, 1 a file on the host, 2 a file on a disk), path of the host file or disk image (u32 length + bytes), path on the disk (u32 length + bytes) |
+| ProDOS prefix | u32 length + bytes |
 
-An older section version is a damaged file, and a newer one is a newer format.
+A version 4 section has no boot disk, program or prefix, and loads with none. An
+earlier version is a damaged file, and a newer one is a newer format.
 The section must be read exactly, with nothing after it.
 
 ## Disk images
