@@ -51,6 +51,15 @@ public:
     //  The color of a dimmed line in the tip.
     static uint32_t          GetDimmedTipColor (const IDxuiTheme & theme);
 
+    //  The cycle at an x, the nearest on the graph for one off its lanes.
+    uint64_t                 GetCycleAtX  (int x) const;
+
+    //  A line at a cycle, for the byte the hex view's caret is on; and the
+    //  range being dragged over, in x, with the lanes outside it dimmed.
+    void                     SetMarker    (std::optional<uint64_t> cycle)        { m_marker = cycle; }
+    std::optional<uint64_t>  GetMarker    () const                               { return m_marker; }
+    void                     SetDragRange (std::optional<std::pair<int, int>> x) { m_dragRange = x; }
+
     //  The pointer's x while it is over the lanes, for the line drawn there,
     //  or none; true when the line moves, appears or goes.
     bool                     SetPointer  (std::optional<int> x);
@@ -64,14 +73,17 @@ public:
 
 private:
     float  GetX        (uint64_t cycle) const;
+    void   PaintDrag   (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
     void   PaintLevels (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
     void   PaintStates (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t tick) const;
 
-    std::vector<CommLane>  m_lanes;
-    std::vector<bool>      m_shown;
-    uint64_t               m_first     = 0;
-    uint64_t               m_last      = 1;
-    bool                   m_isNetwork = false;
-    std::optional<int>     m_pointerX;
-    DxuiDpiScaler          m_scaler;
+    std::vector<CommLane>               m_lanes;
+    std::vector<bool>                   m_shown;
+    uint64_t                            m_first     = 0;
+    uint64_t                            m_last      = 1;
+    bool                                m_isNetwork = false;
+    std::optional<int>                  m_pointerX;
+    std::optional<uint64_t>             m_marker;
+    std::optional<std::pair<int, int>>  m_dragRange;
+    DxuiDpiScaler                       m_scaler;
 };

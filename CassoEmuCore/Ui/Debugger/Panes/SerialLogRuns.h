@@ -49,10 +49,17 @@ public:
     //  The rows before the first run a newer row can add a byte to.
     size_t  GetSettledCount () const { return m_settledCount; }
 
-    bool    IsFirst         (size_t index) const { return index < m_isFirst.size() && m_isFirst[index]; }
+    bool    IsFirst         (size_t index) const { return index < m_first.size() && m_first[index] == index; }
+
+    //  The first byte of the run a byte is in; the index passed in for a row
+    //  that is not a byte.
+    size_t  GetFirst        (size_t index) const { return (index < m_first.size() && m_first[index] != kNone) ? m_first[index] : index; }
 
     //  The run's bytes from before the machine's position `before`.
     void    GetBytes        (const Rows & rows, size_t first, uint64_t before, std::vector<Byte> & outBytes) const;
+
+    //  The same bytes' rows.
+    void    GetRows         (const Rows & rows, size_t first, uint64_t before, std::vector<size_t> & outRows) const;
 
 private:
     struct Run
@@ -80,7 +87,7 @@ private:
     void  CloseEnded  (const Rows & rows);
 
     std::vector<size_t>  m_next;             // each byte's next in its run, or kNone
-    std::vector<bool>    m_isFirst;
+    std::vector<size_t>  m_first;            // and the first of its run, or kNone
     std::map<Key, Run>   m_open;
     size_t               m_settledCount = 0;
 };

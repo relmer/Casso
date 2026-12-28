@@ -2037,7 +2037,10 @@ colored by its state, with a tick up for each send and down for each receive.
 
 The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
 just after the newest row, or centers on the row the keyboard is on; the
-serial graph is of that row's port. Rest the pointer on the graph for the state
+serial graph is of that row's port. The wheel over the graph zooms it around
+the pointer, and Shift+wheel or a horizontal wheel pans it. Drag across the
+graph to zoom to that part of it. The mouse's back and forward buttons, or
+Alt+Left and Alt+Right, move through the zooms. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2045,7 +2048,7 @@ open socket are in their graph colors, and the others are dimmed. A vertical
 line marks the pointer's cycle across every lane.
 
 The serial log's list groups the bytes a port sent or received into rows, each
-with its length and its bytes as text and in hex. A row ends with a line of
+with its length and the start of its text. A row ends with a line of
 text, after a pause of half a second, at 64 bytes, or when the other end
 answers. An echo doesn't end a row, so a command and its echo are one row each.
 The text ignores the high bit, which Apple software sets in text. Bytes that
@@ -2061,6 +2064,15 @@ to open, listen, connect or close, each change of a socket's state, and each
 DHCP message, with its type and address. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound
 logs are, so they follow a rewind or a seek.
+
+Under the list, a hex view shows the bytes of the selected rows, or of the
+newest row when none is selected. Bytes sent and received are in the colors
+of their lanes, and bytes that were lost are dimmed. **All bytes** on the bar
+shows everything that port or socket sent and received, with the selected
+rows' bytes highlighted. Click a byte to select its row and mark its cycle on
+the graph, or rest the pointer on it for its time and cycle. Drag the
+splitter to resize the hex view, and turn **Hex view** off on the bar to hide
+it. Right-click it to copy bytes.
 
 What a serial attachment brings in from the PC is input, as keys are, so the
 input log lists it too: each byte with its errors, each change of CTS, DSR

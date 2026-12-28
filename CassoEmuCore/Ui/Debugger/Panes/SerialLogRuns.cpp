@@ -66,13 +66,13 @@ void SerialLogRuns::Build (
     if (isRestart || rows.size() < m_next.size())
     {
         m_next.clear();
-        m_isFirst.clear();
+        m_first.clear();
         m_open.clear();
         i = 0;
     }
 
-    m_next.resize    (rows.size(), kNone);
-    m_isFirst.resize (rows.size(), false);
+    m_next.resize  (rows.size(), kNone);
+    m_first.resize (rows.size(), kNone);
 
     for (; i < rows.size(); i++)
     {
@@ -150,10 +150,11 @@ void SerialLogRuns::AddByte (
         found                = m_open.insert_or_assign (key, Run()).first;
         found->second.first  = index;
         found->second.errors = row.event.reg;
-        m_isFirst[index]     = true;
     }
 
     Run  & run = found->second;
+
+    m_first[index] = run.first;
 
     run.isLineDone = run.hasText && character == s_kLineFeed;
     run.hasReturn  = run.hasText && character == s_kCarriageReturn;
@@ -247,6 +248,35 @@ void SerialLogRuns::GetBytes (
     while (i < rows.size() && i < m_next.size() && rows[i].position < before)
     {
         outBytes.push_back (rows[i].event.value);
+        i = m_next[i];
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::GetRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::GetRows (
+    const Rows           & rows,
+    size_t                 first,
+    uint64_t               before,
+    std::vector<size_t>  & outRows) const
+{
+    size_t  i = first;
+
+
+
+    outRows.clear();
+
+    while (i < rows.size() && i < m_next.size() && rows[i].position < before)
+    {
+        outRows.push_back (i);
         i = m_next[i];
     }
 }

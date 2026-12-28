@@ -107,6 +107,27 @@ std::optional<uint64_t> CommSignalGraph::GetCycleAt (POINT point) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::GetCycleAtX
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t CommSignalGraph::GetCycleAtX (int x) const
+{
+    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    double  width = std::max (1.0, (double) m_boundsDip.right - left);
+    double  place = std::clamp (((double) x - left) / width, 0.0, 1.0);
+
+
+
+    return m_first + (uint64_t) ((double) (m_last - m_first) * place);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::TryGetTipAt
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -389,6 +410,41 @@ void CommSignalGraph::PaintStates (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::PaintDrag
+//
+//  The lanes outside the range are dimmed under the background, with a line
+//  at each end of it, as the profiler's timeline draws its selection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::PaintDrag (
+    IDxuiPainter      & painter,
+    const IDxuiTheme  & theme,
+    float               bottom) const
+{
+    constexpr uint32_t  kScrim = 0xB0000000;
+    uint32_t            dim    = (theme.ContentBackground() & 0x00FFFFFF) | kScrim;
+    float               line   = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
+    float               top    = (float) m_boundsDip.top;
+    float               left   = (float) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    float               right  = (float) m_boundsDip.right;
+    float               from   = std::clamp ((float) m_dragRange->first,  left, right);
+    float               to     = std::clamp ((float) m_dragRange->second, left, right);
+
+
+
+    painter.FillRect (left, top, from - left, bottom - top, dim);
+    painter.FillRect (to,   top, right - to,  bottom - top, dim);
+    painter.FillRect (from, top, line,        bottom - top, theme.Foreground());
+    painter.FillRect (to,   top, line,        bottom - top, theme.Foreground());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::Paint
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -436,6 +492,17 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
         painter.FillRect (left, y + laneH - 1.0f, width, 1.0f, theme.Divider());
         y += laneH;
+    }
+
+    if (m_marker.has_value() && *m_marker >= m_first && *m_marker < m_last)
+    {
+        painter.FillRect ((float) std::lround (GetX (*m_marker)), (float) m_boundsDip.top, std::max (2.0f, (float) std::lround (m_scaler.ToPxf (2.0f))), y - (float) m_boundsDip.top,
+                          theme.Accent());
+    }
+
+    if (m_dragRange.has_value())
+    {
+        PaintDrag (painter, theme, y);
     }
 
     if (m_pointerX.has_value())

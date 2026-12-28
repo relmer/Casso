@@ -1681,7 +1681,7 @@ namespace DebuggerToolPanesTests
 
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }), L"the two bytes, not the settings");
             Assert::IsTrue   (serial.GetModel().GetText (false).find (L"Sent") != std::wstring::npos);
-            Assert::IsTrue   (serial.GetModel().GetText (false).find (L"41") != std::wstring::npos, L"the byte in hex");
+            Assert::IsTrue   (serial.GetModel().GetText (false).find (L"\tA\r\n") != std::wstring::npos, L"the byte as text");
             Assert::IsTrue   (serial.GetModel().GetText (false).find (L"Port 1") != std::wstring::npos, L"the //c's first port");
 
             height = serial.GetGraph().GetHeightDip();
@@ -1779,7 +1779,7 @@ namespace DebuggerToolPanesTests
 
 
         //  A line of text is one row, which grows as its bytes arrive, with
-        //  its length, its text without the high bit, and every byte in hex.
+        //  its length and its text without the high bit.
         TEST_METHOD (TheSerialLogListsALineAsOneRow)
         {
             CassoTheme         theme  = CassoTheme::MakeSkeuomorphic();
@@ -1820,23 +1820,23 @@ namespace DebuggerToolPanesTests
 
             add (IoEventKind::SerialSent, { 0xC1 });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tSent\t1\tA\tC1\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t1\tA\r\n") != std::wstring::npos, text.c_str());
             builds = serial.GetModel().GetBuildCount();
 
             add (IoEventKind::SerialSent, { 0xD4, 0x8D });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tSent\t3\tAT.\tC1 D4 8D\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t3\tAT.\r\n") != std::wstring::npos, text.c_str());
             Assert::AreEqual (builds, serial.GetModel().GetBuildCount(), L"the list was extended, not built again");
 
             add (IoEventKind::SerialOverrun, { 'O', 'K' });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tLost\t2\tOK\t4F 4B\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t2\tOK\r\n") != std::wstring::npos, text.c_str());
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
 
             serial.GetModel().SortBy (CommLogPane::kCycle);
             add (IoEventKind::SerialOverrun, { '!' });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tLost\t3\tOK!\t4F 4B 21\r\n") != std::wstring::npos, L"a sorted list too");
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t3\tOK!\r\n") != std::wstring::npos, L"a sorted list too");
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
         }
 
@@ -1872,7 +1872,7 @@ namespace DebuggerToolPanesTests
 
             deltas.GetIo (DebugLogKind::Serial).push_back (delta);
             serial.ApplyLogDeltas (deltas, false);
-            Assert::IsTrue (serial.GetModel().GetText (false).find (L"\tABC\t") != std::wstring::npos);
+            Assert::IsTrue (serial.GetModel().GetText (false).find (L"\tABC\r\n") != std::wstring::npos);
 
             snapshot->history.isBehindLive = true;
             snapshot->history.position     = 300;
@@ -1880,7 +1880,7 @@ namespace DebuggerToolPanesTests
             serial.ApplyLogDeltas ({}, false);
 
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Sent\t2\tAB\t41 42\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Sent\t2\tAB\r\n") != std::wstring::npos, text.c_str());
         }
 
 
@@ -2061,7 +2061,7 @@ namespace DebuggerToolPanesTests
             deltas.GetIo (DebugLogKind::Network).push_back (delta);
             network.ApplyLogDeltas (deltas, false);
 
-            Assert::IsTrue   (network.GetModel().GetText (false).find (L"Socket 1\tSent\t3\tGET\t47 45 54") != std::wstring::npos, network.GetModel().GetText (false).c_str());
+            Assert::IsTrue   (network.GetModel().GetText (false).find (L"Socket 1\tSent\t3\tGET\r\n") != std::wstring::npos, network.GetModel().GetText (false).c_str());
             Assert::AreEqual (4 * CommSignalGraph::kLaneDip + CommSignalGraph::kAxisDip, network.GetGraph().GetHeightDip(), L"a lane for each socket");
         }
 

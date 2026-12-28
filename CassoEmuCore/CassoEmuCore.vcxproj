@@ -574,7 +574,12 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraph.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommGraphNavigator.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommGraphZoom.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommHexContent.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SerialLogRuns.cpp" />
@@ -2703,7 +2708,12 @@
     <ClInclude Include="Ui\Debugger\Panes\DeviceLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraph.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommGraphNavigator.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommGraphZoom.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommHexContent.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogController.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\SerialLogRuns.h" />

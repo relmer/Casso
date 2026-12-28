@@ -178,36 +178,6 @@ const wchar_t * CommLogPane::GetEventName (const IoEvent & event)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommLogPane::FormatHex
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CommLogPane::FormatHex (std::span<const Byte> bytes)
-{
-    std::wstring  text;
-    size_t        count = std::min (bytes.size(), kMaxHexBytes);
-
-
-
-    for (size_t i = 0; i < count; i++)
-    {
-        text += std::format (L"{}{:02X}", (i > 0) ? L" " : L"", bytes[i]);
-    }
-
-    if (bytes.size() > count)
-    {
-        text += std::format (L" (+{} more)", bytes.size() - count);
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CommLogPane::FormatText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -217,13 +187,18 @@ std::wstring CommLogPane::FormatText (std::span<const Byte> bytes)
     constexpr Byte  kFirstPrintable = 0x20;
     constexpr Byte  kLastPrintable  = 0x7E;
     std::wstring    text;
-    size_t          count           = std::min (bytes.size(), kMaxHexBytes);
+    size_t          count           = std::min (bytes.size(), kPreviewBytes);
 
 
 
     for (size_t i = 0; i < count; i++)
     {
         text += (bytes[i] >= kFirstPrintable && bytes[i] <= kLastPrintable) ? (wchar_t) bytes[i] : L'.';
+    }
+
+    if (bytes.size() > count)
+    {
+        text += s_kchEllipsis;
     }
 
     return text;
@@ -271,8 +246,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
              { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  true        },
-             { L"Text",      DxuiTextHAlign::Left,  210,  true        },
-             { L"Hex",       DxuiTextHAlign::Left,    0,  true        } };
+             { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
 }
 
 
@@ -341,6 +315,41 @@ bool CommLogPane::Matches (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::GetDataRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::GetDataRows (
+    size_t                 row,
+    std::vector<size_t>  & outRows) const
+{
+    const std::vector<Row>  & rows = GetRows().GetRows();
+
+
+
+    outRows.clear();
+
+    if (row >= rows.size())
+    {
+        return;
+    }
+
+    if (!m_isNetwork && SerialLogRuns::IsByte (rows[row].event))
+    {
+        m_runs.GetRows (rows, row, GetShownBefore(), outRows);
+    }
+    else if (m_isNetwork)
+    {
+        outRows.push_back (row);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::GetRunBytes
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -366,8 +375,8 @@ std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
 //
 //  CommLogPane::MakeCells
 //
-//  A serial connection's row has the far end's address as its text and no
-//  hex; a received byte's direction lists its receive errors.
+//  A serial connection's row has the far end's address as its text; a
+//  received byte's direction lists its receive errors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -423,7 +432,6 @@ void CommLogPane::MakeCells (
     else
     {
         out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatSerialText (bytes);
-        out[kHex].text    = FormatHex (bytes);
         out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }
