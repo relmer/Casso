@@ -98,9 +98,11 @@ struct DiskPicturePalette
 //  DiskPicture
 //
 //  A disk seen from above: a ring for each track, track 0 at the edge, and a
-//  cell for each sector, at its angle on the disk. Turns are clockwise from the
-//  top. A weak sector has a dot and a bad one an X, so color isn't the only
-//  sign of either. The head is at the bottom, on an arm from the edge.
+//  cell for each sector, at its angle on the disk. A track with no sector read
+//  is a plain ring, since the angles of its sectors are unknown. Turns are
+//  clockwise from the top. A weak sector has a dot and a bad one an X, so color
+//  isn't the only sign of either. The head is at the bottom, on an arm from the
+//  edge.
 //
 //  With SetGridShown the same cells are a flat map, with a column for each
 //  track and a row for each sector.
@@ -218,10 +220,12 @@ private:
     double    GetCellTurn   (int track, int sector) const;
     uint32_t  GetCellColor  (size_t at, const DiskPicturePalette & palette, const IDxuiTheme & theme, int64_t now) const;
     float     GetHeadTrack  (int64_t now) const;
+    bool      IsTrackEmpty  (int track) const;
     void      GetPoint      (float radius, double turn, float & outX, float & outY) const;
 
     void  PaintDisk       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DiskPicturePalette & palette);
     void  PaintGrid       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DiskPicturePalette & palette);
+    void  PaintEmptyRing  (IDxuiPainter & painter, const IDxuiTheme & theme, int track) const;
     void  PaintCellFrame  (IDxuiPainter & painter, int track, int sector, float linePx, uint32_t color) const;
     void  PaintArea       (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area) const;
     void  PaintDashedArc  (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, uint32_t color) const;

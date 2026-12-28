@@ -431,6 +431,12 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         float  outer = GetTrackOuter ((float) track);
         float  inner = outer - radius * kThickShare;
 
+        if (IsTrackEmpty (track))
+        {
+            PaintEmptyRing (painter, theme, track);
+            continue;
+        }
+
         for (int sector = 0; sector < kSectorsPerTrack; sector++)
         {
             size_t   at    = (size_t) (track * kSectorsPerTrack + sector);
@@ -475,6 +481,55 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     {
         PaintHead (painter, theme, palette, now);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicture::IsTrackEmpty
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskPicture::IsTrackEmpty (int track) const
+{
+    auto  first = m_cells.begin() + (ptrdiff_t) track * kSectorsPerTrack;
+
+
+
+    return std::all_of (first, first + kSectorsPerTrack, [] (const DiskPictureCell & each) { return each.mark == DiskPictureMark::Empty; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicture::PaintEmptyRing
+//
+//  Whole circles, each over the last one, so the ring has no seams. They cover
+//  everything inside the track, so the tracks are painted from the edge in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPicture::PaintEmptyRing (IDxuiPainter & painter, const IDxuiTheme & theme, int track) const
+{
+    RECT   bounds = GetBounds();
+    float  cx     = (float) (bounds.left + bounds.right) / 2.0f;
+    float  cy     = (float) (bounds.top + bounds.bottom) / 2.0f;
+    float  outer  = GetTrackOuter ((float) track);
+    float  inner  = outer - GetRadius() * kThickShare;
+    float  line   = m_scaler.ToPxf (kCommonLineDip);
+
+
+
+    painter.FillCircle (cx, cy, outer,        theme.Border());
+    painter.FillCircle (cx, cy, outer - line, theme.ControlBackground());
+    painter.FillCircle (cx, cy, inner + line, theme.Border());
+    painter.FillCircle (cx, cy, inner,        theme.ControlBackground());
 }
 
 

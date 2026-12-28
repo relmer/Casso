@@ -72,6 +72,16 @@ public:
     }
 
 
+    //  The cells painted on the disk, which MockDxuiPainter doesn't list.
+    class CellPainter : public MockDxuiPainter
+    {
+    public:
+        int  cells = 0;
+
+        void  FillRingSector (float, float, float, float, float, float, double, double, int, uint32_t) override { cells++; }
+    };
+
+
     static size_t  CountColor (const MockDxuiPainter & painter, uint32_t argb)
     {
         return (size_t) std::count_if (painter.Calls().begin(), painter.Calls().end(), [argb] (const RecordedPaintCall & call) { return call.argb == argb; });
@@ -180,6 +190,31 @@ public:
         Assert::IsTrue (CountColor (painter, kWeak) > 0);
         Assert::IsTrue (CountColor (painter, kBlue) > 0);
         Assert::AreEqual (2 * CountColor (painter, kWeak), CountColor (painter, kBad), L"a bad sector of a highlighted file is marked bad");
+    }
+
+
+    //  An empty cell has two parts, its line and its inside.
+    TEST_METHOD (Disk_ATrackWithNoSectorRead_HasNoCells)
+    {
+        static constexpr int   kTrack = 4;
+
+        DiskPicture            picture;
+        DiskPicture::CellList  cells = {};
+        CellPainter            empty;
+        CellPainter            started;
+        MockDxuiTextRenderer   text;
+        MockDxuiTheme          theme;
+
+
+
+        Prepare (picture);
+        picture.Paint (empty, text, theme);
+        Assert::AreEqual (0, empty.cells, L"every track is a plain ring");
+
+        cells[(size_t) kTrack * DiskPicture::kSectorsPerTrack + 3].mark = DiskPictureMark::Good;
+        picture.SetCells (cells);
+        picture.Paint    (started, text, theme);
+        Assert::AreEqual (1 + 2 * (DiskPicture::kSectorsPerTrack - 1), started.cells, L"the cells of one track");
     }
 };
 
