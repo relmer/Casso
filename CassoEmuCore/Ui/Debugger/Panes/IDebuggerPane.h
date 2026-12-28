@@ -116,7 +116,7 @@ public:
 
     //  The section of its cascade the row is in. A separator divides rows of
     //  different sections; none divides rows with no section.
-    virtual std::optional<int>           GetViewMenuSection () const { return std::nullopt; }
+    virtual std::optional<int>           GetViewMenuSection () const { return DebuggerLayout::GetLogSection (GetId()); }
 
     //  The boxes the pane lays over its cells, which stay the window's last
     //  children so they paint over the dock.

@@ -604,16 +604,16 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         { kConsole,       200 },
         { kTrace,         201 },
         { kProfiler,      202 },
-        { kDiskLog,       300 },
-        { kInputLog,      301 },
-        { kVideoLog,      302 },
-        { kSoundLog,      303 },
-        { kSerialLog,     304 },
-        { kNetworkLog,    305 },
-        { kDriveLog,      306 },
-        { kDosLog,        307 },
-        { kMemoryLog,     308 },
-        { kInterruptLog,  309 },
+        { kMemoryLog,     300 },
+        { kInterruptLog,  301 },
+        { kDiskLog,       302 },
+        { kDriveLog,      303 },
+        { kDosLog,        304 },
+        { kInputLog,      305 },
+        { kVideoLog,      306 },
+        { kSoundLog,      307 },
+        { kSerialLog,     308 },
+        { kNetworkLog,    309 },
         { kDeviceLog,     310 },
     };
     std::string  diagnosticsId;
@@ -711,6 +711,46 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
     }
 
     return order;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetLogSection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> DebuggerLayout::GetLogSection (const std::wstring & pane)
+{
+    static const std::pair<const wchar_t *, int>  s_kSections[] =
+    {
+        { kMemoryLog,    0 },
+        { kInterruptLog, 0 },
+        { kDiskLog,      1 },
+        { kDriveLog,     1 },
+        { kDosLog,       1 },
+        { kInputLog,     2 },
+        { kVideoLog,     3 },
+        { kSoundLog,     4 },
+        { kSerialLog,    5 },
+        { kNetworkLog,   5 },
+        { kDeviceLog,    6 },
+    };
+
+
+
+    for (const auto & [id, section] : s_kSections)
+    {
+        if (pane == id)
+        {
+            return section;
+        }
+    }
+
+    return std::nullopt;
 }
 
 

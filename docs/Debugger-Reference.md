@@ -1127,8 +1127,7 @@ down.
 back**, on by default, turns history recording on and off, and **Memory for
 history** sets its budget, 64 MB by default. History has a keyframe every ten
 frames of machine time by default. Once the budget is full, the oldest part of
-the history is dropped, and a stretch run at Maximum speed adds nothing to
-history.
+the history is dropped. History is recorded at every speed, including Maximum.
 
 ### The history timeline
 
@@ -1211,18 +1210,17 @@ step back out with no caller, doesn't rebuild the record.
 When history goes back to power-on, the chain ends at power-on, or at the
 last reset or power cycle since, just as it does when the debugger was open
 for them, and nothing is guessed below it. History may not go back that far:
-its oldest part is dropped to stay within its budget, a stretch run at
-Maximum speed adds nothing to history, and a stretch with another disk in a drive
-cannot be replayed over the disk there now. The chain then ends where the
-history it could replay starts, with the note "Calls before history starts
-at $xxxx are not available.", and the walk guesses below. When no rebuild
-can follow a move, because history was turned off, could not get to where
-the machine landed, or the rebuild failed, the record shows the calls since
-the landing and the note is "Calls before $xxxx are not available."
-instead. Without history, calls made before the debugger opened come from
-the walk; to record everything, start Casso with `--debugger` or choose
-**Debug > Restart under debugger** in the emulator window, which power-cycles
-the machine with the debugger open.
+its oldest part is dropped to stay within its budget, and a stretch with
+another disk in a drive cannot be replayed over the disk there now. The chain
+then ends where the history it could replay starts, with the note "Calls before
+history starts at $xxxx are not available.", and the walk guesses below. When
+no rebuild can follow a move, because history was turned off, could not get to
+where the machine landed, or the rebuild failed, the record shows the calls
+since the landing and the note is "Calls before $xxxx are not available."
+instead. Without history, calls made before the debugger opened come from the
+walk; to record everything, start Casso with `--debugger` or choose **Debug >
+Restart under debugger** in the emulator window, which power-cycles the machine
+with the debugger open.
 
 ## Symbols and source
 
@@ -1916,9 +1914,10 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
 
-The logs are in the **View > Logs** submenu: Disk II log, Input log, Video
-log, Sound log, Serial log, Network log, and the
-[drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs).
+The logs are in the **View > Logs** submenu, in the same sections as the device
+panels: the Disk II, input, video, sound, serial and network logs, and the
+[drive, DOS, memory, interrupt and device
+logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
 A chevron at the right of a heading opens the column's filter. A column of a

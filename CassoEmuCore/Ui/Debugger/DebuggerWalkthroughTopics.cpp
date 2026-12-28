@@ -11,12 +11,32 @@
 
 //  The feature steps' text, each shared by the general walkthrough and its
 //  topic.
-static constexpr LPCWSTR  s_kpszGoingBackTitle = L"Going back in time";
-static constexpr LPCWSTR  s_kpszGoingBackBody  =
-    L"Step back, run backward to a breakpoint, or click a point in the Wayback Machine's timeline, and the whole machine "
-    L"goes back: memory, registers, disks, and screen. Change anything in the past and, after you confirm, the machine "
-    L"goes live from there.\n\n"
-    L"Tools > Options sets how much memory history uses.";
+static constexpr LPCWSTR  s_kpszWaybackTitle   = L"The Casso Wayback Machine";
+static constexpr LPCWSTR  s_kpszWaybackBody    =
+    L"The timeline shows thumbnails of the machine's screen over time. Hover over one to enlarge it, and click it to jump back to "
+    L"that moment. The whole machine goes back: memory, registers, disks, and screen.\n\n"
+    L"Click Live to return to the live state.";
+
+static constexpr LPCWSTR  s_kpszStepBackTitle  = L"Step backward";
+static constexpr LPCWSTR  s_kpszStepBackBody   =
+    L"The buttons in the violet circles are the step and run buttons in reverse. Stepped too far? Step back into, over, or out.\n\n"
+    L"The keys are easy to remember: add Alt to the key that goes forward.";
+
+static constexpr LPCWSTR  s_kpszRunBackTitle   = L"Run backward";
+static constexpr LPCWSTR  s_kpszRunBackBody    =
+    L"Forgot to set a breakpoint? Set it now and run backward to it. The machine stops at the breakpoint's most recent hit.\n\n"
+    L"To find the code that corrupted a byte, set a breakpoint on writes to it and run backward from the crash.";
+
+static constexpr LPCWSTR  s_kpszParadoxTitle   = L"Change the past";
+static constexpr LPCWSTR  s_kpszParadoxBody    =
+    L"Sending new inputs or changing memory or registers while exploring history creates a paradox in the space-time "
+    L"continuum. Fear not, as this paradox is resolved when you choose to continue forward with this new timeline or "
+    L"discard the changes and preserve the existing timeline.";
+
+static constexpr LPCWSTR  s_kpszFarBackTitle   = L"How far back you can go";
+static constexpr LPCWSTR  s_kpszFarBackBody    =
+    L"The status bar shows when the history starts and how much of its memory is free. When the memory is full, the oldest history "
+    L"is dropped to make room for the newest. Click that part of the status bar to change how much memory is used.";
 
 static constexpr LPCWSTR  s_kpszSourceTitle    = L"Source debugging";
 static constexpr LPCWSTR  s_kpszSourceBody     =
@@ -72,8 +92,8 @@ static constexpr LPCWSTR  s_kpszDevicesBody    =
 
 static constexpr LPCWSTR  s_kpszLogsTitle      = L"Logs";
 static constexpr LPCWSTR  s_kpszLogsBody       =
-    L"View > Logs shows the log for each kind of event: disk, input, video, sound, serial, network, drives, DOS calls, memory switches, "
-    L"interrupts, and other devices.";
+    L"View > Logs shows the log for each kind of event: memory switches, interrupts, disk, drives, DOS calls, input, video, sound, "
+    L"serial, network, and other devices.";
 
 static constexpr LPCWSTR  s_kpszProfilerTitle  = L"The profiler";
 static constexpr LPCWSTR  s_kpszProfilerBody   =
@@ -88,18 +108,13 @@ static constexpr LPCWSTR  s_kpszProfilerBody   =
 static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
 {
     { DebuggerArea::CommandBar, L"Run and step",
-      L"Run, pause, and step into, over, or out of the code. Each button's tip shows its key in the scheme chosen in Tools > \"Keyboard scheme\".\n\n"
-      L"The buttons in the violet circles step back in time: back into, over, or out, or run backward. Forgot to set a breakpoint? "
-      L"Set it now and run backward to it." },
+      L"Run, pause, and step into, over, or out of the code. Each button's tip shows its key in the scheme chosen in Tools > \"Keyboard scheme\"." },
 
-    { DebuggerArea::Timeline, L"The Casso Wayback Machine",
-      L"The timeline shows thumbnails of the machine's screen over time. Click anywhere to jump back in time to the exact "
-      L"state the machine was in at that point. Run or step forward or backward from any point, or click Live to return to "
-      L"the live state.\n\n"
-      L"Sending new inputs or changing memory or registers while exploring history creates a paradox in the space-time "
-      L"continuum. Fear not, as this paradox is resolved when you choose to continue forward with this new timeline or "
-      L"discard the changes and preserve the existing timeline.",
-      DebuggerDemo::None, DebuggerTopic::GoingBack },
+    { DebuggerArea::Timeline,         s_kpszWaybackTitle,  s_kpszWaybackBody,  DebuggerDemo::None, DebuggerTopic::GoingBack },
+    { DebuggerArea::ReverseCommands,  s_kpszStepBackTitle, s_kpszStepBackBody, DebuggerDemo::None, DebuggerTopic::GoingBack },
+    { DebuggerArea::ReverseRun,       s_kpszRunBackTitle,  s_kpszRunBackBody,  DebuggerDemo::None, DebuggerTopic::GoingBack },
+    { DebuggerArea::Timeline,         s_kpszParadoxTitle,  s_kpszParadoxBody,  DebuggerDemo::None, DebuggerTopic::GoingBack },
+    { DebuggerArea::HistoryStatus,    s_kpszFarBackTitle,  s_kpszFarBackBody,  DebuggerDemo::None, DebuggerTopic::GoingBack },
 
     { DebuggerArea::Disassembly, L"Disassembly",
       L"Shows disassembled instructions centered around the current PC, identified with a yellow arrow. Addresses are resolved "
@@ -151,7 +166,8 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"a changed byte then has a red outline too." },
 
     { DebuggerArea::CallStack, L"The call stack",
-      L"Each subroutine the PC is in, innermost first, accurate even when using the Wayback Machine." },
+      L"Shows how the program got to the current instruction: the subroutine it's in, then the one that called it, and so on. It's "
+      L"accurate even in the Wayback Machine." },
 
     { DebuggerArea::None, L"Customize the window layout",
       L"Drag a tab onto a drop zone to dock it beside another pane or against an edge, or out of the window to float it. The View menu "
@@ -185,7 +201,14 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
 };
 
 
-static const DebuggerWalkthroughTopics::Step  s_kGoingBackSteps[] = { { DebuggerArea::Timeline,  s_kpszGoingBackTitle,  s_kpszGoingBackBody } };
+static const DebuggerWalkthroughTopics::Step  s_kGoingBackSteps[] =
+{
+    { DebuggerArea::Timeline,         s_kpszWaybackTitle,  s_kpszWaybackBody },
+    { DebuggerArea::ReverseCommands,  s_kpszStepBackTitle, s_kpszStepBackBody },
+    { DebuggerArea::ReverseRun,       s_kpszRunBackTitle,  s_kpszRunBackBody },
+    { DebuggerArea::Timeline,         s_kpszParadoxTitle,  s_kpszParadoxBody },
+    { DebuggerArea::HistoryStatus,    s_kpszFarBackTitle,  s_kpszFarBackBody },
+};
 
 static const DebuggerWalkthroughTopics::Step  s_kLogsSteps[] =
 {
@@ -475,7 +498,10 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::ProfilerTimeline:
         case DebuggerArea::ProfilerView:    pane = DebuggerLayout::kProfiler;            break;
         case DebuggerArea::CommandBar:
+        case DebuggerArea::ReverseCommands:
+        case DebuggerArea::ReverseRun:
         case DebuggerArea::Timeline:
+        case DebuggerArea::HistoryStatus:
         case DebuggerArea::FileMenu:
         case DebuggerArea::ProjectMenu:
         case DebuggerArea::LogsMenu:

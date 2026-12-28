@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DisassemblyCells.h"
@@ -99,6 +100,11 @@ RECT DebuggerWindow::GetWalkthroughAreaRect (DebuggerArea area)
     {
         rect = m_commandBar->GetBounds();
     }
+    else if (area == DebuggerArea::ReverseCommands || area == DebuggerArea::ReverseRun || area == DebuggerArea::HistoryStatus)
+    {
+        rect   = GetHistoryPartRect (area);
+        isPart = true;
+    }
     else if (area == DebuggerArea::Timeline && !m_timelineHost.IsFloating() && m_timelineBar->IsVisible())
     {
         rect = m_timelineBar->GetBounds();
@@ -148,6 +154,48 @@ bool DebuggerWindow::IsPaneGroupRect (const std::wstring & pane, const RECT & re
 
 
     return !pane.empty() && m_dockSite->TryGetPaneGroupRect (pane, group) && EqualRect (&group, &rect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetHistoryPartRect
+//
+//  The status bar's history field, or the command bar's reverse buttons,
+//  passing over any that are in its overflow menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DebuggerWindow::GetHistoryPartRect (DebuggerArea area)
+{
+    static constexpr int  s_kReverse[] = { DebuggerCommands::kStepBackInto, DebuggerCommands::kStepBackOver, DebuggerCommands::kStepBackOut, DebuggerCommands::kReverseContinue };
+    RECT                  rect         = {};
+    RECT                  button       = {};
+
+
+
+    if (area == DebuggerArea::HistoryStatus)
+    {
+        return (m_statusBar != nullptr && m_statusBar->IsVisible()) ? m_statusBar->GetFieldRect (kStatusHistory) : rect;
+    }
+
+    if (m_barHost.IsFloating() || !m_commandBar->IsVisible())
+    {
+        return rect;
+    }
+
+    for (int id : s_kReverse)
+    {
+        if ((area == DebuggerArea::ReverseCommands || id == DebuggerCommands::kReverseContinue) && m_commandBar->TryGetEntryRect (id, button))
+        {
+            UnionRect (&rect, &rect, &button);
+        }
+    }
+
+    return rect;
 }
 
 

@@ -64,7 +64,10 @@ enum class DebuggerSample
 enum class DebuggerArea
 {
     CommandBar,
+    ReverseCommands,    // the command bar's buttons that step and run backward
+    ReverseRun,         // the last of them, Reverse continue
     Timeline,
+    HistoryStatus,      // the status bar's history field
     Disassembly,
     DisassemblyTips,    // the inputs and results beside the instruction at the PC
     DisassemblyArrows,  // the branch arrows to and from the instruction at the PC

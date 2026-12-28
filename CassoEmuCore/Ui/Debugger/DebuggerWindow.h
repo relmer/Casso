@@ -1047,6 +1047,7 @@ private:
     RECT                                   GetWalkthroughAreaRect  (DebuggerArea area) override;
     RECT                                   GetHeatMapPartRect      (DebuggerArea area);
     RECT                                   GetProfilerPartRect     (DebuggerArea area);
+    RECT                                   GetHistoryPartRect      (DebuggerArea area);
     RECT                                   GetCodeTipsRect         ();
     RECT                                   GetCodeArrowsRect       ();
     bool                                   IsPaneGroupRect         (const std::wstring & pane, const RECT & rect);

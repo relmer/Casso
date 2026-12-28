@@ -233,8 +233,8 @@ namespace DebuggerViewCascadeTests
             window.OnCreate();
             window.SetWindowMenus();
 
-            AssertCascade (GetView (window), L"Logs",         { L"Disk II log", L"Input log", L"Video log", L"Sound log", L"Serial log", L"Network log",
-                                                                L"Drive log", L"DOS log", L"Memory log", L"Interrupt log", L"Device log" });
+            AssertCascade (GetView (window), L"Logs",         { L"Memory log", L"Interrupt log", L"", L"Disk II log", L"Drive log", L"DOS log", L"", L"Input log", L"",
+                                                                L"Video log", L"", L"Sound log", L"", L"Serial log", L"Network log", L"", L"Device log" });
             AssertCascade (GetView (window), L"Source files", { L"BASIC program" });
 
             Assert::IsNull (GetRow (GetView (window), L"Sound log"),     L"Sound log is a row of the cascade");

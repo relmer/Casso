@@ -530,7 +530,8 @@ namespace DebuggerTests
             std::span<const DebuggerWalkthroughTopics::Step>  steps    = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
             DebuggerArea                                      expected[] =
             {
-                DebuggerArea::CommandBar, DebuggerArea::Timeline,  DebuggerArea::Disassembly, DebuggerArea::DisassemblyTips,
+                DebuggerArea::CommandBar, DebuggerArea::Timeline,  DebuggerArea::ReverseCommands, DebuggerArea::ReverseRun, DebuggerArea::Timeline,
+                DebuggerArea::HistoryStatus, DebuggerArea::Disassembly, DebuggerArea::DisassemblyTips,
                 DebuggerArea::DisassemblyArrows,
                 DebuggerArea::FileMenu,   DebuggerArea::Console,   DebuggerArea::Trace,       DebuggerArea::Registers,
                 DebuggerArea::Breakpoints, DebuggerArea::Watches,  DebuggerArea::Memory,      DebuggerArea::CallStack,
@@ -1524,6 +1525,36 @@ namespace DebuggerTests
             Assert::IsFalse (IsRectEmpty (&tips));
             Assert::IsTrue  (IsRectEmpty (&arrow), L"no branch at the PC, so only the picture");
             Assert::IsTrue  (IsRectEmpty (&none));
+        }
+
+
+        TEST_METHOD (TheWaybackCardsOutlineTheReverseButtonsAndTheHistoryField)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+            RECT        bar      = {};
+            RECT        reverse  = {};
+            RECT        run      = {};
+            RECT        status   = {};
+            RECT        both     = {};
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            bar     = window.GetWalkthroughAreaForTest (DebuggerArea::CommandBar);
+            reverse = window.GetWalkthroughAreaForTest (DebuggerArea::ReverseCommands);
+            run     = window.GetWalkthroughAreaForTest (DebuggerArea::ReverseRun);
+            status  = window.GetWalkthroughAreaForTest (DebuggerArea::HistoryStatus);
+
+            Assert::IsFalse (IsRectEmpty (&run));
+            Assert::IsTrue  (IntersectRect (&both, &run, &reverse) && EqualRect (&both, &run), L"the run button is one of the reverse buttons");
+            Assert::IsTrue  (reverse.right - reverse.left > run.right - run.left, L"with the step buttons beside it");
+            Assert::IsTrue  (reverse.right - reverse.left < bar.right - bar.left,  L"and without the forward ones");
+            Assert::IsFalse (IsRectEmpty (&status));
+            Assert::IsTrue  (status.top > bar.bottom, L"on the status bar");
         }
     };
 }
