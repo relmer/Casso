@@ -186,8 +186,9 @@ public:
         Assert::IsTrue (loaded.checksums == data.checksums);
         Assert::IsTrue (loaded.HasChecksums());
 
-        //  The checksums, and the length of the empty volume name after them.
-        area.resize (area.size() - ReadTestData::kSectorCount * 2 - 1);
+        //  The checksums, and the length of the empty volume name and the bits
+        //  of the sectors with no data field after them.
+        area.resize (area.size() - ReadTestData::kSectorCount * 2 - 1 - ReadTestData::kSectorCount / 8);
         AssertSucceeded (ReadTestData::Decode (area, loaded), L"a run saved without checksums");
         Assert::IsFalse (loaded.HasChecksums());
 
@@ -341,10 +342,18 @@ public:
 
 
         data.owners.volumeName = "/ONE";
+        data.noData.set (3);
         data.Encode (saved);
 
         AssertSucceeded (ReadTestData::Decode (saved, loaded));
         Assert::AreEqual (std::string ("/ONE"), loaded.owners.volumeName);
+
+        Assert::IsTrue (loaded.noData[3]);
+
+        saved.resize (saved.size() - ReadTestData::kSectorCount / 8);
+        AssertSucceeded (ReadTestData::Decode (saved, loaded));
+        Assert::AreEqual (std::string ("/ONE"), loaded.owners.volumeName);
+        Assert::IsTrue (loaded.noData.none(), L"a run from before sectors with no data field were saved");
 
         saved.resize (saved.size() - 5);
         AssertSucceeded (ReadTestData::Decode (saved, loaded));
