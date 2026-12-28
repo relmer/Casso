@@ -132,14 +132,14 @@ namespace DebuggerStartupStateTests
     {
     public:
 
-        //  The caption has the label from `--title` ahead of Debugger, as the
+        //  The caption has the label from `--title` ahead of Casso Debugger, as the
         //  emulator's window has it ahead of Casso.
         TEST_METHOD (TheCaptionHasTheTitleLabelFirst)
         {
-            Assert::AreEqual (std::wstring (L"Debugger"),                DebuggerWindowText::GetCaption (L""));
-            Assert::AreEqual (std::wstring (L"035-debugger - Debugger"), DebuggerWindowText::GetCaption (L"035-debugger"));
-            Assert::AreEqual (std::wstring (L"035-debugger - Debugger - symbols-demo.dbg"), DebuggerWindowText::GetCaption (L"035-debugger", L"symbols-demo.dbg"));
-            Assert::AreEqual (std::wstring (L"Debugger - Apple //e booting Sixies.po"),     DebuggerWindowText::GetCaption (L"", L"Apple //e booting Sixies.po"));
+            Assert::AreEqual (std::wstring (L"Casso Debugger"),                DebuggerWindowText::GetCaption (L""));
+            Assert::AreEqual (std::wstring (L"035-debugger - Casso Debugger"), DebuggerWindowText::GetCaption (L"035-debugger"));
+            Assert::AreEqual (std::wstring (L"035-debugger - Casso Debugger - symbols-demo.dbg"), DebuggerWindowText::GetCaption (L"035-debugger", L"symbols-demo.dbg"));
+            Assert::AreEqual (std::wstring (L"Casso Debugger - Apple //e booting Sixies.po"),     DebuggerWindowText::GetCaption (L"", L"Apple //e booting Sixies.po"));
         }
 
 

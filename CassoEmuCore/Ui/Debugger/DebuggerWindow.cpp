@@ -25,6 +25,7 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/Panes/TracePaneController.h"
 #include "Ui/Debugger/MemoryBarCommands.h"
+#include "resource.h"
 #include "Ui/Debugger/Panes/MeterBar.h"
 #include "Ui/Debugger/MemoryAddressEntry.h"
 #include "Ui/Debugger/Panes/BasicProgramController.h"
@@ -202,6 +203,9 @@ HRESULT DebuggerWindow::Create (HINSTANCE hInstance, HWND hwndOwner, const Casso
 
     hr = DxuiWindow::Create (params);
     CHR (hr);
+
+    SetAppIcon ((HICON) LoadImageW (hInstance, MAKEINTRESOURCEW (IDI_CASSO), IMAGE_ICON, GetSystemMetrics (SM_CXICON), GetSystemMetrics (SM_CYICON),
+                                    LR_DEFAULTCOLOR | LR_SHARED));
 
     ApplyKeyScheme        (GetSavedKeyScheme());
     ApplySavedPlacement();
