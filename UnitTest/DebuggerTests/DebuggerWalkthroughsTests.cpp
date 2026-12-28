@@ -697,7 +697,7 @@ namespace DebuggerTests
                 Assert::IsTrue (hasArea (c, area));
             }
 
-            for (DebuggerArea area : { DebuggerArea::BasicProgram, DebuggerArea::StepCommands, DebuggerArea::Breakpoints, DebuggerArea::Autos, DebuggerArea::Watches, DebuggerArea::CallStack })
+            for (DebuggerArea area : { DebuggerArea::BasicProgram, DebuggerArea::StepCommands, DebuggerArea::Breakpoints, DebuggerArea::Autos, DebuggerArea::Watches, DebuggerArea::BasicVariables, DebuggerArea::CallStack })
             {
                 Assert::IsTrue (hasArea (basic, area));
             }
@@ -1396,7 +1396,17 @@ namespace DebuggerTests
             Assert::IsTrue  (BasicWatches::IsStoppedInProgram (window.GetLatestForTest().basic), L"with the sample");
             Assert::IsTrue  (window.GetLatestForTest().pc >= 0xD000, L"in a statement, so Autos has its variables");
 
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::BasicProgram).steps)
+            {
+                std::wstring  pane = DebuggerWalkthroughTopics::GetPaneId (step.area);
+
+                Assert::IsTrue (pane.empty() || window.GetPaneContentForTest (pane)->IsVisible(), step.title);
+
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
             window.GetWalkthroughsForTest().GetWalkthrough().Close();
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kBasicVariables), L"closed again");
 
 
             Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"closed again");

@@ -435,6 +435,10 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: Can the debugger stop when a program runs an undocumented opcode whose result differs between chips? -> A: Proposed as a stop option, off by default, for the NMOS 6502 only: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) and `TAS` ($9B). The stable undocumented opcodes do not stop. The 65C02 has no such opcodes, so the option is unavailable there. The owner has not yet decided whether it is built before or after 035 ships, and has not approved the command or the menu text. FR-444.
 
+### Session 2026-12-27 (owner decision: BASIC variables)
+
+- Q: Where are all the BASIC variables listed? -> A: In a BASIC variables tab, not under a heading in Watches. This replaces the answer of 2026-10-16. Autos lists the array elements the statement uses, and a watch's subscript can be an expression (FR-176).
+
 ### Session 2026-12-22 (owner decisions: whole disk images in a machine state)
 
 - Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. The rules for a changed file are in contracts/machine-state-file.md. FR-445.
@@ -3212,13 +3216,16 @@ either again.
   the line begins, and on a BASIC variable changing, stopping after the
   statement that changed it; the Breakpoints pane MUST show them with Kind
   "BASIC" and Trigger "Line" or "Variable change".
-- **FR-176**: The Watches pane MUST list BASIC variables: a variable or array
-  element added in the add row as Applesoft writes it (`A$`, `N%`,
-  `X(2,3)`), and, under a heading that expands, every simple variable (real,
-  integer and string) and array element with its value, decoded from the
-  interpreter's tables. A name's characters past the second MUST be dimmed,
-  since Applesoft reads only the first two. There is no separate BASIC
-  variables pane.
+- **FR-176**: The Watches pane MUST list the BASIC variables and array
+  elements added in the add row as Applesoft writes them (`A$`, `N%`,
+  `X(2,3)`, `S(I+1)`), with a subscript that is an expression evaluated at
+  each stop. The Autos pane MUST list the variables and array elements the
+  statement uses. The BASIC variables pane, a tab beside Watches, MUST list
+  every simple variable (real, integer and string) and array element with its
+  value, decoded from the interpreter's tables. It opens behind the tab in
+  front at the first stop in a BASIC program, and stays closed after the user
+  closes it. A name's characters past the second MUST be dimmed, since
+  Applesoft reads only the first two.
 - **FR-177**: While the machine is stopped in BASIC, the Call stack pane MUST
   list the active GOSUB returns and FOR loops (variable, limit, step and
   line); there is no separate BASIC stack pane. The debugger MUST be able to stop on
@@ -3691,8 +3698,7 @@ either again.
   back. The error of a failed UI action MUST appear where it was taken.
 - **FR-271**: The watch grid's columns MUST be ID, Watch and Value. An
   automatic row MUST read "Auto" in the ID column and a zero-page pointer
-  row ZPn; there MUST be no Automatic or Watches heading. The BASIC variables
-  group has its heading. This replaces FR-095's separator.
+  row ZPn; there MUST be no Automatic or Watches heading. This replaces FR-095's separator.
 - **FR-272**: An invalid watch entry MUST NOT be dropped silently: it MUST
   stay in edit with the error shown, and editing an existing watch to
   something invalid MUST be rejected, and the old watch MUST remain.

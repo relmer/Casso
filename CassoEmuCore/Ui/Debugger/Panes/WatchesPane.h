@@ -67,11 +67,11 @@ public:
     static std::wstring          GetWatchType      (const DebuggerViewSnapshot::WatchLine & watch);
 
 protected:
-    //  The rows the pane lists: the user's watches, the Auto rows, or a C
-    //  frame's parameters and locals.
-    enum class Kind { Watches, Autos, Locals };
+    //  The rows the pane lists: the user's watches, the Auto rows, a C
+    //  frame's parameters and locals, or every BASIC variable.
+    enum class Kind { Watches, Autos, Locals, BasicVariables };
 
-    //  The Autos and Locals panes are this pane showing only their rows, each
+    //  The Autos, Locals and BASIC variables panes are this pane showing only their rows, each
     //  with its own id and title.
     WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, Kind kind);
 
@@ -89,7 +89,7 @@ private:
     //  as an automatic watch is a BasicItem. The grid's own last row adds a
     //  watch, and has no entry. A C row, a C local or a member, element, or
     //  target under a C value, has its index into m_cRows.
-    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem, CRow };
+    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicItem, CRow };
 
     struct Row
     {
@@ -119,6 +119,7 @@ private:
     static bool                      IsInRom          (Word pc);
     void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
     void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
 
@@ -192,8 +193,8 @@ private:
     std::vector<Row>               m_rows;
     Edit                           m_edit;
     Kind                           m_kind                     = Kind::Watches;
-    bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
+    BasicVariableChanges           m_basicVariables;
     std::vector<CWatchRow>         m_cRows;
     std::vector<std::string>       m_cKeys;
     std::set<std::string>          m_cExpanded;

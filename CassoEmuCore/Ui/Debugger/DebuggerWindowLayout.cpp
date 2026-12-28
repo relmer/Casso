@@ -999,6 +999,31 @@ void DebuggerWindow::ShowPane (const std::wstring & pane, bool isFocused)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::OpenPaneBehind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OpenPaneBehind (const std::wstring & pane)
+{
+    if (IsPaneShown (pane) || m_closedPanes.contains (pane))
+    {
+        return;
+    }
+
+    m_basicOpened.insert (pane);
+    m_floating->MarkSyncNeeded();
+    m_dockSite->Relayout();
+    SetWindowMenus();
+    SaveLayout();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::ShowPendingPane
 //
 //  The pane the View menu chose comes forward once it shows: its tab is

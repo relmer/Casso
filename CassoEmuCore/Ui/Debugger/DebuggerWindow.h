@@ -940,6 +940,7 @@ private:
     void                  SyncHeatRecording       () override { SyncHeatMapRecording(); }
     void                  MoveSharedControls      (const std::vector<IDxuiControl *> & controls, DxuiWindow * from, DxuiWindow * to) override;
     void                  OpenPane                (const std::wstring & pane, bool isFocused) override { ShowPane (pane, isFocused); }
+    void                  OpenPaneBehind          (const std::wstring & pane) override;
     void                  ShowMemoryAddress       (Word address) override;
     IHostDialogs        * GetHostDialogs          () override { return (m_host != nullptr) ? &m_host->GetHostDialogs() : nullptr; }
     void                  UpdatePaneTooltip       (const std::wstring & pane, POINT clientPx) override;
@@ -1087,10 +1088,12 @@ private:
     bool                                   m_hasWalkthroughSnapshot = false;
     std::vector<std::wstring>              m_walkthroughFronts;
 
-    //  The panes closed before a walkthrough, to close again after it; the
+    //  The panes closed before a walkthrough, to close again after it, and
+    //  the ones of them never opened, which can open by themselves later; the
     //  sample drawn in its panes, and the machine's snapshot under it; and
     //  the source documents open before it.
     std::vector<std::wstring>                    m_walkthroughClosed;
+    std::vector<std::wstring>                    m_walkthroughUnopened;
     WalkthroughSamples                           m_samples;
     DebuggerSample                               m_sample = DebuggerSample::None;
     std::shared_ptr<const DebuggerViewSnapshot>  m_machineSnapshot;

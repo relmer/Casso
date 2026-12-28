@@ -4,6 +4,7 @@
 #include "Ui/Debugger/Panes/BasicPanes.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Ui/Debugger/HeatStrip.h"
 
 
@@ -1001,16 +1002,39 @@ bool BasicWatches::IsStoppedInProgram (const std::optional<DebuggerViewSnapshot:
 
 std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot::BasicState & basic, const std::string & text)
 {
-    BasicReference  reference;
-    size_t          index     = 0;
-    size_t          stride    = 1;
+    BasicReference              reference;
+    std::optional<std::string>  value;
+    auto                        read      = [&basic] (const BasicReference & each) { return TryFindValue (basic, each); };
 
 
 
-    if (!ApplesoftProgram::TryParseReference (text, reference))
+    if (!BasicReferenceText::TryResolve (text, read, reference))
     {
         return std::nullopt;
     }
+
+    value = read (reference);
+    return value.has_value() ? std::optional<std::string> (Quote (reference.type, *value)) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicWatches::TryFindValue
+//
+//  The value with no quotes around a string's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<std::string> BasicWatches::TryFindValue (const DebuggerViewSnapshot::BasicState & basic, const BasicReference & reference)
+{
+    size_t  index  = 0;
+    size_t  stride = 1;
+
+
 
     if (reference.subscripts.empty())
     {
@@ -1018,11 +1042,11 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
         {
             if (variable.name == reference.name)
             {
-                return Quote (variable.type, variable.value);
+                return variable.value;
             }
         }
 
-        return Quote (reference.type, reference.type == BasicType::String ? std::string() : std::string ("0"));
+        return reference.type == BasicType::String ? std::string() : std::string ("0");
     }
 
     for (const BasicArray & array : basic.arrays)
@@ -1043,7 +1067,7 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
             stride *= (size_t) std::max (array.sizes[at], 1);
         }
 
-        return (index < array.values.size()) ? std::optional<std::string> (Quote (array.type, array.values[index])) : std::nullopt;
+        return (index < array.values.size()) ? std::optional<std::string> (array.values[index]) : std::nullopt;
     }
 
     return std::nullopt;
@@ -1057,18 +1081,42 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
 //
 //  BasicWatches::GetNames
 //
-//  A variable is a run of single letters and digits starting with a letter,
-//  with a $ or % after it; a keyword is one piece of its own. Text in quotes,
-//  a REM and a DATA's items are not variables, and an array is left out,
-//  since its subscripts are expressions.
+//  An array is left out, since its subscripts are expressions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::string> BasicWatches::GetNames (const BasicLine & line, int first, int last)
 {
+    std::vector<std::string>  names = GetReferences (line, first, last);
+
+
+
+    std::erase_if (names, [] (const std::string & name) { return name.contains ('('); });
+
+    return names;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicWatches::GetReferences
+//
+//  A variable is a run of single letters and digits starting with a letter,
+//  with a $ or % after it; a keyword is a single piece. An element goes
+//  on to the parenthesis that closes its subscripts, with no spaces. Text in
+//  quotes, a REM and a DATA's items are not variables.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> BasicWatches::GetReferences (const BasicLine & line, int first, int last)
+{
     std::vector<std::string>  names;
-    bool                      isQuoted  = false;
-    bool                      isSkipped = false;
+    bool                      isQuoted    = false;
+    bool                      isSkipped   = false;
+    bool                      isFunction  = false;
     std::string               name;
     auto                      isNamePiece = [] (const std::string & text, bool isFirst)
     {
@@ -1093,7 +1141,8 @@ std::vector<std::string> BasicWatches::GetNames (const BasicLine & line, int fir
             continue;
         }
 
-        name = text;
+        isFunction = at > 0 && line.pieces[(size_t) at - 1] == " FN ";
+        name       = text;
 
         while (at + 1 < last && isNamePiece (line.pieces[(size_t) at + 1], false))
         {
@@ -1107,10 +1156,10 @@ std::vector<std::string> BasicWatches::GetNames (const BasicLine & line, int fir
 
         if (at + 1 < last && line.pieces[(size_t) at + 1] == "(")
         {
-            continue;
+            name = isFunction ? std::string() : name + GetSubscripts (line, at + 1, last);
         }
 
-        if (std::ranges::find (names, name) == names.end())
+        if (!name.empty() && std::ranges::find (names, name) == names.end())
         {
             names.push_back (name);
         }
@@ -1125,16 +1174,56 @@ std::vector<std::string> BasicWatches::GetNames (const BasicLine & line, int fir
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BasicWatches::GetSubscripts
+//
+//  The text from an opening parenthesis to the one that closes it, with no
+//  spaces.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BasicWatches::GetSubscripts (const BasicLine & line, int first, int last)
+{
+    std::string  text;
+    int          depth = 0;
+
+
+
+    for (int at = first; at < last; at++)
+    {
+        const std::string  & piece = line.pieces[(size_t) at];
+
+
+
+        text  += piece;
+        depth += (piece == "(") ? 1 : (piece == ")") ? -1 : piece.ends_with ("( ") ? 1 : 0;
+
+        if (depth == 0)
+        {
+            break;
+        }
+    }
+
+    std::erase (text, ' ');
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BasicWatches::GetStatementItems
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<BasicWatches::Item> BasicWatches::GetStatementItems (const DebuggerViewSnapshot::BasicState & basic)
 {
-    std::vector<Item>     items;
-    const BasicLine     * line      = nullptr;
-    int                   piece     = 0;
-    std::pair<int, int>   statement;
+    std::vector<Item>            items;
+    const BasicLine            * line      = nullptr;
+    int                          piece     = 0;
+    std::pair<int, int>          statement;
+    std::optional<std::string>   value;
 
 
 
@@ -1156,9 +1245,14 @@ std::vector<BasicWatches::Item> BasicWatches::GetStatementItems (const DebuggerV
     piece     = std::clamp ((int) basic.textPointer - (int) (line->address + 4), 0, std::max ((int) line->pieces.size() - 1, 0));
     statement = BasicProgramPane::GetStatement (*line, piece);
 
-    for (const std::string & name : GetNames (*line, statement.first, statement.second))
+    for (const std::string & name : GetReferences (*line, statement.first, statement.second))
     {
-        items.push_back ({ name, TryGetValue (basic, name).value_or ("") });
+        value = TryGetValue (basic, name);
+
+        if (value.has_value())
+        {
+            items.push_back ({ name, *value });
+        }
     }
 
     return items;
@@ -1334,6 +1428,44 @@ std::vector<BasicAutoWatches::Row> BasicAutoWatches::Update (
     for (const Row & row : rows)
     {
         m_values[row.item.name] = row.item.value;
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicVariableChanges::Update
+//
+//  A new stop has a cycle count different from the last one's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<BasicAutoWatches::Row> BasicVariableChanges::Update (const DebuggerViewSnapshot::BasicState & basic, uint64_t cycles)
+{
+    std::vector<BasicAutoWatches::Row>  rows;
+
+
+
+    if (cycles != m_cycles)
+    {
+        m_lastValues = std::move (m_values);
+        m_cycles     = cycles;
+        m_values.clear();
+    }
+
+    for (BasicWatches::Item & item : BasicWatches::GetAllItems (basic))
+    {
+        auto  last = m_lastValues.find (item.name);
+
+
+
+        m_values[item.name] = item.value;
+        rows.push_back ({ item, false, last != m_lastValues.end() && last->second != item.value });
     }
 
     return rows;

@@ -241,14 +241,15 @@ bool AppleWinViewParser::TryParseSymbolArguments (const AppleWinArguments & args
 //  AppleWinViewParser::IsBasicReferenceForm
 //
 //  BASIC and a name, or a name written as an Applesoft variable or array
-//  element: letters and digits after a letter, a $ or %, and subscripts.
-//  The error is cleared for one.
+//  element: letters and digits after a letter, a $ or %, and subscripts,
+//  which may be arithmetic on numbers and variables. The session, which has
+//  the program, parses the subscripts. The error is cleared for one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool AppleWinViewParser::IsBasicReferenceForm (const std::string & text, std::string & error)
 {
-    static const std::regex  s_kForm (R"(^\s*(BASIC\s+)?[A-Za-z][A-Za-z0-9]*[$%]?(\(\s*\d+(\s*,\s*\d+)*\s*\))?\s*$)", std::regex::icase);
+    static const std::regex  s_kForm (R"(^\s*(BASIC\s+)?[A-Za-z][A-Za-z0-9]*[$%]?(\([A-Za-z0-9%,()+*/\s-]+\))?\s*$)", std::regex::icase);
 
 
 

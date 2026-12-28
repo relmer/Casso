@@ -690,7 +690,7 @@ void WalkthroughSamples::AddBasic (DebuggerViewSnapshot & snapshot)
 
     name.id                 = 1;
     name.basicName          = "N$(I)";
-    name.value              = "ROZ";
+    name.value              = "\"ROZ\"";
     score.id                = 2;
     score.basicName         = "S(3)";
     score.value             = "9100";

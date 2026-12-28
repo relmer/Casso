@@ -2160,17 +2160,26 @@ when a BASIC line breakpoint is set.
   it ran; see [heat columns](#heat-columns).
 - **Autos** lists the variables while the machine is stopped in a running
   program: the ones the statement being run uses, then the ones the statement
-  just run used, so a step past `I = I + 1` lists I there too. Arrays aren't
-  listed. A value that changed since the last stop is in the changed color.
+  just run used, so a step past `I = I + 1` lists I there too. An array
+  element is listed as the statement writes it: `S(I)` shows the element for
+  the current value of I. An element that doesn't exist yet, or whose
+  subscript calls a function such as `INT`, isn't listed. A value that changed
+  since the last stop is in the changed color.
 - **Watches** lists the variables you add. `W` with a variable or array
   element as BASIC writes it, such as `A$`, `N%` or `X(2,3)`, watches it, as
   it does a plain name the stopped program has, unless a symbol has the name;
   text typed in the add row is read the same way. `W BASIC name` always
-  watches the variable. `WL` lists each with its value, and the debug project
-  saves them as `WA BASIC name`. The BASIC variables heading expands to every
-  simple variable and array element, each value as `PRINT` writes it. BASIC
-  reads only a name's first two characters, so `HIGH` and `HI` are one
-  variable, and the characters past the second are dimmed.
+  watches the variable. A subscript can be an expression with numbers,
+  variables, other elements, `+`, `-`, `*`, `/` and parentheses, so `S(I)` and
+  `N$(I+1)` follow I as it changes. Subscripts can't call functions. An
+  element that doesn't exist shows `--`. `WL` lists each with its value, and
+  the debug project saves them as `WA BASIC name`.
+- **BASIC variables**, a tab beside Watches, lists every simple variable and
+  array element, each value as `PRINT` writes it. The tab opens at the first
+  stop in a BASIC program and stays closed once you close it;
+  **View > BASIC variables** opens it again. BASIC reads only a name's first
+  two characters, so `HIGH` and `HI` are one variable, and in Autos and
+  Watches the characters past the second are dimmed.
 - **Call stack** lists the active `GOSUB` returns and `FOR` loops first,
   newest first, each with its line; Enter or a double-click brings the line
   into view in the program pane.
@@ -2226,7 +2235,8 @@ only while the PC is inside the block. Each row shows the variable's C type in
 the Type column, and its value read from wherever the compiler put it at the
 PC: a register, a zero-page byte, a soft stack slot, or a constant.
 
-The Autos, Locals and Watches panes are tabs of one group, in that order.
+The Autos, Locals, Watches and BASIC variables panes are tabs of one group, in
+that order.
 A layout saved before the Autos pane gets it as a tab beside Watches. The
 Autos pane is in the View menu with or without C debug info. The Locals pane appears when the debug info of an
 llvm-mos ELF file loads and goes away when no C debug info is loaded, as the

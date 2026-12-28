@@ -803,6 +803,11 @@ void DebuggerWindow::SaveWalkthroughFronts()
         {
             m_walkthroughClosed.push_back (each->GetId());
         }
+
+        if (DebuggerLayout::IsOpenedLater (each->GetId()) && !m_basicOpened.contains (each->GetId()))
+        {
+            m_walkthroughUnopened.push_back (each->GetId());
+        }
     }
 }
 
@@ -961,7 +966,20 @@ void DebuggerWindow::RestoreWalkthroughTabs()
         }
     }
 
+    //  A pane the walkthrough opened first is not one the user closed.
+    for (const std::wstring & pane : m_walkthroughUnopened)
+    {
+        m_basicOpened.erase (pane);
+        m_closedPanes.erase (pane);
+    }
+
+    if (!m_walkthroughUnopened.empty())
+    {
+        SaveLayout();
+    }
+
     m_walkthroughClosed.clear();
+    m_walkthroughUnopened.clear();
 
     for (const std::wstring & pane : m_walkthroughFronts)
     {
@@ -1602,7 +1620,7 @@ void DebuggerWindow::NoteWalkthroughPane (const std::wstring & pane)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::HeatMap);
     }
-    else if (pane == DebuggerLayout::kBasicProgram)
+    else if (pane == DebuggerLayout::kBasicProgram || pane == DebuggerLayout::kBasicVariables)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::BasicProgram);
     }

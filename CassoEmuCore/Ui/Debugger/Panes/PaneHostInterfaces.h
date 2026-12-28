@@ -108,6 +108,10 @@ public:
     //  and moves the focus to it when isFocused.
     virtual void  OpenPane (const std::wstring & pane, bool isFocused) = 0;
 
+    //  Opens a pane that opens by itself, with the tab in front of its group
+    //  left there. A pane the user closed stays closed.
+    virtual void  OpenPaneBehind (const std::wstring & pane) = 0;
+
     //  Whether a pane is open and not closed from its close button, as the
     //  View menu's check has it; and whether two panes are tabs of one group,
     //  so bringing one forward covers the other.

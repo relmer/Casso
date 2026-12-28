@@ -254,7 +254,7 @@ namespace DebuggerViewCascadeTests
             {
                 L"Disassembly", L"Source files", L"Call stack", L"Breakpoints", L"Bookmarks", L"User symbols", L"Machine symbols", L"Step filters",
                 L"-",
-                L"Registers", L"Stack", L"Autos", L"Watches", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
+                L"Registers", L"Stack", L"Autos", L"Watches", L"BASIC variables", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
                 L"-",
                 L"Console", L"Trace", L"Profiler",
                 L"-",

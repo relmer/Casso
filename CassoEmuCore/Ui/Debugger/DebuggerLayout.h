@@ -57,6 +57,7 @@ public:
     static constexpr const wchar_t * kDataBlocks     = L"datablocks";
     static constexpr const wchar_t * kAutos          = L"autos";
     static constexpr const wchar_t * kLocals         = L"locals";
+    static constexpr const wchar_t * kBasicVariables = L"basicvariables";
     static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
     static constexpr const wchar_t * kSoftStack      = L"softstack";
 
@@ -79,8 +80,8 @@ public:
     static int                        GetDevicePanelOrder (const std::string & id);
     static std::optional<int>         GetLogSection       (const std::wstring & pane);
 
-    //  The BASIC program pane and the tool panes stay closed until each is
-    //  first opened; the open-views text has " open=" and the pane once it
+    //  The BASIC panes and the tool panes stay closed until each is first
+    //  opened; the open-views text has " open=" and the pane once it
     //  is.
     static bool                    IsBasicPane       (const std::wstring & pane);
     static bool                    IsOpenedLater     (const std::wstring & pane);

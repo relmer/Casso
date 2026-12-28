@@ -409,7 +409,7 @@ second.
 ## 9. Debugging a C program built with llvm-mos
 
 **In this tutorial:** loading an ELF as a program, C locals and structs in the
-Watches pane, C expressions and conditions, stepping by C statement, the call
+Locals pane, C expressions and conditions, stepping by C statement, the call
 stack, and the RC and RS registers. It uses `bounce.c`, a ball that bounces
 around the text screen, and `calls.c`, which has a function that takes a
 pointer to a struct. The programs built from them, `bounce.sys.elf` and
@@ -443,7 +443,7 @@ needed. To build them yourself, install the
    `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\calls.sys.elf"` and
    `BP calls.c:56`, and press F5. Line 56 is in `move`, which takes a
    `struct point *`.
-6. Look at the Watches pane. Its **Locals** section shows the parameter `p`, a
+6. Look at the **Locals** pane. It shows the parameter `p`, a
    `struct point *`, with its value in the Value cell. Press the Right arrow on
    `p` to open it, and the Left arrow to close it. Opened, `p` has the members
    of the struct it points to under it: `x` and `y`. Hover `p` in the source
@@ -461,7 +461,7 @@ needed. To build them yourself, install the
    115 and F10 to step over the call: `move` runs, and the stop is at the next
    statement of `main` outside the calls the compiler inlined, line 121.
 9. Press F5 to come back to line 115, then F11 into `move`. Double-click the
-   `main` row of the Call stack pane. The Watches pane lists `main`'s locals,
+   `main` row of the Call stack pane. The Locals pane lists `main`'s locals,
    and the source pane goes to the line `move` was called from. Double-click
    the `move` row to come back.
 10. Look at the **Imaginary registers** pane, which appeared when the ELF file

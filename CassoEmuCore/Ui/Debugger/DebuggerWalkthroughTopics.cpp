@@ -328,13 +328,16 @@ static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
       L"lists them under BASIC: Line, \"Variable change\", and Errors." },
 
     { DebuggerArea::Autos, L"BASIC variables in Autos",
-      L"Autos lists the variables that the current statement and the one before it use, so the list changes as you step. "
-      L"Arrays aren't listed there. Add an element, such as S(3), to Watches." },
+      L"Autos lists the variables and array elements that the current statement and the one before it use, so the list "
+      L"changes as you step. S(I) shows the element for the current value of I." },
 
     { DebuggerArea::Watches, L"BASIC variables in Watches",
-      L"Watches lists the variables you add, wherever the program is stopped. Type them the same way you do in BASIC, such as A$ or "
-      L"X(2,3).\n\n"
-      L"Click \"BASIC variables\" at the end of the list to see every variable in the program." },
+      L"Watches lists the variables you add, wherever the program is stopped. Type them the same way you do in BASIC, such as A$, "
+      L"X(2,3), or S(I)." },
+
+    { DebuggerArea::BasicVariables, L"All the BASIC variables",
+      L"The \"BASIC variables\" tab lists every variable and array element in the program.\n\n"
+      L"View > \"BASIC variables\" opens it." },
 
     { DebuggerArea::CallStack, L"GOSUBs and FOR loops",
       L"The GOSUB returns and FOR loops in progress, newest first. Double-click one to see its line." },
@@ -506,6 +509,7 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::Watches:         pane = DebuggerLayout::kWatches;             break;
         case DebuggerArea::Autos:           pane = DebuggerLayout::kAutos;               break;
         case DebuggerArea::Locals:          pane = DebuggerLayout::kLocals;              break;
+        case DebuggerArea::BasicVariables:  pane = DebuggerLayout::kBasicVariables;      break;
         case DebuggerArea::SoftRegisters:   pane = DebuggerLayout::kSoftRegisters;       break;
         case DebuggerArea::SoftStack:       pane = DebuggerLayout::kSoftStack;           break;
         case DebuggerArea::Trace:           pane = DebuggerLayout::kTrace;               break;

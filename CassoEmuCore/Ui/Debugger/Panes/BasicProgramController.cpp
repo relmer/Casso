@@ -245,6 +245,7 @@ void BasicProgramController::Follow (const DebuggerViewSnapshot & snapshot)
     if (m_isStop)
     {
         line = basic->line;
+        m_panePlaces.OpenPaneBehind (DebuggerLayout::kBasicVariables);
     }
 
     if (isStop && snapshot.stopReason != StopReason::Step && snapshot.stopReason != StopReason::RunTo && IsMachineStop (snapshot) && m_list->IsVisible())

@@ -84,6 +84,7 @@ enum class DebuggerArea
     Watches,
     Autos,
     Locals,
+    BasicVariables,
     SoftRegisters,      // the Imaginary registers pane
     SoftStack,
     Memory,
