@@ -46,11 +46,11 @@ public:
     //  The bank a source key is for, and the current view for a key that is
     //  0 or is for memory no bank has.
     static DebugAddress  GetSourceSpace (uint16_t source);
-    static uint16_t  MakeSourceKey  (MemoryRegion region, Word address, int slot);
-    void             CopyAll        (DebugMemoryImage & image) const;
-    void             GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
-    void             CopySpaces     (std::vector<DebugSpaceImage> & images) const;
-    bool             TrySelectSpace (const std::string & word);
+    static uint16_t      MakeSourceKey  (MemoryRegion region, Word address, int slot);
+    void                 CopyAll        (DebugMemoryImage & image) const;
+    void                 GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    void                 CopySpaces     (std::vector<DebugSpaceImage> & images) const;
+    bool                 TrySelectSpace (const std::string & word);
 
     //  An address in a given space, read and written without side effects.
     bool          TryPeek             (const DebugAddress & address, Byte & value) const;
