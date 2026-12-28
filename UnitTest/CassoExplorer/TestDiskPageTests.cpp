@@ -145,6 +145,40 @@ public:
     }
 
 
+    //  The page's bottom edge is in the middle of the button.
+    TEST_METHOD (DiskPage_AClickOnAButtonPartlyInView_DoesNotScroll)
+    {
+        Rig           rig;
+        TestDiskPage  page    (rig.host, rig.fixture.services);
+        RECT          content = kContent;
+        RECT          before  = {};
+        RECT          after   = {};
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        rig.Read (1, kDisk, true);
+
+        page.Create();
+        page.Open   (SelectDisk (kDisk));
+        page.Layout (kContent);
+
+        before         = page.GetReadButton()->GetBounds();
+        content.bottom = (before.top + before.bottom) / 2;
+        page.Layout (content);
+        before = page.GetReadButton()->GetBounds();
+
+        page.FocusAtPoint (POINT { before.left + 1, before.top + 1 });
+        after = page.GetReadButton()->GetBounds();
+        Assert::IsTrue  (page.GetFocusedControl() == page.GetReadButton());
+        Assert::AreEqual (before.top, after.top);
+
+        page.ClearFocus();
+        page.HandleFocusEntered (false);
+        Assert::IsTrue (page.GetReadButton()->GetBounds().top < before.top, L"Tab scrolls to its control");
+    }
+
+
     static void  RenameOnPage (TestDiskPage & page, const wchar_t * label)
     {
         DxuiKeyEvent  enter;

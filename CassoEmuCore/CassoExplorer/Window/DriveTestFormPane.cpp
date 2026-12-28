@@ -281,13 +281,13 @@ int DriveTestFormPane::GetNextStop (int from, bool backward) const
 //
 //  DriveTestFormPane::FocusAt
 //
-//  -1 takes focus off every control. The focused control is scrolled into
-//  view and draws its focus rectangle. Moving off the text box of a rename
-//  ends the rename with the new label.
+//  -1 takes focus off every control. The focused control draws its focus
+//  rectangle, and with isRevealed is scrolled into view. Moving off the text box
+//  of a rename ends the rename with the new label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestFormPane::FocusAt (int index)
+void DriveTestFormPane::FocusAt (int index, bool isRevealed)
 {
     bool  hasPrevious   = m_focused >= 0 && m_focused < (int) m_stops.size();
     bool  hasNext       = index >= 0 && index < (int) m_stops.size();
@@ -311,7 +311,10 @@ void DriveTestFormPane::FocusAt (int index)
     {
         m_stops[(size_t) index]->SetFocusCueVisible (true);
         m_stops[(size_t) index]->OnFocusChanged (true);
+    }
 
+    if (hasNext && isRevealed)
+    {
         m_panel->RevealDescendant (*m_stops[(size_t) index]);
     }
 
@@ -373,7 +376,8 @@ void DriveTestFormPane::FocusFirstButton()
 //  DriveTestFormPane::FocusAtPoint
 //
 //  A click on a stop focuses it, so the keys that follow go to it. A click
-//  on anything else does not move focus.
+//  on anything else does not move focus. The page doesn't scroll, since a button
+//  that moves between the press and the release isn't clicked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -388,7 +392,7 @@ void DriveTestFormPane::FocusAtPoint (POINT point)
 
         if (isHit && index != m_focused)
         {
-            FocusAt (index);
+            FocusAt (index, false);
             return;
         }
     }

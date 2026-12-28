@@ -77,7 +77,7 @@ protected:
     void  RequestRebuild ();
 
     void  AddStop     (IDxuiControl & control);
-    void  FocusAt     (int index);
+    void  FocusAt     (int index, bool isRevealed = true);
     int   GetNextStop (int from, bool backward) const;
 
     //  Makes the page's header and adds its controls to the walk. PlaceHeader
