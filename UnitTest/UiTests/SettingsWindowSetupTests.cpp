@@ -26,7 +26,7 @@ public:
     static constexpr int   kCaptionPx = 32;
     static constexpr RECT  kWorkArea  = { 0, 0, 1920, 1040 };
     static constexpr SIZE  kSizePx    = { 780, 880 };
-    static constexpr RECT  kReveal    = { 400, 200, 900, 600 };
+    static constexpr RECT  kPicture   = { 400, 200, 900, 600 };
 
 
     class FakeCloak : public IWindowCloak
@@ -115,16 +115,16 @@ public:
     }
 
 
-    TEST_METHOD (IsOverReveal_OnlyForOverlappingRectangles)
+    TEST_METHOD (IsOverPicture_OnlyForOverlappingRectangles)
     {
-        Assert::IsTrue  (SettingsWindowSetup::IsOverReveal (RECT { 800, 500, 1500, 1000 }, kReveal), L"overlapping");
-        Assert::IsFalse (SettingsWindowSetup::IsOverReveal (RECT { 900, 200, 1500, 600 },  kReveal), L"touching at an edge");
-        Assert::IsFalse (SettingsWindowSetup::IsOverReveal (RECT { 1000, 700, 1500, 900 }, kReveal), L"separate");
-        Assert::IsFalse (SettingsWindowSetup::IsOverReveal (RECT { 800, 500, 1500, 1000 }, RECT {}), L"no picture behind the window");
+        Assert::IsTrue  (SettingsWindowSetup::IsOverPicture (RECT { 800, 500, 1500, 1000 }, kPicture), L"overlapping");
+        Assert::IsFalse (SettingsWindowSetup::IsOverPicture (RECT { 900, 200, 1500, 600 },  kPicture), L"touching at an edge");
+        Assert::IsFalse (SettingsWindowSetup::IsOverPicture (RECT { 1000, 700, 1500, 900 }, kPicture), L"separate");
+        Assert::IsFalse (SettingsWindowSetup::IsOverPicture (RECT { 800, 500, 1500, 1000 }, RECT {}), L"no picture on screen");
     }
 
 
-    TEST_METHOD (Cloak_OnlyDuringAPreviewWithSettingsOverTheReveal)
+    TEST_METHOD (Cloak_OnlyDuringAPreviewWithSettingsOverThePicture)
     {
         FakeCloak  cloak;
         RECT       over  = { 800, 500, 1500, 1000 };
@@ -132,17 +132,17 @@ public:
 
 
 
-        SettingsWindowSetup::UpdateCloak (cloak, false, over, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, false, over, kPicture);
         Assert::IsTrue (cloak.calls.empty(), L"no preview");
 
-        SettingsWindowSetup::UpdateCloak (cloak, true, apart, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, true, apart, kPicture);
         Assert::IsTrue (cloak.calls.empty(), L"a preview with the windows apart");
 
-        SettingsWindowSetup::UpdateCloak (cloak, true, over, kReveal);
-        SettingsWindowSetup::UpdateCloak (cloak, true, over, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, true, over, kPicture);
+        SettingsWindowSetup::UpdateCloak (cloak, true, over, kPicture);
         Assert::IsTrue (cloak.calls == std::vector<bool> { true }, L"cloaked once for a preview's ticks");
 
-        SettingsWindowSetup::UpdateCloak (cloak, false, over, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, false, over, kPicture);
         Assert::IsTrue (cloak.calls == std::vector<bool> { true, false }, L"uncloaked at the preview's end");
     }
 
@@ -155,17 +155,17 @@ public:
 
 
 
-        SettingsWindowSetup::UpdateCloak (cloak, true, over,  kReveal);
-        SettingsWindowSetup::UpdateCloak (cloak, true, apart, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, true, over,  kPicture);
+        SettingsWindowSetup::UpdateCloak (cloak, true, apart, kPicture);
         Assert::IsTrue (cloak.calls == std::vector<bool> { true, false });
 
-        SettingsWindowSetup::UpdateCloak (cloak, true, over, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, true, over, kPicture);
         Assert::IsTrue (cloak.IsCloaked(), L"and starts again when they overlap");
     }
 
 
     //  ShellSettings ends the cloak this way as Machine configuration closes,
-    //  where no preview is active and there is no reveal.
+    //  where no preview is active and there is no picture.
     TEST_METHOD (Cloak_EndsWhenMachineConfigurationCloses)
     {
         FakeCloak  cloak;
@@ -173,7 +173,7 @@ public:
 
 
 
-        SettingsWindowSetup::UpdateCloak (cloak, true,  over, kReveal);
+        SettingsWindowSetup::UpdateCloak (cloak, true,  over, kPicture);
         SettingsWindowSetup::UpdateCloak (cloak, false, over, RECT {});
 
         Assert::IsFalse (cloak.IsCloaked());

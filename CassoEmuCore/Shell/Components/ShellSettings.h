@@ -172,7 +172,7 @@ private:
     // closed.
     std::unique_ptr<IWindowCloak>        m_settingsCloak;
 
-    void  UpdateSettingsCloak (bool isPreviewActive, const RECT & revealRect);
+    void  UpdateSettingsCloak (bool isPreviewActive, const RECT & pictureRect);
 
     // ISettingsWindows, for m_windowOpener.
     bool  IsWindowOpen           (PrefsWindow window) const override;

@@ -908,6 +908,7 @@ void MachineConfigSheet::UpdatePreviewCompose()
     RECT  emuOverlapClient = {};
     RECT  focusClient      = {};
     RECT  inter            = {};
+    RECT  emuScreen        = {};
     HWND  hwnd             = nullptr;
 
 
@@ -924,8 +925,13 @@ void MachineConfigSheet::UpdatePreviewCompose()
         // Emulator content (screen) intersect this window (screen), expressed in
         // client pixels. No overlap => empty rect => blur + dim only (still
         // focuses attention on the control), no see-through zone.
-        RECT  winRect   = {};
-        RECT  emuScreen = (m_emuShell != nullptr) ? m_emuShell->GetWindow().GetEmulatorContentScreenRect() : RECT{};
+        RECT  winRect = {};
+
+        if (m_emuShell != nullptr)
+        {
+            emuScreen = m_emuShell->GetWindow().GetEmulatorContentScreenRect();
+        }
+
         if (GetWindowRect (hwnd, &winRect) && IntersectRect (&inter, &winRect, &emuScreen))
         {
             POINT  origin = { 0, 0 };
@@ -946,13 +952,13 @@ void MachineConfigSheet::UpdatePreviewCompose()
         Invalidate();
     }
 
-    // The Settings window is cloaked while it is between this window and the
-    // emulator's picture. This runs each tick during a preview, so either
-    // window can be moved during one.
-    if (m_onRevealChanged && (m_previewActive || m_isRevealReported))
+    // The Settings window is cloaked while it covers the emulator's picture.
+    // This runs each tick during a preview, so either window can be moved
+    // during one.
+    if (m_onPreviewChanged && (m_previewActive || m_isPreviewReported))
     {
-        m_onRevealChanged (m_previewActive, inter);
-        m_isRevealReported = m_previewActive;
+        m_onPreviewChanged (m_previewActive, emuScreen);
+        m_isPreviewReported = m_previewActive;
     }
 }
 

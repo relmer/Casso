@@ -92,10 +92,9 @@ public:
 
     //
     //  Called while a CRT preview is active, and once when it ends, with the
-    //  part of this window the emulator's picture is visible through, in
-    //  screen pixels.
+    //  rectangle of the emulator's picture in screen pixels.
     //
-    void    SetOnRevealChanged (std::function<void (bool isActive, const RECT & revealRect)> fn) { m_onRevealChanged = std::move (fn); }
+    void    SetOnPreviewChanged (std::function<void (bool isActive, const RECT & pictureRect)> fn) { m_onPreviewChanged = std::move (fn); }
 
     //
     //  Brings a tab to the front, for a command that is for that tab.
@@ -242,10 +241,10 @@ private:
     bool                      m_previewActive  = false;
     int                       m_previewFocusId = -1;
 
-    // Whether the last call of m_onRevealChanged was for an active preview,
+    // Whether the last call of m_onPreviewChanged was for an active preview,
     // so its end is reported once.
-    std::function<void (bool, const RECT &)>  m_onRevealChanged;
-    bool                                      m_isRevealReported = false;
+    std::function<void (bool, const RECT &)>  m_onPreviewChanged;
+    bool                                      m_isPreviewReported = false;
 
     // Amber "Press OK to power cycle" caption in the bottom bar; owned by the child
     // list (CreateChild), raw pointer for layout / text updates. Null pre-Create.

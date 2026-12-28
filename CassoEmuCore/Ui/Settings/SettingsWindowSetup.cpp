@@ -171,17 +171,17 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsOverReveal
+//  IsOverPicture
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SettingsWindowSetup::IsOverReveal (const RECT & settingsRect, const RECT & revealRect)
+bool SettingsWindowSetup::IsOverPicture (const RECT & settingsRect, const RECT & pictureRect)
 {
     RECT  overlap = {};
 
 
 
-    return IntersectRect (&overlap, &settingsRect, &revealRect) != FALSE;
+    return IntersectRect (&overlap, &settingsRect, &pictureRect) != FALSE;
 }
 
 
@@ -194,9 +194,9 @@ bool SettingsWindowSetup::IsOverReveal (const RECT & settingsRect, const RECT & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsWindowSetup::UpdateCloak (IWindowCloak & cloak, bool isPreviewActive, const RECT & settingsRect, const RECT & revealRect)
+void SettingsWindowSetup::UpdateCloak (IWindowCloak & cloak, bool isPreviewActive, const RECT & settingsRect, const RECT & pictureRect)
 {
-    bool  isOver = isPreviewActive && IsOverReveal (settingsRect, revealRect);
+    bool  isOver = isPreviewActive && IsOverPicture (settingsRect, pictureRect);
 
 
 

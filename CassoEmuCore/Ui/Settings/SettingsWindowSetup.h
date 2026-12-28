@@ -51,14 +51,13 @@ public:
     // a null otherHwnd the window is not moved.
     static void   PlaceBeside     (HWND hwnd, HWND otherHwnd, int captionHeightPx);
 
-    // Whether the Settings window covers any of the part of Machine
-    // configuration the emulator's picture is visible through during a CRT
-    // preview. Both rectangles are in screen pixels.
-    static bool   IsOverReveal    (const RECT & settingsRect, const RECT & revealRect);
+    // Whether the Settings window covers any of the emulator's picture. Both
+    // rectangles are in screen pixels.
+    static bool   IsOverPicture    (const RECT & settingsRect, const RECT & pictureRect);
 
-    // Cloaks Settings while a preview is active and it is over the reveal,
+    // Cloaks Settings while a preview is active and it is over the picture,
     // and uncloaks it otherwise.
-    static void   UpdateCloak     (IWindowCloak & cloak, bool isPreviewActive, const RECT & settingsRect, const RECT & revealRect);
+    static void   UpdateCloak     (IWindowCloak & cloak, bool isPreviewActive, const RECT & settingsRect, const RECT & pictureRect);
 
 private:
     static LONG   ClampOrigin     (LONG origin, LONG lowEdge, LONG highEdge, LONG size);

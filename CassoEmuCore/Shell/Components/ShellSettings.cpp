@@ -776,9 +776,9 @@ void ShellSettings::OpenMachineConfig()
 
         m_machineConfigSheetClosePending = true;
     });
-    m_machineConfigSheet->SetOnRevealChanged ([this] (bool isActive, const RECT & revealRect)
+    m_machineConfigSheet->SetOnPreviewChanged ([this] (bool isActive, const RECT & pictureRect)
     {
-        UpdateSettingsCloak (isActive, revealRect);
+        UpdateSettingsCloak (isActive, pictureRect);
     });
 
     hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
@@ -879,12 +879,12 @@ void ShellSettings::StartNewProfile (const ControllerUnitKey & unit)
 //  ShellSettings::UpdateSettingsCloak
 //
 //  Both sheets are owned by the emulator window, so Settings is above it
-//  and can be between Machine configuration and the picture a CRT preview
-//  makes visible through that window.
+//  and can cover the picture a CRT preview changes, wherever Machine
+//  configuration is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::UpdateSettingsCloak (bool isPreviewActive, const RECT & revealRect)
+void ShellSettings::UpdateSettingsCloak (bool isPreviewActive, const RECT & pictureRect)
 {
     RECT  settingsRect = {};
     BOOL  isOk         = FALSE;
@@ -898,7 +898,7 @@ void ShellSettings::UpdateSettingsCloak (bool isPreviewActive, const RECT & reve
 
     isOk = GetWindowRect (m_settingsSheet->GetHwnd(), &settingsRect);
 
-    SettingsWindowSetup::UpdateCloak (*m_settingsCloak, isPreviewActive && isOk, settingsRect, revealRect);
+    SettingsWindowSetup::UpdateCloak (*m_settingsCloak, isPreviewActive && isOk, settingsRect, pictureRect);
 }
 
 
