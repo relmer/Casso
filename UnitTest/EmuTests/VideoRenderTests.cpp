@@ -788,7 +788,11 @@ public:
         Assert::AreEqual (kNtscViolet, fb[0],
             L"Palette 0 even col should be violet");
 
-        Assert::AreEqual (kNtscOrange, fb[7 * 2],
+        // The palette bit delays its byte by a half-dot, so pixel 7 starts
+        // one framebuffer column to the right of 7 * 2.
+        Assert::AreEqual (kNtscBlack, fb[7 * 2],
+            L"Palette 1 shifts its pixel right by a half-dot");
+        Assert::AreEqual (kNtscOrange, fb[7 * 2 + 1],
             L"Palette 1 odd col should be orange");
     }
 
@@ -851,6 +855,151 @@ public:
         Assert::AreEqual (static_cast<Word> (0x06D0), expected21, L"Row 21 = $06D0");
         Assert::AreEqual (static_cast<Word> (0x0750), expected22, L"Row 22 = $0750");
         Assert::AreEqual (static_cast<Word> (0x07D0), expected23, L"Row 23 = $07D0");
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ColorDecodeAlignmentTests
+//
+//  Color is a function of the dot history and the local subcarrier phase,
+//  with no cell boundaries anywhere in the signal. Four consecutive lit dots
+//  span exactly one subcarrier period, fully lit, which has zero chroma --
+//  so it is white at every phase, and the result cannot depend on where the
+//  run begins.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ColorDecodeAlignmentTests)
+{
+public:
+
+    // Control: dots 4,5,6,7 (aux bits 4-6 = 0x70, main bit 0 = 0x01).
+    TEST_METHOD (Dhr_FourLitDots_CellAligned_AreWhite)
+    {
+        MemoryBus bus;
+        RamDevice ram (0x0000, 0x5FFF);
+        bus.AddDevice (&ram);
+
+        std::vector<Byte> aux  (0x10000, 0x00);
+        std::vector<Byte> main (0x10000, 0x00);
+        aux[0x2000]  = 0x70;
+        main[0x2000] = 0x01;
+
+        AppleDoubleHiResMode dhr (bus);
+        dhr.SetAuxMemory (aux.data());
+        dhr.SetPage2 (false);
+        dhr.SetMonochrome (false);
+
+        std::vector<uint32_t> fb (kFbW * kFbH, 0);
+        dhr.Render (main.data(), fb.data(), kFbW, kFbH);
+
+        for (int x = 0; x < 12; x++)
+        {
+            uint32_t expected = (x >= 4 && x <= 7) ? kWhite : kBlack;
+
+            Assert::AreEqual (expected, fb[x],
+                std::format (L"aligned run: dot {} got 0x{:08X}", x, fb[x]).c_str());
+        }
+    }
+
+    // The same four-dot run started two dots later: dots 6,7,8,9 (aux bit 6
+    // = 0x40, main bits 0-2 = 0x07). Straddles the 4-7 / 8-11 boundary. The
+    // run itself is white; the unlit dots sharing a cell with it have that
+    // cell's color, as the fringe at a run's ends does on a monitor.
+    TEST_METHOD (Dhr_FourLitDots_CellStraddling_AreWhite)
+    {
+        MemoryBus bus;
+        RamDevice ram (0x0000, 0x5FFF);
+        bus.AddDevice (&ram);
+
+        std::vector<Byte> aux  (0x10000, 0x00);
+        std::vector<Byte> main (0x10000, 0x00);
+        aux[0x2000]  = 0x40;
+        main[0x2000] = 0x07;
+
+        AppleDoubleHiResMode dhr (bus);
+        dhr.SetAuxMemory (aux.data());
+        dhr.SetPage2 (false);
+        dhr.SetMonochrome (false);
+
+        std::vector<uint32_t> fb (kFbW * kFbH, 0);
+        dhr.Render (main.data(), fb.data(), kFbW, kFbH);
+
+        for (int x = 0; x < 14; x++)
+        {
+            uint32_t expected = kBlack;
+
+            if      (x >= 6 && x <= 9)   { expected = kWhite;          }
+            else if (x == 4 || x == 5)   { expected = kAppleColors[9]; }   // dots 6,7 at phases 2,3
+            else if (x == 10 || x == 11) { expected = kAppleColors[6]; }   // dots 8,9 at phases 0,1
+
+            Assert::AreEqual (expected, fb[x],
+                std::format (L"straddling run: dot {} got 0x{:08X}", x, fb[x]).c_str());
+        }
+    }
+
+    // HGR: byte 0 has bit7=1 (its dots shift right one half-dot) and lights
+    // pixel 6; byte 1 has bit7=0 and lights pixel 7. Pixel 6 then occupies
+    // half-dots 13-14 and pixel 7 occupies 14-15 -- they OVERLAP, covering
+    // three half-dots, not four. Three quarters of a period is a bright
+    // color, not white.
+    TEST_METHOD (Hgr_PaletteTransitionOverlap_IsNotWhite)
+    {
+        MemoryBus bus;
+        RamDevice ram (0x0000, 0x5FFF);
+        bus.AddDevice (&ram);
+
+        std::vector<Byte> mem (0x10000, 0x00);
+        mem[0x2000] = 0xC0;   // bit7 = palette 1, bit6 -> pixel x=6
+        mem[0x2001] = 0x01;   // bit7 = palette 0, bit0 -> pixel x=7
+
+        AppleHiResMode hgr (bus);
+        hgr.SetPage2 (false);
+        hgr.SetMonochrome (false);
+
+        std::vector<uint32_t> fb (kFbW * kFbH, 0);
+        hgr.Render (mem.data(), fb.data(), kFbW, kFbH);
+
+        Assert::AreEqual (kBlack, fb[12], L"half-dot 12 is dark");
+        Assert::AreEqual (kBlack, fb[16], L"half-dot 16 is dark");
+
+        for (int x = 13; x <= 15; x++)
+        {
+            Assert::AreNotEqual (kWhite, fb[x],
+                std::format (L"three lit half-dots must not be white, got 0x{:08X}",
+                             fb[x]).c_str());
+            Assert::AreEqual (fb[13], fb[x], L"one run, one color");
+        }
+    }
+
+    // Two same-palette pixels are edge to edge across a byte seam and cover
+    // a whole period, so they are white.
+    TEST_METHOD (Hgr_SamePaletteAcrossSeam_IsWhite)
+    {
+        MemoryBus bus;
+        RamDevice ram (0x0000, 0x5FFF);
+        bus.AddDevice (&ram);
+
+        std::vector<Byte> mem (0x10000, 0x00);
+        mem[0x2000] = 0xC0;
+        mem[0x2001] = 0x81;
+
+        AppleHiResMode hgr (bus);
+        hgr.SetPage2 (false);
+        hgr.SetMonochrome (false);
+
+        std::vector<uint32_t> fb (kFbW * kFbH, 0);
+        hgr.Render (mem.data(), fb.data(), kFbW, kFbH);
+
+        for (int x = 13; x <= 16; x++)
+        {
+            Assert::AreEqual (kWhite, fb[x], L"four lit half-dots are white");
+        }
     }
 };
 
@@ -931,7 +1080,7 @@ public:
     {
         MemoryBus           bus;
         uint64_t            hash      = 0;
-        constexpr uint64_t  kExpected = 0xCA435A6ACE344825ULL;
+        constexpr uint64_t  kExpected = 0x8C4B86073D9DC525ULL;
 
 
 
@@ -1005,6 +1154,13 @@ public:
         // saturation in the table by a factor of three, so the color drew
         // very nearly black. It is now RGB(0, 132, 49).  This pattern
         // contains color 4 cells, so the hash moves with it.
+        //
+        // Updated 2026-09-11 when the color decode stopped locking lit runs
+        // to fixed 4-dot cells. The subcarrier does not restart every four
+        // dots, so a dot inside any fully lit period is now white, whichever
+        // phase its run starts on. A random pattern is full of runs that do
+        // not start on a multiple of 4, so the hash moves.
+        // ColorDecodeAlignmentTests pins the straddling case directly.
 
         Assert::AreEqual (kExpected, hash,
             std::format (L"DHR golden hash mismatch: got 0x{:016X}", hash).c_str());
