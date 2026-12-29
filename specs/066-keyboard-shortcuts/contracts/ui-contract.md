@@ -1,6 +1,6 @@
 # UI Contract: Keyboard Page
 
-New and changed user-facing text and behavior. None of the text here is approved yet. The owner approves it before it is pushed.
+New and changed user-facing text and behavior. The owner approved the text here on 2026-12-28, except the Apple /// layout row, which is awaiting approval until phase 7 adds it to the page.
 
 ## Where it is
 

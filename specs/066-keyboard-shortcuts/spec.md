@@ -224,7 +224,7 @@ An Apple /// has both Apple keys at the left of the space bar. A user running on
 - The joystick arrow keys are fixed. Only the two buttons can be changed.
 - Menu rows that are built while Casso runs, such as each player's controller list on the Machine menu, can't have a shortcut and are not in the list.
 - A menu row whose text changes with its state, such as "Hide monitor frame", is in the list with the text of the menu table.
-- All text on the page is awaiting the owner's approval, including the two layout labels.
+- The owner approved the text on the page on 2026-12-28. The two Apple /// layout labels are awaiting approval until phase 7 adds them.
 
 ## Dependencies
 

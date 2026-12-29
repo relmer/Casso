@@ -32,4 +32,4 @@
 ## Notes
 
 - User Story 5 depends on the `050-Apple-III` branch.
-- `/speckit-clarify` ran on 2026-12-27. New UI text is awaiting approval.
+- `/speckit-clarify` ran on 2026-12-27. The owner approved the new UI text on 2026-12-28, except the Apple /// layout labels.
