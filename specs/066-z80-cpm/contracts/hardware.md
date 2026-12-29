@@ -37,7 +37,7 @@ n is the slot for a SoftCard, and a constant (7 until a source has it) for the Z
 | Power-on | Bank 0 |
 | Reset | No change |
 
-Bank 0 is the //c's auxiliary 64 KB and is always the video's source. Banks 1 to N are the board's, where N is the size in KB divided by 64.
+Bank 0 is the //c's auxiliary 64 KB and is always the video's source. On a Z-RAM Ultra, banks 1 to N are the board's, where N is the size in KB divided by 64 (15 at 960 KB). On a Z-RAM II the board's banks are 3, 7, 11, and 15 at 256 KB, with 1, 5, 9, and 13 added at 512 KB, 2, 6, 10, and 14 at 768 KB, and 4, 8, and 12 at 960 KB.
 
 ## Z-RAM Ultra clock (models 2 and 3)
 

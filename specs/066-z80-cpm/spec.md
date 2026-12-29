@@ -28,6 +28,7 @@ The owner's decisions:
 - Q: Can a //c have a Z-RAM Ultra and the memory expansion card at once? → A: Only what fits and works in a real //c is allowed. No source has the two boards together, and both go under the keyboard, so a //c has one or the other.
 - Q: What is the Z-RAM Ultra 3's Z80 rate? → A: In the owner's view the board has no oscillator, so its Z80 clock comes from the //c's. FR-019 uses the SoftCard's rate.
 - Q: Are the proposed labels approved? → A: Yes, as listed in contracts/settings.md.
+- Q: Is the Z-RAM II a //c choice too? → A: Yes. The owner's //c has a board of the Z-RAM II family, so its control page and Z80 rate can be measured on real hardware.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -95,7 +96,7 @@ A user picks a Z-RAM Ultra model and a memory size on the Machine tab of a //c. 
 1. **Given** a //c with a Z-RAM Ultra and 512 KB, **When** a program runs the manual's bank-finding routine, **Then** it finds bank 0 and banks 1 to 8.
 2. **Given** a byte written to auxiliary memory in bank 5, **When** the program selects bank 3 and then bank 5, **Then** the byte reads back from bank 5 and not from bank 3.
 3. **Given** a //c with no Z-RAM Ultra, **When** a program writes the bank register, **Then** auxiliary memory is the //c's 64 KB.
-4. **Given** the Machine tab for a //c, **When** the user opens the Z-RAM Ultra list, **Then** the choices are None and the three models, and the size list offers the sizes that model can have.
+4. **Given** the Machine tab for a //c, **When** the user opens the Z-RAM Ultra list, **Then** the choices are None, the Z-RAM II, and the three Z-RAM Ultra models, and the size list offers the sizes that model can have.
 
 ---
 
@@ -200,14 +201,14 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 
 #### Z-RAM Ultra
 
-- **FR-025**: The //c MUST offer these Z-RAM Ultra choices: None, 1, 2, and 3. Model 1 has memory. Model 2 adds the clock. Model 3 adds the Z80. The //c Plus MUST NOT offer it.
-- **FR-026**: Models 2 and 3 MUST offer 256 KB, 512 KB, 768 KB, and 960 KB. Model 1 MUST offer 256 KB and 512 KB.
-- **FR-027**: The memory MUST be 64 KB banks of auxiliary memory. A write to $C073 MUST select the bank that every auxiliary-memory switch then uses. Bank 0 MUST be the //c's 64 KB, and banks 1 and up MUST be the board's, in order, as the manual's chart has them for 256K chips.
+- **FR-025**: The //c MUST offer these choices: None, Z-RAM II, and Z-RAM Ultra 1, 2, and 3. The Z-RAM II has memory and the Z80. Ultra 1 has memory. Ultra 2 adds the clock. Ultra 3 adds the Z80. The //c Plus MUST NOT offer them.
+- **FR-026**: The Z-RAM II and Ultra 2 and 3 MUST offer 256 KB, 512 KB, 768 KB, and 960 KB. Ultra 1 MUST offer 256 KB and 512 KB.
+- **FR-027**: The memory MUST be 64 KB banks of auxiliary memory. A write to $C073 MUST select the bank that every auxiliary-memory switch then uses. Bank 0 MUST be the //c's 64 KB, and the other banks MUST be the board's, numbered as the board's manual has them for 256K chips. On a Z-RAM Ultra they are 1 and up, in order. On a Z-RAM II, 256 KB is banks 3, 7, 11, and 15; 512 KB adds 1, 5, 9, and 13; 768 KB adds 2, 6, 10, and 14; and 960 KB adds 4, 8, and 12.
 - **FR-028**: The bank register MUST be 0 after a power cycle, MUST NOT change at a reset, and MUST NOT be readable. A write to $C073 MUST also do what it does on a //c without the board.
 - **FR-029**: The video MUST always come from bank 0.
 - **FR-030**: A reset MUST NOT change the board's memory. A power cycle MUST clear it.
 - **FR-031**: On models 2 and 3, the low four bits of a read at $C060-$C06F MUST be the clock register for that address, and the other bits MUST be what the //c returns without the board. A register MUST change on the third write in a row to its address, and a read MUST start that count again. The clock's time MUST be the PC's, from the same time source Casso's other clocks use.
-- **FR-032**: Model 3's Z80 MUST pass control and translate addresses as the SoftCard does. Its control page MUST be one constant in the code (see Sources and Unknowns).
+- **FR-032**: The Z80 on the Z-RAM II and on Ultra 3 MUST pass control and translate addresses as the SoftCard does. Each board's control page and Z80 rate MUST be one constant in the code (see Sources and Unknowns). The Z-RAM II's constants MUST be the values measured on the owner's //c, once measured.
 - **FR-033**: The Z-RAM Ultra and the //c's memory expansion card MUST be separate settings, and a //c MUST have at most one of them. Selecting a Z-RAM Ultra model MUST set the memory expansion card to none and disable its list. A settings file with both MUST load with the Z-RAM Ultra alone.
 
 #### Debugger, disk check, and settings
@@ -265,16 +266,22 @@ This is a clean-room implementation. No other emulator's source was read for it,
   - The bank chart: blocks A to D of 256K chips are banks 1-4, 5-8, 9-12, and 13-15.
   - The clock: an OKI 6242B at $C060-$C06F, the low four bits, and the three-write rule.
   - Nothing about the Z80's control address, memory map, or rate.
-- **Applied Engineering Z-RAM II User's Manual** (Apple II Documentation Project): CP/AM's Z80-to-6502 address table for the earlier //c board. It is the SoftCard's table.
 - **Applied Engineering CP/AM 5.1 User's Guide** (Apple II Documentation Project): CP/AM 5.1 supports the Z-80 Plus, Z-RAM Ultra 3, Z-RAM II, Z-RAM, and Z-80c with one disk. Its interrupt steps and 6502 call convention are the SoftCard's, with the card's address read from F3DEH.
 - **The CP/AM 5.1 disk's loader**, disassembled from the stock disk: it copies a short Z80 program to $1000, which is Z80 address 0, and writes to $Cnxx for n from 7 down to 1 until the Z80 runs it. It has no code specific to the //c boards. This is the evidence that the Z-RAM Ultra 3 passes control and translates addresses as the SoftCard does.
 - **The CP/M 2.23 disk's loader**, disassembled from the stock disk: the same search, and the message for a missing card.
+- **Applied Engineering Z-RAM II manual** (Apple II Documentation Project):
+  - CP/AM's Z80-to-6502 address table for this board. It is the SoftCard's table.
+  - The board has memory from 256 KB to 960 KB and a Z80, and no clock.
+  - The bank register is at $C073, with the same rules as the Ultra's.
+  - The bank chart: block A is banks 3, 7, 11, and 15; B is 1, 5, 9, and 13; C is 2, 6, 10, and 14; D is 4, 8, and 12.
+  - A wire from the board clips to pin 2 of the //c's TMG chip. The signal on that pin isn't in the manual. It is probably the clock that the Z80's clock is made from.
 - **Applied Engineering Z-RAM Ultra brochure** (Apple II Documentation Project): model 3's processor is a Z-80B.
 
 ### What is unknown
 
 - **Which page is the Z-RAM Ultra 3's control page.** The loader writes to all seven, so any one boots CP/AM. The plan's first step is to decode the board's GAL equations, which the Apple II Documentation Project has as JEDEC files for the Ultra 2. If they don't settle it, the page is slot 7's, the first one the loader writes to.
 - **The Z-RAM Ultra 3's Z80 rate.** The part is rated for 6 MHz and AE calls it high speed. The rate on the board isn't in any source found. The manual and brochure don't mention an oscillator for the Z80, so its clock most likely comes from the //c's, as the SoftCard's does from the Apple's. FR-019 uses the SoftCard's rate until then. Disk timing doesn't depend on it, because the 6502 does all disk I/O.
+- **The Z-RAM II's control page and Z80 rate.** Neither is in its manual. The owner's //c has a board of this family, so both are measured there with a short program (tasks T059 and T060). Until then they are the Ultra 3's constants.
 - **What the Z80's I/O port instructions do on either card.** Neither manual mentions ports. FR-016 is an assumption.
 - **What an unpopulated Z-RAM Ultra bank returns.** The manual's routine works whether such a bank is empty or repeats another bank. The edge case above is an assumption.
 - **Whether a Z-RAM Ultra and Apple's //c memory expansion card fit in one //c.** The Z-RAM Ultra plugs into the CPU and MMU sockets and lies under the keyboard, where Apple's card also goes. No source has the two together, so FR-033 allows one or the other.
@@ -283,7 +290,7 @@ This is a clean-room implementation. No other emulator's source was read for it,
 ## Assumptions
 
 - The Z-RAM Ultra's memory is auxiliary-memory banking, which is a different mechanism from the memory expansion card in spec 063. That card is addressed through registers. What this feature reuses from 063 is the size setting, its place on the Machine tab, and the reset and power-cycle rules. The bank register is the same one RamWorks uses on the //e (issue 104), so the banking is built for both, and issue 104 then needs only a //e setting.
-- Only 256K chips are modeled on the Z-RAM Ultra. The manual allows 64K chips and discourages them.
+- Only 256K chips are modeled on the Z-RAM Ultra and the Z-RAM II. The Ultra's manual allows 64K chips and discourages them. The Z-RAM II's manual allows them in blocks B and C.
 - CP/M 2.23 on a ][+ needs a language card, which Casso's ][+ has.
 - The clock's interrupt output isn't connected. AE's driver polls the clock.
 - The Z-80 Plus, Z-80c, the original Z-RAM, Z-RAM II, the Premium SoftCard IIe, and the SoftCard II are out of scope. The loader evidence suggests the Z-80 Plus would work as the SoftCard does.

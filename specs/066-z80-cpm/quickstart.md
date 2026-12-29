@@ -20,7 +20,7 @@ Result: the full vector set passes. Run it after any change to the Z80.
 
 ```powershell
 scripts\RunTests.ps1 -Build -Filter Z80Card
-scripts\RunTests.ps1 -Build -Filter ZRamUltra
+scripts\RunTests.ps1 -Build -Filter ZRam
 ```
 
 Result: control passes in both directions, the address table matches [contracts/hardware.md](contracts/hardware.md), a reset during Z80 execution returns to the 6502, and the manual's bank-finding routine reports the banks for each size.

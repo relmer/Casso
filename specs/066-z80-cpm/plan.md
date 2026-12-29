@@ -73,7 +73,7 @@ CassoEmuCore/
 ├── Core/ICoprocessor.h                               # what MachineHost steps in place of the 6502
 ├── Machines/Apple2/Common/Z80Card.h / .cpp           # control page, IZ80Bus over MemoryBus, T-state rate
 ├── Machines/Apple2/Common/Z80AddressMap.h / .cpp     # the translation table
-├── Machines/Apple2/Apple2c/ZRamUltra.h / .cpp        # model, bank register, clock placement
+├── Machines/Apple2/Apple2c/ZRam.h / .cpp        # model, bank register, clock placement
 ├── Devices/Oki6242.h / .cpp                          # clock registers and the three-write rule
 ├── Machines/Apple2/Apple2e/Apple2eMmu.h / .cpp       # auxiliary bank set and selection
 ├── Core/MachineConfig.h / .cpp, ComponentRegistry.cpp
@@ -85,7 +85,7 @@ UnitTest/
 ├── Z80/Z80VectorTests.cpp, Z80InterruptTests.cpp, Z80AluTests.cpp, TestZ80Bus.h
 ├── HarteVectors/z80/                                 # reduced per-instruction vectors
 ├── EmuTests/Z80AddressMapTests.cpp, Oki6242Tests.cpp, MachineConfigTests.cpp
-├── EmuTests/Z80CardTests.cpp, ZRamUltraTests.cpp     # machine tests, in MachineTests.vcxproj
+├── EmuTests/Z80CardTests.cpp, ZRamTests.cpp     # machine tests, in MachineTests.vcxproj
 └── UiTests/SlotCardsTests.cpp, HardwarePageTests.cpp
 
 ScenarioTests/CpmBootTests.cpp, Z80ExerciserTests.cpp
@@ -121,17 +121,17 @@ scripts/GenerateHarteTests.py, ReduceHarteVectors.py, EmbedHarteVectors.py, RunH
 
 - `Apple2eMmu` gets a set of 64 KB banks and `SelectAuxBank`. Bank 0 is the existing auxiliary buffer. Selecting a bank changes the buffer that every auxiliary mapping uses and rebinds the page table, as a banking soft switch does today.
 - Video reads bank 0 through a separate accessor, whichever bank is selected.
-- `ZRamUltra` handles the $C073 write, then lets the paddle strobe proceed.
+- `ZRam` handles the $C073 write, then lets the paddle strobe proceed.
 - The //e's RamWorks (issue 104) can use the same bank set with a //e setting. That setting is not part of this feature.
 
 ### Clock
 
 - `Oki6242` has the sixteen registers, the status bits of register D, and the three-write counter. It reads time through the time-source interface the ThunderClock and no-slot clock use.
-- `ZRamUltra` merges the clock's nibble into reads of $C060-$C06F.
+- `ZRam` merges the clock's nibble into reads of $C060-$C06F.
 
 ### Settings
 
-- Slot device token `softcard`. Machine keys `zramUltraModel` (0 to 3) and `zramUltraKB`. See [contracts/settings.md](contracts/settings.md).
+- Slot device token `softcard`. Machine keys `zramModel` (0 to 4) and `zramKB`. See [contracts/settings.md](contracts/settings.md).
 - The Slots tab lists the SoftCard with the other add-on cards, in one slot at a time.
 - The //c's Machine tab gets a model list and a size list. The size list is hidden for None.
 
