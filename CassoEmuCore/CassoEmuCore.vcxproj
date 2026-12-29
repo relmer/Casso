@@ -1314,6 +1314,7 @@
     <ClCompile Include="Audio\PrinterAudioSource.cpp" />
     <ClCompile Include="Devices\Printer\PrinterByteRing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PrinterCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\PrinterCardRom.cpp" />
     <ClCompile Include="Render\SceneCamera.cpp" />
     <ClCompile Include="Render\CurvedDisplayMath.cpp" />
     <ClCompile Include="Devices\Printer\PrintRaster.cpp" />
@@ -2689,6 +2690,7 @@
     <ClInclude Include="Devices\Printer\PrinterTypes.h" />
     <ClInclude Include="Devices\Printer\PrinterByteRing.h" />
     <ClInclude Include="Machines\Apple2\Common\PrinterCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\PrinterCardRom.h" />
     <ClInclude Include="Machines\Apple2\Common\ParallelFirmware.h" />
     <ClInclude Include="Devices\Printer\PrintRaster.h" />
     <ClInclude Include="Devices\Printer\PaperRenderer.h" />

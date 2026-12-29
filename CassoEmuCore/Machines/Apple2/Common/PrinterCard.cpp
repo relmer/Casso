@@ -17,6 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 PrinterCard::PrinterCard (int slot)
+    : m_rom (slot, *this)
 {
     m_slot    = slot;
     m_ioStart = (Word) (kSlotIoBase + slot * kSlotIoStride);
@@ -139,9 +140,20 @@ void PrinterCard::Reset()
 
 Byte PrinterCard::ReadStatus() const
 {
-    bool  ready = m_ring != nullptr && m_ring->GetFreeBytes() > kReadyHighWater;
+    return IsReady() ? kStatusReady : kStatusBusy;
+}
 
 
 
-    return ready ? kStatusReady : kStatusBusy;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsReady
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterCard::IsReady() const
+{
+    return m_ring != nullptr && m_ring->GetFreeBytes() > kReadyHighWater;
 }

@@ -4,6 +4,7 @@
 
 #include "Core/MemoryDevice.h"
 #include "Devices/Printer/PrinterByteRing.h"
+#include "Machines/Apple2/Common/PrinterCardRom.h"
 
 struct DeviceConfig;
 
@@ -81,6 +82,13 @@ public:
 
     int  GetSlot() const { return m_slot; }
 
+    // Whether the card takes a byte now: a printer is attached, and its ring
+    // has more free space than the margin.
+    bool IsReady() const;
+
+    // The card's page at $Cn00-$CnFF.
+    PrinterCardRom & GetRom() { return m_rom; }
+
 private:
     Byte ReadStatus() const;
 
@@ -89,4 +97,5 @@ private:
     Word              m_ioEnd       = 0;
     bool              m_everTouched = false;
     PrinterByteRing * m_ring        = nullptr;
+    PrinterCardRom    m_rom;
 };

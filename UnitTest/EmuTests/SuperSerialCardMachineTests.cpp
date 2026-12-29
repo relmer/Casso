@@ -510,6 +510,26 @@ namespace SuperSerialCardMachineTestNs
         }
 
 
+        //  CP/M on a SoftCard identifies a parallel card by $C105 and $C107,
+        //  and polls bit 7 of $C1C1 for the printer.
+        TEST_METHOD (TheParallelCard_HasItsIdBytesAndBusyBitOnTheBus)
+        {
+            for (const char * machineId : { "Apple2Plus", "Apple2e" })
+            {
+                TestMachine  machine (machineId);
+
+
+
+                Assert::AreEqual ((Byte) 0x48, machine.GetMemoryBus().ReadByte (0xC105));
+                Assert::AreEqual ((Byte) 0x48, machine.GetMemoryBus().ReadByte (0xC107));
+                Assert::IsTrue   ((machine.GetMemoryBus().ReadByte (0xC1C1) & 0x80) == 0, L"ready");
+
+                Assert::AreEqual (S_OK, machine.ConnectParallelPrinter (1, false));
+                Assert::IsTrue   ((machine.GetMemoryBus().ReadByte (0xC1C1) & 0x80) != 0, L"busy with no printer");
+            }
+        }
+
+
         //  The printer moves between the parallel card and the serial card,
         //  and the card's connector takes a loopback plug, while the machine
         //  runs.

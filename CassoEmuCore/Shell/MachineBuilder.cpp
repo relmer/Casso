@@ -48,7 +48,6 @@
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple2/Common/Z80Card.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
-#include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
@@ -530,13 +529,9 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             }
         }
 
-        // These cards' firmware is Casso's, so their slot ROM is installed from
+        // This card's firmware is Casso's, so its slot ROM is installed from
         // bytes in the program rather than from a ROM file.
-        if (slot.device == kpszParallelPrinterDevice)
-        {
-            InstallSlotFirmware (slot.slot, std::vector<Byte> (std::begin (s_kParallelFirmwareBytes), std::end (s_kParallelFirmwareBytes)));
-        }
-        else if (slot.device == kpszThunderClockDevice)
+        if (slot.device == kpszThunderClockDevice)
         {
             InstallSlotFirmware (slot.slot, ThunderClockCard::GetFirmware());
         }
@@ -2343,6 +2338,17 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
     m_host.SetParallelCard (slot.slot, &card);
+
+    // The page has a status register, so the //e's router passes reads of it
+    // to the card.
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (slot.slot, &card.GetRom());
+    }
+    else
+    {
+        m_host.GetMemoryBus().AddDevice (&card.GetRom());
+    }
 
     if (wanted && refs.printerRing == nullptr)
     {
