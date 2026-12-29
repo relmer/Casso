@@ -10,6 +10,11 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+#### Casso
+
+- GH #165: Fix settings being lost when several Cassos run at once. Saving one
+  Casso's settings put old values back over changes made in another.
+
 #### Casso Explorer
 
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real

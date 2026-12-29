@@ -959,6 +959,7 @@
     <ClCompile Include="Casso\ClipboardSeamTests.cpp" />
     <ClCompile Include="Casso\MenuPredicatesTests.cpp" />
     <ClCompile Include="UiTests\UserConfigStoreTests.cpp" />
+    <ClCompile Include="UiTests\SharedPrefsTests.cpp" />
     <ClCompile Include="UiTests\MachineInputPrefsTests.cpp" />
     <ClCompile Include="UiTests\FileBrowseModelTests.cpp" />
     <ClCompile Include="UiTests\GlobalUserPrefsTests.cpp" />

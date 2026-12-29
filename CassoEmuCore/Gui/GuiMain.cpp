@@ -448,6 +448,7 @@ static HRESULT LoadMachineConfig (
         bool             hasDisk    = false;
         string           hasDiskErr;
         GlobalUserPrefs  prefs;
+        GlobalUserPrefs  loaded;
         Win32FileSystem  fs_io;
         std::wstring     assetBase;
         HRESULT          hrLoad;
@@ -460,6 +461,7 @@ static HRESULT LoadMachineConfig (
 
         hrLoad = prefs.Load (assetBase, fs_io);
         IGNORE_RETURN_VALUE (hrLoad, S_OK);
+        loaded = prefs;
 
         // Download any missing required ROMs (and, with consent, Disk ][
         // drive audio) up front in one themed dialog. Boot-disk selection
@@ -468,7 +470,7 @@ static HRESULT LoadMachineConfig (
                                                    romSearchPaths, romDir, hasDisk,
                                                    prefs, outUserExited, error);
 
-        hrSave = prefs.Save (assetBase, fs_io);
+        hrSave = prefs.SaveChanges (assetBase, fs_io, loaded);
         IGNORE_RETURN_VALUE (hrSave, S_OK);
 
         CHRN (hr, format (L"Asset download failed:\n{}",
