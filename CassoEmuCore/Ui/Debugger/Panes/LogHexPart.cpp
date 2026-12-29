@@ -193,6 +193,7 @@ void LogHexPart::Update (const ILogHexRows & rows)
     if (m_source->SetParts (parts))
     {
         m_view->SetSource (m_source.get());
+        m_layout.Repaint();
     }
 
     m_isDue    = false;

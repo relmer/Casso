@@ -46,8 +46,8 @@ public:
     //  Displays the bytes of `chosen`, indexes of the log's rows. They are the
     //  user's selection, or the newest row's when isSelection is off.
     //  `isByteChoice` is for a selection made from the hex view, which stays
-    //  where it is scrolled to.
-    void                   Update          (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice);
+    //  where it is scrolled to. True when the view has to be drawn again.
+    bool                   Update          (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice);
 
     const CommHexSource  & GetSource       () const { return m_source; }
 

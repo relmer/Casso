@@ -312,7 +312,7 @@ void CommHexContent::SetWhole (bool isWhole)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice)
+bool CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice)
 {
     const CommHexSource::Rows  & rows       = m_model.GetRows().GetRows();
     bool                         isReplaced = m_isDue || m_buildCount != m_model.GetBuildCount() || rows.size() < m_rowCount;
@@ -327,7 +327,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
 
     if (!isReplaced && !isNewRows && isSelection == !m_lit.empty() && rows.size() == m_rowCount)
     {
-        return;
+        return false;
     }
 
     m_isMoving = true;
@@ -373,6 +373,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     }
 
     m_isMoving = false;
+    return true;
 }
 
 

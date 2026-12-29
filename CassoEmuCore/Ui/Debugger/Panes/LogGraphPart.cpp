@@ -251,6 +251,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     m_newestKey   = newestKey;
 
     Rebuild();
+    m_layout.Repaint();
 }
 
 

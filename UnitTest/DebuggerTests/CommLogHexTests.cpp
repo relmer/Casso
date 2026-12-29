@@ -24,6 +24,28 @@ namespace CommLogHexTests
 {
     ////////////////////////////////////////////////////////////////////////////////
     //
+    //  RepaintCountWindow
+    //
+    //  The debugger window, counting the times it is to be drawn again.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class RepaintCountWindow : public TipWindow
+    {
+    public:
+        using TipWindow::TipWindow;
+
+        void  Repaint() override { repaints++; }
+
+        int  repaints = 0;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
     //  SerialLogWindow
     //
     //  A debugger window with the serial log open and laid out. The log's
@@ -123,7 +145,7 @@ namespace CommLogHexTests
 
         CassoTheme               theme;
         NullDebuggerWindowHost   host;
-        TipWindow                window;
+        RepaintCountWindow       window;
         DxuiDpiScaler            scaler;
         CommLogController      * serial = nullptr;
         DxuiListView           * list   = nullptr;
@@ -166,6 +188,33 @@ namespace CommLogHexTests
             log.list->SelectAllRows();
             log.Apply();
             Assert::AreEqual (std::string ("ATDT\rCONNECT\r\n"), log.GetHexText());
+        }
+
+
+        //  The hex view and the graph follow the list's row after the frame with
+        //  the row's highlight is drawn, so the window is drawn again for them, and
+        //  then not until something changes.
+        TEST_METHOD (AnotherRowDrawsTheHexViewAgain)
+        {
+            SerialLogWindow  log;
+
+
+
+            log.Add (IoEventKind::SerialSent,     "ATDT\r");
+            log.Add (IoEventKind::SerialReceived, "CONNECT\r\n");
+            log.Apply();
+
+            log.window.repaints = 0;
+            log.Apply();
+            Assert::AreEqual (0, log.window.repaints, L"nothing changed");
+
+            log.list->SetSelectedRow (SerialLogWindow::kFirstRow);
+            log.Apply();
+            Assert::AreNotEqual (0, log.window.repaints);
+
+            log.window.repaints = 0;
+            log.Apply();
+            Assert::AreEqual (0, log.window.repaints);
         }
 
 

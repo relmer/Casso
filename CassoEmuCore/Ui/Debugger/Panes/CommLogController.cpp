@@ -598,6 +598,8 @@ void CommLogController::UpdateGraph()
     {
         m_model->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
     }
+
+    m_paneLayout.Repaint();
 }
 
 
@@ -637,7 +639,12 @@ void CommLogController::UpdateHex (bool isByteChoice)
         }
     }
 
-    m_hexContent->Update (chosen, isSelection, isByteChoice);
+    //  This is called while a frame is drawn, so the view would have the rows of
+    //  the frame before until something else is drawn.
+    if (m_hexContent->Update (chosen, isSelection, isByteChoice))
+    {
+        m_paneLayout.Repaint();
+    }
 }
 
 
