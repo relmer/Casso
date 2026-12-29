@@ -126,11 +126,15 @@ public:
     }
 
 
+    //  The machines are on the heap, since three of them are too large for one
+    //  function's stack.
     TEST_METHOD (EveryCardIdle_CostIsBounded)
     {
         FakeDiskFileIo                       bareIo;
         FakeDiskFileIo                       cardsIo;
         std::vector<TestMachine::BlockCard>  cards;
+        std::unique_ptr<TestMachine>         without;
+        std::unique_ptr<TestMachine>         with;
         double                               bare   = 0.0;
         double                               loaded = 0.0;
         double                               ratio  = 0.0;
@@ -148,21 +152,22 @@ public:
         cards[3].ports[0].device = kpszProFile5Device;
         cards[4].ports[0].device = kpszSider20Device;
 
-        TestMachine  without ("Apple2eEnhanced", TestMachine::Slots::Empty, {}, bareIo);
-        TestMachine  with    ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, cardsIo);
+        without = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, std::vector<TestMachine::BlockCard>(), bareIo);
+        with    = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, cardsIo);
 
-        Assert::AreEqual ((size_t) 1, with.GetRefs().lironCards.size(), L"the cards are attached");
+        Assert::AreEqual ((size_t) 1, with->GetRefs().lironCards.size(), L"the cards are attached");
 
-        ratio = CompareRuns (without, with, bare, loaded);
+        ratio = CompareRuns (*without, *with, bare, loaded);
 
         Logger::WriteMessage (std::format ("without cards {:.3f} s, with every card {:.3f} s, ratio {:.2f}\n", bare, loaded, ratio).c_str());
 
         for (const TestMachine::BlockCard & card : cards)
         {
-            FakeDiskFileIo  oneIo;
-            TestMachine     one ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, oneIo);
-            double          alone    = 0.0;
-            double          oneRatio = CompareRuns (without, one, bare, alone);
+            FakeDiskFileIo                       oneIo;
+            std::vector<TestMachine::BlockCard>  oneCard  = { card };
+            std::unique_ptr<TestMachine>         one      = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, oneCard, oneIo);
+            double                               alone    = 0.0;
+            double                               oneRatio = CompareRuns (*without, *one, bare, alone);
 
 
 
