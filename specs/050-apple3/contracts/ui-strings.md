@@ -111,5 +111,4 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | VIA E panel, port A bit | Apple II lockout | approved 2026-12-26 |
 | MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | approved 2026-12-23 |
 | Right-click menus of the Apple /// and its built-in drive | Hide Apple /// case, Show Apple /// case | approved 2026-12-27 |
-| Keyboard map dialog, Apple /// check box | Use left Windows as Open Apple and left Alt as Closed Apple | approved 2026-12-27 |
-| Keyboard map dialog, Apple /// key | Left Windows | approved 2026-12-27 |
+| Settings, Keyboard tab, Apple /// layout choice (replaces the Keyboard map dialog's check box) | Apple keys: Same as Apple II; Apple /// positions | awaiting approval |

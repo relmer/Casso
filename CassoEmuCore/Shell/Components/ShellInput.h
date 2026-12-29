@@ -66,9 +66,8 @@ public:
     void  ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
     void  ApplyApple3ModifierKeys      ();
 
-    // The Apple keys down on the host's keyboard, by the running machine's
-    // layout.
-    AppleKeyMapping::AppleKeys  GetHostAppleKeys () const;
+    // Whether a key of the host's keyboard is down, a Windows key included.
+    bool  IsHostKeyDown                (int vk) const;
 
     // Paste the clipboard's text into the guest keyboard with Caps Lock
     // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.
@@ -132,7 +131,7 @@ public:
     // joystick mode.
     const MachineKeys  & GetMachineKeys       () const { return m_machineKeys; }
     void                 SetMachineKeys       (const MachineKeys & keys) { m_machineKeys = keys; }
-    AppleKeyFamily       GetAppleKeyFamily    () const { return AppleKeyFamily::AppleII; }
+    AppleKeyFamily       GetAppleKeyFamily    () const;
     bool                 IsAppleKeyDown       (AppleKeyId key) const;
     bool                 IsJoystickButtonKey  (WPARAM vk) const;
     bool                 IsJoystickButtonDown (size_t button) const;
@@ -242,10 +241,11 @@ private:
     // and Shift is PB2.
     GamePortContribution  m_appleModifierContribution;
 
-    // Whether the left Windows key is down as an Apple ///'s Open Apple. It is
-    // tracked from its messages, since the keyboard hook that posts them stops
-    // Windows from updating the key's state.
-    bool                  m_isLeftWindowsDown = false;
+    // Whether each Windows key is down as an Apple key. They are tracked from
+    // their messages, since the keyboard hook that posts them stops Windows from
+    // updating a key's state.
+    bool                  m_isLeftWindowsDown  = false;
+    bool                  m_isRightWindowsDown = false;
 
     // The keys and mouse button the machine has down, and those let go of
     // while the host input gate kept the release from it.

@@ -68,11 +68,6 @@ public:
     // semantic glyph).
     void  SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip);
 
-    // New text for the column rows of a body that is on screen. `runs` has the
-    // runs of SetRuns in the same order, and only the text of its column rows
-    // is read.
-    void  UpdateColumnText (const std::vector<DialogTextRun> & runs);
-
     // A control above or below the text, by its placement, the body's whole
     // width, at its height. The body adopts it, so it outlives the body. Null for none.
     void  SetBodyExtra (std::shared_ptr<IDialogBodyExtra> bodyExtra);

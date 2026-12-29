@@ -77,7 +77,8 @@ void ShellInput::ReleaseGuestKeys()
     m_appleModifierContribution = GamePortContribution();
     m_gamePortMixer.ReleaseSource (GamePortSource::AppleModifierKeys);
     m_gamePortMixer.ReleaseSource (GamePortSource::FireKeys);
-    m_isLeftWindowsDown = false;
+    m_isLeftWindowsDown  = false;
+    m_isRightWindowsDown = false;
 
     // A machine switch holds the lock exclusively while it replaces the
     // devices; the new machine starts with every key up anyway.
@@ -235,30 +236,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetHostAppleKeys
-//
-////////////////////////////////////////////////////////////////////////////////
-
-AppleKeyMapping::AppleKeys ShellInput::GetHostAppleKeys() const
-{
-    AppleKeyMapping::AppleKeyState  host;
-    bool                            isAtLeft = m_machine.GetApple3() != nullptr && m_host.GetPrefs().apple3KeysAtLeft;
-
-
-
-    host.isLeftWindows = m_isLeftWindowsDown;
-    host.isLeftAlt     = DxuiInputState::IsKeyDown (VK_LMENU);
-    host.isRightAlt    = DxuiInputState::IsKeyDown (VK_RMENU);
-
-    return AppleKeyMapping::GetAppleKeys (host, isAtLeft);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ApplyApple3ModifierKeys
 //
 //  Copies the host's modifier state to the Apple ///'s KB port: Shift to
@@ -270,10 +247,9 @@ AppleKeyMapping::AppleKeys ShellInput::GetHostAppleKeys() const
 
 void ShellInput::ApplyApple3ModifierKeys()
 {
-    Apple3System               * apple3       = m_machine.GetApple3();
-    bool                         hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
-    AppleKeyMapping::AppleKeys   appleKeys    = GetHostAppleKeys();
-    HostInputGate::Entry         gate;
+    Apple3System          * apple3       = m_machine.GetApple3();
+    bool                    hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+    HostInputGate::Entry    gate;
 
 
 
@@ -284,8 +260,8 @@ void ShellInput::ApplyApple3ModifierKeys()
 
     apple3->GetKeyboard().SetShift     (DxuiInputState::IsKeyDown (VK_SHIFT));
     apple3->GetKeyboard().SetControl   (DxuiInputState::IsKeyDown (VK_CONTROL));
-    apple3->GetKeyboard().SetApple1    (appleKeys.isOpen);
-    apple3->GetKeyboard().SetApple2    (appleKeys.isClosed);
+    apple3->GetKeyboard().SetApple1    (IsAppleKeyDown (AppleKeyId::Open));
+    apple3->GetKeyboard().SetApple2    (IsAppleKeyDown (AppleKeyId::Closed));
     apple3->GetKeyboard().SetAlphaLock (hostCapsLock);
 }
 
@@ -587,22 +563,54 @@ bool ShellInput::IsWithheldFromKeyboard (WPARAM vk) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellInput::GetAppleKeyFamily
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyFamily ShellInput::GetAppleKeyFamily() const
+{
+    return (m_machine.GetApple3() != nullptr) ? AppleKeyFamily::Apple3 : AppleKeyFamily::AppleII;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsHostKeyDown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsHostKeyDown (int vk) const
+{
+    bool  isDown = false;
+
+
+
+    switch (vk)
+    {
+    case VK_LWIN: isDown = m_isLeftWindowsDown;             break;
+    case VK_RWIN: isDown = m_isRightWindowsDown;            break;
+    default:      isDown = DxuiInputState::IsKeyDown (vk);  break;
+    }
+
+    return isDown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellInput::IsAppleKeyDown
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellInput::IsAppleKeyDown (AppleKeyId key) const
 {
-    AppleKeyMapping::AppleKeys  apple3Keys = GetHostAppleKeys();
-
-
-
-    if (m_machine.GetApple3() != nullptr)
-    {
-        return (key == AppleKeyId::Open) ? apple3Keys.isOpen : apple3Keys.isClosed;
-    }
-
-    return m_machineKeys.IsAppleKeyDown (DxuiInputState::IsKeyDown, GetAppleKeyFamily(), key);
+    return m_machineKeys.IsAppleKeyDown ([this] (int vk) { return IsHostKeyDown (vk); }, GetAppleKeyFamily(), key);
 }
 
 
@@ -637,7 +645,7 @@ MachineKeyFacts ShellInput::GetMachineKeyFacts() const
 
 
     facts.displayName  = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
-    facts.hasAppleKeys = m_machine.GetRefs().iieKeyboard != nullptr;
+    facts.hasAppleKeys = m_machine.GetRefs().iieKeyboard != nullptr || m_machine.GetApple3() != nullptr;
     facts.hasGamePort  = HasGamePort();
     facts.family       = GetAppleKeyFamily();
 
@@ -678,6 +686,10 @@ void ShellInput::RouteKeyToGamePort (const DxuiKeyEvent & ev)
     if (vk == VK_LWIN)
     {
         m_isLeftWindowsDown = ev.kind == DxuiKeyEventKind::Down;
+    }
+    else if (vk == VK_RWIN)
+    {
+        m_isRightWindowsDown = ev.kind == DxuiKeyEventKind::Down;
     }
 
     if (m_machine.GetRefs().keyboard == nullptr)

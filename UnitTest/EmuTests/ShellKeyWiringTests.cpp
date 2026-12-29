@@ -235,6 +235,7 @@ public:
 
     //  With both Apple keys to the left of the Space bar, the left Windows key
     //  is Open Apple while it is down. In the default layout it does nothing.
+    //  The Apple II line's keys aren't an Apple ///'s.
     TEST_METHOD (TheLeftWindowsKeyIsOpenAppleInTheAppleThreeLayout)
     {
         std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
@@ -244,6 +245,7 @@ public:
         std::string                 error;
         DxuiKeyEvent                down;
         DxuiKeyEvent                up;
+        MachineKeys                 keys;
         HRESULT                     hr       = HeadlessMachineFactory::Build (shell->GetMachine(), builder, source, "Apple3", TestMachine::Slots::Empty, TestMachine::kSeed, error);
 
 
@@ -260,7 +262,14 @@ public:
         Assert::IsFalse (IsOpenAppleDown (*shell), L"not in the default layout");
         (void) shell->GetInput().HandleViewportKey (up);
 
-        shell->GetSettings().GetPrefs().apple3KeysAtLeft = true;
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Open, AppleKeyChoice::LeftWindows);
+        shell->GetInput().SetMachineKeys (keys);
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"an Apple //e's Open Apple");
+        (void) shell->GetInput().HandleViewportKey (up);
+
+        keys.SetAppleKeys (AppleKeyFamily::Apple3, MachineKeys::GetLayoutKeys (AppleKeyLayout::Apple3Positions));
+        shell->GetInput().SetMachineKeys (keys);
 
         (void) shell->GetInput().HandleViewportKey (down);
         Assert::IsTrue  (IsOpenAppleDown (*shell));

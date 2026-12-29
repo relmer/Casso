@@ -73,6 +73,7 @@ public:
     DxuiButton            & GetResetAllButton     () { return m_resetAll; }
     DxuiInfoBar           & GetNoticeBar          () { return m_notice; }
     DxuiLabel             & GetMachineHeading     () { return m_machineHeading; }
+    DxuiRadioGroup        & GetAppleKeyLayouts    () { return m_layouts; }
     DxuiComboBox          & GetAppleKeyBox        (AppleKeyId key) { return m_appleKeys[(size_t) key]; }
     ShortcutCaptureField  & GetJoystickField      (size_t button) { return m_joystickKeys[button]; }
     DxuiListView          & GetFixedKeysList      () { return m_fixedKeys; }
@@ -117,6 +118,7 @@ private:
     int   LayoutCapture        (int x, int y, int width);
     int   LayoutMachineKeys    (int x, int y, int width);
     int   LayoutMachineRow     (DxuiLabel & label, IDxuiControl & control, int x, int y);
+    int   LayoutKeyLayouts     (int x, int y);
     void  PaintListFrame       (const DxuiListView & list, IDxuiPainter & painter, const IDxuiTheme & theme) const;
     void  Relayout             ();
     void  RequestFocus         (IDxuiControl & control);
@@ -154,6 +156,8 @@ private:
     DxuiInfoBar           m_notice;
 
     DxuiLabel                                                    m_machineHeading;
+    DxuiLabel                                                    m_layoutLabel;
+    DxuiRadioGroup                                               m_layouts;     // in AppleKeyLayout's order
     std::array<DxuiLabel, kAppleKeyCount>                        m_appleLabels;
     std::array<DxuiComboBox, kAppleKeyCount>                     m_appleKeys;
     std::array<DxuiLabel, MachineKeys::kButtonCount>             m_joystickLabels;

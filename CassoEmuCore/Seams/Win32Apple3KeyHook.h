@@ -29,9 +29,9 @@ public:
     Win32Apple3KeyHook (const Win32Apple3KeyHook &)             = delete;
     Win32Apple3KeyHook & operator= (const Win32Apple3KeyHook &) = delete;
 
-    // Start does nothing while the hook is on, and Stop nothing while it is
-    // off.
-    void  Start (HWND window, bool isLeftWindowsTaken);
+    // Start with the keys the hook is already on for does nothing, and nor does
+    // Stop while it is off.
+    void  Start (HWND window, const Apple3KeyFilter::TakenKeys & taken);
     void  Stop  ();
 
 private:
@@ -42,7 +42,8 @@ private:
 
     static thread_local Win32Apple3KeyHook  * s_current;
 
-    HWND             m_window = nullptr;
-    Apple3KeyFilter  m_filter;
-    std::thread      m_thread;
+    HWND                        m_window = nullptr;
+    Apple3KeyFilter::TakenKeys  m_taken;
+    Apple3KeyFilter             m_filter;
+    std::thread                 m_thread;
 };

@@ -43,20 +43,23 @@ Win32Apple3KeyHook::~Win32Apple3KeyHook()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32Apple3KeyHook::Start (HWND window, bool isLeftWindowsTaken)
+void Win32Apple3KeyHook::Start (HWND window, const Apple3KeyFilter::TakenKeys & taken)
 {
     HRESULT  hr    = S_OK;
     HANDLE   ready = nullptr;
 
 
 
-    BAIL_OUT_IF (m_thread.joinable(), S_OK);
+    BAIL_OUT_IF (m_thread.joinable() && m_window == window && m_taken == taken, S_OK);
+
+    Stop();
 
     ready = CreateEventW (nullptr, TRUE, FALSE, nullptr);
     CWRA (ready);
 
     m_window = window;
-    m_filter = Apple3KeyFilter (isLeftWindowsTaken);
+    m_taken  = taken;
+    m_filter = Apple3KeyFilter (taken);
     m_thread = std::thread ([this, ready] { Run (ready); });
 
     WaitForSingleObject (ready, INFINITE);

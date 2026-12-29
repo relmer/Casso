@@ -39,6 +39,7 @@ struct MachineChromeFacts
     int           diskPortFloppies       = 0;
     int           apple3Drives           = 0;   // the built-in drive and the external ones; 0 on every other machine
     bool          externalDriveConnected = false;
+    bool          hasAppleKeys           = false;
     std::wstring  displayName;
 
     //  The facts of a machine whose config and references are stable.

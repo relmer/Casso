@@ -48,33 +48,6 @@ public:
     }
 
 
-    //  Left Alt and right Alt by default. On an Apple /// both can be at the
-    //  left of the Space bar.
-    TEST_METHOD (TheAppleKeysFollowTheLayout)
-    {
-        AppleKeyMapping::AppleKeyState  leftWindows = { .isLeftWindows = true };
-        AppleKeyMapping::AppleKeyState  leftAlt     = { .isLeftAlt     = true };
-        AppleKeyMapping::AppleKeyState  rightAlt    = { .isRightAlt    = true };
-
-        struct Case
-        {
-            AppleKeyMapping::AppleKeyState  host;
-            bool                            isAtLeft;
-            bool                            isOpen;
-            bool                            isClosed;
-        };
-
-        for (const Case & c : { Case { leftWindows, false, false, false }, Case { leftAlt, false, true,  false }, Case { rightAlt, false, false, true  },
-                                Case { leftWindows, true,  true,  false }, Case { leftAlt, true,  false, true  }, Case { rightAlt, true,  false, false } })
-        {
-            AppleKeyMapping::AppleKeys  keys = AppleKeyMapping::GetAppleKeys (c.host, c.isAtLeft);
-
-            Assert::AreEqual (c.isOpen,   keys.isOpen);
-            Assert::AreEqual (c.isClosed, keys.isClosed);
-        }
-    }
-
-
     TEST_METHOD (OnlyTabAndEscapeAlsoArriveAsCharacters)
     {
         //  Windows manufactures a WM_CHAR for these two and for no other

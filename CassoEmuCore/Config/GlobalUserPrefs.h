@@ -72,11 +72,6 @@ struct GlobalUserPrefs
     bool         showApple3Case      = true;
     bool         IsApple3CaseOnDesk  () const { return crtMonitor && showApple3Case; }
 
-    // Whether the Apple ///'s Apple keys are the left Windows key and left Alt,
-    // both at the left of the Space bar as on its keyboard, instead of left
-    // and right Alt.
-    bool         apple3KeysAtLeft    = false;
-
     // Whether the drives collapse off the bottom of the window until the
     // pointer comes near the bottom edge, the way they do in fullscreen. While
     // collapsed they reserve no space, and the picture takes the room. Every

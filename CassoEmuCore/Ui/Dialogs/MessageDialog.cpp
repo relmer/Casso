@@ -185,7 +185,6 @@ int MessageDialog::ShowDefinition (
 
 
     std::unique_ptr<DialogBodyContent>  content    = std::make_unique<DialogBodyContent>();
-    DialogBodyContent                 * body       = nullptr;
     MessageDialog                       dlg;
     DxuiWindow::CreateParams            params;
     std::vector<MessageDialog::Button>  buttons;
@@ -290,7 +289,6 @@ int MessageDialog::ShowDefinition (
         widthDip = (std::max) (widthDip, def.bodyExtra->GetWidthDip() + s_kBodyPadDip);
     }
 
-    body = content.get();
     dlg.Configure (std::move (content), std::move (buttons), def.closeBoxResult.value_or (-1));
 
     params.title                    = def.title;
@@ -317,18 +315,12 @@ int MessageDialog::ShowDefinition (
     if (def.bodyExtra != nullptr)
     {
         def.bodyExtra->AttachToWindow (dlg);
-        def.bodyExtra->SetTextUpdater ([body, &dlg] (const std::vector<DialogTextRun> & runs)
-                                       {
-                                           body->UpdateColumnText (runs);
-                                           dlg.Invalidate();
-                                       });
     }
 
     result = dlg.TranslateResult (dlg.ShowModalDialog (dlg.GetDefaultCommandId()));
 
     if (def.bodyExtra != nullptr)
     {
-        def.bodyExtra->SetTextUpdater (nullptr);
         def.bodyExtra->DetachFromWindow();
     }
 

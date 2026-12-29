@@ -33,6 +33,7 @@ MachineChromeFacts MachineChromeFacts::Capture (const MachineConfig & config, co
     facts.diskPortFloppies       = config.CountDiskPortFloppies();
     facts.apple3Drives           = (definition != nullptr && definition->hasBankedMemory) ? 1 + config.externalDrives : 0;
     facts.externalDriveConnected = externalDriveConnected;
+    facts.hasAppleKeys           = refs.iieKeyboard != nullptr || facts.apple3Drives > 0;
     facts.displayName            = TextEncoding::NarrowToWide (config.name);
 
     return facts;

@@ -70,7 +70,6 @@ public:
         Assert::AreEqual (string ("Skeuomorphic"), prefs.activeTheme);
         Assert::AreEqual (true,  prefs.activeTheme.size() > 0);
         Assert::IsTrue   (prefs.showApple3Case);
-        Assert::IsFalse  (prefs.apple3KeysAtLeft, L"left Alt and right Alt are the Apple keys by default");
         Assert::AreEqual (true, prefs.crtMonitor);            // desk scene default ON; checkbox is the opt-out
         Assert::AreEqual ((size_t) 0, prefs.crtOverrides.size());
         Assert::AreEqual (size_t (0), prefs.window.placements.size());
@@ -100,7 +99,6 @@ public:
         orig.activeTheme            = "Retro Terminal";
         orig.crtMonitor              = false;
         orig.showApple3Case          = false;
-        orig.apple3KeysAtLeft        = true;
         orig.lastSelectedMachine    = "Apple2e";
         orig.lastDiskCreateFolder   = "C:\\Users\\me\\Disks";
         orig.arrowsToJoystick       = true;
@@ -136,7 +134,6 @@ public:
         Assert::AreEqual (orig.activeTheme,         loaded.activeTheme);
         Assert::AreEqual (orig.crtMonitor,           loaded.crtMonitor);
         Assert::AreEqual (orig.showApple3Case,       loaded.showApple3Case);
-        Assert::AreEqual (orig.apple3KeysAtLeft,     loaded.apple3KeysAtLeft);
         Assert::AreEqual (orig.lastSelectedMachine, loaded.lastSelectedMachine);
         Assert::AreEqual (orig.lastDiskCreateFolder, loaded.lastDiskCreateFolder);
         Assert::AreEqual (orig.arrowsToJoystick, loaded.arrowsToJoystick);
@@ -789,7 +786,7 @@ public:
     }
 
 
-    static MachineKeys ReadMachineKeys (const std::string & text)
+    static GlobalUserPrefs ReadPrefs (const std::string & members)
     {
         InMemoryFileSystem  fs;
         GlobalUserPrefs     prefs;
@@ -797,13 +794,19 @@ public:
 
 
 
-        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"), "{\"$cassoGlobalPrefsVersion\":1,\"machineKeys\":" + text + "}");
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"), "{\"$cassoGlobalPrefsVersion\":1," + members + "}");
         AssertSucceeded (hr);
 
         hr = prefs.Load (L"C:\\Casso", fs);
         AssertSucceeded (hr);
 
-        return prefs.machineKeys;
+        return prefs;
+    }
+
+
+    static MachineKeys ReadMachineKeys (const std::string & text)
+    {
+        return ReadPrefs ("\"machineKeys\":" + text).machineKeys;
     }
 
 
@@ -856,6 +859,37 @@ public:
         Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\"]}").IsDefault());
         Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",7]}").IsDefault());
         Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"Z\",\"X\"]}").GetJoystickButtons() == std::array<WPARAM, 2> { 'Z', 'X' });
+    }
+
+
+    //  The setting an earlier version saved for the Apple ///'s layout.
+    TEST_METHOD (MachineKeys_TheOldAppleThreeSetting_IsReadOnlyWithNoSavedPair)
+    {
+        AppleKeyPair  atLeft = MachineKeys::GetLayoutKeys (AppleKeyLayout::Apple3Positions);
+        AppleKeyPair  saved  = { AppleKeyChoice::Menu, AppleKeyChoice::RightAlt };
+
+
+
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true").machineKeys.GetAppleKeys  (AppleKeyFamily::Apple3)  == atLeft);
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true").machineKeys.GetAppleKeys  (AppleKeyFamily::AppleII) == AppleKeyPair());
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":false").machineKeys.IsDefault());
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true,\"machineKeys\":{\"appleII\":{\"open\":\"Menu\",\"closed\":\"RightAlt\"}}").machineKeys.GetAppleKeys (AppleKeyFamily::Apple3) == atLeft);
+        Assert::IsTrue (ReadPrefs ("\"apple3KeysAtLeft\":true,\"machineKeys\":{\"apple3\":{\"open\":\"Menu\",\"closed\":\"RightAlt\"}}").machineKeys.GetAppleKeys (AppleKeyFamily::Apple3) == saved);
+    }
+
+
+    //  The pair takes the old setting's place in the file.
+    TEST_METHOD (MachineKeys_TheOldAppleThreeSetting_IsNotWritten)
+    {
+        GlobalUserPrefs    prefs = ReadPrefs ("\"apple3KeysAtLeft\":true");
+        JsonValue          json  = prefs.ToJson();
+        const JsonValue  * keys  = nullptr;
+        bool               flag  = false;
+
+
+
+        Assert::IsFalse (json.HasBool ("apple3KeysAtLeft", flag));
+        Assert::IsTrue  (json.HasObject ("machineKeys", keys));
     }
 
 

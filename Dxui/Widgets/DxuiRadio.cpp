@@ -225,6 +225,10 @@ bool DxuiRadioGroup::OnKey (WPARAM vk)
     {
         step = 1;
     }
+    else if (isActive && vk == VK_SPACE && m_selected < 0)
+    {
+        step = 1;
+    }
 
     for (size_t tries = 0; step != 0 && tries < n && !handled; tries++)
     {
@@ -452,7 +456,8 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         //  the smallest part of it. The description is left outside: it is
         //  explanatory text, not the control, and a ring two lines tall in a
         //  three-option group is a block, not a mark.
-        if (m_focused && m_focusCueVisible && m_selected == i)
+        //  With none selected the first option has the ring.
+        if (m_focused && m_focusCueVisible && std::max (m_selected, 0) == i)
         {
             DxuiFocusRing::AroundRun (painter, text, opt.label, fontDip, DxuiTheme::GetUiFace(),
                                       boxLeft,

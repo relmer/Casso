@@ -1725,17 +1725,26 @@ void EmulatorShell::RefreshMachineChromeFacts()
 //
 //  EmulatorShell::UpdateApple3KeyHook
 //
+//  The hook is on while the window has the focus and Windows would act on a key
+//  of the running machine.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::UpdateApple3KeyHook()
 {
-    bool  isApple3 = m_chromeFacts.apple3Drives > 0;
+    AppleKeyFamily              family = (m_chromeFacts.apple3Drives > 0) ? AppleKeyFamily::Apple3 : AppleKeyFamily::AppleII;
+    Apple3KeyFilter::TakenKeys  taken;
 
 
 
-    if (isApple3 && m_hwnd != nullptr && GetFocus() == m_hwnd)
+    if (m_chromeFacts.hasAppleKeys)
     {
-        m_apple3KeyHook.Start (m_hwnd, m_settings->GetPrefs().apple3KeysAtLeft);
+        taken = Apple3KeyFilter::GetTakenKeys (m_input->GetMachineKeys().GetAppleKeys (family), family);
+    }
+
+    if (!taken.IsEmpty() && m_hwnd != nullptr && GetFocus() == m_hwnd)
+    {
+        m_apple3KeyHook.Start (m_hwnd, taken);
     }
     else
     {

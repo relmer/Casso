@@ -135,43 +135,6 @@ void DialogBodyContent::SetRuns (const std::vector<DialogTextRun> & runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DialogBodyContent::UpdateColumnText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DialogBodyContent::UpdateColumnText (const std::vector<DialogTextRun> & runs)
-{
-    size_t  count = (std::min) (runs.size(), m_items.size());
-    size_t  i     = 0;
-
-
-
-    for (i = 0; i < count; i++)
-    {
-        const DialogTextRun  & run  = runs[i];
-        const Item           & item = m_items[i];
-
-
-
-        if (run.IsColumnRow() && item.rightWidget != nullptr)
-        {
-            static_cast<DxuiLabel *> (item.widget)->SetText      (run.text);
-            static_cast<DxuiLabel *> (item.rightWidget)->SetText (run.rightText);
-
-            m_leftColDip  = (std::max) (m_leftColDip,  EstimateTextWidthDip (run.text));
-            m_rightColDip = (std::max) (m_rightColDip, EstimateTextWidthDip (run.rightText));
-        }
-    }
-
-    Layout (GetBounds(), m_scaler);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DialogBodyContent::SetIcon
 //
 ////////////////////////////////////////////////////////////////////////////////

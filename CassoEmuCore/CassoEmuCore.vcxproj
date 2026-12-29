@@ -1947,7 +1947,6 @@
     <ClCompile Include="Ui\AppleKeyText.cpp" />
     <ClCompile Include="Ui\Settings\MachineKeyRows.cpp" />
     <ClCompile Include="Ui\Dialogs\DialogBodyContent.cpp" />
-    <ClCompile Include="Ui\Dialogs\DialogCheckboxExtra.cpp" />
     <ClCompile Include="Ui\Debugger\HistoryTimelineControl.cpp" />
     <ClCompile Include="Ui\Dialogs\MessageDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\SalvageDialogContent.cpp" />
@@ -3949,7 +3948,6 @@
     <ClInclude Include="Ui\Settings\SettingsTab.h" />
     <ClInclude Include="Ui\Dialogs\DialogDefinition.h" />
     <ClInclude Include="Ui\Dialogs\DialogBodyContent.h" />
-    <ClInclude Include="Ui\Dialogs\DialogCheckboxExtra.h" />
     <ClInclude Include="Ui\Debugger\HistoryTimelineControl.h" />
     <ClInclude Include="Ui\Debugger\ViewOnlyStripSource.h" />
     <ClInclude Include="Ui\Dialogs\IDialogBodyExtra.h" />

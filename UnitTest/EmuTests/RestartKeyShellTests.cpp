@@ -112,6 +112,38 @@ public:
     }
 
 
+    //  A Windows key is read from its messages, since its key state doesn't
+    //  change while the keyboard hook posts them.
+    TEST_METHOD (AWindowsKeyIsAnAppleKeyInTheMachine)
+    {
+        Rig           rig   ("Apple2eEnhanced");
+        ShellInput  & input = rig.shell->GetInput();
+        MachineKeys   keys;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return (SHORT) 0; });
+
+        keys.SetAppleKeys (AppleKeyFamily::AppleII, { AppleKeyChoice::RightWindows, AppleKeyChoice::LeftWindows });
+        input.SetMachineKeys (keys);
+        input.ConnectGamePort();
+
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Down, VK_RWIN });
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC061), L"Right Windows is Open Apple");
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062));
+
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Down, VK_LWIN });
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Up,   VK_RWIN });
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC061));
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062), L"Left Windows is Closed Apple");
+
+        (void) input.HandleViewportKey ({ DxuiKeyEventKind::Up, VK_LWIN });
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062));
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     static MachineKeyFacts GetKeyFacts (const std::string & machineId)
     {
         Rig  rig (machineId);
@@ -127,6 +159,7 @@ public:
         MachineKeyFacts  plus = GetKeyFacts ("Apple2Plus");
         MachineKeyFacts  twoe = GetKeyFacts ("Apple2e");
         MachineKeyFacts  twoc = GetKeyFacts ("Apple2c");
+        MachineKeyFacts  three = GetKeyFacts ("Apple3");
 
 
 
@@ -134,6 +167,9 @@ public:
         Assert::IsTrue  (twoe.hasAppleKeys);
         Assert::IsTrue  (twoc.hasAppleKeys);
         Assert::IsTrue  (plus.hasGamePort && twoe.hasGamePort && twoc.hasGamePort);
+
+        Assert::IsTrue  (three.hasAppleKeys && three.hasGamePort);
+        Assert::IsTrue  (three.family == AppleKeyFamily::Apple3 && twoe.family == AppleKeyFamily::AppleII);
 
         Assert::AreEqual (std::wstring (L"Apple //c"), twoc.displayName);
     }

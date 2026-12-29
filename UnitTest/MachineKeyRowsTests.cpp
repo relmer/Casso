@@ -24,6 +24,7 @@ public:
 
     static MachineKeyFacts MakeTwoPlus() { return { .displayName = L"Apple ][+", .hasAppleKeys = false, .hasGamePort = true }; }
     static MachineKeyFacts MakeTwoe()    { return { .displayName = L"Apple //e", .hasAppleKeys = true,  .hasGamePort = true }; }
+    static MachineKeyFacts MakeThree()   { return { .displayName = L"Apple ///", .hasAppleKeys = true,  .hasGamePort = true, .family = AppleKeyFamily::Apple3 }; }
 
 
     static std::wstring FindAppleKey (const std::vector<MachineKeyRow> & rows, const std::wstring & pcKey)
@@ -49,6 +50,23 @@ public:
             Assert::AreEqual (std::wstring (L"Joystick, in joystick mode"),                    FindAppleKey (rows, L"Arrow keys"));
             Assert::AreEqual (std::wstring (L"Buttons 0 and 1, in joystick mode"), FindAppleKey (rows, L"Left Alt / Right Alt"));
         }
+    }
+
+
+    TEST_METHOD (AnAppleThree_HasItsKeysAndNoAppleKeyButtons)
+    {
+        std::vector<MachineKeyRow>  rows = MachineKeyRows::Build (MakeThree(), MachineKeys());
+
+
+
+        Assert::AreEqual ((size_t) 5, rows.size());
+        Assert::AreEqual (std::wstring (L"Alpha Lock"),                        FindAppleKey (rows, L"Caps Lock"));
+        Assert::AreEqual (std::wstring (L"Keypad 0-9, period and minus"),      FindAppleKey (rows, L"Numeric keypad"));
+        Assert::AreEqual (std::wstring (L"Keypad comma"),                      FindAppleKey (rows, L"Keypad +"));
+        Assert::AreEqual (std::wstring (L"Left arrow, the Apple's backspace"), FindAppleKey (rows, L"Backspace"));
+        Assert::AreEqual (std::wstring (L"Joystick, in joystick mode"),        FindAppleKey (rows, L"Arrow keys"));
+        Assert::IsTrue   (FindAppleKey (rows, L"Left Alt / Right Alt").empty(), L"the Apple keys aren't joystick buttons");
+        Assert::IsTrue   (FindAppleKey (MachineKeyRows::Build (MakeTwoe(), MachineKeys()), L"Caps Lock").empty());
     }
 
 
@@ -81,7 +99,7 @@ public:
 
     TEST_METHOD (NoRow_IsForAKeyWithTheSameName)
     {
-        for (const MachineKeyFacts & machine : { MakeTwoPlus(), MakeTwoe() })
+        for (const MachineKeyFacts & machine : { MakeTwoPlus(), MakeTwoe(), MakeThree() })
         {
             for (const MachineKeyRow & row : MachineKeyRows::Build (machine, MachineKeys()))
             {

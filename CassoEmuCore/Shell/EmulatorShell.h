@@ -767,8 +767,8 @@ private:
     const MachineChromeFacts  & GetChromeFacts            () const { return m_chromeFacts; }
     void                        RefreshMachineChromeFacts ();
 
-    // Turns the Alt+Escape hook on while the main window has the focus and
-    // the machine is an Apple ///, and off otherwise.
+    // Turns the keyboard hook on while the main window has the focus and Windows
+    // would act on one of the machine's keys, and off otherwise.
     void                        UpdateApple3KeyHook       ();
 
 

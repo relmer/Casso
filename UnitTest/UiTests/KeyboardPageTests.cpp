@@ -63,6 +63,12 @@ public:
             page.Rebuild();
         }
 
+        void SetAppleThree()
+        {
+            state.SetMachine ({ .displayName = L"Apple ///", .hasAppleKeys = true, .hasGamePort = true, .family = AppleKeyFamily::Apple3 });
+            page.Rebuild();
+        }
+
         void Select (WORD commandId)
         {
             state.SelectCommand (commandId);
@@ -424,6 +430,48 @@ public:
 
         Assert::AreEqual (1, p.GetAppleKeyBox (AppleKeyId::Open).GetSelectedIndex(),   L"Right Alt");
         Assert::AreEqual (0, p.GetAppleKeyBox (AppleKeyId::Closed).GetSelectedIndex(), L"Left Alt");
+    }
+
+
+    TEST_METHOD (TheAppleKeyLayouts_AreOnlyForAnAppleThree)
+    {
+        std::unique_ptr<Fixture>     f = MakeFixture();
+        KeyboardPage               & p = f->page;
+        std::vector<IDxuiControl *>  walked;
+        std::vector<IDxuiControl *>  back;
+
+
+
+        f->SetMachine (true);
+        Assert::IsFalse (p.GetAppleKeyLayouts().IsVisible());
+
+        f->SetAppleThree();
+        p.ShowMachineKeys();
+        Assert::IsTrue   (p.GetAppleKeyLayouts().IsVisible());
+        Assert::AreEqual (0, p.GetAppleKeyLayouts().GetSelected());
+        Assert::IsTrue   (f->focus.GetFocusedControl() == &p.GetAppleKeyLayouts());
+        Assert::AreEqual (0, p.GetFixedKeysList().GetMaxTopRow(), L"every row fits");
+
+        Assert::IsTrue   (f->Press (VK_DOWN));
+        Assert::AreEqual (1, p.GetAppleKeyLayouts().GetSelected());
+        Assert::AreEqual (2, p.GetAppleKeyBox (AppleKeyId::Open).GetSelectedIndex(),   L"Left Windows");
+        Assert::AreEqual (0, p.GetAppleKeyBox (AppleKeyId::Closed).GetSelectedIndex(), L"Left Alt");
+
+        f->state.SetAppleKey (AppleKeyId::Open, AppleKeyChoice::Menu);
+        p.Rebuild();
+        Assert::AreEqual (-1, p.GetAppleKeyLayouts().GetSelected());
+        Assert::IsTrue   (f->Press (VK_SPACE));
+        Assert::AreEqual (0, p.GetAppleKeyLayouts().GetSelected());
+
+        walked = f->Walk();
+        back   = f->Walk (true);
+        Assert::IsTrue (*(std::ranges::find (walked, &p.GetAppleKeyLayouts()) + 1) == &p.GetAppleKeyBox (AppleKeyId::Open));
+        std::reverse   (back.begin() + 1, back.end());
+        Assert::IsTrue (walked == back, L"Shift+Tab visits the controls in the reverse order");
+
+        f->focus.SetFocused (&p.GetAppleKeyLayouts());
+        f->SetMachine       (true);
+        Assert::IsTrue (f->focus.GetFocusedControl() == &p.GetAppleKeyBox (AppleKeyId::Open), L"the focus moves off the hidden choices");
     }
 
 

@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Dialogs/DialogBodyContent.h"
-#include "Ui/Dialogs/DialogCheckboxExtra.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Dialogs/IDialogBodyExtra.h"
 
@@ -76,48 +75,6 @@ public:
         above.SetBodyExtra (control);
 
         Assert::AreEqual (FakeBodyExtra::kHeightDip + kGapDip, above.GetPreferredHeightDip() - plain.GetPreferredHeightDip());
-    }
-
-
-    //  The rows on screen change with the option below them.
-    TEST_METHOD (ACheckboxChangesTheRowsText)
-    {
-        DialogBodyContent                     body;
-        DialogTextRun                         row;
-        bool                                  isOn    = false;
-        std::shared_ptr<DialogCheckboxExtra>  control;
-        DxuiKeyEvent                          space;
-
-
-
-        row.text      = L"Left Alt";
-        row.rightText = L"Open";
-        body.SetRuns ({ row });
-
-        control = std::make_shared<DialogCheckboxExtra> (L"Option", false,
-                                                         [&isOn] (bool isChecked) { isOn = isChecked; },
-                                                         [&isOn, row] ()
-                                                         {
-                                                             DialogTextRun  changed = row;
-
-                                                             changed.text = isOn ? L"Left Windows" : L"Left Alt";
-
-                                                             return std::vector<DialogTextRun> { changed };
-                                                         });
-
-        body.SetBodyExtra (control);
-        control->SetTextUpdater ([&body] (const std::vector<DialogTextRun> & runs) { body.UpdateColumnText (runs); });
-        control->OnFocusChanged (true);
-
-        space.kind = DxuiKeyEventKind::Down;
-        space.vk   = VK_SPACE;
-
-        Assert::IsTrue   (control->OnKey (space));
-        Assert::IsTrue   (isOn);
-        Assert::AreEqual (std::wstring (L"Left Windows"), static_cast<DxuiLabel *> (body.GetChild (0))->GetText());
-
-        Assert::IsTrue   (control->OnKey (space));
-        Assert::AreEqual (std::wstring (L"Left Alt"), static_cast<DxuiLabel *> (body.GetChild (0))->GetText());
     }
 
 
