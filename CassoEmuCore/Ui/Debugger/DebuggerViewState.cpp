@@ -170,8 +170,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     //  An RWTS or driver breakpoint is listed at the routine it resolved to.
     for (const BreakpointInfo & info : breakpoints.breakpoints)
     {
-        SymbolTableId  table   = SymbolTableId::Main;
-        Word           address = info.resolved.value_or (info.address);
+        Word  address = info.resolved.value_or (info.address);
 
 
 
@@ -179,7 +178,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                           std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindName (address, snapshot.breakpoints.back().label, table);
+        session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
     }
 
     AddSessionStops (session, snapshot);
@@ -668,6 +667,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     const LineTable                       & table = session.GetFiles().GetLineTable();
     const DebugFile                       & file  = session.GetFiles().GetDebugFile();
     const std::vector<SourcePosition>     & atPc  = table.GetPositionsAt (snapshot.pc);
+    const SourcePosition                  * body  = table.GetInnermostAt (snapshot.pc);
     DebuggerViewSnapshot::SourceState       state;
     std::string                             key;
 
@@ -757,17 +757,24 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         return;
     }
 
-    if (!atPc.empty())
+    if (body != nullptr)
     {
         state.fileId     = atPc.front().file;
         state.line       = atPc.front().line;
-        state.bodyFileId = atPc.back().file;
-        state.bodyLine   = atPc.back().line;
-        state.depth      = atPc.back().depth;
+        state.bodyFileId = body->file;
+        state.bodyLine   = body->line;
+        state.depth      = body->depth;
 
+        //  A C line has no levels under it: the assembly a compiler wrote for
+        //  it isn't a macro body.
         for (const SourcePosition & position : atPc)
         {
             state.places.push_back ({ position.file, position.line });
+
+            if (&position == body)
+            {
+                break;
+            }
         }
     }
 

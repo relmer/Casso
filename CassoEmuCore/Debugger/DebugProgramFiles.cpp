@@ -295,24 +295,21 @@ void DebugProgramFiles::RemoveDebugFileData (Word first, Word last)
 
 bool DebugProgramFiles::TryGetSourceLine (Word address, std::string & file, int & line) const
 {
-    const std::vector<SourcePosition>  & positions = m_lineTable.GetPositionsAt (address);
-    int                                  fileId    = 0;
+    const SourcePosition  * position = m_lineTable.GetInnermostAt (address);
 
 
 
-    if (positions.empty() || IsDebugFileStale())
+    if (position == nullptr || IsDebugFileStale())
     {
         return false;
     }
 
-    fileId = positions.back().file;
-
     for (const DebugSourceFile & each : m_debugFile.files)
     {
-        if (each.id == fileId)
+        if (each.id == position->file)
         {
             file = each.name;
-            line = positions.back().line;
+            line = position->line;
             return true;
         }
     }

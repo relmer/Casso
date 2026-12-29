@@ -743,12 +743,11 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
     bool           isCode   = stop.breakpoint.has_value() && stop.breakpoint->kind == BreakpointKind::Address;
     bool           isMemory = stop.breakpoint.has_value() && stop.breakpoint->last <= stop.breakpoint->address &&
                               (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
-    SymbolTableId  table    = SymbolTableId::Main;
     std::string    name;
 
 
 
-    if ((isCode || isMemory) && m_parts->symbols.TryFindName (isCode ? stop.pc : stop.breakpoint->address, name, table))
+    if ((isCode || isMemory) && m_parts->symbols.TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
     {
         stop.breakpoint->symbol = name;
     }

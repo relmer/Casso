@@ -1351,9 +1351,12 @@ listing, which becomes a source view.
   Load symbols button, which picks the debug or symbol file to load; the
   source is matched against it once it loads.
 - The source files are looked for beside the debug file, then in the folders
-  where sources were found before. When one is not found, the pane reports it;
-  drag the file onto the debugger and it is matched by its hash, and its
-  folder is saved for next time. A file whose hash differs from the one in the
+  where sources were found before. A source that is not found doesn't open: a
+  load opens the first source that is found, and a stop in a missing one shows
+  the disassembly. Going to a missing source, such as from a breakpoint, opens
+  a message box with a **Browse...** button. You can also drag the file onto the
+  debugger. Either way it is matched by its hash, and its folder is saved for
+  next time. A file whose hash differs from the one in the
   debug file opens with a warning.
 - A source that is gone from beside the debug file and found in another
   folder opens with an infobar that shows the folder. When the copy's hash is
@@ -2371,7 +2374,7 @@ file. With that file loaded, the debugger lists a function's parameters and
 locals with their C types, expands structs, arrays and pointers, evaluates C
 expressions in watches and breakpoint conditions, steps by C statement, and
 lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
-is a walk-through. A cc65 program has source lines and breakpoints only; see
+is a walk-through. A cc65 program has source lines, breakpoints, and stepping, but no C values; see
 [cc65 programs](#cc65-programs). Calypsi's 6502 compiler and SDCC's 6502 port
 aren't supported. Support will be added if there is interest.
 
@@ -2632,12 +2635,25 @@ lists the tools.
 
 ### cc65 programs
 
-A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types, no globals, and
-no reliable locations for local variables, so it has no C values. Source lines, breakpoints and stepping work. When a cc65 debug file
-with C symbols loads, the console and MCP replies end with the line
+A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types and no reliable
+locations for local variables, so it has no C values. These work:
+
+- Stops, steps, and breakpoints go by C line. A step into a call to cc65's
+  library runs the library's code and stops at the next C line. A step into
+  hand-written assembly in the program stops there. To step through the
+  library, use `SRC OFF`.
+- A function or global can be typed by its C name: `BP main` and `WA count` find
+  the labels `_main` and `_count`. A C name is matched in its exact case, ahead
+  of any other symbol, so `draw` is the program's function and `DRAW` is the
+  ROM's. A global is watched as bytes, since the file has no type for it.
+- The call stack, the profiler, stop messages, and the Breakpoints pane list a
+  function by its C name. The disassembly and the symbols panes list its label.
+
+When a cc65 debug file with C symbols loads, the console and MCP replies end
+with the line
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables. Source lines, breakpoints, stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.
 ```
 
 with `<file>` the file's name without folders. The window also shows an infobar

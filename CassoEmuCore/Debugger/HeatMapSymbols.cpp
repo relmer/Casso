@@ -43,6 +43,11 @@ std::shared_ptr<const HeatMapSymbols> HeatMapSymbols::Build (const SymbolTable &
         for (const SymbolInfo & entry : entries)
         {
             copy->Add (entry.name, entry.address, entry.size, isLoaded, entry.isConstant);
+
+            if (symbols.HasCNames (table) && !entry.isConstant && entry.name.size() > 1 && entry.name[0] == '_')
+            {
+                copy->AddCName (entry.name.substr (1), entry.address, entry.size);
+            }
         }
     }
 
@@ -80,6 +85,46 @@ void HeatMapSymbols::Add (const std::string & name, Word address, Word size, boo
 
     m_programFirst = m_programFirst.has_value() ? std::min (*m_programFirst, address) : address;
     m_programLast  = std::max (m_programLast, std::min (last, kLastAddress));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapSymbols::AddCName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapSymbols::AddCName (const std::string & name, Word address, Word size)
+{
+    (void) m_cNames.try_emplace (name, Entry { address, size });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapSymbols::Find
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const HeatMapSymbols::Entry * HeatMapSymbols::Find (const std::string & name) const
+{
+    auto  c     = m_cNames.find  (name);
+    auto  found = m_symbols.find (SymbolTable::ToUpper (name));
+
+
+
+    if (c != m_cNames.end())
+    {
+        return &c->second;
+    }
+
+    return (found != m_symbols.end()) ? &found->second : nullptr;
 }
 
 
@@ -126,16 +171,16 @@ bool HeatMapSymbols::TryPeek (Word, Byte &) const
 
 bool HeatMapSymbols::TryResolveSymbol (const std::string & name, Word & address) const
 {
-    auto  found = m_symbols.find (SymbolTable::ToUpper (name));
+    const Entry  * found = Find (name);
 
 
 
-    if (found == m_symbols.end())
+    if (found == nullptr)
     {
         return false;
     }
 
-    address = found->second.address;
+    address = found->address;
     return true;
 }
 
@@ -151,16 +196,16 @@ bool HeatMapSymbols::TryResolveSymbol (const std::string & name, Word & address)
 
 bool HeatMapSymbols::TryGetSize (const std::string & name, Word & size) const
 {
-    auto  found = m_symbols.find (SymbolTable::ToUpper (name));
+    const Entry  * found = Find (name);
 
 
 
-    if (found == m_symbols.end() || found->second.size == 0)
+    if (found == nullptr || found->size == 0)
     {
         return false;
     }
 
-    size = found->second.size;
+    size = found->size;
     return true;
 }
 

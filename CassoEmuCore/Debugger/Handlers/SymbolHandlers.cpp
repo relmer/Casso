@@ -550,6 +550,7 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     else
     {
         session.GetSymbols().SetEnabled (table, true);
+        session.GetSymbols().SetCNames  (table, hasCSymbols);
         session.GetSymbols().AddOrigin  (table, base);
     }
 

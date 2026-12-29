@@ -337,6 +337,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CAutoWatchTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CVariableTipsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Cc65ProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceStepTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\StepFilterTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CallHistoryShellTests.cpp" />
