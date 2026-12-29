@@ -58,11 +58,16 @@ namespace SourceDocumentInputTests
     public:
         void  RunDebuggerAction (const DebuggerAction & action) override { echoes.push_back (action.echo); }
 
-        SourceLookup  FindDebuggerSource (const DebugSourceFile &, const std::wstring &, const std::string &) override
+        SourceLookup  FindDebuggerSource (const DebugSourceFile & record, const std::wstring &, const std::string &) override
         {
             SourceLookup  lookup;
 
 
+
+            if (missing.contains (record.name))
+            {
+                return lookup;
+            }
 
             lookup.match = SourceMatch::Exact;
             lookup.path  = L"C:\\Work\\main.a65";
@@ -74,6 +79,7 @@ namespace SourceDocumentInputTests
 
         std::vector<std::string>  echoes;
         std::string               columns;
+        std::set<std::string>     missing;      // the files that aren't found
     };
 
 
@@ -119,6 +125,15 @@ namespace SourceDocumentInputTests
         using DebuggerWindow::OperandTipCell;
         using DebuggerWindow::OperandTipScreen;
         using DebuggerWindow::OnMappedCommand;
+        using DebuggerWindow::ShowMessageBox;
+
+        int  ShowMessageBox (HWND, const std::wstring & text, const wchar_t *, UINT, const std::vector<DxuiMessageBoxButton> &, int) override
+        {
+            asked.push_back (text);
+            return IDCANCEL;
+        }
+
+        std::vector<std::wstring>  asked;
     };
 
 
@@ -392,6 +407,106 @@ namespace SourceDocumentInputTests
 
             Assert::IsTrue (window.GetSourceGroup().IsOpen (0), L"the document opens");
             Assert::IsTrue (window.GetSourceGroup().GetDocument (0).IsShown(), L"in front of its group");
+        }
+
+
+        //  main.a65 and a second file, second.a65, with the PC in neither.
+        static std::shared_ptr<DebuggerViewSnapshot>  MakeTwoFileSnapshot()
+        {
+            auto             snapshot = MakeSnapshot();
+            DebugSourceFile  second;
+
+
+
+            second.id   = 1;
+            second.name = "second.a65";
+            snapshot->source->files.push_back (second);
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            return snapshot;
+        }
+
+
+        TEST_METHOD (ALoadPassesAFileThatIsntFound)
+        {
+            CassoTheme    theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost    host;
+            SourceWindow  window (theme, host);
+
+
+
+            host.missing = { "main.a65" };
+            window.GetSourceGroup().ShowNextLoad();
+            window.TakeSnapshot (MakeTwoFileSnapshot());
+
+            Assert::IsTrue   (window.GetSourceGroup().IsOpen (0), L"the file that is found opens");
+            Assert::IsFalse  (window.GetSourceGroup().IsOpen (1), L"and no other");
+            Assert::AreEqual (1, window.GetSourceGroup().GetDocument (0).GetModel().GetFileId());
+            Assert::IsTrue   (window.asked.empty());
+        }
+
+
+        TEST_METHOD (ALoadWithNoFileFoundOpensNothing)
+        {
+            CassoTheme    theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost    host;
+            SourceWindow  window (theme, host);
+
+
+
+            host.missing = { "main.a65", "second.a65" };
+            window.GetSourceGroup().ShowNextLoad();
+            window.TakeSnapshot (MakeTwoFileSnapshot());
+
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0));
+            Assert::IsTrue  (window.asked.empty(), L"a load opens no message box");
+        }
+
+
+        TEST_METHOD (AStopInAFileThatIsntFoundOpensNothing)
+        {
+            CassoTheme    theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost    host;
+            SourceWindow  window (theme, host);
+
+
+
+            host.missing = { "main.a65" };
+            window.TakeSnapshot (MakeSnapshot());
+
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0));
+            Assert::IsTrue  (window.asked.empty(), L"a stop opens no message box");
+
+            window.GetSourceGroup().ShowLine (0, 2);
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0), L"nor does a disassembly row's line open it");
+        }
+
+
+        //  Going to a source that isn't found is reported, with no tab.
+        TEST_METHOD (GoingToAFileThatIsntFoundIsReported)
+        {
+            CassoTheme    theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost    host;
+            SourceWindow  window (theme, host);
+
+
+
+            host.missing = { "main.a65" };
+            window.TakeSnapshot (MakeSnapshot());
+            window.GetSourceGroup().Open (0, 2, true);
+
+            Assert::IsFalse  (window.GetSourceGroup().IsOpen (0));
+            Assert::AreEqual ((size_t) 1, window.asked.size());
+            Assert::IsTrue   (window.asked[0].starts_with (L"main.a65 was not found."));
+
+            Assert::IsFalse  (window.GetSourceGroup().ShowPc (false));
+            Assert::AreEqual ((size_t) 1, window.asked.size(), L"not reported while stepping by instruction");
+            Assert::IsFalse  (window.GetSourceGroup().ShowPc());
+            Assert::AreEqual ((size_t) 2, window.asked.size());
+
+            host.missing.clear();
+            window.GetSourceGroup().Open (0, 2, true);
+            Assert::IsTrue   (window.GetSourceGroup().IsOpen (0), L"found now, so it opens");
         }
 
 

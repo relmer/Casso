@@ -763,7 +763,8 @@ void DebuggerWindow::ToggleSourceLineNumbers()
 //  DebuggerWindow::ShowNextStatement
 //
 //  Bring the code panes to the PC: the disassembly, and the PC's line in its
-//  source file when it has one. The view of the step mode comes forward.
+//  source file when it has one. The view of the step mode comes forward. A
+//  source file that isn't found is reported only while stepping by source.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -780,7 +781,7 @@ void DebuggerWindow::ShowNextStatement()
         return;
     }
 
-    (void) m_sources->ShowPc();
+    (void) m_sources->ShowPc (false);
     ShowCode (std::nullopt);
 }
 
