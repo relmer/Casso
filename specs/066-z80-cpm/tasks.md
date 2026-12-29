@@ -1,0 +1,183 @@
+# Tasks: Z80 and CP/M
+
+**Input**: Design documents from `specs/066-z80-cpm/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: Included. The spec requires them (FR-040 to FR-043).
+
+**Rules for every task**: Follow `.github/copilot-instructions.md`. No code, tables, or comments from another emulator (FR-007). Build with `scripts\Build.ps1` and test with `scripts\RunTests.ps1 -Filter <word>`. Commit once per phase. Never open a Casso window without the owner's go-ahead.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies)
+- **[Story]**: The task's user story
+
+---
+
+## Phase 1: Setup
+
+- [ ] T001 Run `scripts\FetchRoms.ps1 -Fixtures` in this worktree, build with `scripts\Build.ps1`, and record the unit suite's result as the baseline for FR-039
+- [ ] T002 Add the `CassoCore/Z80/` folder and the new files' entries to `CassoCore/CassoCore.vcxproj` and its filters, and a `Z80` folder to `UnitTest/UnitTest.vcxproj`
+- [ ] T003 [P] Record the baseline 6502 speed with `ScenarioTests/EmulationPerformanceTests.cpp` for SC-006, in `specs/066-z80-cpm/research.md`
+
+---
+
+## Phase 2: Foundational - the Z80 (User Story 6, P1)
+
+**Goal**: A Z80 that passes the published vectors, tested with no Apple around it. Every other story needs it.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter Z80` and `scripts\RunHarteTests.ps1 -Cpu z80`.
+
+### Tests first
+
+- [ ] T004 [P] [US6] Add `z80` to `scripts/GenerateHarteTests.py`: download the SingleStepTests Z80 JSON, and write one binary file per opcode with registers (including WZ, Q, IFF1, IFF2, IM, and R), memory, port values, and the T-state count before and after
+- [ ] T005 [P] [US6] Add `z80` to `scripts/ReduceHarteVectors.py` and `scripts/EmbedHarteVectors.py`, and commit the reduced set under `UnitTest/HarteVectors/z80/`, with the project's MIT license text beside it
+- [ ] T006 [US6] Add `UnitTest/Z80/TestZ80Bus.h`, an `IZ80Bus` over a 64 KB array with a list of port values, and `UnitTest/Z80/Z80VectorTests.cpp`, which runs every embedded vector, asserts a nonzero vector count for every opcode of every group first, and fails when a vector file is missing
+- [ ] T007 [P] [US6] Add `-Cpu z80` to `scripts/RunHarteTests.ps1`, using `CASSO_HARTE_DIR` as the 6502 run does
+
+### Implementation
+
+- [ ] T008 [P] [US6] Add `CassoCore/IZ80Bus.h` and `CassoCore/IZ80DebugInfo.h` as in `contracts/z80-bus.md`
+- [ ] T009 [P] [US6] Add `CassoCore/Z80/Z80Registers.h` with the fields in `data-model.md`
+- [ ] T010 [P] [US6] Add `CassoCore/Z80/Z80Alu.h` and `.cpp`: 8-bit and 16-bit add, subtract, compare, the logic operations, increments, decrements, rotates, shifts, `DAA`, and the block-instruction flags, each returning the result and F with bits 3 and 5 set as a real Z80 sets them, with `UnitTest/Z80/Z80AluTests.cpp`
+- [ ] T011 [US6] Add `CassoCore/Z80/CpuZ80.h` and `.cpp`: `ICpu`, `IZ80DebugInfo`, reset ("PC, I, R, IFF1, IFF2, and IM are 0. SP and AF are $FFFF"), the fetch with the R increment, and the unprefixed group decoded by bit fields, with T-states (FR-004)
+- [ ] T012 [P] [US6] Add the CB group in `CassoCore/Z80/CpuZ80Cb.cpp`, including `SLL` and the WZ effect on `BIT n,(HL)`
+- [ ] T013 [P] [US6] Add the ED group in `CassoCore/Z80/CpuZ80Ed.cpp`: the block instructions with their repeat T-states, `IN` and `OUT` through `IZ80Bus`, `IM`, `RETN`, `RETI`, `LD A,I`, `LD A,R`, `RRD`, `RLD`, the 16-bit `ADC` and `SBC`, and the duplicate and undefined codes
+- [ ] T014 [US6] Add the DD, FD, DDCB, and FDCB groups in `CassoCore/Z80/CpuZ80Index.cpp`, including the IXH, IXL, IYH, and IYL forms, the forms that also load a register, and a prefix followed by another prefix
+- [ ] T015 [US6] Add interrupts to `CassoCore/Z80/CpuZ80.cpp`: NMI, INT in modes 0, 1, and 2 through `AcknowledgeInterrupt`, the delay after `EI`, `HALT`, and the Q latch, with `UnitTest/Z80/Z80InterruptTests.cpp`
+- [ ] T016 [US6] Run the reduced vectors and then the full set, fix every failure, and write the full run's result in `specs/066-z80-cpm/research.md`
+- [ ] T017 [US6] Stub `Z80Alu`'s add to return a constant, confirm `Z80VectorTests` fails, and restore it (the mutation check in copilot-instructions.md)
+
+### Exercisers (only if the owner allows the download, research R5)
+
+- [ ] T018 [US6] Add `scripts/FetchZ80Exercisers.ps1`, which fetches ZEXDOC and ZEXALL to a gitignored folder outside `UnitTest/`, and have `RunTests.ps1 -Scenario` call it
+- [ ] T019 [US6] Add `ScenarioTests/Z80ExerciserTests.cpp`: load the program at 0100H, stub BDOS calls 2 and 9 at 0005H, run one test method per exerciser group, fail on any group that prints an error or when the program is missing, with each method under the scenario time limit
+
+**Checkpoint**: The Z80 passes its vectors. Commit.
+
+---
+
+## Phase 3: User Story 1 - Boot CP/M on a SoftCard (P1)
+
+**Goal**: The stock CP/M 2.23 disk boots to `A>` on a //e and a ][+.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter Z80Card`, then `-Scenario -Filter CpmBoot`.
+
+### Tests first
+
+- [ ] T020 [P] [US1] Add `UnitTest/EmuTests/Z80AddressMapTests.cpp`: every row of the FR-015 table, both ends of each range, and that the map is one-to-one over 64 KB
+- [ ] T021 [US1] Add `UnitTest/EmuTests/Z80CardTests.cpp` to `MachineTests/MachineTests.vcxproj`: a 6502 write to $C400 starts a Z80 program placed at $1000; the Z80's write to E400H returns to the 6502 at the next instruction; a read of $C400 doesn't switch; the Z80 starts at 0 after reset and continues otherwise; a reset during Z80 execution returns to the 6502; machine cycles advance by half the T-states; a pending IRQ is taken by the 6502 after the switch back; `IN` returns $FF; a Z80 write to E010H clears the keyboard strobe
+
+### Implementation
+
+- [ ] T022 [P] [US1] Add `CassoEmuCore/Machines/Apple2/Common/Z80AddressMap.h` and `.cpp`
+- [ ] T023 [P] [US1] Add `CassoEmuCore/Core/ICoprocessor.h` as in `contracts/z80-bus.md`
+- [ ] T024 [US1] Add `CassoEmuCore/Machines/Apple2/Common/Z80Card.h` and `.cpp`: a `MemoryDevice` on the control page, `IZ80Bus` over `MemoryBus` through `Z80AddressMap`, `ICoprocessor` with "tStatesPerCycle: 2" and the remainder, floating-bus reads, and soft reset and power cycle that stop and reset the Z80
+- [ ] T025 [US1] Call the coprocessor from `MachineHost::StepOne` in `CassoEmuCore/Shell/MachineHost.cpp` and `.h`, and check that `RunCycles` terminates when a step returns 0 cycles
+- [ ] T026 [US1] Add `kpszSoftCardDevice = "softcard"` to `CassoEmuCore/Core/MachineConfig.h`, register `Z80Card::Create` in `CassoEmuCore/Core/ComponentRegistry.cpp`, and wire the card to the host in `CassoEmuCore/Shell/MachineBuilder.cpp`
+- [ ] T027 [US1] Add the SoftCard to the add-on cards in `CassoEmuCore/Ui/Settings/SlotCards.cpp`, in one slot at a time, with the proposed label from `contracts/settings.md` marked as waiting for approval, and extend `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/MachineConfigTests.cpp`
+- [ ] T028 [US1] Add `ScenarioTests/CpmBootTests.cpp`: boot the stock CP/M 2.23 disk on a //e and on a ][+ with a SoftCard in slot 4 until the text screen has `A>`, type `DIR`, and check a file from the disk's directory; fail when the disk can't be fetched
+- [ ] T029 [US1] Add a test to `ScenarioTests/CpmBootTests.cpp` that the same disk on a //e with no SoftCard ends at the loader's message
+
+**Checkpoint**: CP/M boots on a SoftCard. Commit.
+
+---
+
+## Phase 4: User Story 2 - Boot CP/AM on a //c with a Z-RAM Ultra (P1)
+
+**Goal**: The stock CP/AM 5.1 disk boots to `A>` on a //c with a Z-RAM Ultra 3.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Scenario -Filter CpmBoot`.
+
+- [ ] T030 [US2] Decode the Z-RAM Ultra 2 GAL fuse maps from the Apple II Documentation Project (research R9) and write the equations and the control page they imply, or that they don't settle it, in `specs/066-z80-cpm/research.md`
+- [ ] T031 [US2] Read how a write to $C100-$CFFF is dispatched on a //c (`Apple2cRomBank`, `CxxxRomRouter`, `MemoryBus::WriteByte`) and write the chosen way to deliver control-page writes to a `Z80Card` in `specs/066-z80-cpm/research.md` (research R7)
+- [ ] T032 [US2] Add `zramUltraModel` and `zramUltraKB` to `CassoEmuCore/Core/MachineConfig.h` and `.cpp` with the validation in `data-model.md` ("a size the model can't have becomes the nearest smaller size, or 256"), and to `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, with tests in `UnitTest/EmuTests/MachineConfigTests.cpp`
+- [ ] T033 [US2] Add `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.h` and `.cpp` with the model and, for model 3, a `Z80Card` on the control page constant, built by `CassoEmuCore/Shell/MachineBuilder.cpp` for a //c only
+- [ ] T034 [US2] Add machine tests to `UnitTest/EmuTests/ZRamUltraTests.cpp` (in `MachineTests.vcxproj`): on a //c with model 3 a write to the control page starts the Z80 and the firmware ROM reads the same at that page; with model 1, 2, or none the write does nothing
+- [ ] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3 boots to `A>` in 80 columns, and on a //c with model 2 ends at the loader's message
+
+**Checkpoint**: CP/AM boots on a //c. Commit.
+
+---
+
+## Phase 5: User Story 3 - Run CP/M programs (P2)
+
+**Goal**: Programs on the stock disks run, with disk writes and the printer.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Scenario -Filter CpmProgram`.
+
+- [ ] T036 [US3] Add `ScenarioTests/CpmProgramTests.cpp`: on each card, copy a file from A: to a blank CP/M disk in B: with `PIP`, and compare the copy with the original through `CpmVolume`
+- [ ] T037 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: start MBASIC from the CP/M 2.23 disk, run `PRINT 2+2`, and check the screen
+- [ ] T038 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: `PIP LST:=` a text file with a printer card in slot 1 and check the text Casso's printer received
+- [ ] T039 [US3] With the owner's go-ahead for a window and a disk the owner supplies, start WordStar, dBASE II, or Turbo Pascal on each card and write the result in `specs/066-z80-cpm/research.md` (SC-004)
+- [ ] T040 [US3] Fix what T036 to T039 find, each with a Z80 or card test that fails without the fix
+
+**Checkpoint**: Commit.
+
+---
+
+## Phase 6: User Story 4 - More memory on a //c (P2)
+
+**Goal**: The Z-RAM Ultra's banks, selected at $C073.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter ZRamUltra`.
+
+- [ ] T041 [US4] Check whether `MemoryBus` accepts a null page that sends an access to the device list, choose how an unpopulated bank is mapped, and write it in `specs/066-z80-cpm/research.md` (research R8)
+- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write
+- [ ] T043 [US4] Add the bank set and `SelectAuxBank` to `CassoEmuCore/Machines/Apple2/Apple2e/Apple2eMmu.h` and `.cpp`, with a separate accessor for the video's bank 0, and no change in behavior with one bank
+- [ ] T044 [US4] Handle the $C073 write in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, keeping the paddle strobe, and size the bank set from `zramUltraKB` ("256 or 512 for model 1. 256, 512, 768, or 960 for models 2 and 3")
+- [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, labels from `contracts/settings.md` marked as waiting for approval, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
+- [ ] T046 [US4] Add to `ScenarioTests/CpmBootTests.cpp`: under CP/AM on a //c with model 3 and 512 KB, run `RAMDRIVE` and copy a file to the RAM drive and back
+
+**Checkpoint**: Commit.
+
+---
+
+## Phase 7: User Story 5 - Clock on a //c (P3)
+
+**Goal**: The OKI 6242B on models 2 and 3.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter Oki6242`.
+
+- [ ] T047 [P] [US5] Add `UnitTest/EmuTests/Oki6242Tests.cpp`: each time register for a fixed time from a fake time source, 12-hour and 24-hour modes, the third-write rule, and a read that restarts the count
+- [ ] T048 [US5] Add `CassoEmuCore/Devices/Oki6242.h` and `.cpp` with the registers in `contracts/hardware.md`, on the time-source interface the ThunderClock uses
+- [ ] T049 [US5] Merge the clock's nibble into $C060-$C06F reads and pass writes to it in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, for models 2 and 3
+- [ ] T050 [US5] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's `HOLD_CLOCK` and `READ_TIME` routines as a 6502 program return the fake time on model 2; bit 7 of $C061 is the button with the clock present; model 1 reads as a //c with no board
+
+**Checkpoint**: Commit.
+
+---
+
+## Phase 8: Debugger, boot check, and polish
+
+- [ ] T051 Add a machine test in `UnitTest/EmuTests/Z80CardTests.cpp` that a single step through `MachineHost::StepOne` during Z80 execution executes one Z80 instruction, that the 6502's PC doesn't change, and that a 6502 breakpoint at an address the Z80 executes doesn't fire (FR-034)
+- [ ] T052 Remove the CP/M system case from `UnemulatedHardware::Find` in `CassoEmuCore/DiskCheck/UnemulatedHardware.cpp`, build the boot check's machine with a Z80 card for a disk `IsCpmSystem` accepts, and report booted for a CP/M prompt in `CassoEmuCore/DiskCheck/BootProbe.cpp`, with tests in `UnitTest/DiskCheck/`
+- [ ] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
+- [ ] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
+- [ ] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
+- [ ] T056 Send the owner the list of new labels and messages for approval, and apply the approved text (FR-038)
+- [ ] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
+- [ ] T058 Update `CHANGELOG.md` and `README.md` last, and comment on issue 65 with the corrections in the spec
+
+---
+
+## Dependencies
+
+- Phase 2 blocks every later phase.
+- Phase 3 (US1) blocks Phase 4 (US2), which reuses `Z80Card` and the `MachineHost` change.
+- Phase 5 (US3) needs Phases 3 and 4.
+- Phase 6 (US4) needs T032 and T033 from Phase 4. T046 needs all of Phase 4.
+- Phase 7 (US5) needs T033.
+- Phase 8 needs Phases 3 and 4. T055 and T056 need Phases 6 and 7.
+
+## Parallel opportunities
+
+- T004, T005, T007, T008, T009, and T010 touch different files.
+- T012 and T013 are separate files once T011 has the class.
+- T020, T022, and T023 are separate files.
+- Phases 6 and 7 touch different parts of `ZRamUltra` and can be done in either order.
+
+## Order of delivery
+
+Phase 2 first, to its checkpoint, because a Z80 that passes its vectors is what makes the card work short. Then the SoftCard, then the Z-RAM Ultra's Z80, then programs, memory, and the clock. The feature goes to the owner as one branch when every phase is done. Master is merged in after `Debugger` lands, before Phase 8's final run.
