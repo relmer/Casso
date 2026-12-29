@@ -25,9 +25,10 @@
 RunPage::RunPage (IDriveTestHost & host, DriveTestServices & services)
     : DriveTestFormPane (host),
       m_services        (services),
-      m_choice          (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
-                         [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
-                         [this]() { RequestRebuild(); })
+      m_choice          (host, DiskChoiceView::Callbacks { [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
+                                                     [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
+                                                     [this]() { RequestRebuild(); },
+                                                     [this]() { Layout (m_content); } })
 {
 }
 
@@ -114,14 +115,20 @@ void RunPage::CreateControls()
         CreateDisk();
     }
 
-    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.status != DiagnosticStatus::NoDisk && (report.testId == ReadTestData::kTestId || report.testId == DiskRecoveryScan::kTestId); }))
+    if (m_disk.HasDisk() || std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.status != DiagnosticStatus::NoDisk && report.testId != DriveSpeedTest::kTestId; }))
     {
-        m_choice.Create (*m_panel, m_services, m_runId);
+        m_choice.Create (*m_panel, m_services, m_runId, !m_disk.HasDisk());
 
         for (IDxuiControl * stop : m_choice.GetStops())
         {
             AddStop (*stop);
         }
+    }
+
+    //  The diagnosis and its button are below the choice of the disk.
+    if (m_diskView.rerun != nullptr)
+    {
+        AddStop (*m_diskView.rerun);
     }
 
     for (const RunSection & section : m_model.GetSections())
@@ -203,8 +210,6 @@ void RunPage::CreateDisk()
                 m_services.openVerify (m_driveId);
             }
         });
-
-        AddStop (*m_diskView.rerun);
     }
 }
 
@@ -706,6 +711,8 @@ void RunPage::CreateView (SectionView & view)
 {
     m_readTest    = std::make_unique<ReadTestView> (m_host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); });
     view.readTest = m_readTest.get();
+
+    m_readTest->SetOnResized ([this]() { Layout (m_content); });
 }
 
 
@@ -760,7 +767,7 @@ void RunPage::PlaceControls (int left, int right, int top)
 
     if (m_diskView.heading != nullptr)
     {
-        top = PlaceDisk (left, right, top) + gap;
+        top = PlaceDisk (left, right, top) + (m_choice.IsShown() ? ToPx (kRowGapDip) : gap);
     }
 
     if (m_choice.IsShown())
@@ -1020,6 +1027,11 @@ bool RunPage::HandleKey (const DxuiKeyEvent & ev)
     if (isField)
     {
         return DriveTestFormPane::HandleKey (ev);
+    }
+
+    if (m_isVisible && m_choice.HandleKey (GetFocusedControl(), ev))
+    {
+        return true;
     }
 
     if (isCells && DriveTestFormPane::HandleKey (ev))

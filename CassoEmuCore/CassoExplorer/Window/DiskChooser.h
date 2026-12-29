@@ -32,6 +32,18 @@ public:
     bool  Choose (const std::vector<std::string> & runIds);
     bool  Apply  (const std::vector<std::string> & runIds, const DiskChoice & choice);
 
+    //  Before a run is saved: puts it under `diskId`, the disk whose page it was
+    //  started from. A read of other data has a prompt first, and a run with an
+    //  ID from the disk is not changed.
+    void  SetPlannedDisk (DiagnosticRun & run, const std::string & diskId);
+
+    //  After the run is saved: a message when the ID on the disk was another
+    //  disk's.
+    void  ReportOtherDisk (const DiagnosticRun & run, const std::string & diskId);
+
+    //  Which other runs move when the disk of these runs changes, or empty.
+    static std::wstring  GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds);
+
 private:
     ExplorerContext    & m_context;
     IDriveTestHost     & m_host;

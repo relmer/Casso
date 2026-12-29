@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DiskPicture.h"
 
 
 
@@ -510,10 +511,15 @@ void DriveTestFormPane::RestoreFocus (int index, const std::string & kind)
     bool            isButton = kind == typeid (DxuiButton).name();
     bool            isSame   = stop != nullptr && !isButton && kind == typeid (*stop).name();
     int             main     = FindStop (FindMainButton());
+    int             target   = FindStop (TakeFocusTarget());
 
 
 
-    if (isSame || main >= 0)
+    if (target >= 0)
+    {
+        FocusAt (target);
+    }
+    else if (isSame || main >= 0)
     {
         FocusAt (isSame ? index : main);
     }
@@ -802,6 +808,37 @@ bool DriveTestFormPane::BeginRename()
     }
 
     return canRename;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::HasMotion
+//
+//  The outlines of a disk picture move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestFormPane::HasMotion() const
+{
+    const DiskPicture  * picture = nullptr;
+
+
+
+    for (const IDxuiControl * stop : m_stops)
+    {
+        picture = dynamic_cast<const DiskPicture *> (stop);
+
+        if (picture != nullptr && picture->HasMotion())
+        {
+            return m_isVisible;
+        }
+    }
+
+    return false;
 }
 
 

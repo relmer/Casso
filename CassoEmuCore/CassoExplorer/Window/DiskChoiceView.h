@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Window/DiskChoiceForm.h"
 #include "CassoLink/Diagnostics/DiskMatch.h"
 
 class  IDriveTestHost;
@@ -15,14 +16,14 @@ struct DriveTestServices;
 //
 //  DiskChoiceView
 //
-//  The Disk line of a saved run's results: the disk the run is on, or "No name",
-//  and a button that picks the disk. When the run has no disk and its data
-//  matches an earlier read, the line also has the matching disk, with a button
-//  that accepts it.
-//
+//  The part of a saved run's page that picks the run's disk. It is one of three:
+//  the disk with a button that changes it; the question whether the disk is one
+//  whose data matches, with Yes, No, and the reasons; or the drop-down of disks.
+//  No opens the drop-down, and a read test with no match starts with it open.
 //  A page calls Create in its CreateControls, adds the controls of GetStops to its
-//  walk, and calls Place in its PlaceControls. `onChanged` is called after the
-//  run's disk changes.
+//  walk, calls Place in its PlaceControls, and calls HandleKey before its
+//  other keys. onChanged is called when the page must be built again, and onResized
+//  when it must be laid out again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,44 +35,74 @@ public:
     static constexpr int                kGapDip       = 8;
     static constexpr const wchar_t    * kNoNameText   = L"No name";
     static constexpr const wchar_t    * kChooseText   = L"Choose disk...";
-    static constexpr const wchar_t    * kAcceptText   = L"Yes, add it";
-    static constexpr const wchar_t    * kAnotherText  = L"Choose another...";
+    static constexpr const wchar_t    * kYesText      = L"Yes";
+    static constexpr const wchar_t    * kNoText       = L"No";
+    static constexpr const wchar_t    * kSaveText     = L"Save";
+    static constexpr const wchar_t    * kCancelText   = L"Cancel";
+    static constexpr const wchar_t    * kWhichText    = L"Which disk is this?";
+    static constexpr const wchar_t    * kNoMatchText  = L"No disk that was read earlier has the same data.";
+    static constexpr const wchar_t    * kTooFewText   = L"This disk has too little readable data to compare with earlier reads.";
 
-    using MeasureFn = std::function<int (const DxuiLabel & label, int widthPx)>;
-    using WidthFn   = std::function<int (const std::wstring & label)>;
-    using ChangeFn  = std::function<void()>;
+    struct Callbacks
+    {
+        std::function<int (const DxuiLabel & label, int widthPx)>  measure;
+        std::function<int (const std::wstring & label)>            buttonWidth;
+        std::function<void()>                                      onChanged;
+        std::function<void()>                                      onResized;
+    };
 
-    DiskChoiceView (IDriveTestHost & host, MeasureFn measure, WidthFn buttonWidth, ChangeFn onChanged);
+    DiskChoiceView (IDriveTestHost & host, Callbacks callbacks);
 
-    //  For a run that isn't saved, no controls are created.
-    void  Create  (DxuiScrollPanel & panel, DriveTestServices & services, const std::string & runId);
+    //  For a run that isn't saved, no controls are created. A page that has
+    //  the disk's label elsewhere has only the button, with isLabelShown false.
+    void  Create  (DxuiScrollPanel & panel, DriveTestServices & services, const std::string & runId, bool isLabelShown = true);
     void  Clear   ();
-    bool  IsShown () const { return m_caption != nullptr; }
+    bool  IsShown () const { return m_buttons[0] != nullptr; }
 
     std::vector<IDxuiControl *>  GetStops () const;
 
     //  Returns the bottom of the view.
     int  Place (DxuiScrollPanel & panel, int left, int right, int top);
 
-    const DiskMatch  & GetMatch () const { return m_match; }
-    DxuiLabel        * GetDisk  () const { return m_disk; }
+    //  Enter in the name's field saves the disk. Returns false for a control
+    //  that isn't the view's.
+    bool  HandleKey (IDxuiControl * focused, const DxuiKeyEvent & ev);
 
-    static std::wstring  GetMatchText (const TestDisk & disk, const DiskMatch & match);
+    //  The control that has the focus after No, Choose disk..., or Cancel
+    //  built the page again, or null.
+    IDxuiControl  * TakeFocusTarget ();
+
+    const DiskMatch  & GetMatch  () const { return m_match; }
+    DxuiLabel        * GetTitle  () const { return m_title; }
+    DiskChoiceForm   & GetForm   ()       { return m_form; }
+
+    //  The buttons in order: Yes and No, Save and Cancel, or Choose disk...
+    DxuiButton       * GetButton (size_t index) const { return m_buttons[index]; }
+
+    static std::wstring  GetQuestionText (const TestDisk & disk);
+    static std::wstring  GetReasonText   (const DiskMatch & match);
 
 private:
-    void  Choose ();
-    void  Accept ();
+    void  CreateLine     (DxuiScrollPanel & panel, const TestDisk * disk, bool isLabelShown);
+    void  CreateQuestion (DxuiScrollPanel & panel, const TestDisk & disk);
+    void  CreateForm     (DxuiScrollPanel & panel, const DiagnosticRun & run, const TestDisk * disk, bool canCancel);
+    void  AddButton      (DxuiScrollPanel & panel, size_t index, const wchar_t * label, bool isPrimary, std::function<void()> onClick);
+    void  OpenForm       (bool isOpen);
+    void  UpdateSave     ();
+    void  Save           (const DiskChoice & choice);
+    void  SaveForm       ();
 
-    IDriveTestHost     & m_host;
-    MeasureFn            m_measure;
-    WidthFn              m_buttonWidth;
-    ChangeFn             m_onChanged;
-    DriveTestServices  * m_services   = nullptr;   // non-owning
-    std::string          m_runId;
-    DiskMatch            m_match;
-    DxuiLabel          * m_caption    = nullptr;
-    DxuiLabel          * m_disk       = nullptr;
-    DxuiLabel          * m_suggestion = nullptr;
-    DxuiButton         * m_accept     = nullptr;
-    DxuiButton         * m_choose     = nullptr;
+    IDriveTestHost               & m_host;
+    Callbacks                      m_callbacks;
+    DriveTestServices            * m_services       = nullptr;   // non-owning
+    std::string                    m_runId;
+    DiskMatch                      m_match;
+    bool                           m_hasEnough      = false;
+    DiskChoiceForm                 m_form;
+    bool                           m_isFormOpen     = false;
+    bool                           m_isFocusPending = false;
+    DxuiLabel                    * m_caption        = nullptr;
+    DxuiLabel                    * m_title          = nullptr;
+    DxuiLabel                    * m_reason         = nullptr;
+    std::array<DxuiButton *, 2>    m_buttons        = {};
 };

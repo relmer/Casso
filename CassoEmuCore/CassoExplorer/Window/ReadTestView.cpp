@@ -316,6 +316,20 @@ void ReadTestView::CreateResult (DxuiScrollPanel & panel, const ReadTestData & d
         m_files->SetRows       (rows);
         m_files->SetChosenText (L"Highlighted on the disk");
         m_files->SetOnChoose   ([this] (int file) { Highlight (file); });
+
+        //  With no errors, every row is a file that reads well.
+        if (m_files->HasChoices() && !data.GetCounts().HasError())
+        {
+            m_files->SetSummary (std::format (L"{} {}", rows.size(), rows.size() == 1 ? L"file" : L"files"), [this]()
+            {
+                if (m_onResized)
+                {
+                    m_onResized();
+                }
+
+                m_host.Invalidate();
+            });
+        }
     }
 }
 

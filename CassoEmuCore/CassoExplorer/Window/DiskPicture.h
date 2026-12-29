@@ -111,6 +111,8 @@ struct DiskPicturePalette
 //
 //  A sector that is no longer fresh fades to the color of its mark, and the
 //  head slides to its track. With Windows animations off both change at once.
+//  The dashes of an area's outline move clockwise around it. They don't move with
+//  Windows animations off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,6 +125,7 @@ public:
     static constexpr int      kNoTrack          = -1;
     static constexpr int      kFadeMs           = 400;
     static constexpr int      kHeadMs           = 120;
+    static constexpr int      kDashMs           = 1000;
 
     using CellList  = std::array<DiskPictureCell, kCellCount>;
     using TurnList  = std::array<double, kTrackCount>;
@@ -152,6 +155,9 @@ public:
     void  SetAnimated   (bool isAnimated) { m_isAnimated = isAnimated; }
 
     bool                                  IsGridShown () const { return m_isGrid; }
+
+    //  True with an outline to move, so the picture has to be painted again.
+    bool                                  HasMotion   () const { return m_isAnimated && !m_isGrid && !m_areas.empty(); }
     const CellList                      & GetCells    () const { return m_cells; }
     const std::vector<DiskPictureArea>  & GetAreas    () const { return m_areas; }
     DriveCellTips                       & GetTips     ()       { return m_tips; }
@@ -191,6 +197,8 @@ private:
     static constexpr double   kAreaMarginTurn   = 0.01;
     static constexpr float    kEyePx            = 1.0e6f;
     static constexpr float    kDashDip          = 5.0f;
+    static constexpr double   kDashShare        = 0.6;
+    static constexpr float    kOutlineEdgeDip   = 1.0f;
     static constexpr float    kAreaLineDip      = 1.5f;
     static constexpr float    kCommonLineDip    = 1.0f;
     static constexpr float    kLabelFontDip     = 12.0f;
@@ -222,10 +230,16 @@ private:
     void  PaintGrid       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DiskPicturePalette & palette);
     void  PaintEmptyRing  (IDxuiPainter & painter, const IDxuiTheme & theme, int track) const;
     void  PaintCellFrame  (IDxuiPainter & painter, int track, int sector, float linePx, uint32_t color) const;
-    void  PaintArea       (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area) const;
-    void  PaintDashedArc  (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, uint32_t color) const;
-    void  PaintDashedEnd  (IDxuiPainter & painter, float inner, float outer, double turn, float linePx, uint32_t color) const;
+    void  PaintArea       (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area, double phase) const;
+    void  PaintArc        (IDxuiPainter & painter, float radius, double from, double to, float linePx, uint32_t color) const;
+    void  PaintDashedArc  (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, double phase) const;
+    void  PaintDashedEnd  (IDxuiPainter & painter, float from, float to, double turn, float linePx, double phase) const;
     void  PaintHead       (IDxuiPainter & painter, const IDxuiTheme & theme, const DiskPicturePalette & palette, int64_t now) const;
+
+    //  Each dash of a line of `count`, as its start and its end in dashes from
+    //  the line's start. `phase` is how far they have moved, from 0 to 1.
+    using DashFn = std::function<void (double from, double to)>;
+    static void  ForEachDash (int count, double phase, const DashFn & fn);
 
     DxuiDpiScaler                    m_scaler;
     CellList                         m_cells      = {};

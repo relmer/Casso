@@ -6,6 +6,9 @@
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
+#include "CassoLink/Diagnostics/DiskMatch.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IMessageBoxes.h"
 
@@ -33,18 +36,48 @@ DiskChooser::DiskChooser (ExplorerContext & context, IDriveTestHost & host, Driv
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskChooser::GetNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskChooser::GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds)
+{
+    std::wstring  labels;
+
+
+
+    for (const TestDisk * disk : DiskAssignment::ListWholeDisks (catalog, runs, runIds))
+    {
+        labels += std::format (L"{}\"{}\"", labels.empty() ? L"" : L" and ", TextEncoding::Utf8ToWide (disk->label));
+    }
+
+    if (labels.empty())
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"Every run of {} moves to the disk you choose. {} when you choose the other side of the same disk.", labels, (runIds.size() == 1) ? L"Only this run moves" : L"Only the selected runs move");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskChooser::Choose
+//
+//  The disk that every one of the runs has is picked at first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskChooser::Choose (const std::vector<std::string> & runIds)
 {
-    const DiagnosticCatalogData    & catalog  = m_services.store->GetCatalog();
-    std::vector<const TestDisk *>    whole    = DiskAssignment::ListWholeDisks (catalog, m_services.getRuns(), runIds);
-    std::wstring                     labels;
-    std::wstring                     note;
-    DiskChoice                       choice;
-    bool                             isChosen = false;
+    const DiagnosticCatalogData  & catalog  = m_services.store->GetCatalog();
+    std::string                    diskId;
+    DiskChoice                     choice;
+    bool                           isChosen = false;
+    bool                           isFirst  = true;
 
 
 
@@ -53,19 +86,95 @@ bool DiskChooser::Choose (const std::vector<std::string> & runIds)
         return false;
     }
 
-    for (const TestDisk * disk : whole)
+    for (const std::string & runId : runIds)
     {
-        labels += std::format (L"{}\"{}\"", labels.empty() ? L"" : L" and ", TextEncoding::Utf8ToWide (disk->label));
+        const DiagnosticRun  * run  = DiskAssignment::FindRun (m_services.getRuns(), runId);
+        std::string            each = (run != nullptr) ? run->diskId : std::string();
+
+        diskId  = (isFirst || each == diskId) ? each : std::string();
+        isFirst = false;
     }
 
-    if (!whole.empty())
-    {
-        note = std::format (L"Every run of {} moves to the disk you choose. {} when you choose the other side of the same disk.", labels, (runIds.size() == 1) ? L"Only this run moves" : L"Only the selected runs move");
-    }
-
-    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, note, choice);
+    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, GetNote (catalog, m_services.getRuns(), runIds), diskId, choice);
 
     return isChosen && Apply (runIds, choice);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskChooser::SetPlannedDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskChooser::SetPlannedDisk (DiagnosticRun & run, const std::string & diskId)
+{
+    const TestDisk  * disk      = m_services.store->FindDisk (diskId);
+    bool              isAnother = false;
+    int               answer    = IDOK;
+    std::wstring      label;
+
+
+
+    if (disk == nullptr || !run.diskId.empty())
+    {
+        return;
+    }
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        ReadTestData  data;
+        HRESULT       hr = (report.testId == ReadTestData::kTestId) ? ReadTestData::Decode (report.results, data) : E_FAIL;
+
+        isAnother = isAnother || (SUCCEEDED (hr) && DiskMatch::IsAnotherDisk (disk->id, m_services.getRuns(), data));
+    }
+
+    if (isAnother)
+    {
+        label  = TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*disk));
+        answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme,
+                                              std::format (L"The disk in the drive doesn't have the same data as the last read of \"{}\". Is it the same disk?", label),
+                                              L"Read test", MB_YESNO | MB_ICONQUESTION, { L"Same disk", L"Different disk" }, -1);
+    }
+
+    if (answer == IDOK || answer == IDYES)
+    {
+        run.diskId       = disk->id;
+        run.isDiskPicked = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskChooser::ReportOtherDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskChooser::ReportOtherDisk (const DiagnosticRun & run, const std::string & diskId)
+{
+    const TestDisk  * planned = m_services.store->FindDisk (diskId);
+    const TestDisk  * found   = m_services.store->FindDisk (run.diskId);
+    std::wstring      label;
+
+
+
+    if (planned == nullptr || found == nullptr || planned->id == found->id)
+    {
+        return;
+    }
+
+    label = TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*found));
+
+    m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme,
+                                 std::format (L"The disk in the drive is \"{}\", not \"{}\". The results are saved under \"{}\".", label, TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*planned)), label),
+                                 L"Read test", MB_OK | MB_ICONINFORMATION, {}, -1);
 }
 
 

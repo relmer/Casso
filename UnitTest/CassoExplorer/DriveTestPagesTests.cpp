@@ -167,7 +167,9 @@ public:
         page.HandleFocusEntered (true);
 
         Assert::IsNotNull (page.GetFocusedControl());
-        Assert::IsTrue (page.HandleTabKey (tab), L"the button that tests the drive again is a stop after the link");
+        Assert::IsTrue (page.HandleTabKey (tab), L"the button that picks the disk is a stop after the link");
+        Assert::IsTrue (page.GetFocusedControl() == page.GetDiskView().GetButton (0));
+        Assert::IsTrue (page.HandleTabKey (tab), L"the button that tests the drive again is next");
         Assert::IsNotNull (dynamic_cast<DxuiButton *> (page.GetFocusedControl()));
         Assert::IsTrue (page.HandleTabKey (tab), L"the sectors are a stop after the button");
         Assert::IsNotNull (dynamic_cast<DriveVerifyGrid *> (page.GetFocusedControl()));
@@ -549,9 +551,11 @@ public:
             std::vector<const IDxuiControl *>  stops;
 
             DriveTestWalkAsserts::WalkPage (page, DriveTestWalkAsserts::kMaxStops, true, stops);
-            //  The verify's cause isn't determined, so it also has the button
-            //  that tests the drive again.
-            Assert::AreEqual<size_t> ((kind == DriveTestKind::Capture) ? 1 : (kind == DriveTestKind::Verify) ? 3 : 2, stops.size(), L"The link to the drive, then the test's chart or map");
+            //  The speed test doesn't use a disk. The others have the button that
+            //  picks the disk, and the verify's cause isn't determined, so it
+            //  also has the button that tests the drive again. A capture has no
+            //  map.
+            Assert::AreEqual<size_t> ((kind == DriveTestKind::Verify) ? 4 : (kind == DriveTestKind::Stepper) ? 3 : 2, stops.size(), L"The link to the drive, then the test's chart or map");
         }
     }
 

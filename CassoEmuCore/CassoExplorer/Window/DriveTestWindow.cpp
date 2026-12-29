@@ -926,7 +926,6 @@ void DriveTestWindow::UpdateRunning()
 //
 //  DriveTestWindow::OnPulseTimer
 //
-//
 //  Runs while a test does. The dot is at full brightness when animations are off
 //  in Windows.
 //
@@ -1822,7 +1821,7 @@ std::string DriveTestWindow::RecordRecovery (const std::string & link, RecoveryS
 //
 //  A read test or a recovery scan that ended is saved under its drive, and the
 //  tree lists it. A disk with no ID on it is the one the test was opened for, if
-//  any. Returns the saved run's id. A run that can't be built or saved is reported
+//  any, after a prompt when its data isn't the same. Returns the saved run's id. A run that can't be built or saved is reported
 //  in a message box.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1836,11 +1835,7 @@ std::string DriveTestWindow::RecordDiskRun (const std::string & link, const Disk
 
     CHR (hr);
 
-    if (run.diskId.empty() && !page.GetDiskId().empty())
-    {
-        run.diskId       = page.GetDiskId();
-        run.isDiskPicked = true;
-    }
+    m_chooser.SetPlannedDisk (run, page.GetDiskId());
 
     hr = m_recorder.RecordRun (link, drive, run, driveId);
     CHR (hr);
@@ -1849,6 +1844,8 @@ std::string DriveTestWindow::RecordDiskRun (const std::string & link, const Disk
     HighlightSaved (driveId, run.id);
     RefreshPages();
     Animate();
+
+    m_chooser.ReportOtherDisk (run, page.GetDiskId());
 
 Error:
     if (FAILED (hr))
@@ -2553,6 +2550,63 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
         ::KillTimer (hwnd, timerId);
         window->m_isTicking = false;
     }
+
+    if (!window->m_isMoving && window->HasMotion())
+    {
+        window->m_isMoving = ::SetTimer (hwnd, kMotionTimerId, kMotionFrameMs, &DriveTestWindow::OnMotionTimer) != 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HasMotion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::HasMotion()
+{
+    return GetCurrentPane() != nullptr && GetCurrentPane()->HasMotion();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnMotionTimer
+//
+//  Runs while the page has something that moves. A minimized window isn't
+//  painted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CALLBACK DriveTestWindow::OnMotionTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD)
+{
+    DriveTestWindow  * window = s_windows.contains (hwnd) ? s_windows[hwnd] : nullptr;
+
+
+
+    if (window == nullptr || !window->HasMotion())
+    {
+        ::KillTimer (hwnd, timerId);
+
+        if (window != nullptr)
+        {
+            window->m_isMoving = false;
+        }
+
+        return;
+    }
+
+    if (!::IsIconic (hwnd))
+    {
+        window->Invalidate();
+    }
 }
 
 
@@ -2691,8 +2745,10 @@ void DriveTestWindow::OnWindowDestroy()
 {
     ::KillTimer (GetHwnd(), kTickTimerId);
     ::KillTimer (GetHwnd(), kClockTimerId);
+    ::KillTimer (GetHwnd(), kMotionTimerId);
     s_windows.erase (GetHwnd());
     m_isTicking = false;
+    m_isMoving  = false;
 }
 
 

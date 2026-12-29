@@ -1037,7 +1037,7 @@ under the same disk.
   With errors, it MUST state the pattern they are in: a line toward the hub, a
   single spot, a ring of whole tracks, or scattered. It MUST NOT state that the
   surface is damaged, since a weak recording has the same errors.
-- **FR-058a**: With unreadable sectors, the result MUST suggest Save image first,
+- **FR-058a**: With unreadable sectors, the result MUST suggest saving a disk image first,
   and then format and verify, with text that it erases the disk.
 - **FR-058b**: When no read of a track finds a standard data field, or an
   address field with a bad checksum, the verdict MUST be that the disk may be
@@ -1048,12 +1048,14 @@ under the same disk.
 - **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
   unreadable or weak sector, or state that the errors are in free space. An
   unreadable sector of the catalog or the free-space map MUST be reported as such.
+  With no errors, the list MUST be one line with the number of files, which opens
+  the list.
 - **FR-060**: With errors, the result MUST request a read of the same disk in
   another drive, and MUST compare the two runs by track and sector. The user
   confirms that it is the same disk and the same side, since the test can't
   write an ID on it. The verdict MUST be the disk, the first drive, or
   undetermined.
-- **FR-061**: The results page MUST have Save image, with zeros in unreadable
+- **FR-061**: The results page MUST have Save disk image..., with zeros in unreadable
   sectors and a count of them, from the data already read. After a stopped
   test, the message MUST call it a partial image, and MUST count the unread
   sectors apart from the unreadable ones, with both written as zeros.
@@ -1066,15 +1068,17 @@ under the same disk.
   distinct from the ones that are done. A track with no sector read MUST be a
   plain ring.
 - **FR-063**: When the test ends, the picture MUST mark the unreadable areas, with
-  an outline around each and a label for its pattern and its tracks. With files on the
+  an outline around each and a label for its pattern and its tracks. The dashes of
+  an outline MUST move around it. With files on the
   disk, the user MUST be able to highlight the sectors of a file.
 - **FR-064**: A comparison of two drives MUST have both pictures side by side,
   with the places that failed in both marked.
 - **FR-065**: The picture MUST use the same colors as the other tests' maps. The
-  flat sector map MUST be available as a second view. Like those maps, neither
+  flat sector map MUST be available as a second view, with Disk and Grid buttons
+  above the picture. Like those maps, neither
   view has marks on its sectors, only color. Each sector MUST be selectable by mouse and by
   keyboard, with its track, sector, class, retries, and file in text.
-- **FR-066**: Animation MUST follow the reads the Apple reports, and MUST be off
+- **FR-066**: Animation MUST follow the reads the computer reports, and MUST be off
   when Windows has animation effects turned off.
 
 **Disks in the tree**
@@ -1097,25 +1101,33 @@ under the same disk.
   disk's menu MUST have "Swap sides", or "Change to side B" when only one side was
   tested.
 - **FR-069**: When a read test ends on a disk with no ID, the results page MUST
-  have a Disk line and a way to choose the disk: a new name, a disk in the
-  list, or the other side of a disk in the list. The same choice MUST be on a
-  saved run's context menu. When a disk has an ID on it, another disk chosen for
+  have the choice of the disk at its top, above the picture. With a match
+  (FR-070), it MUST be the question "Is this disk "name"?" with Yes and No, and
+  the reasons for the match under it. After No, or with no match, it MUST be a
+  drop-down list with "New disk" and every disk by name, a field for a new
+  disk's name, and a choice of side. The same choice MUST be on the page of a
+  saved run, with a disk or without one, and on a saved run's context menu. When a disk has an ID on it, another disk chosen for
   one of its runs applies to all of them, with a prompt first when the run is
   dragged. Choosing the other side of the same disk applies only to that run.
 - **FR-070**: A read test's run MUST be saved with a short checksum of each
   sector that read without a retry, and with the disk's volume name. The page MUST
-  suggest a disk when at least 75 percent of the sectors match its latest read and
+  have the question of FR-069 when at least 75 percent of the sectors match its latest read and
   both reads have the same volume name, or at least 97 percent when either read has no
   volume name. The
   sectors compared are those outside the boot area that both reads returned
-  and that have data in either one. It MUST NOT suggest a disk with another volume
+  and that have data in either one. It MUST NOT have the question for a disk with another volume
   name, from fewer than 64 sectors, or when fewer than half of the disk's
   sectors read cleanly in both reads. A run MUST NOT be added to a disk from a match
   alone.
-- **FR-071**: A disk's page MUST have its name, its sides, the latest read test
-  picture from each drive, one verdict over all its read tests, its writing
-  tests' results, and a Read test button, with a choice of drive when more
-  than one is connected.
+- **FR-071**: A disk's page MUST have its name, one verdict over all its read
+  tests directly under the name, its sides, the latest read test picture from
+  each drive, its writing tests' results, and a button that reads this disk
+  again, with a choice of drive when more than one is connected. The page of one
+  drive under a disk MUST NOT have that button. When a read test that was started
+  from a disk's page finds other data than that disk's latest read, a prompt MUST
+  request whether it is the same disk before the run is saved. When the disk in
+  the drive has another disk's ID, the run MUST be saved under that disk, with a
+  message.
 - **FR-072**: Format and verify on a disk chosen by name MUST write the ID of that
   disk's side. An ID already on the disk MUST be added to the side when the user
   chooses the disk for one of its runs. The prompt of FR-050d MUST include a

@@ -159,7 +159,7 @@ void ReadTestPage::Refresh()
         return;
     }
 
-    if (m_run.GetState() != m_builtState)
+    if (isEnded || m_run.GetState() != m_builtState)
     {
         RequestRebuild();
     }
@@ -299,6 +299,12 @@ void ReadTestPage::CreateEnded()
 
 
 
+    //  With no disk in the drive there is nothing to choose a disk for.
+    if (data.status != DiagnosticStatus::NoDisk)
+    {
+        CreateDiskView();
+    }
+
     if (m_first.has_value() && data.status == DiagnosticStatus::Complete)
     {
         m_view.CreateComparison (*m_panel, m_first->side, ReadTestView::Side { data, m_drive.drive.label });
@@ -309,12 +315,6 @@ void ReadTestPage::CreateEnded()
     }
 
     AddViewStops();
-
-    //  With no disk in the drive there is nothing to choose a disk for.
-    if (data.status != DiagnosticStatus::NoDisk)
-    {
-        CreateDiskView();
-    }
 
     if (m_run.CanSave())
     {

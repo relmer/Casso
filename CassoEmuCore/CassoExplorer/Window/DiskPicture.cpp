@@ -471,7 +471,7 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     for (const DiskPictureArea & area : m_areas)
     {
-        PaintArea (painter, text, area);
+        PaintArea (painter, text, area, HasMotion() ? (double) (now % kDashMs) / kDashMs : 0.0);
     }
 
     if (m_head != kNoTrack)
@@ -610,7 +610,7 @@ void DiskPicture::PaintCellFrame (IDxuiPainter & painter, int track, int sector,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPicture::PaintArea (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area) const
+void DiskPicture::PaintArea (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area, double phase) const
 {
     float    radius  = GetRadius();
     float    margin  = radius * (kPitchShare - kThickShare) * 2.0f;
@@ -635,13 +635,14 @@ void DiskPicture::PaintArea (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
 
 
-    PaintDashedArc (painter, outer, start, sweep, line, kLightArgb);
-    PaintDashedArc (painter, inner, start, sweep, line, kLightArgb);
+    //  Each side starts where the one before it ends, so the dashes go around.
+    PaintDashedArc (painter, outer, start,         sweep,  line, phase);
+    PaintDashedArc (painter, inner, start + sweep, -sweep, line, phase);
 
     if (!isWhole)
     {
-        PaintDashedEnd (painter, inner, outer, start,         line, kLightArgb);
-        PaintDashedEnd (painter, inner, outer, start + sweep, line, kLightArgb);
+        PaintDashedEnd (painter, inner, outer, start,         line, phase);
+        PaintDashedEnd (painter, outer, inner, start + sweep, line, phase);
     }
 
     if (area.label.empty())
@@ -683,28 +684,91 @@ void DiskPicture::PaintArea (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskPicture::PaintDashedArc
+//  DiskPicture::ForEachDash
+//
+//  A dash that goes past the end of the line continues at its start. The dash
+//  of the side before it goes past the corner there at the same time, so the
+//  dashes of an outline go around it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPicture::PaintDashedArc (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, uint32_t color) const
+void DiskPicture::ForEachDash (int count, double phase, const DashFn & fn)
+{
+    double  from = 0.0;
+    double  to   = 0.0;
+
+
+
+    for (int dash = 0; dash < count; dash++)
+    {
+        from = dash + phase;
+        to   = from + kDashShare;
+
+        fn (from, (std::min) (to, (double) count));
+
+        if (to > count)
+        {
+            fn (0.0, to - count);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicture::PaintArc
+//
+//  In parts, since one arc of the painter is less than half of a turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPicture::PaintArc (IDxuiPainter & painter, float radius, double from, double to, float linePx, uint32_t color) const
 {
     RECT    bounds = GetBounds();
     float   cx     = (float) (bounds.left + bounds.right) / 2.0f;
     float   cy     = (float) (bounds.top + bounds.bottom) / 2.0f;
-    double  length = sweep * kTwoPi * radius;
+    double  start  = (std::min) (from, to);
+    int     parts  = (std::max) (1, (int) std::ceil (std::abs (to - from) / kMaxArcTurn));
+    double  step   = std::abs (to - from) / parts;
+
+
+
+    for (int part = 0; part < parts; part++)
+    {
+        painter.StrokeRingSector (cx, cy, kEyePx, 0.0f, radius, linePx, (start + step * part) * kTwoPi, (start + step * (part + 1)) * kTwoPi, 0, color);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicture::PaintDashedArc
+//
+//  Light dashes on a dark line, so the dashes are visible on every color. A
+//  negative sweep is counterclockwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPicture::PaintDashedArc (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, double phase) const
+{
+    double  length = std::abs (sweep) * kTwoPi * radius;
     int     dashes = (std::max) (1, (int) std::lround (length / (2.0 * m_scaler.ToPxf (kDashDip))));
     double  step   = sweep / dashes;
 
 
 
-    for (int dash = 0; dash < dashes; dash++)
-    {
-        double  start = startTurn + step * dash;
-        double  end   = start + (std::min) (step * 0.6, kMaxArcTurn);
+    PaintArc (painter, radius, startTurn, startTurn + sweep, linePx + 2.0f * m_scaler.ToPxf (kOutlineEdgeDip), kDarkArgb);
 
-        painter.StrokeRingSector (cx, cy, kEyePx, 0.0f, radius, linePx, start * kTwoPi, end * kTwoPi, 0, color);
-    }
+    ForEachDash (dashes, phase, [&] (double from, double to)
+    {
+        PaintArc (painter, radius, startTurn + step * from, startTurn + step * to, linePx, kLightArgb);
+    });
 }
 
 
@@ -717,10 +781,10 @@ void DiskPicture::PaintDashedArc (IDxuiPainter & painter, float radius, double s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPicture::PaintDashedEnd (IDxuiPainter & painter, float inner, float outer, double turn, float linePx, uint32_t color) const
+void DiskPicture::PaintDashedEnd (IDxuiPainter & painter, float from, float to, double turn, float linePx, double phase) const
 {
-    int    dashes = (std::max) (1, (int) std::lround ((outer - inner) / (2.0f * m_scaler.ToPxf (kDashDip))));
-    float  step   = (outer - inner) / dashes;
+    int    dashes = (std::max) (1, (int) std::lround (std::abs (to - from) / (2.0f * m_scaler.ToPxf (kDashDip))));
+    float  step   = (to - from) / dashes;
     float  x0     = 0.0f;
     float  y0     = 0.0f;
     float  x1     = 0.0f;
@@ -728,12 +792,16 @@ void DiskPicture::PaintDashedEnd (IDxuiPainter & painter, float inner, float out
 
 
 
-    for (int dash = 0; dash < dashes; dash++)
+    GetPoint (from, turn, x0, y0);
+    GetPoint (to,   turn, x1, y1);
+    painter.DrawLine (x0, y0, x1, y1, linePx + 2.0f * m_scaler.ToPxf (kOutlineEdgeDip), kDarkArgb);
+
+    ForEachDash (dashes, phase, [&] (double start, double end)
     {
-        GetPoint (inner + step * dash,          turn, x0, y0);
-        GetPoint (inner + step * (dash + 0.6f), turn, x1, y1);
-        painter.DrawLine (x0, y0, x1, y1, linePx, color);
-    }
+        GetPoint (from + step * (float) start, turn, x0, y0);
+        GetPoint (from + step * (float) end,   turn, x1, y1);
+        painter.DrawLine (x0, y0, x1, y1, linePx, kLightArgb);
+    });
 }
 
 

@@ -47,4 +47,8 @@ public:
     //  Whether a rename is under way or a drop-down's list is open, so Escape
     //  cancels it instead of closing the window.
     virtual bool            IsEditing          () const                       { return false; }
+
+    //  True with something on the page that moves without input, so the page has
+    //  to be painted again and again.
+    virtual bool            HasMotion          () const                       { return false; }
 };

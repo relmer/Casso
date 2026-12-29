@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/DiskAssignment.h"
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/ReadTestDrives.h"
+#include "CassoExplorer/Window/DiskChooser.h"
 #include "CassoExplorer/Window/ReadTestPage.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoExplorer/Window/TestDiskPage.h"
@@ -23,7 +24,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  TestDiskPageTests
 //
-//  The page of a disk and the Disk line of a saved read test, with no window: the
+//  The page of a disk and the choice of a saved run's disk, with no window: the
 //  walk, the read test it opens, and the disk that a run is changed to.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -247,7 +248,203 @@ public:
     }
 
 
-    TEST_METHOD (RunPage_WithNoDisk_HasTheDiskLine_AndAMatchCanBeAccepted)
+    //  The page of one drive's reads of a disk doesn't start a test.
+    TEST_METHOD (DiskPage_ForOneDrive_HasNoReadTest)
+    {
+        Rig                 rig;
+        TestDiskPage        page (rig.host, rig.fixture.services);
+        DriveTestSelection  selection = SelectDisk (kDisk);
+        DiagnosticRun       run;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        run = rig.Read (1, kDisk, true);
+
+        selection.kind       = DriveTestNodeKind::DiskDrive;
+        selection.driveId    = run.driveId;
+        selection.computerId = run.computerId;
+
+        page.Create();
+        page.Open   (selection);
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Disk in one drive");
+        Assert::IsNull (page.GetReadButton());
+    }
+
+
+
+
+
+    //  No opens the drop-down with the focus on it. A typed name is saved with
+    //  Enter, on the side that is picked.
+    TEST_METHOD (RunPage_No_OpensTheDropDown_AndANewDiskIsSaved)
+    {
+        Rig               rig;
+        RunPage           page (rig.host, rig.fixture.services);
+        DiagnosticRun     second;
+        DiskChoiceView  & view   = page.GetDiskView();
+        const TestDisk  * disk   = nullptr;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        (void) rig.Read (1, kDisk, true);
+        second = rig.Read (2, "", true);
+
+        page.Create();
+        page.Open   (second.driveId, second.id);
+        page.Layout (kContent);
+        Assert::AreEqual (std::wstring (L"Is this disk \"Boot disk\"?"), view.GetTitle()->GetText());
+
+        page.HandleFocusEntered (true);
+        view.GetButton (1)->Click();
+        page.ApplyPending();
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Saved read test with the drop-down");
+        Assert::IsTrue (view.GetForm().IsShown());
+
+        view.GetButton (1)->Click();
+        page.ApplyPending();
+        Assert::IsFalse (view.GetForm().IsShown(), L"Cancel returns to the question");
+
+        page.HandleFocusEntered (true);
+        view.GetButton (1)->Click();
+        page.ApplyPending();
+        Assert::IsTrue  (page.GetFocusedControl() == view.GetForm().GetPick());
+        Assert::IsFalse (view.GetButton (0)->IsEnabled());
+
+        (void) page.HandleTabKey (MakeKey (VK_TAB));
+        Assert::IsTrue (page.GetFocusedControl() == view.GetForm().GetName());
+
+        view.GetForm().GetName()->SetText (L"Games");
+        view.GetForm().GetSide()->SetSelected (1);
+        Assert::IsTrue (page.HandleKey (MakeKey (VK_RETURN)));
+
+        disk = rig.fixture.store.FindDisk (DiskAssignment::FindRun (rig.fixture.runs, second.id)->diskId);
+        Assert::IsNotNull (disk);
+        Assert::AreEqual (std::string ("Games"), disk->label);
+        Assert::IsTrue   (disk->side == DiskSide::B);
+    }
+
+
+
+
+
+    //  A run on a disk has the button, and the drop-down starts with its disk.
+    TEST_METHOD (RunPage_OnADisk_CanChooseAnother)
+    {
+        static constexpr const char  * kOther = "1112131415161718191A1B1C1D1E1F20";
+        Rig                            rig;
+        RunPage                        page (rig.host, rig.fixture.services);
+        DiagnosticRun                  run;
+        DiskChoiceView               & view   = page.GetDiskView();
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kOther, "Games",     DiskSide::B));
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk,  "Boot disk", DiskSide::A));
+        run = rig.Read (1, kDisk, true);
+
+        page.Create();
+        page.Open   (run.driveId, run.id);
+        page.Layout (kContent);
+        Assert::AreEqual (std::wstring (DiskChoiceView::kChooseText), view.GetButton (0)->GetAccessibleName());
+
+        view.GetButton (0)->Click();
+        page.ApplyPending();
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Saved read test of a disk with the drop-down");
+        Assert::AreEqual (1, view.GetForm().GetPick()->GetSelectedIndex(), L"the names are in order");
+        Assert::IsFalse  (view.GetForm().GetName()->IsVisible());
+
+        view.GetForm().GetPick()->SetSelected (2);
+        view.GetButton (0)->Click();
+        Assert::AreNotEqual (std::string (kDisk), DiskAssignment::FindRun (rig.fixture.runs, run.id)->diskId);
+    }
+
+
+
+
+
+    //  The disk whose page a read test was started from isn't the disk in the
+    //  drive: other data has a prompt, and the same data doesn't.
+    TEST_METHOD (DiskChooser_AReadOfOtherData_HasAPrompt)
+    {
+        std::unique_ptr<Rig>      rigOwner = std::make_unique<Rig>();
+        Rig                     & rig      = *rigOwner;
+        ExplorerWindowPartsRig    parts;
+        DiskChooser               chooser (parts.parts->context, rig.host, rig.fixture.services, []() {});
+        DiagnosticRun             same;
+        DiagnosticRun             other;
+        ReadTestData              data;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        (void) rig.Read (1, kDisk, true);
+        same  = rig.Read (2, "", true);
+        other = same;
+
+        chooser.SetPlannedDisk (same, kDisk);
+        Assert::AreEqual<size_t> (0, parts.boxes->captions.size());
+        Assert::AreEqual (std::string (kDisk), same.diskId);
+
+        AssertSucceeded (ReadTestData::Decode (other.reports.front().results, data));
+
+        for (auto & each : data.checksums)
+        {
+            each = (std::remove_reference_t<decltype (each)>) (each + 1);
+        }
+
+        data.Encode (other.reports.front().results);
+        parts.boxes->answer = IDNO;
+        chooser.SetPlannedDisk (other, kDisk);
+        Assert::AreEqual<size_t> (1, parts.boxes->captions.size());
+        Assert::IsTrue (other.diskId.empty());
+
+        parts.boxes->answer = IDYES;
+        chooser.SetPlannedDisk (other, kDisk);
+        Assert::AreEqual (std::string (kDisk), other.diskId);
+        Assert::IsTrue   (other.isDiskPicked);
+    }
+
+
+
+
+
+    //  An ID on the disk is of another disk than the one the test was for.
+    TEST_METHOD (DiskChooser_AnotherDisksId_HasAMessage)
+    {
+        static constexpr const char  * kOther   = "1112131415161718191A1B1C1D1E1F20";
+        std::unique_ptr<Rig>           rigOwner = std::make_unique<Rig>();
+        Rig                          & rig      = *rigOwner;
+        ExplorerWindowPartsRig         parts;
+        DiskChooser                    chooser (parts.parts->context, rig.host, rig.fixture.services, []() {});
+        DiagnosticRun                  run;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk,  "Boot disk", DiskSide::A));
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kOther, "Games",     DiskSide::A));
+
+        run.diskId = kDisk;
+        chooser.SetPlannedDisk  (run, kDisk);
+        chooser.ReportOtherDisk (run, kDisk);
+        Assert::AreEqual<size_t> (0, parts.boxes->captions.size());
+
+        run.diskId = kOther;
+        chooser.SetPlannedDisk  (run, kDisk);
+        chooser.ReportOtherDisk (run, kDisk);
+        Assert::AreEqual<size_t> (1, parts.boxes->captions.size());
+        Assert::AreEqual (std::string (kOther), run.diskId);
+    }
+
+
+
+
+
+    TEST_METHOD (RunPage_WithNoDisk_HasTheQuestion_AndAMatchCanBeAccepted)
     {
         Rig            rig;
         RunPage        page (rig.host, rig.fixture.services);
@@ -306,7 +503,9 @@ public:
         page.Layout (kContent);
         DriveTestWalkAsserts::AssertPageWalk (page, L"Read test with the disk line");
         Assert::IsTrue (page.GetDiskView().IsShown());
-        Assert::AreEqual (std::wstring (L"No name"), page.GetDiskView().GetDisk()->GetText());
+        Assert::AreEqual (std::wstring (DiskChoiceView::kWhichText), page.GetDiskView().GetTitle()->GetText());
+        Assert::IsFalse  (page.GetDiskView().GetButton (0)->IsEnabled(), L"a new disk needs a name");
+        Assert::IsNull   (page.GetDiskView().GetButton (1));
 
         Assert::IsTrue (rig.fixture.services.chooseDisk ({ saved.id }));
 

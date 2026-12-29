@@ -77,6 +77,8 @@ protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;
 
+    IDxuiControl  * TakeFocusTarget () override { return m_choice.TakeFocusTarget(); }
+
 private:
     using AlignDots   = std::array<DxuiStatusDot *, AlignmentResult::kFindingCount>;
     using AlignLabels = std::array<DxuiLabel *, AlignmentResult::kFindingCount>;

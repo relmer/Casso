@@ -91,6 +91,7 @@ public:
     static constexpr UINT  kClockMs         = 1000;
     static constexpr UINT  kPulseFrameMs    = 100;
     static constexpr int   kPulseFrames     = 10;
+    static constexpr UINT  kMotionFrameMs   = 50;
 
     DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root);
     ~DriveTestWindow() override;
@@ -129,16 +130,19 @@ protected:
     void  OnWindowDestroy () override;
 
 private:
-    static constexpr UINT_PTR  kTickTimerId  = 1;
-    static constexpr UINT_PTR  kClockTimerId = 2;
-    static constexpr UINT_PTR  kPulseTimerId = 3;
-    static constexpr WPARAM    kExportKey    = 'E';
+    static constexpr UINT_PTR  kTickTimerId   = 1;
+    static constexpr UINT_PTR  kClockTimerId  = 2;
+    static constexpr UINT_PTR  kPulseTimerId  = 3;
+    static constexpr UINT_PTR  kMotionTimerId = 4;
+    static constexpr WPARAM    kExportKey     = 'E';
 
     using       Zone = DriveTestZone;
     enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk, History };
 
     void                   Animate        ();
+    bool                   HasMotion      ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
+    static void  CALLBACK  OnMotionTimer  (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
 
     void  Present          ();
     void  LoadRuns         ();
@@ -267,4 +271,5 @@ private:
     View                   m_view           = View::None;
     uint64_t               m_animateUntilMs = 0;
     bool                   m_isTicking      = false;
+    bool                   m_isMoving       = false;
 };

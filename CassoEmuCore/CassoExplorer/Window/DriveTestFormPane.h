@@ -67,6 +67,7 @@ public:
     void            Tick               (int64_t nowMs) override;
     bool            BeginRename        () override;
     bool            IsEditing          () const override;
+    bool            HasMotion          () const override;
 
     //  What a page and its views make their controls with. A control is made in
     //  the panel GetPanel returns.
@@ -113,6 +114,10 @@ protected:
 
     //  The stop that has the focus after a rebuild deleted the one that had it.
     virtual IDxuiControl  * FindMainButton () const;
+
+    //  The stop that a rebuild was requested for, which has the focus after it
+    //  instead, or null.
+    virtual IDxuiControl  * TakeFocusTarget () { return nullptr; }
 
     //  Drops every control and creates them again, visible. RequestRebuild
     //  does it at the next ApplyPending, for a change made in a control's

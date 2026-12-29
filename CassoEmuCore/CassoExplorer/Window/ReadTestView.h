@@ -44,6 +44,7 @@ public:
     static constexpr int  kPickerDip    = 28;
 
     using MeasureFn = std::function<int (const DxuiLabel & label, int widthPx)>;
+    using ResizeFn  = std::function<void()>;
 
     struct Side
     {
@@ -61,6 +62,9 @@ public:
     };
 
     ReadTestView (IDriveTestHost & host, MeasureFn measure);
+
+    //  Called after the list of files opened or closed.
+    void  SetOnResized (ResizeFn onResized) { m_onResized = std::move (onResized); }
 
     //  The controls of a running test, which Update fills in, of a test that
     //  ended, and of two tests of one disk, `first` the earlier one.
@@ -121,6 +125,7 @@ private:
 
     IDriveTestHost                & m_host;
     MeasureFn                       m_measure;
+    ResizeFn                        m_onResized;
     ReadTestData                    m_data;
     std::array<DiskPicture *, 2>    m_pictures       = {};
     std::array<DxuiLabel *, 2>      m_captions       = {};

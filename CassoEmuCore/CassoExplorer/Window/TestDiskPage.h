@@ -20,10 +20,11 @@ class DiskPictureLegend;
 //  TestDiskPage
 //
 //  The page of a disk, for one side of it: a header with its name, which is renamed
-//  in place, the picture of the latest read in each drive, the verdict over all of
+//  in place, the verdict over the latest read in each drive, a picture of each of
 //  them, the affected files, the other side's health, and the tests that wrote on
 //  the disk. Read test opens the read test for this disk, in the drive that is
-//  picked when more than one is connected.
+//  picked when more than one is connected. The page of one drive's reads of the
+//  disk doesn't have it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,6 +37,7 @@ public:
     static constexpr int                kButtonGapDip  = 8;
     static constexpr int                kDotDip        = 20;
     static constexpr const wchar_t    * kReadText      = L"Read test";
+    static constexpr const wchar_t    * kAgainText     = L"Read this disk again in:";
 
     TestDiskPage (IDriveTestHost & host, DriveTestServices & services);
 

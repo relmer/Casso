@@ -125,6 +125,7 @@ template <typename T>
 using ComPtr = Microsoft::WRL::ComPtr<T>;
 #endif
 
+#include "Render/DxuiStroke.h"
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Render/DxuiPainter.h"

@@ -24,10 +24,10 @@ enum class DiskFormat;
 //  DiskReadPage
 //
 //  What the pages of the read test and the recovery scan have in common: the text
-//  before the test, then the view of the disk with the Disk line. The base class
+//  before the test, then the choice of the disk and the view of it. The base class
 //  submits the work to the drive's link, cancels it, and saves the image.
 //
-//  A disk with no ID is picked with the Disk line of a saved test.
+//  A disk with no ID is picked on the page of a saved test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,13 +41,15 @@ public:
 
     DiskReadPage (ExplorerContext & context, IDriveTestHost & host);
 
-    //  With services, a saved test's page has the Disk line.
+    //  With services, a saved test's page has the choice of its disk.
     void  SetServices (DriveTestServices & services) { m_services = &services; }
 
     //  The page for a drive. A test that has ended is cleared, and one that
     //  runs is not. With `diskId`, the test is for that disk.
     virtual void  Open      (const DriveRef & drive, const std::string & diskId = std::string()) = 0;
     virtual bool  IsRunning () const = 0;
+
+    bool  HandleKey (const DxuiKeyEvent & ev) override;
 
     //  The time of a running test set again, once a second.
     void  UpdateTimes ();
@@ -73,6 +75,8 @@ protected:
 
     //  What the test does, for the text before it starts.
     virtual std::wstring  GetIntroText () const = 0;
+
+    IDxuiControl  * TakeFocusTarget () override { return m_diskView.TakeFocusTarget(); }
 
     //  The state and the time in the status row.
     virtual void  ApplyStatus () = 0;

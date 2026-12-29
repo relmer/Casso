@@ -28,11 +28,13 @@ DiskReadPage::DiskReadPage (ExplorerContext & context, IDriveTestHost & host)
     : DriveTestAreaPane (host),
       m_context         (context),
       m_view            (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); }),
-      m_diskView        (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
-                         [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
-                         [this]() { RequestRebuild(); })
+      m_diskView        (host, DiskChoiceView::Callbacks { [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
+                                                     [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
+                                                     [this]() { RequestRebuild(); },
+                                                     [this]() { Layout (m_content); } })
 {
     m_view.SetHeadingShown (false);
+    m_view.SetOnResized    ([this]() { LayoutAgain(); });
 }
 
 
@@ -347,19 +349,30 @@ std::wstring DiskReadPage::GetSectorsText (int count, const wchar_t * kind)
 
 void DiskReadPage::PlaceControls (int left, int right, int top)
 {
-    ReadTestView::Placed  placed;
-
-
-
     if (m_view.GetPicture (0) == nullptr)
     {
         return;
     }
 
-    placed = m_view.Place (*m_panel, left, right, top);
-
     if (m_diskView.IsShown())
     {
-        m_diskView.Place (*m_panel, placed.columnLeft, right, placed.columnBottom + ToPx (kRowGapDip));
+        top = m_diskView.Place (*m_panel, left, right, top) + ToPx (kSectionGapDip);
     }
+
+    m_view.Place (*m_panel, left, right, top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskReadPage::HandleKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskReadPage::HandleKey (const DxuiKeyEvent & ev)
+{
+    return (m_isVisible && m_diskView.HandleKey (GetFocusedControl(), ev)) || DriveTestAreaPane::HandleKey (ev);
 }

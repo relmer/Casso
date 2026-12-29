@@ -239,6 +239,8 @@ public:
         runs["d1"].push_back (MakeRun ("d1", kB, "2026-12-12T13:00:00Z", MakeData (200, 7000)));
         Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"the newest read of the disk has other data");
         Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, MakeData (DiskMatch::kMinCompared - 1, 7000), "").IsFound(), L"too few sectors to compare");
+        Assert::IsFalse (DiskMatch::HasEnoughData (MakeData (DiskMatch::kMinCompared - 1, 7000)));
+        Assert::IsTrue  (DiskMatch::HasEnoughData (MakeData (DiskMatch::kMinCompared,     7000)));
     }
 
 

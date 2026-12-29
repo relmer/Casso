@@ -24,6 +24,101 @@ void DiskFileList::SetRows (const std::vector<Row> & rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFileList::SetSummary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFileList::SetSummary (const std::wstring & summary, ResizeFn onResized)
+{
+    m_summary   = summary;
+    m_onResized = std::move (onResized);
+    m_isOpen    = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileList::SetOpen
+//
+//  The chosen file isn't chosen after the list closes, since its row is out of
+//  view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFileList::SetOpen (bool isOpen)
+{
+    if (isOpen == m_isOpen || m_summary.empty())
+    {
+        return;
+    }
+
+    if (!isOpen && m_chosen >= 0)
+    {
+        Choose (-1);
+    }
+
+    m_isOpen = isOpen;
+
+    if (m_onResized)
+    {
+        m_onResized();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileList::PaintSummary
+//
+//  The line has an arrow at the left, which points down when the list is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFileList::PaintSummary (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const
+{
+    RECT   bounds = GetBounds();
+    float  left   = (float) bounds.left;
+    float  width  = (float) (bounds.right - bounds.left);
+    float  rowH   = (float) m_scaler.ToPx (kRowDip);
+    float  pad    = m_scaler.ToPxf (kPadDip);
+    float  arrow  = m_scaler.ToPxf (kArrowDip);
+    float  half   = arrow * 0.5f;
+    float  thick  = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
+    float  x      = left + pad + half;
+    float  y      = (float) bounds.top + rowH * 0.5f;
+    float  textX  = left + 2.0f * pad + arrow;
+
+
+
+    painter.FillRect (left, (float) bounds.top, width, (float) (std::max) (1, m_scaler.ToPx (1)), theme.Border());
+
+    if (m_isOpen)
+    {
+        DxuiStroke::Segment (painter, x - half, y - half * 0.5f, x, y + half * 0.5f, thick, theme.Foreground());
+        DxuiStroke::Segment (painter, x + half, y - half * 0.5f, x, y + half * 0.5f, thick, theme.Foreground());
+    }
+    else
+    {
+        DxuiStroke::Segment (painter, x - half * 0.5f, y - half, x + half * 0.5f, y, thick, theme.Foreground());
+        DxuiStroke::Segment (painter, x - half * 0.5f, y + half, x + half * 0.5f, y, thick, theme.Foreground());
+    }
+
+    text.DrawString (m_summary.c_str(), textX, (float) bounds.top, left + width - textX, rowH, theme.Foreground(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
+                     DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFileList::Layout
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -62,11 +157,16 @@ void DiskFileList::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         return;
     }
 
-    for (size_t at = 0; at < m_rows.size(); at++)
+    if (!m_summary.empty())
+    {
+        PaintSummary (painter, text, theme);
+    }
+
+    for (size_t at = 0; m_isOpen && at < m_rows.size(); at++)
     {
         const Row           & row      = m_rows[at];
         bool                  isChosen = (int) at == m_chosen;
-        float                 y        = (float) bounds.top + at * rowH;
+        float                 y        = (float) bounds.top + (at + GetFirstLine()) * rowH;
         const std::wstring  & value    = isChosen && !m_chosenText.empty() ? m_chosenText : row.value;
         float                 valueW   = 0.0f;
         float                 valueH   = 0.0f;
@@ -114,16 +214,24 @@ bool DiskFileList::OnMouse (const DxuiMouseEvent & ev)
     RECT  bounds  = GetBounds();
     bool  isPress = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&bounds, ev.positionDip);
     int   row     = isPress ? (ev.positionDip.y - bounds.top) / (std::max) (1, m_scaler.ToPx (kRowDip)) : -1;
-    bool  isRow   = row >= 0 && row < (int) m_rows.size() && m_rows[(size_t) row].id != kNoId;
+    bool  isLine  = isPress && row < GetFirstLine();
+    bool  isRow   = false;
 
 
 
-    if (isRow)
+    row  -= GetFirstLine();
+    isRow = isPress && m_isOpen && row >= 0 && row < (int) m_rows.size() && m_rows[(size_t) row].id != kNoId;
+
+    if (isLine)
+    {
+        SetOpen (!m_isOpen);
+    }
+    else if (isRow)
     {
         Choose (row == m_chosen ? -1 : row);
     }
 
-    return isRow;
+    return isLine || isRow;
 }
 
 
@@ -146,6 +254,23 @@ bool DiskFileList::OnKey (const DxuiKeyEvent & ev)
 
 
     if (!isDown)
+    {
+        return false;
+    }
+
+    if (!m_summary.empty() && (ev.vk == VK_RIGHT || ev.vk == VK_LEFT))
+    {
+        SetOpen (ev.vk == VK_RIGHT);
+        return true;
+    }
+
+    if (!m_summary.empty() && m_chosen < 0 && (ev.vk == VK_SPACE || ev.vk == VK_RETURN))
+    {
+        SetOpen (!m_isOpen);
+        return true;
+    }
+
+    if (!m_isOpen)
     {
         return false;
     }
@@ -227,7 +352,7 @@ void DiskFileList::Choose (int row)
 
 std::wstring DiskFileList::GetAccessibleName() const
 {
-    return m_chosen >= 0 ? m_rows[(size_t) m_chosen].name + L", " + m_rows[(size_t) m_chosen].value : L"Files";
+    return m_chosen >= 0 ? m_rows[(size_t) m_chosen].name + L", " + m_rows[(size_t) m_chosen].value : m_summary.empty() ? std::wstring (L"Files") : m_summary;
 }
 
 

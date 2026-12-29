@@ -77,6 +77,50 @@ public:
     }
 
 
+    //  The list is one line until it is opened, by keyboard or mouse.
+    TEST_METHOD (Summary_OpensAndCloses)
+    {
+        DiskFileList    list;
+        DxuiMouseEvent  press;
+        int             resized = 0;
+
+
+
+        Prepare (list);
+        list.SetSummary (L"2 files", [&resized]() { resized++; });
+        Assert::AreEqual ((int) DiskFileList::kRowDip, list.GetHeightDip());
+        Assert::AreEqual (std::wstring (L"2 files"), list.GetAccessibleName());
+        Assert::IsFalse  (SendKey (list, VK_DOWN), L"no row to choose while it is closed");
+
+        Assert::IsTrue   (SendKey (list, VK_RETURN));
+        Assert::IsTrue   (list.IsOpen());
+        Assert::AreEqual (4 * DiskFileList::kRowDip, list.GetHeightDip());
+        Assert::AreEqual (1, resized);
+
+        SendKey (list, VK_DOWN);
+        Assert::AreEqual (4, list.GetChosenId());
+
+        SendKey (list, VK_LEFT);
+        Assert::IsFalse  (list.IsOpen());
+        Assert::AreEqual ((int) DiskFileList::kNoId, list.GetChosenId());
+
+        press.kind        = DxuiMouseEventKind::Down;
+        press.button      = DxuiMouseButton::Left;
+        press.positionDip = POINT { 10, 10 };
+
+        Assert::IsTrue (list.OnMouse (press));
+        Assert::IsTrue (list.IsOpen());
+
+        list.Layout (RECT { 0, 0, kWidth, 4 * DiskFileList::kRowDip }, DxuiDpiScaler());
+        press.positionDip.y = 2 * DiskFileList::kRowDip + 10;
+        Assert::IsTrue   (list.OnMouse (press));
+        Assert::AreEqual (4, list.GetChosenId());
+    }
+
+
+
+
+
     TEST_METHOD (Paint_TheChosenRowsText_HasItsWholeWidth)
     {
         DiskFileList          list;

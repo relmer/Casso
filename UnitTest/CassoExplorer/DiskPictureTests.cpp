@@ -194,6 +194,29 @@ public:
 
 
     //  An empty cell has two parts, its line and its inside.
+    TEST_METHOD (Motion_IsOnlyForAnOutlineOnTheDisk_WithAnimationsOn)
+    {
+        DiskPicture  picture;
+
+        Prepare (picture);
+        picture.SetAnimated (true);
+        Assert::IsFalse (picture.HasMotion(), L"no outline");
+
+        picture.SetAreas ({ DiskPictureArea { 29, 33, 0.1, 0.2, L"" } });
+        Assert::IsTrue (picture.HasMotion(), L"outline");
+
+        picture.SetGridShown (true);
+        Assert::IsFalse (picture.HasMotion(), L"grid");
+
+        picture.SetGridShown (false);
+        picture.SetAnimated  (false);
+        Assert::IsFalse (picture.HasMotion(), L"animations off");
+    }
+
+
+
+
+
     TEST_METHOD (Disk_ATrackWithNoSectorRead_HasNoCells)
     {
         static constexpr int   kTrack = 4;

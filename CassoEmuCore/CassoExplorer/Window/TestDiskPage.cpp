@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/TestDiskPage.h"
 
+#include "CassoExplorer/Window/DiskChoiceForm.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoExplorer/Window/DiskFileList.h"
 #include "CassoExplorer/Window/DiskPicture.h"
@@ -132,15 +133,20 @@ void TestDiskPage::CreateControls()
 
     CreateHeader (m_model.GetHeader(), [this] (const std::wstring & label) { Rename (label); }, nullptr);
 
+    m_heading = CreateHeading (m_model.GetHeading());
+    m_detail  = CreateLabel   (m_model.GetDetail());
+    m_next    = CreateLabel   (m_model.GetNextStep());
+
     CreatePictures();
 
-    m_heading   = CreateHeading (m_model.GetHeading());
-    m_detail    = CreateLabel   (m_model.GetDetail());
-    m_next      = CreateLabel   (m_model.GetNextStep());
     m_older     = CreateLabel   (m_model.GetHistory().HasOlderReads() ? DiskPageModel::kOlderText : L"", DxuiTextRole::Muted);
     m_otherSide = CreateLabel   (m_model.GetOtherSideText());
 
-    CreateActions();
+    if (m_selection.kind != DriveTestNodeKind::DiskDrive)
+    {
+        CreateActions();
+    }
+
     CreateWrites();
 }
 
@@ -239,19 +245,22 @@ void TestDiskPage::CreateActions()
     m_drives = ReadTestDrives::ListAll (m_services.store->GetCatalog(), *m_services.connections);
     m_drive  = (m_drive < m_drives.size()) ? m_drive : 0;
 
-    if (m_drives.size() > 1)
+    for (const ReadTestDrives::DriveRef & each : m_drives)
     {
-        for (const ReadTestDrives::DriveRef & each : m_drives)
-        {
-            const Drive     * drive    = m_services.store->FindDrive (each.id);
-            const Computer  * computer = m_services.store->FindComputer (drive->computerId);
+        const Drive     * drive    = m_services.store->FindDrive (each.id);
+        const Computer  * computer = m_services.store->FindComputer (drive->computerId);
 
-            labels.push_back (each.drive.label + (computer != nullptr ? L", " + TextEncoding::Utf8ToWide (computer->label) : std::wstring()));
-        }
+        labels.push_back (each.drive.label + (computer != nullptr ? L", " + TextEncoding::Utf8ToWide (computer->label) : std::wstring()));
+    }
 
-        m_driveLabel = CreateLabel (L"Drive");
+    if (!labels.empty())
+    {
+        m_driveLabel = CreateLabel (labels.size() > 1 ? std::wstring (kAgainText) : std::format (L"Read this disk again in {}:", labels.front()));
         m_driveLabel->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    }
 
+    if (labels.size() > 1)
+    {
         m_driveBox = m_panel->CreateChild<DxuiComboBox>();
         m_driveBox->SetPopupHost (m_host.GetPopupHost());
         m_driveBox->SetItems     (labels);
@@ -415,49 +424,30 @@ int TestDiskPage::PlacePictures (int left, int right, int top)
 //
 //  TestDiskPage::PlaceActions
 //
+//  The label, the drop-down, and the button in one row, or in more when there is
+//  no room.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int TestDiskPage::PlaceActions (int left, int right, int top)
 {
-    int  rowH  = ToPx (kRowHeightDip);
-    int  gap   = ToPx (kButtonGapDip);
-    int  x     = left;
-    int  width = 0;
+    DiskChoiceForm::Flow  flow = { [this] (IDxuiControl & control, const RECT & rect) { m_panel->PlaceChild (control, rect); }, left, right, top, left, ToPx (kRowHeightDip), ToPx (kButtonGapDip) };
 
 
+
+    if (m_driveLabel != nullptr)
+    {
+        DiskChoiceForm::PlaceNext (flow, *m_driveLabel, GetButtonWidthPx (m_driveLabel->GetText()) - ToPx (kButtonPadDip));
+    }
 
     if (m_driveBox != nullptr)
     {
-        width = GetButtonWidthPx (m_driveLabel->GetText()) - ToPx (kButtonPadDip);
-
-        m_panel->PlaceChild (*m_driveLabel, RECT { x, top, x + width, top + rowH });
-        x += width;
-
-        width = (std::min) (ToPx (kDriveWidthDip), (std::max) (0, right - x));
-        m_panel->PlaceChild (*m_driveBox, RECT { x, top, x + width, top + rowH });
-        x += width + gap;
+        DiskChoiceForm::PlaceNext (flow, *m_driveBox, ToPx (kDriveWidthDip));
     }
 
-    for (DxuiButton * button : { m_read })
-    {
-        if (button == nullptr)
-        {
-            continue;
-        }
+    DiskChoiceForm::PlaceNext (flow, *m_read, GetButtonWidthPx (m_read->GetAccessibleName()));
 
-        width = GetButtonWidthPx (button->GetAccessibleName());
-
-        if (x > left && x + width > right)
-        {
-            x    = left;
-            top += rowH + gap;
-        }
-
-        m_panel->PlaceChild (*button, RECT { x, top, x + width, top + rowH });
-        x += width + gap;
-    }
-
-    return PlaceText (m_noDrive, left, right, top + rowH + ToPx (kRowGapDip));
+    return PlaceText (m_noDrive, left, right, flow.top + flow.rowH + ToPx (kRowGapDip));
 }
 
 
@@ -484,9 +474,10 @@ void TestDiskPage::PlaceControls (int left, int right, int top)
     }
 
     top = PlaceHeader (left, right, top) + ToPx (kSectionGapDip);
-    top = PlacePictures (left, right, top);
     top = PlaceText (m_heading, left, right, top);
     top = PlaceText (m_detail,  left, right, top);
+    top = PlaceText (m_next,    left, right, top) + gap;
+    top = PlacePictures (left, right, top);
 
     if (m_files != nullptr)
     {
@@ -494,9 +485,13 @@ void TestDiskPage::PlaceControls (int left, int right, int top)
         top += ToPx (m_files->GetHeightDip()) + ToPx (kRowGapDip);
     }
 
-    top = PlaceText (m_next,  left, right, top);
     top = PlaceText (m_older, left, right, top);
-    top = PlaceActions (left, right, top + ToPx (kRowGapDip)) + gap;
+
+    if (m_read != nullptr)
+    {
+        top = PlaceActions (left, right, top + ToPx (kRowGapDip)) + gap;
+    }
+
     top = PlaceText (m_otherSide, left, right, top);
 
     if (m_writesHead != nullptr)

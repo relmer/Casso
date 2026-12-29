@@ -56,6 +56,9 @@ struct DiskMatch
     //  when they match or there is too little to compare.
     static bool  IsAnotherDisk (const std::string & diskId, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data);
 
+    //  False for a read that even a second read of the same disk can't match.
+    static bool  HasEnoughData (const ReadTestData & data) { return Compare (data, data).HasEnough(); }
+
 private:
     static DiskMatch  Compare     (const ReadTestData & a, const ReadTestData & b);
     static DiskMatch  FindForDisk (const std::string & diskId, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data, const std::string & skippedRunId);
