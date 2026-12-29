@@ -28,9 +28,9 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 ## R5. Exercisers
 
-- **Decision**: ZEXDOC and ZEXALL run as scenario tests on the bare Z80 with a stub for BDOS calls 2 and 9. They need the owner's decision first. The usual downloads are `zexdoc.com` and `zexall.com`, and the security rules forbid fetching `.com` files. They are Z80 programs that Windows can't run, so an exception like the one for `FetchRoms.ps1` is reasonable. They are GPL, so they would be fetched for a run and never committed.
+- **Decision**: ZEXDOC and ZEXALL run as scenario tests on the bare Z80 with a stub for BDOS calls 2 and 9. The usual downloads are `zexdoc.com` and `zexall.com`. The owner allowed the download on 2026-12-28: a CP/M `.com` file isn't executable on 64-bit Windows, so the rule against fetching executables isn't a concern. They are GPL, so they are fetched for a run and never committed.
 - **Rationale**: The exercisers run long instruction sequences and compare a CRC, which catches errors in how instructions interact. The per-instruction vectors don't cover that.
-- **Alternatives considered**: Building them from source, which needs a Z80 assembler Casso doesn't have. Leaving them out, which is the result if the owner declines the download.
+- **Alternatives considered**: Building them from source, which needs a Z80 assembler Casso doesn't have. Leaving them out, which loses the check on how instructions interact.
 - **Run time**: The full exercisers execute several billion instructions. The scenario test runs in Release, one test method per exerciser group, so that no single test is near the 15-minute limit.
 
 ## R6. T-state rate

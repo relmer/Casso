@@ -30,7 +30,7 @@ Add a Z80 to `CassoCore` behind the existing `ICpu` interface, with memory and p
 |---|---|
 | I. Code quality | Rules in `.github/copilot-instructions.md`, checked with `CheckStyle.ps1`. The Z80 is split by instruction group so that no file grows past the class-design limit |
 | II. Testing | The Z80 is tested alone through `IZ80Bus` with an in-memory bus. Card tests are machine tests on virtual time. CP/M boots and the exercisers are scenario tests |
-| III. UX consistency | One add-on card on the Slots tab and two drop-down lists on the //c's Machine tab, sentence case, keyboard reachable. Strings wait for the owner's approval |
+| III. UX consistency | One add-on card on the Slots tab and two drop-down lists on the //c's Machine tab, sentence case, keyboard reachable. The labels in contracts/settings.md are approved |
 | IV. Performance | One null check per instruction when no card is installed. No per-cycle work is added |
 | V. Simplicity | `ICpu`, `MemoryBus`, the slot and settings code, the Harte runner, and the stock disk downloads are reused. One card class serves both boards |
 | VI. Thin exe | Nothing goes in `Casso.exe` |
@@ -145,7 +145,7 @@ scripts/GenerateHarteTests.py, ReduceHarteVectors.py, EmbedHarteVectors.py, RunH
 
 - **A wrong Z80 flag found late.** The per-instruction vectors run before any card work starts.
 - **The //c control page** (R7) and the **unknown facts** in the spec. Each is one constant.
-- **The exerciser download** needs the owner's decision (R5). Without it the per-instruction vectors and the CP/M boots are the Z80's tests.
+- **The exerciser download** was allowed by the owner (R5).
 - **A merge of master after `Debugger` lands** will rename call sites in `MachineHost` and the settings pages. The new code touches each in few places.
 
 ## Complexity Tracking

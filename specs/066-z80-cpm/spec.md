@@ -12,7 +12,7 @@
 
 ### Session 2026-12-28
 
-The owner wasn't in the session, so each answer is the recommended one and is open to the owner's review.
+The owner wasn't in the session, so each answer was the recommended one. The owner reviewed them afterward, and the second group below has the decisions.
 
 - Q: How accurate does the Z80 have to be? → A: Every documented and undocumented instruction, every flag bit, and the T-state count of each instruction. Bus activity inside an instruction isn't timed T-state by T-state, because neither card's software can observe it.
 - Q: Does the SoftCard have a ROM, as in issue 65? → A: No. The manual's parts list has no ROM, so there is nothing to download.
@@ -20,6 +20,14 @@ The owner wasn't in the session, so each answer is the recommended one and is op
 - Q: Is the Z-RAM Ultra's clock in scope? → A: Yes, as the lowest priority story. It is the only difference between models 1 and 2.
 - Q: What does the debugger do while the Z80 runs? → A: Pause, resume, step, and reset work. Z80 registers, disassembly, and breakpoints are a later spec.
 - Q: Which values are used for the Z-RAM Ultra 3's control page and Z80 rate, which aren't in any source found? → A: Slot 7's page and the SoftCard's rate, each as one constant, until a source or a real board settles them.
+
+The owner's decisions:
+
+- Q: May the tests download ZEXDOC and ZEXALL, which are `.com` files? → A: Yes. A CP/M `.com` file isn't executable on 64-bit Windows, so the rule against downloading executables isn't a concern.
+- Q: Is the clock in scope? → A: Yes.
+- Q: Can a //c have a Z-RAM Ultra and the memory expansion card at once? → A: Only what fits and works in a real //c is allowed. No source has the two boards together, and both go under the keyboard, so a //c has one or the other.
+- Q: What is the Z-RAM Ultra 3's Z80 rate? → A: In the owner's view the board has no oscillator, so its Z80 clock comes from the //c's. FR-019 uses the SoftCard's rate.
+- Q: Are the proposed labels approved? → A: Yes, as listed in contracts/settings.md.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -200,7 +208,7 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 - **FR-030**: A reset MUST NOT change the board's memory. A power cycle MUST clear it.
 - **FR-031**: On models 2 and 3, the low four bits of a read at $C060-$C06F MUST be the clock register for that address, and the other bits MUST be what the //c returns without the board. A register MUST change on the third write in a row to its address, and a read MUST start that count again. The clock's time MUST be the PC's, from the same time source Casso's other clocks use.
 - **FR-032**: Model 3's Z80 MUST pass control and translate addresses as the SoftCard does. Its control page MUST be one constant in the code (see Sources and Unknowns).
-- **FR-033**: The Z-RAM Ultra and the //c's memory expansion card MUST be separate settings, and a //c MUST be able to have both.
+- **FR-033**: The Z-RAM Ultra and the //c's memory expansion card MUST be separate settings, and a //c MUST have at most one of them. Selecting a Z-RAM Ultra model MUST set the memory expansion card to none and disable its list. A settings file with both MUST load with the Z-RAM Ultra alone.
 
 #### Debugger, disk check, and settings
 
@@ -208,13 +216,13 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 - **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z-80 card not available" for a disk it can now test.
 - **FR-036**: The card choices MUST be saved with the machine's other settings and MUST take effect at the restart that Casso offers for hardware changes.
 - **FR-037**: Every new control MUST be reachable and usable from the keyboard.
-- **FR-038**: Every new label and message MUST have the owner's approval before it ships.
+- **FR-038**: Every new label and message MUST have the owner's approval before it ships. The labels in contracts/settings.md were approved on 2026-12-28.
 - **FR-039**: A machine with no Z80 card MUST run every existing test and boot every existing scenario disk with the same result and at the same speed as a build without this feature.
 
 #### Tests
 
 - **FR-040**: The unit suite MUST run a subset of published per-instruction Z80 vectors that covers every opcode, with the full set run by a script on demand, as the 6502's Harte vectors are.
-- **FR-041**: If the owner allows the download of the ZEXDOC and ZEXALL exercisers (research.md, R5), a scenario test MUST run them on the Z80 with a stub for the CP/M calls they make. A run MUST finish in less than 15 minutes, or be split into runs that do. Without that decision, FR-040 and FR-043 are the Z80's tests.
+- **FR-041**: A scenario test MUST run the ZEXDOC and ZEXALL exercisers on the Z80 with a stub for the CP/M calls they make. The programs are downloaded for the run and never committed (research.md, R5). A run MUST finish in less than 15 minutes, or be split into runs that do.
 - **FR-042**: Machine tests MUST cover passing control in both directions, address translation, reset during Z80 execution, clock advance, bank selection, and the clock registers, with Z80 and 6502 programs built in memory.
 - **FR-043**: Scenario tests MUST boot the stock CP/M 2.23 disk on a //e and a ][+ with a SoftCard, and the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3, to the `A>` prompt.
 
@@ -230,7 +238,7 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 ### Measurable Outcomes
 
 - **SC-001**: The CP/M 2.23 disk boots to `A>` on a //e and on a ][+ with a SoftCard, and the CP/AM 5.1 disk boots to `A>` on a //c with a Z-RAM Ultra 3, with no file for the user to supply other than the disk.
-- **SC-002**: Every per-instruction vector passes. ZEXDOC and ZEXALL report OK for every group, if FR-041 applies.
+- **SC-002**: Every per-instruction vector passes. ZEXDOC and ZEXALL report OK for every group.
 - **SC-003**: A file copied between two disks under CP/M matches its original.
 - **SC-004**: On each card, the first menu or prompt of at least one of WordStar, dBASE II, and Turbo Pascal appears.
 - **SC-005**: At each Z-RAM Ultra size, the manual's bank-finding routine reports the banks in the manual's chart.
@@ -266,10 +274,10 @@ This is a clean-room implementation. No other emulator's source was read for it,
 ### What is unknown
 
 - **Which page is the Z-RAM Ultra 3's control page.** The loader writes to all seven, so any one boots CP/AM. The plan's first step is to decode the board's GAL equations, which the Apple II Documentation Project has as JEDEC files for the Ultra 2. If they don't settle it, the page is slot 7's, the first one the loader writes to.
-- **The Z-RAM Ultra 3's Z80 rate.** The part is rated for 6 MHz and AE calls it high speed. The rate on the board isn't in any source found. FR-019 uses the SoftCard's rate until then. Disk timing doesn't depend on it, because the 6502 does all disk I/O.
+- **The Z-RAM Ultra 3's Z80 rate.** The part is rated for 6 MHz and AE calls it high speed. The rate on the board isn't in any source found. The manual and brochure don't mention an oscillator for the Z80, so its clock most likely comes from the //c's, as the SoftCard's does from the Apple's. FR-019 uses the SoftCard's rate until then. Disk timing doesn't depend on it, because the 6502 does all disk I/O.
 - **What the Z80's I/O port instructions do on either card.** Neither manual mentions ports. FR-016 is an assumption.
 - **What an unpopulated Z-RAM Ultra bank returns.** The manual's routine works whether such a bank is empty or repeats another bank. The edge case above is an assumption.
-- **Whether a Z-RAM Ultra and Apple's //c memory expansion card fit in one //c.** FR-033 allows both because their addresses don't overlap.
+- **Whether a Z-RAM Ultra and Apple's //c memory expansion card fit in one //c.** The Z-RAM Ultra plugs into the CPU and MMU sockets and lies under the keyboard, where Apple's card also goes. No source has the two together, so FR-033 allows one or the other.
 - **The 6502's one bus cycle after each Z80 opcode fetch** (the SoftCard's "6502 refresh") is not modeled. No software can observe it.
 
 ## Assumptions
