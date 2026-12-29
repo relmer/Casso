@@ -52,6 +52,42 @@ MemoryBus::MemoryBus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchRead
+//
+//  Inlined into ReadByte, because a guest that polls the keyboard reads an
+//  I/O address every few instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte MemoryBus::DispatchRead (Word address)
+{
+    MemoryDevice *  device = FindDevice (address);
+    Byte            value  = 0;
+
+
+
+    if (device != nullptr)
+    {
+        value              = device->Read (address);
+        m_floatingBusValue = value;
+    }
+    else if (address >= 0xC000 && address <= 0xCFFF)
+    {
+        // Unmapped I/O: the video scanner's byte, or the last byte a device
+        // drove without a source. Outside that window an unmapped address
+        // reads as 0 instead -- there is no bus to float.
+        value = ReadFloatingBus();
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadByte
 //
 //  The hottest read in the emulator: a page-table lookup, with device dispatch
@@ -108,7 +144,7 @@ Byte MemoryBus::ReadByte (Word address)
         }
         else
         {
-            value = ReadDevice (address);
+            value = DispatchRead (address);
         }
     }
 
@@ -127,25 +163,7 @@ Byte MemoryBus::ReadByte (Word address)
 
 Byte MemoryBus::ReadDevice (Word address)
 {
-    MemoryDevice *  device = FindDevice (address);
-    Byte            value  = 0;
-
-
-
-    if (device != nullptr)
-    {
-        value              = device->Read (address);
-        m_floatingBusValue = value;
-    }
-    else if (address >= 0xC000 && address <= 0xCFFF)
-    {
-        // Unmapped I/O: the video scanner's byte, or the last byte a device
-        // drove without a source. Outside that window an unmapped address
-        // reads as 0 instead -- there is no bus to float.
-        value = ReadFloatingBus();
-    }
-
-    return value;
+    return DispatchRead (address);
 }
 
 

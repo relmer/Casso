@@ -3,6 +3,8 @@
 #include "../UnitTest/EhmTestHelper.h"
 #include "../UnitTest/EmuTests/GuestProgramRig.h"
 #include "GuestWait.h"
+#include "DiskCheck/BootCheck.h"
+#include "DiskCheck/UnemulatedHardware.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
 
 
@@ -111,6 +113,71 @@ public:
 
 
 
+    //  An enhanced //e with a SoftCard boots both disks. The Z-RAM's disk,
+    //  captured from a //c, boots on a //c with a Z-RAM.
+    TEST_METHOD (TheBootCheckBootsBothDisks)
+    {
+        struct Case
+        {
+            const char  * disk;
+            const char  * capturedFrom;
+            const char  * machine;
+        };
+
+        for (const auto & [disk, capturedFrom, machine] : { Case { kSoftCardDisk, "",                  "Apple2eEnhanced/z80" },
+                                                            Case { kZRamDisk,     "",                  "Apple2eEnhanced/z80" },
+                                                            Case { kZRamDisk,     "Apple //c (ROM 0)", "Apple2c/z80" } })
+        {
+            std::vector<Byte>         image = GuestSession::RequireFetchedDisk (disk);
+            BootReport                report;
+            std::string               ranOn;
+            std::vector<std::string>  missing;
+
+
+
+            Assert::IsTrue   (UnemulatedHardware::IsCpmDisk (image, DiskFormat::Dsk));
+            AssertSucceeded  (BootCheck::Run (image, DiskFormat::Dsk, capturedFrom, BootProbe::Limits(), BuildFromFixtures, report, ranOn, missing));
+            Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+            Assert::AreEqual (std::string (machine), ranOn);
+            Assert::AreEqual (std::string ("CP/M started and is at its A> prompt."), report.reason);
+        }
+    }
+
+
+
+
+
+    //  With no card, each disk's loader ends at a message that the boot check
+    //  reads, so a disk whose sectors can't be read gets machines with a card.
+    TEST_METHOD (TheBootCheckReadsTheLoadersMessage)
+    {
+        for (const char * disk : { kSoftCardDisk, kZRamDisk })
+        {
+            BootCheck::Built   built;
+            BootReport         report;
+            std::string        error;
+            std::string        screen;
+            std::vector<Byte>  image = GuestSession::RequireFetchedDisk (disk);
+
+
+
+            AssertSucceeded  (BuildFromFixtures (BootCheck::kEnhanced, built, error));
+            AssertSucceeded  (BootProbe::Probe (*built.host, *built.builder, image, DiskFormat::Dsk, BootProbe::Limits(), report));
+
+            for (const std::string & row : report.rows)
+            {
+                screen += row + "\n";
+            }
+
+            Assert::IsTrue   (report.verdict == BootVerdict::NotTested, TextEncoding::NarrowToWide (report.reason + "\n" + screen).c_str());
+            Assert::AreEqual (std::string (BootProbe::kpszNoZ80), report.reason);
+        }
+    }
+
+
+
+
+
     //  CP/M's 6502 loader looks for the card, and prints a message without one.
     TEST_METHOD (NoSoftCard_TheLoaderStops)
     {
@@ -176,6 +243,43 @@ private:
 
         std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
         config.slots.push_back (std::move (card));
+    }
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  BuildFromFixtures
+    //
+    //  The machines the boot check builds, from the tests' ROMs: the disk
+    //  cards alone in the slots, and a Z-80 card for an id that ends with it.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    static HRESULT BuildFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    {
+        std::string                   baseId  = machineId.substr (0, machineId.find ('/'));
+        bool                          hasCard = machineId.ends_with (BootCheck::kZ80Card);
+        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (baseId, [&baseId, hasCard] (MachineConfig & config)
+        {
+            std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
+
+            if (hasCard)
+            {
+                BootMachine::AddZ80Card (baseId, config);
+            }
+        });
+
+
+
+        outError.clear();
+
+        outBuilt.builder = &machine->GetBuilder();
+        outBuilt.host    = machine;
+
+        return S_OK;
     }
 
 

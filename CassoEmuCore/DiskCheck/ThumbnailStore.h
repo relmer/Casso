@@ -28,7 +28,7 @@
 
 struct ThumbnailRecord
 {
-    static constexpr int  kVersion = 2;
+    static constexpr int  kVersion = 3;
 
     std::string  verdict;
     std::string  machine;

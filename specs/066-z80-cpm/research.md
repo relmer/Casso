@@ -64,6 +64,14 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 - **Decision**: No Z80 debugger views. A step executes one Z80 instruction through `StepOne`. The 6502 views read the 6502, which is stopped. The execution trace has 6502 instructions only.
 - **Rationale**: The debugger's current work is on the `Debugger` branch, which this branch doesn't merge. `IZ80DebugInfo` is the seam for a later spec.
+- **When `Debugger` merges** (read at `origin/Debugger` `4c869e49e`):
+  - Its CPU steps are in `MachineRunner`: `StepOne`, `StepOneInstrumented`, `StepOneControlled`, `StepOneWithHook`, `StepOneAsked`, and `StepOneMoved`. Each needs the coprocessor branch from this branch's `MachineHost::StepOne`. `FinishStep` takes the cycles from `cpu.GetLastInstructionCycles()`, which is the 6502's last instruction and not the Z80's.
+  - Its breakpoint hook compares the 6502's PC before each step. While the Z80 runs, that PC doesn't change, so a breakpoint there would stop the machine at every step. The hook must be skipped while the Z80 runs.
+  - Its saved machine state comes from `IMachineState` on each device. The Z80, `SoftCard`, `ZRam` with its banks, and `Oki6242` need `SaveState` and `LoadState`.
+  - Its history recorder and replayer run once per step, and need the Z80's registers.
+  - `MemoryBus` is mostly rewritten there. `ReadDevice` and the coprocessor's bus cycles need to be added to it again.
+  - `ThumbnailRecord::kVersion` is 3 here. If `Debugger` raised its value too, raise it once more at the merge.
+  - `BootCheck::Run` calls `ClaimDiskOwnership` and `ReleaseDiskOwnership` around its threads. Here that code is in `RunOn`.
 
 ## R11. Clean room
 
@@ -90,3 +98,13 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
 - **CP/M programs (T036 to T038, 2026-12-28)**: `PIP` copies a file to a blank disk in B: with every byte the same, on a //e with a SoftCard and on a //c with a Z-RAM Ultra 3. MBASIC runs `PRINT 2+2` and a stored program. `PIP LST:=` prints a text file on both, with every character the same.
 - **Printer card (T040, 2026-12-28)**: CP/M 2.23 printed nothing to the parallel card in slot 1 until the card had two things that Apple's card has. CP/M's boot code identifies a parallel card by $48 at $Cn05 and $Cn07. Its printer driver waits while bit 7 of $CnC1 is set, and on Casso that address read $FF. Both come from the code on the stock disk.
 - **Clock (T047 to T050, 2026-12-28)**: The manual's `HOLD_CLOCK` and `READ_TIME` routines return the test's seconds and minutes on a //c with an Ultra 2 and with an Ultra 3. Each of these made its tests fail: a clock on every model, no //c bits in the read, a read that doesn't restart the write count, no PM bit, a weekday that doesn't advance, a power cycle that doesn't clear HOLD, a PM bit stored in 24-hour mode, and hour registers encoded again on every write to control F.
+- **Boot check (T052, 2026-12-29)**: CP/M 2.23 and CP/AM 5.1 both boot on an enhanced //e with a SoftCard, and CP/AM 5.1 also boots on a //c with a Z-RAM II. On the owner's disks, a DOS-order CP/M disk, CP/AM 4.08, and CP/AM 5.1 boot. The WordStar and FORTRAN disks have CP/M 2.25 for the Premium SoftCard //e, and the rest have no system.
+- **CP/M programs from the owner's disks (T039, 2026-12-29)**: Each ran from drive 2 on a //e with a SoftCard and CP/M 2.23 in drive 1, in a test with no window and with the disks copied to memory.
+  - Turbo Pascal 3.01A compiled a program to memory and to a `.COM` file, and both printed the correct sum and square root.
+  - WordStar wrote a document, saved it, and exited, and `TYPE` listed the document. The letters' case was wrong, because this copy of WordStar is set for a ][+ keyboard with the shift-key wire. It reads the wire at $C063.
+  - WordStar from the MailMerge disk started, and FORTRAN-80 printed its prompt.
+  - On a //c with a Z-RAM Ultra 3 and CP/AM 5.1 in drive 1, WordStar also wrote, saved, and listed a document. Its start screen has "VIDEOTERM with Shift Mod".
+  - dBASE II wasn't run, because no disk has it.
+- **Shift key at $C063**: On a real Apple with the shift-key wire the input is 1 with the key up and 0 with it down (Sather, *Understanding the Apple II*, chapter 7). Casso's //e returns 1 with the key down. That is separate from this spec.
+- **6502 speed again (T054, 2026-12-29)**: A //e with no Z80 card takes 10.94 ms of host time per million cycles, and 10.99 ms in a build with the changes to `MachineHost::StepOne` and `MemoryBus::ReadByte` taken out. Each is the best of 20 Release runs on one core, alternating the builds, on a machine that was busy with other work. Before `MemoryBus::DispatchRead` was inlined into `ReadByte`, the same measurement was 11.19 ms, 1.8% slower, because the //e at its BASIC prompt reads the keyboard through that path.
+- **Final runs (T057, 2026-12-29)**: The unit and machine suites passed, with and without AddressSanitizer, and so did the scenario suite and the full Harte vector sets for the 6502 and the 65C02. The Dormann runs are in the unit suite. `CheckStyle.ps1 -Mode Tree` passed. Each of these made its tests fail: a prompt check that is always false, a not-tested result from a Z-80 machine that ends the run, no second run after a loader's message, no Z-RAM on the //c's machine, a different text for the Premium SoftCard //e, and two Z80 instructions for each step.

@@ -160,6 +160,50 @@ public:
 
 
 
+    //  A debugger's step while the Z80 runs. The 6502 is stopped, so its
+    //  registers are the ones from its last instruction.
+    TEST_METHOD (AStepIsOneZ80Instruction)
+    {
+        TestMachine  machine  ("Apple2e", WithSoftCard (4));
+        const int    kAfter[] = { 2, 5, 6, 0x10, 0x11 };
+        Byte         a        = 0;
+        Byte         x        = 0;
+        Byte         sp       = 0;
+
+
+
+        Load (machine, kMain,                { 0xA9, 0x12,            // LDA #$12
+                                               0xA2, 0x34,            // LDX #$34
+                                               0x8D, 0x00, 0xC4 });   // STA $C400
+        Load (machine, kZ80,                 { 0x3E, 0x99,            // LD A,99H
+                                               0x32, 0x00, 0x20,      // LD (2000H),A
+                                               0x3C,                  // INC A
+                                               0x18, 0x08 });         // JR 0010H
+        Load (machine, (Word) (kZ80 + 0x10), { 0x00 });               // NOP
+
+        Step (machine, 3);
+        a  = machine.GetCpu()->GetA();
+        x  = machine.GetCpu()->GetX();
+        sp = machine.GetCpu()->GetSP();
+
+        for (int pc : kAfter)
+        {
+            Step (machine, 1);
+            Assert::AreEqual (pc,        (int) GetCard (machine).GetZ80().GetRegisters().pc);
+            Assert::AreEqual (kMain + 7, (int) machine.GetCpu()->GetPC());
+        }
+
+        Assert::AreEqual (0x12,     (int) a);
+        Assert::AreEqual (0x34,     (int) x);
+        Assert::AreEqual ((int) a,  (int) machine.GetCpu()->GetA());
+        Assert::AreEqual ((int) x,  (int) machine.GetCpu()->GetX());
+        Assert::AreEqual ((int) sp, (int) machine.GetCpu()->GetSP());
+    }
+
+
+
+
+
     //  LD A,n is 7 T-states, so an odd one is left over after every second
     //  instruction.
     TEST_METHOD (TwoTStatesAreOneCycle)

@@ -192,6 +192,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     ReadTextRows (host, trace.rows);
 
     trace.hasDos = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
+    trace.hasZ80 = host.GetRefs().coprocessor != nullptr;
 
     trace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     trace.isBlank    = IsBlank (trace.rows, trace.isTextMode, outReport.frame);
@@ -859,6 +860,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     {
         outReason = "The emulated machine never turned on the disk drive, which indicates a problem with its configuration.";
     }
+    else if (trace.hasZ80 && trace.isTextMode && IsCpmPrompt (last))
+    {
+        verdict   = BootVerdict::Booted;
+        outReason = "CP/M started and is at its A> prompt.";
+    }
     else if (HasRow (trace.rows, "UNABLE TO LOAD PRODOS") || HasRow (trace.rows, "not a startup disk") || HasRow (trace.rows, "NOT A STARTUP DISK"))
     {
         //  The boot block of a disk with no PRODOS file prints the first; a
@@ -902,10 +908,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotTested;
         outReason = kpszNoIIgs;
     }
-    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
+    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80") || HasRow (trace.rows, "CAN'T FIND STUPID CARD")))
     {
         //  A CP/M disk's loader looks for its Z-80 card and stops at the
-        //  monitor without one. Casso doesn't emulate the card.
+        //  monitor without one. The last message is Microsoft's. BootCheck
+        //  runs the disk again on machines that have a card.
         verdict   = BootVerdict::NotTested;
         outReason = kpszNoZ80;
     }
@@ -1019,6 +1026,7 @@ bool BootProbe::HasEndedAtMessage (MachineHost & host, const Trace & trace, cons
     ReadTextRows (host, now.rows);
 
     now.hasDos     = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
+    now.hasZ80     = host.GetRefs().coprocessor != nullptr;
     now.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     now.isBlank    = IsBlank (now.rows, now.isTextMode, frame);
     verdict        = Judge (now, limits, outReason);
@@ -1261,6 +1269,27 @@ uint64_t BootProbe::HashFrame (const std::vector<uint32_t> & frame)
 bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
 {
     return std::any_of (rows.begin(), rows.end(), [] (const std::string & row) { return row == "ERR" || row.starts_with ("ERR "); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsCpmPrompt
+//
+//  A row with CP/M's prompt for drive A, and at most the cursor after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsCpmPrompt (const std::string & row)
+{
+    constexpr std::string_view  kPrompt = "A>";
+
+
+
+    return row.starts_with (kPrompt) && row.size() <= kPrompt.size() + 1;
 }
 
 

@@ -112,7 +112,7 @@
 - [X] T036 [US3] Add `ScenarioTests/CpmProgramTests.cpp`: on each card, copy a file from A: to a blank CP/M disk in B: with `PIP`, and compare the copy with the original through `CpmVolume`
 - [X] T037 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: start MBASIC from the CP/M 2.23 disk, run `PRINT 2+2`, and check the screen
 - [X] T038 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: `PIP LST:=` a text file with a printer card in slot 1 and check the text Casso's printer received
-- [ ] T039 [US3] With the owner's go-ahead for a window and a disk the owner supplies, start WordStar, dBASE II, or Turbo Pascal on each card and write the result in `specs/066-z80-cpm/research.md` (SC-004)
+- [X] T039 [US3] With a disk the owner supplies, start WordStar, dBASE II, or Turbo Pascal on each card and write the result in `specs/066-z80-cpm/research.md` (SC-004)
 - [X] T040 [US3] Fix what T036 to T039 find, each with a Z80 or card test that fails without the fix
 
 **Checkpoint**: Commit.
@@ -153,14 +153,23 @@
 
 ## Phase 8: Debugger, boot check, and polish
 
-- [ ] T051 Add a machine test in `UnitTest/EmuTests/Z80CardTests.cpp` that a single step through `MachineHost::StepOne` during Z80 execution executes one Z80 instruction, that the 6502's PC doesn't change, and that a 6502 breakpoint at an address the Z80 executes doesn't fire (FR-034)
-- [ ] T052 Remove the CP/M system case from `UnemulatedHardware::Find` in `CassoEmuCore/DiskCheck/UnemulatedHardware.cpp`, build the boot check's machine with a Z80 card for a disk `IsCpmSystem` accepts, and report booted for a CP/M prompt in `CassoEmuCore/DiskCheck/BootProbe.cpp`, with tests in `UnitTest/DiskCheck/`
-- [ ] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
-- [ ] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
+- [X] T051 Add a machine test in `UnitTest/EmuTests/Z80CardTests.cpp` that a single step through `MachineHost::StepOne` during Z80 execution executes one Z80 instruction, and that the 6502's registers don't change (FR-034). Breakpoints are T061
+- [X] T052 Remove the CP/M system case from `UnemulatedHardware::Find` in `CassoEmuCore/DiskCheck/UnemulatedHardware.cpp`, build the boot check's machine with a Z80 card for a disk `IsCpmSystem` accepts, and report booted for a CP/M prompt in `CassoEmuCore/DiskCheck/BootProbe.cpp`, with tests in `UnitTest/DiskCheck/`
+- [X] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
+- [X] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
 - [ ] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
 - [ ] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
-- [ ] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
-- [ ] T058 Update `CHANGELOG.md` and `README.md` last, and comment on issue 65 with the corrections in the spec
+- [X] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
+- [X] T058 Update `CHANGELOG.md` and `README.md` last
+- [ ] T064 With the owner's go-ahead, comment on issue 65 with the corrections in the spec
+
+---
+
+## Phase 9: After `Debugger` is on master
+
+- [ ] T061 Merge master, then follow the `Debugger` notes in R10 of `specs/066-z80-cpm/research.md`: the coprocessor branch in each of `MachineRunner`'s steps, no breakpoint checks while the Z80 runs, and the coprocessor's bus cycles in `MemoryBus`. Add a test that a 6502 breakpoint at an address the Z80 executes doesn't stop the machine (FR-034)
+- [ ] T062 Add `SaveState` and `LoadState` to the Z80, `SoftCard`, `ZRam`, and `Oki6242`, and the Z80's registers to the history recorder, with a test that saves and loads a machine while CP/M runs
+- [ ] T063 Run T054 and T057 again
 
 ---
 
@@ -172,6 +181,7 @@
 - Phase 6 (US4) needs T032 and T033 from Phase 4. T046 needs all of Phase 4.
 - Phase 7 (US5) needs T033.
 - Phase 8 needs Phases 3 and 4. T055 and T056 need Phases 6 and 7.
+- Phase 9 needs `Debugger` on master.
 
 ## Parallel opportunities
 
@@ -182,4 +192,4 @@
 
 ## Order of delivery
 
-Phase 2 first, to its checkpoint, because a Z80 that passes its vectors is what makes the card work short. Then the SoftCard, then the Z-RAM Ultra's Z80, then programs, memory, and the clock. The feature goes to the owner as one branch when every phase is done. Master is merged in after `Debugger` lands, before Phase 8's final run.
+Phase 2 first, to its checkpoint, because a Z80 that passes its vectors is what makes the card work short. Then the SoftCard, then the Z-RAM Ultra's Z80, then programs, memory, and the clock. The feature goes to the owner as one branch when every phase is done. Master is merged in after `Debugger` lands, in Phase 9.

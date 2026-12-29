@@ -5,7 +5,6 @@
 #include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
-#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -16,21 +15,18 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UnemulatedHardware::Find
+//  UnemulatedHardware::LoadSectors
 //
 //  A ProDOS-order image larger than a 5.25-inch disk is its blocks as they
 //  are. Every other image is read as the disk tools read a file of its
-//  format, so a WOZ or nibble image is decoded to sectors. One that doesn't
-//  decode, as a copy-protected disk often doesn't, is booted.
+//  format, so a WOZ or nibble image is decoded to sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string UnemulatedHardware::Find (const std::vector<Byte> & disk, DiskFormat format)
+HRESULT UnemulatedHardware::LoadSectors (const std::vector<Byte> & disk, DiskFormat format, std::vector<Byte> & outSectors)
 {
     HRESULT             hr        = S_OK;
-    std::vector<Byte>   sectors;
     SectorDecodeReport  decoded;
-    std::string         reason;
     const char        * extension = format == DiskFormat::Woz ? "woz"
                                   : format == DiskFormat::Nib ? "nib"
                                   : format == DiskFormat::App ? "app"
@@ -42,18 +38,74 @@ std::string UnemulatedHardware::Find (const std::vector<Byte> & disk, DiskFormat
 
     if (format == DiskFormat::Po && disk.size() != s_k525Bytes)
     {
-        sectors = disk;
+        outSectors = disk;
     }
     else
     {
-        hr = VolumeImage::Load (disk, std::format ("disk.{}", extension), sectors, decoded);
-        BAIL_OUT_IF (FAILED (hr), S_OK);
+        hr = VolumeImage::Load (disk, std::format ("disk.{}", extension), outSectors, decoded);
     }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnemulatedHardware::Find
+//
+//  A disk that doesn't decode to sectors, as a copy-protected one often
+//  doesn't, is booted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string UnemulatedHardware::Find (const std::vector<Byte> & disk, DiskFormat format)
+{
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  sectors;
+    std::string        reason;
+
+
+
+    hr = LoadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
     reason = FindInSectors (sectors);
 
 Error:
     return reason;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnemulatedHardware::IsCpmDisk
+//
+//  A sector image of an Apple /// CP/M disk begins with Apple /// boot code,
+//  and isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UnemulatedHardware::IsCpmDisk (const std::vector<Byte> & disk, DiskFormat format)
+{
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  sectors;
+    bool               isCpm   = false;
+
+
+
+    hr = LoadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    isCpm = IsCpmSystem (sectors) && !IsAppleIIIBoot (sectors, DiskFormat::Dsk);
+
+Error:
+    return isCpm;
 }
 
 
@@ -76,13 +128,13 @@ std::string UnemulatedHardware::FindInSectors (const std::vector<Byte> & sectors
     {
         reason = BootProbe::kpszNoApple3;
     }
-    else if (IsCpmSystem (sectors))
-    {
-        reason = BootProbe::kpszNoZ80;
-    }
     else if (IsGsOsBoot (sectors))
     {
         reason = BootProbe::kpszNoIIgs;
+    }
+    else if (IsPremiumSoftCard (sectors))
+    {
+        reason = BootProbe::kpszNoPremiumSoftCard;
     }
 
     return reason;
@@ -181,8 +233,7 @@ bool UnemulatedHardware::IsAppleIIIBoot (const std::vector<Byte> & image, DiskFo
 
 bool UnemulatedHardware::IsCpmSystem (const std::vector<Byte> & sectors)
 {
-    constexpr size_t       kSystemBytes = (size_t) CpmVolume::kDirectoryTrack * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
-    bool                   isCpm        = sectors.size() == s_k525Bytes && VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm && CpmVolume::HasSystemTracks (sectors);
+    bool                   isCpm  = sectors.size() == s_k525Bytes && VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm && CpmVolume::HasSystemTracks (sectors);
     std::span<const Byte>  system;
 
 
@@ -192,9 +243,26 @@ bool UnemulatedHardware::IsCpmSystem (const std::vector<Byte> & sectors)
         return false;
     }
 
-    system = std::span<const Byte> (sectors.data(), kSystemBytes);
+    system = std::span<const Byte> (sectors.data(), s_kCpmSystemBytes);
 
     return HasText (system, "CP/M") || HasText (system, "CP/AM");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnemulatedHardware::IsPremiumSoftCard
+//
+//  The card's CP/M prints "Softcard //e CP/M" when it starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UnemulatedHardware::IsPremiumSoftCard (const std::vector<Byte> & sectors)
+{
+    return IsCpmSystem (sectors) && HasText (std::span<const Byte> (sectors.data(), s_kCpmSystemBytes), "Softcard //e");
 }
 
 

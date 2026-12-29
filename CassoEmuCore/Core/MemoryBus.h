@@ -179,7 +179,8 @@ public:
 
 private:
     IIoAccessObserver *     m_ioObserver = nullptr;
-    MemoryDevice * FindDevice (Word address) const;
+    MemoryDevice * FindDevice   (Word address) const;
+    Byte           DispatchRead (Word address);
 
     // Rebuild the I/O dispatch map from the current device list. Called from
     // the constructor and after any AddDevice / RemoveDevice -- the only events
