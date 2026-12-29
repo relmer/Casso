@@ -44,7 +44,7 @@ public:
     //  The span with a cycle of the frame, or null.
     static const Span *       Find      (const std::vector<Span> & spans, uint32_t cycleInFrame);
 
-    static bool               IsVideo   (const IoLogRow & row);
+    static bool               IsVideo   (const IoLogRow & row) { return LogLanes::IsEntry (row, IoLogKind::Video); }
     static uint64_t           GetStart  (const IoEvent & event) { return event.cycle - event.cycleInFrame; }
     static uint16_t           GetBefore (const IoEvent & event) { return LogLanes::GetBefore (event); }
 };

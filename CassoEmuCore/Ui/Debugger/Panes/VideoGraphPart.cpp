@@ -236,7 +236,8 @@ void VideoGraphPart::ShowReads (bool isShown)
 
 CommLane VideoGraphPart::BuildReads (const Rows & rows, uint64_t before, uint64_t first, uint64_t last)
 {
-    CommLane  lane;
+    std::pair<size_t, size_t>  entries = LogLanes::FindEntries (rows, IoLogKind::Video, before, first, last);
+    CommLane                   lane;
 
 
 
@@ -244,11 +245,12 @@ CommLane VideoGraphPart::BuildReads (const Rows & rows, uint64_t before, uint64_
     lane.restLevel = 0;
     lane.restNote  = L"none";
 
-    for (const IoLogRow & row : rows)
+    for (size_t i = entries.first; i < entries.second; i++)
     {
-        bool  isRead = VideoFrameModes::IsVideo (row) && row.event.kind != IoEventKind::VideoMode;
+        const IoLogRow  & row    = rows[i];
+        bool              isRead = VideoFrameModes::IsVideo (row) && row.event.kind != IoEventKind::VideoMode;
 
-        if (isRead && row.position < before && row.event.cycle >= first && row.event.cycle < last)
+        if (isRead && row.event.cycle >= first && row.event.cycle < last)
         {
             lane.segments.push_back ({ row.event.cycle, row.event.cycle + 1, 1, (row.event.kind == IoEventKind::VblRead) ? L"VBL read" : L"floating bus read" });
         }
@@ -267,9 +269,9 @@ CommLane VideoGraphPart::BuildReads (const Rows & rows, uint64_t before, uint64_
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void VideoGraphPart::BuildLanes (const Rows & rows, size_t anchor, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+void VideoGraphPart::BuildLanes (const Rows & rows, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
 {
-    LogLanes::BuildSwitches (rows, IoLogKind::Video, s_kVideoLanes, anchor, before, first, last, outLanes);
+    LogLanes::BuildSwitches (rows, IoLogKind::Video, s_kVideoLanes, before, first, last, outLanes);
 }
 
 
@@ -284,7 +286,6 @@ void VideoGraphPart::BuildLanes (const Rows & rows, size_t anchor, uint64_t befo
 
 void VideoGraphPart::AddLanes (
     const Rows             & rows,
-    size_t                   anchor,
     uint64_t                 before,
     uint64_t                 first,
     uint64_t                 last,
@@ -293,7 +294,7 @@ void VideoGraphPart::AddLanes (
 {
     (void) outShown;
 
-    BuildLanes (rows, anchor, before, first, last, outLanes);
+    BuildLanes (rows, before, first, last, outLanes);
 
     if (m_isReadsShown)
     {

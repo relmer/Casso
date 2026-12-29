@@ -164,7 +164,7 @@ std::optional<LogGraphPart::RowKey> LogGraphPart::GetKey (std::optional<size_t> 
         return std::nullopt;
     }
 
-    return RowKey { (*m_rows)[*row].position, (*m_rows)[*row].cycle };
+    return RowKey { (*m_rows)[*row].position, (*m_rows)[*row].event.cycle };
 }
 
 
@@ -302,7 +302,7 @@ void LogGraphPart::Rebuild()
         last  = first + state.span;
     }
 
-    AddLanes ((m_rows != nullptr) ? *m_rows : Rows(), anchor.value_or (0), m_before, first, last, lanes, shown);
+    AddLanes ((m_rows != nullptr) ? *m_rows : Rows(), m_before, first, last, lanes, shown);
 
     if (m_selected.has_value() && IsGraphRow ((*m_rows)[*m_selected]))
     {

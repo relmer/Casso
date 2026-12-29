@@ -226,6 +226,33 @@ void SoundLanes::EndUpdate (Chip & chip, uint64_t first, CommLane * lanes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SoundLanes::Silence
+//
+//  A reset or a power cycle clears the chip's registers, and what they are after
+//  a stretch that can't be rebuilt isn't known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SoundLanes::Silence (Chip & chip, uint64_t first, uint64_t cycle, CommLane * lanes)
+{
+    EndUpdate (chip, first, lanes);
+
+    for (int channel = 0; channel < chip.channelCount; channel++)
+    {
+        AddSound (chip.channels[channel], first, cycle, lanes[channel]);
+
+        chip.channels[channel] = Channel();
+    }
+
+    chip.registers = SoundLogGrouper::Registers();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoundLanes::AddSpeaker
 //
 //  The runs with toggles in the entries, the first of which can begin before
@@ -358,14 +385,14 @@ void SoundLanes::AddNames (std::map<VoiceKey, Chip> & chips, std::vector<CommLan
 void SoundLanes::Build (
     const Rows             & rows,
     const SoundLogGrouper  & sounds,
-    size_t                   anchor,
     uint64_t                 before,
     uint64_t                 first,
     uint64_t                 last,
     std::vector<CommLane>  & outLanes)
 {
-    std::pair<size_t, size_t>  entries    = LogLanes::FindEntries (rows, IoLogKind::Sound, anchor, before, first, last);
+    std::pair<size_t, size_t>  entries    = LogLanes::FindEntries (rows, IoLogKind::Sound, before, first, last);
     bool                       hasEntries = entries.first < entries.second;
+    uint64_t                   previous   = 0;
     std::map<VoiceKey, Chip>   chips;
 
 
@@ -396,6 +423,18 @@ void SoundLanes::Build (
     {
         const IoEvent                       & event = rows[i].event;
         std::map<VoiceKey, Chip>::iterator    found = chips.find ({ event.slot, event.kind, event.chip });
+
+        if (!LogLanes::IsEntry (rows[i], IoLogKind::Sound))
+        {
+            for (auto & [key, chip] : chips)
+            {
+                Silence (chip, first, std::min (LogLanes::GetBreakCycle (rows[i], previous), last), &outLanes[chip.lane]);
+            }
+
+            continue;
+        }
+
+        previous = event.cycle;
 
         if (found == chips.end())
         {

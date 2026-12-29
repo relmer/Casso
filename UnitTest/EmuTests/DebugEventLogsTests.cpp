@@ -745,11 +745,15 @@ namespace DebugEventLogsTests
             DebugEventLogs       logs       (machine);
             IoLogDelta           delta;
             size_t               events     = 0;
+            uint64_t             earlier    = 0;
+            uint64_t             previous   = 0;
             HRESULT              hr         = S_OK;
 
 
 
             machine.GetRunner().RunCycles (kSliceCycles * 4);
+
+            earlier = machine.GetCpu()->GetTotalCycles();
             machine.PowerCycle();
 
             hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
@@ -771,6 +775,12 @@ namespace DebugEventLogsTests
                 }
 
                 events++;
+
+                //  The graph's cycles go on through the power cycle.
+                Assert::AreEqual (each.cycle + earlier, each.event.cycle);
+                Assert::IsTrue   (each.event.cycle >= previous);
+                previous = each.event.cycle;
+
                 Assert::AreNotEqual<uint64_t> (0, each.wallTime, std::format (L"the row at position {} has a time", each.position).c_str());
             }
 

@@ -512,6 +512,9 @@ void DebugEventLogs::OnKeyframe (uint64_t position)
 
 void DebugEventLogs::OnLive (uint64_t position)
 {
+    m_powerCycles.clear();
+    m_scannedTo = 0;
+
     EndAt (position);
     m_trace.OnHistoryChanged();
 
@@ -1147,6 +1150,72 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ScanPowerCycles
+//
+//  The power cycles in the journal's entries made since the last call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::ScanPowerCycles()
+{
+    const InputJournal  & journal = m_machine.GetHostInput().GetJournal();
+
+
+
+    if (m_scannedTo > journal.GetEndIndex())
+    {
+        m_powerCycles.clear();
+        m_scannedTo = 0;
+    }
+
+    for (m_scannedTo = std::max (m_scannedTo, journal.GetBeginIndex()); m_scannedTo < journal.GetEndIndex(); m_scannedTo++)
+    {
+        const InputRecord  & record = journal.GetRecord (m_scannedTo);
+
+        if (record.kind == InputKind::PowerCycle)
+        {
+            m_powerCycles.push_back ({ record.position, record.cycle });
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCycleBaseAt
+//
+//  The same for an event at a position. The count before the first power cycle
+//  in the journal is taken as 0, as it is for a journal entry.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugEventLogs::GetCycleBaseAt (uint64_t position)
+{
+    std::vector<PowerCycle>::const_iterator  after;
+
+
+
+    ScanPowerCycles();
+
+    if (m_powerCycles.empty())
+    {
+        return GetCycleBase();
+    }
+
+    after = std::ranges::upper_bound (m_powerCycles, position, {}, &PowerCycle::position);
+
+    return (after != m_powerCycles.begin()) ? std::prev (after)->cycle : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MergeJournal
 //
 //  The journal's entries in [firstIndex, endIndex) at positions in
@@ -1181,7 +1250,13 @@ void DebugEventLogs::MergeJournal (
         {
             base         = base.has_value() ? base : GetCycleBase (index);
             row.wallTime = GetWallTime (row.position, row.cycle);
-            row.cycle   -= std::min (*base, row.cycle);
+
+            if constexpr (std::is_same_v<T, IoEvent>)
+            {
+                row.event.cycle = row.cycle;
+            }
+
+            row.cycle -= std::min (*base, row.cycle);
 
             if constexpr (std::is_same_v<T, InputEvent>)
             {
@@ -1216,19 +1291,25 @@ void DebugEventLogs::MergeJournal (
 //
 //  AppendEntries
 //
+//  An I/O event's cycle becomes history's count, which a power cycle doesn't
+//  start again, so a log's graph has one timeline. The row's is the CPU's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
 void DebugEventLogs::AppendEntries (
     const std::vector<DebugEventEntry<T>>  & entries,
-    std::vector<DebugLogRow<T>>            & rows) const
+    std::vector<DebugLogRow<T>>            & rows)
 {
     DebugLogRow<T>  row;
+    uint64_t        base = 0;
 
 
 
     for (const DebugEventEntry<T> & entry : entries)
     {
+        base = GetCycleBaseAt (entry.position);
+
         switch (entry.kind)
         {
             case DebugEventEntryKind::Unavailable: row.kind = DebugLogRowKind::Unavailable; break;
@@ -1237,9 +1318,14 @@ void DebugEventLogs::AppendEntries (
 
         row.position = entry.position;
         row.cycle    = entry.cycle;
-        row.wallTime = GetWallTime (entry.position, entry.cycle + GetCycleBase());
+        row.wallTime = GetWallTime (entry.position, entry.cycle + base);
         row.event    = entry.event;
         row.data     = entry.data;
+
+        if constexpr (std::is_same_v<T, IoEvent>)
+        {
+            row.event.cycle = entry.cycle + base;
+        }
 
         rows.push_back (row);
     }

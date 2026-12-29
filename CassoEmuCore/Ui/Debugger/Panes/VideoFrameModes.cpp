@@ -10,21 +10,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  VideoFrameModes::IsVideo
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool VideoFrameModes::IsVideo (const IoLogRow & row)
-{
-    return row.kind == DebugLogRowKind::Event && IoEventLog::GetLog (row.event.kind) == IoLogKind::Video;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  VideoFrameModes::Build
 //
 //  The mode at the frame's start is the one before its first row.
@@ -122,23 +107,27 @@ std::vector<VideoFrameModes::Span> VideoFrameModes::BuildAt (const Rows & rows, 
     std::optional<size_t>  last;
     std::optional<size_t>  next;
     uint64_t               start  = 0;
+    size_t                 end    = LogLanes::GetEnd (rows, before);
+    size_t                 from   = LogLanes::FindEntries (rows, IoLogKind::Video, before, cycle, cycle + 1).first;
 
 
 
-    for (size_t i = rows.size(); i > 0; i--)
+    if (from < end && rows[from].event.cycle <= cycle)
     {
-        if (!IsVideo (rows[i - 1]) || rows[i - 1].position >= before)
-        {
-            continue;
-        }
+        last = from;
+        from = LogLanes::FindNextEntry (rows, IoLogKind::Video, from + 1, end);
 
-        if (rows[i - 1].event.cycle <= cycle)
+        //  Entries at the pointer's cycle are all before it.
+        while (from < end && rows[from].event.cycle <= cycle)
         {
-            last = i - 1;
-            break;
+            last = from;
+            from = LogLanes::FindNextEntry (rows, IoLogKind::Video, from + 1, end);
         }
+    }
 
-        next = i - 1;
+    if (from < end)
+    {
+        next = from;
     }
 
     if (!last.has_value() && !next.has_value())

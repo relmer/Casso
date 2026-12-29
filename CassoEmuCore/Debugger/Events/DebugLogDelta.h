@@ -139,6 +139,8 @@ enum class DebugLogRowKind : uint8_t
 //  One row of an event log pane, stamped with the machine's position and
 //  cycle, and the host's clock at that cycle (a UTC FILETIME, 0 when
 //  unknown), with the event's own bytes, as a sector's, where it has them.
+//  An I/O event's cycle is history's count, which goes on through a power
+//  cycle; the row's is the CPU's, which starts again at one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -253,7 +253,7 @@ namespace LogGrouperTests
             }
 
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 200'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 200'000, lanes);
 
             Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::AreEqual (std::wstring (L"AY 1 A"), lanes[kA].name);
@@ -269,11 +269,11 @@ namespace LogGrouperTests
             Assert::AreEqual ((uint64_t) 100'000, lanes[kSpeaker].segments[0].first);
             Assert::IsTrue   (lanes[kSpeaker].segments[0].note.starts_with (L"440 Hz (A4"));
 
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 50'000, 55'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 50'000, 55'000, lanes);
             Assert::AreEqual ((size_t) 1, lanes[kA].segments.size(), L"the note goes on through a span with no writes");
 
             earlier.Build     (rows, rows[1].position, true);
-            SoundLanes::Build (rows, earlier, 0, rows[1].position, 0, 200'000, lanes);
+            SoundLanes::Build (rows, earlier, rows[1].position, 0, 200'000, lanes);
             Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::IsTrue   (lanes[kA].segments.empty(), L"the machine is before the note");
 
@@ -316,7 +316,7 @@ namespace LogGrouperTests
             write (60'000, 5, Ssi263::kRegDurationPhoneme, Ssi263::kPausePhoneme);
 
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 100'000, lanes);
 
             Assert::AreEqual ((size_t) 6, lanes.size());
             Assert::AreEqual (std::wstring (L"Slot 4 SSI-263"), lanes[1].name);
@@ -335,7 +335,7 @@ namespace LogGrouperTests
 
             rows.back().event.chip = 1;
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 100'000, lanes);
             Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #1"), lanes[5].name);
             Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #2"), lanes[6].name);
         }

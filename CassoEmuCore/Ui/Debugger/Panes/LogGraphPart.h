@@ -88,9 +88,9 @@ protected:
     //  Whether a row is one the graph is built from.
     virtual bool                 IsGraphRow     (const IoLogRow & row) const = 0;
 
-    //  The lanes over [first, last), from the rows near `anchor`, and which of
-    //  them to show; all of them for an empty `outShown`.
-    virtual void                 AddLanes       (const Rows & rows, size_t anchor, uint64_t before, uint64_t first, uint64_t last,
+    //  The lanes over [first, last), and which of them to show; all of them for
+    //  an empty `outShown`.
+    virtual void                 AddLanes       (const Rows & rows, uint64_t before, uint64_t first, uint64_t last,
                                                  std::vector<CommLane> & outLanes, std::vector<bool> & outShown) = 0;
 
     //  A part at the right end of the graph, for a log with one.

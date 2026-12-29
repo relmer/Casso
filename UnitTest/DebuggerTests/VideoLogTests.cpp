@@ -249,6 +249,33 @@ namespace VideoLogTests
         }
 
 
+        //  A switch's line is the same wherever the row the graph is read from
+        //  is, and a reset ends it.
+        TEST_METHOD (AResetDoesntCutTheLanesShort)
+        {
+            constexpr size_t       kText = 0;
+            std::vector<IoLogRow>  rows  = MakeSplit (3);
+            std::vector<CommLane>  lanes;
+            IoLogRow               reset;
+            uint64_t               first = (uint64_t) kFrame;
+            uint64_t               last  = 5 * (uint64_t) kFrame;
+
+
+
+            reset.kind        = DebugLogRowKind::Reset;
+            reset.position    = 2 * (uint64_t) kFrame - 5;
+            reset.cycle       = reset.position;
+            reset.event.cycle = reset.position;
+            rows.insert (rows.begin() + 2, reset);
+
+            VideoGraphPart::BuildLanes (rows, UINT64_MAX, first, last, lanes);
+
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], first + 170 * kLine),     L"before the reset");
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], 3 * first + 170 * kLine), L"after it");
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], last - 1),                L"up to the end");
+        }
+
+
         TEST_METHOD (EachSwitchHasALane)
         {
             constexpr size_t       kText  = 0;
@@ -260,7 +287,7 @@ namespace VideoLogTests
 
 
 
-            VideoGraphPart::BuildLanes (rows, 3, UINT64_MAX, first, last, lanes);
+            VideoGraphPart::BuildLanes (rows, UINT64_MAX, first, last, lanes);
 
             Assert::AreEqual ((size_t) 8, lanes.size());
             Assert::AreEqual (std::wstring (L"TEXT"),  lanes[kText].name);

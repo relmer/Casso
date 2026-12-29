@@ -481,7 +481,7 @@ std::optional<CommLogController::RowKey> CommLogController::GetRowKey (std::opti
         return std::nullopt;
     }
 
-    return RowKey { rows[*row].position, rows[*row].cycle };
+    return RowKey { rows[*row].position, rows[*row].event.cycle };
 }
 
 
