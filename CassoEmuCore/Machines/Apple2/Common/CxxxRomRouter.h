@@ -95,6 +95,11 @@ public:
     // stay off the fast path. Caller-owned; null for none.
     void SetClockHandler (NoSlotClock * clock) { m_clockHandler = clock; }
 
+    // A board inside a //c that is connected to the CPU's address lines. A
+    // write to its page goes to it as well as to whatever else is at the
+    // address, and a read returns the firmware. Caller-owned; null for none.
+    void SetWriteWatcher (MemoryDevice * device) { m_writeWatcher = device; }
+
 private:
     Byte           ResolveByte            (Word address);
     MemoryDevice * GetSlotIoDevice        (Word address) const;
@@ -121,4 +126,7 @@ private:
 
     // See SetClockHandler.
     NoSlotClock *  m_clockHandler = nullptr;
+
+    // See SetWriteWatcher.
+    MemoryDevice *  m_writeWatcher = nullptr;
 };

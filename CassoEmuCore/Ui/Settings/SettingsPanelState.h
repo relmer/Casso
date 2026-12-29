@@ -113,6 +113,12 @@ struct SettingsUiPrefs
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
+    // //c only: the Z-RAM board, by ZRam::Model's number with 0 for none, and
+    // its size. Saved as the machine document's top-level "zramModel" and
+    // "zramKB".
+    int                zramModel              = 0;
+    int                zramKB                 = 0;
+
     // Saved as the machine document's top-level "accelerator".
     bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -373,6 +379,8 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
+    // The Applied Engineering Z-RAM, which only a //c has the sockets for.
+    bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;

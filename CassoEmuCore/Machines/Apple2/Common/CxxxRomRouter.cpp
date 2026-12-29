@@ -373,6 +373,11 @@ void CxxxRomRouter::Write (Word address, Byte value)
 
 
 
+    if (m_writeWatcher != nullptr && address >= m_writeWatcher->GetStart() && address <= m_writeWatcher->GetEnd())
+    {
+        m_writeWatcher->Write (address, value);
+    }
+
     if (taken)
     {
         ApplyAccessSideEffects (address);

@@ -44,7 +44,7 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 - **Decision**: Find how `MemoryBus` dispatches a write to $C100-$CFFF on a //c, and add the Z-RAM Ultra's `Z80Card` so that it receives writes to its page while the firmware ROM serves the reads. This is the first task of the Z-RAM Ultra story.
 - **Rationale**: On a //e, `CxxxRomRouter` is the device for $C100-$CFFF and has a `Write`. The //c's arrangement wasn't read for this plan.
-- **Result (2026-12-28)**: A //c has the same `CxxxRomRouter` with `SetNoExternalSlots`. Most of its ROM pages are read through the page table, and every write goes to `CxxxRomRouter::Write`. A device registered with `SetSlotIoDevice` would also receive the reads and would depend on INTCXROM, neither of which is right for a board that watches the CPU's address lines. The router gets a separate list of write watchers by page: a write to a watched page goes to the board, and the firmware reads don't change.
+- **Result (2026-12-28)**: A //c has the same `CxxxRomRouter` with `SetNoExternalSlots`. Most of its ROM pages are read through the page table, and every write goes to `CxxxRomRouter::Write`. A device registered with `SetSlotIoDevice` would also receive the reads and would depend on INTCXROM, neither of which is right for a board that watches the CPU's address lines. The router gets a write watcher: a write to the watched page goes to the board as well, and the firmware reads don't change.
 
 ## R8. Auxiliary banks
 
@@ -75,3 +75,5 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
 - **Mutation check (T017, 2026-12-28)**: Each of these made its tests fail: an `Add` that returns a constant, no bus-cycle update while the Z80 runs, a SoftCard on the bus ahead of the //e's slot router, no Z80 reset on a soft reset, and no T-state remainder.
 - **CP/M on a SoftCard (T028, 2026-12-28)**: The stock CP/M 2.23 disk boots to `A>` and lists its directory on a //e in 80 columns and on a ][+ in 40.
 - **6502 speed (T003, 2026-12-28)**: A //e with no Z80 card takes 10.777 ms of host time per million cycles, and 10.760 ms with the coprocessor check compiled out, a difference of 0.15%. Each is the best of five Release runs, alternating the two builds, and each run is the best of ten timings of 50 million cycles on one core.
+- **CP/AM on a Z-RAM (T035, 2026-12-28)**: The stock CP/AM 5.1 disk boots to `A>` in 80 columns and lists its directory on a //c with a Z-RAM Ultra 3 and with a Z-RAM II. With an Ultra 2 the loader prints `NO A.E. Z-80 PLUS CARD FOUND`.
+- **Measuring disk on the emulated //c (T059, 2026-12-28)**: `Apple2/Demos/zram-test.dsk` prints page $C7, that a read doesn't start the Z80, and counts of 07DF, 07E0, and 07BC for its three loops, each within 0.2% of 512 frames of 34,060 T-states divided by the loop's T-states. The real board's numbers are T060.

@@ -88,6 +88,30 @@ public:
 
 
 
+    TEST_METHOD (Load_ZRam_DefaultsToNone)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (0, config.zramModel);
+        Assert::AreEqual (0, config.zramKB);
+
+        json.insert (json.find ('{') + 1, "\"zramModel\": 3, \"zramKB\": 768,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (3,   config.zramModel);
+        Assert::AreEqual (768, config.zramKB);
+    }
+
+
+
     TEST_METHOD (Load_MemoryExpansionKB_DefaultsToNone)
     {
         std::string            json  = MinimalJson();

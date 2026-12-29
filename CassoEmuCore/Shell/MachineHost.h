@@ -24,6 +24,7 @@ class Acia6551;
 class AciaBridgeEndpoint;
 class AciaPrinterEndpoint;
 class Apple2cRomBank;
+class ZRam;
 class IByteStream;
 class Apple2eMmu;
 class AppleMouse;
@@ -146,6 +147,7 @@ public:
     AppleMouse              * GetMouse          () noexcept { return m_mouse.get(); }
     Apple2cPlusAccelerator  * GetAccelerator    () noexcept { return m_accelerator.get(); }
     SiriusJoyport           * GetJoyport        () noexcept { return m_joyport.get(); }
+    ZRam                    * GetZRam           () noexcept { return m_zram.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_videoTiming.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_cpu.get(); }
@@ -166,6 +168,9 @@ public:
     //  and watches the soft switches; null on every other machine.
     void  SetAccelerator    (std::unique_ptr<Apple2cPlusAccelerator> accelerator);
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>   joyport);
+
+    //  The Applied Engineering board in a //c; null on every other machine.
+    void  SetZRam           (std::unique_ptr<ZRam>            zram);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>     videoTiming);
 
     //  Replaces the memory bus with an empty one for a machine switch.
@@ -467,6 +472,7 @@ private:
     std::unique_ptr<AppleMouse>              m_mouse;
     std::unique_ptr<Apple2cPlusAccelerator>  m_accelerator;
     std::unique_ptr<SiriusJoyport>           m_joyport;
+    std::unique_ptr<ZRam>                    m_zram;
     std::unique_ptr<VideoTiming>             m_videoTiming;
 
     // On the heap: together they are most of the host's size, and a test

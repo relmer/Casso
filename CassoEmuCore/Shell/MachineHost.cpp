@@ -3,6 +3,7 @@
 #include "Shell/MachineHost.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -285,6 +286,21 @@ void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accele
 {
     m_memoryBus->SetIoObserver (accelerator.get());
     m_accelerator = std::move (accelerator);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::SetZRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
+{
+    m_zram = std::move (zram);
 }
 
 

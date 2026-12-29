@@ -203,6 +203,11 @@ static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
 static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
 static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
 
+// The top-level keys for the //c's Applied Engineering Z-RAM: the model, by
+// ZRam::Model's number, and the size.
+static constexpr const char *  kpszZRamModelKey = "zramModel";
+static constexpr const char *  kpszZRamKBKey    = "zramKB";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -420,6 +425,13 @@ struct MachineConfig
     // document's top-level "memoryExpansionKB"; 0 for none. Other machines
     // ignore it.
     int                         memoryExpansionKB = 0;
+
+    // The //c's Z-RAM board, from the document's top-level "zramModel" and
+    // "zramKB"; model 0 is no board, and a missing size is the smallest one. Other
+    // machines ignore them. The board and the memory expansion need the same
+    // space in a //c, so with a Z-RAM the memory expansion isn't installed.
+    int                         zramModel         = 0;
+    int                         zramKB            = 0;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.

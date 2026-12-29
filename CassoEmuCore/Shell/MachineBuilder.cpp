@@ -21,6 +21,7 @@
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Core/TextEncoding.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDeviceTypes.h"
@@ -712,9 +713,12 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
         AttachSerialDevices (config);
 
+        WireZRam (config);
+
         // The //c's memory expansion, at slot 4's $C0C0. The internal ROM has
-        // its firmware, so only the registers are added.
-        if (config.memoryExpansionKB > 0)
+        // its firmware, so only the registers are added. A //c with a Z-RAM has
+        // no room for it.
+        if (config.memoryExpansionKB > 0 && m_host.GetZRam() == nullptr)
         {
             HRESULT                               hrMemory = S_OK;
             std::string                           errors;
@@ -1026,6 +1030,35 @@ void MachineBuilder::WireSoftCard (Z80Card & card)
     }
 
     m_host.GetRefs().coprocessor = &card;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireZRam
+//
+//  A //c only. The //c Plus has no socket for the board.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireZRam (const MachineConfig & config)
+{
+    ZRam::Model            model = ZRam::GetModelFromNumber (config.zramModel);
+    Apple2eMmu           * mmu   = m_host.GetMmu();
+    std::unique_ptr<ZRam>  zram;
+
+
+
+    if (model != ZRam::Model::kNone && mmu != nullptr && m_host.GetCurrentMachineName() == L"Apple2c")
+    {
+        zram = std::make_unique<ZRam> (model, config.zramKB, m_host.GetMemoryBus(), *mmu->GetCxxxRouter());
+
+        m_host.GetRefs().coprocessor = zram->GetZ80Card();
+        m_host.SetZRam (std::move (zram));
+    }
 }
 
 
