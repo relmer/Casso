@@ -392,6 +392,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolPanesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\FileTransferLogTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialLogRunsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskLanesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SharedLogLanesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialModemLinesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMenuTests.cpp" />

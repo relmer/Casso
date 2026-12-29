@@ -82,6 +82,7 @@ enum class Disk2EventType : uint8_t
     // Other drives, in the disk log with the Disk II's events
     BlockDrive          = 25,   // payload.block: a hard disk's, ProFile's, or SmartPort device's
     Floppy35            = 26,   // payload.floppy35
+    FileChanged         = 27,   // payload.file, and the image file's path in the row's bytes
 };
 
 
@@ -188,6 +189,12 @@ struct Disk2Event
         uint8_t             sector;
     };
 
+    struct FilePayload
+    {
+        uint64_t            modified;   // the file's time, a FILETIME, or 0
+        uint8_t             action;     // a ChangeAction
+    };
+
     union Payload
     {
         StepPayload         step;
@@ -199,6 +206,7 @@ struct Disk2Event
         AudioPayload        audio;
         BlockPayload        block;
         Floppy35Payload     floppy35;
+        FilePayload         file;
     };
 
     EventCategory           category;

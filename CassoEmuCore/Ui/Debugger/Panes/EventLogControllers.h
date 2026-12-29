@@ -6,6 +6,7 @@
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/SharedLogLanes.h"
 
+class DiskGraphPart;
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
@@ -243,8 +244,10 @@ public:
     bool                              Tick                (int64_t nowMs) override;
     bool                              RouteContentMouse   (const DxuiMouseEvent & ev) override;
     void                              AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    void                              BuildLanes          (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
 
 protected:
+    ILogCycles                      * GetCycles        () const override;
     std::wstring                      GetModelText     (bool isSelectedOnly) const override;
     std::string                       GetOptionsText   () const override;
     void                              SetOptionsText   (const std::string & text) override;
@@ -256,8 +259,9 @@ protected:
 private:
     static constexpr int  kErrorDip = 20;
 
-    void  SetBarEntries ();
-    void  OnHexChanged  ();
+    void                   SetBarEntries ();
+    void                   OnHexChanged  ();
+    std::optional<size_t>  GetRowIndex   (int row) const;
 
     DxuiWindow                    & m_paneWindow;
     IPaneBars                     & m_paneBars;
@@ -266,6 +270,7 @@ private:
     std::unique_ptr<DiskLogPane>    m_model;
     std::unique_ptr<LogHexPart>     m_hex;
     DxuiLabel                     * m_error       = nullptr;
+    DiskGraphPart                 * m_diskGraph   = nullptr;     // m_laneGraph
 };
 
 

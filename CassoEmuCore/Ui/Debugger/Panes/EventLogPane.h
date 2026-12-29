@@ -1036,6 +1036,8 @@ public:
     //  Whether the filters let the pane's row at `index` through.
     bool  IsLetThrough (size_t index) const { return PassesFilters (m_rows.GetRows()[index], index); }
 
+    const Row &  GetViewRow (int viewRow) const { return m_rows.GetRows()[(size_t) m_view[(size_t) viewRow]]; }
+
     //  The bytes the row in the list's order has, as a sector's; null for
     //  none.
     std::shared_ptr<const std::vector<Byte>>  GetRowData (int viewRow) const
@@ -1045,7 +1047,7 @@ public:
             return nullptr;
         }
 
-        return m_rows.GetRows()[(size_t) m_view[(size_t) viewRow]].data;
+        return HasHexBytes (GetViewRow (viewRow)) ? GetViewRow (viewRow).data : nullptr;
     }
 
     //  The rows behind the list, in the list's order: indices into the

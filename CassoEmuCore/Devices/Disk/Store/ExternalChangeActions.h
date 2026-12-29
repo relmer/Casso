@@ -77,6 +77,7 @@ private:
     {
         ChangeAction   action        = ChangeAction::Ignore;
         ChangeAuthor   author        = ChangeAuthor::AnotherProgram;
+        uint64_t       modified      = 0;                               // the file's time, for DiskStoreHooks::fileChangeSink
         string         original;
         string         preservedPath;
         bool           isTakenUp     = false;

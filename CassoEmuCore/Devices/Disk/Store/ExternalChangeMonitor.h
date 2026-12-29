@@ -115,7 +115,8 @@ private:
     void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath, const ImageIdentity & identity);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
     void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, BayStep step, bool isPreserved, const string & savePath);
-    void         AskAboutChange               (DiskBay & entry, ChangeAction action, const string & freeName);
+    void         AskAboutChange               (DiskBay & entry, ChangeAction action, const ReloadJob & job);
+    void         ReportFileChange             (const ReloadJob & job, ChangeAction action) const;
 
     //  BayPolicy's situation for a change to the bay's file, and what the job
     //  found at `path`.

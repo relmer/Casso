@@ -406,7 +406,7 @@ void ExternalChangeMonitor::FinishChangedFile (DiskBay & entry, const ReloadJob 
                : job.isExists                  ? ChangeAction::Unusable
                                                : ChangeAction::Deleted;
 
-        AskAboutChange (entry, action, job.freeName);
+        AskAboutChange (entry, action, job);
         return;
     }
 
@@ -631,6 +631,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 
     if (step == BayStep::AskWhereToSave)
     {
+        ReportFileChange         (job, ChangeAction::Conflict);
         ReportFailedConflictCopy (*entry, hr, savePath);
     }
     else if (step != BayStep::Wait)
@@ -702,7 +703,7 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action, const string & freeName)
+void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action, const ReloadJob & job)
 {
     bool  isLost = ExternalChangePolicy::IsFileLost (action);
     bool  isUp   = false;
@@ -723,7 +724,7 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
 
     if (entry.sharedState.GetPreservedPath().empty())
     {
-        entry.sharedState.SetPreservedPath (freeName);
+        entry.sharedState.SetPreservedPath (job.freeName);
     }
 
     isUp = isLost ? m_questions.TryAskLostFile (entry, action, entry.sharedState.IsPreservedWritten())
@@ -732,5 +733,24 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
     if (isUp)
     {
         entry.sharedState.SetCopyUnreported (false);
+        ReportFileChange (job, action);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor::ReportFileChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeMonitor::ReportFileChange (const ReloadJob & job, ChangeAction action) const
+{
+    if (m_hooks.fileChangeSink)
+    {
+        m_hooks.fileChangeSink (job.slot, job.drive, job.path, job.current.recorded ? (uint64_t) job.current.stamp.modifiedUnix : 0, action);
     }
 }

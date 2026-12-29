@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -1251,7 +1252,7 @@ void DebugEventLogs::MergeJournal (
             base         = base.has_value() ? base : GetCycleBase (index);
             row.wallTime = GetWallTime (row.position, row.cycle);
 
-            if constexpr (std::is_same_v<T, IoEvent>)
+            if constexpr (!std::is_same_v<T, InputEvent>)
             {
                 row.event.cycle = row.cycle;
             }
@@ -1291,7 +1292,7 @@ void DebugEventLogs::MergeJournal (
 //
 //  AppendEntries
 //
-//  An I/O event's cycle becomes history's count, which a power cycle doesn't
+//  An I/O or disk event's cycle becomes history's count, which a power cycle doesn't
 //  start again, so a log's graph has one timeline. The row's is the CPU's.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1322,7 +1323,7 @@ void DebugEventLogs::AppendEntries (
         row.event    = entry.event;
         row.data     = entry.data;
 
-        if constexpr (std::is_same_v<T, IoEvent>)
+        if constexpr (!std::is_same_v<T, InputEvent>)
         {
             row.event.cycle = entry.cycle + base;
         }
@@ -1350,7 +1351,32 @@ bool DebugEventLogs::TryMakeRow (
     const InputRecord  & record,
     DiskLogRow         & outRow)
 {
-    return TryMakeResetRow (record, outRow);
+    std::string  path;
+    uint64_t     modified = 0;
+
+
+
+    if (record.kind != InputKind::DiskFileChanged)
+    {
+        return TryMakeResetRow (record, outRow);
+    }
+
+    if (!DiskFileChange::TryUnpack (record.payload, path, modified))
+    {
+        return false;
+    }
+
+    outRow                    = DiskLogRow();
+    outRow.position           = record.position;
+    outRow.cycle              = record.cycle;
+    outRow.event.category     = EventCategory::Controller;
+    outRow.event.type         = Disk2EventType::FileChanged;
+    outRow.event.drive        = (int8_t) record.value;
+    outRow.event.slot         = (uint8_t) record.GetDiskBay();
+    outRow.event.payload.file = { modified, (uint8_t) (record.detail & InputRecord::kDiskFlagMask) };
+    outRow.data               = std::make_shared<const std::vector<Byte>> (path.begin(), path.end());
+
+    return true;
 }
 
 

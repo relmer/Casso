@@ -537,6 +537,7 @@ private:
             { L"SetChangeReportSink",       [&store] { store.SetChangeReportSink (nullptr); } },
             { L"SetBayChangeSink",          [&store] { store.SetBayChangeSink (nullptr); } },
             { L"SetDecisionSink",           [&store] { store.SetDecisionSink (nullptr); } },
+            { L"SetFileChangeSink",         [&store] { store.SetFileChangeSink (nullptr); } },
             { L"SetClock",                  [&store] { store.SetClock (nullptr); } },
             { L"SetTimestampSource",        [&store] { store.SetTimestampSource (nullptr); } },
             { L"NotifyMediaChanged",        [&store] { store.NotifyMediaChanged(); } },

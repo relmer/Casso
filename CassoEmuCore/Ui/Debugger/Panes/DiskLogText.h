@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/ExternalChangePolicy.h"
 #include "Machines/Apple2/Common/Disk2Event.h"
 
 
@@ -40,6 +41,9 @@ public:
     static uint64_t      GetPlaceOrder (const Disk2Event & event);
 
     static std::wstring  GetDetail     (const Disk2Event & event, const std::vector<Byte> * bytes = nullptr);
+    //  The path in the bytes of a file change's row.
+    static std::wstring  GetFilePath   (const std::vector<Byte> * bytes);
+
     static std::wstring  GetHexDump    (const std::vector<Byte> & bytes);
     static std::wstring  FormatPlace   (int track, int sector);
     static std::wstring  FormatBlocks  (uint32_t first, uint32_t last);
@@ -52,6 +56,8 @@ private:
     static const wchar_t  * GetDisk2Label   (Disk2EventType type);
     static const wchar_t  * GetBlockLabel   (BlockDeviceOp op);
     static const wchar_t  * GetFloppyLabel  (Floppy35Op op);
+    static std::wstring     GetFileDetail   (const Disk2Event::FilePayload & event, const std::vector<Byte> * bytes);
+    static const wchar_t  * GetFileAction   (ChangeAction action);
     static std::wstring     GetBlockDetail  (const Disk2Event::BlockPayload & event, const std::vector<Byte> * bytes);
     static std::wstring     GetFloppyDetail (const Disk2Event::Floppy35Payload & event, const std::vector<Byte> * bytes);
 };

@@ -6,6 +6,7 @@
 #include "Debugger/DeviceEventText.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Ui/Debugger/Panes/EventLogText.h"
 
 
 
@@ -49,6 +50,8 @@ std::vector<const wchar_t *> DiskLogText::GetEventLabels()
     {
         labels.push_back (GetDisk2Label (static_cast<Disk2EventType> (type)));
     }
+
+    labels.push_back (GetDisk2Label (Disk2EventType::FileChanged));
 
     for (int op = 0; op <= static_cast<int> (BlockDeviceOp::Eject); op++)
     {
@@ -95,6 +98,7 @@ const wchar_t * DiskLogText::GetDisk2Label (Disk2EventType type)
         case Disk2EventType::DiskInserted:      return L"Disk inserted";
         case Disk2EventType::DiskEjected:       return L"Disk ejected";
         case Disk2EventType::ReadStall:         return L"Read stall";
+        case Disk2EventType::FileChanged:       return L"File changed outside Casso";
         default:                                return L"?";
     }
 }
@@ -371,6 +375,9 @@ std::wstring DiskLogText::GetDetail (const Disk2Event & event, const std::vector
         case Disk2EventType::ReadStall:
             return L"no address field in two revolutions";
 
+        case Disk2EventType::FileChanged:
+            return GetFileDetail (event.payload.file, bytes);
+
         case Disk2EventType::BlockDrive:
             return GetBlockDetail (event.payload.block, bytes);
 
@@ -380,6 +387,82 @@ std::wstring DiskLogText::GetDetail (const Disk2Event & event, const std::vector
         default:
             return std::wstring();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogText::GetFilePath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLogText::GetFilePath (const std::vector<Byte> * bytes)
+{
+    return (bytes != nullptr) ? TextEncoding::Utf8ToWide (std::string (bytes->begin(), bytes->end())) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogText::GetFileDetail
+//
+//  "Work.dsk, saved 12/29/2026 10:42:07.123 AM. Casso loaded the new version."
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskLogText::GetFileDetail (const Disk2Event::FilePayload & event, const std::vector<Byte> * bytes)
+{
+    std::wstring  text    = std::filesystem::path (GetFilePath (bytes)).filename().wstring();
+    std::wstring  time    = EventLogText::FormatTime (event.modified);
+    FILETIME      utc     = { (DWORD) event.modified, (DWORD) (event.modified >> 32) };
+    FILETIME      local   = {};
+    SYSTEMTIME    date    = {};
+    wchar_t       day[40] = {};
+
+
+
+    if (!time.empty() && FileTimeToLocalFileTime (&utc, &local) && FileTimeToSystemTime (&local, &date) &&
+        GetDateFormatEx (LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &date, nullptr, day, (int) std::size (day), nullptr) > 0)
+    {
+        text += std::format (L", saved {} {}", day, time);
+    }
+
+    return text + L". " + GetFileAction ((ChangeAction) event.action);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogText::GetFileAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DiskLogText::GetFileAction (ChangeAction action)
+{
+    switch (action)
+    {
+        case ChangeAction::ReloadInPlace: return L"Casso loaded the new version.";
+        case ChangeAction::Restart:       return L"Casso loaded the new version and restarted the machine.";
+        case ChangeAction::Ask:           return L"Casso asked which version to use.";
+        case ChangeAction::Conflict:      return L"Casso couldn't save its version to another file, so it asked for one.";
+        case ChangeAction::Unusable:      return L"The file can't be used as this disk.";
+        case ChangeAction::Deleted:       return L"The file is gone.";
+        case ChangeAction::KeepHeld:      return L"Casso kept its version.";
+        case ChangeAction::PreserveCopy:  return L"Casso saved its version to another file.";
+        case ChangeAction::Discard:       return L"Casso discarded its version.";
+        case ChangeAction::Ignore:        break;
+    }
+
+    return L"";
 }
 
 

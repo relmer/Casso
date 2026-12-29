@@ -535,6 +535,7 @@
     <ClCompile Include="Debugger\DeviceValueText.cpp" />
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
+    <ClCompile Include="Debugger\Reverse\DiskFileChange.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
@@ -611,6 +612,8 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskLogText.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DiskLanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DiskGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DosLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DoublePress.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DriveRuns.cpp" />
@@ -2731,6 +2734,7 @@
     <ClInclude Include="Debugger\IoEventLog.h" />
     <ClInclude Include="Debugger\Reverse\HistoryRecorder.h" />
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
+    <ClInclude Include="Debugger\Reverse\DiskFileChange.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
@@ -2813,6 +2817,8 @@
     <ClInclude Include="Ui\Debugger\Panes\DeviceLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskLogText.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DiskLanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DiskGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\DosLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\DoublePress.h" />
     <ClInclude Include="Ui\Debugger\Panes\DriveRuns.h" />

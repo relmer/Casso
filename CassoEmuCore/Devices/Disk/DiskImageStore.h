@@ -278,6 +278,7 @@ public:
     void                        SetInsertSink             (DiskStoreHooks::InsertSink sink);
     void                        SetDriveWriting           (DiskStoreHooks::DriveWriting isDriveWriting);
     void                        SetDecisionSink           (DiskStoreHooks::DecisionSink sink);
+    void                        SetFileChangeSink         (DiskStoreHooks::FileChangeSink sink);
     void                        SetClock                  (std::function<int64_t ()> clock);
     void                        SetTimestampSource        (std::function<time_t ()> source);
 

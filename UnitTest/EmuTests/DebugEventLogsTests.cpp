@@ -5,7 +5,9 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "Debugger/Events/DebugEventHistory.h"
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/ReverseController.h"
+#include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Shell/DebugEventLogs.h"
@@ -871,6 +873,51 @@ namespace DebugEventLogsTests
 
             Assert::IsFalse (session.logs.TakeDelta (DebugLogKind::Disk, delta));
             Assert::IsTrue  (delta.IsEmpty());
+        }
+
+
+        //  A change in a disk's file is a row of the disk log, from the journal,
+        //  with history's count for its place on the graph. A replay across it
+        //  changes nothing.
+        TEST_METHOD (AFileChangedOutsideCassoIsADiskLogRow)
+        {
+            static constexpr uint64_t  kModified = 0x01DC345678ABCDEF;
+            Session                    session;
+            DiskLogDelta               delta;
+            const DiskLogRow         * row       = nullptr;
+            InputRecord                record;
+            HRESULT                    hr        = S_OK;
+            ReverseResult              result;
+
+
+
+            session.logs.Start   (&session.controller);
+            session.logs.SetOpen (DebugLogKind::Disk, true);
+
+            Run (session.machine, 0, 4);
+
+            record.detail = (uint16_t) ChangeAction::Restart;
+            record.SetDiskBay (5);
+            session.machine.GetHostInput().Record (InputKind::DiskFileChanged, 1, record.detail, DiskFileChange::Pack ("C:\\Disks\\Work.dsk", kModified));
+
+            Run (session.machine, 4, 4);
+            (void) session.logs.TakeDelta (delta);
+
+            for (const DiskLogRow & each : delta.newer)
+            {
+                row = (each.kind == DebugLogRowKind::Event && each.event.type == Disk2EventType::FileChanged) ? &each : row;
+            }
+
+            Assert::IsNotNull (row, L"the change is a row");
+            Assert::AreEqual  (5, (int) row->event.slot);
+            Assert::AreEqual  (1, (int) row->event.drive);
+            Assert::AreEqual<uint64_t> (kModified, row->event.payload.file.modified);
+            Assert::IsTrue    (row->event.payload.file.action == (uint8_t) ChangeAction::Restart);
+            Assert::AreEqual  (std::string ("C:\\Disks\\Work.dsk"), std::string (row->data->begin(), row->data->end()));
+            Assert::IsTrue    (row->event.cycle >= row->cycle);
+
+            hr = session.controller.GetSeeker().SeekToPosition (row->position + 10, result);
+            AssertSucceeded (hr, L"a replay across the change");
         }
 
 

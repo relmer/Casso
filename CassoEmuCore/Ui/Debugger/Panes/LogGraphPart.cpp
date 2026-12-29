@@ -56,12 +56,27 @@ LogGraphPart::~LogGraphPart() = default;
 
 void LogGraphPart::Create (DxuiListView * list, int minListDip, ChangeFn onChanged)
 {
+    Create (list, list, [minListDip] { return minListDip; }, std::move (onChanged));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::Create
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::Create (DxuiListView * list, IDxuiControl * content, std::function<int()> getMinimumDip, ChangeFn onChanged)
+{
     m_list      = list;
     m_onChanged = std::move (onChanged);
     m_overview  = m_window.CreateChild<LogOverview>();
     m_graph     = m_window.CreateChild<CommSignalGraph>();
     m_splitter  = m_window.CreateChild<DxuiSplitter>();
-    m_split     = std::make_unique<CommGraphSplit> (m_overview, m_graph, m_splitter, m_list, [minListDip] { return minListDip; });
+    m_split     = std::make_unique<CommGraphSplit> (m_overview, m_graph, m_splitter, content, std::move (getMinimumDip));
 
     m_graph->SetLabels      (kLabelDip, m_name);
     m_overview->SetLabelDip (kLabelDip);

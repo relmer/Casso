@@ -57,6 +57,9 @@ public:
     //  before the dock is laid out again.
     void                         Create         (DxuiListView * list, int minListDip, ChangeFn onChanged);
 
+    //  The same with more than the list under the graph.
+    void                         Create         (DxuiListView * list, IDxuiControl * content, std::function<int()> getMinimumDip, ChangeFn onChanged);
+
     //  The log, whose list follows the region.
     void                         SetLog         (ILogCycles * log) { m_log = log; }
 

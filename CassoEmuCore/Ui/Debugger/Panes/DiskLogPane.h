@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/ExternalChangePolicy.h"
 #include "Ui/Debugger/Panes/EventLogPane.h"
 #include "Ui/Debugger/TrackSectorPredicate.h"
 
@@ -115,6 +116,7 @@ protected:
     bool                     Matches        (const Row & row, size_t index) const override;
     IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kFile && column != kLocation) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
     void                     MakeCells      (const Row & row, Cells & out) const override;
+    bool                     HasHexBytes    (const Row & row) const override { return row.event.type != Disk2EventType::FileChanged; }
     size_t                   GetLabelColumn () const override { return kEvent; }
     size_t                   GetTextColumn  () const override { return kDetail; }
     std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
@@ -124,6 +126,7 @@ protected:
 private:
     static std::wstring  ListRejected    (const std::wstring & text, const TrackSectorPredicate & predicate);
     static std::wstring  CleanForOptions (const std::wstring & text);
+    static bool          IsFileInDoubt   (const Disk2Event::FilePayload & file) { return file.action != (uint8_t) ChangeAction::Ignore && file.action != (uint8_t) ChangeAction::ReloadInPlace && file.action != (uint8_t) ChangeAction::Restart; }
     static Kind          GetBlockKind    (BlockDeviceOp op);
     static Kind          GetFloppyKind   (Floppy35Op op);
 

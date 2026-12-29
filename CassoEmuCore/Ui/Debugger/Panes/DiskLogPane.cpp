@@ -400,7 +400,7 @@ const wchar_t * DiskLogPane::GetKindTip (Kind kind)
         L"Address-field reads (track, sector, volume)",
         L"Data-field sector reads",
         L"Data-field sector writes",
-        L"Disks inserted and ejected",
+        L"Disks inserted and ejected, and changes in their files",
         L"Soft-switch drive selection (drive 1 or drive 2)",
     };
 
@@ -444,7 +444,8 @@ DiskLogPane::Kind DiskLogPane::GetKindOf (const Disk2Event & event)
         case Disk2EventType::DataWrite:
         case Disk2EventType::WriteProtected:    kind = kWrite;       break;
         case Disk2EventType::DiskInserted:
-        case Disk2EventType::DiskEjected:       kind = kDoor;        break;
+        case Disk2EventType::DiskEjected:
+        case Disk2EventType::FileChanged:       kind = kDoor;        break;
         case Disk2EventType::DriveSelect:       kind = kDriveSelect; break;
         case Disk2EventType::BlockDrive:        kind = GetBlockKind  (event.payload.block.op);    break;
         case Disk2EventType::Floppy35:          kind = GetFloppyKind (event.payload.floppy35.op); break;
@@ -652,6 +653,11 @@ void DiskLogPane::MakeCells (
     out[kDetail].text   = DiskLogText::GetDetail (row.event, row.data.get());
     out[kDetail].tip    = (row.data != nullptr && row.data->size() <= kMaxDumpBytes) ? DiskLogText::GetHexDump (*row.data) : std::wstring();
 
+    if (row.event.type == Disk2EventType::FileChanged)
+    {
+        out[kDetail].tip = DiskLogText::GetFilePath (row.data.get());
+    }
+
     for (DxuiListView::Cell & cell : out)
     {
         cell.background = fill;
@@ -682,6 +688,7 @@ DiskLogPane::Severity DiskLogPane::GetSeverityOf (const Disk2Event & event)
         case Disk2EventType::DataNoAddress:
         case Disk2EventType::WriteProtected:
         case Disk2EventType::ReadStall:          severity = kWarning; break;
+        case Disk2EventType::FileChanged:        severity = IsFileInDoubt (event.payload.file) ? kWarning : kInfo; break;
         case Disk2EventType::BlockDrive:         severity = (event.payload.block.result != 0) ? kError : kInfo; break;
         default:                                                      break;
     }

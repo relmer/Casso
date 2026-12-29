@@ -39,6 +39,7 @@ struct DiskStoreHooks
     using QuestionOver   = std::function<void (int slot, int drive)>;
     using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;
+    using FileChangeSink = std::function<void (int slot, int drive, const string & path, uint64_t modified, ChangeAction action)>;
     using DecisionSink   = std::function<void (const string & path, ChangeAction action,
                                                bool guestCopyPreserved, const string & preservedPath)>;
 
@@ -126,6 +127,11 @@ struct DiskStoreHooks
     //  Null means nothing can answer, and a change that needs an answer stays
     //  pending rather than resolving itself by default.
     AskSink                    askSink;
+
+    //  Each change found in a mounted disk's file, with the file's modified
+    //  time as a FILETIME, or 0 without a file, and the action. It is Ask while
+    //  the question is on screen, and another one after the answer.
+    FileChangeSink             fileChangeSink;
 
     //  An infobar about the drive is over with no answer to it: the disk was
     //  saved or is out of the drive.
