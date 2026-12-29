@@ -171,6 +171,7 @@ public:
         m_list->SetMultiSelect       (true);
         m_list->SetKeyboardColumnNav (true);
         m_list->SetOnSortColumn      ([this] (int column) { SortBy (column); });
+        m_list->SetSortIndicator     (m_sortColumn, m_isSortDescending);
 
         for (const wchar_t * label : { EventLogText::GetUnavailableLabel(), EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
         {
@@ -726,7 +727,7 @@ public:
         //  the view's rows stay where they were, and so does the selection.
         m_isRowInserted = false;
 
-        if (!m_isFullBuildDue && m_sortColumn < 0 && m_shownBefore == UINT64_MAX)
+        if (!m_isFullBuildDue && IsInPositionOrder() && m_shownBefore == UINT64_MAX)
         {
             isExtended = ExtendView();
         }
@@ -748,7 +749,7 @@ public:
 
         //  Only newer rows came to a sorted view: each goes in its place, and
         //  the row at the top stays at the top.
-        if (!m_isFullBuildDue && m_sortColumn >= 0 && m_shownBefore == UINT64_MAX && ExtendSortedView())
+        if (!m_isFullBuildDue && !IsInPositionOrder() && m_shownBefore == UINT64_MAX && ExtendSortedView())
         {
             isExtended = true;
             m_keepTop  = m_keepTop.has_value() ? m_keepTop : m_viewTop;
@@ -795,7 +796,7 @@ public:
     //  the rows before it, once for each oldest row.
     void  FollowScroll()
     {
-        bool  isTopShown = m_sortColumn < 0 && m_list->IsVisible() && m_list->GetTopRow() == 0;
+        bool  isTopShown = IsInPositionOrder() && m_list->IsVisible() && m_list->GetTopRow() == 0;
 
 
 
@@ -807,8 +808,8 @@ public:
         }
     }
 
-    //  A header press: sorts by the column, then the other way, then back to
-    //  position order.
+    //  A header press: sorts by the column, then the other way, then by the
+    //  time again.
     void  SortBy (int column)
     {
         if (column != m_sortColumn)
@@ -822,7 +823,8 @@ public:
         }
         else
         {
-            m_sortColumn = -1;
+            m_sortColumn       = (int) kTimeColumn;
+            m_isSortDescending = false;
         }
 
         m_list->SetSortIndicator (m_sortColumn, m_isSortDescending);
@@ -831,6 +833,10 @@ public:
     }
 
     int   GetSortColumn     () const { return m_sortColumn; }
+
+    //  The rows are stored in position order, which is their order by time and
+    //  then by cycle.
+    bool  IsInPositionOrder () const { return m_sortColumn == (int) kTimeColumn && !m_isSortDescending; }
     bool  IsSortDescending  () const { return m_isSortDescending; }
 
     void  SetColumnShown (size_t column, bool isShown) { m_list->SetColumnVisible (column, isShown); }
@@ -1295,7 +1301,7 @@ private:
             isJoined             = true;
         }
 
-        if (ranges.empty() && m_markedCycles.has_value() && m_sortColumn < 0 && !m_view.empty())
+        if (ranges.empty() && m_markedCycles.has_value() && IsInPositionOrder() && !m_view.empty())
         {
             int  place = (int) FindRowAfter (m_markedCycles->second);
 
@@ -1502,7 +1508,7 @@ private:
 
 
 
-        if (found == m_view.end() && m_sortColumn < 0)
+        if (found == m_view.end() && IsInPositionOrder())
         {
             found = std::ranges::find_if (m_view, [this] (int index) { return index != kTopRow && (size_t) index >= *m_keepTop; });
         }
@@ -1653,10 +1659,15 @@ private:
         }
     }
 
+    //  Where one column is both, it has the text, or the label with no text.
     void  SetMarkCells (Cells & out, const wchar_t * label, const wchar_t * text) const
     {
+        bool  isOneColumn = GetTextColumn() == GetLabelColumn();
+
+
+
         out[GetTextColumn()].text  = text;
-        out[GetLabelColumn()].text = label;
+        out[GetLabelColumn()].text = (isOneColumn && *text != 0) ? text : label;
         out[GetLabelColumn()].dim  = true;
         out[GetTextColumn()].dim   = true;
     }
@@ -1677,7 +1688,7 @@ private:
         m_view.clear();
         m_buildCount++;
 
-        if (m_sortColumn < 0)
+        if (IsInPositionOrder())
         {
             m_view.push_back (kTopRow);
         }
@@ -1698,7 +1709,7 @@ private:
 
         m_viewRowCount = rows.size();
 
-        if (m_sortColumn >= 0)
+        if (!IsInPositionOrder())
         {
             SortView();
         }
@@ -1817,8 +1828,8 @@ private:
         return dropped;
     }
 
-    //  The time and cycle columns sort by number, the others by their text;
-    //  rows that tie stay in position order.
+    //  The cycle column sorts by number, the time column by position, and the
+    //  others by their text. Rows that tie stay in position order.
     void  SortView()
     {
         m_sortKeys.assign    (m_rows.GetRows().size(), std::wstring());
@@ -1868,7 +1879,7 @@ private:
 
         if (column == kTimeColumn)
         {
-            return m_isSortDescending ? right.wallTime < left.wallTime : left.wallTime < right.wallTime;
+            return m_isSortDescending ? b < a : a < b;
         }
 
         //  Rows with a number go first, by number, and the rest by text, so
@@ -1966,7 +1977,7 @@ private:
     uint64_t                                m_shownBefore      = UINT64_MAX;
     size_t                                  m_viewRowCount     = 0;        // the rows the view was built over
     uint64_t                                m_requestedAt      = UINT64_MAX;
-    int                                     m_sortColumn       = -1;
+    int                                     m_sortColumn       = (int) kTimeColumn;
     bool                                    m_isSortDescending = false;
     bool                                    m_isShown          = false;
     bool                                    m_isDirty          = true;

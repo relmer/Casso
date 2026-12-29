@@ -550,15 +550,15 @@ void InputLogPane::SetInstructionCells (const InputEvent & event, Cells & out) c
 
 InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
 {
-    return { { L"Time",      DxuiTextHAlign::Left, kFit, true,  L"The host's clock at the entry" },
-             { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
-             { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
-             { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
-             { L"PC",        DxuiTextHAlign::Left,  130, true,  L"The address of the instruction, and the symbol there" },
-             { L"Instruction", DxuiTextHAlign::Left, 120, true, L"The instruction at the PC" },
-             { L"Input",     DxuiTextHAlign::Left,  130, true,  L"The key, button, or axis" },
-             { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
-             { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
+    return { { L"Time",      DxuiTextHAlign::Left,  kFit, true,  L"The host's clock at the entry" },
+             { L"Cycle",     DxuiTextHAlign::Right, kFit, true,  L"The CPU's cycle count since the last power cycle" },
+             { L"Source",    DxuiTextHAlign::Left,  kFit, true,  L"Host for input from this computer, Guest for the program's reads" },
+             { L"Address",   DxuiTextHAlign::Left,  kFit, true,  L"The soft switch the program read or wrote" },
+             { L"PC",        DxuiTextHAlign::Left,  kFit, true,  L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, true, L"The instruction at the PC" },
+             { L"Input",     DxuiTextHAlign::Left,  kFit, true,  L"The key, button, or axis" },
+             { L"Value",     DxuiTextHAlign::Left,  kFit, true,  L"The byte read, the axis value, or the button's state" },
+             { L"Meaning",   DxuiTextHAlign::Left,  0,    true,  L"The entry written out" } };
 }
 
 

@@ -638,16 +638,16 @@ void DiskLogPane::GetPlace (const Disk2Event & event, std::wstring & track, std:
 DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
 {
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true  },
-             { L"Cycle",     DxuiTextHAlign::Right,  110, true  },
+             { L"Cycle",     DxuiTextHAlign::Right, kFit, true  },
              { L"Severity",  DxuiTextHAlign::Left,  kFit, true  },
              { L"Event",     DxuiTextHAlign::Left,  kFit, true  },
-             { L"Slot",      DxuiTextHAlign::Right,   48, true  },
-             { L"Drive",     DxuiTextHAlign::Right,   48, true  },
-             { L"Volume",    DxuiTextHAlign::Right,   60, true  },
-             { L"Track",     DxuiTextHAlign::Right,   56, true  },
-             { L"Sector",    DxuiTextHAlign::Right,   56, true  },
-             { L"File",      DxuiTextHAlign::Left,   160, true, L"The file that contains the sector. Blank until the program reads the catalog or directory." },
-             { L"Detail",    DxuiTextHAlign::Left,     0, true  } };
+             { L"Slot",      DxuiTextHAlign::Right, kFit, true  },
+             { L"Drive",     DxuiTextHAlign::Right, kFit, true  },
+             { L"Volume",    DxuiTextHAlign::Right, kFit, true  },
+             { L"Track",     DxuiTextHAlign::Right, kFit, true  },
+             { L"Sector",    DxuiTextHAlign::Right, kFit, true  },
+             { L"File",      DxuiTextHAlign::Left,  kFit, true, L"The file that contains the sector. Blank until the program reads the catalog or directory." },
+             { L"Detail",    DxuiTextHAlign::Left,  0,    true  } };
 }
 
 

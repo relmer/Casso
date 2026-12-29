@@ -246,16 +246,16 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
 
 
     return { { L"Time",    DxuiTextHAlign::Left,  kFit, true,       L"The host's clock at the entry" },
-             { L"Cycle",   DxuiTextHAlign::Right, 110,  true,       L"The CPU's cycle count since the last power cycle" },
-             { L"Address", DxuiTextHAlign::Left,   70,  hasAddress, L"The address the CPU accessed or called" },
-             { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
-             { L"Source",  DxuiTextHAlign::Left,  185,  hasSource,  L"The device or program the entry is from" },
-             { L"PC",      DxuiTextHAlign::Left,  130,  hasInstruction, L"The address of the instruction, and the symbol there" },
-             { L"Instruction", DxuiTextHAlign::Left, 120, hasInstruction, L"The instruction at the PC" },
-             { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
-             { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
-             { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file read or written. Blank until the program reads the directory." },
-             { L"Event",   DxuiTextHAlign::Left,    0,  true,       L"What happened" } };
+             { L"Cycle",   DxuiTextHAlign::Right, kFit, true,       L"The CPU's cycle count since the last power cycle" },
+             { L"Address", DxuiTextHAlign::Left,  kFit, hasAddress, L"The address the CPU accessed or called" },
+             { L"Slot",    DxuiTextHAlign::Right, kFit, hasSlot,    L"The slot of the card" },
+             { L"Source",  DxuiTextHAlign::Left,  kFit, hasSource,  L"The device or program the entry is from" },
+             { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, hasInstruction, L"The instruction at the PC" },
+             { L"Handler", DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
+             { L"Memory",  DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
+             { L"File",    DxuiTextHAlign::Left,  kFit, hasFile,    L"The file read or written. Blank until the program reads the directory." },
+             { L"Event",   DxuiTextHAlign::Left,  0,    true,       L"What happened" } };
 }
 
 

@@ -358,21 +358,21 @@ std::optional<uint64_t> IoLogPane::GetSince (size_t index) const
 
 IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
 {
-    return { { L"Time",       DxuiTextHAlign::Left,  kFit,  true,       L"The host's clock at the entry" },
-             { L"Cycle",      DxuiTextHAlign::Right, 110,   true,       L"The CPU's cycle count since the last power cycle" },
-             { L"Frame",      DxuiTextHAlign::Right, 110,   false,      L"The cycle the video frame began at" },
-             { L"Scanline",   DxuiTextHAlign::Right,  70,   m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
-             { L"Line cycle", DxuiTextHAlign::Right,  90,   m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
-             { L"Beam",       DxuiTextHAlign::Left,  140,   m_isVideo,  L"Where the beam was: in the picture, in the horizontal blanking at the start of each scanline, or in the vertical blanking from scanline 192 on" },
-             { L"Interval",   DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles between this entry and the one before it from the same sound source: the speaker, or the Mockingboards" },
-             { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
-             { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
-             { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
-             { L"PC",         DxuiTextHAlign::Left,  130,   true,       L"The address of the instruction, and the symbol there" },
-             { L"Instruction", DxuiTextHAlign::Left, 120,   true,       L"The instruction at the PC" },
-             { L"Repeats",    DxuiTextHAlign::Left,  100,   m_isVideo,  L"The number of frames in a row with this change at the same place. Click the arrow to show each one." },
-             { L"Mode",       DxuiTextHAlign::Left,  180,   m_isVideo,  L"The display mode after the change" },
-             { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
+    return { { L"Time",       DxuiTextHAlign::Left,  kFit, true,       L"The host's clock at the entry" },
+             { L"Cycle",      DxuiTextHAlign::Right, kFit, true,       L"The CPU's cycle count since the last power cycle" },
+             { L"Frame",      DxuiTextHAlign::Right, kFit, false,      L"The cycle the video frame began at" },
+             { L"Scanline",   DxuiTextHAlign::Right, kFit, m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
+             { L"Line cycle", DxuiTextHAlign::Right, kFit, m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
+             { L"Beam",       DxuiTextHAlign::Left,  kFit, m_isVideo,  L"Where the beam was: in the picture, in the horizontal blanking at the start of each scanline, or in the vertical blanking from scanline 192 on" },
+             { L"Interval",   DxuiTextHAlign::Right, kFit, !m_isVideo, L"The cycles between this entry and the one before it from the same sound source: the speaker, or the Mockingboards" },
+             { L"Address",    DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU read or wrote" },
+             { L"Slot",       DxuiTextHAlign::Right, kFit, !m_isVideo, L"The slot of the Mockingboard written to" },
+             { L"Source",     DxuiTextHAlign::Left,  kFit, !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
+             { L"PC",         DxuiTextHAlign::Left,  kFit, true,       L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, true,       L"The instruction at the PC" },
+             { L"Repeats",    DxuiTextHAlign::Left,  kFit, m_isVideo,  L"The number of frames in a row with this change at the same place. Click the arrow to show each one." },
+             { L"Mode",       DxuiTextHAlign::Left,  kFit, m_isVideo,  L"The display mode after the change" },
+             { L"Event",      DxuiTextHAlign::Left,  0,    true,       L"What the access did" } };
 }
 
 
@@ -411,13 +411,13 @@ void IoLogPane::PrepareView (
     from = std::min (from, rows.size());
     m_since.resize (rows.size());
 
-    //  Back from `from` for the last of each, to a stretch that can't be
-    //  rebuilt at most.
+    //  Back from `from` for the last of each, to a power cycle or a stretch that
+    //  can't be rebuilt at most.
     for (i = from; i > 0 && !isFound; i--)
     {
         const Row  & row = rows[i - 1];
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Unavailable || row.kind == DebugLogRowKind::PowerCycle)
         {
             break;
         }
@@ -447,7 +447,7 @@ void IoLogPane::PrepareView (
 
         m_since[i].reset();
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Unavailable || row.kind == DebugLogRowKind::PowerCycle)
         {
             lastSpeaker.reset();
             lastBoard.reset();
@@ -581,7 +581,7 @@ void IoLogPane::MakeCells (
 
     if (IsVideoEvent (event))
     {
-        MakeVideoCells (event, index, out);
+        MakeVideoCells (row, index, out);
     }
     else
     {
@@ -603,7 +603,7 @@ void IoLogPane::MakeCells (
 
     if (since.has_value())
     {
-        out[kSince].text = L"+" + DebuggerStatusText::FormatCount (*since);
+        out[kSince].text = DebuggerStatusText::FormatCount (*since);
     }
 }
 
@@ -618,11 +618,15 @@ void IoLogPane::MakeCells (
 ////////////////////////////////////////////////////////////////////////////////
 
 void IoLogPane::MakeVideoCells (
-    const IoEvent  & event,
-    size_t           index,
-    Cells          & out) const
+    const Row  & row,
+    size_t       index,
+    Cells      & out) const
 {
-    out[kFrame].text       = DebuggerStatusText::FormatCount (event.cycle - event.cycleInFrame);
+    const IoEvent  & event = row.event;
+
+
+
+    out[kFrame].text       = DebuggerStatusText::FormatCount (row.cycle - event.cycleInFrame);
     out[kLine].text        = std::format (L"{}", event.scanline);
     out[kHorizontal].text  = std::format (L"{}", event.cycleInLine);
     out[kBeam].text        = VideoLogText::GetBeam (event.scanline, event.cycleInLine);
@@ -700,7 +704,7 @@ std::optional<uint64_t> IoLogPane::GetSortNumber (const Row & row, size_t index,
 
     switch (column)
     {
-    case kFrame:      return isVideo ? std::optional<uint64_t> (row.event.cycle - row.event.cycleInFrame) : std::nullopt;
+    case kFrame:      return isVideo ? std::optional<uint64_t> (row.cycle - row.event.cycleInFrame) : std::nullopt;
     case kLine:       return isVideo ? std::optional<uint64_t> (row.event.scanline)                       : std::nullopt;
     case kHorizontal: return isVideo ? std::optional<uint64_t> (row.event.cycleInLine)                    : std::nullopt;
     case kRepeats:    return isVideo ? std::optional<uint64_t> (m_runs.GetCount (index))                  : std::nullopt;

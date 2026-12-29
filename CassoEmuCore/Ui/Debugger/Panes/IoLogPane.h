@@ -130,7 +130,7 @@ protected:
     bool                                      Matches               (const Row & row, size_t index) const override;
     IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override;
     void                                      MakeCells             (const Row & row, Cells & out) const override;
-    size_t                                    GetLabelColumn        () const override { return kSource; }
+    size_t                                    GetLabelColumn        () const override { return m_isVideo ? kEvent : kSource; }
     size_t                                    GetTextColumn         () const override { return kEvent; }
     std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const override { return std::pair<size_t, size_t> (kPc, kInstruction); }
     std::optional<uint64_t>                   GetSortNumber         (const Row & row, size_t index, size_t column) const override;
@@ -152,7 +152,7 @@ private:
     static constexpr size_t  kFirstSlotColumn = 7;
 
     static bool   IsVideoEvent      (const IoEvent & event);
-    void          MakeVideoCells    (const IoEvent & event, size_t index, Cells & out) const;
+    void          MakeVideoCells    (const Row & row, size_t index, Cells & out) const;
     void          MakeRepeatsCell   (size_t index, Cells & out) const;
 
     bool                          m_isVideo = false;

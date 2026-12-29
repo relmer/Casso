@@ -153,9 +153,9 @@ namespace EventLogPaneTests
         }
 
 
-        //  The Event column fits its widest label, as "Motor command off",
-        //  rather than having a set width; Detail takes the room left.
-        TEST_METHOD (TheEventColumnFitsItsTextAndDetailStretches)
+        //  Each column fits its text, rather than having a set width, and
+        //  Detail takes the room left.
+        TEST_METHOD (TheColumnsFitTheirTextAndDetailStretches)
         {
             DxuiListView   list;
             DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
@@ -164,10 +164,13 @@ namespace EventLogPaneTests
 
             pane.Configure();
 
-            Assert::AreEqual (0,     list.GetColumnAt (DiskLogPane::kEvent).widthDip);
-            Assert::IsFalse  (list.GetColumnAt (DiskLogPane::kEvent).stretch);
-            Assert::IsTrue   (list.GetColumnAt (DiskLogPane::kDetail).stretch);
-            Assert::AreEqual (110,   list.GetColumnAt (DiskLogPane::kCycle).widthDip);
+            for (size_t column = 0; column < DiskLogPane::kDetail; column++)
+            {
+                Assert::AreEqual (0, list.GetColumnAt (column).widthDip);
+                Assert::IsFalse  (list.GetColumnAt (column).stretch);
+            }
+
+            Assert::IsTrue (list.GetColumnAt (DiskLogPane::kDetail).stretch);
         }
 
 
@@ -926,6 +929,34 @@ namespace EventLogPaneTests
             pane.SortBy  (DiskLogPane::kCycle);
             pane.Refresh();
             Assert::AreEqual ((size_t) 4, pane.GetView().size(), L"the start row is back");
+        }
+
+
+        //  A log starts in the order of its times, with the arrow on Time.
+        //  Another press there is newest first, where rows with one time are in
+        //  the order of their cycles.
+        TEST_METHOD (ALogIsSortedByTimeAtFirst)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta   delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset = true;
+            delta.newer   = { MakeDiskRow (10, Disk2EventType::MotorEngaged), MakeDiskRow (20, Disk2EventType::DriveSelect), MakeDiskRow (30, Disk2EventType::DriveSelect) };
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual ((int) DiskLogPane::kTimeColumn, pane.GetSortColumn());
+            Assert::IsTrue   (pane.IsInPositionOrder());
+
+            pane.SortBy  (pane.GetSortColumn());
+            pane.Refresh();
+
+            Assert::IsTrue (GetColumn (pane, DiskLogPane::kCycle) == std::vector<std::wstring> { L"300", L"200", L"100" });
         }
 
 
@@ -1780,8 +1811,8 @@ namespace EventLogPaneTests
 
             Assert::AreEqual (std::wstring (L""),     since[1], L"the first toggle");
             Assert::AreEqual (std::wstring (L""),     since[2], L"the first board write");
-            Assert::AreEqual (std::wstring (L"+300"), since[3], L"from the speaker's last toggle, not the board's write");
-            Assert::AreEqual (std::wstring (L"+300"), since[4], L"from the board's last write");
+            Assert::AreEqual (std::wstring (L"300"), since[3], L"from the speaker's last toggle, not the board's write");
+            Assert::AreEqual (std::wstring (L"300"), since[4], L"from the board's last write");
             Assert::AreEqual (std::wstring (L""),     since[6], L"the count starts again");
             Assert::AreEqual (std::wstring (L"Speaker"),        GetColumn (pane, IoLogPane::kSource)[1]);
             Assert::AreEqual (std::wstring (L"6522 1"),         GetColumn (pane, IoLogPane::kSource)[2]);
@@ -1813,13 +1844,13 @@ namespace EventLogPaneTests
             pane.Refresh();
 
             since = GetColumn (pane, IoLogPane::kSince);
-            Assert::AreEqual (L"+" + DebuggerStatusText::FormatCount (1300), since[2], L"grouped as other counts are");
+            Assert::AreEqual (DebuggerStatusText::FormatCount (1300), since[2], L"grouped as other counts are");
 
             pane.SortBy  (IoLogPane::kSince);
             pane.Refresh();
             since = GetColumn (pane, IoLogPane::kSince);
 
-            Assert::IsTrue (std::ranges::find (since, std::wstring (L"+300")) < std::ranges::find (since, L"+" + DebuggerStatusText::FormatCount (1300)), L"300 before 1,300");
+            Assert::IsTrue (std::ranges::find (since, std::wstring (L"300")) < std::ranges::find (since, DebuggerStatusText::FormatCount (1300)), L"300 before 1,300");
         }
 
 
