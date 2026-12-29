@@ -380,7 +380,7 @@ ITransferFrame::Part KermitPacket::GetPart() const
 
     if (m_hasLineEnd)
     {
-        return Part::None;
+        return Part::LineEnd;
     }
 
     if (count <= head)

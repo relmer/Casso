@@ -522,7 +522,7 @@ public:
 
         auto  format = [] (Kind kind, std::string_view bytes)
         {
-            static constexpr char  kLetters[] = ".YXSBLNIQTHPFDEKC";
+            static constexpr char  kLetters[] = ".YXSBLNIQTHPFDEKCRO";
             TransferContext        context;
             std::string            text;
 
@@ -540,7 +540,8 @@ public:
 
         Assert::AreEqual ("XNI" + std::string (128, 'D') + "K",  format (Kind::Xmodem, Block (1, Pad ("HELLO"), "\x74")));
         Assert::AreEqual (std::string ("BBBTPPPPCCCC"),          format (Kind::ZmodemHeader, Bytes ("*\x18" "C\x0A\x00\x00\x00\x00\xBC\xEF\x92\x8C", 12)));
-        Assert::AreEqual (std::string ("XLQTK."),                format (Kind::Kermit, "\x01# N3\r"));
+        Assert::AreEqual (std::string ("XLQTKR"),                format (Kind::Kermit, "\x01# N3\r"));
+        Assert::AreEqual (std::string ("BBBBTTFFFFFFFFCCCCRRO"), format (Kind::ZmodemHeader, Bytes ("**\x18" "B0100000023be50\x0D\x8A\x11", 21)), L"a line end and an XON");
         Assert::AreEqual (std::string ("DDDDEECC"),              format (Kind::ZmodemData, Bytes ("AB\x18\x58\x18h\x12\x34", 8)), L"an escape is part of its byte, and the end's ZDLE is part of the end");
         Assert::AreEqual (std::string ("YYXNI"),                 format (Kind::Xmodem, "\x16\x16\x01\x01\xFE"), L"WXMODEM's SYNs");
     }

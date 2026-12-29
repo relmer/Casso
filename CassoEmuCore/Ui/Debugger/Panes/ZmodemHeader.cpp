@@ -222,7 +222,7 @@ ITransferFrame::Part ZmodemHeader::GetPart() const
 
     if (m_tail != 0)
     {
-        return Part::None;
+        return (m_tail == kTailXon) ? Part::Xon : Part::LineEnd;
     }
 
     if (count <= 1)

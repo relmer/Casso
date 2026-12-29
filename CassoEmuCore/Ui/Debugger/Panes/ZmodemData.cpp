@@ -68,7 +68,7 @@ ITransferFrame::Part ZmodemData::GetPart() const
 {
     if (m_hasXon)
     {
-        return Part::None;
+        return Part::Xon;
     }
 
     if (m_end == 0)
