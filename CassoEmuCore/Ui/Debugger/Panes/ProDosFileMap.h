@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/LogBlock.h"
+
 
 
 
@@ -34,6 +36,9 @@ public:
     //  "/SCSI/NET", "/SCSI/NET index", "/SCSI directory", or empty.
     std::string  GetName (uint32_t block) const;
 
+    //  What a block is, without its place, or none if that isn't known.
+    std::optional<LogBlock>  GetBlock (uint32_t block) const;
+
 private:
     enum class Kind { Data, Index, MasterIndex, Extended, Directory, Bitmap };
 
@@ -42,12 +47,14 @@ private:
         Kind         kind = Kind::Data;
         std::string  path;
         uint32_t     base = 0;     // the volume's block 0
+        uint32_t     node = 0;     // a bitmap block's place in the bitmap
     };
 
     static Word  GetWord     (std::span<const Byte> bytes, size_t at) { return (Word) (bytes[at] | (bytes[at + 1] << 8)); }
     static bool  IsVolume    (std::span<const Byte> bytes);
     static bool  TryGetKind  (Byte storage, Kind & outKind);
 
+    void  AddBitmap    (const Role & directory, std::span<const Byte> bytes);
     void  AddDirectory (const Role & directory, std::span<const Byte> bytes);
     void  AddPointers  (const Role & index, std::span<const Byte> bytes);
     void  AddFork      (const Role & file, std::span<const Byte> bytes, size_t at);

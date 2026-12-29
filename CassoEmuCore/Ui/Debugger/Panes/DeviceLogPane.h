@@ -50,8 +50,8 @@ public:
 
     DeviceLogPane (DxuiListView * list, RequestFn request, IoLogKind kind, SymbolFn symbol = nullptr);
 
-    std::vector<Bytes>  GetHexParts    (int viewRow) const override;
-    Bytes               GetNewestBytes () const override;
+    std::vector<Part>  GetHexParts   (int viewRow) const override;
+    Part               GetNewestPart () const override;
 
     //  The columns as text for the preferences, and back.
     std::string  GetOptionsText () const;

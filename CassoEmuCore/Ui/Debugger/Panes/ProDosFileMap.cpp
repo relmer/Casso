@@ -91,7 +91,7 @@ void ProDosFileMap::Add (uint32_t block, std::span<const Byte> bytes)
         role.path      = "/" + std::string (bytes.begin() + s_kHeaderAt + 1, bytes.begin() + s_kHeaderAt + 1 + (bytes[s_kHeaderAt] & s_kNibble));
         m_roles[block] = role;
 
-        m_roles[role.base + GetWord (bytes, s_kBitmapAt)] = { Kind::Bitmap, role.path, role.base };
+        AddBitmap (role, bytes);
     }
 
     found = m_roles.find (block);
@@ -121,6 +121,33 @@ void ProDosFileMap::Add (uint32_t block, std::span<const Byte> bytes)
 
     default:
         break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosFileMap::AddBitmap
+//
+//  A bit for each of the volume's blocks, in as many blocks as that takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosFileMap::AddBitmap (const Role & directory, std::span<const Byte> bytes)
+{
+    constexpr size_t    kTotalAt      = 0x29;
+    constexpr uint32_t  kBitsPerBlock = 4096;
+    uint32_t            first         = directory.base + GetWord (bytes, s_kBitmapAt);
+    uint32_t            count         = std::max<uint32_t> ((GetWord (bytes, kTotalAt) + kBitsPerBlock - 1) / kBitsPerBlock, 1);
+
+
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        m_roles[first + i] = { Kind::Bitmap, directory.path, directory.base, i };
     }
 }
 
@@ -210,6 +237,44 @@ void ProDosFileMap::AddFork (const Role & file, std::span<const Byte> bytes, siz
     {
         m_roles[file.base + GetWord (bytes, at + 1)] = { kind, file.path, file.base };
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosFileMap::GetBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<LogBlock> ProDosFileMap::GetBlock (uint32_t block) const
+{
+    std::map<uint32_t, Role>::const_iterator  found = m_roles.find (block);
+    LogBlock                                  result;
+
+
+
+    if (found == m_roles.end())
+    {
+        return std::nullopt;
+    }
+
+    switch (found->second.kind)
+    {
+    case Kind::Index:       result.structure = BlockStructure::ProDosIndex;       break;
+    case Kind::MasterIndex: result.structure = BlockStructure::ProDosMasterIndex; break;
+    case Kind::Extended:    result.structure = BlockStructure::ProDosExtendedKey; break;
+    case Kind::Directory:   result.structure = BlockStructure::ProDosDirectory;   break;
+    case Kind::Bitmap:      result.structure = BlockStructure::ProDosBitmap;      break;
+    default:                result.structure = BlockStructure::FileData;          break;
+    }
+
+    result.path = found->second.path;
+    result.node = found->second.node;
+
+    return result;
 }
 
 

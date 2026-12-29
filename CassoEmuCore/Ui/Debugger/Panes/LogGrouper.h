@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/DebugLogDelta.h"
+#include "Ui/Debugger/Panes/LogBlock.h"
 
 
 
@@ -115,6 +116,10 @@ public:
     //  What a row of an event has besides its text, whether or not it is under
     //  another row.
     virtual void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const { (void) rows; (void) index; (void) out; }
+
+    //  What the blocks or sectors of a row's bytes are on their disk, where the
+    //  rows before it have that.
+    virtual std::vector<LogBlock>  GetBlocks (const Rows & rows, size_t index) const { (void) rows; (void) index; return {}; }
 
     //  The text of a group of two rows or more, in the cells of its first row.
     virtual void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const = 0;

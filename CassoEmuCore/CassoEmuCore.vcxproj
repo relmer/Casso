@@ -590,6 +590,7 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogBlockFields.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogHexPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
@@ -2783,6 +2784,8 @@
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogHexRows.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogBlock.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogBlockFields.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogHexPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />

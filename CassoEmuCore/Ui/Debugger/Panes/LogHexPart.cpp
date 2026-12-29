@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/LogHexPart.h"
+#include "Ui/Debugger/DebuggerPaneLook.h"
 #include "Ui/Debugger/Panes/CommDataSplit.h"
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
+#include "Ui/Debugger/Panes/FlameGraphView.h"
 #include "Ui/Debugger/Panes/LogHexSource.h"
 
 
@@ -21,6 +23,7 @@ LogHexPart::LogHexPart (const DebuggerPaneParts & parts) :
     m_routing (parts.routing),
     m_focus   (parts.focus),
     m_tips    (parts.tips),
+    m_look    (parts.look),
     m_source  (std::make_unique<LogHexSource>())
 {
 }
@@ -78,9 +81,58 @@ void LogHexPart::Configure()
     m_view->SetPaneTextInset       (true);
     m_view->SetProportionalOffsets (true);
     m_view->SetTextEncoding        (DxuiHexViewTypes::TextEncoding::AppleHighBit);
+    m_view->SetShowRegions         (true);
+    m_view->SetTightRegionEdges    (true);
     m_view->SetSource              (m_source.get());
+    m_view->SetTipFn               ([this] (POINT clientPx, DxuiTip & tip) { return TryGetByteTipAt (clientPx, tip); });
 
+    m_source->SetColorFn           ([this] (size_t color) { return GetBoxColor (color); });
     m_list->SetAlwaysShowSelection (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogHexPart::GetBoxColor
+//
+//  Moved until the box's label can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t LogHexPart::GetBoxColor (size_t color) const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    const DxuiTheme        * theme            = m_look.GetTheme();
+
+
+
+    return (theme != nullptr) ? DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (color), theme->ContentBackground(), kMinTextContrast) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogHexPart::TryGetByteTipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LogHexPart::TryGetByteTipAt (POINT clientPx, DxuiTip & tip) const
+{
+    if (!m_view->IsVisible() || !m_routing.IsRoutable (m_view) || !m_view->TryGetByteTipAt (clientPx, tip.anchor, tip.text))
+    {
+        return false;
+    }
+
+    tip.placement   = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed   = true;
+    tip.isMonospace = true;
+    return true;
 }
 
 
@@ -169,9 +221,9 @@ void LogHexPart::OnSplitterMoved (int positionDip)
 
 void LogHexPart::Update (const ILogHexRows & rows)
 {
-    ILogHexRows::Stamp               stamp    = rows.GetHexStamp();
-    std::vector<int>                 selected = m_list->GetSelectedRows();
-    std::vector<ILogHexRows::Bytes>  parts;
+    ILogHexRows::Stamp              stamp    = rows.GetHexStamp();
+    std::vector<int>                selected = m_list->GetSelectedRows();
+    std::vector<ILogHexRows::Part>  parts;
 
 
 
@@ -187,12 +239,15 @@ void LogHexPart::Update (const ILogHexRows & rows)
 
     if (selected.empty())
     {
-        parts.push_back (rows.GetNewestBytes());
+        parts.push_back (rows.GetNewestPart());
     }
 
+    //  The rows the view can scroll to depend on the boxes, so they are counted
+    //  again when the outlines are set.
     if (m_source->SetParts (parts))
     {
-        m_view->SetSource (m_source.get());
+        m_view->SetSource           (m_source.get());
+        m_view->SetTightRegionEdges (true);
         m_layout.Repaint();
     }
 

@@ -130,7 +130,7 @@ DeviceLogPane::Bytes DeviceLogPane::GetPrintedBytes (size_t index) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
+std::vector<DeviceLogPane::Part> DeviceLogPane::GetHexParts (int viewRow) const
 {
     const std::vector<int>  & view = GetView();
 
@@ -146,7 +146,7 @@ std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
         return {};
     }
 
-    return { GetPrintedBytes ((size_t) view[(size_t) viewRow]) };
+    return { { GetPrintedBytes ((size_t) view[(size_t) viewRow]), {} } };
 }
 
 
@@ -155,11 +155,11 @@ std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DeviceLogPane::GetNewestBytes
+//  DeviceLogPane::GetNewestPart
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DeviceLogPane::Bytes DeviceLogPane::GetNewestBytes() const
+DeviceLogPane::Part DeviceLogPane::GetNewestPart() const
 {
     const std::vector<Row>  & rows = GetRows().GetRows();
 
@@ -167,18 +167,18 @@ DeviceLogPane::Bytes DeviceLogPane::GetNewestBytes() const
 
     if (m_kind != IoLogKind::Device)
     {
-        return EventLogPane::GetNewestBytes();
+        return EventLogPane::GetNewestPart();
     }
 
     for (size_t i = rows.size(); i > 0; i--)
     {
         if (rows[i - 1].position < GetShownBefore() && rows[i - 1].event.kind == IoEventKind::PrinterByte && IsLetThrough (GetListedIndex (i - 1)))
         {
-            return GetPrintedBytes (GetGrouper()->GetFirst (i - 1));
+            return { GetPrintedBytes (GetGrouper()->GetFirst (i - 1)), {} };
         }
     }
 
-    return nullptr;
+    return {};
 }
 
 

@@ -581,13 +581,13 @@ namespace LogGrouperTests
             Assert::AreEqual (std::wstring (L"Printed \"BYE\""),   GetColumn (pane, DeviceLogPane::kEvent)[2]);
 
             Assert::AreEqual ((size_t) 1, pane.GetHexParts (2).size());
-            Assert::IsTrue   (*pane.GetHexParts (2).front() == Bytes { 'B', 'Y', 'E', '\r', '\n' });
-            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetHexParts (2).front().bytes == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetNewestPart().bytes         == Bytes { 'B', 'Y', 'E', '\r', '\n' });
 
             //  The newest row a filter lets through.
             pane.SetTextMatch (DeviceLogPane::kEvent, { L"hello", false });
             pane.Refresh();
-            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'H', 'E', 'L', 'L', 'O', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetNewestPart().bytes         == Bytes { 'H', 'E', 'L', 'L', 'O', '\r', '\n' });
         }
 
 

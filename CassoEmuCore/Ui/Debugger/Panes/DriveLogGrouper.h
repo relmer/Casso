@@ -27,6 +27,8 @@ public:
     void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const override;
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
 
+    std::vector<LogBlock>  GetBlocks (const Rows & rows, size_t index) const override;
+
     //  The file of a row's first block, or empty.
     std::string  GetFile (size_t index) const;
 
@@ -51,9 +53,10 @@ private:
     static DriveKey  GetDrive (const IoEvent & event) { return { event.kind, event.slot, event.chip, (event.kind == IoEventKind::BlockDrive) ? event.control : (Byte) 0 }; }
     static bool      IsMove   (const IoEvent & event);
 
-    std::string  AddBlocks (const IoLogRow & row, uint32_t & outFirst, uint32_t & outCount);
+    std::string  AddBlocks (const IoLogRow & row, size_t index, uint32_t & outFirst, uint32_t & outCount);
 
-    std::map<DriveKey, ProDosFileMap>  m_maps;
-    std::map<size_t, std::string>      m_files;     // the file of a row's first block
-    std::optional<Run>                 m_run;
+    std::map<DriveKey, ProDosFileMap>        m_maps;
+    std::map<size_t, std::string>            m_files;     // the file of a row's first block
+    std::map<size_t, std::vector<LogBlock>>  m_blocks;
+    std::optional<Run>                       m_run;
 };

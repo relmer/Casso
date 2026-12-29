@@ -2,12 +2,14 @@
 
 #include "DebuggerTests/OperandTipWindow.h"
 #include "Debugger/DeviceEventText.h"
+#include "Debugger/DiskLogicalMap.h"
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/DeviceLogController.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
+#include "Ui/Debugger/Panes/LogBlockFields.h"
 #include "Ui/Debugger/Panes/LogHexPart.h"
 
 #include "CppUnitTest.h"
@@ -126,6 +128,76 @@ namespace LogHexTests
         row.event.length  = 1;
         row.data          = text.empty() ? nullptr : MakeBytes (text);
         return row;
+    }
+
+
+    //  A volume directory's block with a file whose data is block 10.
+    static std::string  MakeDirectory()
+    {
+        constexpr size_t  kFileAt = 0x2B;
+        std::string       block (LogBlock::kBlockBytes, '\0');
+
+
+
+        block[0x04]           = '\xF4';
+        block[0x23]           = 39;
+        block[0x24]           = 13;
+        block[0x27]           = 6;
+        block[0x2A]           = 1;
+        block[kFileAt]        = '\x13';
+        block[kFileAt + 0x10] = 4;
+        block[kFileAt + 0x11] = 10;
+
+        block.replace (0x05,        4, "WORK");
+        block.replace (kFileAt + 1, 3, "NET");
+
+        return block;
+    }
+
+
+    static DiskLogRow  MakeSector (uint64_t cycle, int track, int sector, std::string_view text)
+    {
+        DiskLogRow  row;
+
+
+
+        row.cycle                         = cycle;
+        row.position                      = cycle;
+        row.event.cycle                   = cycle;
+        row.event.type                    = Disk2EventType::DataRead;
+        row.event.drive                   = 0;
+        row.event.payload.dataMark.track  = track;
+        row.event.payload.dataMark.sector = sector;
+        row.data                          = MakeBytes (text);
+
+        return row;
+    }
+
+
+    //  The label of the box a byte of the hex view is in, or an empty string.
+    static std::wstring  GetBox (const DxuiHexView & view, uint64_t offset)
+    {
+        uint16_t      region = 0;
+        uint32_t      argb   = 0;
+        std::wstring  label;
+
+
+
+        view.GetSource()->ReadRegions (offset, std::span<uint16_t> (&region, 1));
+
+        return (region != 0 && view.GetSource()->TryGetRegionStyle (region, argb, label)) ? label : std::wstring();
+    }
+
+
+    static std::wstring  GetTip (const DxuiHexView & view, uint64_t offset)
+    {
+        std::wstring  tip;
+
+
+
+        (void) view.GetSource()->TryGetByteTip (offset, tip);
+
+        return tip;
     }
 
 
@@ -254,6 +326,125 @@ namespace LogHexTests
             disk.log->ApplyLogDeltas (deltas, true);
 
             Assert::AreEqual (std::string ("written"), disk.GetHexText());
+        }
+
+
+        TEST_METHOD (ABlocksFieldsAreInLabeledBoxes)
+        {
+            LogWindow<DeviceLogController>  drives (DebuggerLayout::kDriveLog);
+            const DxuiHexView             & view = drives.GetView();
+
+
+
+            drives.AddIo (DebugLogKind::Drive, { MakeBlock (100, BlockDeviceOp::Read, 2,  MakeDirectory()),
+                                                 MakeBlock (200, BlockDeviceOp::Read, 10, std::string (LogBlock::kBlockBytes, 'A')) });
+
+            Assert::AreEqual (std::wstring (L"/WORK/NET"),            GetBox (view, 0));
+            Assert::AreEqual (std::wstring (L"Block 10\n/WORK/NET"), GetTip (view, 0));
+
+            drives.Select ({ 1 });
+
+            Assert::AreEqual (std::wstring (L"Prev"),          GetBox (view, 0));
+            Assert::AreEqual (std::wstring (L"Next"),          GetBox (view, 2));
+            Assert::AreEqual (std::wstring (L"Volume header"), GetBox (view, 4));
+            Assert::AreEqual (std::wstring (L"Entry 2 NET"),   GetBox (view, 0x2B));
+            Assert::AreEqual (std::wstring(),                  GetBox (view, 0x52), L"an entry not in use");
+            Assert::IsTrue   (GetTip (view, 0x3B).starts_with (L"Block 2\nEntry 2 NET: file type: $04"), GetTip (view, 0x3B).c_str());
+        }
+
+
+        //  The half of a directory's block read first has labels once the other
+        //  half is in the log.
+        TEST_METHOD (ASectorHasTheFieldsOfItsHalfOfABlock)
+        {
+            LogWindow<DiskLogController>  disk (DebuggerLayout::kDiskLog);
+            const DxuiHexView           & view   = disk.GetView();
+            std::string                   block  = MakeDirectory();
+            DebugLogDeltas                deltas;
+            DiskLogDelta                  delta;
+            int                           track  = 0;
+            int                           first  = 0;
+            int                           second = 0;
+
+
+
+            DiskLogicalMap::GetBlockPhysical (2, track, first, second);
+
+            block[0xEE] = '\x12';
+            block.replace (0xEF, 2, "GO");
+
+            delta.newer = { MakeSector (100, track, first,  block.substr (0, LogBlock::kSectorBytes)),
+                            MakeSector (200, track, second, block.substr (LogBlock::kSectorBytes)) };
+            deltas.disk.push_back (delta);
+            disk.log->ApplyLogDeltas (deltas, true);
+
+            Assert::AreEqual (std::wstring (L"Entry 7 GO"), GetBox (view, 0), L"the end of an entry that begins in the other half");
+            Assert::AreEqual (std::wstring(),               GetBox (view, 0x40));
+
+            disk.Select ({ 1 });
+
+            Assert::AreEqual (std::wstring (L"Volume header"), GetBox (view, 4));
+            Assert::AreEqual (std::wstring (L"Entry 7 GO"),    GetBox (view, 0xEE));
+            Assert::IsTrue   (GetTip (view, 4).starts_with (std::format (L"Track {}, sector {}\nVolume header: ", track, first)), GetTip (view, 4).c_str());
+        }
+
+
+        TEST_METHOD (TheDosLogsFileDataHasItsFilesName)
+        {
+            LogWindow<DeviceLogController>  dos (DebuggerLayout::kDosLog);
+            IoLogRow                        opened = MakeDos (200, IoEventKind::DosReturn, 0xC8, 0x2000, "", IoEventKind::ProDosCall);
+            IoLogRow                        read   = MakeDos (300, IoEventKind::ProDosCall, 0xCA, 0x2000, "");
+
+
+
+            opened.event.reg = 1;
+            read.event.reg   = 1;
+
+            dos.AddIo (DebugLogKind::Dos, { MakeDos (100, IoEventKind::ProDosCall, 0xC8, 0x2000, "/WORK/NET"), opened, read,
+                                            MakeDos (400, IoEventKind::DosData, 0xCA, 0x2000, "data", IoEventKind::ProDosCall) });
+
+            Assert::AreEqual (std::wstring (L"/WORK/NET"), GetBox (dos.GetView(), 0));
+            Assert::AreEqual (std::wstring (L"/WORK/NET"), GetTip (dos.GetView(), 3));
+
+            dos.Select ({ 2 });
+
+            Assert::AreEqual (std::wstring (L"/WORK/NET"), GetBox (dos.GetView(), 3));
+        }
+
+
+        TEST_METHOD (ADos33SectorsFieldsAreInLabeledBoxes)
+        {
+            std::string        catalog (LogBlock::kSectorBytes, '\0');
+            std::string        list    (LogBlock::kSectorBytes, '\0');
+            auto               get     = [] (BlockStructure structure, const std::string & bytes, uint32_t at)
+            {
+                LogBlock        block  = { structure };
+                LogBlockFields  fields (block, std::span<const Byte> ((const Byte *) bytes.data(), bytes.size()));
+                size_t          box    = fields.FindBox (at);
+
+                return (box != LogBlockFields::kNoBox) ? fields.GetBoxes()[box].label : std::wstring();
+            };
+
+
+
+            catalog[0x01] = 17;
+            catalog[0x02] = 14;
+            catalog[0x0B] = 18;
+            catalog[0x0C] = 14;
+            catalog.replace (0x0E, 30, "\xC8\xC9" + std::string (28, '\xA0'));
+
+            list[0x0C] = 18;
+            list[0x0D] = 13;
+            list[0x10] = 18;
+            list[0x11] = 12;
+
+            Assert::AreEqual (std::wstring (L"Next"),               get (BlockStructure::Dos33Catalog, catalog, 1));
+            Assert::AreEqual (std::wstring (L"Entry 1 HI"),         get (BlockStructure::Dos33Catalog, catalog, 0x0B));
+            Assert::AreEqual (std::wstring (L"Entry 1 HI"),         get (BlockStructure::Dos33Catalog, catalog, 0x2D));
+            Assert::AreEqual (std::wstring(),                       get (BlockStructure::Dos33Catalog, catalog, 0x2E));
+            Assert::AreEqual (std::wstring (L"Offset"),             get (BlockStructure::Dos33TsList,  list,    5));
+            Assert::AreEqual (std::wstring (L"Tracks and sectors"), get (BlockStructure::Dos33TsList,  list,    0x0E), L"a sector never written between two");
+            Assert::AreEqual (std::wstring(),                       get (BlockStructure::Dos33TsList,  list,    0x12));
         }
 
 

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/LogBlock.h"
+
 
 
 
@@ -19,6 +21,16 @@ class ILogHexRows
 public:
     using Bytes = std::shared_ptr<const std::vector<Byte>>;
 
+    //  An entry's bytes, and what each block or sector of them is on its disk,
+    //  if known. With one block, all of the bytes are it.
+    struct Part
+    {
+        Bytes                  bytes;
+        std::vector<LogBlock>  blocks;
+
+        bool  operator== (const Part &) const = default;
+    };
+
     //  Differs once the rows or their order in the list may have changed.
     struct Stamp
     {
@@ -33,11 +45,8 @@ public:
 
     virtual Stamp  GetHexStamp    () const = 0;
 
-    //  The bytes of a row in the list's order, and those of the newest row
-    //  that has any; null for none.
-    virtual Bytes  GetHexBytes    (int viewRow) const = 0;
-    virtual Bytes  GetNewestBytes () const = 0;
-
-    //  The bytes of each entry a row of the list has.
-    virtual std::vector<Bytes>  GetHexParts (int viewRow) const { return { GetHexBytes (viewRow) }; }
+    //  Those of each entry a row of the list has, by its place in the list,
+    //  and those of the newest row with any, whose bytes are null for none.
+    virtual std::vector<Part>  GetHexParts   (int viewRow) const = 0;
+    virtual Part               GetNewestPart () const = 0;
 };

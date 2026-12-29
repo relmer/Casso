@@ -31,6 +31,8 @@ public:
     void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const override;
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
 
+    std::vector<LogBlock>  GetBlocks (const Rows & rows, size_t index) const override;
+
     //  The file of a row's sector, or empty.
     std::string  GetFile (size_t index) const;
 
@@ -53,9 +55,18 @@ private:
         int       track    = 0;     // of a wait's address fields
     };
 
-    std::string  AddSector (const Row & row);
+    //  A sector, and the row with the other half of its ProDOS block.
+    struct Sector
+    {
+        LogBlock               block;
+        std::optional<size_t>  other;
+    };
+
+    std::string  AddSector (const Row & row, size_t index);
+    void         SetSector (const SectorFileMap & map, const Disk2Event & event, size_t index);
 
     std::map<DriveKey, SectorFileMap>  m_maps;
     std::map<size_t, std::string>      m_files;
+    std::map<size_t, Sector>           m_sectors;
     std::optional<Run>                 m_run;
 };

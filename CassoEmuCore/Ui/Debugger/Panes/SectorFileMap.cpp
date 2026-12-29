@@ -149,15 +149,16 @@ bool SectorFileMap::IsVtoc (Place place, std::span<const Byte> bytes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SectorFileMap::Add (int track, int sector, std::span<const Byte> bytes)
+std::optional<size_t> SectorFileMap::Add (int track, int sector, std::span<const Byte> bytes, size_t row)
 {
     if (track < 0 || sector < 0 || sector >= DiskLogicalMap::kSectorsPerTrack || bytes.size() != kSectorBytes)
     {
-        return;
+        return std::nullopt;
     }
 
-    AddDos  ({ track, GetDosSector (sector) }, bytes);
-    AddHalf (GetHalf (track, sector), bytes);
+    AddDos ({ track, GetDosSector (sector) }, bytes);
+
+    return AddHalf (GetHalf (track, sector), bytes, row);
 }
 
 
@@ -289,25 +290,79 @@ void SectorFileMap::AddList (const std::string & name, std::span<const Byte> byt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SectorFileMap::AddHalf (const Half & half, std::span<const Byte> bytes)
+std::optional<size_t> SectorFileMap::AddHalf (const Half & half, std::span<const Byte> bytes, size_t row)
 {
-    std::array<std::vector<Byte>, 2>  & halves = m_halves[half.block];
-    std::vector<Byte>                   block;
+    std::array<HalfBytes, 2>  & halves = m_halves[half.block];
+    std::vector<Byte>           block;
+    size_t                      other  = 0;
 
 
 
-    halves[(size_t) half.half].assign (bytes.begin(), bytes.end());
+    halves[(size_t) half.half] = { { bytes.begin(), bytes.end() }, row };
 
-    if (halves[0].empty() || halves[1].empty())
+    if (halves[0].bytes.empty() || halves[1].bytes.empty())
     {
-        return;
+        return std::nullopt;
     }
 
-    block = halves[0];
-    block.insert_range (block.end(), halves[1]);
+    other = halves[(size_t) (1 - half.half)].row;
+    block = halves[0].bytes;
+    block.insert_range (block.end(), halves[1].bytes);
     m_halves.erase (half.block);
 
     m_blocks.Add (half.block, block);
+
+    return other;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorFileMap::GetBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<LogBlock> SectorFileMap::GetBlock (int track, int sector) const
+{
+    std::map<Place, Role>::const_iterator  found;
+    std::optional<LogBlock>                result;
+    LogBlock                               block;
+
+
+
+    if (track < 0 || sector < 0 || sector >= DiskLogicalMap::kSectorsPerTrack)
+    {
+        return std::nullopt;
+    }
+
+    found = m_roles.find ({ track, GetDosSector (sector) });
+
+    if (found == m_roles.end())
+    {
+        result = m_blocks.GetBlock (GetHalf (track, sector).block);
+
+        if (result.has_value())
+        {
+            result->half = GetHalf (track, sector).half;
+        }
+
+        return result;
+    }
+
+    switch (found->second.kind)
+    {
+    case Kind::Vtoc:    block.structure = BlockStructure::Dos33Vtoc;    break;
+    case Kind::Catalog: block.structure = BlockStructure::Dos33Catalog; break;
+    case Kind::List:    block.structure = BlockStructure::Dos33TsList;  break;
+    default:            block.structure = BlockStructure::FileData;     break;
+    }
+
+    block.path = found->second.name;
+
+    return block;
 }
 
 

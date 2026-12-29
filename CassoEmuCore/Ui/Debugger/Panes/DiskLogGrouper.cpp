@@ -19,6 +19,7 @@ void DiskLogGrouper::Restart()
 {
     m_maps.clear();
     m_files.clear();
+    m_sectors.clear();
     m_run.reset();
 }
 
@@ -57,10 +58,11 @@ void DiskLogGrouper::EndGroups (bool isUnknown)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DiskLogGrouper::AddSector (const Row & row)
+std::string DiskLogGrouper::AddSector (const Row & row, size_t index)
 {
-    const Disk2Event  & event = row.event;
-    SectorFileMap     & map   = m_maps[{ event.slot, event.drive }];
+    const Disk2Event       & event = row.event;
+    SectorFileMap          & map   = m_maps[{ event.slot, event.drive }];
+    std::optional<size_t>    other;
 
 
 
@@ -75,7 +77,14 @@ std::string DiskLogGrouper::AddSector (const Row & row)
     case Disk2EventType::DataWrite:
         if (row.data != nullptr)
         {
-            map.Add (event.payload.dataMark.track, event.payload.dataMark.sector, *row.data);
+            other = map.Add (event.payload.dataMark.track, event.payload.dataMark.sector, *row.data, index);
+            SetSector (map, event, index);
+        }
+
+        if (other.has_value())
+        {
+            m_sectors[index].other  = other;
+            m_sectors[*other].other = index;
         }
 
         return map.GetName (event.payload.dataMark.track, event.payload.dataMark.sector);
@@ -83,6 +92,73 @@ std::string DiskLogGrouper::AddSector (const Row & row)
     default:
         return std::string();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogGrouper::SetSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLogGrouper::SetSector (const SectorFileMap & map, const Disk2Event & event, size_t index)
+{
+    std::optional<LogBlock>  block = map.GetBlock (event.payload.dataMark.track, event.payload.dataMark.sector);
+
+
+
+    if (block.has_value())
+    {
+        m_sectors[index].block = *block;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogGrouper::GetBlocks
+//
+//  The half of a block that was read first can be of a structure the map had
+//  only once it had the other half, which then has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<LogBlock> DiskLogGrouper::GetBlocks (const Rows & rows, size_t index) const
+{
+    std::map<size_t, Sector>::const_iterator  found = m_sectors.find (index);
+    std::map<size_t, Sector>::const_iterator  other;
+    LogBlock                                  block;
+
+
+
+    if (found == m_sectors.end())
+    {
+        return {};
+    }
+
+    block = found->second.block;
+    other = found->second.other.has_value() ? m_sectors.find (*found->second.other) : m_sectors.end();
+
+    if (other != m_sectors.end() && block.structure == BlockStructure::None && other->second.block.half != LogBlock::kWhole)
+    {
+        block      = other->second.block;
+        block.half = 1 - block.half;
+    }
+
+    if (other != m_sectors.end() && block.half != LogBlock::kWhole && other->first < rows.size())
+    {
+        block.other = rows[other->first].data;
+    }
+
+    block.place = std::format (L"Track {}, sector {}", rows[index].event.payload.dataMark.track, rows[index].event.payload.dataMark.sector);
+
+    return { block };
 }
 
 
@@ -101,7 +177,7 @@ size_t DiskLogGrouper::FindGroup (const Rows & rows, size_t index)
     DriveKey            drive  = { event.slot, event.drive };
     bool                isStep = event.type == Disk2EventType::HeadStep || event.type == Disk2EventType::HeadBump;
     bool                isMark = event.type == Disk2EventType::AddrMark;
-    std::string         file   = AddSector (rows[index]);
+    std::string         file   = AddSector (rows[index], index);
 
 
 

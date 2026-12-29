@@ -22,6 +22,7 @@ void DriveLogGrouper::Restart()
 {
     m_maps.clear();
     m_files.clear();
+    m_blocks.clear();
     m_run.reset();
 }
 
@@ -82,7 +83,7 @@ bool DriveLogGrouper::IsMove (const IoEvent & event)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DriveLogGrouper::AddBlocks (const IoLogRow & row, uint32_t & outFirst, uint32_t & outCount)
+std::string DriveLogGrouper::AddBlocks (const IoLogRow & row, size_t index, uint32_t & outFirst, uint32_t & outCount)
 {
     const IoEvent  & event    = row.event;
     ProDosFileMap  & map      = m_maps[GetDrive (event)];
@@ -120,6 +121,9 @@ std::string DriveLogGrouper::AddBlocks (const IoLogRow & row, uint32_t & outFirs
     for (size_t i = 0; i < std::min<size_t> (have, outCount); i++)
     {
         map.Add (outFirst + (uint32_t) i, std::span<const Byte> (*row.data).subspan (i * ProDosFileMap::kBlockBytes, ProDosFileMap::kBlockBytes));
+
+        m_blocks[index].push_back (map.GetBlock (outFirst + (uint32_t) i).value_or (LogBlock()));
+        m_blocks[index].back().place = L"Block " + DebuggerStatusText::FormatCount (outFirst + i);
     }
 
     return isBlocks ? map.GetName (outFirst) : std::string();
@@ -143,7 +147,7 @@ size_t DriveLogGrouper::FindGroup (const Rows & rows, size_t index)
     const IoEvent  & event   = rows[index].event;
     uint32_t         block   = 0;
     uint32_t         count   = 0;
-    std::string      file    = AddBlocks (rows[index], block, count);
+    std::string      file    = AddBlocks (rows[index], index, block, count);
     bool             isMove  = IsMove (event);
     bool             isSame  = m_run.has_value() && m_run->drive == GetDrive (event) && m_run->isSeek == isMove;
     bool             isBlock = event.kind == IoEventKind::BlockDrive;
@@ -176,6 +180,27 @@ size_t DriveLogGrouper::FindGroup (const Rows & rows, size_t index)
     }
 
     return m_run->first;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveLogGrouper::GetBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<LogBlock> DriveLogGrouper::GetBlocks (const Rows & rows, size_t index) const
+{
+    std::map<size_t, std::vector<LogBlock>>::const_iterator  found = m_blocks.find (index);
+
+
+
+    (void) rows;
+
+    return (found != m_blocks.end()) ? found->second : std::vector<LogBlock>();
 }
 
 

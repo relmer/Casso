@@ -941,21 +941,10 @@ public:
     Stamp  GetHexStamp() const override { return { m_buildCount, m_rows.GetRows().size(), m_shownBefore }; }
 
     //  The bytes a hex view under the list displays for a row in the list's
-    //  order.
-    Bytes  GetHexBytes (int viewRow) const override
+    //  order, and for a group whose row isn't open, those of its every entry.
+    std::vector<Part>  GetHexParts (int viewRow) const override
     {
-        if (viewRow < 0 || (size_t) viewRow >= m_view.size() || m_view[(size_t) viewRow] == kTopRow)
-        {
-            return nullptr;
-        }
-
-        return FindHexBytes ((size_t) m_view[(size_t) viewRow]);
-    }
-
-    //  The same of every entry of a group whose row isn't open.
-    std::vector<Bytes>  GetHexParts (int viewRow) const override
-    {
-        std::vector<Bytes>     parts;
+        std::vector<Part>      parts;
         std::optional<size_t>  index = GetIndexOf (viewRow);
         size_t                 at    = 0;
 
@@ -968,12 +957,12 @@ public:
 
         if (!IsClosedGroup (*index))
         {
-            return { FindHexBytes (*index) };
+            return { FindHexPart (*index) };
         }
 
         for (at = *index; at != Grouper::kNone; at = m_grouper->GetNext (at))
         {
-            parts.push_back (FindHexBytes (at));
+            parts.push_back (FindHexPart (at));
         }
 
         return parts;
@@ -981,7 +970,7 @@ public:
 
     //  Those of the newest row before the machine's position that has any and
     //  that the filters let through.
-    Bytes  GetNewestBytes() const override
+    Part  GetNewestPart() const override
     {
         const std::vector<Row>  & rows = m_rows.GetRows();
 
@@ -991,11 +980,11 @@ public:
         {
             if (rows[i - 1].position < m_shownBefore && rows[i - 1].data != nullptr && HasHexBytes (rows[i - 1]) && IsLetThrough (GetListedIndex (i - 1)))
             {
-                return rows[i - 1].data;
+                return { rows[i - 1].data, FindHexBlocks (i - 1) };
             }
         }
 
-        return nullptr;
+        return {};
     }
 
     //  Whether the filters let the pane's row at `index` through.
@@ -1232,6 +1221,11 @@ protected:
     //  bytes for a row, which can be another row's.
     virtual bool    HasHexBytes     (const Row & row) const { (void) row; return true; }
     virtual Bytes   FindHexBytes    (size_t index) const { return m_rows.GetRows()[index].data; }
+
+    //  What the blocks or sectors of a row's bytes are on their disk, if known.
+    std::vector<LogBlock>  FindHexBlocks (size_t index) const { return (m_grouper != nullptr) ? m_grouper->GetBlocks (m_rows.GetRows(), index) : std::vector<LogBlock>(); }
+    Part                   FindHexPart   (size_t index) const { return { FindHexBytes (index), FindHexBlocks (index) }; }
+
     virtual void    MakeCells       (const Row & row, Cells & out) const = 0;
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;
