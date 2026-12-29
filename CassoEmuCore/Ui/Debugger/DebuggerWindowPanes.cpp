@@ -391,11 +391,14 @@ bool DebuggerWindow::IsSameTabGroup (const std::wstring & a, const std::wstring 
 //
 //  DebuggerWindow::RelayoutDock
 //
+//  The panes in the window and those that float.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::RelayoutDock()
 {
     m_dockSite->Relayout();
+    m_floating->RelayoutWindows();
 }
 
 
