@@ -378,39 +378,6 @@ Byte MemoryBus::ReadWatchedPage (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReadDevice
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Byte MemoryBus::ReadDevice (Word address)
-{
-    MemoryDevice *  device = FindDevice (address);
-    Byte            value  = 0;
-
-
-
-    if (device != nullptr)
-    {
-        value              = device->Read (address);
-        m_floatingBusValue = value;
-    }
-    else if (address >= 0xC000 && address <= 0xCFFF)
-    {
-        // Unmapped I/O: the video scanner's byte, or the last byte a device
-        // drove without a source. Outside that window an unmapped address
-        // reads as 0 instead -- there is no bus to float.
-        value = ReadFloatingBus();
-    }
-
-    return value;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WriteByte
 //
 //  The write counterpart: page-table fast path below $C000, device dispatch

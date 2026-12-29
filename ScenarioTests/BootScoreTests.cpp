@@ -526,8 +526,8 @@ public:
     }
 
 
-    //  UnemulatedHardware finds every disk a person found needs an Apple ///,
-    //  an Apple IIgs or a Z-80 card, from the image alone, and no other disk.
+    //  UnemulatedHardware finds every disk a person found needs an Apple ///
+    //  or an Apple IIgs, from the image alone, and no other disk.
     //  A disk that boots marked not tested is the worst result, so every row
     //  of the inventory is checked, except one whose disk has other contents
     //  than the ones a person booted. The log lists those.

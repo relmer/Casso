@@ -868,6 +868,25 @@ in Machine configuration, with 256 KB to 8 MB. It runs firmware written for Cass
 and //c Plus, choose 256 KB to 1 MB on the **Machine** tab, and the machine's
 ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
 
+### Z-80 cards and CP/M
+
+CP/M needs a Z-80, and Casso has two ways to add one:
+
+- The **Microsoft SoftCard** for the ][, ][+, and //e. Put it in a slot on the
+  **Slots** tab in Settings.
+- An Applied Engineering **Z-RAM** board for the //c. Choose a **Z-RAM II** or
+  a **Z-RAM Ultra 3** on the **Machine** tab.
+
+Boot a CP/M disk and CP/M starts at its `A>` prompt. WordStar, Turbo Pascal,
+and Microsoft BASIC run, and CP/M prints to the parallel printer card. The
+Z-RAM boards also add 256 KB to 960 KB of memory, which CP/AM uses as a RAM
+disk. The Z-RAM Ultra 2 and Ultra 3 have a clock, set from the PC's clock. A
+//c has room for a Z-RAM or the memory expansion card, but not both, and a
+Z-RAM doesn't fit the //c Plus.
+
+The Z-80 passes Tom Harte's SingleStepTests for the Z-80 and the ZEXDOC and
+ZEXALL exercisers.
+
 ### Clocks
 
 ProDOS dates your files from the PC's clock, through either of two devices:

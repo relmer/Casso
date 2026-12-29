@@ -35,4 +35,14 @@ The size list is hidden while no model is selected, and it is in the tab order o
 
 ## Boot check
 
-`BootProbe::kpszNoZ80` remains for a CP/M loader's message on a machine that the check built without a Z80 card. A CP/M system disk is no longer in `UnemulatedHardware`'s list.
+A CP/M system disk is booted on machines that have a Z80 card: the machine it was captured from, an enhanced //e, and a //c. A disk whose sectors can't be read is booted without a card first, and then with one if its loader prints that it found no card. `BootProbe::kpszNoZ80` is the reason only when no such machine could be built.
+
+A disk with CP/M for Microsoft's Premium SoftCard //e, a card for the auxiliary slot, isn't tested, because Casso doesn't emulate that card.
+
+These strings are proposed and wait for approval.
+
+| Place | Text |
+|---|---|
+| Machine in a boot result | "Apple ][ with a SoftCard", "Apple ][+ with a SoftCard", "Apple //e with a SoftCard", "enhanced Apple //e with a SoftCard", "Apple //c with a Z-RAM II" |
+| Reason a disk booted | "CP/M started and is at its A> prompt." |
+| Reason a disk wasn't tested | "Premium SoftCard //e not available" |
