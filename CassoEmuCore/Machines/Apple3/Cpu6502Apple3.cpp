@@ -19,7 +19,7 @@ Cpu6502Apple3::Cpu6502Apple3 (MemoryBus & memoryBus, IExtendedAddressing & exten
 {
     FlagIndirectInstructions();
 
-    m_extendsZeroPageCode = true;
+    m_hasExtendedAddressing = true;
 }
 
 

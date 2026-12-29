@@ -102,6 +102,8 @@ private:
     Byte  StepOneAsked        (const DebugHookFilter & filter, Word pc);
     Byte  StepOneMoved        ();
     Byte  FinishStep          ();
+    Byte  FinishApple3Step    (Byte cycles);
+    void  AdvanceClock        (Byte cycles);
     Byte  FinishRecordedStep  ();
     bool  IsSliceOver         (Byte cycles) const;
     void  CatchUpCards        ();

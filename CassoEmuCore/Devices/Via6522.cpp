@@ -276,26 +276,6 @@ void Via6522::EndWrite (Byte reg, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Tick
-//
-//  Advance both timers by `cycles` phi2 clocks. A zero count is a harmless
-//  no-op -- each timer step is a no-op when it cannot underflow.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::Tick (uint32_t cycles)
-{
-    TickTimer1 (cycles);
-    TickTimer2 (cycles);
-    TickShift  (cycles);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Reset
 //
 //  The RES line: clears every register except the Timer 1 and Timer 2
@@ -426,105 +406,6 @@ Byte Via6522::GetIfr() const
     }
 
     return ifr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TickTimer1
-//
-//  16-bit down-counter. The counter underflows to $FFFF counter+1 cycles after
-//  a load, and the flag is set on that cycle. The next cycle reloads from the
-//  latch in both modes, so underflows are latch+2 cycles apart. In one-shot
-//  mode, underflows after the first don't set the flag.
-//
-//  A single batched Tick may cross several periods, so the counter position is
-//  computed with modular arithmetic. The first underflow in the batch is the
-//  one that asserts IRQ.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::TickTimer1 (uint32_t cycles)
-{
-    bool      freeRun        = (m_acr & kAcrT1Continuous) != 0;
-    int64_t   latch          = (static_cast<int64_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
-    int64_t   period         = latch + 2;
-    int64_t   counter        = m_t1Counter;
-    int64_t   remaining      = cycles;
-    int64_t   sinceUnderflow = 0;
-    int64_t   into           = 0;
-
-
-
-    // The cycle after an underflow reloads from the latch.
-    if (counter == kT1Underflowed && remaining > 0)
-    {
-        counter = latch;
-        remaining--;
-    }
-
-    if (remaining == 0 || remaining <= counter)
-    {
-        m_t1Counter = static_cast<int32_t> (counter - remaining);
-    }
-    else
-    {
-        sinceUnderflow = remaining - counter - 1;
-
-        if (m_t1Armed)
-        {
-            SetFlagAt (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
-
-            if (!freeRun)
-            {
-                m_t1Armed = false;
-            }
-        }
-
-        into        = sinceUnderflow % period;
-        m_t1Counter = (into == 0) ? kT1Underflowed : static_cast<int32_t> (latch + 1 - into);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TickTimer2
-//
-//  One-shot timed mode only. Fires once on underflow, then free-runs
-//  through 0xFFFF. PB6 pulse counting (ACR bit 5) is not modeled.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::TickTimer2 (uint32_t cycles)
-{
-    int64_t   counter     = m_t2Counter;
-    int64_t   toUnderflow = counter + 1;
-    int64_t   remaining   = 0;
-
-
-
-    if (static_cast<int64_t> (cycles) < toUnderflow)
-    {
-        m_t2Counter = static_cast<int32_t> (counter - cycles);
-    }
-    else
-    {
-        if (m_t2Armed)
-        {
-            SetFlagAt (kIrqTimer2, static_cast<uint32_t> (toUnderflow));
-            m_t2Armed = false;
-        }
-
-        remaining   = static_cast<int64_t> (cycles) - toUnderflow;
-        m_t2Counter = static_cast<int32_t> (0xFFFF - (remaining & 0xFFFF));
-    }
 }
 
 
@@ -907,7 +788,7 @@ void Via6522::StartShift()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Via6522::TickShift (uint32_t cycles)
+__declspec (noinline) void Via6522::TickShift (uint32_t cycles)
 {
     uint32_t  period    = GetShiftPeriod();
     bool      isFree    = GetShiftMode() == kSrOutFreeT2;

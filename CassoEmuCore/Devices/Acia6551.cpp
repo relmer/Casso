@@ -299,12 +299,10 @@ void Acia6551::SetCpuClockHz (uint32_t hz)
 
 void Acia6551::Tick (uint32_t cycles)
 {
-    HRESULT  hr          = S_OK;
-    int64_t  fixedCycles = static_cast<int64_t> (cycles) << kFixedShift;
-    bool     modemDirty  = false;
-    size_t   queued      = 0;
-    size_t   arrived     = 0;
-    bool     idle        = false;
+    bool    modemDirty = false;
+    size_t  queued     = 0;
+    size_t  arrived    = 0;
+    bool    idle       = false;
 
 
 
@@ -330,14 +328,39 @@ void Acia6551::Tick (uint32_t cycles)
     arrived    = m_rxInbox.GetCount();
     idle       = !m_tsrBusy && !m_tdrFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
 
-    BAIL_OUT_IF (idle, S_OK);
+    if (!idle)
+    {
+        AdvanceTransfers (cycles, modemDirty, arrived != 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Acia6551::AdvanceTransfers
+//
+//  The part of Tick for a chip with a byte or a modem line in progress. This,
+//  NoteClosedConnection, and PollHostLink are never inlined: Tick runs after
+//  every instruction, and with their locals in it, an idle chip's tick set up
+//  a stack frame and a security cookie for nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Acia6551::AdvanceTransfers (uint32_t cycles, bool modemDirty, bool hasArrivals)
+{
+    int64_t  fixedCycles = static_cast<int64_t> (cycles) << kFixedShift;
+
+
 
     if (modemDirty)
     {
         ApplyPendingModemInputs (cycles);
     }
 
-    if (arrived != 0)
+    if (hasArrivals)
     {
         TakeHostBytes (cycles);
     }
@@ -346,9 +369,6 @@ void Acia6551::Tick (uint32_t cycles)
     AdvanceReceiver    (fixedCycles);
 
     NoteLines();
-
-Error:
-    return;
 }
 
 
@@ -458,7 +478,7 @@ void Acia6551::CloseConnection()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::NoteClosedConnection (uint32_t cycles)
+__declspec (noinline) void Acia6551::NoteClosedConnection (uint32_t cycles)
 {
     std::string  peer;
 
@@ -490,7 +510,7 @@ void Acia6551::NoteClosedConnection (uint32_t cycles)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::PollHostLink (uint32_t cycles)
+__declspec (noinline) void Acia6551::PollHostLink (uint32_t cycles)
 {
     bool  isHeld = m_inputGate != nullptr && m_inputGate->IsHeld();
     bool  isBusy = false;

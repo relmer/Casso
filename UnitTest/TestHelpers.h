@@ -106,7 +106,7 @@ public:
         const Microcode  &  microcode   = instructionSet[opcode];
         CpuOperandInfo      operandInfo = { 0 };
 
-        FetchOperand (microcode, operandInfo);
+        FetchOperand<false> (microcode, operandInfo);
         ++PC;
         ExecuteInstruction (microcode, operandInfo);
     }
