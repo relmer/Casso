@@ -2012,6 +2012,19 @@ fields that pass on a track before the sector a program is waiting for. A file's
 blocks read one after another are one row, such as `Blocks 63-65`. How to open
 these rows is in [one row for several entries](#one-row-for-several-entries).
 
+When a program outside Casso changes the file of a 5.25-inch disk that is in a
+drive, a row shows it, with the file's new date and what Casso did, such as
+`Work.dsk, saved 12/29/2026 3:41:04.417 PM. Casso loaded the new version.` Changes to the
+files of hard disks and 3.5-inch disks aren't in the log.
+
+The graph over the list has a lane for each drive. The line is gray while a
+5.25-inch or 3.5-inch drive's motor is on, blue while it reads, and orange while it writes.
+Its height is the track or block, with the first one near the bottom and the last at the top. A drive that
+is off, or a hard disk that is idle, is at the very bottom. A mark across the lane is a
+disk inserted or ejected in green, a changed file in purple, a warning in
+yellow, or an error in red. Rest the pointer on a lane for the track, sector, or
+block. **Graph** on the bar hides it.
+
 Under the list, a hex view shows the bytes of the selected sectors and blocks.
 The parts of a DOS 3.3 VTOC, catalog sector, or track and sector list, and of a
 ProDOS directory or index block, are in labeled boxes, such as `Prev`, `Next`,
@@ -2182,6 +2195,16 @@ The graphs of the other logs work the same way. To choose the lanes in one, use
 brings them back. The serial and network logs also have **Hide** when you
 right-click a lane.
 
+To compare two logs, choose **Lanes from the sound log**, or another log, on the
+**Lanes** menu. The other log's lanes are drawn under this log's, over the same
+time. Rest the pointer on one for its state, or hide it as you do any other.
+Choose the command again to take them away. The lanes from a serial log are of
+the port with the newest row. A part of an added lane that is older than the
+rows Casso loaded for it is marked **not loaded**.
+
+To profile a region of a log, select it and choose **Show region in Profiler** on
+the bar. The Profiler opens with the region's cycles as its period.
+
 Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
@@ -2275,18 +2298,46 @@ where the program and not the hardware caused the entry.
   row with the number of times. The graph over the list has a lane for each
   language card switch, and for any other switch that was on in the time it
   covers. Zoom it, select a region of it, and hide it as you do the sound log's.
-- The **interrupt log** shows each interrupt request a device makes and ends, and
-  each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
-  one row, with the cycles until the CPU took it, the cycles until it was cleared,
-  and how many the device makes a second. The Handler column shows the address
-  and symbol of the program's interrupt handler. That is the address in the
-  CPU's vector, or the one at `$03FE` when the vector is to Apple's ROM. The
-  ROM of a //c can end a mouse or serial interrupt without a jump to that
-  handler. A request for a movement of the mouse shows its directions.
+- The **interrupt log** shows each interrupt a device requests, from the request to
+  the handler's RTI, in one row. It has [columns for the timing and a
+  graph](#the-interrupt-log).
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
   from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
   and a movement of the mouse are one row each.
+
+#### The interrupt log
+
+Each request is one row, with the instruction that was interrupted. Its Event is
+`Serviced`, `Not serviced` if the device ended the request first, or `Pending`.
+A request for a movement of the mouse shows its directions.
+
+| Column | What it shows |
+| ------ | ------------- |
+| Vector | The address the CPU's interrupt vector points to. |
+| Handler | The address and symbol of the program's interrupt handler. When the vector points to Apple's ROM, this is the address at `$03FE` for an IRQ, or `$03FC` for an NMI. |
+| Latency | Cycles from the request to the first instruction of the handler. Its tip shows how many of them were with interrupts disabled, to finish the instruction, for the CPU to start the interrupt, and in the ROM. |
+| Acknowledged | Cycles from the handler's first instruction until the device ends its request. |
+| Handler time | Cycles from the handler's first instruction to the end of its RTI. |
+| Rate | How often the device requests an interrupt. |
+
+The ROM of a //c can end a mouse or serial interrupt without a jump to the
+program's handler. Turn off **Group entries** for a row for each step: the request, the
+handler's first instruction, the end of the request, and the RTI.
+
+The graph over the list has these lanes. Zoom it, select a region of it, and
+hide it as you do the sound log's.
+
+| Lane | What it shows |
+| ---- | ------------- |
+| One for each device | Up while the device requests an interrupt. |
+| Interrupts disabled | Up while the CPU's I flag is set, and yellow while an IRQ waits for it. |
+| In handler | Up while a handler runs, and higher for a handler inside another. The cycles before the program's handler are gray. The label shows the part of the time on the graph that is spent in handlers. |
+| Handler stack | The most bytes of the stack a handler uses. |
+| Jitter | How many cycles early or late a timer's handler started, compared with the one before it. |
+| Entry scanline | The scanline the display is at when a handler starts. |
+| Warnings | A missed timer tick, a handler that ends without ending the request, and other problems. Rest the pointer on a mark for the text. |
+| BRK and reset | Each BRK and reset, when there are any. |
 
 #### One row for several entries
 
