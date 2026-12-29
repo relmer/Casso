@@ -122,6 +122,14 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
   - WordStar from the MailMerge disk started, and FORTRAN-80 printed its prompt.
   - On a //c with a Z-RAM Ultra 3 and CP/AM 5.1 in drive 1, WordStar also wrote, saved, and listed a document. Its start screen has "VIDEOTERM with Shift Mod".
   - dBASE II wasn't run, because no disk has it.
+- **Boots of every CP/M disk captured so far (2026-12-29)**: Each distinct image was booted on a //e, an enhanced //e, and a ][+ with a SoftCard, and on a //c with a Z-RAM II.
+  - Every CP/AM 5.1 disk boots to `A>` on both //e models and on the //c. On the ][+ it stops with a blank screen. Whether it does on a real ][+ is not known.
+  - Every CP/AM 4.0B disk boots to `A>` on all four.
+  - CP/M 2.23 boots to `A>` on the three SoftCard machines and not on the //c.
+  - The WordStar and FORTRAN-80 system disks are for the Premium SoftCard //e and boot on none of the four.
+  - MailMerge, SpellStar, Turbo Pascal, and Turbo Toolbox are data disks, with no system.
+- **Compilers on the Z-RAM II (2026-12-29)**: With CP/AM 5.1 in drive 1, Turbo Pascal 3.01A compiled and ran `LISTER.PAS` from its disk. FORTRAN-80 compiled `PI.FOR`, LINK-80 linked it, and the program printed pi correctly to 10 decimal places.
+- **CP/M 2.23 clears an 80-column screen when a program exits (2026-12-29)**: On a //e, its console code calls the 80-column firmware at $C800 as CP/M restarts, and the firmware clears the screen. On a ][+ in 40 columns the screen is not cleared.
 - **Shift key at $C063**: On a real Apple with the shift-key wire the input is 1 with the key up and 0 with it down (Sather, *Understanding the Apple II*, chapter 7). Casso's //e returns 1 with the key down. That is separate from this spec.
 - **6502 speed again (T054, 2026-12-29)**: A //e with no Z80 card takes 10.94 ms of host time per million cycles, and 10.99 ms in a build with the changes to `MachineHost::StepOne` and `MemoryBus::ReadByte` taken out. Each is the best of 20 Release runs on one core, alternating the builds, on a machine that was busy with other work. Before `MemoryBus::DispatchRead` was inlined into `ReadByte`, the same measurement was 11.19 ms, 1.8% slower, because the //e at its BASIC prompt reads the keyboard through that path.
 - **Final runs (T057, 2026-12-29)**: The unit and machine suites passed, with and without AddressSanitizer, and so did the scenario suite and the full Harte vector sets for the 6502 and the 65C02. The Dormann runs are in the unit suite. `CheckStyle.ps1 -Mode Tree` passed. Each of these made its tests fail: a prompt check that is always false, a not-tested result from a Z-80 machine that ends the run, no second run after a loader's message, no Z-RAM on the //c's machine, a different text for the Premium SoftCard //e, and two Z80 instructions for each step.
