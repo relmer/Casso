@@ -2352,7 +2352,7 @@ void DriveTestPageModel::StartAlignment()
 
 std::wstring DriveTestPageModel::GetAlignmentInstructionText()
 {
-    return L"Use a commercial disk without copy protection. The alignment test writes nothing to it.";
+    return L"Use a commercial disk without copy protection. The alignment test only reads it.";
 }
 
 

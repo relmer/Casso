@@ -91,7 +91,7 @@ public:
         for (const DriveCheckTile & tile : model.GetTiles())
         {
             Assert::IsTrue (DriveHealth::Untested == tile.health);
-            Assert::AreEqual (std::wstring (L"Untested"), tile.detailText);
+            Assert::AreEqual (std::wstring (L"Untested"), tile.statusText);
         }
 
         Assert::AreEqual (std::wstring (L"Not verified"), model.GetVerifiedText());
@@ -232,10 +232,10 @@ public:
         Assert::IsFalse (model.GetButtons()[6].isDiskTest);
         Assert::IsTrue (model.GetButtons()[7].isDiskTest);
         Assert::IsTrue (model.GetButtons()[8].isDiskTest);
-        Assert::AreEqual (std::wstring (L"Test a disk"),       DrivePageModel::GetDiskTestsHeadingText());
+        Assert::AreEqual (std::wstring (L"Test the disk in this drive"),       DrivePageModel::GetDiskTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));
-        Assert::AreEqual (std::wstring (L"Single tests"),      DrivePageModel::GetSingleTestsHeadingText());
+        Assert::AreEqual (std::wstring (L"Test this drive"),      DrivePageModel::GetSingleTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Speed));
         Assert::IsTrue (IsEnabled (model, DriveAction::FormatAndVerify));
         Assert::IsTrue (IsEnabled (model, DriveAction::CaptureTrack));
@@ -359,26 +359,6 @@ public:
 
 
 
-    TEST_METHOD (SetCheckHealth_ChangesOneTile)
-    {
-        DrivePageModel  model;
-        Computer        computer = MakeComputer();
-
-
-
-        model.Set (MakeDrive (DriveKind::DiskII, true), &computer, true, {});
-        model.SetCheckHealth (DriveCheck::Stepper, DriveHealth::Good);
-        model.SetVerified (true);
-
-        Assert::IsTrue (DriveHealth::Untested == model.GetTiles()[0].health);
-        Assert::IsTrue (DriveHealth::Good == model.GetTiles()[1].health);
-        Assert::AreEqual (std::wstring (L"Good"), model.GetTiles()[1].detailText);
-        Assert::IsTrue (DriveBadgeKind::Success == model.GetHeader().badgeKind);
-        Assert::AreEqual (std::wstring (L"Verified"), model.GetVerifiedText());
-    }
-
-
-
     TEST_METHOD (IsTestable_IsFalseForADriveTheTestsCannotReach)
     {
         Assert::IsTrue (DrivePageModel::IsTestable (DriveKind::DiskII));
@@ -390,9 +370,101 @@ public:
 
 
 
-    TEST_METHOD (GetTileDetailText_IsTheHealthWord)
+    //  A result that isn't good has a Retest button, which is disabled while the
+    //  drive can't be tested, and a note when the test erases the disk.
+    TEST_METHOD (Set_AFailedVerify_HasTheReasonAndARetestOnItsTile)
     {
-        Assert::AreEqual (std::wstring (L"Good"), DrivePageModel::GetTileDetailText (DriveHealth::Good));
-        Assert::AreEqual (std::wstring (L"Bad"),  DrivePageModel::GetTileDetailText (DriveHealth::Bad));
+        using Runs = DiskRunFixtures;
+
+        DrivePageModel  model;
+        Runs            runs;
+        Drive           drive    = MakeDrive (DriveKind::DiskII, true);
+        Computer        computer = MakeComputer();
+
+
+
+        drive.id = Runs::kDriveV;
+        runs.Add (Runs::kDriveV, Runs::kDiskA, { { 5, 1 }, { 6, 2 } });
+        model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
+
+        Assert::AreEqual (L"Warning, " + DriveTestTreeModel::GetLastTestText (runs.runs[Runs::kDriveV]), model.GetTiles()[2].statusText);
+        Assert::AreEqual (std::wstring (L"2 of 560 sectors failed, on tracks 5 to 6."), model.GetTiles()[2].reasonText);
+        Assert::AreEqual (std::wstring (DriveCheckReasons::kOtherDisk), model.GetTiles()[2].nextText);
+        Assert::AreEqual (std::wstring (L"Erases the disk in the drive"), model.GetTiles()[2].noteText);
+        Assert::IsTrue  (model.GetTiles()[2].hasHistory);
+        Assert::IsTrue  (model.GetTiles()[2].hasRetest);
+        Assert::IsTrue  (model.GetTiles()[2].canRetest);
+        Assert::IsFalse (model.GetTiles()[0].hasRetest, L"an untested check");
+        Assert::IsFalse (model.GetTiles()[0].hasHistory);
+
+        for (DriveRunState state : { DriveRunState::Busy, DriveRunState::TestHere, DriveRunState::SuiteHere })
+        {
+            model.Set (drive, &computer, true, runs.runs[Runs::kDriveV], state);
+
+            Assert::IsTrue  (model.GetTiles()[2].hasRetest);
+            Assert::IsFalse (model.GetTiles()[2].canRetest);
+        }
+
+        model.Set (drive, &computer, false, runs.runs[Runs::kDriveV]);
+
+        Assert::IsFalse (model.GetTiles()[2].canRetest, L"the computer isn't connected");
+    }
+
+
+
+    TEST_METHOD (Set_AGoodVerify_HasOnlyTheStatusOnItsTile)
+    {
+        using Runs = DiskRunFixtures;
+
+        DrivePageModel  model;
+        Runs            runs;
+        Drive           drive    = MakeDrive (DriveKind::DiskII, true);
+        Computer        computer = MakeComputer();
+
+
+
+        drive.id = Runs::kDriveV;
+        runs.Add (Runs::kDriveV, Runs::kDiskA);
+        model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
+
+        Assert::AreEqual (L"Good, " + DriveTestTreeModel::GetLastTestText (runs.runs[Runs::kDriveV]), model.GetTiles()[2].statusText);
+        Assert::IsTrue   (model.GetTiles()[2].reasonText.empty());
+        Assert::IsTrue   (model.GetTiles()[2].nextText.empty());
+        Assert::IsTrue   (model.GetTiles()[2].noteText.empty());
+        Assert::IsFalse  (model.GetTiles()[2].hasRetest);
+    }
+
+
+
+    TEST_METHOD (GetRetestText_HasTheDiskThatTheCheckNeeds)
+    {
+        Assert::AreEqual (std::wstring (L"Put a disk that another drive wrote, such as an original commercial disk, in the \"Apple 5.25\" drive, then choose Start.\n\nThe test only reads the disk."),
+                          DrivePageModel::GetRetestText (DriveCheck::Alignment, L"Apple 5.25"));
+        Assert::AreEqual (std::wstring (L"Put any formatted disk in the \"Apple 5.25\" drive, then choose Start.\n\nThe test only reads the disk."),
+                          DrivePageModel::GetRetestText (DriveCheck::Speed, L"Apple 5.25"));
+
+        for (DriveCheck check : { DriveCheck::Stepper, DriveCheck::FormatAndVerify })
+        {
+            Assert::AreEqual (std::wstring (L"Put a disk that you don't need in the \"Apple 5.25\" drive, then choose Start.\n\nThe test erases the disk."),
+                              DrivePageModel::GetRetestText (check, L"Apple 5.25"));
+        }
+    }
+
+
+
+    TEST_METHOD (Set_MarksTheTestsThatEraseTheDisk)
+    {
+        DrivePageModel         model;
+        Computer               computer = MakeComputer();
+        std::set<DriveAction>  erasing  = { DriveAction::FullSuite, DriveAction::QuickSuite, DriveAction::FormatAndVerify, DriveAction::Stepper, DriveAction::SurfaceTest };
+
+
+
+        model.Set (MakeDrive (DriveKind::DiskII, true), &computer, true, {});
+
+        for (const DriveActionButton & each : model.GetButtons())
+        {
+            Assert::AreEqual (erasing.contains (each.action), each.isErasing, each.label.c_str());
+        }
     }
 };

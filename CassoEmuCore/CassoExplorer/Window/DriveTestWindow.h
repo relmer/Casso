@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/DiskChooser.h"
 #include "CassoExplorer/Window/TestDiskPage.h"
+#include "CassoExplorer/Window/DriveHistoryPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/CrossCheckPage.h"
 #include "CassoExplorer/Window/DriveSuitePage.h"
@@ -127,7 +128,7 @@ private:
     static constexpr WPARAM    kExportKey    = 'E';
 
     using       Zone = DriveTestZone;
-    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk };
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk, History };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -142,6 +143,8 @@ private:
     void  HideAllPages     ();
     void  OpenTest         (const std::string & driveId, DriveAction action);
     void  OpenTestPage     (const Drive & drive, const std::string & link, std::optional<DriveTestKind> kind = std::nullopt);
+    void  OpenHistory      (const std::string & driveId, DriveCheck check);
+    void  Retest           (const std::string & driveId, DriveCheck check);
     void  ShowPageTitle    (const std::wstring & test, const std::wstring & drive);
     bool  IsTiming         ();
     bool  ShowRunningTest  (const std::string & driveId);
@@ -155,7 +158,7 @@ private:
     void  OpenReadPage     (DiskReadPage & page, View view, const std::string & driveId, const std::string & diskId);
     void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
     void  GoBack           ();
-    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery; }
+    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery || m_view == View::History; }
     void  SetZone          (Zone zone);
     void  EnterPage        (bool forward);
     void  ApplyPending     ();
@@ -216,6 +219,7 @@ private:
     DriveSuiteQueue         m_queue;
     ComputerPage            m_computerPage;
     DrivePage               m_drivePage;
+    DriveHistoryPage        m_historyPage;
     RunPage                 m_runPage;
     TestDiskPage            m_diskPage;
     DiskChooser             m_chooser;

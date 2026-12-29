@@ -663,6 +663,8 @@
     <ClCompile Include="CassoExplorer\Window\DriveTestHeader.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestBadge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTile.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveHistoryList.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveHistoryPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveHeaderModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\RunDiskModel.cpp" />
     <ClCompile Include="CassoExplorer\Window\RunPage.cpp" />
@@ -687,6 +689,9 @@
     <ClCompile Include="CassoLink\Diagnostics\ResultsBytes.cpp" />
     <ClCompile Include="CassoExplorer\Model\ComputerPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DrivePageModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveCheckHistory.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveCheckReason.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveHistoryRows.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestConnections.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestTreeModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestTreeActions.cpp" />
@@ -2223,6 +2228,8 @@
     <ClInclude Include="CassoExplorer\Window\DriveTestHeader.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestBadge.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestTile.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveHistoryList.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveHistoryPage.h" />
     <ClInclude Include="CassoExplorer\Model\DriveHeaderModel.h" />
     <ClInclude Include="CassoExplorer\Window\RunPage.h" />
     <ClInclude Include="CassoExplorer\Model\RunDiskModel.h" />
@@ -2247,6 +2254,9 @@
     <ClInclude Include="CassoLink\Diagnostics\ResultsBytes.h" />
     <ClInclude Include="CassoExplorer\Model\ComputerPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DrivePageModel.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveCheckHistory.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveCheckReason.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveHistoryRows.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestConnections.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestTreeModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestTreeActions.h" />

@@ -84,11 +84,9 @@ void DrivePage::CreateControls()
     m_tiles.clear();
     m_groups.clear();
 
-    m_suiteButton     = nullptr;
-    m_quickButton     = nullptr;
-    m_noTests         = nullptr;
-    m_missing         = nullptr;
-    m_diagnosis       = nullptr;
+    m_noTests      = nullptr;
+    m_requirements = nullptr;
+    m_diagnosis    = nullptr;
 
     if (drive == nullptr)
     {
@@ -115,41 +113,114 @@ void DrivePage::CreateControls()
         m_diagnosis = CreateLabel (m_model.GetDiagnosisText());
     }
 
-    if (!m_model.GetMissingText().empty())
+    if (!m_model.GetRequirementText().empty())
     {
-        m_missing = CreateLabel (m_model.GetMissingText(), DxuiTextRole::Muted);
+        m_requirements = CreateLabel (m_model.GetRequirementText(), DxuiTextRole::Muted);
     }
 
     for (const DriveCheckTile & tile : m_model.GetTiles())
     {
-        DriveTestTile  * control = m_panel->CreateChild<DriveTestTile>();
-
-
-
-        control->Set (tile.name, tile.detailText, tile.health);
-
-        m_tiles.push_back (control);
-    }
-
-    for (const DriveActionButton & each : m_model.GetButtons())
-    {
-        if (each.action == DriveAction::FullSuite)
-        {
-            m_suiteButton = CreateActionButton (each);
-            m_suiteLabel  = each.label;
-
-            m_suiteButton->SetVariant (DxuiButton::Variant::Primary);
-        }
-
-        if (each.action == DriveAction::QuickSuite)
-        {
-            m_quickButton = CreateActionButton (each);
-            m_quickLabel  = each.label;
-        }
+        m_tiles.push_back (CreateTile (tile));
     }
 
     m_groups.push_back (CreateGroup (DrivePageModel::GetSingleTestsHeadingText(), false));
     m_groups.push_back (CreateGroup (DrivePageModel::GetDiskTestsHeadingText(),   true));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::ApplyPending
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePage::ApplyPending()
+{
+    std::function<void()>  pending = std::move (m_pending);
+
+
+
+    m_pending = nullptr;
+
+    if (pending)
+    {
+        pending();
+        return;
+    }
+
+    DriveTestFormPane::ApplyPending();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::RunLater
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePage::RunLater (const CheckFn & fn, DriveCheck check)
+{
+    if (fn)
+    {
+        m_pending = [fn, check]() { fn (check); };
+
+        m_host.Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::CreateTile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DrivePage::Tile DrivePage::CreateTile (const DriveCheckTile & each)
+{
+    Tile        tile;
+    DriveCheck  check = each.check;
+
+
+
+    tile.card = m_panel->CreateChild<DriveTestTile>();
+    tile.card->Set    (each.name, each.statusText, each.health);
+    tile.card->SetTip (each.tipText, m_host.GetPopupHost());
+
+    if (each.hasHistory)
+    {
+        tile.card->SetOnOpen ([this, check]() { RunLater (m_onHistory, check); });
+
+        AddStop (*tile.card);
+    }
+
+    tile.reason = each.reasonText.empty() ? nullptr : CreateLabel (each.reasonText);
+    tile.next   = each.nextText.empty()   ? nullptr : CreateLabel (each.nextText, DxuiTextRole::Muted);
+    tile.note   = each.noteText.empty()   ? nullptr : CreateLabel (each.noteText, DxuiTextRole::Muted);
+
+    if (tile.note != nullptr)
+    {
+        tile.note->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    }
+
+    if (each.hasRetest)
+    {
+        tile.retest = m_panel->CreateChild<DxuiButton> (kRetestText);
+        tile.retest->SetEnabled (each.canRetest);
+        tile.retest->SetOnClick ([this, check]() { RunLater (m_onRetest, check); });
+
+        AddStop (*tile.retest);
+    }
+
+    return tile;
 }
 
 
@@ -170,18 +241,51 @@ DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, bool isDi
 
     group.heading = CreateSectionHeading (heading);
 
-    for (const DriveActionButton & each : m_model.GetButtons())
+    //  The full suite is the first button of the page.
+    for (bool isErasing : { !isDiskTests, isDiskTests })
     {
-        bool  isSuite = each.action == DriveAction::FullSuite || each.action == DriveAction::QuickSuite;
-
-        if (!isSuite && each.isDiskTest == isDiskTests)
-        {
-            group.buttons.push_back (CreateActionButton (each));
-            group.labels.push_back  (each.label);
-        }
+        group.rows.push_back (CreateRow (isDiskTests, isErasing));
     }
 
     return group;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::CreateRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DrivePage::ButtonRow DrivePage::CreateRow (bool isDiskTests, bool isErasing)
+{
+    ButtonRow  row;
+
+
+
+    row.label = CreateLabel (isErasing ? kErasesText : kReadsText, DxuiTextRole::Muted);
+    row.label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+
+    for (const DriveActionButton & each : m_model.GetButtons())
+    {
+        if (each.isDiskTest != isDiskTests || each.isErasing != isErasing)
+        {
+            continue;
+        }
+
+        row.buttons.push_back (CreateActionButton (each));
+        row.texts.push_back   (each.label);
+
+        if (each.action == DriveAction::FullSuite)
+        {
+            row.buttons.back()->SetVariant (DxuiButton::Variant::Primary);
+        }
+    }
+
+    return row;
 }
 
 
@@ -225,6 +329,7 @@ DxuiButton * DrivePage::CreateActionButton (const DriveActionButton & each)
 //
 //  DrivePage::PlaceControls
 //
+//
 //  The header, the tiles in two columns, and the groups of buttons. A drive
 //  with no tests has the note under the header.
 //
@@ -232,13 +337,8 @@ DxuiButton * DrivePage::CreateActionButton (const DriveActionButton & each)
 
 void DrivePage::PlaceControls (int left, int right, int top)
 {
-    int  tileGap   = ToPx (kTileGapDip);
-    int  rowH      = ToPx (kRowHeightDip);
-    int  tileH     = ToPx (DriveTestTile::kHeightDip);
-    int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
-    int  buttonW   = 0;
-    int  quickL    = 0;
-    int  textH     = 0;
+    int  rowH  = ToPx (kRowHeightDip);
+    int  textH = 0;
 
 
 
@@ -255,7 +355,7 @@ void DrivePage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    for (DxuiLabel * label : { m_diagnosis, m_missing })
+    for (DxuiLabel * label : { m_diagnosis, m_requirements })
     {
         if (label != nullptr)
         {
@@ -266,29 +366,7 @@ void DrivePage::PlaceControls (int left, int right, int top)
         }
     }
 
-    for (size_t index = 0; index < m_tiles.size(); index++)
-    {
-        int  column = (int) index % kTileColumns;
-        int  row    = (int) index / kTileColumns;
-        int  tileX  = left + column * (tileW + tileGap);
-        int  tileY  = top + row * (tileH + tileGap);
-
-
-
-        m_panel->PlaceChild (*m_tiles[index], RECT { tileX, tileY, tileX + tileW, tileY + tileH });
-    }
-
-    top += ((int) (m_tiles.size() + kTileColumns - 1) / kTileColumns) * (tileH + tileGap) - tileGap + ToPx (kSectionGapDip);
-
-    if (m_suiteButton != nullptr && m_quickButton != nullptr)
-    {
-        buttonW = GetButtonWidthPx (m_suiteLabel);
-        quickL  = left + buttonW + ToPx (kButtonGapDip);
-
-        m_panel->PlaceChild (*m_suiteButton, RECT { left, top, left + buttonW, top + rowH });
-        m_panel->PlaceChild (*m_quickButton, RECT { quickL, top, quickL + GetButtonWidthPx (m_quickLabel), top + rowH });
-        top += rowH + ToPx (kSectionGapDip);
-    }
+    top = PlaceTiles (left, right, top) + ToPx (kSectionGapDip);
 
     for (const Group & group : m_groups)
     {
@@ -302,36 +380,172 @@ void DrivePage::PlaceControls (int left, int right, int top)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DrivePage::PlaceTiles
+//
+//
+//  Tiles in a row are as tall as the tallest of them. Returns the bottom of the
+//  last row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DrivePage::PlaceTiles (int left, int right, int top)
+{
+    int  gap    = ToPx (kTileGapDip);
+    int  width  = (std::max) (0, (right - left - gap) / kTileColumns);
+    int  height = 0;
+
+
+
+    for (size_t first = 0; first < m_tiles.size(); first += kTileColumns)
+    {
+        size_t  end = (std::min) (m_tiles.size(), first + kTileColumns);
+
+
+
+        top   += (first == 0) ? 0 : gap;
+        height = 0;
+
+        for (bool isMeasured : { false, true })
+        {
+            for (size_t index = first; index < end; index++)
+            {
+                int  x = left + (int) (index - first) * (width + gap);
+
+
+
+                height = (std::max) (height, PlaceTile (m_tiles[index], x, x + width, top, isMeasured ? height : 0));
+            }
+        }
+
+        top += height;
+    }
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::PlaceTile
+//
+//
+//  The reason and the next step are under the first line, and the note and the
+//  button are at the bottom of the card. Returns the height the tile needs, or
+//  `height` when that is taller.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DrivePage::PlaceTile (const Tile & tile, int left, int right, int top, int height)
+{
+    int   pad    = ToPx (DriveTestTile::kPadDip);
+    int   gap    = ToPx (kRowGapDip);
+    int   rowH   = ToPx (kRowHeightDip);
+    int   textL  = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
+    int   textR  = right - pad;
+    int   at     = top + pad + ToPx (DriveTestTile::kLineDip);
+    int   textH  = 0;
+    int   action = 0;
+
+
+
+    for (DxuiLabel * label : { tile.reason, tile.next })
+    {
+        if (label != nullptr)
+        {
+            textH = GetTextHeightPx (*label, textR - textL);
+
+            m_panel->PlaceChild (*label, RECT { textL, at + gap, textR, at + gap + textH });
+            at += gap + textH;
+        }
+    }
+
+    height = (std::max) (height, at - top + pad + (tile.retest != nullptr ? gap + rowH : 0));
+    action = top + height - pad - rowH;
+
+    if (tile.retest != nullptr)
+    {
+        int  buttonL = textR - GetButtonWidthPx (kRetestText);
+
+
+
+        m_panel->PlaceChild (*tile.retest, RECT { buttonL, action, textR, action + rowH });
+
+        if (tile.note != nullptr)
+        {
+            m_panel->PlaceChild (*tile.note, RECT { textL, action, buttonL - gap, action + rowH });
+        }
+    }
+
+    m_panel->PlaceChild (*tile.card, RECT { left, top, right, top + height });
+
+    return height;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DrivePage::PlaceGroup
 //
-//  The buttons are in a row that wraps at the right edge. Returns the bottom of
-//  the last row.
+//
+//  Returns the bottom of the last row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DrivePage::PlaceGroup (const Group & group, int left, int right, int top)
 {
+    m_panel->PlaceChild (*group.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    top += ToPx (kHeadingHeightDip);
+
+    for (const ButtonRow & row : group.rows)
+    {
+        top = PlaceRow (row, left, right, top + ToPx (kRowGapDip));
+    }
+
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::PlaceRow
+//
+//
+//  The buttons are beside the row's label and wrap at the right edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DrivePage::PlaceRow (const ButtonRow & row, int left, int right, int top)
+{
     int  gap     = ToPx (kRowGapDip);
     int  rowH    = ToPx (kRowHeightDip);
-    int  x       = left;
+    int  buttonL = left + ToPx (kRowLabelDip);
+    int  x       = buttonL;
     int  buttonW = 0;
 
 
 
-    m_panel->PlaceChild (*group.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip) + gap;
+    m_panel->PlaceChild (*row.label, RECT { left, top, buttonL, top + rowH });
 
-    for (size_t index = 0; index < group.buttons.size(); index++)
+    for (size_t index = 0; index < row.buttons.size(); index++)
     {
-        buttonW = GetButtonWidthPx (group.labels[index]);
+        buttonW = GetButtonWidthPx (row.texts[index]);
 
-        if (x > left && x + buttonW > right)
+        if (x > buttonL && x + buttonW > right)
         {
-            x    = left;
+            x    = buttonL;
             top += rowH + gap;
         }
 
-        m_panel->PlaceChild (*group.buttons[index], RECT { x, top, x + buttonW, top + rowH });
+        m_panel->PlaceChild (*row.buttons[index], RECT { x, top, x + buttonW, top + rowH });
         x += buttonW + ToPx (kButtonGapDip);
     }
 

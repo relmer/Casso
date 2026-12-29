@@ -55,6 +55,9 @@ public:
 
     //  Displays a test, with the focus on its first control.
     void           ShowTest (DriveTestKind kind);
+
+    //  Starts the page's test, as its Start button does.
+    void           Start    () { StartTest(); }
     DriveTestKind  GetKind  () const { return m_kind; }
 
     //  The test's title, such as "Format and verify".

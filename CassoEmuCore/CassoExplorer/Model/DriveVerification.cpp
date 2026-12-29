@@ -16,6 +16,7 @@
 //
 //  DriveVerification::Evaluate
 //
+//
 //  A suite is judged by its run's worst health: Good is a pass, Warning or
 //  Bad a failure, and no health is no result. An alignment test or a
 //  cross-check is judged by its report's health the same way, and the
@@ -28,9 +29,7 @@
 DriveVerificationStatus DriveVerification::Evaluate (const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis)
 {
     DriveVerificationStatus  status;
-    DriveHealth              health         = DriveHealth::Untested;
-    std::string              newestSuite;
-    std::string              newestReference;
+    DriveHealth              health = DriveHealth::Untested;
 
 
 
@@ -40,39 +39,64 @@ DriveVerificationStatus DriveVerification::Evaluate (const std::vector<Diagnosti
         {
             health = GetSuiteHealth (run, diagnosis);
 
-            if (health != DriveHealth::Untested && run.timestamp >= newestSuite)
+            if (health != DriveHealth::Untested && run.timestamp >= status.suite.timestamp)
             {
-                newestSuite         = run.timestamp;
-                status.hasSuitePass = health == DriveHealth::Good && run.status == DiagnosticStatus::Complete;
+                bool  isStopped = health == DriveHealth::Good && run.status != DiagnosticStatus::Complete;
+
+
+
+                status.suite = DriveRequirement { isStopped ? DriveRequirementState::Stopped : GetState (health), run.timestamp };
+            }
+
+            if (status.suite.state == DriveRequirementState::NotRun)
+            {
+                status.suite.state = DriveRequirementState::NoResult;
             }
 
             continue;
         }
 
-        if (run.timestamp >= newestSuite && (IsDriveFault (run, diagnosis) || IsQuickFault (run, diagnosis)))
+        if (run.timestamp >= status.suite.timestamp && (IsDriveFault (run, diagnosis) || IsQuickFault (run, diagnosis)))
         {
-            newestSuite         = run.timestamp;
-            status.hasSuitePass = false;
+            status.suite = DriveRequirement { DriveRequirementState::LaterFault, run.timestamp };
         }
 
-        for (const DiagnosticReport & report : run.reports)
-        {
-            if (report.testId != AlignmentTest::kTestId && report.testId != CrossCheck::kTestId)
-            {
-                continue;
-            }
-
-            health = DriveTestTreeModel::GetReportHealth (report);
-
-            if (health != DriveHealth::Untested && run.timestamp >= newestReference)
-            {
-                newestReference         = run.timestamp;
-                status.hasReferencePass = health == DriveHealth::Good;
-            }
-        }
+        AddReference (run, status);
     }
 
     return status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::AddReference
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveVerification::AddReference (const DiagnosticRun & run, DriveVerificationStatus & ioStatus)
+{
+    for (const DiagnosticReport & report : run.reports)
+    {
+        bool         isReference = report.testId == AlignmentTest::kTestId || report.testId == CrossCheck::kTestId;
+        DriveHealth  health      = isReference ? DriveTestTreeModel::GetReportHealth (report) : DriveHealth::Untested;
+
+
+
+        if (health != DriveHealth::Untested && run.timestamp >= ioStatus.reference.timestamp)
+        {
+            ioStatus.reference    = DriveRequirement { GetState (health), run.timestamp };
+            ioStatus.isCrossCheck = report.testId == CrossCheck::kTestId;
+        }
+        else if (isReference && ioStatus.reference.state == DriveRequirementState::NotRun)
+        {
+            ioStatus.reference.state = DriveRequirementState::NoResult;
+            ioStatus.isCrossCheck    = report.testId == CrossCheck::kTestId;
+        }
+    }
 }
 
 
@@ -221,26 +245,77 @@ bool DriveVerification::IsVerified (const std::vector<DiagnosticRun> & runs, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveVerification::GetMissingText
+//  DriveVerification::GetRequirementLines
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveVerification::GetMissingText (const DriveVerificationStatus & status)
+std::vector<std::wstring> DriveVerification::GetRequirementLines (const DriveVerificationStatus & status)
 {
+    std::vector<std::wstring>  lines;
+    const wchar_t            * reference = status.isCrossCheck ? L"Cross-check: " : L"Alignment: ";
+
+
+
+    if (status.IsVerified())
+    {
+        return lines;
+    }
+
+    if (status.reference.state == DriveRequirementState::NotRun)
+    {
+        reference = L"Alignment or cross-check: ";
+    }
+
+    lines.push_back (L"Full suite: " + GetStateText (status.suite));
+    lines.push_back (reference + GetStateText (status.reference));
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::GetStateText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveVerification::GetStateText (const DriveRequirement & requirement)
+{
+    std::wstring  date = DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (requirement.timestamp));
     std::wstring  text;
 
 
 
-    if (!status.hasSuitePass)
+    switch (requirement.state)
     {
-        text = kNeedsSuiteText;
-    }
-
-    if (!status.hasReferencePass)
-    {
-        text += text.empty() ? L"" : L"\n";
-        text += kNeedsReferenceText;
+        case DriveRequirementState::NotRun:     text = L"not run yet";                                                     break;
+        case DriveRequirementState::NoResult:   text = L"no result yet";                                                   break;
+        case DriveRequirementState::Passed:     text = L"passed on " + date;                                               break;
+        case DriveRequirementState::Warning:    text = L"warning on " + date;                                              break;
+        case DriveRequirementState::Failed:     text = L"failed on " + date;                                               break;
+        case DriveRequirementState::Stopped:    text = L"stopped on " + date;                                              break;
+        case DriveRequirementState::LaterFault: text = L"needed, because another test had a warning or failed on " + date; break;
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::GetState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveRequirementState DriveVerification::GetState (DriveHealth health)
+{
+    return (health == DriveHealth::Good)    ? DriveRequirementState::Passed
+         : (health == DriveHealth::Warning) ? DriveRequirementState::Warning
+                                            : DriveRequirementState::Failed;
 }

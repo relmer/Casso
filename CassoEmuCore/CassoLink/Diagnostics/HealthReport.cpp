@@ -798,8 +798,8 @@ Error:
 //
 //  HealthReport::AppendVerification
 //
-//  Whether the drive is verified, and for one that isn't, a line for each
-//  result it lacks.
+//  Whether the drive is verified, and for one that isn't, a line with the
+//  state of each result that it needs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -817,14 +817,9 @@ void HealthReport::AppendVerification (std::string & out, const std::vector<Diag
 
     out += "<p class=\"meta\">Verification: <span class=\"badge untested\">Not verified</span></p>\n<ul>\n";
 
-    if (!status.hasSuitePass)
+    for (const std::wstring & line : DriveVerification::GetRequirementLines (status))
     {
-        out += "<li>" + EscapeHtml (Utf8Of (DriveVerification::kNeedsSuiteText)) + "</li>\n";
-    }
-
-    if (!status.hasReferencePass)
-    {
-        out += "<li>" + EscapeHtml (Utf8Of (DriveVerification::kNeedsReferenceText)) + "</li>\n";
+        out += "<li>" + EscapeHtml (Utf8Of (line)) + "</li>\n";
     }
 
     out += "</ul>\n";

@@ -152,6 +152,18 @@ public:
     }
 
 
+    static void  AssertLines (const DriveVerificationStatus & status, const wchar_t * suite, const wchar_t * reference)
+    {
+        std::vector<std::wstring>  lines = DriveVerification::GetRequirementLines (status);
+
+
+
+        Assert::AreEqual<size_t> (2, lines.size());
+        Assert::AreEqual (std::wstring (suite),     lines[0]);
+        Assert::AreEqual (std::wstring (reference), lines[1]);
+    }
+
+
     static bool  IsVerified (const std::vector<DiagnosticRun> & runs)
     {
         return DriveVerification::IsVerified (runs);
@@ -165,9 +177,9 @@ public:
 
 
         Assert::IsFalse (status.IsVerified());
-        Assert::IsFalse (status.hasSuitePass);
-        Assert::IsFalse (status.hasReferencePass);
-        Assert::AreEqual (std::wstring (L"Needs a full suite pass\nNeeds an alignment test or a cross-check"), DriveVerification::GetMissingText (status));
+        Assert::IsFalse (status.suite.IsPassed());
+        Assert::IsFalse (status.reference.IsPassed());
+        AssertLines (status, L"Full suite: not run yet", L"Alignment or cross-check: not run yet");
     }
 
 
@@ -178,9 +190,9 @@ public:
 
 
 
-        Assert::IsTrue (status.hasSuitePass);
+        Assert::IsTrue (status.suite.IsPassed());
         Assert::IsFalse (IsVerified (runs));
-        Assert::AreEqual (std::wstring (L"Needs an alignment test or a cross-check"), DriveVerification::GetMissingText (status));
+        AssertLines (status, L"Full suite: passed on Dec 10", L"Alignment or cross-check: not run yet");
     }
 
 
@@ -191,9 +203,30 @@ public:
 
 
 
-        Assert::IsTrue (status.hasReferencePass);
+        Assert::IsTrue (status.reference.IsPassed());
         Assert::IsFalse (IsVerified (runs));
-        Assert::AreEqual (std::wstring (L"Needs a full suite pass"), DriveVerification::GetMissingText (status));
+        AssertLines (status, L"Full suite: not run yet", L"Alignment: passed on Dec 10");
+    }
+
+
+    TEST_METHOD (GetRequirementLines_HasTheStateAndDateOfEachResult)
+    {
+        DiagnosticRun  stopped  = MakeSuite (true, kT1);
+        DiagnosticRun  canceled = MakeSuite (true, kT1);
+        DiagnosticRun  quick    = MakeSuite (false, kT2);
+
+
+
+        stopped.status = DiagnosticStatus::Canceled;
+        quick.kind     = DiagnosticRunKind::Quick;
+
+        canceled.status = DiagnosticStatus::Canceled;
+        canceled.reports.clear();
+
+        AssertLines (DriveVerification::Evaluate ({ MakeSuite (false, kT1), MakeAlignment (false, kT2) }), L"Full suite: warning on Dec 10", L"Alignment: failed on Dec 11");
+        AssertLines (DriveVerification::Evaluate ({ stopped, MakeCrossCheck (true, kT3) }), L"Full suite: stopped on Dec 10", L"Cross-check: passed on Dec 12");
+        AssertLines (DriveVerification::Evaluate ({ canceled }), L"Full suite: no result yet", L"Alignment or cross-check: not run yet");
+        AssertLines (DriveVerification::Evaluate ({ MakeSuite (true, kT1), quick }), L"Full suite: needed, because another test had a warning or failed on Dec 11", L"Alignment or cross-check: not run yet");
     }
 
 
@@ -204,7 +237,7 @@ public:
 
 
         Assert::IsTrue (IsVerified (runs));
-        Assert::IsTrue (DriveVerification::GetMissingText (DriveVerification::Evaluate (runs)).empty());
+        Assert::IsTrue (DriveVerification::GetRequirementLines (DriveVerification::Evaluate (runs)).empty());
     }
 
 
@@ -257,7 +290,7 @@ public:
 
 
         Assert::IsFalse (IsVerified (runs));
-        Assert::IsFalse (DriveVerification::Evaluate (runs).hasSuitePass);
+        Assert::IsFalse (DriveVerification::Evaluate (runs).suite.IsPassed());
     }
 
 
@@ -268,7 +301,7 @@ public:
 
 
         Assert::IsFalse (IsVerified (runs));
-        Assert::IsTrue (DriveVerification::Evaluate (runs).hasReferencePass);
+        Assert::IsTrue (DriveVerification::Evaluate (runs).reference.IsPassed());
     }
 
 
@@ -307,7 +340,7 @@ public:
 
         runs.push_back (MakeSurface (SurfaceVerdict::DriveFault, kT3));
 
-        Assert::IsFalse (DriveVerification::Evaluate (runs).hasSuitePass);
+        Assert::IsFalse (DriveVerification::Evaluate (runs).suite.IsPassed());
     }
 
 
@@ -356,7 +389,7 @@ public:
 
 
         Assert::IsFalse (IsVerified (runs));
-        Assert::IsTrue (DriveVerification::Evaluate (runs).hasSuitePass);
+        Assert::IsTrue (DriveVerification::Evaluate (runs).suite.IsPassed());
     }
 
 
@@ -449,13 +482,13 @@ public:
         model.Set (drive, &computer, true, { MakeSuite (true, kT1) });
 
         Assert::AreEqual (std::wstring (L"Not verified"), model.GetHeader().badgeText);
-        Assert::AreEqual (std::wstring (L"Needs an alignment test or a cross-check"), model.GetMissingText());
+        Assert::AreEqual (std::wstring (L"Full suite: passed on Dec 10\nAlignment or cross-check: not run yet"), model.GetRequirementText());
 
         model.Set (drive, &computer, true, { MakeSuite (true, kT1), MakeAlignment (true, kT2) });
 
         Assert::AreEqual (std::wstring (L"Verified"), model.GetHeader().badgeText);
         Assert::IsTrue (model.GetHeader().badgeKind == DriveBadgeKind::Success);
-        Assert::IsTrue (model.GetMissingText().empty());
+        Assert::IsTrue (model.GetRequirementText().empty());
         Assert::IsTrue (model.GetTiles()[3].health == DriveHealth::Good, L"the alignment tile has the latest alignment result");
     }
 };

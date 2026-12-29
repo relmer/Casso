@@ -41,6 +41,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_recoveryPage (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
+      m_historyPage  (m_host, m_services),
       m_runPage      (m_host, m_services),
       m_diskPage     (m_host, m_services),
       m_chooser      (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
@@ -192,11 +193,14 @@ void DriveTestWindow::OnCreate()
     m_drivePage.Create();
     m_runPage.Create();
     m_diskPage.Create();
+    m_historyPage.Create();
 
     m_readPage.SetServices     (m_services);
     m_recoveryPage.SetServices (m_services);
 
-    m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (m_drivePage.GetDriveId(), action); });
+    m_drivePage.SetOnAction  ([this] (DriveAction action) { OpenTest    (m_drivePage.GetDriveId(), action); });
+    m_drivePage.SetOnHistory ([this] (DriveCheck check)   { OpenHistory (m_drivePage.GetDriveId(), check); });
+    m_drivePage.SetOnRetest  ([this] (DriveCheck check)   { Retest      (m_drivePage.GetDriveId(), check); });
 
     m_computerPage.SetOnTestAll ([this] (const std::string & computerId) { StartTestAll (computerId); });
 
@@ -293,6 +297,7 @@ void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
         }
 
         m_diskPage.Refresh();
+        m_historyPage.Refresh();
 
         Animate();
     }
@@ -697,6 +702,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::ReadTest:  pane = &m_readPage;     break;
         case View::Recovery:  pane = &m_recoveryPage; break;
         case View::Disk:      pane = &m_diskPage;     break;
+        case View::History:   pane = &m_historyPage;  break;
         case View::None:      break;
     }
 
@@ -724,6 +730,7 @@ void DriveTestWindow::HideAllPages()
     m_drivePage.Hide();
     m_runPage.Hide();
     m_diskPage.Hide();
+    m_historyPage.Hide();
 
     m_back->SetVisible  (false);
     m_title->SetVisible (false);
@@ -783,6 +790,7 @@ void DriveTestWindow::RefreshPages()
     m_drivePage.Refresh();
     m_runPage.UpdateState();
     m_diskPage.Refresh();
+    m_historyPage.Refresh();
 }
 
 
@@ -1016,9 +1024,96 @@ void DriveTestWindow::OpenTestPage (const Drive & drive, const std::string & lin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::OpenHistory
+//
+//
+//  Every run of the check on the drive, under the Back button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenHistory (const std::string & driveId, DriveCheck check)
+{
+    const Drive  * drive = m_store.FindDrive (driveId);
+
+
+
+    if (drive == nullptr)
+    {
+        return;
+    }
+
+    HideAllPages();
+
+    m_view = View::History;
+
+    m_historyPage.Open (driveId, check);
+
+    ShowPageTitle (DriveHistoryPage::GetTitle (check), TextEncoding::Utf8ToWide (drive->label));
+
+    EnterPage (true);
+    Layout (m_boundsPx, *GetScaler());
+
+    m_historyPage.ShowTop();
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::Retest
+//
+//
+//  The prompt for the disk that the check needs, then the test's page with the
+//  test started. A test that erases the disk has the disk check's messages
+//  after that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::Retest (const std::string & driveId, DriveCheck check)
+{
+    const Drive   * drive  = m_store.FindDrive (driveId);
+    std::wstring    text;
+    int             answer = IDCANCEL;
+
+
+
+    if (drive == nullptr)
+    {
+        return;
+    }
+
+    text   = DrivePageModel::GetRetestText (check, TextEncoding::Utf8ToWide (drive->label));
+    answer = m_context.messageBoxes.Show (GetHwnd(), m_context.theme, text, DrivePageModel::GetRetestTitle (check),
+                                          MB_OKCANCEL | (DrivePageModel::IsErasing (check) ? MB_ICONWARNING : MB_ICONINFORMATION), { L"Start", L"Cancel" }, -1);
+
+    //  Another test may have started while the prompt was open.
+    if (answer != IDOK || GetRunState (driveId) != DriveRunState::Idle)
+    {
+        return;
+    }
+
+    OpenTest (driveId, DrivePageModel::GetAction (check));
+
+    if (m_view == View::Test)
+    {
+        m_testPage.Start();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::ShowPageTitle
 //
-//  The title of a test's page, such as "Speed test: Apple 5.25", and Back.
+//
+//  The title of a page under Back, such as "Speed test: Apple 5.25".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1804,6 +1899,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_drivePage.Layout (below);
     m_runPage.Layout (below);
     m_diskPage.Layout (below);
+    m_historyPage.Layout (below);
     m_testPage.Layout (below);
     m_suitePage.Layout (below);
     m_crossPage.Layout (below);

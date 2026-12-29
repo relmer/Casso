@@ -794,7 +794,25 @@ under the same disk.
   MUST have no drive selected.
 - **FR-025**: The drive's page MUST display the date of the last test, the
   latest health of each check as green, yellow, red, or untested, whether the
-  drive is verified, and commands for the full suite and for each test.
+  drive is verified, and commands for the full suite and for each test. The
+  commands MUST be in two groups, the tests of the drive and the tests of the
+  disk in it, with the tests that erase the disk apart from the ones that only
+  read it.
+- **FR-025a**: The tile of each check MUST have the health and date of its
+  newest result, and the speed's MUST also have the reading. For a warning or a
+  failure, the tile MUST have the reason with the limit that was passed, what to
+  do next, and a Retest button. When some of the last 5 results were good and
+  some weren't, the tile MUST have how many weren't. A tip MUST have every
+  finding.
+- **FR-025b**: Retest MUST first display a prompt with the disk that the check
+  needs and whether the test erases it, with Start and Cancel. Start MUST open
+  the test's page and run the test. Retest MUST be disabled while the drive
+  can't be tested.
+- **FR-025c**: A tile MUST open the history of its check, by mouse or keyboard:
+  every run of the test on the drive, newest first, with its result, date,
+  reason, and disk. The run that the health is from, and each run that isn't
+  counted because the disk was at fault, MUST be marked. A run MUST open its
+  results.
 - **FR-026**: The tree MUST dim a computer that is not connected and a drive
   that is not detected, and both MUST remain browsable.
 - **FR-027**: A 3.5-inch drive MUST be listed with its kind and no tests.
@@ -947,7 +965,9 @@ under the same disk.
   a drive fault reported during a disk test, or a failed check on the
   reference disk MUST remove that state. A quick suite that passes MUST NOT
   count as the full suite. One that finds a fault in the drive MUST remove the
-  state.
+  state. The page of a drive that isn't verified, and its health report, MUST
+  have the state and date of the full suite and of the alignment test or
+  cross-check.
 - **FR-048**: The user MUST be able to mark one scratch disk as their reference
   disk.
 

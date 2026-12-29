@@ -1760,7 +1760,7 @@ public:
 
 
         Assert::IsTrue (text.find (L"commercial disk without copy protection") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"writes nothing") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"only reads it") != std::wstring::npos);
     }
 
 

@@ -15,16 +15,21 @@
 //
 //  DrivePage
 //
+//
 //  The page of one drive: a header with its label, which is renamed in place,
 //  its kind, where it is attached, the date of its last test, and a badge
-//  that indicates whether it is verified. Under that are a tile for each check
-//  and the single tests as buttons, under the one primary button, Run full
-//  suite. A drive with a verdict from the runs on more than one disk has the
-//  verdict under the header, and one that is not verified has a line there for
-//  each result it lacks. A button calls the action handler the window set, which opens that
-//  test or the suite. A 3.5-inch drive has the header and a
-//  note that no tests are available, with no tiles or buttons. Tab visits
-//  the header's pencil and each enabled button.
+//  that indicates whether it is verified. A drive with a verdict from the runs
+//  on more than one disk has the verdict under the header, and one that is not
+//  verified has a line there for each result that it needs. Under those is a
+//  tile for each check, with the reason for a result that isn't good and a
+//  Retest button. Then the tests are in two groups: the ones that test the
+//  drive, and the ones that test the disk in it. Each group has a row of the
+//  tests that erase the disk and a row of the ones that only read it.
+//  A button calls the action handler the window set. A tile calls the history
+//  handler, and Retest the retest handler, at the next ApplyPending, since the
+//  window may rebuild the page. A 3.5-inch drive has the header and a note that
+//  no tests are available. Tab visits the header's pencil, each tile with a
+//  run and its button, and each enabled button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,20 +37,28 @@ class DrivePage : public DriveTestFormPane
 {
 public:
     using ActionFn = std::function<void (DriveAction action)>;
+    using CheckFn  = std::function<void (DriveCheck check)>;
 
     DrivePage (IDriveTestHost & host, DriveTestServices & services);
 
-    static constexpr int  kTileGapDip     = 12;
-    static constexpr int  kButtonGapDip   = 8;
-    static constexpr int  kTileColumns    = 2;
+    static constexpr int              kTileGapDip   = 12;
+    static constexpr int              kButtonGapDip = 8;
+    static constexpr int              kTileColumns  = 2;
+    static constexpr const wchar_t  * kRetestText   = L"Retest";
+    static constexpr const wchar_t  * kErasesText   = L"Erases the disk";
+    static constexpr const wchar_t  * kReadsText    = L"Only reads the disk";
+    static constexpr int              kRowLabelDip  = 136;
 
-    void  SetOnAction (ActionFn fn) { m_onAction = std::move (fn); }
+    void  SetOnAction  (ActionFn fn) { m_onAction  = std::move (fn); }
+    void  SetOnHistory (CheckFn fn)  { m_onHistory = std::move (fn); }
+    void  SetOnRetest  (CheckFn fn)  { m_onRetest  = std::move (fn); }
 
     //  The page of the drive, built from the catalog and made visible.
     void  Open (const std::string & driveId);
 
     //  Rebuilt from the catalog when it is showing.
-    void  Refresh ();
+    void  Refresh      ();
+    void  ApplyPending () override;
 
     const std::string     & GetDriveId () const { return m_driveId; }
     const DrivePageModel  & GetModel   () const { return m_model; }
@@ -57,29 +70,49 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
-    //  A heading and the row of buttons under it.
+    //  A tile and what is on it. A part that the check doesn't have is null.
+    struct Tile
+    {
+        DriveTestTile  * card   = nullptr;
+        DxuiLabel      * reason = nullptr;
+        DxuiLabel      * next   = nullptr;
+        DxuiLabel      * note   = nullptr;
+        DxuiButton     * retest = nullptr;
+    };
+
+    struct ButtonRow
+    {
+        DxuiLabel                  * label = nullptr;
+        std::vector<DxuiButton *>    buttons;
+        std::vector<std::wstring>    texts;
+    };
+
     struct Group
     {
-        DxuiLabel                  * heading = nullptr;
-        std::vector<DxuiButton *>    buttons;
-        std::vector<std::wstring>    labels;
+        DxuiLabel               * heading = nullptr;
+        std::vector<ButtonRow>    rows;
     };
 
     DxuiButton  * CreateActionButton (const DriveActionButton & each);
+    Tile          CreateTile         (const DriveCheckTile & each);
     Group         CreateGroup        (const std::wstring & heading, bool isDiskTests);
+    ButtonRow     CreateRow          (bool isDiskTests, bool isErasing);
+    void          RunLater           (const CheckFn & fn, DriveCheck check);
+    int           PlaceTiles         (int left, int right, int top);
+    int           PlaceTile          (const Tile & tile, int left, int right, int top, int height);
     int           PlaceGroup         (const Group & group, int left, int right, int top);
+    int           PlaceRow           (const ButtonRow & row, int left, int right, int top);
 
-    DriveTestServices             & m_services;
-    DrivePageModel                  m_model;
-    std::string                     m_driveId;
-    ActionFn                        m_onAction;
-    std::vector<DriveTestTile *>    m_tiles;
-    std::vector<Group>              m_groups;
-    DxuiButton                    * m_suiteButton   = nullptr;
-    DxuiButton                    * m_quickButton   = nullptr;
-    std::wstring                    m_suiteLabel;
-    std::wstring                    m_quickLabel;
-    DxuiLabel                     * m_noTests       = nullptr;
-    DxuiLabel                     * m_missing       = nullptr;
-    DxuiLabel                     * m_diagnosis     = nullptr;
+    DriveTestServices       & m_services;
+    DrivePageModel            m_model;
+    std::string               m_driveId;
+    ActionFn                  m_onAction;
+    CheckFn                   m_onHistory;
+    CheckFn                   m_onRetest;
+    std::function<void()>     m_pending;
+    std::vector<Tile>         m_tiles;
+    std::vector<Group>        m_groups;
+    DxuiLabel               * m_noTests      = nullptr;
+    DxuiLabel               * m_requirements = nullptr;
+    DxuiLabel               * m_diagnosis    = nullptr;
 };

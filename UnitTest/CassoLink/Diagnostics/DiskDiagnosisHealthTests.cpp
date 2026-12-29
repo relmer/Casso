@@ -183,12 +183,12 @@ public:
         runs.runs[kV][0].kind = DiagnosticRunKind::Suite;
         runs.runs[kV][1].kind = DiagnosticRunKind::Suite;
 
-        Assert::IsTrue  (DriveVerification::Evaluate (runs.runs[kV], runs.Compare()).hasSuitePass, L"the suite that passed");
-        Assert::IsFalse (DriveVerification::Evaluate (runs.runs[kV]).hasSuitePass, L"without the verdict on the disk");
+        Assert::IsTrue  (DriveVerification::Evaluate (runs.runs[kV], runs.Compare()).suite.IsPassed(), L"the suite that passed");
+        Assert::IsFalse (DriveVerification::Evaluate (runs.runs[kV]).suite.IsPassed(), L"without the verdict on the disk");
 
         only.push_back (runs.runs[kV][1]);
 
-        Assert::IsFalse (DriveVerification::Evaluate (only, runs.Compare()).hasSuitePass, L"the failed suite alone");
+        Assert::IsFalse (DriveVerification::Evaluate (only, runs.Compare()).suite.IsPassed(), L"the failed suite alone");
     }
 
 

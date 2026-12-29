@@ -955,10 +955,10 @@ public:
 
 
         AssertHas (none, "Verification: <span class=\"badge untested\">Not verified</span>");
-        AssertHas (none, "<li>Needs a full suite pass</li>");
-        AssertHas (none, "<li>Needs an alignment test or a cross-check</li>");
-        AssertHas (verified, "<li>Needs a full suite pass</li>");
-        AssertHasNot (verified, "<li>Needs an alignment test or a cross-check</li>");
+        AssertHas (none, "<li>Full suite: not run yet</li>");
+        AssertHas (none, "<li>Alignment or cross-check: not run yet</li>");
+        AssertHas (verified, "<li>Full suite: not run yet</li>");
+        AssertHas (verified, "<li>Alignment: passed on Dec 13</li>");
         AssertHasNot (verified, "badge good\">Verified");
     }
 

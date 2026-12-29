@@ -10,6 +10,8 @@
 #include "CassoExplorer/Model/DriveRunRecorder.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Window/ComputerPage.h"
+#include "CassoExplorer/Window/DriveHistoryList.h"
+#include "CassoExplorer/Window/DriveHistoryPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
@@ -411,6 +413,98 @@ public:
                 }
             }
         }
+    }
+
+
+
+    //  Enter on the tile and on Retest call their handlers once the page
+    //  applies what is pending.
+    TEST_METHOD (DrivePage_ATileAndItsRetestButton_CallTheirHandlers)
+    {
+        Fixture                  fixture;
+        FakeDriveTestHost        host;
+        DrivePage                page (host, fixture.services);
+        DxuiKeyEvent             enter;
+        DxuiKeyEvent             tab;
+        std::vector<DriveCheck>  opened;
+        std::vector<DriveCheck>  retested;
+        int                      stops = 0;
+
+
+
+        fixture.driveId = fixture.store.GetCatalog().drives[0].id;
+        fixture.Save (DriveTestKind::Verify, End::Complete);
+
+        enter.vk = VK_RETURN;
+        tab.vk   = VK_TAB;
+
+        page.SetOnHistory ([&opened]   (DriveCheck check) { opened.push_back (check); });
+        page.SetOnRetest  ([&retested] (DriveCheck check) { retested.push_back (check); });
+        page.Create();
+        page.Open (fixture.driveId);
+        page.Layout (kContent);
+        page.HandleFocusEntered (true);
+
+        while (dynamic_cast<DriveTestTile *> (page.GetFocusedControl()) == nullptr && stops++ < 20)
+        {
+            page.HandleTabKey (tab);
+        }
+
+        Assert::IsTrue (page.HandleKey (enter));
+        Assert::IsTrue (opened.empty(), L"the page isn't replaced while a control handles the key");
+
+        page.ApplyPending();
+
+        Assert::AreEqual<size_t> (1, opened.size());
+        Assert::IsTrue (DriveCheck::FormatAndVerify == opened[0]);
+
+        page.HandleTabKey (tab);
+
+        Assert::IsTrue (page.HandleKey (enter), L"Retest is the stop after its tile");
+        page.ApplyPending();
+
+        Assert::AreEqual<size_t> (1, retested.size());
+        Assert::IsTrue (DriveCheck::FormatAndVerify == retested[0]);
+    }
+
+
+
+    TEST_METHOD (Walk_DriveHistoryPage_TheListIsAStop_AndEnterSelectsTheRun)
+    {
+        Fixture                  fixture;
+        FakeDriveTestHost        host;
+        DriveHistoryPage         page (host, fixture.services);
+        DxuiKeyEvent             enter;
+        DxuiKeyEvent             down;
+        std::string              runId;
+
+
+
+        fixture.driveId = fixture.store.GetCatalog().drives[0].id;
+        runId           = fixture.Save (DriveTestKind::Speed, End::Complete);
+        fixture.Save (DriveTestKind::Speed, End::Complete);
+
+        enter.vk = VK_RETURN;
+        down.vk  = VK_DOWN;
+
+        page.Create();
+        page.Open (fixture.driveId, DriveCheck::Speed);
+        page.Layout (kContent);
+
+        DriveTestWalkAsserts::AssertPageWalk   (page, L"Speed runs");
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, true, L"Speed runs");
+
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        Assert::AreEqual<size_t> (2, page.GetList()->GetRows().size());
+        Assert::IsTrue (page.HandleKey (down));
+        Assert::AreEqual (1, page.GetList()->GetSelected());
+
+        fixture.changes.clear();
+        Assert::IsTrue (page.HandleKey (enter));
+        Assert::AreEqual<size_t> (1, fixture.changes.size());
+        Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (fixture.driveId, page.GetList()->GetRows()[1].runId), fixture.changes[0]);
     }
 
 

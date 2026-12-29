@@ -2,12 +2,8 @@
 
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveVerification.h"
-#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
-#include "CassoLink/Diagnostics/DriveSpeedTest.h"
-#include "CassoLink/Diagnostics/StepperTest.h"
-#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
 
 
@@ -51,13 +47,19 @@ void DrivePageModel::Set (
         m_whereText = L"Not attached";
     }
 
-    m_health[(size_t) DriveCheck::Speed]           = DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId,  runs, diagnosis);
-    m_health[(size_t) DriveCheck::FormatAndVerify] = DriveTestTreeModel::GetLatestTestHealth (TrackVerifyTest::kTestId, runs, diagnosis);
-    m_health[(size_t) DriveCheck::Stepper]         = DriveTestTreeModel::GetLatestTestHealth (StepperTest::kTestId,     runs, diagnosis);
-    m_health[(size_t) DriveCheck::Alignment]       = DriveTestTreeModel::GetLatestTestHealth (AlignmentTest::kTestId,   runs, diagnosis);
+    for (DriveCheck check : kChecks)
+    {
+        m_histories[(size_t) check].Set (check, runs, diagnosis);
+    }
 
-    m_isVerified  = DriveVerification::IsVerified (runs, diagnosis);
-    m_missingText = DriveVerification::GetMissingText (DriveVerification::Evaluate (runs, diagnosis));
+    m_isVerified = DriveVerification::IsVerified (runs, diagnosis);
+
+    m_requirementText.clear();
+
+    for (const std::wstring & line : DriveVerification::GetRequirementLines (DriveVerification::Evaluate (runs, diagnosis)))
+    {
+        m_requirementText += (m_requirementText.empty() ? L"" : L"\n") + line;
+    }
 
     BuildHeader();
     BuildTiles();
@@ -83,23 +85,6 @@ void DrivePageModel::SetDiagnosis (const DiagnosticCatalogData & catalog, const 
 
 
     m_diagnosisText = TextEncoding::Utf8ToWide (text.empty() || request.empty() ? text : text + "\n" + request);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DrivePageModel::SetVerified
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DrivePageModel::SetVerified (bool isVerified)
-{
-    m_isVerified = isVerified;
-
-    BuildHeader();
 }
 
 
@@ -135,24 +120,8 @@ void DrivePageModel::BuildHeader()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DrivePageModel::SetCheckHealth
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DrivePageModel::SetCheckHealth (DriveCheck check, DriveHealth health)
-{
-    m_health[(size_t) check] = health;
-
-    BuildTiles();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DrivePageModel::BuildTiles
+//
 //
 //  A tile for each check, none for a drive with no tests.
 //
@@ -167,19 +136,134 @@ void DrivePageModel::BuildTiles()
         return;
     }
 
-    for (DriveCheck check : { DriveCheck::Speed, DriveCheck::Stepper, DriveCheck::FormatAndVerify, DriveCheck::Alignment })
+    for (DriveCheck check : kChecks)
     {
-        DriveCheckTile  tile;
-
-
-
-        tile.check      = check;
-        tile.name       = GetCheckName (check);
-        tile.health     = m_health[(size_t) check];
-        tile.detailText = GetTileDetailText (tile.health);
-
-        m_tiles.push_back (std::move (tile));
+        m_tiles.push_back (MakeTile (check));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::MakeTile
+//
+//
+//  A good speed has its reading. The other checks have only the health and the
+//  date when they are good.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveCheckTile DrivePageModel::MakeTile (DriveCheck check) const
+{
+    DriveCheckTile             tile;
+    const DriveCheckHistory  & history = m_histories[(size_t) check];
+    const DriveCheckRun      * run     = history.GetCurrent();
+    std::wstring               recent  = history.GetRecentText();
+
+
+
+    tile.check      = check;
+    tile.name       = GetCheckName (check);
+    tile.health     = history.GetHealth();
+    tile.statusText = DriveTestTreeModel::GetHealthText (tile.health);
+    tile.hasHistory = !history.GetRuns().empty();
+    tile.hasRetest  = tile.health == DriveHealth::Warning || tile.health == DriveHealth::Bad;
+    tile.canRetest  = tile.hasRetest && m_canRun && m_runState == DriveRunState::Idle;
+    tile.noteText   = (tile.hasRetest && IsErasing (check)) ? kErasesNote : L"";
+    tile.nextText   = recent;
+
+    if (run != nullptr)
+    {
+        tile.statusText += L", " + DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (run->timestamp));
+        tile.reasonText  = (tile.hasRetest || check == DriveCheck::Speed) ? run->reason.summary : std::wstring();
+        tile.nextText   += (recent.empty() || run->reason.nextStep.empty() ? L"" : L"\n") + run->reason.nextStep;
+        tile.tipText     = run->reason.details + L"\n";
+    }
+
+    if (tile.hasHistory)
+    {
+        tile.tipText += kHistoryTip;
+    }
+
+    return tile;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveAction DrivePageModel::GetAction (DriveCheck check)
+{
+    DriveAction  action = DriveAction::Speed;
+
+
+
+    switch (check)
+    {
+        case DriveCheck::Speed:           action = DriveAction::Speed;           break;
+        case DriveCheck::Stepper:         action = DriveAction::Stepper;         break;
+        case DriveCheck::FormatAndVerify: action = DriveAction::FormatAndVerify; break;
+        case DriveCheck::Alignment:       action = DriveAction::Alignment;       break;
+    }
+
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetRetestTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetRetestTitle (DriveCheck check)
+{
+    std::wstring  title;
+
+
+
+    switch (check)
+    {
+        case DriveCheck::Speed:           title = L"Retest speed";             break;
+        case DriveCheck::Stepper:         title = L"Retest stepper";           break;
+        case DriveCheck::FormatAndVerify: title = L"Retest format and verify"; break;
+        case DriveCheck::Alignment:       title = L"Retest alignment";         break;
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetRetestText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetRetestText (DriveCheck check, const std::wstring & drive)
+{
+    std::wstring  disk = (check == DriveCheck::Speed)     ? L"any formatted disk"
+                       : (check == DriveCheck::Alignment) ? L"a disk that another drive wrote, such as an original commercial disk,"
+                                                          : L"a disk that you don't need";
+
+
+
+    return std::format (L"Put {} in the \"{}\" drive, then choose Start.\n\n{}", disk, drive, IsErasing (check) ? L"The test erases the disk." : L"The test only reads the disk.");
 }
 
 
@@ -230,8 +314,8 @@ void DrivePageModel::AddSuiteButtons()
 
 
 
-    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,  isFullHere  ? kRunningText : L"Run full suite",  isFullHere  || canStart });
-    m_buttons.push_back (DriveActionButton { DriveAction::QuickSuite, isQuickHere ? kRunningText : L"Run quick suite", isQuickHere || canStart });
+    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,  isFullHere  ? kRunningText : L"Run full suite",  isFullHere  || canStart, false, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::QuickSuite, isQuickHere ? kRunningText : L"Run quick suite", isQuickHere || canStart, false, true });
 }
 
 
@@ -251,8 +335,8 @@ void DrivePageModel::AddSingleTestButtons()
 
 
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled, false, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled, false, true });
     m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   isEnabled });
 }
@@ -276,7 +360,7 @@ void DrivePageModel::AddDiskTestButtons()
 
     m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,     L"Read test",     isEnabled, true });
     m_buttons.push_back (DriveActionButton { DriveAction::RecoveryScan, L"Recovery scan", isEnabled, true });
-    m_buttons.push_back (DriveActionButton { DriveAction::SurfaceTest,  L"Surface test",  isSurface, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::SurfaceTest,  L"Surface test",  isSurface, true, true });
 }
 
 
@@ -291,7 +375,7 @@ void DrivePageModel::AddDiskTestButtons()
 
 std::wstring DrivePageModel::GetDiskTestsHeadingText()
 {
-    return L"Test a disk";
+    return L"Test the disk in this drive";
 }
 
 
@@ -306,25 +390,7 @@ std::wstring DrivePageModel::GetDiskTestsHeadingText()
 
 std::wstring DrivePageModel::GetSingleTestsHeadingText()
 {
-    return L"Single tests";
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DrivePageModel::GetTileDetailText
-//
-//  The result in a few words. A check that has been run adds the date of the
-//  run here.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DrivePageModel::GetTileDetailText (DriveHealth health)
-{
-    return DriveTestTreeModel::GetHealthText (health);
+    return L"Test this drive";
 }
 
 

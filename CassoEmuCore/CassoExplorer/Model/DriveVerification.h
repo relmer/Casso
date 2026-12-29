@@ -13,22 +13,69 @@ enum class DriveHealth : Byte;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveRequirementState
+//
+//
+//  The newest result of one of the two things a verified drive needs. NoResult
+//  is a run that ended with nothing to judge, and LaterFault a pass or a failure
+//  before another test found a fault in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveRequirementState : Byte
+{
+    NotRun,
+    NoResult,
+    Passed,
+    Warning,
+    Failed,
+    Stopped,
+    LaterFault
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveRequirement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveRequirement
+{
+    DriveRequirementState  state = DriveRequirementState::NotRun;
+    std::string            timestamp;
+
+    bool  IsPassed() const { return state == DriveRequirementState::Passed; }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveVerificationStatus
 //
-//  What a drive's saved runs contain. hasSuitePass is a full suite whose
+//
+//  What a drive's saved runs contain. The suite is passed by a full suite whose
 //  results are all good, with no later suite that failed, no later surface test
-//  that found a drive fault, and no later failure on the reference disk. hasReferencePass is
-//  an alignment test or a cross-check that was good and that no later one
-//  of either failed. A drive is verified with both.
+//  that found a drive fault, and no later failure on the reference disk. The
+//  reference is passed by an alignment test or a cross-check that was good and
+//  that no later one of either failed. isCrossCheck is a reference from a
+//  cross-check. A drive is verified with both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveVerificationStatus
 {
-    bool  hasSuitePass     = false;
-    bool  hasReferencePass = false;
+    DriveRequirement  suite;
+    DriveRequirement  reference;
+    bool              isCrossCheck = false;
 
-    bool  IsVerified() const { return hasSuitePass && hasReferencePass; }
+    bool  IsVerified() const { return suite.IsPassed() && reference.IsPassed(); }
 };
 
 
@@ -51,9 +98,7 @@ struct DriveVerificationStatus
 class DriveVerification
 {
 public:
-    static constexpr const wchar_t  * kTreeMarkText     = L" (verified)";
-    static constexpr const wchar_t  * kNeedsSuiteText   = L"Needs a full suite pass";
-    static constexpr const wchar_t  * kNeedsReferenceText = L"Needs an alignment test or a cross-check";
+    static constexpr const wchar_t  * kTreeMarkText = L" (verified)";
 
     //  A suite with no failure except on a disk that is likely bad or bad is
     //  no result, so it is neither a pass nor a failure of the drive.
@@ -64,10 +109,18 @@ public:
     //  run that found no fault in the drive, or 0 for none.
     static double  GetLastGoodRpm (const std::vector<DiagnosticRun> & runs);
 
-    //  One line for each missing result; empty when none is missing.
-    static std::wstring  GetMissingText (const DriveVerificationStatus & status);
+    //  Each requirement with its state and date, such as "Full suite: not run
+    //  yet". Empty for a verified drive.
+    static std::vector<std::wstring>  GetRequirementLines (const DriveVerificationStatus & status);
 
 private:
+    //  The newest alignment test or cross-check of the run, when it is newer
+    //  than the status has.
+    static void  AddReference (const DiagnosticRun & run, DriveVerificationStatus & ioStatus);
+
+    static std::wstring           GetStateText (const DriveRequirement & requirement);
+    static DriveRequirementState  GetState     (DriveHealth health);
+
     static DriveHealth  GetSuiteHealth (const DiagnosticRun & run, const DiskDiagnosis & diagnosis);
 
     //  A surface test that found a drive fault, and a format and verify that

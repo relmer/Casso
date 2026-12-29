@@ -732,6 +732,7 @@
     <ClCompile Include="CassoExplorer\DriveSuiteQueueTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteRunTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveVerificationTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveCheckHistoryTests.cpp" />
     <ClCompile Include="CassoExplorer\DrivePageModelTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveAlignmentChartTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveRunBuilderTests.cpp" />
