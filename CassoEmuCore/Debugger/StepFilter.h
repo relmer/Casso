@@ -23,9 +23,11 @@
 class StepFilter
 {
 public:
-    void   Add         (const std::string & name, Word first, Word last);
+    void   Add         (const std::string & name, Word first, Word last, ProjectLevel level = ProjectLevel::Machine);
     bool   TryRemove   (const std::string & name, std::optional<std::pair<Word, Word>> range);
     void   Clear       ()                   { m_entries.clear(); }
+    void   ClearLevel  (ProjectLevel level) { std::erase_if (m_entries, [level] (const StepFilterEntry & e) { return e.level == level; }); }
+    bool   TrySetLevel (Word first, Word last, ProjectLevel level);
     bool   IsEmpty     () const             { return m_entries.empty(); }
     bool   Contains    (Word address) const;
 

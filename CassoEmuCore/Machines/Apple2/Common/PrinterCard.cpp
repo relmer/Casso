@@ -124,6 +124,7 @@ void PrinterCard::Write (Word address, Byte value)
     }
 
     m_everTouched = true;
+    AddToLastLine (value);
 
     if (m_commSink != nullptr)
     {
@@ -143,6 +144,50 @@ void PrinterCard::Write (Word address, Byte value)
     pushed = m_ring->TryPush (value);
     IGNORE_RETURN_VALUE (pushed, false);
     WriteTextCopy (value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddToLastLine
+//
+//  The last line printed, for the panel. The first character after a carriage
+//  return starts the next line. Control codes and graphics aren't in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterCard::AddToLastLine (Byte value)
+{
+    constexpr Byte    kAsciiMask      = 0x7F;
+    constexpr Byte    kCarriageReturn = 0x0D;
+    constexpr Byte    kFirstPrintable = 0x20;
+    constexpr Byte    kDelete         = 0x7F;
+    constexpr size_t  kLongestLine    = 132;
+    Byte              key             = (Byte) (value & kAsciiMask);
+
+
+
+    if (key == kCarriageReturn)
+    {
+        m_isLineEnded = true;
+        return;
+    }
+
+    if (key < kFirstPrintable || key == kDelete)
+    {
+        return;
+    }
+
+    if (m_isLineEnded || m_lastLine.size() >= kLongestLine)
+    {
+        m_lastLine.clear();
+        m_isLineEnded = false;
+    }
+
+    m_lastLine += (char) key;
 }
 
 
@@ -321,6 +366,8 @@ void PrinterCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
     group.rows.push_back (MakeTextRow ("Slot",          std::format ("{}", m_slot)));
+    group.rows.push_back (MakeTextRow ("Printer",       (m_ring != nullptr) ? "ImageWriter II" : "none"));
+    group.rows.push_back (MakeTextRow ("Last text",     m_lastLine.empty() ? std::string ("none") : m_lastLine));
     group.rows.push_back (MakeByteRow ("Status",        ReadStatus(), { "READY", "", "", "", "", "PAPER OUT", "FAULT#", "SELECT" }));
     group.rows.push_back (MakeFlagRow ("Used",          m_everTouched));
     //  An empty connector has no ring, and nothing waiting.
@@ -371,6 +418,8 @@ HRESULT PrinterCard::LoadState (StateReader & reader)
     uint16_t            version          = 0;
 
 
+
+    m_lastLine.clear();
 
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
     CHR (hr);

@@ -394,9 +394,9 @@ void ProfileHistory::GetBlocks (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ProfileHistory::BlockKey ProfileHistory::GetKey (const Block & block)
+ProfileHistory::BlockKey ProfileHistory::GetKey (const Block & block) const
 {
-    return { block.bounds.startPosition, block.bounds.endPosition, block.startChecksum, block.endChecksum };
+    return { block.bounds.startPosition, block.bounds.endPosition, block.startChecksum, block.endChecksum, RoutineProfile::GetFrameCyclesFor (m_range.second - m_range.first) };
 }
 
 
@@ -442,6 +442,7 @@ HRESULT ProfileHistory::Build (
     m_sum    = std::make_shared<ProfileCounts>();
     m_merged = 0;
     m_sum->routines.SetFramesCoverAll (true);
+    m_sum->routines.SetFrameCycles (RoutineProfile::GetFrameCyclesFor (endCycle - fromCycle));
     m_blockAt.clear();
     m_totalSpan  = 0;
     m_doneSpan   = 0;

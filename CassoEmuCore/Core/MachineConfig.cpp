@@ -1533,7 +1533,7 @@ void MachineConfigLoader::ParseSwitches (const JsonValue & owner, SlotConfig & s
 //  The capability default is OPTIONAL here -- a card is something the user may
 //  unplug -- which is the reverse of LoadInternalDevices.
 //
-//  `enabled` defaults to true and is written as false by Settings > Hardware;
+//  `enabled` defaults to true and is written as false by Machine configuration;
 //  the machine builder then skips installing this slot's device and ROM
 //  entirely, which is how a slot is emptied without editing the config's
 //  contents.
@@ -1649,7 +1649,7 @@ HRESULT MachineConfigLoader::LoadSlots (
         }
 
         // Optional: enabled (default true). A user disabling the slot in
-        // Settings > Hardware writes "enabled": false; the machine builder
+        // Machine configuration writes "enabled": false; the machine builder
         // then skips installing this slot's device + ROM.
         {
             HRESULT hrEnabled = entry.GetBool ("enabled", slot.enabled);

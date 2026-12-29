@@ -259,7 +259,7 @@ public:
             resized = manager.PublishDriveStatus (false);
             larger  = manager.TakeLatestDriveStatus();
 
-            machine.GetRefs().scsiCards.at (0)->GetTarget (kScsiId).RecordFastAccess (BlockDeviceOp::Read, 0, 0, now);
+            machine.GetRefs().scsiCards.at (0)->GetTarget (kScsiId).RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, now);
             lit  = manager.PublishDriveStatus (true);
             busy = manager.TakeLatestDriveStatus();
 

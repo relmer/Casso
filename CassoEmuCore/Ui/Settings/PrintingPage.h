@@ -39,7 +39,7 @@ struct PrinterLinkTarget
 //
 //  PrintingPage
 //
-//  Settings > Printing (FR-011): the host print-service preferences, shared by
+//  Machine configuration > Printing (FR-011): the host print-service preferences, shared by
 //  every emulated machine (host print services are host resources, like the
 //  keyboard). Edits write straight into GlobalUserPrefs; the sheet's apply
 //  controller persists them on OK and reverts them on Cancel. None have a live

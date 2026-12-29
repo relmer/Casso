@@ -214,15 +214,18 @@ private:
     static constexpr uint64_t  kNoMediaId    = 0;
     static constexpr uint64_t  kEmptyMediaId = 1;
 
-    int                  GetRegister  () const;
-    void                 RunCommand   (int command);
-    std::vector<Byte>  & GetTrackBits ();
-    void                 Emit         (Floppy35Op op, Byte sector = 0);
-    void                 WatchMarks   (Byte bit);
-    void                 TurnUnread   ();
-    size_t               GetTurnBits  ();
-    bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
-    void                 NoteAccess   () const;
+    int                  GetRegister      () const;
+    void                 RunCommand       (int command);
+    std::vector<Byte>  & GetTrackBits     ();
+    void                 Emit             (Floppy35Op op, Byte sector = 0, std::span<const Byte> data = {});
+    void                 WatchMarks       (Byte bit);
+    void                 WatchWrites      (Byte bit);
+    void                 ReadSectorBytes  (size_t at, std::vector<Byte> & outBytes);
+    static Byte          FindSectorNumber (Byte nibble);
+    void                 TurnUnread       ();
+    size_t               GetTurnBits      ();
+    bool                 IsTurning        () const { return m_motorOn && HasDisk(); }   // whichever side is selected
+    void                 NoteAccess       () const;
 
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.

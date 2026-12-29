@@ -52,8 +52,7 @@ public:
     void  SoftReset () override;
 
     // Modifier-key state (set from UI thread via HostShell key events).
-    // Open Apple <-> left Alt, Closed Apple <-> right Alt, Shift <-> Shift
-    // (Phase 6 / T063 / FR-013).
+    // MachineKeys has the PC keys used for the two Apple keys.
     void SetOpenApple   (bool pressed);
     void SetClosedApple (bool pressed);
     void SetShift       (bool pressed) { m_shift.store       (pressed, memory_order_release); }
@@ -168,6 +167,10 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     Byte MapSpecialKey (AppleSpecialKey key) const override;
+
+    // The base keyboard's rows, then the Apple keys and Shift as $C061 to
+    // $C063 read them.
+    void GetDiagnostics (DiagnosticsSnapshot & snapshot) const override;
 
     // Replay: the base keyboard's records plus Open Apple, Closed Apple,
     // Shift and the //c 80/40 switch.

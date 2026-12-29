@@ -32,15 +32,20 @@ struct Reply;
 class DebugProgramFiles
 {
 public:
-    //  Each symbol or debug file loaded, with the table and the offset; a
-    //  later load of one path into one table replaces the earlier, and
-    //  clearing a table removes its loads.
+    //  Each symbol or debug file loaded, with the table and the offset, one
+    //  for each table at each debug project level. The table's symbols are
+    //  the innermost level's. Clearing a table removes its loads.
     struct SymbolLoad
     {
         SymbolTableId  table  = SymbolTableId::User;
         std::wstring   path;
         int            offset = 0;
         DebugAddress   bank;              // the bank a debug file is bound to; the current view for none
+        ProjectLevel   level  = ProjectLevel::Machine;
+
+        //  Loaded with a program from the host, whose level hasn't opened
+        //  yet.
+        bool           isCompanion = false;
     };
 
     //  Each symbol the user added, with `SYM<table> name = addr` or Add
@@ -51,6 +56,8 @@ public:
         SymbolTableId  table   = SymbolTableId::User;
         std::string    name;
         Word           address = 0;
+        DebugAddress   space;                               // the space the address is in
+        ProjectLevel   level   = ProjectLevel::Machine;
     };
 
     //  An executable segment of an ELF debug file, compared with memory at
@@ -128,19 +135,18 @@ public:
     void                  ListSource        (const std::string & file, uint32_t line, Reply & reply) const;
     void                  ListSourceAtPc    (Word pc, Reply & reply) const;
 
-    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank = {});
+    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank = {}, ProjectLevel level = ProjectLevel::Machine, bool isCompanion = false);
+    void                              ForgetSymbolLoad   (const SymbolLoad & load);
+    void                              SettleCompanions   ();
+    bool                              TrySetLoadLevel    (SymbolTableId table, ProjectLevel level);
+    std::optional<SymbolLoad>         GetTableLoad       (SymbolTableId table) const;
+    std::optional<ProjectLevel>       GetTableLevel      (SymbolTableId table) const;
     void                              ForgetSymbolLoads  (SymbolTableId table);
     const std::vector<SymbolLoad>   & GetSymbolLoads     () const { return m_symbolLoads; }
-    void                              NoteAddedSymbol    (SymbolTableId table, const std::string & name, Word address);
+    void                              NoteAddedSymbol    (SymbolTableId table, const std::string & name, const DebugAddress & address, ProjectLevel level = ProjectLevel::Machine);
     void                              ForgetAddedSymbol  (SymbolTableId table, const std::string & name);
     void                              ForgetAddedSymbols (SymbolTableId table);
     const std::vector<AddedSymbol>  & GetAddedSymbols    () const { return m_addedSymbols; }
-
-    void                  NoteBinaryLoad    (const std::string & hash, Word address, const std::string & name, const std::wstring & path);
-    void                  ForgetBinaryLoad  ();
-    const std::string   & GetBinaryKey      () const { return m_binaryKey; }
-    const std::string   & GetBinaryName     () const { return m_binaryName; }
-    const std::wstring  & GetBinaryPath     () const { return m_binaryPath; }
 
     //  The checks and the debug file for the panes' session, copied only
     //  when the files' revision changed.
@@ -169,7 +175,4 @@ private:
     std::vector<std::string>              m_notices;
     std::vector<SymbolLoad>               m_symbolLoads;
     std::vector<AddedSymbol>              m_addedSymbols;
-    std::string                           m_binaryKey;
-    std::string                           m_binaryName;
-    std::wstring                          m_binaryPath;
 };

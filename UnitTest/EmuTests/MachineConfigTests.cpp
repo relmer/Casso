@@ -250,7 +250,7 @@ public:
     {
         MachineConfig  config;
 
-        // A slot the user disabled in Settings > Hardware must not count.
+        // A slot the user disabled in Machine configuration must not count.
         config.slots.push_back (MakeSlot (1, "parallel-printer", false));
 
         Assert::IsFalse (config.HasEnabledSlotDevice ("parallel-printer"),
@@ -368,7 +368,7 @@ public:
         config.slots.push_back (slot);
 
         Assert::AreEqual (0, config.AttachedDiskIiDriveCount(),
-            L"A card the user turned off in Settings > Hardware is not "
+            L"A card the user turned off in Machine configuration is not "
             L"present, so neither are its drives.");
     }
 

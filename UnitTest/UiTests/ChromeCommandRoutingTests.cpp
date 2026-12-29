@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "Shell/DiskMenuRule.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/Input/IKeyboardLayoutInfo.h"
+#include "Shell/Input/ShortcutSet.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "resource.h"
@@ -207,6 +210,8 @@ public:
         { L"IDM_VIEW_SWITCH_BAR",           IDM_VIEW_SWITCH_BAR           },
         { L"IDM_VIEW_FLOPPY_PAIR_BESIDE",   IDM_VIEW_FLOPPY_PAIR_BESIDE   },
         { L"IDM_VIEW_CONTROLLER_SETTINGS",  IDM_VIEW_CONTROLLER_SETTINGS  },
+        { L"IDM_VIEW_CRT_SETTINGS",         IDM_VIEW_CRT_SETTINGS         },
+        { L"IDM_MACHINE_CONFIGURATION",     IDM_MACHINE_CONFIGURATION     },
         { L"IDM_DEBUG_SAVE_TRACE",          IDM_DEBUG_SAVE_TRACE          },
         { L"IDM_HELP_KEYMAP",              IDM_HELP_KEYMAP               },
         { L"IDM_HELP_CHECK_UPDATES",       IDM_HELP_CHECK_UPDATES        },
@@ -302,6 +307,16 @@ public:
     }
 
 
+    //  A shortcut can be assigned to a drive the machine doesn't have.
+    TEST_METHOD (A_Command_For_A_Missing_Drive_Is_Routed_And_Has_No_Drive)
+    {
+        Assert::IsTrue  (WindowCommandManager::GetCommandRoute (IDM_DISK_INSERT3) == WindowCommandRoute::Disk);
+        Assert::IsTrue  (WindowCommandManager::GetCommandRoute (IDM_DISK_EJECT3)  == WindowCommandRoute::Disk);
+        Assert::IsFalse (DiskMenuRule::Resolve (2, false, 2).IsDiskIi());
+        Assert::IsFalse (DiskMenuRule::Resolve (2, false, 2).isBuiltIn35);
+    }
+
+
     TEST_METHOD (Reboot_Routes_To_The_Machine_Handler)
     {
         std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
@@ -325,6 +340,21 @@ public:
     }
 
 
+    TEST_METHOD (Settings_Windows_Route_To_The_View_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        for (WORD id : { IDM_VIEW_SETTINGS, IDM_MACHINE_CONFIGURATION, IDM_VIEW_CONTROLLER_SETTINGS, IDM_VIEW_CRT_SETTINGS })
+        {
+            Assert::IsTrue (WindowCommandManager::GetCommandRoute (id) == WindowCommandRoute::View);
+            Assert::IsTrue (commands.IsHandled (id));
+        }
+    }
+
+
     TEST_METHOD (Check_For_Updates_Routes_To_The_Help_Handler)
     {
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_HELP_CHECK_UPDATES) == WindowCommandRoute::Help);
@@ -337,34 +367,44 @@ public:
     }
 
 
-    TEST_METHOD (Restart_Rows_Have_Their_Keys)
+    TEST_METHOD (Menu_Rows_Have_The_First_Shortcut)
     {
-        int  checked = 0;
+        EmulatorCommands  commands;
+        ShortcutSet       shortcuts;
 
 
 
-        for (const EmulatorMenuEntry & e : EmulatorCommands::GetMenuEntries())
-        {
-            if (e.commandId == IDM_MACHINE_RESET)
-            {
-                Assert::AreEqual (L"Ctrl+F12", e.accelerator);
-                checked++;
-            }
-            else if (e.commandId == IDM_MACHINE_POWERCYCLE)
-            {
-                Assert::AreEqual (L"Ctrl+Alt+P", e.accelerator);
-                checked++;
-            }
-            else if (e.commandId == IDM_MACHINE_REBOOT)
-            {
-                Assert::AreEqual (L"Ctrl+Alt+R", e.accelerator);
-                checked++;
-            }
-        }
+        commands.SetShortcutText (shortcuts, NullKeyboardLayoutInfo());
 
-        Assert::AreEqual (3, checked, L"Every restart row is in the menu");
+        Assert::AreEqual (std::wstring (L"Ctrl+F12"),     commands.Find (IDM_MACHINE_RESET)->accelerator);
+        Assert::AreEqual (std::wstring (L"Ctrl+Alt+P"),   commands.Find (IDM_MACHINE_POWERCYCLE)->accelerator);
+        Assert::AreEqual (std::wstring (L"Ctrl+Alt+R"),   commands.Find (IDM_MACHINE_REBOOT)->accelerator);
+        Assert::AreEqual (std::wstring (L"Ctrl++"),       commands.Find (IDM_VIEW_ZOOM_IN)->accelerator);
+        Assert::AreEqual (std::wstring (L"Ctrl+Shift+C"), commands.Find (IDM_EDIT_COPY_TEXT)->accelerator);
+        Assert::AreEqual (std::wstring(),                 commands.Find (IDM_FILE_EXIT)->accelerator);
     }
 
+
+    TEST_METHOD (Menu_Rows_Follow_A_Changed_Shortcut)
+    {
+        EmulatorCommands  commands;
+        ShortcutSet       shortcuts;
+
+
+
+        shortcuts.Remove (IDM_MACHINE_RESET, { VK_F12, true });
+        shortcuts.Assign (IDM_MACHINE_CONFIGURATION, { VK_F9, true });
+        shortcuts.Remove (IDM_MACHINE_CONFIGURATION, { VK_OEM_COMMA, true, false, true });
+        commands.SetShortcutText (shortcuts, NullKeyboardLayoutInfo());
+
+        Assert::AreEqual (std::wstring(),                                 commands.Find (IDM_MACHINE_RESET)->accelerator);
+        Assert::AreEqual (std::wstring (L"Machine configuration (Ctrl+F9)"), commands.Find (IDM_MACHINE_CONFIGURATION)->GetTipText());
+
+        shortcuts.Remove (IDM_MACHINE_CONFIGURATION, { VK_F9, true });
+        commands.SetShortcutText (shortcuts, NullKeyboardLayoutInfo());
+
+        Assert::AreEqual (std::wstring (L"Machine configuration"), commands.Find (IDM_MACHINE_CONFIGURATION)->GetTipText());
+    }
 
 
     TEST_METHOD (Every_Known_IDM_Has_MainMenu_Entry)

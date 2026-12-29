@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/BreakpointsPane.h"
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
 #include "Ui/Debugger/BreakpointActions.h"
+#include "Ui/Debugger/SessionActions.h"
 
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/BreakpointBarCommands.h"
@@ -160,7 +161,8 @@ void BreakpointsPane::Configure()
 
     SetColumns();
 
-    m_filters.Attach (m_list, { (size_t) BreakpointColumns::Column::Kind, (size_t) BreakpointColumns::Column::Trigger, (size_t) BreakpointColumns::Column::File },
+    m_filters.Attach (m_list, { (size_t) BreakpointColumns::Column::Kind, (size_t) BreakpointColumns::Column::Trigger,
+                                (size_t) BreakpointColumns::Column::File, (size_t) BreakpointColumns::Column::KeptFor },
                       [this] { ApplyRows(); });
 
     //  A double-click, anywhere on the row, goes to where the breakpoint is:
@@ -354,6 +356,40 @@ void BreakpointsPane::AddGroupItems (const std::vector<DebuggerViewSnapshot::Bre
     {
         items.push_back ({ L"Remove from group", [this, ids] { RunGroupAction ("! " + ids); } });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointsPane::AddKeepForItems
+//
+//  Keep for, on every selected breakpoint as one undo step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointsPane::AddKeepForItems (const std::vector<DebuggerViewSnapshot::BreakpointLine> & selected, PaneMenuItems & items)
+{
+    std::vector<std::string>   ids;
+    std::vector<ProjectLevel>  current;
+
+
+
+    for (const DebuggerViewSnapshot::BreakpointLine & each : selected)
+    {
+        if (each.id >= 0)
+        {
+            ids.push_back     (std::to_string (each.id));
+            current.push_back (each.info.level);
+        }
+    }
+
+    PaneMenuRows::AddKeepFor (m_latest, current, [this, ids] (ProjectLevel level)
+    {
+        RunStep ({ BreakpointStep::Kind::Actions, { SessionActions::GetKeep (level, "BP", ids, m_latest.GetMode()) }, {} });
+    }, items);
 }
 
 
@@ -644,6 +680,7 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
     {
         items.push_back ({ L"Rename", [this, bp] { BeginNameEdit (GetRowOfId (bp.id)); } });
         AddGroupItems (GetSelected(), items);
+        AddKeepForItems (GetSelected(), items);
         items.push_back ({ L"", {} });
         items.push_back ({ bp.enabled ? L"Disable" : L"Enable", [this, bp] { RunStep ({ BreakpointStep::Kind::Actions, { BreakpointActions::GetEnableBreakpoint (bp.id, !bp.enabled, m_latest.GetMode()) }, {} }); } });
     }
@@ -1002,7 +1039,7 @@ void BreakpointsPane::NewBreakpoint (BreakpointDialog::Type type)
 
     result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0,
                                        (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), (snapshot != nullptr) ? snapshot->diskDriveCount : 2, MakeValidator (std::nullopt),
-                                       GetSourceFiles (snapshot));
+                                       GetSourceFiles (snapshot), GetLevels (snapshot));
 
     //  The dialog is modal, so the latest snapshot is read again for the id
     //  the new breakpoint takes.
@@ -1044,7 +1081,7 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
     }
 
     result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), (snapshot != nullptr) ? snapshot->diskDriveCount : 2, std::nullopt,
-                                           MakeValidator (editedId), GetSourceFiles (snapshot), place);
+                                           MakeValidator (editedId), GetSourceFiles (snapshot), place, GetLevels (snapshot));
     snapshot = m_latest.Get();
 
     if (result.has_value())
@@ -1065,8 +1102,8 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
 //  where the message changed, or whether a hit stops changed with a message
 //  set. Without a message, Don't break is the breakpoint's flag, set with
 //  BPCHANGE; a breakpoint stops after BPLOG CLEAR, so a cleared message is
-//  followed by BPCHANGE too. A new breakpoint's message and flag
-//  are set on the id it takes.
+//  followed by BPCHANGE too, and PROJECT KEEP last for a level chosen. A new
+//  breakpoint's message, flag and level are set on the id it takes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1095,7 +1132,39 @@ std::vector<DebuggerAction> BreakpointsPane::GetDialogActions (const BreakpointD
         actions.push_back (BreakpointActions::GetChangeBreakpoint (id, !editedId.has_value() || original.enabled, editedId.has_value() && original.temporary, isStopping, mode));
     }
 
+    if (result.level.has_value() && (!editedId.has_value() || *result.level != original.level))
+    {
+        actions.push_back (SessionActions::GetKeep (*result.level, "BP", { std::to_string (id) }, mode));
+    }
+
     return actions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointsPane::GetLevels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ProjectLevel> BreakpointsPane::GetLevels (const DebuggerViewSnapshot * snapshot)
+{
+    std::vector<ProjectLevel>  levels;
+
+
+
+    if (snapshot != nullptr && snapshot->projects != nullptr)
+    {
+        for (const ProjectData::Entry & entry : snapshot->projects->levels)
+        {
+            levels.push_back (entry.level);
+        }
+    }
+
+    return levels;
 }
 
 
@@ -1506,7 +1575,7 @@ std::vector<std::wstring> BreakpointsPane::GetRowKeys() const
 
 void BreakpointsPane::FilterOrder (const std::vector<BreakpointColumns::Cells> & allCells)
 {
-    static constexpr BreakpointColumns::Column  s_kFiltered[] = { BreakpointColumns::Column::Kind, BreakpointColumns::Column::Trigger, BreakpointColumns::Column::File };
+    static constexpr BreakpointColumns::Column  s_kFiltered[] = { BreakpointColumns::Column::Kind, BreakpointColumns::Column::Trigger, BreakpointColumns::Column::File, BreakpointColumns::Column::KeptFor };
 
 
 

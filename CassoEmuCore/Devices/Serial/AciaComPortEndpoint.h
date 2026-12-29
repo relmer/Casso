@@ -64,6 +64,8 @@ public:
     bool  IsHostLink        () const override { return true; }
     bool  Poll              (uint64_t cycles) override;
 
+    std::string  GetDescription () const override { return m_portName + ((m_port != nullptr) ? ", open" : ", not open"); }
+
     // The nearest rate a port can run at to `baud`; and the rate a program
     // chose that the 6551 runs `baud` for: 110 for 109.92, 134.5 for 134.58,
     // the rate itself for the others.

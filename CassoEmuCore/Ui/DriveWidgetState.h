@@ -279,9 +279,9 @@ inline bool IsSupportedDiskImageExtension (const std::wstring & path)
 //  pattern "<subject> is write-protected (<specific cause>)". The subject
 //  is the mounted image's quoted name when known; disk-borne causes (the
 //  WOZ in-file flag, a read-only file, no write permission) merge into one
-//  parenthetical, and the drive-level Settings preference -- which
-//  protects the drive, not the disk -- gets its own sentence pointing at
-//  where to change it. Returns an empty string when nothing is protected
+//  parenthetical, and the drive-level preference, which protects
+//  the drive and not the disk, gets a sentence with the menu that changes
+//  it. Returns an empty string when nothing is protected
 //  (no tooltip shown).
 //
 //  A damaged image takes precedence over the cause list and shows the same
@@ -350,8 +350,8 @@ inline std::wstring ComposeWriteProtectTooltip (
 
         msg += L"Drive " + std::to_wstring (driveNumber)
              + ((causes.empty() && !wp.IsDamaged())
-                    ? L" is write-protected in Settings > Disk."
-                    : L" is also write-protected in Settings > Disk.");
+                    ? L" is write-protected in the Storage menu."
+                    : L" is also write-protected in the Storage menu.");
     }
 
     return msg;

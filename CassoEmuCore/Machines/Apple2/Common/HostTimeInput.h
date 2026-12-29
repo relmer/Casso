@@ -40,6 +40,10 @@ public:
     void      SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
 
     HostTime  Read             ();
+
+    //  The time Read would return, with nothing journaled and no time taken
+    //  from a replay's queue, for a panel.
+    HostTime  Peek             () const;
     bool      ApplyInput       (const InputRecord & record);
 
     //  Drops any journaled time not yet read, for a load of a saved state.

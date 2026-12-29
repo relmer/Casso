@@ -69,7 +69,6 @@ bool WatchHandlers::TryExecute (DebugSession & session, const DebugCommand & com
 std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kind)
 {
     static constexpr const char * kClear[]   = { "WC *", "ZPC *", "BMC *" };
-    static constexpr const char * kAdd[]     = { "WA", "ZP", "BMA" };
     static constexpr const char * kDisable[] = { "WD", "ZPD", nullptr };
     const WatchTable            & table      = GetTable (session, kind);
     std::string                   script     = std::string (kClear[(int) kind]) + "\n";
@@ -79,10 +78,7 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
 
     for (const WatchItem & item : table.GetAll())
     {
-        script += (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}\n", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
-                : !item.basicName.empty()           ? std::format ("{} BASIC {}\n", kAdd[(int) kind], item.basicName)
-                : !item.expression.empty()          ? std::format ("{} EXPR {}\n",  kAdd[(int) kind], item.expression)
-                :                                     std::format ("{} {}{}\n",    kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (item.address));
+        script += MakeDefinition (kind, item) + "\n";
     }
 
     for (const WatchItem & item : table.GetAll())
@@ -96,6 +92,28 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
     }
 
     return script;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchHandlers::MakeDefinition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WatchHandlers::MakeDefinition (WatchListKind kind, const WatchItem & item)
+{
+    static constexpr const char * kAdd[] = { "WA", "ZP", "BMA" };
+
+
+
+    return (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
+         : !item.basicName.empty()           ? std::format ("{} BASIC {}", kAdd[(int) kind], item.basicName)
+         : !item.expression.empty()          ? std::format ("{} EXPR {}",  kAdd[(int) kind], item.expression)
+         :                                     std::format ("{} {}{}",    kAdd[(int) kind], item.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (item.address));
 }
 
 
@@ -127,6 +145,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         entry.enabled    = item.enabled;
         entry.basicName  = item.basicName;
         entry.expression = item.expression;
+        entry.level      = item.level.value_or (ProjectLevel::Machine);
         entry.isRegister = item.kind == WatchItem::Kind::Register;
         entry.space      = item.space;
 

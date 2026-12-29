@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/ProjectLevel.h"
 
 #include "Debugger/DebugAddress.h"
 
@@ -41,6 +42,9 @@ struct WatchItem
     std::string  expression;
     DebugAddress space;                   // the space address is in; the current view for a machine without banks
 
+    //  The debug project level it is saved in; ProjectItemLevels::Assign sets it.
+    std::optional<ProjectLevel>  level;
+
     //  The width of a text's `.b`, `.w` or `.s` suffix, in either case: 1
     //  for a byte, 2 for a word, kTextWidth for text, 0 for none; base is the
     //  text before the suffix.
@@ -75,6 +79,7 @@ public:
     bool  TryClear      (int id);
     void  ClearAll      ();
     bool  TrySetEnabled (int id, bool enabled);
+    bool  TrySetLevel   (int id, ProjectLevel level);
     bool  TryFind       (int id, WatchItem & item) const;
 
     //  An entry's id changed, and the id the next Add takes, as a debug

@@ -10,6 +10,7 @@ class MachineConnectors;
 struct MachineConfig;
 struct MachineParts;
 class MachineTape;
+class VideoTiming;
 
 
 
@@ -47,7 +48,16 @@ public:
     std::string  GetDiagnosticsTitle () const override { return "CPU timing"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
+    //  The speed as a percent of the machine's clock, from the cycles run in a
+    //  length of time.
+    static std::string  FormatSpeed (uint64_t cycles, double seconds, double clockHz);
+
 private:
+    std::string  MeasureSpeed    (uint64_t cycles) const;
+    std::string  FormatRequests  () const;
+
+    static const char *  GetBeamText (const VideoTiming & timing);
+
     const MachineParts       & m_parts;
     const MachineConfig      & m_config;
     const MachineConnectors  & m_connectors;
@@ -57,4 +67,10 @@ private:
     StorageDiagnostics         m_floppies35;
     StorageDiagnostics         m_controllers;
     StorageDiagnostics         m_memoryExpansion;
+
+    //  The last time MeasureSpeed took a sample, and the speed since the one
+    //  before it.
+    mutable uint64_t                               m_sampleCycle = 0;
+    mutable std::chrono::steady_clock::time_point  m_sampleTime;
+    mutable std::string                            m_speedText;
 };

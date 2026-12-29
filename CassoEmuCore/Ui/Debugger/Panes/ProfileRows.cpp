@@ -433,7 +433,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
             cells.push_back ({ { TextEncoding::NarrowToWide (entry.GetName()) }, { count (entry.self) }, { share (entry.self) },
                                { count (entry.total) }, { share (entry.total) }, { count (entry.calls) },
                                { (entry.calls != 0) ? count (entry.total / entry.calls) : std::wstring (L"-") } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (entry.GetColorIndex (i), 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (i, 0);
             cells.back()[0].hasSwatchSpace = true;
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((entry.kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (entry));
         }
@@ -444,7 +444,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
         {
             cells.push_back ({ { std::wstring ((size_t) entry.depth * 2, L' ') + TextEncoding::NarrowToWide (profile->routines[entry.routine].GetName()) },
                                { count (entry.self) }, { count (entry.total) }, { share (entry.total) }, { count (entry.calls) } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (profile->routines[entry.routine].GetColorIndex (entry.routine), 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (entry.routine, 0);
             cells.back()[0].hasSwatchSpace = true;
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((profile->routines[entry.routine].kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (profile->routines[entry.routine]));
         }
@@ -486,8 +486,8 @@ std::wstring ProfileRows::GetTotalsText (const std::optional<ProfileData> & prof
         return std::wstring();
     }
 
-    return std::format (L"{} s of running: {} instructions, {} cycles, {} page crossings, {} branches taken",
-                        FormatSeconds ((double) profile->cycles / kCyclesPerSecond), DebuggerStatusText::FormatCount (profile->instructions),
+    return std::format (L"Ran for {}: {} instructions, {} cycles, {} page crossings, {} branches taken",
+                        FormatTime ((double) profile->cycles / kCyclesPerSecond), DebuggerStatusText::FormatCount (profile->instructions),
                         DebuggerStatusText::FormatCount (profile->cycles), DebuggerStatusText::FormatCount (profile->pageCross),
                         DebuggerStatusText::FormatCount (profile->branchTaken));
 }
@@ -498,17 +498,25 @@ std::wstring ProfileRows::GetTotalsText (const std::optional<ProfileData> & prof
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileRows::FormatSeconds
+//  ProfileRows::FormatTime
 //
-//  Tenths of a second, the whole seconds grouped as a count is.
+//  Tenths of a second, the whole seconds grouped as a count is, or for less
+//  than a second, milliseconds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ProfileRows::FormatSeconds (double seconds)
+std::wstring ProfileRows::FormatTime (double seconds)
 {
-    uint64_t  tenths = (uint64_t) std::llround (std::max (seconds, 0.0) * 10.0);
+    constexpr double  kMsPerSecond = 1000.0;
+    double            ms           = std::max (seconds, 0.0) * kMsPerSecond;
+    uint64_t          tenths       = (uint64_t) std::llround (std::max (seconds, 0.0) * 10.0);
 
 
 
-    return std::format (L"{}.{}", DebuggerStatusText::FormatCount (tenths / 10), tenths % 10);
+    if (seconds < 1.0)
+    {
+        return std::format (L"{:.{}f} ms", ms, (ms >= 100.0) ? 0 : (ms >= 10.0) ? 1 : 2);
+    }
+
+    return std::format (L"{}.{} s", DebuggerStatusText::FormatCount (tenths / 10), tenths % 10);
 }

@@ -23,6 +23,10 @@ public:
     //  1,234,567.
     static std::wstring  FormatCycle    (uint64_t cycle);
 
+    //  A saved layout of an older set of columns, "1101 0,90,0,0", with a
+    //  visible one added at `column`.
+    static std::string   AddColumnToLayout (const std::string & layout, size_t column);
+
     //  A UTC FILETIME as local time in the locale's format, with the
     //  milliseconds after the seconds: "10:42:07.123 PM"; empty for 0.
     static std::wstring  FormatTime      (uint64_t fileTime, LPCWSTR locale = LOCALE_NAME_USER_DEFAULT);

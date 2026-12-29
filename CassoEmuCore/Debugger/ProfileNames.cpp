@@ -18,6 +18,7 @@
 void ProfileNames::Set (ProfileData & data, const SymbolTable & symbols)
 {
     SymbolTableId  table = SymbolTableId::Main;
+    std::string    label;
 
 
 
@@ -28,9 +29,10 @@ void ProfileNames::Set (ProfileData & data, const SymbolTable & symbols)
         entry.symbol.clear();
         entry.description.clear();
 
-        if (entry.kind != RoutineKind::Top && symbols.TryFindAccessName (entry.address, entry.GetAt(), entry.symbol, table))
+        if (entry.kind != RoutineKind::Top && symbols.TryFindRoutineAccessName (entry.address, entry.GetAt(), entry.symbol))
         {
-            description       = SymbolDescriptions::Find (entry.symbol);
+            //  A C function has no description: draw isn't the ROM's DRAW.
+            description       = symbols.TryFindAccessName (entry.address, entry.GetAt(), label, table) ? SymbolDescriptions::Find (label) : nullptr;
             entry.description = (description != nullptr) ? description : "";
         }
     }
@@ -38,12 +40,12 @@ void ProfileNames::Set (ProfileData & data, const SymbolTable & symbols)
     for (ProfileAddressEntry & entry : data.addresses)
     {
         entry.symbol.clear();
-        (void) symbols.TryFindAccessName (entry.address, entry.at, entry.symbol, table);
+        (void) symbols.TryFindRoutineAccessName (entry.address, entry.at, entry.symbol);
     }
 
     for (ProfileAddressEntry & entry : data.topAddresses)
     {
         entry.symbol.clear();
-        (void) symbols.TryFindNearestAccessName (entry.address, entry.at, kMaxBack, entry.symbol);
+        (void) symbols.TryFindNearestRoutineAccessName (entry.address, entry.at, kMaxBack, entry.symbol);
     }
 }

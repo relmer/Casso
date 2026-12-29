@@ -8,6 +8,10 @@
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
+class LogGraphPart;
+class LogHexPart;
+class SoundGraphPart;
+class VideoGraphPart;
 
 
 
@@ -35,24 +39,34 @@ public:
 
     DxuiToolbar                * GetBar             () const { return m_bar.GetBar(); }
 
-    const std::wstring         & GetId              () const override { return m_id; }
-    std::wstring                 GetTitle           () const override { return m_title; }
-    bool                         TryGetOpened       (bool & isOpened) const override { isOpened = m_isOpened; return true; }
-    void                         Open               () override;
-    IDxuiControl               * GetContent         () const override;
-    std::vector<DxuiListView *>  GetLists           () const override { return { m_list }; }
-    std::vector<DxuiToolbar *>   GetBars            () const override { return { m_bar.GetBar() }; }
-    IDxuiFindTarget            * GetFindView        () const override { return m_list; }
-    DebuggerPaneFrame          * GetFindFrame       () const override { return m_frame.get(); }
-    bool                         HasOwnColumnWidths () const override { return true; }
-    void                         Apply              (const DebuggerViewSnapshot & snapshot) override;
-    void                         OnProjectSwitched  () override;
-    void                         OnWindowClose      () override;
-    void                         PlaceBar           () override { m_bar.Place(); }
-    bool                         RouteBarMouse      (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
-    bool                         RouteEditKey       (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                         AddMenuItems       (DxuiListView * list, int row, PaneMenuItems & items) override;
-    bool                         AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+    const std::wstring              & GetId                () const override { return m_id; }
+    std::wstring                      GetTitle             () const override { return m_title; }
+    bool                              TryGetOpened         (bool & isOpened) const override { isOpened = m_isOpened; return true; }
+    void                              Open                 () override;
+    IDxuiControl                    * GetContent           () const override;
+    std::vector<DxuiListView *>       GetLists             () const override { return { m_list }; }
+    std::vector<DxuiToolbar *>        GetBars              () const override { return { m_bar.GetBar() }; }
+    IDxuiFindTarget                 * GetFindView          () const override { return m_list; }
+    DebuggerPaneFrame               * GetFindFrame         () const override { return m_frame.get(); }
+    bool                              HasOwnColumnWidths   () const override { return true; }
+    bool                              HasTextLists         () const override { return false; }   // monospace, as the trace is
+    void                              Apply                (const DebuggerViewSnapshot & snapshot) override;
+    void                              OnProjectSwitched    () override;
+    void                              OnWindowClose        () override;
+    void                              PlaceBar             () override { m_bar.Place(); }
+    bool                              RouteBarMouse        (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
+    bool                              RouteEditKey         (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+    bool                              RouteEarlyMouse      (const DxuiMouseEvent & ev) override;
+    bool                              RouteContentMouse    (const DxuiMouseEvent & ev) override;
+    bool                              RouteMiddleMouse     (const DxuiMouseEvent & ev) override;
+    bool                              ZoomContent          (float notches, std::optional<POINT> clientPx) override;
+    bool                              ResetContentZoom     () override;
+    bool                              AddMenuItems         (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool                              AddColumnMenuItems   (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+    std::vector<DxuiPopupMenuItem>    GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+
+    //  The graph over the list of a log with one LogGraphPart draws, or null.
+    LogGraphPart               * GetLaneGraph       () const { return m_laneGraph.get(); }
 
 protected:
     //  The model's own text, options and visibility, and the column that
@@ -74,6 +88,7 @@ protected:
     void                         ConfigureColumnFilters ();
     void                         ShowColumnFilter       (size_t column, RECT chevronPx);
     void                         AskComparison          (size_t column, IEventLogFilter::Op op);
+    void                         AskTextMatch           (size_t column, bool isExcluded);
     void                         ShowFilterState        ();
 
     //  Creates the list and then the bar, which paints over it; sets up the
@@ -89,7 +104,30 @@ protected:
     std::shared_ptr<DxuiCommand> AddEntry           (std::vector<DxuiToolbar::Entry> & entries, int id, const wchar_t * label, const wchar_t * tip,
                                                      DxuiToolbar::Kind kind, int group);
 
+    //  A log whose rows open to their entries: the list's arrows, and the
+    //  toggle that has every entry on a row apart.
+    void                         ConfigureGroups    (ILogGroups & groups);
+    void                         AddGroupEntry      (std::vector<DxuiToolbar::Entry> & entries);
+    void                         RepaintGroups      ();
+
+    //  The toggle of a log's hex view.
+    std::shared_ptr<DxuiCommand> AddHexEntry        (std::vector<DxuiToolbar::Entry> & entries);
+
+    //  The graph's toggle and its zoom, and the pane's least height again once
+    //  the graph's changes.
+    void                         AddGraphEntries    (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
+    void                         OnGraphChanged     ();
+    virtual int                  GetMinimumDip      () const;
+    void                         UpdateMinimum      ();
+
+    //  Its options, or an empty string in a log without one.
+    std::string                  GetGraphOptions    () const;
+    void                         SetGraphOptions    (const std::string & text);
+
     bool                         CopyRows           (bool isAll);
+
+    //  The symbol at or before an address, or an empty string.
+    std::wstring                 FindSymbol         (Word address) const;
 
     IDebuggerWindowHost        * GetWindowHost      () const { return m_windowHost; }
 
@@ -97,6 +135,7 @@ protected:
     IPaneDialogs                               & m_paneDialogs;
     IPaneLayout                                & m_paneLayout;
     IPaneRouting                               & m_paneRouting;
+    const DebuggerPaneLook                     & m_look;
     IDebuggerWindowHost * const                & m_windowHost;
     std::wstring                                 m_id;
     std::wstring                                 m_title;
@@ -105,6 +144,9 @@ protected:
     DxuiListView                               * m_list           = nullptr;
     std::unique_ptr<DebuggerPaneFrame>           m_frame;
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
+    ILogGroups                                 * m_groups         = nullptr;
+    std::unique_ptr<LogGraphPart>                m_laneGraph;
+    std::shared_ptr<const SymbolTable>           m_symbols;
     std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
     bool                                         m_isOpened       = false;
 
@@ -126,7 +168,8 @@ protected:
 //  DiskLogController
 //
 //  The Disk II event log: its columns' chevrons filter its rows, and a line
-//  under its bar says when the machine has no Disk II controller.
+//  under its bar indicates a machine with no Disk II controller. Under the
+//  list is a hex view of the sectors its selected rows read or wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -145,6 +188,12 @@ public:
     void                              ApplyLogDeltas   (const DebugLogDeltas & deltas, bool isWindowVisible) override;
     bool                              AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
+    LogHexPart                      & GetHexPart          () const { return *m_hex; }
+    void                              SetTextZoom         (float zoom) override;
+    bool                              Tick                (int64_t nowMs) override;
+    bool                              RouteContentMouse   (const DxuiMouseEvent & ev) override;
+    void                              AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+
 protected:
     std::wstring                      GetModelText     (bool isSelectedOnly) const override;
     std::string                       GetOptionsText   () const override;
@@ -158,13 +207,14 @@ private:
     static constexpr int  kErrorDip = 20;
 
     void  SetBarEntries ();
+    void  OnHexChanged  ();
 
     DxuiWindow                    & m_paneWindow;
     IPaneBars                     & m_paneBars;
     IPaneRouting                  & m_paneRouting;
     IPanePlaces                   & m_panePlaces;
-    const DebuggerPaneLook        & m_look;
     std::unique_ptr<DiskLogPane>    m_model;
+    std::unique_ptr<LogHexPart>     m_hex;
     DxuiLabel                     * m_error       = nullptr;
 };
 
@@ -236,12 +286,18 @@ public:
 
     IoLogPane                   & GetModel       () const { return *m_model; }
 
+    //  The video log's graph and frame picture; null in the sound log.
+    VideoGraphPart              * GetGraphPart   () const { return m_videoGraph; }
+
     void                          CreateControls () override;
     void                          Configure      () override;
     void                          AddToDock      (DxuiDockSite & dock) override;
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
+    bool                          AddMenuItems   (DxuiListView * list, int row, PaneMenuItems & items) override;
 
+    //  Moves the machine to just after a row's instruction in its history.
+    void                          GoToRow        (int row);
 
     //  What Clear and Save run, for the log this pane shows.
     void                          Clear          ();
@@ -257,14 +313,22 @@ protected:
     IEventLogFilter  * GetColumnFilters () const override;
 
 private:
-    bool          IsVideo          () const { return m_kind == DebugLogKind::Video; }
-    void          SetBarEntries    ();
+    bool                   IsVideo         () const { return m_kind == DebugLogKind::Video; }
+    void                   SetBarEntries   ();
+    void                   AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries);
+    void                   ShowModelRows   ();
+    void                   ShowReadsLane   ();
+    void                   OpenRepeats     (int row, bool isOpen);
+    std::optional<size_t>  GetRowIndex     (int row) const;
 
-    IPaneDialogs                & m_paneDialogs;
-    IPaneBars                   & m_paneBars;
-    IPaneRouting                & m_paneRouting;
-    IPanePlaces                 & m_panePlaces;
-    IPaneCommands               & m_paneCommands;
-    const LatestSnapshot        & m_latest;
-    std::unique_ptr<IoLogPane>    m_model;
+    IPaneDialogs                      & m_paneDialogs;
+    IPaneBars                         & m_paneBars;
+    IPaneRouting                      & m_paneRouting;
+    IPanePlaces                       & m_panePlaces;
+    IPaneCommands                     & m_paneCommands;
+    IPaneNavigator                    & m_navigator;
+    const LatestSnapshot              & m_latest;
+    std::unique_ptr<IoLogPane>          m_model;
+    VideoGraphPart                    * m_videoGraph = nullptr;     // m_laneGraph, as the log's kind of graph
+    SoundGraphPart                    * m_soundGraph = nullptr;
 };

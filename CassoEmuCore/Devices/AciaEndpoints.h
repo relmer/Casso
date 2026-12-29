@@ -29,6 +29,7 @@ public:
     void        OnByteTransmitted     (Byte value) override;
     void        OnModemControlChanged (bool dtr, bool rts) override;
     bool        IsLoopback            () const override { return true; }
+    std::string GetDescription        () const override { return "loopback plug"; }
 
 private:
     Acia6551 *    m_acia = nullptr;
@@ -53,6 +54,8 @@ public:
     HRESULT     Open   (const string & path);
     void        Close  ();
     bool        IsOpen () const { return m_file.is_open (); }
+
+    std::string GetDescription () const override { return "file"; }
 
     void        OnByteTransmitted (Byte value) override;
 
@@ -95,6 +98,7 @@ public:
     void        Tick              (uint32_t cpuCycles);
 
     bool        IsReady           () const { return m_ready; }
+    std::string GetDescription    () const override { return m_ready ? "ImageWriter II, ready" : "ImageWriter II, busy"; }
 
 private:
     //  Cycles between checks of a busy ring: about a millisecond.

@@ -150,7 +150,7 @@ Error:
 //
 //  StockMachines::LoadSavedConfig
 //
-//  The user's changes, such as a slot disabled in Settings > Hardware, are
+//  The user's changes, such as a slot disabled in Machine configuration, are
 //  merged over the configuration before it's built. When the merge fails,
 //  the configuration is built without them.
 //

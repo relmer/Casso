@@ -669,7 +669,7 @@ public:
             (void) machine.GetCpu()->StepOne();
         }
 
-        card.GetDrive().RecordFastAccess (BlockDeviceOp::Read, 7, 0, *machine.GetCpu()->GetBusCyclePtr());
+        card.GetDrive().RecordFastAccess (BlockDeviceOp::Read, 7, 0, {}, *machine.GetCpu()->GetBusCyclePtr());
         machine.GetStorage().SampleHardDisks (sample);
         machine.GetStorage().GetReplayMedia  (media);
 

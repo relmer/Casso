@@ -92,6 +92,9 @@ public:
     //  routine jumps to the slot instead, as PR#n or Cn00G does.
     void  SetBootSlot (int slot) noexcept { m_bootSlot = slot; UpdateInstrumented(); }
 
+    //  Ends the slice after the instruction in progress.
+    void  EndSlice    () noexcept { m_isSliceEnding = true; UpdateInstrumented(); }
+
 private:
     //  The cards with separate processors catch up every 16,384 cycles.
     static constexpr int  kCatchUpShift = 14;
@@ -105,7 +108,7 @@ private:
     Byte  FinishApple3Step    (Byte cycles);
     void  AdvanceClock        (Byte cycles);
     Byte  FinishRecordedStep  ();
-    bool  IsSliceOver         (Byte cycles) const;
+    bool  IsSliceOver         (Byte cycles);
     void  CatchUpCards        ();
     void  CountResetHold      ();
     void  StartBootSlot       (EmuCpu & cpu);
@@ -125,9 +128,10 @@ private:
     JamLog                       m_jams;
     int                          m_bootSlot        = 0;
 
-    //  Any of the hook, the recorder, the watch and the boot slot is set: the
-    //  one test each instruction makes for all four. With the recorder alone,
-    //  set whenever history is on, one more test skips the other three.
+    //  Any of the hook, the recorder, the watch, the boot slot and the end of
+    //  the slice is set: the one test each instruction makes for all. With the recorder alone,
+    //  set whenever history is on, one more test skips the others.
     bool                         m_isInstrumented  = false;
-    bool                         m_isControlled    = false;    // any of the four but the recorder
+    bool                         m_isControlled    = false;    // any but the recorder
+    bool                         m_isSliceEnding   = false;
 };

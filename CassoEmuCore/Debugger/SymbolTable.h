@@ -21,6 +21,11 @@
 //  its value is not an address: an address never looks up to it, so it
 //  labels nothing in a disassembly, and a load offset leaves it where it is.
 //
+//  cc65 adds an underscore to a C name to make its label. In a table with C
+//  names, draw is the C name of the label _draw. A C name resolves ahead of
+//  every table's symbols, and only in its exact case, so draw is the
+//  program's function and DRAW is the ROM's.
+//
 //  A symbol in a bank is found by its address only while the view resolver
 //  returns that bank for the address. With no resolver it is found in every
 //  bank.
@@ -51,6 +56,11 @@ public:
     //  Clearing the table unhides it.
     void     SetHidden    (SymbolTableId table, bool isHidden);
     bool     IsHidden     (SymbolTableId table) const { return m_isHidden[(int) table]; }
+
+    //  Whether a table's labels are from a cc65 C program. Clearing the
+    //  table turns this off.
+    void     SetCNames    (SymbolTableId table, bool hasCNames);
+    bool     HasCNames    (SymbolTableId table) const { return m_hasCNames[(int) table]; }
     size_t   GetCount     (SymbolTableId table) const;
     void     GetAll       (SymbolTableId table, std::vector<SymbolInfo> & symbols) const;
 
@@ -72,6 +82,13 @@ public:
 
     //  The same for code that ran at resolved, the address in its bank.
     bool     TryFindNearestAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const;
+
+    //  The lookups with a C name in place of its label, for a list of
+    //  routines.
+    bool     TryFindRoutineName              (Word address, std::string & name) const;
+    bool     TryFindNearestRoutineName       (Word address, Word maxBack, std::string & name) const;
+    bool     TryFindRoutineAccessName        (Word address, const DebugAddress & resolved, std::string & name) const;
+    bool     TryFindNearestRoutineAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const;
 
     //  Every enabled table's name for one address, in table order. One
     //  address carries two names wherever reading it and writing it operate
@@ -135,14 +152,19 @@ private:
         View & operator= (const View &) { return *this; }
     };
 
-    bool             IsAt         (const Entry & entry, Word address) const;
-    static uint64_t  TakeRevision ();
-    void             NoteChange   () { m_revision = TakeRevision(); }
+    bool             IsAt              (const Entry & entry, Word address) const;
+    static uint64_t  TakeRevision      ();
+    const Entry    * FindCEntry        (const std::string & name, SymbolTableId & table) const;
+    bool             TryFindNear       (Word address, Word maxBack, bool isRoutine, std::string & name) const;
+    bool             TryFindNearAccess (Word address, const DebugAddress & resolved, Word maxBack, bool isRoutine, std::string & name) const;
+    std::string      GetRoutineName    (const std::string & label, SymbolTableId table) const;
+    void             NoteChange        () { m_revision = TakeRevision(); }
 
     std::vector<Entry>        m_tables[kTableCount];
     std::vector<std::string>  m_origins[kTableCount];
-    bool                      m_enabled[kTableCount]  = {};
-    bool                      m_isHidden[kTableCount] = {};
-    uint64_t                  m_revision              = TakeRevision();
+    bool                      m_enabled[kTableCount]   = {};
+    bool                      m_isHidden[kTableCount]  = {};
+    bool                      m_hasCNames[kTableCount] = {};
+    uint64_t                  m_revision               = TakeRevision();
     View                      m_view;
 };

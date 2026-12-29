@@ -52,6 +52,8 @@ bool DxuiListFind::SetSearch (const std::wstring & needle, bool matchCase, bool 
 //
 //  DxuiListFind::GetSpots
 //
+//  A row under a collapsed header is out of sight, and is not searched.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiListViewTypes::FindSpot> DxuiListFind::GetSpots() const
@@ -69,7 +71,10 @@ std::vector<DxuiListViewTypes::FindSpot> DxuiListFind::GetSpots() const
     {
         for (int row = first; row < last; row++)
         {
-            AddSpotsInRow (row, spots);
+            if (m_list.m_grouping.GetLineOfRow (row) >= 0)
+            {
+                AddSpotsInRow (row, spots);
+            }
         }
     }
 

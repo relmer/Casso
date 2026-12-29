@@ -11,6 +11,7 @@ class DebugSession;
 class ExecutionHandlers;
 class JsonValue;
 class WatchTable;
+struct WatchItem;
 
 
 
@@ -20,15 +21,14 @@ class WatchTable;
 //
 //  DebugProject
 //
-//  What the debugger has for one program (FR-166), as one value. The
-//  engine's part is the script the debugger's own SAVE and BPSAVE write, in
-//  AppleWin mode so it reads back exactly: breakpoints, watches, zero-page
-//  pointers, bookmarks, data directives and step filters; beside it each
-//  breakpoint's name, by its place in the script, and the symbol and debug
-//  files to load first. The window's part is its saved strings: the heat
-//  map's range sets, the disassembly options and the panes' states. The
-//  window's layout is not part of a project.
-//  The startup commands run, each in its mode, once the rest is in place.
+//  What the debugger has for one level of the debug project (FR-490), as one
+//  value: the level's items, each a command in AppleWin mode that adds it
+//  again with the number and the flags to set after, and the settings with
+//  one value, which only the innermost level's are used of. The settings are
+//  a script, the breakpoint undo history, and the window's saved strings: the
+//  heat map's range sets, the disassembly options and the panes' states. The
+//  window's layout is not part of a project. The startup commands run, each
+//  in its mode, once the rest is in place.
 //
 //  On disk it is JSON. A symbol file's path is written relative to the
 //  project's file when it lies beside or below it, so the project moves
@@ -40,12 +40,43 @@ struct DebugProject
 {
     struct SymbolFile
     {
-        SymbolTableId  table  = SymbolTableId::User;
+        SymbolTableId  table     = SymbolTableId::User;
         std::wstring   path;
-        int            offset = 0;
-        DebugAddress   bank;              // the bank a debug file loaded in; the current view for none
+        int            offset    = 0;
+        DebugAddress   bank;                  // the bank a debug file loaded in; the current view for none
+
+        //  It could not be loaded, so it stays in the list until its table
+        //  has another.
+        bool           isMissing = false;
 
         bool operator== (const SymbolFile &) const = default;
+    };
+
+    struct Symbol
+    {
+        SymbolTableId  table   = SymbolTableId::User;
+        std::string    name;
+        Word           address = 0;
+        DebugAddress   space;                 // the space the address is in
+
+        bool operator== (const Symbol &) const = default;
+    };
+
+    //  A breakpoint, data breakpoint, watch, pointer or bookmark: the command
+    //  that adds it, and the rest of its state. Only a breakpoint has the
+    //  members after `enabled`.
+    struct Item
+    {
+        int          id        = 0;
+        std::string  line;
+        bool         enabled   = true;
+        bool         temporary = false;
+        bool         stops     = true;
+        std::string  name;
+        std::string  log;
+        std::string  group;
+
+        bool operator== (const Item &) const = default;
     };
 
     struct StartupCommand
@@ -56,37 +87,38 @@ struct DebugProject
         bool operator== (const StartupCommand &) const = default;
     };
 
-    ProjectScope                   scope;
-    std::vector<SymbolFile>        symbolFiles;
-    std::vector<std::string>       engineScript;
-    std::map<size_t, std::string>  breakpointNames;   // by the breakpoint's place in BPL's order
-    std::map<size_t, std::string>  breakpointLogs;    // BPLOG's messages, by the same place
-    std::map<size_t, std::string>  breakpointGroups;  // BPGROUP's groups, by the same place
-    std::string                    rangeSets;
-    std::string                    disassemblyOptions;
-    std::vector<StartupCommand>    startupCommands;
+    ProjectScope                 scope;
+
+    std::vector<SymbolFile>      symbolFiles;
+    std::vector<Symbol>          symbols;
+    std::vector<Item>            breakpoints;
+    std::vector<Item>            watches;
+    std::vector<Item>            pointers;
+    std::vector<Item>            bookmarks;
+    std::vector<std::string>     stepFilters;
+    std::vector<std::string>     dataBlocks;
+
+    //  The number of each table's next entry.
+    int                          nextBreakpointId = 0;
+    int                          nextWatchId      = 0;
+    int                          nextBookmarkId   = 0;
+
+    std::vector<StartupCommand>  startupCommands;
+
+    //  The settings: each symbol table on or off, the CD directory, the
+    //  trace, the trace file, the profiler, the stopwatch, the stop settings
+    //  and the command mode.
+    std::vector<std::string>     settings;
 
     //  The cycle count RCC last started the trip count at.
-    uint64_t                       cycleMarker = 0;
-
-    //  The ids of the breakpoints and watchpoints, in BPL's order, and of the
-    //  watches and bookmarks, in their lists' order, with each table's next
-    //  id, so each comes back under its own id.
-    struct Ids
-    {
-        std::vector<int>  entries;
-        int               next = 0;
-
-        bool operator== (const Ids &) const = default;
-    };
-
-    Ids                            breakpointIds;
-    Ids                            watchIds;
-    Ids                            bookmarkIds;
+    uint64_t                     cycleMarker = 0;
 
     //  The Breakpoints pane's undo history, as BreakpointHistory::ToText
     //  formats it.
-    std::string                    breakpointUndo;
+    std::string                  breakpointUndo;
+
+    std::string                  rangeSets;
+    std::string                  disassemblyOptions;
 
     //  The window's other state by name, each the text its setting has: the
     //  heat map's and the event logs' options, the console history, the find
@@ -103,28 +135,39 @@ struct DebugProject
     std::wstring                 filePath;
     bool                         isAutomatic = true;
 
+    //  There was no file to read, so the level is new.
+    bool                         isNew = false;
+
     //  The file is there but could not be read, so the project is empty and
     //  is not saved over it.
     bool                         isUnreadable = false;
 
-    //  The engine's part, read from the session.
-    void  CaptureEngine (DebugSession & session, const ExecutionHandlers * execution = nullptr);
+    ProjectLevel  GetLevel () const { return scope.GetLevel(); }
 
-    //  The engine's part into the session, the old state cleared first: the
-    //  symbol files, then the script, then each breakpoint's name. A line that fails is
-    //  a line of the result, and the rest go on.
-    void  ApplyEngine   (DebugSession & session, std::vector<std::string> & failures) const;
+    //  The session's items at the project's level.
+    void  CaptureItems    (DebugSession & session);
 
-private:
-    bool  IsOtherDebugFile     (const DebugSession & session, const std::wstring & path) const;
-    void  RestoreBreakpointIds (DebugSession & session) const;
-    static void  RunScriptLine (DebugSession & session, const std::string & line, std::vector<int> & created,
-                                const std::function<void (const std::string &)> & run);
-    static void       RestoreWatchIds (WatchTable & table, const Ids & ids);
-    static JsonValue  IdsToJson       (const Ids & ids);
-    static void       IdsFromJson     (const JsonValue & object, const char * name, Ids & ids);
+    //  The session's settings, which the innermost level's project has.
+    void  CaptureSettings (DebugSession & session, const ExecutionHandlers * execution = nullptr);
 
-public:
+    //  Adds the items to the session at the project's level, after
+    //  RemoveItems. A line that fails is a line of the result, and the rest go
+    //  on. An item of an outer level with a number this level uses takes the
+    //  next free one.
+    void  ApplyItems      (DebugSession & session, std::vector<std::string> & failures);
+
+    //  Adds the breakpoints, watches, pointers, bookmarks and step filters the
+    //  session does not have, under new numbers, at a level; returns how many.
+    int   AddMissingItems (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures) const;
+
+    void  ApplySettings   (DebugSession & session, std::vector<std::string> & failures) const;
+
+    //  Removes a level's items from the session. A symbol table is loaded again
+    //  from the outer level's file for it.
+    static void  RemoveItems (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures);
+
+    //  How many items a level has in the session, of every kind.
+    static size_t  CountItems (DebugSession & session, ProjectLevel level);
 
     //  The project's file text, its paths relative to `directory`
     //  where they lie inside it.
@@ -134,12 +177,33 @@ public:
     //  `directory`; false, with the reason, for text that is not one.
     static bool  TryParse (const std::string & text, const std::wstring & directory, DebugProject & project, std::string & error);
 
-    static constexpr const char  * kpszFormat  = "casso-debug-project";
-    static constexpr int           kVersion    = 1;
+    static constexpr const char  * kpszFormat = "casso-debug-project";
+    static constexpr int           kVersion   = 2;
 
 private:
-    static std::vector<std::string>  SplitLines   (const std::string & script);
-    static std::string               MakeDataLine (const DataBlockEntry & entry);
-    static std::wstring              MakeRelative (const std::wstring & path, const std::wstring & directory);
-    static std::wstring              MakeAbsolute (const std::wstring & path, const std::wstring & directory);
+    static bool               TryRun             (DebugSession & session, const std::string & line, std::vector<std::string> & failures);
+    static void               ApplySymbolFile    (DebugSession & session, SymbolFile & file, std::vector<std::string> & failures);
+    static void               ApplyBreakpoint    (DebugSession & session, const Item & item, bool isKeepingId, std::vector<std::string> & failures);
+    static void               ApplyWatch         (DebugSession & session, WatchTable & table, const Item & item, bool isKeepingId, std::vector<std::string> & failures);
+    static void               ApplyPointer       (DebugSession & session, const Item & item, bool isKeepingSlot, std::vector<std::string> & failures);
+    static void               RemoveSymbols      (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures);
+    static void               CaptureWatches     (const WatchTable & table, int kind, ProjectLevel level, std::vector<Item> & items);
+    static int                GetHighestId       (const std::vector<Item> & items);
+
+    static JsonValue          ItemsToJson        (const std::vector<Item> & items);
+    static void               ItemsFromJson      (const JsonValue & object, const char * name, std::vector<Item> & items);
+    static JsonValue          LinesToJson        (const std::vector<std::string> & lines);
+    static void               LinesFromJson      (const JsonValue & object, const char * name, std::vector<std::string> & lines);
+    static bool               TryCheckMembers    (const JsonValue & object, std::string & error);
+    void                      ReadItems          (const JsonValue & object, const std::wstring & directory);
+    void                      ReadSettings       (const JsonValue & object);
+    void                      ReadStartup        (const JsonValue & root);
+
+    static void               AddBank            (std::vector<std::pair<std::string, JsonValue>> & entry, const DebugAddress & bank);
+    static void               ReadBank           (const JsonValue & entry, DebugAddress & bank);
+
+    static std::string        MakeSkipLine       (const StepFilterEntry & entry);
+    static std::string        MakeDataLine       (const DataBlockEntry & entry);
+    static std::wstring       MakeRelative       (const std::wstring & path, const std::wstring & directory);
+    static std::wstring       MakeAbsolute       (const std::wstring & path, const std::wstring & directory);
 };

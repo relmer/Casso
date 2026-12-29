@@ -149,6 +149,8 @@ public:
     //  The file's document, opened if it is not, brought to the front of its
     //  group with `activate`, and scrolled so `line` is at its top when one
     //  is given; and a document closed.
+    //  A file that isn't open and isn't found is not opened. With `activate`,
+    //  a message box offers to browse for it.
     void                             Open           (int fileId, int line, bool activate);
     void                             Activate       (int slot);
     void                             ActivateFile   (int fileId);
@@ -160,8 +162,9 @@ public:
     void                             ShowLine       (int fileId, int line);
 
     //  The PC's file brought forward, opened if it is not open, at the PC's
-    //  line; false when the PC has no source line.
-    bool                             ShowPc         ();
+    //  line; false when the PC has no source line, or its file isn't found.
+    //  isReported puts a missing file in a message box.
+    bool                             ShowPc         (bool isReported = true);
 
     //  The banner's actions, then the text, of the document under the
     //  pointer or the one a drag began in.
@@ -202,6 +205,9 @@ private:
     static constexpr int  kFirstLooseFileId = 1 << 20;
 
     void                             FollowPc       (const DebuggerViewSnapshot & snapshot);
+    bool                             IsAvailable    (int fileId) const;
+    void                             ReportMissing  (int fileId);
+    void                             OpenDocument   (int fileId, int line, bool activate);
     void                             ShowLoad       (const DebuggerViewSnapshot & snapshot);
     void                             Restore        (const DebuggerViewSnapshot & snapshot);
     int                              GetSlotAt      (POINT atDip) const;
@@ -217,6 +223,7 @@ private:
     IPaneFocus                           & m_paneFocus;
     IPaneTabs                            & m_paneTabs;
     IPanePlaces                          & m_panePlaces;
+    IPaneDialogs                         & m_paneDialogs;
     IPaneCommands                        & m_paneCommands;
     const LatestSnapshot                 & m_latest;
     const DebuggerPaneParts              & m_parts;
@@ -225,6 +232,7 @@ private:
     std::vector<SourceDocuments::Saved>    m_saved;
     std::wstring                           m_loadedFor;
     std::pair<int, int>                    m_pcPlace       = { -1, 0 };
+    bool                                   m_isPcFileOpen  = false;   // the last stop's file has a document
     bool                                   m_hasFollowedPc = false;   // the PC's file has come forward at a stop
     int                                    m_macroLevel    = 0;
     int                                    m_activeSlot    = 0;

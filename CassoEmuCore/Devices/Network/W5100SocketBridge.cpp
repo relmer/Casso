@@ -622,11 +622,11 @@ std::string W5100SocketBridge::DescribeListenFailure (const ListenFailure & fail
 
     if (serialPort != 0 && onCard)
     {
-        text += std::format (", because the Super Serial Card in slot {} is already using that port. Change the card's serial connector on the Serial card tab in Settings.", serialPort);
+        text += std::format (", because the Super Serial Card in slot {} is already using that port. Change the card's serial connector on the Slots tab in Machine configuration.", serialPort);
     }
     else if (serialPort != 0)
     {
-        text += std::format (", because serial port {} is already using that port. Change that port's connector in Settings.", serialPort);
+        text += std::format (", because serial port {} is already using that port. Change that port's connector on the Ports tab in Machine configuration.", serialPort);
     }
     else if (inUse && failure.lastPort > failure.port)
     {

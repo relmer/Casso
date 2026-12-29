@@ -295,8 +295,8 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
       L"The strip across the top covers the period you chose. Each bar is one frame of video, about 1/60 of a second, "
       L"divided into the colors of its busiest routines. For a long period, each bar shows several frames. Hover over a bar for its "
       L"routines.\n\n"
-      L"Drag across bars to profile only that time, and turn the wheel to zoom. Alt+Left and Alt+Right, or the mouse's back "
-      L"and forward buttons, go back and forward through zooms and selections.",
+      L"Drag across bars to zoom in to that time, and turn the wheel to zoom in or out. Alt+Left and Alt+Right, or the mouse's "
+      L"back and forward buttons, go back and forward through zooms.",
       DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::ProfilerView, L"Views",

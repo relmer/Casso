@@ -181,20 +181,15 @@ void WindowManager::SaveWindowPlacement (HWND hwnd, bool fullscreen)
 
     if (savable && zoomed)
     {
-        WINDOWPLACEMENT  wp     = { sizeof (wp) };
-        RECT             border = DxuiWindowFrame::GetBorder (hwnd);
-
+        WINDOWPLACEMENT  wp = { sizeof (wp) };
 
 
 
         savable = GetWindowPlacement (hwnd, &wp);
-        //  The normal position is a WINDOW rect; everything here is stored as
-        //  a visible one, so it loses the border the same way.
-        wr             = wp.rcNormalPosition;
-        wr.left       += border.left;
-        wr.top        += border.top;
-        wr.right      -= border.right;
-        wr.bottom     -= border.bottom;
+        //  The normal position is a WINDOW rect, and a visible one is saved.
+        //  The border to remove is a restored window's. The maximized window's
+        //  is wider, and removing it shrank the window on every restore.
+        wr      = DxuiWindowFrame::RemoveBorder (wp.rcNormalPosition, DxuiWindowFrame::GetRestoredBorder (hwnd));
     }
 
     if (savable)

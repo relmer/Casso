@@ -642,6 +642,8 @@ Byte ClipboardManager::DrainPasteBuffer (uint32_t cyclesElapsed)
             ch = static_cast<Byte> (m_pasteBuffer[0]);
             m_pasteBuffer.erase (m_pasteBuffer.begin());
         }
+
+        keyboard->SetPasteRemaining (m_pasteBuffer.size());
     }
 
     // ch stays 0 for an empty buffer; 0 is not a key the paste path ever

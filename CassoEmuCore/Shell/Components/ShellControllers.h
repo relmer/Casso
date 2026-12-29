@@ -42,8 +42,8 @@ public:
 
     // Controllers and players. PickPlayer and PickControllerProfile take
     // their arguments BY VALUE: they arrive from a picker row's dispatch, and
-    // picking rebuilds the rows. StartNewControllerProfile opens Settings on
-    // the Controllers page with the New Profile dialog up. A mode that cannot
+    // picking rebuilds the rows. StartNewControllerProfile opens Machine
+    // configuration on the Controllers page with the New Profile dialog up. A mode that cannot
     // have Player 1's keys and mouse turns them off.
     void  PickPlayer                (size_t player, PlayerEntry entry);
     void  SetPlayerMode             (size_t player, PlayerMode mode);
@@ -61,7 +61,7 @@ public:
     // once a second to the debugger, while CASSO_CONTROLLER_TRACE is set.
     void  TraceControllerState ();
 
-    // For the Settings sheet's Controllers page. Null before Start and after
+    // For Machine configuration's Controllers page. Null before Start and after
     // Stop.
     ControllerInputService *  GetControllerService () const { return m_controllerService.get(); }
 

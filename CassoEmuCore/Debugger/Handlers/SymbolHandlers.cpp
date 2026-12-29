@@ -264,7 +264,7 @@ void SymbolHandlers::List (DebugSession & session, const DebugCommand & command,
     if (!text.empty() && !SymbolTable::TryGetTableId (text, table))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "SYMLIST takes a table: MAIN, BASIC, ASM, USER, USER2, SRC, SRC2, DOS33 or PRODOS.");
+                        "SYMLIST takes a table: MAIN, BASIC, ASM, USER, USER2, SRC, SRC2, DOS33, or PRODOS.");
         return;
     }
 
@@ -393,7 +393,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     //  its symbols resolve in commands.
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
     session.SetLabelCheck (table);
 
     lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
@@ -488,7 +488,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
 
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin  (table, base);
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
     session.GetFiles().SetDebugFileLines ({});
     session.GetFiles().SetDebugFileData ({});
     session.GetFiles().SetSourceTexts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
@@ -576,10 +576,11 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     else
     {
         session.GetSymbols().SetEnabled (table, true);
+        session.GetSymbols().SetCNames  (table, hasCSymbols);
         session.GetSymbols().AddOrigin  (table, base);
     }
 
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, bank);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, bank, session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
 
     //  A listing has the bytes of each of its lines; a debug file's source
     //  has the mnemonic of each instruction line, and its data directives.
@@ -937,7 +938,7 @@ void SymbolHandlers::Add (DebugSession & session, const DebugCommand & command, 
 
     TryGetTable (command, table);
     session.GetSymbols().Add (table, command.text, address);
-    session.GetFiles().NoteAddedSymbol (table, command.text, command.a1);
+    session.GetFiles().NoteAddedSymbol (table, command.text, address, command.level.value_or (session.GetLevels().GetSymbolLevel()));
     data.symbols.push_back ({ command.text, command.a1, table, false, 0, address });
     reply.data = data;
 }

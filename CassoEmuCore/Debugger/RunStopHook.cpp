@@ -94,6 +94,7 @@ void RunStopHook::Begin (const RunRequest & request)
     m_startLine    = GetStepLine (pc);
     m_startDepth   = (GetStepPosition (pc) != nullptr) ? GetStepPosition (pc)->inlineDepth : 0;
     m_isInlineOut  = IsInlineStepOut (request, pc);
+    m_isFromC      = GetStepPosition (pc) != nullptr && GetStepPosition (pc)->type == DebugLineType::External;
 
     m_isInterruptTaken = false;
     SetFilter (&s_kEveryInstruction);
@@ -447,7 +448,9 @@ bool RunStopHook::IsRunComplete (Word pc, Byte sp) const
 //  jump after it: the loop of a function that pulled a saved byte.
 //
 //  Every assembler line is a statement at inline depth 0, so only C lines
-//  differ from stepping by line alone.
+//  differ from stepping by line alone. A step from a C line passes the
+//  assembly of a library or a compiler, and stops at the next C line or in
+//  the program's hand-written assembly.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -456,7 +459,8 @@ bool RunStopHook::IsSourceStepComplete (Word pc, Byte sp) const
     const SourcePosition                * position    = GetStepPosition (pc);
     std::optional<std::pair<int, int>>    line        = GetStepLine (pc);
     bool                                  isNewLine   = line.has_value() && line != m_startLine;
-    bool                                  isStatement = position != nullptr && position->isStatement;
+    bool                                  isPassed    = m_isFromC && position != nullptr && position->isSupport;
+    bool                                  isStatement = position != nullptr && position->isStatement && !isPassed;
     int                                   depth       = (position != nullptr) ? position->inlineDepth : 0;
     bool                                  hasReturned = GetStack() == m_startStack && sp > m_startSp && IsReturn (m_lastOpcode);
     bool                                  isComplete  = false;
@@ -715,9 +719,10 @@ std::optional<std::pair<int, int>> RunStopHook::GetStepLine (Word pc) const
 //
 //  RunStopHook::GetStepPosition
 //
-//  The position at an address that a source step compares: the innermost for
-//  a step into or out, the outermost for a step over. Null where no line
-//  produced the address, and where the line table's bank isn't mapped.
+//  The position at an address that a source step compares: a C line where
+//  there is one, or else the innermost for a step into or out, and the
+//  outermost for a step over. Null where no line produced the address, and
+//  where the line table's bank isn't mapped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -746,7 +751,7 @@ const SourcePosition * RunStopHook::GetStepPosition (const RunRequest & request,
         return nullptr;
     }
 
-    return (request.kind == RunKind::StepOver) ? &positions->front() : &positions->back();
+    return (request.kind == RunKind::StepOver) ? &positions->front() : request.lineTable->GetInnermostAt (pc);
 }
 
 

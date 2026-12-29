@@ -153,11 +153,14 @@ void DebugViewPublisher::MergeLive (const DebuggerViewSnapshot & live, DebuggerV
     snapshot.history          = live.history;
     snapshot.profile          = live.profile;
     snapshot.profileByAddress = live.profileByAddress;
+    snapshot.builtProfile     = live.builtProfile;
     snapshot.isProfiling      = live.isProfiling;
     snapshot.profileProgress  = live.profileProgress;
     snapshot.dataBlocks       = live.dataBlocks;
     snapshot.stepFilters      = live.stepFilters;
     snapshot.traceFind        = live.traceFind;
+    snapshot.symbolFiles      = live.symbolFiles;
+    snapshot.projects         = live.projects;
 
     snapshot.trace.entryCount        = live.trace.entryCount;
     snapshot.trace.skip              = live.trace.skip;

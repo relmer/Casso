@@ -119,6 +119,8 @@ public:
     const string &  GetAttachmentProblem () const { return m_attachmentProblem; }
 
 private:
+    static std::string  FormatSwitches (const SscSwitches & switches);
+
     int             m_slot              = 0;
     Word            m_ioStart           = 0;
     Word            m_ioEnd             = 0;

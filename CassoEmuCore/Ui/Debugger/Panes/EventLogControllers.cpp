@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Debugger/SymbolTable.h"
 #include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
@@ -10,6 +11,11 @@
 #include "Ui/Debugger/Panes/DiskLogPane.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogGraphPart.h"
+#include "Ui/Debugger/Panes/LogHexPart.h"
+#include "Ui/Debugger/Panes/SoundGraphPart.h"
+#include "Ui/Debugger/Panes/VideoFrameModes.h"
+#include "Ui/Debugger/Panes/VideoGraphPart.h"
 #include "Ui/Debugger/ToolbarBoxEntry.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -25,6 +31,11 @@ static constexpr int  s_kInputPair0        = 8;
 static constexpr int  s_kInputPair1        = 9;
 static constexpr int  s_kIoLogClear        = 10;
 static constexpr int  s_kIoLogSave         = 11;
+static constexpr int  s_kVideoRepeats      = 12;
+static constexpr int  s_kVideoReads        = 13;
+static constexpr int  s_kLogGraph          = 14;
+static constexpr int  s_kLogGraphZoomIn    = 15;
+static constexpr int  s_kLogGraphZoomOut   = 16;
 
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
@@ -45,6 +56,7 @@ EventLogController::EventLogController (const DebuggerPaneParts & parts, std::ws
     m_paneDialogs (parts.dialogs),
     m_paneLayout  (parts.layout),
     m_paneRouting (parts.routing),
+    m_look        (parts.look),
     m_windowHost  (parts.windowHost),
     m_id          (id),
     m_title       (std::move (title)),
@@ -102,6 +114,7 @@ void EventLogController::ConfigureColumnFilters()
         ShowColumnFilter ((size_t) column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom });
     });
 
+    m_list->SetFilterAlwaysShown (true);
     ShowFilterState();
 }
 
@@ -139,14 +152,45 @@ void EventLogController::ShowFilterState()
 //
 //  EventLogController::ShowColumnFilter
 //
-//  A column of values lists each value its events show, checked while the
-//  list shows it; a check filters at once and leaves the menu open, as File
-//  Explorer's does. A column of numbers offers the comparisons. Clear filter
-//  ends the column's filter.
+//  Opens the column's filter under its heading's chevron.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    m_filterCommands.clear();
+    items = GetColumnFilterItems (m_list, column, m_filterCommands);
+
+    if (!items.empty() && m_paneWindow.GetPopupHost() != nullptr)
+    {
+        DxuiContextMenu::ShowUnder (*m_paneWindow.GetPopupHost(), chevronPx, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetColumnFilterItems
+//
+//  A column of values lists each value its events show, checked while the
+//  list shows it; a check filters at once and leaves the menu open, as File
+//  Explorer's does. A column of numbers offers the comparisons, and one of
+//  text the text it contains or doesn't. Clear filter
+//  ends the column's filter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EventLogController::GetColumnFilterItems (
+    DxuiListView                               * list,
+    size_t                                       column,
+    std::vector<std::shared_ptr<DxuiCommand>>  & commands)
 {
     static constexpr std::pair<IEventLogFilter::Op, const wchar_t *>  s_kComparisons[] =
     {
@@ -160,12 +204,10 @@ void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
 
 
 
-    if (filters == nullptr || m_paneWindow.GetPopupHost() == nullptr)
+    if (filters == nullptr || list != m_list)
     {
-        return;
+        return items;
     }
-
-    m_filterCommands.clear();
 
     if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Values)
     {
@@ -185,34 +227,38 @@ void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
             };
 
             items.push_back (DxuiPopupMenuItem::ForCommand (command));
-            m_filterCommands.push_back (std::move (command));
+            commands.push_back (std::move (command));
         }
     }
     else if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Compare)
     {
         for (const auto & [op, label] : s_kComparisons)
         {
-            m_filterCommands.push_back (DebuggerMenuCommand::Make (label, [this, column, op] { AskComparison (column, op); }));
-            items.push_back (DxuiPopupMenuItem::ForCommand (m_filterCommands.back()));
+            commands.push_back (DebuggerMenuCommand::Make (label, [this, column, op] { AskComparison (column, op); }));
+            items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
         }
+    }
+    else if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Text)
+    {
+        commands.push_back (DebuggerMenuCommand::Make (L"Contains...", [this, column] { AskTextMatch (column, false); }));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
+        commands.push_back (DebuggerMenuCommand::Make (L"Doesn't contain...", [this, column] { AskTextMatch (column, true); }));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
     }
 
     if (filters->IsFiltered (column))
     {
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        m_filterCommands.push_back (DebuggerMenuCommand::Make (L"Clear filter", [this, filters, column]
+        commands.push_back (DebuggerMenuCommand::Make (L"Clear filter", [this, filters, column]
         {
             filters->ClearFilter (column);
             ShowFilterState();
             SaveOptions();
         }));
-        items.push_back (DxuiPopupMenuItem::ForCommand (m_filterCommands.back()));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
     }
 
-    if (!items.empty())
-    {
-        DxuiContextMenu::ShowUnder (*m_paneWindow.GetPopupHost(), chevronPx, std::move (items));
-    }
+    return items;
 }
 
 
@@ -251,7 +297,7 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter {}", heading), isBetween ? L"From and to" : L"Value",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isBetween ? L"From and to" : L"Value",
                                   isBetween ? L"100 to 200" : L"as the column shows it",
                                   [filters, column, isBetween, split] (const std::wstring & text, std::wstring & error)
     {
@@ -295,6 +341,44 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EventLogController::AskTextMatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AskTextMatch (size_t column, bool isExcluded)
+{
+    IEventLogFilter              * filters = GetColumnFilters();
+    std::wstring                   heading = (column < m_list->GetColumnCount()) ? m_list->GetColumnAt (column).title : std::wstring();
+    std::optional<std::wstring>    typed;
+
+
+
+    if (filters == nullptr)
+    {
+        return;
+    }
+
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
+                                         [] (const std::wstring & text, std::wstring & error)
+    {
+        error = text.empty() ? L"Type the text to look for." : L"";
+        return !text.empty();
+    });
+
+    if (typed.has_value())
+    {
+        filters->SetTextMatch (column, { *typed, isExcluded });
+        ShowFilterState();
+        SaveOptions();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EventLogController::ConfigureBar
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -328,6 +412,11 @@ std::string EventLogController::LoadOptions()
     SetOptionsText (text);
     m_isOpened = text.find ("open=1") != std::string::npos;
 
+    if (m_groups != nullptr)
+    {
+        m_groups->SetEveryRowShown (text.find (";everyEntry=1") != std::string::npos);
+    }
+
     if (GetColumnFilters() != nullptr)
     {
         GetColumnFilters()->SetFilterText (text);
@@ -355,7 +444,8 @@ void EventLogController::SaveOptions()
 
     if (windowHost != nullptr)
     {
-        windowHost->SetDebuggerEventLogOptions (m_kind, GetOptionsText() + (GetColumnFilters() != nullptr ? ";" + GetColumnFilters()->GetFilterText() : std::string()) + (m_isOpened ? ";open=1" : ""));
+        windowHost->SetDebuggerEventLogOptions (m_kind, GetOptionsText() + (GetColumnFilters() != nullptr ? ";" + GetColumnFilters()->GetFilterText() : std::string()) +
+                                                        ((m_groups != nullptr && m_groups->IsEveryRowShown()) ? ";everyEntry=1" : "") + (m_isOpened ? ";open=1" : ""));
     }
 }
 
@@ -395,6 +485,244 @@ std::shared_ptr<DxuiCommand> EventLogController::AddEntry (
     entries.push_back (std::move (entry));
 
     return command;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddHexEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<DxuiCommand> EventLogController::AddHexEntry (std::vector<DxuiToolbar::Entry> & entries)
+{
+    static constexpr int  kHexEntry = 22;
+
+
+
+    return AddEntry (entries, kHexEntry, L"Hex view", L"Show the selected rows' bytes in a hex view under the list", DxuiToolbar::Kind::Toggle, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::ConfigureGroups
+//
+//  The list is at the same row after one opens or closes, and doesn't move to
+//  its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::ConfigureGroups (ILogGroups & groups)
+{
+    m_groups = &groups;
+
+    m_list->SetOnTreeToggled ([this] (int row, bool isOpen)
+    {
+        DxuiListView::ScrollPlace  place = m_list->GetScrollPlace();
+
+
+
+        m_groups->OpenGroup    (row, isOpen);
+        m_groups->Refresh();
+        m_list->SetScrollPlace (place);
+        m_paneLayout.Repaint();
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddGroupEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddGroupEntry (std::vector<DxuiToolbar::Entry> & entries)
+{
+    static constexpr int          kGroupEntry = 25;
+    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Group entries", L"Show entries that are parts of one thing on one row",
+                                                          DxuiToolbar::Kind::Toggle, 0);
+
+
+
+    command->isChecked = [this] { return !m_groups->IsEveryRowShown(); };
+    command->isEnabled = [this] { return m_groups->HasGroups(); };
+    command->dispatch  = [this]
+    {
+        m_groups->SetEveryRowShown (!m_groups->IsEveryRowShown());
+        m_groups->Refresh();
+        SaveOptions();
+        m_paneLayout.Repaint();
+    };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddGraphEntries
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip)
+{
+    std::shared_ptr<DxuiCommand>  command;
+
+
+
+    command            = AddEntry (entries, s_kLogGraph, L"Graph", tip, DxuiToolbar::Kind::Toggle, 1);
+    command->isChecked = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this]
+    {
+        m_laneGraph->Show  (!m_laneGraph->IsShown());
+        OnGraphChanged();
+        m_paneLayout.RelayoutDock();
+        m_paneLayout.Repaint();
+    };
+
+    command            = AddEntry (entries, s_kLogGraphZoomIn, L"Zoom in", L"Show half as much time", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2ZoomIn;
+    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this] { (void) m_laneGraph->Zoom (true); };
+    entries.back().iconOnly = true;
+
+    command            = AddEntry (entries, s_kLogGraphZoomOut, L"Zoom out", L"Show twice as much time", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2ZoomOut;
+    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+    command->dispatch  = [this] { (void) m_laneGraph->Zoom (false); };
+    entries.back().iconOnly = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::OnGraphChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::OnGraphChanged()
+{
+    UpdateMinimum();
+    SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetMinimumDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int EventLogController::GetMinimumDip() const
+{
+    return (m_laneGraph != nullptr) ? m_laneGraph->GetMinimumDip() : kMinListDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::UpdateMinimum
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::UpdateMinimum()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (GetMinimumDip());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetGraphOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string EventLogController::GetGraphOptions() const
+{
+    return (m_laneGraph != nullptr) ? m_laneGraph->GetOptionsText() : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::SetGraphOptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::SetGraphOptions (const std::string & text)
+{
+    if (m_laneGraph != nullptr)
+    {
+        m_laneGraph->SetOptionsText (text);
+        UpdateMinimum();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController mouse and zoom
+//
+//  A log with no graph here has no use for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EventLogController::RouteEarlyMouse   (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteEarlyMouse (ev, m_frame.get()); }
+bool EventLogController::RouteContentMouse (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteMouse (ev); }
+bool EventLogController::RouteMiddleMouse  (const DxuiMouseEvent & ev)            { return m_laneGraph != nullptr && m_laneGraph->RouteMiddleMouse (ev); }
+bool EventLogController::ZoomContent       (float notches, std::optional<POINT>)  { return m_laneGraph != nullptr && m_laneGraph->Zoom (notches > 0.0f); }
+bool EventLogController::ResetContentZoom()                                      { return m_laneGraph != nullptr && m_laneGraph->ResetZoom(); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::RepaintGroups
+//
+//  A row already in the list has new text once entries are added to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::RepaintGroups()
+{
+    if (m_groups != nullptr && m_groups->TakeGroupChange())
+    {
+        m_paneLayout.Repaint();
+    }
 }
 
 
@@ -454,6 +782,32 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
     m_isApple3    = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "apple3.memory"; });
     m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk" || panel.id == "apple3.disk"; });
+
+    if (snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
+    {
+        m_symbols = snapshot.symbols->lookup;
+        m_paneLayout.Repaint();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::FindSymbol
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EventLogController::FindSymbol (Word address) const
+{
+    constexpr Word  kMaxBack = 0xFF;
+    std::string     name;
+
+
+
+    return (m_symbols != nullptr && m_symbols->TryFindNearestName (address, kMaxBack, name)) ? TextEncoding::NarrowToWide (name) : std::wstring();
 }
 
 
@@ -516,12 +870,23 @@ bool EventLogController::CopyRows (bool isAll)
 //
 //  EventLogController::RouteEditKey
 //
-//  Ctrl+C in the log's list copies its selected rows.
+//  Ctrl+C in the log's list copies its selected rows. The graph's keys work
+//  from anywhere in the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EventLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 {
+    std::vector<IDxuiControl *>  controls = GetControls();
+    bool                         isInPane = focused != nullptr && std::ranges::find (controls, focused) != controls.end();
+
+
+
+    if (m_laneGraph != nullptr && isInPane && m_laneGraph->RouteKey (ev))
+    {
+        return true;
+    }
+
     return ev.kind == DxuiKeyEventKind::Down && ev.ctrl && !ev.alt && !ev.shift && ev.vk == 'C' && focused == m_list && CopyRows (false);
 }
 
@@ -608,7 +973,7 @@ DiskLogController::DiskLogController (const DebuggerPaneParts & parts) :
     m_paneBars (parts.bars),
     m_paneRouting (parts.routing),
     m_panePlaces (parts.places),
-    m_look (parts.look)
+    m_hex (std::make_unique<LogHexPart> (parts))
 {
 }
 
@@ -657,6 +1022,9 @@ void DiskLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (DebugLogKind::Disk, request);
         }
     });
+
+    ConfigureGroups (*m_model);
+    m_hex->Create   (m_list, kMinListDip, [this] { OnHexChanged(); });
 }
 
 
@@ -672,6 +1040,7 @@ void DiskLogController::CreateControls()
 void DiskLogController::Configure()
 {
     m_model->Configure();
+    m_hex->Configure();
     ConfigureColumnFilters();
     (void) LoadOptions();
 
@@ -715,12 +1084,12 @@ void DiskLogController::Configure()
 void DiskLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
-    m_frame->SetMinFillDip (kMinListDip);
+    m_frame->SetMinFillDip (m_hex->GetMinimumDip());
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_error, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kErrorDip); },
                       [this] { return !m_error->GetText().empty(); });
     m_frame->SetPartTextAligned (m_error);
-    m_frame->AddPart (m_list);
+    m_frame->AddPart (m_hex->GetContent());
 
     dock.AddPane (m_id, m_title, m_frame.get());
 }
@@ -737,7 +1106,7 @@ void DiskLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> DiskLogController::GetControls() const
 {
-    return { m_bar.GetSlot(), m_error, m_list, m_bar.GetBar() };
+    return { m_bar.GetSlot(), m_error, m_list, m_hex->GetSplitter(), m_hex->GetView(), m_bar.GetBar() };
 }
 
 
@@ -748,8 +1117,8 @@ std::vector<IDxuiControl *> DiskLogController::GetControls() const
 //
 //  DiskLogController::SetBarEntries
 //
-//  Find. The columns' chevrons filter the rows, and the columns are chosen
-//  from the heading's menu.
+//  The hex view's toggle, and Find. The columns' chevrons filter the rows,
+//  and the columns are chosen from the heading's menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -760,6 +1129,8 @@ void DiskLogController::SetBarEntries()
 
 
     m_commands.clear();
+    m_hex->ConfigureToggle (*AddHexEntry (entries));
+    AddGroupEntry (entries);
     entries.push_back (m_paneBars.GetFindEntry (m_id));
     m_bar.GetBar()->SetEntries (std::move (entries));
 }
@@ -838,6 +1209,8 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
 
     m_model->Refresh();
     m_model->FollowScroll();
+    m_hex->Update (*m_model);
+    RepaintGroups();
 
     invalid = m_hasDisk ? std::wstring() : std::wstring (L"This machine has no Disk II controller");
 
@@ -858,15 +1231,40 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskLogController::OnHexChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLogController::OnHexChanged()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (m_hex->GetMinimumDip());
+    }
+
+    m_hex->Update (*m_model);
+    SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskLogController model access
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DiskLogController::GetModelText (bool isSelectedOnly) const  { return m_model->GetText (isSelectedOnly); }
-std::string  DiskLogController::GetOptionsText() const                    { return m_model->GetOptionsText(); }
-void         DiskLogController::SetOptionsText (const std::string & text) { m_model->SetOptionsText (text); }
+std::string  DiskLogController::GetOptionsText() const                    { return m_model->GetOptionsText() + m_hex->GetOptionsText(); }
+void         DiskLogController::SetOptionsText (const std::string & text) { m_model->SetOptionsText (text); m_hex->SetOptionsText (text); }
 void         DiskLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
 size_t       DiskLogController::GetTextColumn() const                     { return DiskLogPane::kDetail; }
+void         DiskLogController::SetTextZoom (float zoom)                    { m_hex->SetTextZoom (zoom); }
+bool         DiskLogController::Tick (int64_t nowMs)                        { return m_hex->Tick (nowMs); }
+bool         DiskLogController::RouteContentMouse (const DxuiMouseEvent & ev) { return m_hex->RouteMouse (ev); }
+void         DiskLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items) { m_hex->AddMenuItems (clientPx, items); }
 IEventLogFilter * DiskLogController::GetColumnFilters() const { return m_model.get(); }
 
 
@@ -919,6 +1317,11 @@ void InputLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (DebugLogKind::Input, request);
         }
     });
+
+    m_model->SetSymbolFn   ([this] (Word address) { return FindSymbol (address); });
+    m_model->SetTextColors ([this] { return m_look.GetTextColors(); });
+
+    ConfigureGroups (*m_model);
 }
 
 
@@ -1005,6 +1408,7 @@ void InputLogController::SetBarEntries()
 
     m_commands.clear();
 
+    AddGroupEntry (entries);
     AddEntry (entries, s_kInputPair0, GetPairLabel (0).c_str(), L"View paddles 0 and 1 as joystick 0 or as two paddles", DxuiToolbar::Kind::DropDown, 1);
     AddEntry (entries, s_kInputPair1, GetPairLabel (1).c_str(), L"View paddles 2 and 3 as joystick 1 or as two paddles", DxuiToolbar::Kind::DropDown, 1);
 
@@ -1077,6 +1481,7 @@ void InputLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isW
     m_model->SetMouseButtonAtC063 (m_isTwoC);
     m_model->Refresh();
     m_model->FollowScroll();
+    RepaintGroups();
 }
 
 
@@ -1131,8 +1536,23 @@ IoLogController::IoLogController (const DebuggerPaneParts & parts, DebugLogKind 
     m_paneRouting (parts.routing),
     m_panePlaces (parts.places),
     m_paneCommands (parts.commands),
+    m_navigator (parts.navigator),
     m_latest (parts.latest)
 {
+    if (IsVideo())
+    {
+        std::unique_ptr<VideoGraphPart>  graph = std::make_unique<VideoGraphPart> (parts);
+
+        m_videoGraph = graph.get();
+        m_laneGraph  = std::move (graph);
+    }
+    else
+    {
+        std::unique_ptr<SoundGraphPart>  graph = std::make_unique<SoundGraphPart> (parts);
+
+        m_soundGraph = graph.get();
+        m_laneGraph  = std::move (graph);
+    }
 }
 
 
@@ -1168,6 +1588,23 @@ void IoLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (m_kind, request);
         }
     }, IsVideo());
+
+    m_model->SetTextColors ([this] { return m_look.GetTextColors(); });
+
+    m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
+    m_laneGraph->SetLog (m_model.get());
+
+    if (!IsVideo())
+    {
+        m_soundGraph->SetSounds (m_model->GetSounds());
+        ConfigureGroups         (*m_model);
+        return;
+    }
+
+    m_model->SetSymbolFn     ([this] (Word address)         { return FindSymbol (address); });
+    m_list->SetOnTreeToggled ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
+    m_list->SetOnActivateRow ([this] (int row)              { GoToRow (row); });
+    m_list->SetActivateOnDoubleClick (true);
 }
 
 
@@ -1210,9 +1647,9 @@ void IoLogController::Configure()
 void IoLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
-    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
-    m_frame->AddPart (m_list);
+    m_frame->AddPart (m_laneGraph->GetContent());
+    UpdateMinimum();
 
     dock.AddPane (m_id, m_title, m_frame.get());
 }
@@ -1229,7 +1666,15 @@ void IoLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> IoLogController::GetControls() const
 {
-    return { m_bar.GetSlot(), m_list, m_bar.GetBar() };
+    std::vector<IDxuiControl *>  controls = { m_bar.GetSlot() };
+
+
+
+    controls.append_range (m_laneGraph->GetControls());
+    controls.push_back (m_list);
+    controls.push_back (m_bar.GetBar());
+
+    return controls;
 }
 
 
@@ -1264,6 +1709,17 @@ void IoLogController::SetBarEntries()
     command->glyph    = s_kpszMdl2Save;
     command->dispatch = [this] { Save(); };
     entries.back().iconOnly = true;
+
+    if (IsVideo())
+    {
+        AddGraphEntries (entries, L"Show a graph of the display switches and a picture of one frame");
+        AddVideoEntries (entries);
+    }
+    else
+    {
+        AddGraphEntries (entries, L"Show a graph of the speaker and each sound channel");
+        AddGroupEntry   (entries);
+    }
 
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
@@ -1349,6 +1805,217 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
     m_model->SetIsApple3    (m_isApple3);
     m_model->Refresh();
     m_model->FollowScroll();
+
+    ShowReadsLane();
+    m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+
+    if (m_model->TakeCountChange())
+    {
+        m_paneLayout.Repaint();
+    }
+
+    RepaintGroups();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::AddVideoEntries
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries)
+{
+    std::shared_ptr<DxuiCommand>  command;
+
+
+
+    command            = AddEntry (entries, s_kVideoRepeats, L"Group entries", L"Show changes that repeat in every frame on one row", DxuiToolbar::Kind::Toggle, 2);
+    command->isChecked = [this] { return !m_model->IsRepeatsShown(); };
+    command->isEnabled = [this] { return m_model->HasRepeats(); };
+    command->dispatch  = [this] { m_model->SetRepeatsShown (!m_model->IsRepeatsShown()); ShowModelRows(); };
+
+    command            = AddEntry (entries, s_kVideoReads, L"Timing reads", L"Show reads of the vertical blanking switch and the floating bus, which programs use for timing", DxuiToolbar::Kind::Toggle, 2);
+    command->isChecked = [this] { return m_model->IsReadsShown(); };
+    command->dispatch  = [this] { m_model->SetReadsShown (!m_model->IsReadsShown()); ShowReadsLane(); ShowModelRows(); };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::ShowReadsLane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::ShowReadsLane()
+{
+    if (IsVideo())
+    {
+        m_videoGraph->ShowReads (m_model->IsReadsShown());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::ShowModelRows
+//
+//  The rows again after an option changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::ShowModelRows()
+{
+    m_model->Refresh();
+    SaveOptions();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::OpenRepeats
+//
+//  The list is at the same row after it, and doesn't move to its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::OpenRepeats (int row, bool isOpen)
+{
+    DxuiListView::ScrollPlace  place = m_list->GetScrollPlace();
+
+
+
+    m_model->OpenRepeats   (row, isOpen);
+    ShowModelRows();
+    m_list->SetScrollPlace (place);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::GetRowIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> IoLogController::GetRowIndex (int row) const
+{
+    const std::vector<int>  & view = m_model->GetView();
+
+
+
+    if (row < 0 || (size_t) row >= view.size() || view[(size_t) row] < 0)
+    {
+        return std::nullopt;
+    }
+
+    return (size_t) view[(size_t) row];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::GoToRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::GoToRow (int row)
+{
+    std::optional<size_t>  index = GetRowIndex (row);
+
+
+
+    if (index.has_value() && VideoFrameModes::IsVideo (m_model->GetRows().GetRows()[*index]))
+    {
+        m_navigator.GoToHistory (m_model->GetRows().GetRows()[*index].event.cycle + 1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::AddMenuItems
+//
+//  A video row's place in history and its instruction, then the rows every log
+//  has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
+{
+    std::optional<size_t>  index;
+    Word                   address = 0;
+
+
+
+    if (list != m_list)
+    {
+        return false;
+    }
+
+    index = GetRowIndex (row);
+
+    if (IsVideo() && index.has_value() && VideoFrameModes::IsVideo (m_model->GetRows().GetRows()[*index]))
+    {
+        address = (Word) m_model->GetRows().GetRows()[*index].event.block;
+
+        items.push_back ({ L"Go to this point in history",                              [this, row]     { GoToRow (row); } });
+        items.push_back ({ std::format (L"Go to ${:04X} in the disassembly", address), [this, address] { m_navigator.GoToCode (address); } });
+    }
+
+    return EventLogController::AddMenuItems (list, row, items);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::GetOptionsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoLogController::GetOptionsText() const
+{
+    return m_model->GetOptionsText() + GetGraphOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::SetOptionsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::SetOptionsText (const std::string & text)
+{
+    m_model->SetOptionsText (text);
+    SetGraphOptions         (text);
 }
 
 
@@ -1362,8 +2029,6 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring IoLogController::GetModelText (bool isSelectedOnly) const  { return m_model->GetText (isSelectedOnly); }
-std::string  IoLogController::GetOptionsText() const                    { return m_model->GetOptionsText(); }
-void         IoLogController::SetOptionsText (const std::string & text) { m_model->SetOptionsText (text); }
 void         IoLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
 size_t       IoLogController::GetTextColumn() const                     { return IoLogPane::kEvent; }
 IEventLogFilter * IoLogController::GetColumnFilters() const { return m_model.get(); }

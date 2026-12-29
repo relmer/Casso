@@ -164,14 +164,46 @@ public:
     }
 
 
-    TEST_METHOD (LostAndBadBytesAreApart)
+    //  Bytes the port lost are in the run with those around them, and one with
+    //  other receive errors starts a run.
+    TEST_METHOD (LostBytesAreInTheRunAndBadOnesAreApart)
     {
+        SerialLogRuns            runs;
+        SerialLogRuns::Arrivals  arrivals;
+
+
+
         Receive ("AB");
         Add     (IoEventKind::SerialOverrun, "CD");
         Receive ("E");
         Add     (IoEventKind::SerialReceived, "F", Acia6551::kRxErrorFraming);
 
-        Assert::AreEqual (std::string ("R:ABE|L:CD|R:F"), GetRuns());
+        Assert::AreEqual (std::string ("R:ABCDE|R:F"), GetRuns());
+
+        runs.Build (m_rows, true);
+        arrivals = runs.CountArrivals (m_rows, 0, UINT64_MAX);
+        Assert::AreEqual<size_t> (3, arrivals.received);
+        Assert::AreEqual<size_t> (2, arrivals.lost);
+    }
+
+
+    //  A command typed slowly is one row, and other text with the same pauses
+    //  isn't.
+    TEST_METHOD (APauseDoesNotEndACommand)
+    {
+        for (char each : std::string ("ATDT5551234\r"))
+        {
+            m_cycle += SerialLogRuns::kMaxPauseCycles * 2;
+            Send    (std::string (1, each));
+            Receive (std::string (1, each));
+        }
+
+        m_cycle += SerialLogRuns::kMaxPauseCycles * 2;
+        Send ("A");
+        m_cycle += SerialLogRuns::kMaxPauseCycles * 2;
+        Send ("B");
+
+        Assert::AreEqual (std::string ("S:ATDT5551234\r|R:ATDT5551234\r|S:A|S:B"), GetRuns());
     }
 
 

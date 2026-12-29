@@ -168,7 +168,7 @@ public:
         rig.GetStorage().SetBlockMediaFileIo (&rig.io, [shown] (const std::string & file) { return WriteProtectInfo { .readOnlyFile = file == shown }; });
         rig.Insert (shown);
         rig.Run    (1);
-        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
 
         InitializeDisks (rig);
         Show (rig);
@@ -226,7 +226,7 @@ public:
         Attach (rig, kSider,   kSiderPath,   BlockDeviceMedia::kSider10MbBlocks);
         rig.Run (1);
 
-        refs.proFileCards.at (0)->GetDrive().RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        refs.proFileCards.at (0)->GetDrive().RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
         ReadSector (refs.siderCards.at (0)->GetDrive());
 
         InitializeDisks (rig);
@@ -284,7 +284,7 @@ public:
 
         Assert::IsTrue (chrome.GetDriveBarFan().GetFan().GetClassCount() > 0, L"the drives are on the bar");
 
-        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
 
         AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
         isEarly = chrome.SyncDriveBarViews();
@@ -410,6 +410,46 @@ public:
         Assert::IsFalse  (isGood,    L"not for the good disk in the status");
         Assert::IsTrue   (isOffered, L"but for the damaged one");
         Assert::IsTrue   (isEmpty,   L"and not for an empty drive");
+    }
+
+
+    //  A Disk II widget has the write-protect tooltip on the flat row and on
+    //  the drive bar. There isn't one for a hidden widget.
+    TEST_METHOD (TheDriveWidgetHasTheWriteProtectTooltip)
+    {
+        Rig             rig     (Drive::HardDisk);
+        ShellDisks    & disks   = rig.shell->GetDisks();
+        DriveWidget   & widget  = disks.GetDriveChrome()[0];
+        std::wstring    tip;
+        std::wstring    hidden;
+        RECT            anchor  = {};
+        RECT            outer   = {};
+        POINT           middle  = {};
+        POINT           outside = {};
+
+
+
+        InitializeDisks (rig);
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 0, "good.woz", DiskFormat::Woz, MakeWoz()), L"MountFromBytes");
+        disks.SetDriveUserWriteProtect (0, true);
+        Show (rig);
+
+        widget.Layout (RECT { 100, 200, 100, 200 }, DxuiDpiScaler());
+
+        outer   = widget.GetOuterRect();
+        middle  = { (outer.left + outer.right) / 2, (outer.top + outer.bottom) / 2 };
+        outside = { outer.left - 1, outer.top };
+
+        disks.GetWidgetTooltip (outside, tip, anchor);
+        Assert::AreEqual (std::wstring(), tip, L"outside the widget");
+
+        disks.GetWidgetTooltip (middle, tip, anchor);
+        Assert::AreEqual (std::wstring (L"Drive 1 is write-protected in the Storage menu."), tip);
+        Assert::IsTrue   (EqualRect (&outer, &anchor) != FALSE, L"the anchor is the widget");
+
+        widget.Hide();
+        disks.GetWidgetTooltip (middle, hidden, anchor);
+        Assert::AreEqual (std::wstring(), hidden, L"a hidden widget");
     }
 
 

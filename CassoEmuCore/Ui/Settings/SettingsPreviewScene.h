@@ -4,7 +4,7 @@
 
 #include "Ui/Scene/DeskScene.h"
 
-class SettingsSheet;
+class IPreviewSceneHost;
 
 
 
@@ -30,16 +30,20 @@ class SettingsSheet;
 class SettingsPreviewScene
 {
 public:
-    explicit SettingsPreviewScene (SettingsSheet & sheet) : m_sheet (sheet) {}
+    explicit SettingsPreviewScene (IPreviewSceneHost & host) : m_host (host) {}
 
-    void  Render (ID3D11RenderTargetView * rtv, int widthPx, int heightPx);
+    void  Render        (ID3D11RenderTargetView * rtv, int widthPx, int heightPx);
+
+    //  The sheet's Direct3D device is being replaced. The next Render that
+    //  needs the scene sets it up again.
+    void  ReleaseDevice ();
 
 private:
     HRESULT  LoadModels ();
 
-    SettingsSheet  & m_sheet;
-    DeskScene        m_previewScene;
-    bool             m_previewSceneReady = false;
-    bool             m_previewSceneTried = false;
-    DeskDriveModel   m_previewFloppy     = DeskDriveModel::DiskII;
+    IPreviewSceneHost  & m_host;
+    DeskScene            m_previewScene;
+    bool                 m_previewSceneReady = false;
+    bool                 m_previewSceneTried = false;
+    DeskDriveModel       m_previewFloppy     = DeskDriveModel::DiskII;
 };

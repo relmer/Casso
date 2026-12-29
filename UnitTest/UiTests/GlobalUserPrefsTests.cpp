@@ -7,6 +7,7 @@
 #include "Ui/ColorUtil.h"
 
 #include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -734,6 +735,130 @@ public:
         Assert::AreEqual (size_t (1), loaded.recentDisks.size(),       L"the other instance's own change is still saved");
     }
 
+    TEST_METHOD (Shortcuts_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.shortcuts["machine.reset"] = { "Ctrl+F9", "F9" };
+        saved.shortcuts["view.zoomIn"]   = {};
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.shortcuts == saved.shortcuts);
+    }
+
+
+    TEST_METHOD (Shortcuts_AreNotWrittenWhenEmpty)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("shortcuts", object));
+    }
+
+
+    TEST_METHOD (Shortcuts_AValueThatIsNotAListOfText_IsIgnored)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"),
+                              "{\"$cassoGlobalPrefsVersion\":1,\"activeTheme\":\"X\",\"shortcuts\":{\"machine.reset\":\"Ctrl+F9\",\"machine.pause\":[\"F5\",7],\"edit.paste\":[\"F6\"]}}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual ((size_t) 1, prefs.shortcuts.size());
+        Assert::AreEqual (string ("F6"), prefs.shortcuts["edit.paste"].front());
+        Assert::AreEqual (string ("X"),  prefs.activeTheme);
+    }
+
+
+    static MachineKeys ReadMachineKeys (const std::string & text)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"), "{\"$cassoGlobalPrefsVersion\":1,\"machineKeys\":" + text + "}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        return prefs.machineKeys;
+    }
+
+
+    TEST_METHOD (MachineKeys_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::Apple3,  AppleKeyId::Open,   AppleKeyChoice::RightAlt);
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (0, 'Z'));
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (1, VK_DELETE));
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.machineKeys == saved.machineKeys);
+    }
+
+
+    TEST_METHOD (MachineKeys_AreNotWrittenAtTheDefaults)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("machineKeys", object));
+    }
+
+
+    TEST_METHOD (MachineKeys_AValueThatCanNotBeUsed_IsTheDefault)
+    {
+        MachineKeys  keys = ReadMachineKeys ("{\"appleII\":{\"open\":\"Menu\",\"closed\":\"Shift\"},\"apple3\":7,\"joystickButtons\":[\"F5\",\"Tab\"]}");
+
+
+
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::AppleII) == AppleKeyPair { AppleKeyChoice::Menu, AppleKeyChoice::RightAlt });
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::Apple3)  == AppleKeyPair());
+        Assert::IsTrue (keys.GetJoystickButtons() == MachineKeys().GetJoystickButtons());
+
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",7]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"Z\",\"X\"]}").GetJoystickButtons() == std::array<WPARAM, 2> { 'Z', 'X' });
+    }
+
+
     TEST_METHOD (DebuggerLayout_RoundTrips)
     {
         InMemoryFileSystem  fs;
@@ -1315,5 +1440,141 @@ public:
         Assert::AreEqual (string ("DarkModern"), prefs.activeTheme);
         Assert::IsTrue (prefs.showFrameRate,
                         L"a key after the damaged block must still be read");
+    }
+
+
+    // One change to each field a window edits ahead of its OK.
+    using Change = std::function<void (GlobalUserPrefs &)>;
+
+    static std::vector<Change> GetMachineConfigChanges()
+    {
+        return
+        {
+            [] (GlobalUserPrefs & p) { p.crtOverrides["color/color"].brightness = 0.25f; },
+            [] (GlobalUserPrefs & p) { p.colorMonitorTextMode       = ColorMonitorTextMode::Amber; },
+            [] (GlobalUserPrefs & p) { p.colorMonitorTextCustomArgb = 0xFF102030; },
+            [] (GlobalUserPrefs & p) { p.printOutputDpi             = 288; },
+            [] (GlobalUserPrefs & p) { p.printDotStyle              = "plain"; },
+            [] (GlobalUserPrefs & p) { p.printerAudioEnabled        = false; },
+            [] (GlobalUserPrefs & p) { p.printerAudioVolume         = 0.25f; },
+            [] (GlobalUserPrefs & p) { p.printerAudioPanOverride    = true; },
+            [] (GlobalUserPrefs & p) { p.printerAudioPan            = -0.5f; },
+        };
+    }
+
+
+    static std::vector<Change> GetSettingsChanges()
+    {
+        return
+        {
+            [] (GlobalUserPrefs & p) { p.screenshotMode     = "crt"; },
+            [] (GlobalUserPrefs & p) { p.screenshotSaveFile = false; },
+            [] (GlobalUserPrefs & p) { p.screenshotFolder   = "C:\\Shots"; },
+        };
+    }
+
+
+    // Fields that are in neither window's list.
+    static void ChangeOtherFields (GlobalUserPrefs & p)
+    {
+        p.activeTheme         = "DarkModern";
+        p.masterVolume        = 0.5f;
+        p.showStatusBar       = false;
+        p.settingsWidthDip    = 800;
+        p.settingsHeightDip   = 600;
+        p.lastSelectedMachine = "Apple2e";
+    }
+
+
+    TEST_METHOD (EachMachineConfigField_IsAnEditAndIsCopied)
+    {
+        std::vector<Change>  changes = GetMachineConfigChanges();
+
+
+
+        Assert::AreNotEqual (size_t (0), changes.size());
+
+        for (size_t i = 0; i < changes.size(); i++)
+        {
+            GlobalUserPrefs  baseline;
+            GlobalUserPrefs  edited;
+            GlobalUserPrefs  copy;
+            std::wstring     which = std::format (L"change {}", i);
+
+            changes[i] (edited);
+
+            Assert::IsTrue  (edited.HasMachineConfigEdits (baseline),               which.c_str());
+            Assert::IsTrue  (edited.HasEdits (PrefsWindow::MachineConfig, baseline), which.c_str());
+            Assert::IsFalse (edited.HasSettingsEdits (baseline),                    which.c_str());
+
+            copy.CopySettingsEditsFrom (edited);
+            Assert::IsTrue (edited.HasMachineConfigEdits (copy), which.c_str());
+
+            copy.CopyMachineConfigEditsFrom (edited);
+            Assert::IsFalse (edited.HasMachineConfigEdits (copy), which.c_str());
+        }
+    }
+
+
+    TEST_METHOD (EachSettingsField_IsAnEditAndIsCopied)
+    {
+        std::vector<Change>  changes = GetSettingsChanges();
+
+
+
+        Assert::AreNotEqual (size_t (0), changes.size());
+
+        for (size_t i = 0; i < changes.size(); i++)
+        {
+            GlobalUserPrefs  baseline;
+            GlobalUserPrefs  edited;
+            GlobalUserPrefs  copy;
+            std::wstring     which = std::format (L"change {}", i);
+
+            changes[i] (edited);
+
+            Assert::IsTrue  (edited.HasSettingsEdits (baseline),               which.c_str());
+            Assert::IsTrue  (edited.HasEdits (PrefsWindow::Settings, baseline), which.c_str());
+            Assert::IsFalse (edited.HasMachineConfigEdits (baseline),          which.c_str());
+
+            copy.CopyMachineConfigEditsFrom (edited);
+            Assert::IsTrue (edited.HasSettingsEdits (copy), which.c_str());
+
+            copy.CopyEditsFrom (PrefsWindow::Settings, edited);
+            Assert::IsFalse (edited.HasSettingsEdits (copy), which.c_str());
+        }
+    }
+
+
+    TEST_METHOD (CopyingAWindowsEdits_CopiesNoOtherField)
+    {
+        GlobalUserPrefs  source;
+        GlobalUserPrefs  machineCopy;
+        GlobalUserPrefs  settingsCopy;
+        GlobalUserPrefs  machineExpected;
+        GlobalUserPrefs  settingsExpected;
+
+
+
+        for (const Change & change : GetMachineConfigChanges())
+        {
+            change (source);
+            change (machineExpected);
+        }
+
+        for (const Change & change : GetSettingsChanges())
+        {
+            change (source);
+            change (settingsExpected);
+        }
+
+        ChangeOtherFields (source);
+
+        machineCopy.CopyEditsFrom  (PrefsWindow::MachineConfig, source);
+        settingsCopy.CopyEditsFrom (PrefsWindow::Settings,      source);
+
+        Assert::AreEqual (JsonWriter::Write (machineExpected.ToJson()),  JsonWriter::Write (machineCopy.ToJson()));
+        Assert::AreEqual (JsonWriter::Write (settingsExpected.ToJson()), JsonWriter::Write (settingsCopy.ToJson()));
+        Assert::AreNotEqual (JsonWriter::Write (source.ToJson()), JsonWriter::Write (machineCopy.ToJson()));
     }
 };

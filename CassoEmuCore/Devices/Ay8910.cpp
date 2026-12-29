@@ -5,6 +5,7 @@
 #include "Core/StateFloat.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 
 
@@ -751,7 +752,8 @@ void Ay8910::AppendDiagnostics (const std::string & title, DiagnosticsSnapshot &
 
     for (int channel = 0; channel < kChannels; channel++)
     {
-        group.rows.push_back (P::MakeHexRow (std::format ("Tone {} period", kNames[channel]), (uint32_t) GetTonePeriod (channel), P::kWordDigits));
+        group.rows.push_back (P::MakeHexRow  (std::format ("Tone {} period", kNames[channel]), (uint32_t) GetTonePeriod (channel), P::kWordDigits));
+        group.rows.push_back (P::MakeTextRow (std::format ("Tone {}",        kNames[channel]), DeviceValueText::FormatTone (GetToneHz (channel))));
     }
 
     group.rows.push_back (P::MakeHexRow  ("Noise period", (uint32_t) GetNoisePeriod(), P::kByteDigits));
@@ -785,7 +787,6 @@ void Ay8910::AppendDiagnostics (const std::string & title, DiagnosticsSnapshot &
 
 void Ay8910::AppendSoundBoard (DiagnosticsSoundPsg & out) const
 {
-    constexpr double  kToneDivisor     = 16.0;
     constexpr double  kEnvelopeDivisor = 256.0;
     constexpr double  kMsPerSecond     = 1000.0;
     int               c                = 0;
@@ -799,7 +800,7 @@ void Ay8910::AppendSoundBoard (DiagnosticsSoundPsg & out) const
         size_t                     first   = (size_t) c * kScopeSamples;
 
         channel.period       = GetTonePeriod (c);
-        channel.frequencyHz  = m_clockHz / (kToneDivisor * channel.period);
+        channel.frequencyHz  = GetToneHz (c);
         channel.isToneOn     = ((m_regs[kRegMixer] >> c) & 1) == 0;
         channel.isNoiseOn    = ((m_regs[kRegMixer] >> (c + s_kChannelCount)) & 1) == 0;
         channel.usesEnvelope = (amp & kAmpUseEnvelope) != 0;

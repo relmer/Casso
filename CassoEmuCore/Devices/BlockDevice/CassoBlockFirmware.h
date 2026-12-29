@@ -87,8 +87,8 @@ private:
     Byte              Run          ();
     Byte              RunSmartPort ();
     Byte              Transfer     (ICassoBlockUnit & unit, BlockDeviceOp op, uint32_t block, Word buffer);
-    Byte              ReadTo       (ICassoBlockUnit & unit, uint32_t block, Word buffer);
-    Byte              WriteFrom    (ICassoBlockUnit & unit, uint32_t block, Word buffer);
+    Byte              ReadTo       (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes);
+    Byte              WriteFrom    (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes);
     Byte              Status       (int index, Word buffer, Byte code);
     ICassoBlockUnit * GetUnit      () const;
     int               GetUnitCount () const;

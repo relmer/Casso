@@ -63,18 +63,17 @@ namespace DebuggerTests
         }
 
 
-        //  A profile is taken once, by its build, and goes where the request
-        //  for its range was for; a build the pane didn't request is a whole
-        //  new profile and empties the stack.
-        TEST_METHOD (AProfileGoesWhereItsRequestWasFor)
+        //  A profile is taken once, by its build, and is the view's when it is
+        //  of the range requested last; a build the pane didn't request is a
+        //  whole new profile and empties the stack.
+        TEST_METHOD (AProfileOfTheRangeRequestedIsTheViews)
         {
             using Target = ProfileZoom::Target;
 
             ProfileZoom         zoom;
             ProfileZoom::State  zoomed;
-            ProfileZoom::State  selected;
-            Range               view      = { 100, 900 };
-            Range               selection = { 300, 400 };
+            Range               view   = { 100, 900 };
+            Range               closer = { 300, 400 };
 
 
 
@@ -84,25 +83,15 @@ namespace DebuggerTests
 
             zoomed.view = view;
             zoom.Push       (zoomed);
-            zoom.SetRequest ({ view, false });
+            zoom.SetRequest (view);
             Assert::IsTrue (zoom.Route (CycleRange (0, 1000), 1) == Target::None, L"a build from before the request");
-            Assert::IsTrue (zoom.Route (CycleRange (100, 900), 2) == Target::Both);
+            Assert::IsTrue (zoom.Route (CycleRange (100, 900), 2) == Target::View);
 
-            selected.view      = view;
-            selected.selection = selection;
-            zoom.Push       (selected);
-            zoom.SetRequest ({ selection, true });
-            Assert::IsTrue (zoom.Route (CycleRange (300, 400), 3) == Target::Lists, L"the selection's profile is the lists'");
+            zoom.SetRequest (closer);
+            Assert::IsTrue (zoom.Route (CycleRange (100, 900), 3) == Target::None, L"a range requested before the last request");
+            Assert::IsTrue (zoom.Route (CycleRange (300, 400), 4) == Target::View);
 
-            zoom.SetRequest ({ view, false });
-            Assert::IsTrue (zoom.Route (CycleRange (100, 900), 4) == Target::Timeline, L"with a selection, a view's profile is the timeline's");
-            Assert::IsTrue (zoom.Route (CycleRange (300, 400), 5) == Target::None, L"a range requested before the last request");
-
-            zoom.SetRequest ({ selection, true });
-            zoom.Back();
-            Assert::IsTrue (zoom.Route (CycleRange (300, 400), 6) == Target::None, L"the selection is gone");
-
-            Assert::IsTrue  (zoom.Route (CycleRange (500, 2000), 7) == Target::Whole, L"a build the pane didn't request");
+            Assert::IsTrue  (zoom.Route (CycleRange (500, 2000), 5) == Target::Whole, L"a build the pane didn't request");
             Assert::IsFalse (zoom.CanGoBack(), L"a whole new profile empties the stack");
         }
 
@@ -129,37 +118,6 @@ namespace DebuggerTests
         }
 
 
-        //  A SELECTION'S ROUTINES HAVE THE TIMELINE'S COLORS. The selection's
-        //  profile orders its routines by the selection's cycles, and each
-        //  gets the color index of the same routine in the timeline's.
-        TEST_METHOD (MatchColorsUsesTheTimelinesOrder)
-        {
-            std::vector<ProfileRoutineEntry>  timeline (3);
-            std::optional<ProfileData>        lists = ProfileData();
-
-
-
-            timeline[0].address = 0x0800;
-            timeline[1].address = 0x0900;
-            timeline[2].address = 0x0900;
-            timeline[2].kind    = RoutineKind::Interrupt;
-
-            lists->routines.resize (3);
-            lists->routines[0].address = 0x0900;
-            lists->routines[0].kind    = RoutineKind::Interrupt;
-            lists->routines[1].address = 0x0800;
-            lists->routines[2].address = 0x0A00;
-
-            Assert::AreEqual ((size_t) 1, lists->routines[1].GetColorIndex (1), L"its own place until matched");
-
-            ProfileZoom::MatchColors (lists, timeline);
-
-            Assert::AreEqual ((size_t) 2, lists->routines[0].GetColorIndex (0));
-            Assert::AreEqual ((size_t) 0, lists->routines[1].GetColorIndex (1));
-            Assert::AreEqual (SIZE_MAX,   lists->routines[2].GetColorIndex (2), L"not in the timeline's profile");
-        }
-
-
         //  The ranges requested are capped, the oldest going first, and the
         //  latest request is routed as it was for.
         TEST_METHOD (RequestedRangesAreCapped)
@@ -175,10 +133,10 @@ namespace DebuggerTests
 
             for (int64_t i = 0; i < count; i++)
             {
-                zoom.SetRequest ({ Range { i, i + 500 }, false });
+                zoom.SetRequest (Range { i, i + 500 });
             }
 
-            Assert::IsTrue (zoom.Route (CycleRange ((uint64_t) (count - 1), (uint64_t) (count + 499)), 2) == Target::Both);
+            Assert::IsTrue (zoom.Route (CycleRange ((uint64_t) (count - 1), (uint64_t) (count + 499)), 2) == Target::View);
         }
 
 
@@ -189,7 +147,7 @@ namespace DebuggerTests
         {
             Range                 limit = { 0, 300 * kFrame };
             Range                 wide  = { 0, 600 * kFrame };
-            Range                 brief = { 0, ProfileZoom::kMinFrames * kFrame / 2 };
+            Range                 brief = { 0, ProfileZoom::kMinCycles / 2 };
             std::optional<Range>  in    = ProfileZoom::ZoomAround (wide, 0, 0.8, limit);
 
 
@@ -201,20 +159,20 @@ namespace DebuggerTests
 
 
         //  After a zoom the cycle under the pointer is at the same place, the
-        //  view is within the profile's range and at least a few frames
-        //  wide, and a zoom out to all of it, or past, is no zoom.
+        //  view is within the profile's range and at least the narrowest
+        //  view's width, and a zoom out to all of it, or past, is no zoom.
         TEST_METHOD (AZoomKeepsTheAnchorAndStaysInTheProfile)
         {
             Range                 limit = { 0, 1000 * kFrame };
             std::optional<Range>  in    = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.5, limit);
             std::optional<Range>  edge  = ProfileZoom::ZoomAround (limit, 0, 0.5, limit);
-            std::optional<Range>  tiny  = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.0001, limit);
+            std::optional<Range>  tiny  = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.000001, limit);
 
 
 
             Assert::IsTrue  (in == Range { 250 * kFrame, 750 * kFrame }, L"half as wide, centered on the anchor");
             Assert::IsTrue  (edge == Range { 0, 500 * kFrame }, L"at the left edge, the anchor stays at the left");
-            Assert::AreEqual (ProfileZoom::kMinFrames * kFrame, tiny->second - tiny->first, L"no narrower than the least");
+            Assert::AreEqual (ProfileZoom::kMinCycles, tiny->second - tiny->first, L"no narrower than the least");
             Assert::IsFalse (ProfileZoom::ZoomAround (*in, 500 * kFrame, 4.0, limit).has_value(), L"zoomed out past the profile");
 
             Assert::IsTrue  (ProfileZoom::Pan (*in, 1000 * kFrame, limit) == Range { 500 * kFrame, 1000 * kFrame }, L"a pan stops at the profile's end");
@@ -222,18 +180,36 @@ namespace DebuggerTests
         }
 
 
-        //  A drag selects the whole frames it crosses, dragged either way,
-        //  within the profile.
-        TEST_METHOD (ASelectionIsWholeFrames)
+        //  A DRAG IS OF THE CYCLES IT CROSSES, not of whole frames, dragged
+        //  either way and within the profile. One narrower than the least is
+        //  widened to it.
+        TEST_METHOD (ADragIsOfTheCyclesItCrosses)
         {
-            Range  limit = { 10 * kFrame, 100 * kFrame };
+            constexpr int64_t  kLeast = ProfileZoom::kMinCycles;
+            Range              limit  = { 10 * kFrame, 100 * kFrame };
 
 
 
-            Assert::IsTrue (ProfileZoom::GetFramesBetween (20 * kFrame + 5, 22 * kFrame + 5, limit) == Range { 20 * kFrame, 23 * kFrame });
-            Assert::IsTrue (ProfileZoom::GetFramesBetween (22 * kFrame + 5, 20 * kFrame + 5, limit) == Range { 20 * kFrame, 23 * kFrame }, L"dragged right to left");
-            Assert::IsTrue (ProfileZoom::GetFramesBetween (30 * kFrame, 30 * kFrame, limit) == Range { 30 * kFrame, 31 * kFrame }, L"at least one frame");
-            Assert::IsTrue (ProfileZoom::GetFramesBetween (0, 200 * kFrame, limit) == limit, L"within the profile");
+            Assert::IsTrue (ProfileZoom::GetCyclesBetween (20 * kFrame + 5, 20 * kFrame + 505, limit) == Range { 20 * kFrame + 5, 20 * kFrame + 505 }, L"part of a frame");
+            Assert::IsTrue (ProfileZoom::GetCyclesBetween (22 * kFrame + 5, 20 * kFrame + 5, limit) == Range { 20 * kFrame + 5, 22 * kFrame + 5 }, L"dragged right to left");
+            Assert::IsTrue (ProfileZoom::GetCyclesBetween (30 * kFrame, 30 * kFrame, limit) == Range { 30 * kFrame, 30 * kFrame + kLeast }, L"the least");
+            Assert::IsTrue (ProfileZoom::GetCyclesBetween (100 * kFrame, 200 * kFrame, limit) == Range { 100 * kFrame - kLeast, 100 * kFrame }, L"the least, at the end");
+            Assert::IsTrue (ProfileZoom::GetCyclesBetween (0, 200 * kFrame, limit) == limit, L"within the profile");
+        }
+
+
+        //  A zoom in by a step from a view a drag made, narrower than the
+        //  steps go to, doesn't widen it.
+        TEST_METHOD (AZoomInNeverWidensTheView)
+        {
+            Range                 limit  = { 0, 100 * kFrame };
+            Range                 narrow = { 50 * kFrame, 50 * kFrame + 60 };
+            std::optional<Range>  in     = ProfileZoom::ZoomAround (narrow, 50 * kFrame + 30, 0.5, limit);
+
+
+
+            Assert::IsTrue   (in.has_value());
+            Assert::AreEqual ((int64_t) 60, in->second - in->first);
         }
     };
 }

@@ -659,16 +659,15 @@ namespace DebugEventLogsTests
         }
 
 
-        //  A byte a serial port takes from a host attachment is host input, a
-        //  row of the input log with the port and the byte.
-        TEST_METHOD (ABytePushedToASerialPortIsAHostRow)
+        //  A serial port's bytes, line changes, and connections are in the serial
+        //  log, not the input log.
+        TEST_METHOD (SerialInputIsNotInTheInputLog)
         {
             static constexpr Byte  kByte      = 'A';
             TestMachine            machine    ("Apple2c");
             ReverseController      controller (machine);
             DebugEventLogs         logs       (machine);
             InputLogDelta          delta;
-            const InputLogRow    * row        = nullptr;
             HRESULT                hr         = S_OK;
 
 
@@ -680,60 +679,17 @@ namespace DebugEventLogsTests
             logs.SetOpen (DebugLogKind::Input, true);
 
             machine.GetRefs().serialChips[1]->EnqueueReceivedBytes (&kByte, 1);
+            machine.GetRefs().serialChips[1]->SetHostLines         (false, true, true);
+            machine.GetRefs().serialChips[1]->NoteHostConnection   (true, "bbs.example.org:23");
             machine.GetRunner().RunCycles (kSliceCycles);
 
             logs.TakeDelta (delta);
             logs.Stop();
 
-            for (const InputLogRow & each : delta.newer)
+            Assert::IsTrue (std::ranges::none_of (delta.newer, [] (const InputLogRow & row)
             {
-                row = (each.kind == DebugLogRowKind::Event && each.event.type == InputEventType::HostSerialByte) ? &each : row;
-            }
-
-            Assert::IsNotNull (row, L"the byte is a row");
-            Assert::IsTrue    (row->event.category == InputEventCategory::Host, L"of host input");
-            Assert::AreEqual<Byte>     (kByte, row->event.payload.io.value, L"with the byte");
-            Assert::AreEqual<uint16_t> (Acia6551::kCommPortBuiltIn | 2, row->event.payload.io.address, L"and the //c's port 2");
-        }
-
-
-        //  A host attachment's line change and connection are rows of the
-        //  input log with the port they came in on.
-        TEST_METHOD (SerialLinesAndConnectionsAreHostRowsByPort)
-        {
-            TestMachine            machine    ("Apple2c");
-            ReverseController      controller (machine);
-            DebugEventLogs         logs       (machine);
-            InputLogDelta          delta;
-            const InputLogRow    * lines      = nullptr;
-            const InputLogRow    * link       = nullptr;
-            HRESULT                hr         = S_OK;
-
-
-
-            hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
-            AssertSucceeded (hr, L"Start");
-
-            logs.Start   (&controller);
-            logs.SetOpen (DebugLogKind::Input, true);
-
-            machine.GetRefs().serialChips[1]->SetHostLines       (false, true, true);
-            machine.GetRefs().serialChips[1]->NoteHostConnection (true, "bbs.example.org:23");
-            machine.GetRunner().RunCycles (kSliceCycles);
-
-            logs.TakeDelta (delta);
-            logs.Stop();
-
-            for (const InputLogRow & each : delta.newer)
-            {
-                lines = (each.kind == DebugLogRowKind::Event && each.event.type == InputEventType::HostSerialLines) ? &each : lines;
-                link  = (each.kind == DebugLogRowKind::Event && each.event.type == InputEventType::HostSerialLink)  ? &each : link;
-            }
-
-            Assert::IsNotNull (lines, L"the line change is a row");
-            Assert::IsNotNull (link,  L"the connection is a row");
-            Assert::AreEqual<uint16_t> (Acia6551::kCommPortBuiltIn | 2, lines->event.payload.io.address, L"on the //c's port 2");
-            Assert::AreEqual<uint16_t> (Acia6551::kCommPortBuiltIn | 2, link->event.payload.io.address,  L"on the //c's port 2");
+                return row.kind == DebugLogRowKind::Event && row.event.category == InputEventCategory::Host;
+            }));
         }
 
 
@@ -741,7 +697,7 @@ namespace DebugEventLogsTests
         //  cycle: the journal's cycles and the keyframes' count the same.
         TEST_METHOD (AnInputAfterAPowerCycleHasItsTime)
         {
-            static constexpr Byte  kByte      = 'A';
+            static constexpr Byte  kStrobe    = 0x80;
             TestMachine            machine    ("Apple2c");
             ReverseController      controller (machine);
             DebugEventLogs         logs       (machine);
@@ -760,7 +716,7 @@ namespace DebugEventLogsTests
             logs.Start   (&controller);
             logs.SetOpen (DebugLogKind::Input, true);
 
-            machine.GetRefs().serialChips[1]->EnqueueReceivedBytes (&kByte, 1);
+            machine.GetHostInput().Record (InputKind::KeyLatch, 'A' | kStrobe, 0, {});
             machine.GetRunner().RunCycles (kSliceCycles);
 
             logs.TakeDelta (delta);
@@ -768,11 +724,13 @@ namespace DebugEventLogsTests
 
             for (const InputLogRow & each : delta.newer)
             {
-                row = (each.kind == DebugLogRowKind::Event && each.event.type == InputEventType::HostSerialByte) ? &each : row;
+                row = (each.kind == DebugLogRowKind::Event && each.event.type == InputEventType::HostKeyDown) ? &each : row;
             }
 
-            Assert::IsNotNull (row, L"the byte is a row");
+            Assert::IsNotNull (row, L"the key is a row");
             Assert::AreNotEqual<uint64_t> (0, row->wallTime, L"with the time");
+            Assert::IsTrue (row->cycle < kSliceCycles, L"and the cycle since the power cycle");
+            Assert::AreEqual (row->cycle, row->event.cycle);
         }
 
 

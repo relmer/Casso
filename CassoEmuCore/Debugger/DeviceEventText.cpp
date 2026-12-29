@@ -308,6 +308,9 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
     case IoEventKind::DosSectorError:
         return FormatFailure (FormatNumber (GetSectorCall (entry.command), "Command", entry.command), entry.value, GetSectorError (entry.value));
 
+    case IoEventKind::DosReturn:
+        return FormatReturn (entry);
+
     case IoEventKind::MemorySwitch:
         return FormatMapBits (entry.turnedOn, entry.turnedOff);
 
@@ -320,13 +323,13 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
         }
 
     case IoEventKind::InterruptOn:
-        return "Requested an interrupt";
+        return "Requested an interrupt" + (GetMovement (entry).empty() ? std::string() : ", " + GetMovement (entry));
 
     case IoEventKind::InterruptOff:
         return "Ended the request";
 
     case IoEventKind::InterruptTaken:
-        return std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+        return FormatTaken (entry);
 
     case IoEventKind::PrinterByte:
         return (ascii >= kFirstPrintable && ascii <= kLastPrintable) ? std::format ("Wrote ${:02X}, {}", entry.value, static_cast<char> (ascii))
@@ -364,6 +367,79 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeviceEventText::GetMovement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::GetMovement (const IoEvent & entry)
+{
+    static constexpr std::array<std::pair<Byte, const char *>, 4>  kDirections =
+    { {
+        { IoEventLog::kMouseLeft,  "left"  },
+        { IoEventLog::kMouseRight, "right" },
+        { IoEventLog::kMouseUp,    "up"    },
+        { IoEventLog::kMouseDown,  "down"  },
+    } };
+    std::string  text;
+
+
+
+    if (entry.kind != IoEventKind::InterruptOn || static_cast<IrqDevice> (entry.chip) != IrqDevice::MouseMovement)
+    {
+        return text;
+    }
+
+    for (const auto & [direction, name] : kDirections)
+    {
+        if (((entry.value >> direction) & 1) != 0)
+        {
+            text += (text.empty() ? "moved " : " and ") + std::string (name);
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::GetHandler
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DeviceEventText::GetHandler (const IoEvent & entry)
+{
+    return (entry.turnedOff != 0) ? entry.turnedOff : entry.turnedOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::FormatTaken
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::FormatTaken (const IoEvent & entry)
+{
+    std::string  text = std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+
+
+
+    return (GetHandler (entry) != 0) ? text + std::format (", handler ${:04X}", GetHandler (entry)) : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeviceEventText::GetSource
 //
 //  What the Source column lists; the slot has a column too.
@@ -372,6 +448,10 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
 
 std::string DeviceEventText::GetSource (const IoEvent & entry)
 {
+    IoEvent  call;
+
+
+
     switch (entry.kind)
     {
     case IoEventKind::BlockDrive:
@@ -397,6 +477,11 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
     case IoEventKind::DosSectorCall:
     case IoEventKind::DosSectorError:
         return "RWTS";
+
+    case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
+        call.kind = static_cast<IoEventKind> (entry.control);
+        return (call.kind != IoEventKind::DosData && call.kind != IoEventKind::DosReturn) ? GetSource (call) : std::string();
 
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
@@ -448,6 +533,37 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
 bool DeviceEventText::HasAddress (const IoEvent & entry)
 {
     return entry.address != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::HasInstruction
+//
+//  An interrupt request comes from a timer or a line and not from the
+//  program, so it has no instruction. A replay puts a tape's level back
+//  ahead of the instruction that reads it, so that entry has no
+//  instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceEventText::HasInstruction (const IoEvent & entry)
+{
+    switch (entry.kind)
+    {
+    case IoEventKind::MemorySwitch:
+    case IoEventKind::InterruptOff:
+    case IoEventKind::PrinterByte:
+    case IoEventKind::MouseInterrupts:
+    case IoEventKind::TapeOut:
+        return true;
+
+    default:
+        return false;
+    }
 }
 
 
@@ -522,13 +638,40 @@ std::string DeviceEventText::FormatBlockDrive (const IoEvent & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeviceEventText::GetFloppyBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DeviceEventText::GetFloppyBlock (int track, int side, int sector)
+{
+    constexpr int  kZoneTracks   = 16;
+    constexpr int  kOuterSectors = 12;
+    constexpr int  kSides        = 2;
+    int            block         = 0;
+
+
+
+    for (int i = 0; i < track; i++)
+    {
+        block += kSides * (kOuterSectors - i / kZoneTracks);
+    }
+
+    return (uint32_t) (block + side * (kOuterSectors - track / kZoneTracks) + sector);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeviceEventText::FormatFloppy35
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
 {
-    std::string  place = std::format ("track {}, side {}, sector {}", entry.value, entry.lines, entry.command);
+    std::string  place = std::format ("block {} (track {}, side {}, sector {})", GetFloppyBlock (entry.value, entry.lines, entry.command), entry.value, entry.lines, entry.command);
 
 
 
@@ -540,7 +683,7 @@ std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
     case Floppy35Op::Side:        return std::format ("Select side {}", entry.lines);
     case Floppy35Op::Eject:       return "Eject";
     case Floppy35Op::Insert:      return "Insert";
-    case Floppy35Op::AddressMark: return "Address field, " + place;
+    case Floppy35Op::AddressMark: return "Passed " + place;
     case Floppy35Op::DataRead:    return "Read " + place;
     case Floppy35Op::DataWrite:   return "Write " + place;
     }
@@ -627,6 +770,26 @@ std::string DeviceEventText::FormatDosCall (const IoEvent & entry, const std::st
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::FormatReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::FormatReturn (const IoEvent & entry)
+{
+    switch (static_cast<IoEventKind> (entry.control))
+    {
+    case IoEventKind::ProDosCall:  return FormatNumber (GetProDosCall (entry.command), "Call",    entry.command) + " done";
+    case IoEventKind::DosFileCall: return FormatNumber (GetDosCall    (entry.command), "Call",    entry.command) + " done";
+    default:                       return FormatNumber (GetSectorCall (entry.command), "Command", entry.command) + " done";
+    }
 }
 
 

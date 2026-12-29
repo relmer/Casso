@@ -40,6 +40,16 @@ All UI **MUST** be usable from the keyboard alone. This applies to every window,
 
 A Dxui dialog gets the tab order from `DxuiFocusManager`. A Casso Explorer pane that contains controls adds them to `ExplorerInput`'s focus ring, as `CassoLinkEmptyState` and the preview's hex view do. Before UI work goes to the owner, Tab through it with every combination of options that changes which controls are visible.
 
+## Choosing a Control
+
+Use a standard Dxui control for every pane, dialog and page. `docs/dxui-controls.md` lists them by use. For rows that expand:
+
+- One level of groups with columns is a `DxuiListView` with groups (`SetGroups`).
+- Several levels with columns is a `DxuiListView` with tree rows (`Cell::treeDepth`, `Cell::twisty`).
+- Several levels with no columns is a `DxuiTreeView`.
+- **NEVER** type a triangle into a row's text as its expander, and **NEVER** handle the chevron or Left and Right in the pane. The control does both and reports the change through one callback.
+- A feature a control lacks is added to the control, not to the pane.
+
 ## C++ Specific Guidelines
 
 ### Precompiled Headers

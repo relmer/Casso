@@ -668,6 +668,8 @@ void MachineHost::PowerCycle()
     }
 
     PressEscapeForReset();
+
+    m_startMonitor.OnPowerCycle();
 }
 
 

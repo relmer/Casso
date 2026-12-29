@@ -15,7 +15,8 @@
 //  DebuggerWindow::RouteWindowMouse
 //
 //  Each stage takes the event or passes it to the next, in the order the
-//  window's parts lie over one another.
+//  window's parts lie over one another. The middle button only pans a pane's
+//  content, so nothing else is passed its events.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +27,11 @@ bool DebuggerWindow::RouteWindowMouse (const DxuiMouseEvent & ev)
     if (RoutePaneDragMouse (ev))
     {
         return true;
+    }
+
+    if (ev.button == DxuiMouseButton::Middle)
+    {
+        return std::ranges::any_of (m_panes, [&ev] (const std::unique_ptr<IDebuggerPane> & each) { return each->RouteMiddleMouse (ev); });
     }
 
     //  A code row's text that its view cuts off is drawn whole over the row

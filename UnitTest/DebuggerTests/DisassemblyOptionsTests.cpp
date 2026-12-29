@@ -610,8 +610,8 @@ namespace DisassemblyOptionsTests
             Assert::AreEqual (-1, window.GetCodeLineOfRow (0, 0), L"found at the next snapshot");
             Assert::AreEqual (std::wstring (L"lda #$41"), window.GetCodeList (0)->GetCellsOfRow (0)[DisassemblyCells::kInstructionColumn].text);
 
-            host.sourceText          = "; main\n        ldx #$41\n        rts\n";
-            other->source->programKey = "reassembled";
+            host.sourceText           = "; main\n        ldx #$41\n        rts\n";
+            other->source->contentKey = "reassembled";
             window.ApplyCodeSnapshot (other, 0);
             Assert::AreEqual (std::wstring (L"ldx #$41"), window.GetCodeList (0)->GetCellsOfRow (0)[DisassemblyCells::kInstructionColumn].text, L"the new program's source");
         }

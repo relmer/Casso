@@ -736,7 +736,7 @@ namespace BankViewTests
 
         TEST_METHOD (TheWatchesHaveABankColumn)
         {
-            static constexpr size_t                kBank    = 5;       // the gripper's column is 0
+            static constexpr size_t                kBank    = 6;       // the gripper's column is 0
             CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
             BankHost                               host;
             BankWindow                             window   (theme, host);
@@ -771,7 +771,7 @@ namespace BankViewTests
             snapshot->hasBanks = false;
             pane->Apply (*snapshot);
             Assert::IsFalse  (pane->GetList()->IsColumnVisible (kBank));
-            Assert::IsTrue   (pane->GetList()->IsColumnVisible (kBank - 1), L"Type");
+            Assert::IsTrue   (pane->GetList()->IsColumnVisible (kBank - 1), L"Keep for");
         }
     };
 }

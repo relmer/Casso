@@ -156,6 +156,8 @@ HRESULT BlockDeviceMedia::Attach (
     hr = Detach();
     CHR (hr);
 
+    m_lastBlock.reset();
+
     probe = fileIo.ReadAt (path, 0, head);
     isWoz = SUCCEEDED (probe) && head[0] == 'W' && head[1] == 'O' && head[2] == 'Z';
 
@@ -1292,6 +1294,25 @@ void BlockDeviceMedia::ReleaseRetained()
 
 HRESULT BlockDeviceMedia::ReadBlock (uint32_t block, std::span<Byte> outBytes)
 {
+    m_lastBlock = block;
+
+    return PeekBlock (block, outBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekBlock
+//
+//  A read that isn't a program's, so it doesn't change the last block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::PeekBlock (uint32_t block, std::span<Byte> outBytes) const
+{
     HRESULT  hr       = S_OK;
     size_t   length   = outBytes.size();
     bool     attached = IsAttached();
@@ -1339,6 +1360,8 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
     size_t   length      = bytes.size();
 
 
+
+    m_lastBlock = block;
 
     CBRAEx (length == kBlockBytes, E_INVALIDARG);
     CBREx  (attached,                    HRESULT_FROM_WIN32 (ERROR_NOT_READY));

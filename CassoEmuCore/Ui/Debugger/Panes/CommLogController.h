@@ -4,8 +4,10 @@
 
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
+#include "Ui/Debugger/Panes/LogRangeMark.h"
 
 class CommDataSplit;
+class CommGraphSplit;
 class CommHexContent;
 class CommLogPane;
 class CommSignalGraph;
@@ -21,8 +23,8 @@ class CommSignalGraph;
 //  The serial log or the network log: the graph across the top, the list
 //  under it, and under the list a hex view of the selected rows' bytes or of
 //  everything the port or socket sent and received. The bar has a toggle for
-//  each of the graph's lanes, Zoom in and Zoom out, and the hex view's
-//  toggles.
+//  each of the graph's lanes, Zoom in and Zoom out, the hex view's toggles,
+//  and in the serial log one for a modem's commands.
 //
 //  The graph covers a span of cycles ending at the newest row, or centered
 //  on the row the keyboard is on, until a zoom or a pan fixes the cycles it
@@ -60,6 +62,7 @@ public:
     //  view; and Alt+Left and Alt+Right.
     bool                          RouteEarlyMouse     (const DxuiMouseEvent & ev) override;
     bool                          RouteContentMouse   (const DxuiMouseEvent & ev) override;
+    bool                          RouteMiddleMouse    (const DxuiMouseEvent & ev) override;
     bool                          RouteEditKey        (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
     void                          AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
 
@@ -71,6 +74,7 @@ public:
     void                          ShowLane       (size_t lane, bool isShown);
     void                          ShowHex        (bool isShown);
     void                          ShowWhole      (bool isWhole);
+    void                          ShowModemLines (bool isShown);
 
     std::string                   GetOptionsText () const override;
     void                          SetOptionsText (const std::string & text) override;
@@ -92,19 +96,20 @@ private:
         bool  operator== (const RowKey &) const = default;
     };
 
-    bool                   IsNetwork           () const { return m_kind == DebugLogKind::Network; }
-    void                   SetBarEntries       ();
-    void                   AddHexEntries       (std::vector<DxuiToolbar::Entry> & entries);
-    void                   UpdateGraph         ();
-    void                   FollowRows          (const std::optional<RowKey> & selected, const std::optional<RowKey> & newest);
-    void                   UpdateHex           (bool isByteChoice);
-    void                   OnByteChosen        (size_t row);
-    void                   OnNavigated         ();
-    void                   OnSplitterMoved     (int positionDip);
-    bool                   RouteHexMouse       (const DxuiMouseEvent & ev);
-    std::optional<size_t>  GetSelectedIndex    () const;
-    std::vector<size_t>    GetSelectedRows     () const;
-    std::optional<RowKey>  GetRowKey           (std::optional<size_t> row) const;
+    bool                   IsNetwork            () const { return m_kind == DebugLogKind::Network; }
+    void                   SetBarEntries        ();
+    void                   AddHexEntries        (std::vector<DxuiToolbar::Entry> & entries);
+    void                   UpdateGraph          ();
+    void                   FollowRows           (const std::optional<RowKey> & selected, const std::optional<RowKey> & newest);
+    void                   UpdateHex            (bool isByteChoice);
+    void                   OnByteChosen         (size_t row);
+    void                   OnNavigated          ();
+    void                   OnSplitterMoved      (int positionDip);
+    void                   OnGraphSplitterMoved (int positionDip);
+    void                   UpdateMinimum        ();
+    std::optional<size_t>  GetSelectedIndex     () const;
+    std::vector<size_t>    GetSelectedRows      () const;
+    std::optional<RowKey>  GetRowKey            (std::optional<size_t> row) const;
 
     DxuiWindow                    & m_paneWindow;
     IPaneLayout                   & m_paneLayout;
@@ -113,16 +118,18 @@ private:
     IPaneFocus                    & m_paneFocus;
     IPaneTips                     & m_paneTips;
     IPanePlaces                   & m_panePlaces;
-    const DebuggerPaneLook        & m_look;
     std::unique_ptr<CommLogPane>    m_model;
     CommSignalGraph               * m_graph           = nullptr;
+    DxuiSplitter                  * m_graphSplitter   = nullptr;
     DxuiSplitter                  * m_splitter        = nullptr;
     DxuiHexView                   * m_hex             = nullptr;
     std::unique_ptr<CommDataSplit>  m_split;
+    std::unique_ptr<CommGraphSplit> m_graphSplit;
     std::unique_ptr<CommHexContent> m_hexContent;
     CommGraphNavigator              m_navigator;
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
+    LogRangeMark                    m_range;                    // the cycles the user zoomed or panned the graph to
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view
     std::optional<RowKey>           m_graphedSelected;          // the keyboard's row when the graph was last built
     std::optional<RowKey>           m_graphedNewest;            // the newest row then

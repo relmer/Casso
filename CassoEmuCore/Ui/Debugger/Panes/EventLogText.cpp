@@ -9,6 +9,47 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EventLogText::AddColumnToLayout
+//
+//  A digit for each column's visibility, a space, and each one's width, 0 for
+//  its default.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string EventLogText::AddColumnToLayout (const std::string & layout, size_t column)
+{
+    size_t       space = layout.find (' ');
+    std::string  text  = layout;
+    size_t       at    = space;
+
+
+
+    if (space == std::string::npos || column > space)
+    {
+        return layout;
+    }
+
+    for (size_t i = 0; i < column && at != std::string::npos; i++)
+    {
+        at = layout.find (',', at + 1);
+    }
+
+    if (at != std::string::npos)
+    {
+        text.insert (at + 1, "0,");
+    }
+
+    text.insert (column, "1");
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FormatCycle
 //
 //  With the locale's thousands separators.

@@ -225,10 +225,10 @@ namespace DebuggerTests
             first.rig.RunOk ("WA BANK2:5000");
             first.rig.RunOk ("BMA BANK1:6000");
 
-            project.CaptureEngine (first.rig.session);
+            project.CaptureItems (first.rig.session);
 
             Assert::IsTrue (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error), TextEncoding::NarrowToWide (error).c_str());
-            read.ApplyEngine (second.rig.session, failures);
+            read.ApplyItems (second.rig.session, failures);
 
             Assert::IsTrue   (failures.empty(), failures.empty() ? L"" : TextEncoding::NarrowToWide (failures.front()).c_str());
             Assert::AreEqual (List (first, "BPL"), List (second, "BPL"));
@@ -260,10 +260,10 @@ namespace DebuggerTests
             first.rig.RunOk ("BPREG ENV BIT 4 1");
             first.rig.RunOk ("BPREG ZP");
 
-            project.CaptureEngine (first.rig.session);
+            project.CaptureItems (first.rig.session);
 
             Assert::IsTrue (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error), TextEncoding::NarrowToWide (error).c_str());
-            read.ApplyEngine (second.rig.session, failures);
+            read.ApplyItems (second.rig.session, failures);
 
             Assert::IsTrue    (failures.empty(), failures.empty() ? L"" : TextEncoding::NarrowToWide (failures.front()).c_str());
             Assert::AreEqual  (List (first, "BPL"), List (second, "BPL"));
@@ -318,8 +318,8 @@ namespace DebuggerTests
 
 
 
-            project.engineScript = { "BPC *", "BP 3000" };
-            project.ApplyEngine (session.rig.session, failures);
+            project.breakpoints = { { .line = "BP 3000" } };
+            project.ApplyItems (session.rig.session, failures);
 
             Assert::IsTrue   (failures.empty());
             Assert::AreEqual ((size_t) 1, session.rig.session.GetBreakpoints().GetAll().size());

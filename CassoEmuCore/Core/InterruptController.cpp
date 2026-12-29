@@ -210,6 +210,42 @@ void InterruptController::DescribeSource (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetRequests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<IoEvent> InterruptController::GetRequests() const
+{
+    std::vector<IoEvent>  requests;
+
+
+
+    for (IrqSourceId source = 0; source < kMaxSources; source++)
+    {
+        const SourceLabel  & label = m_labels[source];
+        IoEvent              event;
+
+        if ((m_aggregate & (1u << source)) != 0)
+        {
+            event.kind  = IoEventKind::InterruptOn;
+            event.chip  = (Byte) label.device;
+            event.slot  = label.slot;
+            event.reg   = label.number;
+            event.value = label.cause;
+
+            requests.push_back (event);
+        }
+    }
+
+    return requests;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetSources
 //
 //  The sources requesting an interrupt now, with an interrupt log entry for each
@@ -241,6 +277,11 @@ void InterruptController::SetSources (uint32_t aggregate)
             event.slot = m_labels[source].slot;
             event.chip = (Byte) m_labels[source].device;
             event.reg  = m_labels[source].number;
+
+            if (event.kind == IoEventKind::InterruptOn)
+            {
+                event.value = m_labels[source].cause;
+            }
 
             m_commSink->OnCommEvent (event, {});
         }
@@ -309,6 +350,24 @@ void InterruptController::SoftReset()
 void InterruptController::PowerCycle()
 {
     SoftReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCause
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::SetCause (IrqSourceId source, uint8_t cause)
+{
+    if (source < m_labels.size())
+    {
+        m_labels[source].cause = cause;
+    }
 }
 
 

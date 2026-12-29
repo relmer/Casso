@@ -56,6 +56,7 @@
 #include "Ui/Debugger/ToolbarLabelEntry.h"
 #include "Ui/Debugger/ToolbarCheckEntry.h"
 #include "Ui/Debugger/UndoBarCommands.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 
 
 
@@ -850,7 +851,8 @@ bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, PO
 //
 //  DebuggerWindow::TryGetGraphicTip
 //
-//  Over the status bar's history section, what its meter's colors mean.
+//  Over the status bar's history section, what its meter's colors mean, and
+//  over its debug project levels, the count of each one's items.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -862,6 +864,15 @@ bool DebuggerWindow::TryGetGraphicTip (POINT clientPx, DxuiTip & tip) const
         tip        = DxuiTip();
         tip.anchor = m_statusBar->GetFieldRect (kStatusReplay);
         tip.text   = m_statusBar->GetField (kStatusReplay).text;
+        return true;
+    }
+
+    //  The debug project's levels, each a line with its count.
+    if (m_statusBar != nullptr && m_statusBar->FindFieldAt (clientPx) == (int) kStatusProject && !m_projects.levels.empty())
+    {
+        tip        = DxuiTip();
+        tip.anchor = m_statusBar->GetFieldRect (kStatusProject);
+        tip.text   = ProjectLevelText::GetTip (m_projects);
         return true;
     }
 

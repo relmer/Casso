@@ -129,6 +129,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             lba   = ((uint32_t) (cdb[1] & 0x1F) << 16) | ((uint32_t) cdb[2] << 8) | cdb[3];
             count = (cdb[4] == 0) ? 256u : cdb[4];
 
+            m_lastLba   = lba;
+            m_lastCount = count;
+
             if (opcode == s_kRead6)
             {
                 Read (lba, count, now, outResult);
@@ -145,6 +148,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             lba   = ((uint32_t) cdb[2] << 24) | ((uint32_t) cdb[3] << 16) | ((uint32_t) cdb[4] << 8) | cdb[5];
             count = ((uint32_t) cdb[7] << 8) | cdb[8];
 
+            m_lastLba   = lba;
+            m_lastCount = count;
+
             if (opcode == s_kRead10)
             {
                 Read (lba, count, now, outResult);
@@ -160,6 +166,54 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             Fail (outResult, kSenseIllegalRequest, kAscInvalidOpcode);
             break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatLastCommand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ScsiHardDisk::FormatLastCommand() const
+{
+    Byte          opcode = m_commandLog.empty() ? (Byte) 0 : m_commandLog.back();
+    const char  * name   = nullptr;
+
+
+
+    if (m_commandLog.empty())
+    {
+        return "none";
+    }
+
+    switch (opcode)
+    {
+        case s_kRead6:
+        case s_kRead10:         name = "Read";                    break;
+        case s_kWrite6:
+        case s_kWrite10:        name = "Write";                   break;
+        case s_kTestUnitReady:  return "Test unit ready";
+        case s_kRezeroUnit:     return "Rezero unit";
+        case s_kFormatUnit:     return "Format unit";
+        case s_kSeek6:
+        case s_kSeek10:         return "Seek";
+        case s_kStartStopUnit:  return "Start or stop unit";
+        case s_kPreventAllow:   return "Prevent or allow removal";
+        case s_kVerify10:       return "Verify";
+        case s_kRequestSense:   return "Request sense";
+        case s_kInquiry:        return "Inquiry";
+        case s_kModeSense6:     return "Mode sense";
+        case s_kModeSelect6:    return "Mode select";
+        case s_kReadCapacity:   return "Read capacity";
+        default:                return std::format ("Command ${:02X}", opcode);
+    }
+
+    return (m_lastCount == 1) ? std::format ("{} block {}", name, m_lastLba)
+                              : std::format ("{} blocks {} to {}", name, m_lastLba, m_lastLba + std::max (m_lastCount, 1u) - 1);
 }
 
 
@@ -218,7 +272,7 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
     }
 
     outDelayCycles = GetAccessDelay (m_writeLba, m_writeCount, now);
-    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now);
+    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now, (result == 0) ? data : std::span<const Byte>());
 
     m_writeCount = 0;
 
@@ -253,10 +307,10 @@ void ScsiHardDisk::ResetTarget()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now)
+void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now)
 {
     m_lastActivity.store (now == 0 ? 1 : now, std::memory_order_relaxed);
-    Emit (op, block, 1, result, now);
+    Emit (op, block, 1, result, now, data);
 }
 
 
@@ -413,7 +467,7 @@ uint64_t ScsiHardDisk::GetAccessDelay (uint32_t lba, uint32_t count, uint64_t no
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now)
+void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
@@ -432,6 +486,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
     event.firstBlock = first;
     event.blockCount = count;
     event.result     = result;
+    event.data       = data;
 
     m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
@@ -475,7 +530,7 @@ void ScsiHardDisk::Read (uint32_t lba, uint32_t count, uint64_t now, ScsiCommand
     }
 
     outResult.delayCycles = GetAccessDelay (lba, count, now);
-    Emit (BlockDeviceOp::Read, lba, count, 0, now);
+    Emit (BlockDeviceOp::Read, lba, count, 0, now, outResult.dataIn);
 }
 
 

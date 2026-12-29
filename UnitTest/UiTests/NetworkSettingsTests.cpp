@@ -17,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  NetworkSettingsTests
 //
-//  The Uthernet II in the Settings sheet's model: turning it on in the
+//  The Uthernet II in Machine configuration's model: turning it on in the
 //  Machine tab, its MAC address, LAN access and port forwards, what a save
 //  writes, and what applies to the running card.
 //

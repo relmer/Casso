@@ -2,7 +2,10 @@
 
 #include "Shell/MachineClockPanel.h"
 #include "Core/MachineConfig.h"
+#include "Debugger/DeviceEventText.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IoEventLog.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
@@ -165,20 +168,142 @@ void MachineClockPanel::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     const EmuCpu                * cpu       = m_parts.cpu.get();
     const VideoTiming           * timing    = m_parts.videoTiming.get();
     DiagnosticsGroup              cpuGroup  { "CPU", {} };
+    uint64_t                      cycles    = (cpu != nullptr) ? cpu->GetTotalCycles() : 0;
     DiagnosticsGroup              video     { "Video", {} };
 
 
 
-    cpuGroup.rows.push_back (MakeTextRow ("Cycles", std::format ("{}", (cpu != nullptr) ? cpu->GetTotalCycles() : 0)));
-    cpuGroup.rows.push_back (MakeTextRow ("Clock",  std::format ("{} Hz", m_config.clockSpeed)));
-    cpuGroup.rows.push_back (MakeTextRow ("Speed",  kSpeeds[(size_t) m_speedMode]));
+    cpuGroup.rows.push_back (MakeTextRow ("Cycles",              std::format ("{}", cycles)));
+    cpuGroup.rows.push_back (MakeTextRow ("Time since power-on", DeviceValueText::FormatElapsed (cycles, m_config.clockSpeed)));
+    cpuGroup.rows.push_back (MakeTextRow ("Clock",               std::format ("{} Hz", m_config.clockSpeed)));
+    cpuGroup.rows.push_back (MakeTextRow ("Speed",               kSpeeds[(size_t) m_speedMode]));
+    cpuGroup.rows.push_back (MakeTextRow ("Measured speed",      MeasureSpeed (cycles)));
+    cpuGroup.rows.push_back (MakeTextRow ("Interrupt requests",  FormatRequests()));
     snapshot.groups.push_back (std::move (cpuGroup));
 
     if (timing != nullptr)
     {
+        video.rows.push_back (MakeTextRow ("Beam",           GetBeamText (*timing)));
         video.rows.push_back (MakeTextRow ("Scanline",       std::format ("{}", timing->GetCurrentScanline())));
         video.rows.push_back (MakeTextRow ("Cycle in line",  std::format ("{}", timing->GetHorizontalPos())));
         video.rows.push_back (MakeTextRow ("Cycle in frame", std::format ("{}", timing->GetCycleInFrame())));
         snapshot.groups.push_back (std::move (video));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineClockPanel::GetBeamText
+//
+//  A line begins with its horizontal blanking.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * MachineClockPanel::GetBeamText (const VideoTiming & timing)
+{
+    if (timing.IsInVblank())
+    {
+        return "in vertical blanking";
+    }
+
+    return (timing.GetHorizontalPos() < VideoTiming::kBlankCyclesPerLine) ? "in horizontal blanking" : "in the picture";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineClockPanel::FormatRequests
+//
+//  The devices that request an interrupt now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineClockPanel::FormatRequests() const
+{
+    std::string  text;
+
+
+
+    for (const IoEvent & request : m_parts.interruptController.GetRequests())
+    {
+        text += text.empty() ? "" : ", ";
+        text += DeviceEventText::GetSource (request);
+
+        if (request.slot != 0)
+        {
+            text += std::format (", slot {}", request.slot);
+        }
+    }
+
+    return text.empty() ? std::string ("none") : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineClockPanel::FormatSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineClockPanel::FormatSpeed (uint64_t cycles, double seconds, double clockHz)
+{
+    constexpr double  kPercent = 100.0;
+
+
+
+    return (seconds > 0.0 && clockHz > 0.0) ? std::format ("{:.0f}%", (double) cycles / seconds / clockHz * kPercent) : std::string ("measuring");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineClockPanel::MeasureSpeed
+//
+//  The panel is built many times a second, so a sample is an interval of at
+//  least a quarter second. One longer than two seconds has time when the panel
+//  was closed, and one whose cycles go back crossed a move in history. Neither
+//  is measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineClockPanel::MeasureSpeed (uint64_t cycles) const
+{
+    constexpr double                       kShortest = 0.25;
+    constexpr double                       kLongest  = 2.0;
+    std::chrono::steady_clock::time_point  now       = std::chrono::steady_clock::now();
+    double                                 seconds   = std::chrono::duration<double> (now - m_sampleTime).count();
+    bool                                   isBroken  = seconds > kLongest || cycles < m_sampleCycle;
+
+
+
+    if (isBroken)
+    {
+        m_speedText = FormatSpeed (0, 0.0, 0.0);
+    }
+    else if (seconds >= kShortest)
+    {
+        m_speedText = FormatSpeed (cycles - m_sampleCycle, seconds, m_config.clockSpeed);
+    }
+    else
+    {
+        return m_speedText;
+    }
+
+    m_sampleTime  = now;
+    m_sampleCycle = cycles;
+
+    return m_speedText;
 }

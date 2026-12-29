@@ -96,7 +96,7 @@
 //  These precede Ehm.h deliberately: Ehm picks its platform from whether
 //  _WINDOWS_ is already defined, so including it first gets the wrong one.
 //
-#include <d3d11.h>
+#include <d3d11_4.h>
 #include <d3dcompiler.h>
 #include <dxgi.h>
 #include <dxgidebug.h>

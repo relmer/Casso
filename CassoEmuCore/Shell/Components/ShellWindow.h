@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Shell/Input/ShortcutSet.h"
+
 
 
 
@@ -124,9 +126,15 @@ public:
     void     MarkUserStateChange        () { m_userStateChange = true; }
     bool     TakeUserStateChange        ();
 
-    // The accelerator table, loaded once the window exists, and a message
-    // translated through it; false when it is not an accelerator.
-    HRESULT  LoadAcceleratorTable        (HINSTANCE hInstance);
+    // The shortcuts in effect. SetShortcuts builds the accelerator table and
+    // the menus' shortcut text from them. The table is built again when the
+    // machine changes, and the text when the keyboard layout does.
+    const ShortcutSet  & GetShortcuts            () const { return m_shortcuts; }
+    HRESULT              SetShortcuts            (const ShortcutSet & shortcuts);
+    HRESULT              RebuildAcceleratorTable ();
+    void                 RefreshShortcutText     ();
+
+    // Sends the message's command when it is a shortcut; false when it is not.
     bool     TranslateAcceleratorMessage (MSG & msg);
 
     // The shell's window message handlers for a move, the OS drag loop, the
@@ -144,6 +152,8 @@ private:
     EmulatorShell  & m_shell;
 
     HACCEL     m_accelTable            = nullptr;
+
+    ShortcutSet  m_shortcuts;
 
     bool       m_initialSizeReconciled = false;
     bool       m_frameApplied          = false;

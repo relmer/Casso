@@ -307,13 +307,13 @@ public:
 
     TEST_METHOD (AStateFromAnotherMachineKindDoesNotLoad)
     {
-        TestMachine        source ("Apple2e");
-        TestMachine        other  ("Apple2c");
-        TestMachine        same   ("Apple2eEnhanced");
-        std::vector<Byte>  saved;
-        Word               pc     = 0;
-        uint64_t           cycles = 0;
-        HRESULT            hr     = S_OK;
+        TestMachine                   source ("Apple2e");
+        TestMachine                   other  ("Apple2c");
+        std::unique_ptr<TestMachine>  same   = std::make_unique<TestMachine> ("Apple2eEnhanced");
+        std::vector<Byte>             saved;
+        Word                          pc     = 0;
+        uint64_t                      cycles = 0;
+        HRESULT                       hr     = S_OK;
 
 
 
@@ -330,7 +330,7 @@ public:
         Assert::AreEqual<Word>     (pc,     other.GetCpu()->GetPC(),          L"the rejected load must leave the CPU alone");
         Assert::AreEqual<uint64_t> (cycles, other.GetCpu()->GetTotalCycles(), L"and its cycle count");
 
-        hr = Load (same, saved);
+        hr = Load (*same, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a //e state must not load into an enhanced //e");
     }
 
@@ -404,15 +404,15 @@ public:
 
     TEST_METHOD (AStateFromAnotherRomSetDoesNotLoad)
     {
-        TestMachine        source  ("Apple2e");
-        TestMachine        target  ("Apple2e");
-        TestMachine        slotRom ("Apple2e");
-        std::vector<Byte>  saved;
-        RomDevice        * rom     = nullptr;
-        CxxxRomRouter    * router  = nullptr;
-        Word               last    = 0;
-        bool               patched = false;
-        HRESULT            hr      = S_OK;
+        TestMachine                   source  ("Apple2e");
+        TestMachine                   target  ("Apple2e");
+        std::unique_ptr<TestMachine>  slotRom = std::make_unique<TestMachine> ("Apple2e");
+        std::vector<Byte>             saved;
+        RomDevice                   * rom     = nullptr;
+        CxxxRomRouter               * router  = nullptr;
+        Word                          last    = 0;
+        bool                          patched = false;
+        HRESULT                       hr      = S_OK;
 
 
 
@@ -438,13 +438,13 @@ public:
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state must not load against a different ROM image");
 
         // The Disk II boot ROM, which only the $Cxxx router holds.
-        router = slotRom.GetMmu()->GetCxxxRouter();
+        router = slotRom->GetMmu()->GetCxxxRouter();
         Assert::IsNotNull (router);
 
         patched = router->TryPatch (s_kSlotRomByte, static_cast<Byte> (~router->GetSlotRom (s_kDiskSlot)[0]));
         Assert::IsTrue (patched, L"the slot 6 ROM must take a patch");
 
-        hr = Load (slotRom, saved);
+        hr = Load (*slotRom, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state must not load against a different slot ROM");
     }
 
@@ -526,13 +526,13 @@ public:
     {
         for (const char * id : { "Apple2eEnhanced", "Apple2c" })
         {
-            TestMachine            machine (id);
-            TestMachine            fresh   (id);
-            TestMachine            other   ("Apple2e");
-            std::vector<Byte>      flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
-            MachineRomIdentity     plain;
-            uint64_t               old     = 0;
-            HRESULT                hr      = S_OK;
+            TestMachine                   machine (id);
+            TestMachine                   fresh   (id);
+            std::unique_ptr<TestMachine>  other   = std::make_unique<TestMachine> ("Apple2e");
+            std::vector<Byte>             flat    (ThirteenSectorCodec::kImageByteSize, 0x5A);
+            MachineRomIdentity            plain;
+            uint64_t                      old     = 0;
+            HRESULT                       hr      = S_OK;
 
 
 
@@ -543,7 +543,7 @@ public:
 
             Assert::AreNotEqual (machine.GetRomIdentity(), old, TextEncoding::NarrowToWide (id).c_str());
             Assert::IsTrue      (fresh.HasRomIdentity (old), TextEncoding::NarrowToWide (id).c_str());
-            Assert::IsFalse     (other.HasRomIdentity (old), L"another machine's ROMs");
+            Assert::IsFalse     (other->HasRomIdentity (old), L"another machine's ROMs");
         }
     }
 

@@ -27,6 +27,8 @@
 class FlameGraphView : public IDxuiControl
 {
 public:
+    FlameGraphView() { m_focusable = true; }
+
     struct Bar
     {
         size_t  node  = 0;
@@ -104,6 +106,7 @@ public:
     bool                Animate           (int64_t nowMs);
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Flame graph"; }
+    void                OnFocusChanged    (bool isFocused) override { m_isFocused = isFocused; }
 
 private:
     struct Click
@@ -123,14 +126,15 @@ private:
     std::vector<ProfileRoutineEntry>  m_routines;
     std::string                       m_topTip;
     std::function<std::string (const ProfileRoutineEntry & routine)>  m_tipHead;
-    std::vector<Bar>                  m_bars;
-    size_t                            m_zoom  = 0;
-    View                              m_view  = kWholeView;
-    std::optional<size_t>             m_selected;
-    int64_t                           m_nowMs = 0;
-    std::optional<Click>              m_click;
-    ActivateFn                        m_activate;
-    SelectFn                          m_select;
-    ZoomFn                            m_onZoom;
-    DxuiDpiScaler                     m_scaler;
+    std::vector<Bar>       m_bars;
+    size_t                 m_zoom      = 0;
+    View                   m_view      = kWholeView;
+    std::optional<size_t>  m_selected;
+    bool                   m_isFocused = false;
+    int64_t                m_nowMs     = 0;
+    std::optional<Click>   m_click;
+    ActivateFn             m_activate;
+    SelectFn               m_select;
+    ZoomFn                 m_onZoom;
+    DxuiDpiScaler          m_scaler;
 };

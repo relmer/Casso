@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DiskBreakSpec.h"
+#include "Debugger/ProjectLevel.h"
 #include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/TraceColumns.h"
 #include "Debugger/TraceSkip.h"
@@ -405,6 +406,7 @@ struct DebugCommand
 
     std::optional<DiskBreakSpec>       disk;             // BPDISK
     std::optional<RegisterChangeSpec>  registerChange;   // BPREG
+    std::optional<ProjectLevel>        level;            // the debug project level the item goes to; absent for the default
 
     //  BPEDIT from the debugger window: the breakpoint's new definition as
     //  the command that would set it, in place of text to parse.

@@ -316,6 +316,10 @@ EmulatorShell::~EmulatorShell()
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
+    // Both settings windows use the chrome's theme, and the chrome is
+    // destroyed before m_settings is.
+    m_settings->DestroyWindows();
+
     // / T097 / FR-025. Final auto-flush of any dirty disks on
     // process shutdown — matches the "graceful exit" requirement from
     // audit §7 so a crash-free quit never loses user writes.
@@ -364,6 +368,11 @@ EmulatorShell::~EmulatorShell()
     m_updater->CommitPendingUpdateAtExit();
 
     // Native-only ownership teardown.
+    if (m_host)
+    {
+        m_host->SetDeviceHooks (nullptr, nullptr);
+    }
+
     m_uiShell.Shutdown();
     m_window->ShutdownDragDrop();
     m_disks->GetDriveWidgets().UnloadDocument();
@@ -1033,8 +1042,6 @@ HRESULT EmulatorShell::Initialize (
         m_disks->GetManager()->MountCommandLineDisks (diskPaths);
     }
 
-    m_debugger->NotifyDebugDisksMounted();
-
     m_tapeDeck->InsertStartupTape (tapePath);
 
     ApplyPersistedMachinePrefs();
@@ -1416,6 +1423,17 @@ HRESULT EmulatorShell::InitializeUiShell()
 
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    m_host->SetDeviceHooks ([this] ()
+                            {
+                                m_renderer->OnDeviceLost();
+                                m_uiShell.OnDeviceLost();
+                            },
+                            [this] ()
+                            {
+                                m_renderer->OnDeviceRestored();
+                                m_uiShell.OnDeviceRestored();
+                            });
 
     //  Chrome text is measured in the face the window draws it in.
     m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);

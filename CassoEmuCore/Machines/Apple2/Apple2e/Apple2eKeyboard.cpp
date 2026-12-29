@@ -4,6 +4,7 @@
 #include "Machines/Apple2/Common/ReadEdges.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -532,6 +533,31 @@ void Apple2eKeyboard::EmitHostButton (int index, bool pressed)
         m_lastEmittedHostButton[index] = value;
         sink->OnHostButton (index, pressed);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eKeyboard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  group { "Modifier keys", {} };
+
+
+
+    AppleKeyboard::GetDiagnostics (snapshot);
+
+    group.rows.push_back (MakeFlagRow ("Open Apple",   IsOpenAppleDown()));
+    group.rows.push_back (MakeFlagRow ("Closed Apple", IsClosedAppleDown()));
+    group.rows.push_back (MakeFlagRow ("Shift",        IsShiftPressed()));
+
+    snapshot.groups.push_back (std::move (group));
 }
 
 

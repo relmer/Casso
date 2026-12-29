@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerPaneLook.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
+#include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 
 
@@ -64,7 +65,164 @@ void CommHexContent::Configure (HWND owner)
         }
     });
 
-    m_view.SetSource (&m_source);
+    m_source.SetNoteFn    ([this] (size_t row) { return std::wstring (GetPartLook (GetPartOfRow (row)).name); });
+    m_source.SetRegionFns ([this] (size_t row) { return (uint16_t) GetPartOfRow (row); },
+                           [this] (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) { return TryGetPartStyle ((ITransferFrame::Part) region, outArgb, outLabel); });
+
+    m_view.SetShowRegions      (!m_model.IsNetwork());
+    m_view.SetTightRegionEdges (true);
+    m_view.SetSource           (&m_source);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPartOfRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part CommHexContent::GetPartOfRow (size_t row) const
+{
+    size_t  listed = m_model.GetListedRow (row);
+    auto    found  = m_parts.find (listed);
+
+
+
+    if (m_model.IsNetwork())
+    {
+        return ITransferFrame::Part::None;
+    }
+
+    if (found == m_parts.end())
+    {
+        found = m_parts.emplace (listed, FrameParts()).first;
+        m_model.GetFrameParts (listed, found->second.rows, found->second.parts);
+    }
+
+    auto  at = std::ranges::lower_bound (found->second.rows, row);
+
+    return (at == found->second.rows.end() || *at != row) ? ITransferFrame::Part::None : found->second.parts[(size_t) std::distance (found->second.rows.begin(), at)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part CommHexContent::GetPart (uint64_t offset) const
+{
+    std::optional<size_t>  row = m_source.GetRowAt (offset);
+
+
+
+    return row.has_value() ? GetPartOfRow (*row) : ITransferFrame::Part::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPartLook
+//
+//  Colors of the graph's lanes that aren't those of sent and received bytes: one
+//  for the fields before the data, one for the data, and one for its check.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommHexContent::PartLook CommHexContent::GetPartLook (ITransferFrame::Part part)
+{
+    using Part = ITransferFrame::Part;
+
+    constexpr size_t  kData  = 2;
+    constexpr size_t  kHead  = 4;
+    constexpr size_t  kCheck = 7;
+
+
+
+    switch (part)
+    {
+    case Part::Sync:        return { L"SYN",    L"Synchronization character",      kHead };
+    case Part::Soh:         return { L"SOH",    L"Start of the block",             kHead };
+    case Part::Stx:         return { L"STX",    L"Start of a 1K block",            kHead };
+    case Part::Start:       return { L"Start",  L"Start of the header",            kHead };
+    case Part::Length:      return { L"Len",    L"Length",                         kHead };
+    case Part::Number:      return { L"Blk",    L"Block number",                   kHead };
+    case Part::Complement:  return { L"Inv",    L"Block number with its bits inverted", kHead };
+    case Part::Sequence:    return { L"Seq",    L"Packet number",                  kHead };
+    case Part::Type:        return { L"Typ",    L"Type",                           kHead };
+    case Part::HeaderCheck: return { L"Sum",    L"Checksum of the length",         kHead };
+    case Part::Position:    return { L"Offset", L"Offset in the file",             kHead };
+    case Part::Flags:       return { L"Flags",  L"Flags",                          kHead };
+    case Part::Data:        return { L"Data",   L"Data",                           kData };
+    case Part::End:         return { L"End",    L"End of the data",                kCheck };
+    case Part::Checksum:    return { L"Sum",    L"Checksum",                       kCheck };
+    case Part::Crc:         return { L"CRC",    L"CRC",                            kCheck };
+    default:                return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::TryGetPartStyle
+//
+//  The color of a field's box and label, moved until the label can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommHexContent::TryGetPartStyle (
+    ITransferFrame::Part    part,
+    uint32_t              & outArgb,
+    std::wstring          & outLabel) const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    const DxuiTheme        * theme            = m_look.GetTheme();
+
+
+
+    if (theme == nullptr || part == ITransferFrame::Part::None)
+    {
+        return false;
+    }
+
+    outArgb  = DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (GetPartLook (part).color), theme->ContentBackground(), kMinTextContrast);
+    outLabel = GetPartLook (part).label;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetModemColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommHexContent::GetModemColor() const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    static constexpr size_t  kPurple          = 3;
+    const DxuiTheme        * theme            = m_look.GetTheme();
+
+
+
+    return (theme == nullptr) ? 0 : DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (kPurple), theme->ContentBackground(), kMinTextContrast);
 }
 
 
@@ -94,7 +252,7 @@ uint32_t CommHexContent::GetMarkColor (uint8_t mark) const
         return theme->ForegroundMuted();
     }
 
-    return DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (mark == CommHexSource::kSent ? CommGraph::kTxd : CommGraph::kRxd),
+    return DxuiColor::ComputeFillForContrast (mark == CommHexSource::kSent ? CommSignalGraph::GetSentColor() : CommSignalGraph::GetReceivedColor(),
                                               theme->ContentBackground(), kMinTextContrast);
 }
 
@@ -112,18 +270,11 @@ uint32_t CommHexContent::GetByteFill (uint64_t offset) const
 {
     static constexpr float   kFillMix = 0.35f;
     const DxuiTheme        * theme    = m_look.GetTheme();
-    std::optional<size_t>    row;
+    std::optional<size_t>    row      = m_source.GetRowAt (offset);
 
 
 
-    if (theme == nullptr || !m_isWhole || m_lit.empty())
-    {
-        return 0;
-    }
-
-    row = m_source.GetRowAt (offset);
-
-    if (!row.has_value() || !std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
+    if (theme == nullptr || !row.has_value() || !m_isWhole || !std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
     {
         return 0;
     }
@@ -180,6 +331,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     }
 
     m_isMoving = true;
+    m_parts.clear();
     m_source.SetRows (&rows);
 
     if (m_isWhole)
@@ -190,6 +342,10 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     {
         BuildChosen (chosen, isReplaced || isNewRows);
     }
+
+    //  The rows the view can scroll to depend on the boxes, which are other
+    //  ones now. They are counted again when the outlines are set.
+    m_view.SetTightRegionEdges (true);
 
     m_chosen     = chosen;
     m_lit        = isSelection ? chosen : std::vector<size_t>();
@@ -262,7 +418,7 @@ void CommHexContent::BuildChosen (const std::vector<size_t> & chosen, bool isNew
 //  CommHexContent::BuildWhole
 //
 //  Every byte the port or socket sent and received up to the machine's
-//  position. Those a serial port lost are omitted.
+//  position, and those a serial port lost.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -280,7 +436,7 @@ void CommHexContent::BuildWhole (Byte channel, bool isNew)
 
     for (; i < rows.size() && rows[i].position < m_model.GetShownBefore(); i++)
     {
-        if (rows[i].event.chip == channel && rows[i].event.kind != IoEventKind::SerialOverrun)
+        if (rows[i].event.chip == channel)
         {
             m_source.AddRow (i);
         }

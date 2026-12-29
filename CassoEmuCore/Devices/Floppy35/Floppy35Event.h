@@ -46,4 +46,8 @@ struct Floppy35Event
     Byte        track  = 0;
     Byte        side   = 0;
     Byte        sector = 0;
+
+    //  A sector's 512 data bytes for a read or a write, valid only during the
+    //  call to a sink; empty for one that doesn't decode.
+    std::span<const Byte>  data;
 };

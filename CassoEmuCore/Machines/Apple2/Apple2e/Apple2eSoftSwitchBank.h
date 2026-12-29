@@ -144,6 +144,10 @@ public:
 protected:
     std::string  GetModeName () const override;
 
+    // With 80STORE on, PAGE2 chooses a bank and page 1 is on the screen.
+    bool          IsPage2Shown    ()            const override { return m_page2 && !Is80Store(); }
+    const char  * GetDisplayBanks (bool isText) const override;
+
 private:
     static constexpr int      s_knPaddleAxisCount   = 4;
     static constexpr Word     s_kwPaddle0Address    = 0xC064;

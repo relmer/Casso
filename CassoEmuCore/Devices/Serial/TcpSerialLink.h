@@ -94,6 +94,9 @@ public:
     bool                 IsBacklogged    () const { return m_isBacklogged; }
     const std::string  & GetPeer         () const { return m_peer; }
 
+    //  The connection in words: "connected to 127.0.0.1:7066".
+    std::string          GetDescription  () const;
+
 private:
     static constexpr size_t    kReadChunk       = 512;
     static constexpr uint32_t  kLoopbackNetwork = 127;      // the first of an IPv4 address's four numbers

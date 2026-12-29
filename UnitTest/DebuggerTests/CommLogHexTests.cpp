@@ -5,6 +5,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/CommDataSplit.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/CommGraphSplit.h"
 #include "Ui/Debugger/Panes/CommHexContent.h"
 #include "Ui/Debugger/Panes/CommLogController.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
@@ -168,9 +169,9 @@ namespace CommLogHexTests
         }
 
 
-        //  Everything the port sent and received, without the bytes it lost,
-        //  and extended as more arrive.
-        TEST_METHOD (AllBytesHasTheWholeStreamWithoutLostBytes)
+        //  Everything the port sent, received, and lost, extended as more
+        //  arrive.
+        TEST_METHOD (AllBytesHasTheWholeStream)
         {
             SerialLogWindow  log;
 
@@ -180,10 +181,10 @@ namespace CommLogHexTests
             log.Add (IoEventKind::SerialOverrun,  "xyz");
             log.Add (IoEventKind::SerialReceived, "OK\r\n");
             log.serial->ShowWhole (true);
-            Assert::AreEqual (std::string ("ATDT\rOK\r\n"), log.GetHexText());
+            Assert::AreEqual (std::string ("ATDT\rxyzOK\r\n"), log.GetHexText());
 
             log.Add (IoEventKind::SerialReceived, "HI");
-            Assert::AreEqual (std::string ("ATDT\rOK\r\nHI"), log.GetHexText());
+            Assert::AreEqual (std::string ("ATDT\rxyzOK\r\nHI"), log.GetHexText());
 
             log.serial->ShowWhole (false);
             Assert::AreEqual (std::string ("HI"), log.GetHexText());
@@ -294,6 +295,231 @@ namespace CommLogHexTests
             (void) log.Send (DxuiMouseEventKind::Up,   from, DxuiMouseButton::Left);
             Assert::AreEqual (first, log.serial->GetGraph().GetFirst());
             Assert::AreEqual (last,  log.serial->GetGraph().GetLast());
+        }
+
+
+        //  A drag with the middle button moves the cycles with the pointer,
+        //  and one step back returns to where it started.
+        TEST_METHOD (AMiddleDragPansTheGraph)
+        {
+            SerialLogWindow  log;
+            POINT            from   = {};
+            POINT            middle = {};
+            POINT            to     = {};
+            uint64_t         first  = 0;
+            uint64_t         moved  = 0;
+
+
+
+            log.Add (IoEventKind::SerialSent, "ATDT\r");
+            from   = log.GetGraphPoint (0.25f);
+            middle = log.GetGraphPoint (0.50f);
+            to     = log.GetGraphPoint (0.75f);
+            first  = log.serial->GetGraph().GetFirst();
+            moved  = log.serial->GetGraph().GetCycleAtX (to.x) - log.serial->GetGraph().GetCycleAtX (from.x);
+
+            (void) log.Send (DxuiMouseEventKind::Down, from,   DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Move, middle, DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Move, to,     DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Up,   to,     DxuiMouseButton::Middle);
+
+            Assert::AreEqual ((double) (first - moved), (double) log.serial->GetGraph().GetFirst(), 2.0);
+            Assert::AreEqual (CommLogController::kDefaultSpan, log.serial->GetSpan());
+
+            (void) log.Send (DxuiMouseEventKind::Up, to, DxuiMouseButton::Back);
+            Assert::AreEqual (first, log.serial->GetGraph().GetFirst());
+        }
+
+
+        //  The splitter under the graph makes its lanes taller, from the
+        //  keyboard too, and the height is in the options.
+        TEST_METHOD (TheGraphsSplitterSizesItsLanes)
+        {
+            SerialLogWindow              log;
+            std::vector<IDxuiControl *>  controls = log.serial->GetControls();
+            DxuiSplitter               * splitter = dynamic_cast<DxuiSplitter *> (controls[2]);
+            int                          before   = 0;
+            std::string                  saved;
+            DxuiKeyEvent                 down;
+            auto                         height   = [&] { RECT bounds = log.serial->GetGraph().GetBounds(); return (int) (bounds.bottom - bounds.top); };
+
+
+
+            log.Add (IoEventKind::SerialSent, "ATDT\r");
+            log.window.Layout (SerialLogWindow::kWindow, log.scaler);
+            before = height();
+
+            Assert::IsNotNull (splitter);
+            down.kind = DxuiKeyEventKind::Down;
+            down.vk   = VK_DOWN;
+            Assert::IsTrue   (splitter->OnKey (down));
+            Assert::AreEqual (before + DxuiSplitter::kKeyStepDip, height());
+
+            saved = log.serial->GetOptionsText();
+            down.vk = VK_UP;
+            (void) splitter->OnKey (down);
+            Assert::AreEqual (before, height());
+
+            log.serial->SetOptionsText (saved);
+            log.window.Layout (SerialLogWindow::kWindow, log.scaler);
+            Assert::AreEqual (before + DxuiSplitter::kKeyStepDip, height(), L"from the options");
+        }
+
+
+        //  A zoom into a gap between two rows has a mark in the list where the
+        //  gap is, and no row in it.
+        TEST_METHOD (AZoomIntoAGapIsMarkedBetweenTheRows)
+        {
+            constexpr uint64_t               kRowCycle = 6 * SerialLogWindow::kLineCycles;
+            constexpr int                    kZooms    = 12;
+            SerialLogWindow                  log;
+            const DxuiListView::RowRanges  * marked    = &log.list->GetMarkedRows();
+            const CommSignalGraph          & graph     = log.serial->GetGraph();
+            int                              target    = SerialLogWindow::kFirstRow + 5;
+            POINT                            gap       = {};
+
+
+
+            for (int i = 0; i < 20; i++)
+            {
+                log.Add (IoEventKind::SerialSent, "HELLO\r");
+            }
+
+            log.list->SetSelectedRow (target);
+            log.Apply();
+            Assert::IsTrue (graph.GetFirst() < kRowCycle && graph.GetLast() > kRowCycle, L"the row and the gap before it are in the graph");
+
+            //  Halfway from the graph's left edge to the row.
+            gap = log.GetGraphPoint ((float) (kRowCycle - graph.GetFirst()) / (float) (graph.GetLast() - graph.GetFirst()) / 2.0f);
+
+            for (int i = 0; i < kZooms; i++)
+            {
+                (void) log.Send (DxuiMouseEventKind::Wheel, gap, DxuiMouseButton::None, 1.0f);
+            }
+
+            Assert::IsTrue   (graph.GetLast() <= kRowCycle, L"the graph is in the gap");
+            Assert::AreEqual ((size_t) 1, marked->size());
+            Assert::AreEqual (marked->front().first, marked->front().second, L"no rows");
+            Assert::AreEqual (target, marked->front().first, L"above the row after the gap");
+        }
+
+
+        //  A modem's commands and replies have separate directions, and
+        //  the bar's toggle takes them out of the list.
+        TEST_METHOD (AModemsCommandsAreMarkedAndCanBeHidden)
+        {
+            SerialLogWindow  log;
+            std::wstring     text;
+
+
+
+            log.Add (IoEventKind::SerialSent,     "ATE0\r");
+            log.Add (IoEventKind::SerialReceived, "\r\nOK\r\n");
+            log.Add (IoEventKind::SerialSent,     "HELLO\r");
+
+            text = log.serial->GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"To modem")   != std::wstring::npos);
+            Assert::IsTrue (text.find (L"From modem") != std::wstring::npos);
+            Assert::IsTrue (text.find (L"Sent")       != std::wstring::npos);
+
+            log.serial->ShowModemLines (false);
+            text = log.serial->GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"ATE0")  == std::wstring::npos);
+            Assert::IsTrue (text.find (L"HELLO") != std::wstring::npos);
+            Assert::IsTrue (log.serial->GetOptionsText().find ("modemCommands=0") != std::string::npos);
+        }
+
+
+        //  A zoom scrolls the list to the first row in the graph's cycles and
+        //  marks the rows in them. The marks stay while rows are selected, until
+        //  the zoom is reset.
+        TEST_METHOD (AZoomScrollsTheListAndMarksItsRows)
+        {
+            SerialLogWindow     log;
+            std::vector<int>    marked;
+            int                 target = 0;
+            auto                getMarked = [&]
+            {
+                marked.clear();
+
+                for (int row = 0; row < (int) log.serial->GetModel().GetView().size(); row++)
+                {
+                    if (log.list->IsRowMarked (row))
+                    {
+                        marked.push_back (row);
+                    }
+                }
+
+                return marked.size();
+            };
+
+
+
+            for (int i = 0; i < 200; i++)
+            {
+                log.Add (IoEventKind::SerialSent, "HELLO\r");
+            }
+
+            target = SerialLogWindow::kFirstRow + 49;
+            log.list->SetSelectedRow (target);
+            log.Apply();
+            Assert::AreEqual ((size_t) 0, getMarked(), L"no zoom yet");
+
+            log.list->SetTopRow (0);
+            (void) log.Send (DxuiMouseEventKind::Wheel, log.GetGraphPoint (0.5f), DxuiMouseButton::None, 1.0f);
+
+            Assert::AreEqual ((size_t) 1, getMarked());
+            Assert::AreEqual (target, marked.front());
+            Assert::AreEqual (target - 2, log.list->GetTopRow(), L"the rows before the range are above it");
+
+            log.list->SetSelectedRow (target + 5);
+            log.Apply();
+            Assert::AreEqual ((size_t) 1, getMarked(), L"the graph is at the row, and the marks stay");
+            Assert::AreEqual (target, marked.front());
+
+            Assert::IsTrue   (log.serial->ResetContentZoom());
+            Assert::AreEqual ((size_t) 0, getMarked());
+        }
+
+
+        //  A block's bytes are in its fields, each with a labeled box, and
+        //  text's in none.
+        TEST_METHOD (ABlocksBytesHaveItsParts)
+        {
+            SerialLogWindow  log;
+            std::string            block ("\x01\x01\xFE", 3);
+            std::wstring           tip;
+            std::wstring           label;
+            std::vector<uint16_t>  regions (132);
+            uint32_t               argb   = 0;
+            const CommHexSource  & source = log.serial->GetHexContent().GetSource();
+
+
+
+            block += std::string (128, 'A');
+            block += (char) 0x80;
+
+            log.Add (IoEventKind::SerialReceived, block);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (0)   == ITransferFrame::Part::Soh);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (1)   == ITransferFrame::Part::Number);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (2)   == ITransferFrame::Part::Complement);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (3)   == ITransferFrame::Part::Data);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (131) == ITransferFrame::Part::Checksum);
+
+            Assert::IsTrue (log.serial->GetHexContent().GetSource().TryGetByteTip (0, tip));
+            Assert::IsTrue (tip.ends_with (L"\nStart of the block"), tip.c_str());
+
+            source.ReadRegions (0, regions);
+            Assert::IsTrue   (regions[0] != regions[1] && regions[1] != regions[2] && regions[2] != regions[3], L"a box for each field");
+            Assert::AreEqual (regions[3], regions[130]);
+            Assert::IsTrue   (source.TryGetRegionStyle (regions[131], argb, label));
+            Assert::AreEqual (std::wstring (L"Sum"), label);
+
+            log.Add (IoEventKind::SerialReceived, "HELLO\r");
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (0) == ITransferFrame::Part::None);
+
+            source.ReadRegions (0, std::span<uint16_t> (regions).first (1));
+            Assert::IsFalse (source.TryGetRegionStyle (regions[0], argb, label));
         }
 
 

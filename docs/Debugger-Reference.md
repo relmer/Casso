@@ -70,7 +70,7 @@ do is documented here, with links there for the syntax.
    - [The Mockingboard](#the-mockingboard)
    - [Video and sound logs](#video-and-sound-logs)
    - [Serial and network logs](#serial-and-network-logs)
-   - [Drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs)
+   - [Drive, DOS, memory, interrupt, and device logs](#drive-dos-memory-interrupt-and-device-logs)
    - [The input log](#the-input-log)
    - [The cassette deck](#the-cassette-deck)
 9. [Applesoft BASIC](#applesoft-basic)
@@ -271,7 +271,8 @@ rows.
   `SYM<table> CLEAR` does), Load breakpoints..., Save breakpoints..., Save
   trace..., Load file into memory..., Save memory to file..., Load BASIC
   program..., Save BASIC program..., Open project..., Save project as...,
-  Project settings... and Close.
+  Project settings..., Debug projects (a row for each open project) and
+  Close.
 - **Edit**: Copy, Select all, Find, Find next and Find previous.
 - **Machine**: Reset, Power cycle, and Reboot.
 - **View**: every pane, in sections divided by separators. The code first:
@@ -370,9 +371,8 @@ A file that a console line mentions, such as the file `SYM LOAD`, `BLOAD`,
 `BSAVE` or `BPSAVE` read or wrote, is a link with the file's name in place of
 its full path. Its tip shows the full path, and a click on it opens a new File
 Explorer window at the file's folder with the file selected. When a debug project
-loads, the console shows "Loaded the debug project for symbols-demo.dbg", where
-"project" is a link to the `.cassoproj` file and the debug file's name is a
-link to the debug file, or to the binary for a binary's project. The debug
+opens, the console shows "Opened the disk project for demo.dsk: 3 breakpoints",
+where "project" is a link to the `.cassoproj` file. The debug
 channel and batch mode write the full paths, without links.
 
 ### The status bar
@@ -405,6 +405,8 @@ A status bar runs along the bottom of the window. From the right:
   used, for example `Ln 12, Col 5`. The column is the caret's on the focused
   line, and 1 on a line the keys moved to. It is blank while no source line
   is focused.
+- **The debug projects open**, for the machine, the disk last booted, and the
+  program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
   or a step back out has searched for longer than about 200 ms, the note adds
@@ -1357,9 +1359,12 @@ listing, which becomes a source view.
   Load symbols button, which picks the debug or symbol file to load; the
   source is matched against it once it loads.
 - The source files are looked for beside the debug file, then in the folders
-  where sources were found before. When one is not found, the pane reports it;
-  drag the file onto the debugger and it is matched by its hash, and its
-  folder is saved for next time. A file whose hash differs from the one in the
+  where sources were found before. A source that is not found doesn't open: a
+  load opens the first source that is found, and a stop in a missing one shows
+  the disassembly. Going to a missing source, such as from a breakpoint, opens
+  a message box with a **Browse...** button. You can also drag the file onto the
+  debugger. Either way it is matched by its hash, and its folder is saved for
+  next time. A file whose hash differs from the one in the
   debug file opens with a warning.
 - A source that is gone from beside the debug file and found in another
   folder opens with an infobar that shows the folder. When the copy's hash is
@@ -1925,20 +1930,43 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
 
+These rows put a device's state in words:
+
+| Panel | Rows |
+|---|---|
+| CPU timing | The time since power-on, the measured speed as a percent of the machine's clock, the devices requesting an interrupt now, and where the beam is. |
+| Keyboard | The last key by character or name, the characters of a paste not typed yet, and on a //e or later the Apple keys and Shift. |
+| Video | The addresses and the bank on the screen, such as `$2000-$3FFF, main`. |
+| MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
+| Speaker | The current tone's frequency and note. |
+| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
+| Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
+| Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
+| Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
+| Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
+| Uthernet II | For each open socket, the peer's address and how full its buffers are. |
+| Printer | The printer attached and the last line of text printed. |
+| No-Slot Clock | The time a program would read now. |
+
 The logs are in the **View > Logs** submenu, in the same sections as the device
 panels: the Disk II, input, video, sound, serial and network logs, and the
-[drive, DOS, memory, interrupt and device
+[drive, DOS, memory, interrupt, and device
 logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
-A chevron at the right of a heading opens the column's filter. A column of a
+A chevron at the right of a heading opens the column's filter, as does Alt+Down
+on a heading that has the keyboard focus. Tab moves the focus from the list to
+its headings, and the Left and Right arrow keys move along them. Click a heading,
+or press Enter on it, to sort by its column. A column of a
 few values, such as Source, Severity, Event or Track, lists each value its
 events show with a check box, and checking values lists only their rows. A
-column of numbers, such as Time, Cycle, Address or Since, filters by Less
+column of numbers, such as Time, Cycle, Address or Interval, filters by Less
 than, Greater than, Equal to or Between, typed as the column shows the value:
-a count with its commas, an address after a $, a time of day. A filtered
-column's heading shows a funnel, Clear filter on its chevron ends the filter,
-and the filters are saved with the log's settings.
+a count with its commas, an address after a $, a time of day. Any other column,
+such as Event, Text, PC, or Instruction, filters by text it contains or doesn't
+contain. A filtered column's heading shows a funnel in place of the chevron,
+Clear filter on its menu ends the filter, and the filters are saved with the
+log's settings.
 
 ### Disk II
 
@@ -1962,7 +1990,17 @@ written, the door and the drive selected, with a Severity of Info, Warning or
 Error. Its Slot and Drive columns show the card and its drive. Its Track,
 Sector and Volume columns show the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
-number not read yet.
+number not read yet. Under the list, a hex view shows the bytes of the selected
+sectors, as in the [drive and DOS
+logs](#drive-dos-memory-interrupt-and-device-logs).
+
+The File column shows the file each sector is in. Casso finds it from the DOS
+3.3 catalog and track and sector lists, or the ProDOS directories and index
+blocks, that the program read or wrote before that sector, so a sector read
+ahead of them has no file. A seek is one row, from its first track to its last,
+and so are the address fields that pass on a track before the sector a program
+is waiting for. How to open these rows is in
+[one row for several entries](#one-row-for-several-entries).
 
 To stop on these events, see [disk breakpoints](#disk-breakpoints).
 
@@ -1993,8 +2031,14 @@ at, grouped under the frame each fell in. An access that does not change the
 mode doesn't make an entry. While `80STORE` is on, `PAGE2` selects main or
 auxiliary memory and page 1 stays on the screen, so the video log omits it; the
 memory log lists it. Turning `80STORE` on or off with `PAGE2` on changes the
-page on the screen, and that entry lists both. The sound log shows an entry for each speaker toggle
-and each write to a Mockingboard's 6522s, with its cycle count and the cycles
+page on the screen, and that entry lists both.
+
+The video log also shows the reads a program times itself by. A read of the VBL
+switch (`$C019`) makes an entry when bit 7 differs from the last read. A read of
+the floating bus in a loop, through `$C050` to `$C05F`, makes one entry for the
+loop.
+
+The sound log shows an entry for each speaker toggle and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
 A write to a Mockingboard C's speech chip makes an entry too, decoded by
@@ -2016,15 +2060,56 @@ are those at the access.
 The debugger window lists each log in a separate pane, **Video log** and
 **Sound log**, opened from **View > Logs** or from the Video and Mockingboard
 panels' menus. A row is an entry, with the text the command lists divided into
-columns that can be sorted, displayed or hidden: the video log shows the frame,
-the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log shows the cycles since the last entry of its kind, the Mockingboard's slot
+columns that can be sorted, displayed, or hidden. The video log shows the
+scanline and the line cycle (the CPU cycle within the scanline), whether the
+beam was in the picture, in horizontal blanking, or in vertical blanking, and
+the display mode after the access. The PC column shows the address and symbol of
+the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction column
+shows the instruction, such as `STA $C057`. It is the instruction at the time,
+even if the program has changed that memory since. The sound log's Interval
+column shows the cycles between an entry and the one before it from the same
+sound source, the speaker or the Mockingboards. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
-speaker, a 6522, an AY-3-8910 or the SSI-263. A Mockingboard has two 6522s with
+speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
-heading's chevron narrows the rows to the sources checked. Scrolling to the top rebuilds older entries from history. Clear and
+heading's chevron narrows the rows to the sources checked. Its PC and
+Instruction columns show the instruction that made the sound. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
 command always list the same log.
+
+The sound log combines entries into sounds. The speaker's toggles are one row
+for each tone, such as `440 Hz (A4) for 250 ms`, or `Toggled 312 times in 40 ms`
+for a sound with no steady pitch. A program's writes to a Mockingboard chip for
+one update are one row with the notes, volumes, and noise they set. How to open
+these rows is in [one row for several entries](#one-row-for-several-entries).
+
+Many programs change the mode at the same place in every frame. The video log
+shows those changes as one row, and its Repeats column shows the number of
+frames. Click the arrow there, or press the Right arrow key, to show each one,
+and the Left arrow key to hide them again. Turn off **Group entries** on the bar
+to show every row, and turn on **Timing reads** to add the reads described
+above, in the list and in a lane of the graph.
+
+Over the sound log's list is a graph with a lane for the speaker, one for
+each channel of each AY-3-8910 a program wrote to, and one for each SSI-263
+speech chip. A lane is up while its channel sounds, and higher for a higher
+note. A speech chip's lane is up from each phoneme to the next pause or power
+down, at the pitch its inflection sets. With more than one card, each lane
+shows the card's slot, such as `Slot 4 AY 1 A`. The tip shows each lane's note,
+noise, volume, or phoneme at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
+off with **Graph** on the bar.
+
+Over the video log's list are a graph with a lane for each switch and a picture
+of the display modes in one frame. The picture shows a band for each mode, with
+the blanking dimmed, and the frame's time under it. It is the frame at the
+pointer while you point to the graph, and otherwise the selected row's, with a
+mark at that row's place. Point to the picture for the mode, the scanline, and
+the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
+the bar hides both.
+
+Press Enter on a row, double-click it, or choose **Go to this point in history**
+from its menu to move the Wayback Machine to just after the access. The menu can
+also show the instruction in the disassembly.
 
 A speaker toggle costs about fourteen nanoseconds of host time, so a program
 sounding a note runs one to three percent slower at maximum speed, and a loop
@@ -2037,20 +2122,35 @@ The serial log shows the traffic of each 6551: the Super Serial Card's and the
 //c's two ports. The network log shows the Uthernet II's sockets. Each opens from
 **View > Logs**, or from the serial and Uthernet II panels' menus.
 
-Each pane shows a graph across the top and a list under it. The serial log's
+Each pane shows a graph across the top and a list under it, with a splitter
+between them. Drag the splitter, or press Tab to get to it and use the arrow
+keys, to make the lanes taller or shorter. The serial log's
 graph shows a lane for each of TxD, RxD, RTS, CTS, DTR, DSR, DCD and the
 interrupt line. TxD and RxD are drawn bit by bit: each byte's start bit, data
 bits low bit first, parity bit and stop bits, laid out from the word length,
 parity and stop bits in force and the baud rate, as the 6551 times them. A
-line rests at mark. The network log's graph shows a lane for each socket,
-colored by its state, with a tick up for each send and down for each receive.
+line rests at mark. The network log's graph shows a lane for each socket, with
+the host and port it is connected to, such as `Socket 0: bbs.example.com:80`.
+Each state is a band in its color with the state in it. A tick up is a send and
+a tick down is a receive.
+Sent bytes are orange and received bytes are blue in both logs.
 
 The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
 just after the newest row, or centers on the row the keyboard is on; the
-serial graph is of that row's port. The wheel over the graph zooms it around
-the pointer, and Shift+wheel or a horizontal wheel pans it. Drag across the
+serial graph is of that row's port. Under the graph are the time it is at and
+how much time it is wide, with the number of bits that is at the port's baud
+rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
+horizontal wheel, or a drag with the middle button pans it. Drag across the
 graph to zoom to that part of it. The mouse's back and forward buttons, or
-Alt+Left and Alt+Right, move through the zooms. Rest the pointer on the graph for the state
+Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
+rows in that part of the graph and marks them in amber, with a bar at the left
+edge, a line above the first row and below the last, and a strip on the scroll
+bar. If there are no rows in that part, a line marks its place in the list. The
+graph has an amber bar under the same part. The
+marks stay while you select rows, until you zoom to another part of the graph or
+press Ctrl+0. Selecting a row outside them moves the graph to that row, and
+selecting one inside them moves it back. The graphs of the other logs do the
+same. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2062,63 +2162,132 @@ with its length and the start of its text. A row ends with a line of
 text, after a pause of half a second, at 64 bytes, or when the other end
 answers. An echo doesn't end a row, so a command and its echo are one row each.
 The text ignores the high bit, which Apple software sets in text. Bytes that
-arrived before the program read the last one are lost, as on the chip, and are
-in rows marked **Lost**. Bytes received with a framing, parity or overrun error
+arrived before the program read the last one are dropped, as on the chip. This is
+called an overrun. They are in the row with the bytes around them, which is
+marked **Received, 3 dropped (overrun)**, or **Dropped (overrun)** if every byte
+was. Bytes received with a framing, parity or overrun error
 list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
 
+Each block, header, or packet of a file transfer is one row. It shows the protocol,
+the block's number, and whether the checksum or CRC is good:
+
+| Protocol | Examples |
+|---|---|
+| XMODEM, with a checksum or a CRC, and with blocks of 128 bytes or 1K | `XMODEM block 3, checksum good` |
+| YMODEM and YMODEM-G | `YMODEM block 0, HELLO.BAS, 1234 bytes, CRC good` |
+| ZMODEM, with a CRC of 16 or 32 bits, and with up to 8K of data in a row | `ZMODEM ZRPOS, offset 1024, CRC good`, `ZMODEM data at offset 1024, 1024 bytes, CRC good` |
+| Kermit, with all three check types and long packets | `Kermit packet 1, file HELLO.BAS, checksum good` |
+| MODEM7 | `MODEM7 file HELLO.BAS`, and then XMODEM blocks |
+| SEAlink, Telink, and WXMODEM | `SEAlink block 3, CRC good` |
+
+The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more `CAN`
+bytes are shown as `Transfer canceled`. A block that ends early is shown as
+`incomplete`. In the hex view, each field of a block is in a labeled box, such as
+`SOH`, `Blk`, `Data`, and `CRC`. Rest the pointer on a byte for its field's full
+name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+transfer, the blocks are shown as XMODEM, because only block 0 is different.
+
+The AT commands a program sends to a modem and the modem's replies are purple,
+and are marked **To modem** and **From modem** in place of Sent and Received.
+Turn **Modem commands** off on the bar to list only what was sent and received
+in a call.
+
 The network log's list shows a row for each send and receive of a socket. It
 also shows a row for each register the program writes, each command
 to open, listen, connect or close, each change of a socket's state, and each
-DHCP message, with its type and address. Reads of the 6551's status register
+DHCP message. The registers written for a command are
+one row with it, or one row with the address, port, or value they set when no
+command follows. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound
 logs are, so they follow a rewind or a seek.
 
 Under the list, a hex view shows the bytes of the selected rows, or of the
 newest row when none is selected. Bytes sent and received are in the colors
-of their lanes, and bytes that were lost are dimmed. **All bytes** on the bar
-shows everything that port or socket sent and received, with the selected
+of their lanes, and bytes that were dropped are dimmed. **All bytes** on the bar
+shows everything that port or socket sent and received, including dropped bytes,
+with the selected
 rows' bytes highlighted. Click a byte to select its row and mark its cycle on
 the graph, or rest the pointer on it for its time and cycle. Drag the
 splitter to resize the hex view, and turn **Hex view** off on the bar to hide
 it. Right-click it to copy bytes.
 
-What a serial attachment brings in from the PC is input, as keys are, so the
-input log lists it too: each byte with its errors, each change of CTS, DSR
-and DCD, and each connection opening and closing. History replays it at the
-instruction it arrived at, and sends nothing to the PC while behind live. The
-attachments themselves are in [Serial ports](Serial.md).
+History replays what a serial attachment sends to the Apple at the instruction
+it arrived at, and sends nothing to the PC while behind live. The attachments
+themselves are in [Serial ports](Serial.md).
 
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
 
-### Drive, DOS, memory, interrupt and device logs
+### Drive, DOS, memory, interrupt, and device logs
 
 Each of these opens from **View > Logs**, and all but the DOS and interrupt
 logs from their devices' panels too. A row shows the time, the cycle, the
 address of the access or call, the slot, the source and what happened. They
 follow a rewind or a seek as the other logs do, and go back as far as history.
+The memory, interrupt, and device logs also show the PC and the instruction there,
+where the program and not the hardware caused the entry.
 
 - The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
-  block or by track, side and sector, seeks, steps, ejects, the motor, and
-  errors.
+  block, seeks, steps, ejects,
+  the motor, and errors. Rows for a 3.5-inch disk also show the track, side, and
+  sector. The File column shows the ProDOS file each block is in, from the
+  directories and index blocks the program read or wrote before it. A file's
+  blocks read one after another are one row, such as `Read blocks 63-65`.
 - The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
-  calls: the call, its file, block or track and sector, and, if it fails, a row
-  with the error and what it means. DOS 3.3 is found only at its 48K addresses.
+  calls: the call, its file, block, or track and sector, how long it took, and,
+  if it fails, the error and what it means. A call for an open file shows the
+  file's name in the File column. A call that DOS or BASIC.SYSTEM makes for a
+  program shows the address of the program's call. DOS 3.3 is found only at its
+  48K addresses.
 - The **memory log** shows each change of the memory map: 80STORE, RAMRD, RAMWRT,
   INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
-  and the //c's ROM bank.
+  and the //c's ROM bank. The Memory column shows the memory the
+  program reads and writes after the change. A change that one instruction makes again and again is one
+  row with the number of times. The graph over the list has a lane for each
+  language card switch, and for any other switch that was on in the time it
+  covers. Zoom, pan, and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
-  each IRQ and NMI the CPU takes, with the address it interrupted.
+  each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
+  one row, with the cycles until the CPU took it, the cycles until it was cleared,
+  and how many the device makes a second. The Handler column shows the address
+  and symbol of the program's interrupt handler. That is the address in the
+  CPU's vector, or the one at `$03FE` when the vector is to Apple's ROM. The
+  ROM of a //c can end a mouse or serial interrupt without a jump to that
+  handler. A request for a movement of the mouse shows its directions.
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
-  from a No-Slot Clock or ThunderClock.
+  from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
+  and a movement of the mouse are one row each.
+
+#### One row for several entries
+
+In the Disk II, sound, input, network, drive, DOS, memory, interrupt, and device
+logs, entries that are parts of one thing are one row. Click its arrow, or press
+the Right arrow key, to show each entry under it, and the Left arrow key to hide
+them again. The row's tip shows the number of entries and the first of them.
+Turn off **Group entries** on the bar to show every entry on a separate row.
+When a filter hides the row but not an entry under it, the log shows that entry
+on a row. In the DOS log, a call's row shows its result, so it has no arrow.
+
+Under the Disk II, drive, DOS, and device logs' lists, a hex view shows what the selected
+rows read, wrote, or printed, or the newest row's bytes when none is selected. They are
+the bytes at the time of the row, so two writes of the same block each show
+their data, also after a rewind or a seek. For a DOS call they are the bytes
+the program read or wrote, and the RWTS and drive rows after it show each
+sector's or block's. A read or write that failed has no bytes. Drag the splitter
+to resize the hex view, and turn **Hex view** off on the bar to hide it.
+Right-click it to copy bytes.
 
 ### The input log
 
 The **Input log** (Ctrl+Alt+L, I) lists the machine's input. Its filters and
-columns are saved with the [project](#projects).
+columns are saved with the [project](#projects). Text typed or pasted is one row,
+such as `Typed "RUN" and Return`, with the program's reads of the keys under it.
+The row also shows how many keys were lost because the next one replaced them
+before the program read them. The PC and Instruction columns show the instruction
+that read the key, button, or paddle.
 
 ### The cassette deck
 
@@ -2238,7 +2407,7 @@ file. With that file loaded, the debugger lists a function's parameters and
 locals with their C types, expands structs, arrays and pointers, evaluates C
 expressions in watches and breakpoint conditions, steps by C statement, and
 lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
-is a walk-through. A cc65 program has source lines and breakpoints only; see
+is a walk-through. A cc65 program has source lines, breakpoints, and stepping, but no C values; see
 [cc65 programs](#cc65-programs). Calypsi's 6502 compiler and SDCC's 6502 port
 aren't supported. Support will be added if there is interest.
 
@@ -2499,12 +2668,25 @@ lists the tools.
 
 ### cc65 programs
 
-A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types, no globals, and
-no reliable locations for local variables, so it has no C values. Source lines, breakpoints and stepping work. When a cc65 debug file
-with C symbols loads, the console and MCP replies end with the line
+A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types and no reliable
+locations for local variables, so it has no C values. These work:
+
+- Stops, steps, and breakpoints go by C line. A step into a call to cc65's
+  library runs the library's code and stops at the next C line. A step into
+  hand-written assembly in the program stops there. To step through the
+  library, use `SRC OFF`.
+- A function or global can be typed by its C name: `BP main` and `WA count` find
+  the labels `_main` and `_count`. A C name is matched in its exact case, ahead
+  of any other symbol, so `draw` is the program's function and `DRAW` is the
+  ROM's. A global is watched as bytes, since the file has no type for it.
+- The call stack, the profiler, stop messages, and the Breakpoints pane list a
+  function by its C name. The disassembly and the symbols panes list its label.
+
+When a cc65 debug file with C symbols loads, the console and MCP replies end
+with the line
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables. Source lines, breakpoints, stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.
 ```
 
 with `<file>` the file's name without folders. The window also shows an infobar
@@ -2550,7 +2732,7 @@ stack pointer rises back to where it was before the call, so RTS, RTI and a
 routine that pulls its return address all end it. A disk that boots ends every
 routine, because the code that started the boot never gets control back. Code
 outside any call is Top level. `PROFILE LIST ROUTINES` lists each routine's
-self cycles, its total with every routine it called, its calls and its cycles
+self cycles, its total with every routine it called, its calls, and its cycles
 per call; a routine that calls itself is counted once in its total. `PROFILE
 LIST TREE` lists the call tree, each routine under its caller. `PROFILE SAVE
 file` writes every table; `PROFILE RESET` clears them.
@@ -2562,7 +2744,7 @@ machine is paused. Its bar builds the profile of a period of history with
 **Show** (Last 5 s, Last 10 s, Last 60 s, Last 5 min or Since history start),
 starts the counts over with the Reset glyph, writes them to a text file with
 the Save glyph, and chooses **Routines**, the view it opens on, **Call tree**,
-**Flame graph**, **Addresses** or **Opcodes**. While the pane is open, the
+**Flame graph**, **Addresses**, or **Opcodes**. While the pane is open, the
 chosen period's profile is built again at a stop a frame or more from the last
 build, so a step doesn't rebuild it. "Loading profile... (n%)" appears over the
 list during a build that takes longer than half a second. When you choose
@@ -2588,9 +2770,12 @@ the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, so its bars are single frames. A zoom into a period that was already
-profiled takes a moment at most. A drag across the timeline selects
-whole frames, and the list and the flame graph then cover only the selection;
-a click on the timeline clears it.
+profiled takes a moment at most. A drag across the timeline zooms in to
+exactly the time dragged over, and a drag with the middle button pans a zoomed
+timeline. The list and the flame graph always cover the time the timeline
+shows, whether the machine is paused or running. A profile counted by
+`PROFILE ON` with no history has only each frame's totals, so it can't be
+zoomed.
 
 The flame graph draws Top level across the top and each routine under its
 caller, as wide as its total: a click selects a routine, outlining its bar,
@@ -2598,12 +2783,14 @@ moves the disassembly to it and selects its row the next time you switch to
 the routines or the call tree; a double-click zooms into it, and a
 double-click on Top level or a caller above zooms back out. Ctrl+wheel over the
 flame graph zooms it around the pointer, so a bar too narrow to read gets
-wider, and Shift+wheel or a horizontal wheel pans it. While the flame graph is
-on screen, Ctrl+Plus, Ctrl+Minus and Ctrl+0 zoom it around the selected bar,
-and Shift+Left and Shift+Right pan it. The timeline and its period don't
-change.
+wider, and Shift+wheel, a horizontal wheel, or a drag pans it. The timeline and
+its period don't change.
 
-Each zoom, selection and flame graph zoom is a step that the mouse's back
+Ctrl+Plus, Ctrl+Minus, and Ctrl+0 zoom the timeline from anywhere in the pane.
+While the flame graph has the focus, from a click or Tab, they zoom it instead,
+around the selected bar. Left and Right pan whichever of the two has the focus.
+
+Each zoom and pan is a step that the mouse's back
 and forward buttons, or Alt+Left and Alt+Right, move through, as in a
 browser, without profiling again.
 
@@ -2899,12 +3086,34 @@ set of columns has separate column widths and a separate Bytes setting.
 
 ## Projects
 
-A debug project, one for each program, has the debugger's configuration:
+A debug project has the debugger's configuration for one machine, one disk, or
+one program, and up to three are open together:
+
+1. **Machine**: the machine type, such as Apple //e. It is always open.
+2. **Disk**: the disk last booted, found by its path. Changing the disk in the
+   drive doesn't change it until the new disk boots.
+3. **Program**: the program last started from that disk or loaded from a host
+   file. On a ProDOS disk that is the last system program started. Under DOS
+   3.3 or BASIC.SYSTEM it is also a file started with `BRUN` and a BASIC
+   program started with `RUN` or loaded with `LOAD`. A host file is one loaded
+   with **File > Load file into memory...**, `BLOAD`, `BASICLOAD`, or a drop.
+
+A boot opens the disk's project and closes the last program's, and a program's
+start opens the program's. Its breakpoints are set before its first instruction
+runs, so one at its entry stops. The console prints a line for each project
+opened. `BLOAD` typed on the machine and programs loaded from tape don't open a
+project.
+
+The items of all three projects are in effect at once:
 
 - breakpoints and the name of each, watches, zero-page pointers, bookmarks,
-  data directives, step filters, loaded symbol files, the symbols you added
-  with `SYM name = addr` or **Add symbol here...**, and which symbol tables
-  are on;
+  data directives, step filters, and loaded symbol files.
+
+The rest come from the innermost project, which is the program's when one is
+open:
+
+- the symbols you added with `SYM name = addr` or **Add symbol here...**, and
+  which symbol tables are on;
 - the command mode, the `CD` directory, the instruction trace and trace file,
   the profiler, the stopwatch and where the trip count starts;
 - the console history, each pane's find history and options, the column
@@ -2913,35 +3122,73 @@ A debug project, one for each program, has the debugger's configuration:
 - the disassembly options, the heat map's options and range sets, and the
   Disk II and input logs' filters and columns.
 
-Each breakpoint, data breakpoint, watch and bookmark comes back under the
-number it had, and the next one you add takes the number it would have taken
-before. The key scheme, the theme, the text size, the history settings and the
-window's layout (the panes, the closed panes, the pane with the focus, the
-docks and the open views) are yours rather than a program's, and are the same
-for every project, so opening another project doesn't change them. The program
-is the most specific of these:
+The key scheme, the theme, the text size, the history settings, and the window's
+layout (the panes, the closed panes, the pane with the focus, the docks, and the
+open views) are yours rather than a program's, and are the same for every
+project.
 
-1. the debug or symbol file `SYM LOAD` last loaded, by its content rather
-   than its path, so moving the file doesn't break the match;
-2. the binary `BLOAD` last loaded, by its content and address;
-3. the machine with the disk drive 1 had at its last power-on, by the disk's
-   path;
-4. the machine.
+### Where an item is saved
+
+A new item goes to the innermost project. To send new items to another one,
+choose it in **Keep new items for** on the status bar's project menu. Two kinds of
+breakpoint go elsewhere: one at a ROM address goes to the machine's project,
+and one on a source line or a symbol goes to the project of its debug file.
+
+The **Keep for** column of the Breakpoints, Watches, Bookmarks, Step filters,
+and Data ranges panes shows each item's project as **Machine**, **Disk**, or
+**Program**, and a heading in the symbols panes shows it for a loaded file. To
+move items to another project, select them and choose **Keep for** on the row's
+menu, or on the heading's for a symbol file. The breakpoint dialog has
+**Keep for** too.
+
+Each breakpoint, data breakpoint, watch and bookmark comes back under the
+number it had. When two open projects have an item with the same number, the
+program's item gets it before the disk's, and the disk's before the machine's.
+The other takes the next free number.
+
+### The project menu
+
+The status bar and the window's title show the open projects, as in
+`Apple //e › demo.dsk › HELLO`. Clicking them on the status bar opens a menu
+with a row for each project and the number of its items. **File > Debug
+projects** has the same rows for the keyboard. Each project's submenu has:
+
+- **Show in folder**, once the project has been saved;
+- **Open...**, which puts another file's items in place of the project's and
+  saves to that file from then on;
+- **Save as...**, which writes the project to a file of your choosing and
+  saves to that file from then on;
+- **Delete all items...**, after a confirmation.
+
+**File > Open project...** and **File > Save project as...** do the same for the
+innermost project.
+
+| Command | Effect |
+|---|---|
+| `PROJECT` | List the open projects, the number of items and the file of each, and where new items are kept |
+| `PROJECT KEEP level BP #...` | Move breakpoints to `MACHINE`, `DISK`, or `PROGRAM`; `W`, `BM`, and `ZP` in place of `BP` move watches, bookmarks, and zero-page pointers |
+| `PROJECT KEEP level SKIP range` | Move a step filter, given by its range or its routine's name |
+| `PROJECT KEEP level DATA addr` | Move the data directive that starts at an address |
+| `PROJECT KEEP level SYM table` | Move the file loaded into a symbol table |
+| `PROJECT NEW level` | Choose where new items are kept |
+| `PROJECT CLEAR level` | Delete a project's items |
+| `PROJECT SAVEAS [level] file` | Save a project to a file, the innermost with no level |
+| `PROJECT OPEN [level] file` | Open a file as a project, the innermost with no level |
+| `PROJECT MERGE` | Add the items of the project open before the last switch |
+
+### Saving
 
 Projects are saved in `%LOCALAPPDATA%\Casso\DebugProjects` two seconds after a
-change and when the debugger is closed. Loading a more specific program that
-has a project replaces the debugger's items with that project's; answer Yes to
-the prompt that follows to add the items set before as well. A program with no
-project yet starts from the items set so far.
+change and when the debugger is closed. A program with no project yet starts
+from the program items set so far. A symbol file that is missing when its
+project opens prints a line in the console and stays in the project. A saved
+machine state has the disk last booted and the program last started, so loading
+the state opens their projects.
 
-**File > Save project as...** writes the project to a file of your choosing,
-and that file is the program's project from then on; **File > Open
-project...** opens one. `PROJECT` lists the open project and its file,
-`PROJECT SAVEAS file` and `PROJECT OPEN file` match the two menu items, and
-`PROJECT MERGE` adds the items of the project open before the last switch.
+### Startup commands and unreadable files
 
 **File > Project settings...** lists the startup commands, each with its
-command mode, which run in order each time the project opens. The list is
+command mode, which run in order each time the innermost project opens. The list is
 edited in place, as the heat map's ranges are: the last row, **Add startup
 command**, adds one, a click on a command or its mode edits it, a mode left
 empty is AppleWin, a row's gripper drags it to another place in the order, and
@@ -3231,11 +3478,13 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-these keys work as in the emulator window: Ctrl+F12 resets the machine, F12
-presses the Reset key without Control, which resets only a ][ or ][ plus,
-Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or pauses it.
+these keys work as in the emulator window by default: Ctrl+F12 resets the
+machine, F12 presses the Reset key without Control, which resets only a ][ or
+][ plus, Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or
+pauses it.
 Power cycle has no key in the debugger window, where Ctrl+Alt+P starts the BASIC
-program pane's chord. Choose **Machine > Power cycle** instead.
+program pane's chord. Choose **Machine > Power cycle** instead. A shortcut
+changed on the **Keyboard** tab in Settings applies only to the emulator window.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu shows each pane's key beside it. They are Visual Studio's

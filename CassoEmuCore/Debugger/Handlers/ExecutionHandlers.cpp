@@ -181,7 +181,7 @@ void ExecutionHandlers::OnMachineChanged (DebugSession & session)
     (void) session;
 
     m_profile.Reset();
-    m_routines.Reset();
+    m_routines = RoutineProfile();
     m_profilePending.reset();
     m_stopwatch.Reset();
 }
@@ -603,7 +603,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
 
     m_profile.Record  (m_profilePending->at, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
     m_routines.Record (m_profilePending->at, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
-                       m_profilePending->startCycles, RoutineProfile::kCyclesPerFrame);
+                       m_profilePending->startCycles, m_routines.GetFrameCycles());
     m_profilePending.reset();
 }
 
@@ -678,6 +678,42 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
     }
 
     ProfileNames::Set (data, session.GetSymbols());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::GetBuiltProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const BuiltProfile> ExecutionHandlers::GetBuiltProfile (DebugSession & session, bool isPaused)
+{
+    std::shared_ptr<BuiltProfile>  built;
+
+
+
+    if (isPaused)
+    {
+        m_builtProfile.reset();
+    }
+    else if (m_builtProfileCount != m_historyBuilds)
+    {
+        built            = std::make_shared<BuiltProfile>();
+        built->byOpcode  = ProfileData();
+        built->byAddress = ProfileData();
+
+        BuildProfile (session, ProfileList::Opcodes,   *built->byOpcode);
+        BuildProfile (session, ProfileList::Addresses, *built->byAddress);
+
+        m_builtProfile = std::move (built);
+    }
+
+    m_builtProfileCount = m_historyBuilds;
+    return m_builtProfile;
 }
 
 
@@ -850,6 +886,8 @@ void ExecutionHandlers::BuildRoutines (ProfileData & data) const
         }
     }
 
+    data.frameCycles = m_routines.GetFrameCycles();
+
     for (const RoutineProfile::Frame & frame : m_routines.GetFrames())
     {
         ProfileFrameEntry  entry;
@@ -1010,7 +1048,7 @@ void ExecutionHandlers::Profile (DebugSession & session, const DebugCommand & co
     else if (verb == "RESET" && argument.empty())
     {
         m_profile.Reset();
-        m_routines.Reset();
+        m_routines = RoutineProfile();
         m_profilePending.reset();
         m_historyRange.reset();
         reply.data = MessageData { { "Profile reset." } };
@@ -1540,7 +1578,7 @@ void ExecutionHandlers::ShowCycles (DebugSession & session, const DebugCommand &
     else if (which == "PART")                 { reply.data = CyclesData { session.GetTripCycles (total) }; }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL or PART.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL, or PART.");
     }
 }
 
@@ -1732,7 +1770,7 @@ bool ExecutionHandlers::TryParseCount (const std::string & text, uint64_t & outV
 
 bool ExecutionHandlers::TryParseSeek (const std::string & text, ReverseCommand & command, uint64_t & argument, std::string & error)
 {
-    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n or INSTR n.";
+    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n, or INSTR n.";
     static constexpr uint64_t     kMsPerS = 1000;
     static constexpr uint64_t     kMaxMs  = UINT64_MAX / kMsPerS;
     std::istringstream            words (text);

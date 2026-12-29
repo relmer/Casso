@@ -99,6 +99,39 @@ namespace DebuggerTests
 
 
 
+        //  A RUNNING MACHINE'S SNAPSHOTS HAVE A PROFILE BUILT FROM HISTORY, the
+        //  same one until the next build, and none after a pause, when the
+        //  snapshots have the whole profile.
+        TEST_METHOD (GetBuiltProfile_IsBuiltOncePerInstall)
+        {
+            Rig                                  rig;
+            ProfileCounts                        counts;
+            std::shared_ptr<const BuiltProfile>  first;
+            std::shared_ptr<const BuiltProfile>  second;
+
+
+
+            Assert::IsNull (rig.handlers.GetBuiltProfile (rig.session, false).get(), L"no build yet");
+
+            counts.historyRange = CycleRange (100, 900);
+            rig.handlers.InstallProfile (counts);
+            first = rig.handlers.GetBuiltProfile (rig.session, false);
+
+            Assert::IsNotNull (first.get());
+            Assert::IsTrue    (first->byOpcode->historyRange  == CycleRange (100, 900));
+            Assert::IsTrue    (first->byAddress->historyRange == CycleRange (100, 900));
+            Assert::IsTrue    (rig.handlers.GetBuiltProfile (rig.session, false) == first, L"built once");
+
+            counts.historyRange = CycleRange (200, 300);
+            rig.handlers.InstallProfile (counts);
+            second = rig.handlers.GetBuiltProfile (rig.session, false);
+            Assert::IsTrue    (second != first && second->byOpcode->historyRange == CycleRange (200, 300), L"the next build");
+
+            Assert::IsNull    (rig.handlers.GetBuiltProfile (rig.session, true).get(),  L"paused");
+            Assert::IsNull    (rig.handlers.GetBuiltProfile (rig.session, false).get(), L"running again with no new build");
+        }
+
+
         //  P n and RTS n take n steps, as T n does, and announce one stop.
         TEST_METHOD (CountedStepOverAndStepOut_TakeEveryStep)
         {

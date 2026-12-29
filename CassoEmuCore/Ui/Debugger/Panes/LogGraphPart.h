@@ -1,0 +1,151 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Ui/Debugger/Panes/ILogCycles.h"
+#include "Debugger/Events/DebugLogDelta.h"
+#include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/CommGraphNavigator.h"
+#include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/Panes/LogRangeMark.h"
+
+class CommGraphSplit;
+class CommSignalGraph;
+class DebuggerPaneFrame;
+class DebuggerPaneLook;
+struct DebuggerPaneParts;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart
+//
+//  The graph over a log's list, with a splitter between them. A log's graph
+//  is a class derived from this one that builds its lanes.
+//
+//  The graph is centered on the selected row, or ends at the newest one, until
+//  a zoom or a pan fixes the cycles it covers, as the serial log's graph does.
+//  The list scrolls to those cycles, and the rows in them are marked until
+//  another zoom or a reset (LogRangeMark).
+//
+//  UI thread only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class LogGraphPart
+{
+public:
+    using ChangeFn = std::function<void ()>;
+    using Rows     = std::vector<IoLogRow>;
+
+    static constexpr int  kLabelDip = 116;
+
+    //  `name` is the graph's accessible name, and `span` the cycles it covers
+    //  until a zoom.
+    LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, uint64_t span = CommGraphZoom::kDefaultSpan);
+    virtual ~LogGraphPart();
+
+    //  Creates the graph and the splitter as children of the window.
+    //  `onChanged` is called when the user moves the splitter or turns the
+    //  graph on or off, or when the graph has another number of lanes,
+    //  before the dock is laid out again.
+    void                         Create         (DxuiListView * list, int minListDip, ChangeFn onChanged);
+
+    //  The log, whose list follows a zoom.
+    void                         SetLog         (ILogCycles * log) { m_log = log; }
+
+    IDxuiControl               * GetContent     () const;
+    int                          GetMinimumDip  () const;
+    std::vector<IDxuiControl *>  GetControls    () const;
+    CommSignalGraph            & GetGraph       () const { return *m_graph; }
+
+    bool                         IsShown        () const { return m_isShown; }
+    void                         Show           (bool isShown);
+
+    //  The lanes again, after an option of them changed.
+    void                         Refresh        () { m_isDue = true; Rebuild(); }
+
+    //  The rows, the one selected, the machine's position they are listed up
+    //  to, and whether the list is at its newest row.
+    void                         Update         (const Rows & rows, std::optional<size_t> selected, uint64_t before, bool isAtBottom);
+
+    //  ";graph=1;laneHeight=18.00", and back from a text with it.
+    std::string                  GetOptionsText () const;
+    void                         SetOptionsText (const std::string & text);
+
+    bool                         RouteEarlyMouse  (const DxuiMouseEvent & ev, const DebuggerPaneFrame * frame);
+    bool                         RouteMouse       (const DxuiMouseEvent & ev);
+    bool                         RouteMiddleMouse (const DxuiMouseEvent & ev);
+    bool                         RouteKey         (const DxuiKeyEvent & ev);
+    bool                         Zoom             (bool isIn);
+    bool                         ResetZoom        ();
+
+protected:
+    //  Whether a row is one the graph is built from.
+    virtual bool                 IsGraphRow     (const IoLogRow & row) const = 0;
+
+    //  The lanes over [first, last), from the rows near `anchor`, and which of
+    //  them to show; all of them for an empty `outShown`.
+    virtual void                 AddLanes       (const Rows & rows, size_t anchor, uint64_t before, uint64_t first, uint64_t last,
+                                                 std::vector<CommLane> & outLanes, std::vector<bool> & outShown) = 0;
+
+    //  A part at the right end of the graph, for a log with one.
+    virtual void                 CreateBeside   (DxuiWindow & window, CommGraphSplit & split) { (void) window; (void) split; }
+    virtual IDxuiControl       * GetBeside      () const { return nullptr; }
+
+    //  The part's content, from the selected row or the newest one before the
+    //  machine's position; `rows` is null while the graph is off.
+    virtual void                 UpdateBeside   (const Rows * rows, std::optional<size_t> selected, std::optional<size_t> newest, uint64_t before)
+    {
+        (void) rows;
+        (void) selected;
+        (void) newest;
+        (void) before;
+    }
+
+    //  The cycle at the pointer on the graph, for the part beside it. It has the
+    //  content from UpdateBeside again once the pointer is off the graph.
+    virtual void                 PointBeside    (const Rows & rows, uint64_t cycle, uint64_t before) { (void) rows; (void) cycle; (void) before; }
+
+    bool                         IsUsable       () const;
+
+private:
+    //  A row, however many rows go in front of it or are dropped.
+    using RowKey = std::pair<uint64_t, uint64_t>;    // its position and cycle
+
+    bool                         TryGetTipAt     (POINT clientPx, DxuiTip & tip) const;
+    void                         OnSplitterMoved (int positionDip);
+    void                         OnNavigated     ();
+    void                         Rebuild         ();
+    void                         ShowBeside      ();
+    std::optional<size_t>        FindNewest      () const;
+    std::optional<RowKey>        GetKey          (std::optional<size_t> row) const;
+
+    DxuiWindow                       & m_window;
+    IPaneLayout                      & m_layout;
+    IPaneRouting                     & m_routing;
+    const DebuggerPaneLook           & m_look;
+    std::wstring                       m_name;
+    ChangeFn                           m_onChanged;
+    CommGraphNavigator                 m_navigator;
+    LogRangeMark                       m_range;
+    DxuiListView                     * m_list         = nullptr;
+    ILogCycles                       * m_log          = nullptr;
+    CommSignalGraph                  * m_graph        = nullptr;
+    DxuiSplitter                     * m_splitter     = nullptr;
+    std::unique_ptr<CommGraphSplit>    m_split;
+    bool                               m_isShown      = true;
+
+    //  What the graph was last built from.
+    const Rows                       * m_rows         = nullptr;
+    std::optional<size_t>              m_selected;
+    uint64_t                           m_before       = UINT64_MAX;
+    std::optional<RowKey>              m_selectedKey;
+    std::optional<RowKey>              m_newestKey;
+    size_t                             m_rowCount     = 0;
+    bool                               m_isAtNewest   = true;
+    bool                               m_isDue        = true;
+};

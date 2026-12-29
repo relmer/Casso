@@ -71,6 +71,9 @@ HRESULT DebugProjectStore::Open (const ProjectScope & scope, DebugProject & proj
     hr = Read (isRedirect ? TextEncoding::NarrowToWide (redirect) : automatic, project, notices, isFound);
     CHR (hr);
 
+    //  A chosen file that has gone starts over as a level with no file does.
+    project.isNew = !isFound && !project.isUnreadable;
+
     if (isRedirect && !isFound)
     {
         notices.push_back (std::format ("The debug project {} is not there; an empty project is open for {}.", redirect, scope.label));

@@ -269,13 +269,13 @@ namespace DebuggerTests
 
         TEST_METHOD (AMachineWithAuxRamOrALanguageCardHasBankedMemory)
         {
-            TestMachine  plain ("Apple2");
-            TestMachine  iie   ("Apple2e");
-            TestMachine  iic   ("Apple2c");
+            std::unique_ptr<TestMachine>  plain = std::make_unique<TestMachine> ("Apple2");
+            TestMachine                   iie   ("Apple2e");
+            TestMachine                   iic   ("Apple2c");
 
 
 
-            Assert::IsFalse (MachineDebugTarget (plain).GetMachineInfo().hasBankedMemory, L"a ][ with no card");
+            Assert::IsFalse (MachineDebugTarget (*plain).GetMachineInfo().hasBankedMemory, L"a ][ with no card");
             Assert::IsTrue  (MachineDebugTarget (iie).GetMachineInfo().hasBankedMemory,   L"a //e");
             Assert::IsTrue  (MachineDebugTarget (iic).GetMachineInfo().hasBankedMemory,   L"a //c");
         }

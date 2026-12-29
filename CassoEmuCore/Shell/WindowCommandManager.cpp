@@ -28,8 +28,6 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "../resource.h"
 #include "../Shell/DiskMru.h"
-#include "../Ui/Dialogs/DialogCheckboxExtra.h"
-#include "../Ui/Dialogs/KeyboardMapText.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Devices/Printer/PaperRenderer.h"
 #include "Devices/Printer/PngCodec.h"
@@ -204,6 +202,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_FILE_SAVE_STATE || id == IDM_FILE_LOAD_STATE)        { route = WindowCommandRoute::File; }
     else if (id >= IDM_MACHINE_REBOOT && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_MACHINE_RESET_KEY)                                   { route = WindowCommandRoute::Machine; }
+    else if (id == IDM_MACHINE_CONFIGURATION)                               { route = WindowCommandRoute::View; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
@@ -1018,21 +1017,12 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_SETTINGS)
-        {
-            m_shell.m_settings->OpenSettings();
-            break;
-        }
-
-        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
-        {
-            m_shell.m_settings->OpenSettings (true);
-            break;
-        }
-
+        case IDM_VIEW_SETTINGS:
+        case IDM_MACHINE_CONFIGURATION:
+        case IDM_VIEW_CONTROLLER_SETTINGS:
         COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
-            m_shell.m_settings->OpenCrtSettings();
+            m_shell.m_settings->GetWindowOpener().TryOpenForCommand (id);
             break;
         }
 
@@ -1647,9 +1637,10 @@ void WindowCommandManager::OpenCassoExplorer()
 //
 //  OnHelpCommand
 //
-//  The Help menu: the keyboard map, the update check, and the About box.
+//  The Help menu: the keyboard map, the update check, and the About box. The
+//  keyboard map is the Keyboard tab in Settings.
 //
-//  Both are built as DialogDefinition data and handed to the shared modal
+//  The other two are built as DialogDefinition data for the shared modal
 //  renderer rather than being dialog resources, so they pick up the active
 //  theme and DPI like the rest of the chrome instead of appearing as stock
 //  Win32 dialogs in the middle of custom skeuomorphic UI.
@@ -1671,46 +1662,7 @@ bool WindowCommandManager::OnHelpCommand (int id)
     {
         COMMAND_CASE (IDM_HELP_KEYMAP)
         {
-            DialogDefinition          def     = {};
-            KeyboardMapText::Machine  machine = {};
-
-            // Read the capabilities off the live devices rather than a model
-            // name, so a machine gains its row the moment it gains the
-            // hardware. The //e keyboard is what carries the two Apple keys.
-            machine.hasAppleKeys  = m_shell.m_machine.GetRefs().iieKeyboard != nullptr;
-            machine.hasApple3Keys = m_shell.m_machine.GetApple3() != nullptr;
-            machine.hasGamePort   = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                                    m_shell.m_machine.GetRefs().gamePort != nullptr ||
-                                    m_shell.m_machine.GetApple3() != nullptr;
-
-            machine.hasResetKeyAlone   = m_shell.m_machine.DoesResetKeyWorkAlone();
-            machine.hasAppleKeysAtLeft = m_shell.m_settings->GetPrefs().apple3KeysAtLeft;
-
-            if (machine.hasApple3Keys)
-            {
-                def.bodyExtra = std::make_shared<DialogCheckboxExtra> (
-                    L"Use left Windows as Open Apple and left Alt as Closed Apple",
-                    machine.hasAppleKeysAtLeft,
-                    [this] (bool isChecked)
-                    {
-                        m_shell.m_settings->GetPrefs().apple3KeysAtLeft = isChecked;
-                        m_shell.m_settings->SaveGlobalPrefs();
-                    },
-                    [this, machine] ()
-                    {
-                        KeyboardMapText::Machine  changed = machine;
-
-                        changed.hasAppleKeysAtLeft = m_shell.m_settings->GetPrefs().apple3KeysAtLeft;
-
-                        return KeyboardMapText::BuildBody (changed);
-                    });
-            }
-
-            def.title = L"Keyboard map";
-            def.icon  = DialogIcon::Info;
-            def.body  = KeyboardMapText::BuildBody (machine);
-            def.buttons.push_back ({ L"OK", 0, true, true });
-            (void) m_shell.ShowModalDialog (def);
+            m_shell.m_settings->GetWindowOpener().TryOpenForCommand (id);
             break;
         }
 

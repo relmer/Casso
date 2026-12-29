@@ -343,6 +343,26 @@ namespace DebuggerTests
 
 
 
+        //  A SHORT PERIOD HAS MANY SHORT FRAMES, no more than kFrameCount of
+        //  them, and a period of a second or more has frames of video.
+        TEST_METHOD (AShortPeriodHasShorterFrames)
+        {
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (600 * kFrame));
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (RoutineProfile::kFewFrames * kFrame));
+            Assert::AreEqual (RoutineProfile::kMinFrameCycles, RoutineProfile::GetFrameCyclesFor (100));
+
+            for (uint64_t period : { (uint64_t) 14'565, (uint64_t) 100'000, RoutineProfile::kFewFrames * kFrame - 1 })
+            {
+                uint64_t  frames = period / RoutineProfile::GetFrameCyclesFor (period);
+
+
+
+                Assert::IsTrue (frames <= RoutineProfile::kFrameCount && frames >= RoutineProfile::kFrameCount / 4, std::format (L"{} frames in {} cycles", frames, period).c_str());
+            }
+        }
+
+
+
         //  Covering every frame, the profile has the first frame too, in no
         //  more than kFrameCount bars, each of the same number of frames.
         TEST_METHOD (FramesCoveringAllJoinIntoWiderBars)
@@ -602,10 +622,12 @@ namespace DebuggerTests
             Assert::IsFalse  (symbols.TryFindNearestName (0xD900, 64, name), L"too far past it");
 
             //  A built-in name for a memory location is no routine.
-            symbols.Add (SymbolTableId::Main, "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Main,  "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Basic, "ROT",   0x00F9);
             Assert::IsTrue   (symbols.TryFindNearestName (0x07F8, 0x100, name));
             Assert::AreEqual (std::string ("MSLOT"), name);
             Assert::IsFalse  (symbols.TryFindNearestName (0x0820, 0x100, name), L"code past it is not labeled from it");
+            Assert::IsFalse  (symbols.TryFindNearestName (0x01D8, 0x100, name), L"nor code in the stack page from Applesoft BASIC's ROT");
 
             data.topAddresses = { { 0xD7D5, "NEWSTT+3", 12345 } };
 

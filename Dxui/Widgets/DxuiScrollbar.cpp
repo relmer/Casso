@@ -740,16 +740,13 @@ int DxuiScrollbar::GetPosAt (int xPx, int yPx) const
 //  Fills the thumb, centered across the bar, and the two arrow triangles
 //  once the pointer is near enough to fade them in. No track is drawn.
 //
-//  Among a find's marks the thumb is as wide as the bar, faint enough for
-//  the marks under it to be seen through it, and outlined so it is distinct
-//  from them.
+//  Among a find's marks the thumb is as wide as the bar, and the marks are
+//  drawn over it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiScrollbar::Paint (IDxuiPainter & painter, uint32_t foregroundArgb) const
 {
-    constexpr uint32_t  kMarkedThumbAlpha = 0x40000000u;
-    constexpr float     kMarkedOutlinePx  = 2.0f;
     bool                isMarked          = !m_marks.empty();
     HRESULT             hr                = S_OK;
     Metrics             m                 = GetMetrics();
@@ -775,11 +772,6 @@ void DxuiScrollbar::Paint (IDxuiPainter & painter, uint32_t foregroundArgb) cons
     thumbW = isMarked ? strip : (std::min) (thumbW, strip);
     inset  = (strip - thumbW) * 0.5f;
 
-    if (isMarked)
-    {
-        thumbArgb = (foregroundArgb & s_kRgbMask) | kMarkedThumbAlpha;
-    }
-
     if (vertical)
     {
         PaintThumb (painter, (float) m.bar.left + inset, m.thumbStart, thumbW, m.thumbLength, thumbArgb);
@@ -789,16 +781,8 @@ void DxuiScrollbar::Paint (IDxuiPainter & painter, uint32_t foregroundArgb) cons
         PaintThumb (painter, m.thumbStart, (float) m.bar.top + inset, m.thumbLength, thumbW, thumbArgb);
     }
 
-    PaintMarks (painter, m);
-
-    if (isMarked && m.thumbLength > 0.0f && vertical)
-    {
-        painter.OutlineRoundedRect ((float) m.bar.left, m.thumbStart, strip, m.thumbLength, strip * 0.5f, kMarkedOutlinePx, foregroundArgb | ~s_kRgbMask);
-    }
-    else if (isMarked && m.thumbLength > 0.0f)
-    {
-        painter.OutlineRoundedRect (m.thumbStart, (float) m.bar.top, m.thumbLength, strip, strip * 0.5f, kMarkedOutlinePx, foregroundArgb | ~s_kRgbMask);
-    }
+    PaintStrips (painter, m);
+    PaintMarks  (painter, m);
 
     //  Arrows fade in with the widening, and the one under the pointer is
     //  brighter, as in Windows.
@@ -810,6 +794,51 @@ void DxuiScrollbar::Paint (IDxuiPainter & painter, uint32_t foregroundArgb) cons
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiScrollbar::PaintStrips
+//
+//  Along the track between the arrows, as the marks are, and at least thick
+//  enough to see for a few rows of a long list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiScrollbar::PaintStrips (IDxuiPainter & painter, const Metrics & m) const
+{
+    constexpr float  kAcrossPx   = 3.0f;
+    constexpr float  kLeastPx    = 4.0f;
+    bool             vertical    = (m_orientation == Orientation::Vertical);
+    float            start       = (float) (GetMainTrackStart() + GetArrowExtent());
+    float            length      = (float) (GetMainTrackLength() - s_kArrowCount * GetArrowExtent());
+    float            across      = vertical ? (float) m.bar.left : (float) m.bar.top;
+
+
+
+    if (length <= kLeastPx)
+    {
+        return;
+    }
+
+    for (const auto & [first, end] : m_strips)
+    {
+        float  extent = (std::max) ((std::clamp (end, 0.0f, 1.0f) - std::clamp (first, 0.0f, 1.0f)) * length, kLeastPx);
+        float  along  = start + (std::min) (std::clamp (first, 0.0f, 1.0f) * length, length - extent);
+
+        if (vertical)
+        {
+            painter.FillRect (across, along, kAcrossPx, extent, m_stripArgb);
+        }
+        else
+        {
+            painter.FillRect (along, across, extent, kAcrossPx, m_stripArgb);
+        }
+    }
 }
 
 

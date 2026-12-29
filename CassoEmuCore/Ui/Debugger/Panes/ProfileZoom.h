@@ -13,15 +13,13 @@
 //  ProfileZoom
 //
 //  The Profiler pane's zoom of a profile built from history: the range of
-//  cycles the timeline spans, zoomed in or not; a range of frames selected
-//  on it, whose profile the list and the flame graph are drawn from; and
-//  the flame graph's zoom. Each change is a state on a stack that back and
-//  forward move through, as in a browser's history.
+//  cycles the timeline spans, zoomed in or not, which the lists and the
+//  flame graph are of too; and the flame graph's zoom. Each change is a state
+//  on a stack that back and forward move through, as in a browser's history.
 //
-//  The pane requests a profile of the zoomed range or of the selection from
-//  history, and every paused snapshot has the profile the debugger built
-//  last, so a profile is taken once, by its build, and goes where the
-//  request for its cycles was for. A later build the pane didn't request,
+//  The pane requests a profile of the zoomed range from history, and every
+//  paused snapshot has the profile the debugger built last, so a profile is
+//  taken once, by its build. A later build the pane didn't request,
 //  such as a period from the Show drop-down or one typed in the console, is
 //  a whole new profile, and empties the stack.
 //
@@ -35,35 +33,25 @@ public:
     struct State
     {
         std::optional<Range>  view;            // none for the whole profile
-        std::optional<Range>  selection;       // none for all of the view
         size_t                flameZoom = 0;   // the flame graph's zoomed node
 
         //  The part of that node's width in view; none for all of it.
         std::optional<std::pair<double, double>>  flameView;
     };
 
-    //  Which of the pane's parts a profile is for; Whole for a new profile,
-    //  for every part, with no zoom.
+    //  What a profile is of: the zoomed view, or a new profile with no zoom;
+    //  None for one that is not taken.
     enum class Target
     {
         None,
-        Timeline,
-        Lists,
-        Both,
+        View,
         Whole,
     };
 
-    //  A request for a range's profile.
-    struct Request
-    {
-        Range  range;
-        bool   isSelection = false;
-    };
+    //  The narrowest view, for a zoom in by steps and for a drag.
+    static constexpr int64_t  kMinCycles = 100;
 
-    static constexpr int64_t  kMinFrames = 2;
-
-    //  A new profile from the Show drop-down: no zoom, no selection, and an
-    //  empty stack.
+    //  A new profile from the Show drop-down: no zoom, and an empty stack.
     void  Reset ();
 
     const State &  GetState () const { return m_states[m_at]; }
@@ -78,10 +66,9 @@ public:
     bool  CanGoBack    () const { return m_at > 0; }
     bool  CanGoForward () const { return m_at + 1 < m_states.size(); }
 
-    //  The request a later profile is matched against, and where a profile
-    //  goes: Route by its range and its build, GetTarget by a request. A
-    //  profile counted as the machine ran is Whole.
-    void    SetRequest (const Request & request);
+    //  The range requested, which a later profile is matched against by its
+    //  range and its build. A profile counted as the machine ran is Whole.
+    void    SetRequest (const Range & range);
     Target  Route      (const std::optional<CycleRange> & historyRange, uint64_t build);
 
     //  Where a profile counted as the machine ran goes: Whole, or None when
@@ -89,29 +76,25 @@ public:
     //  snapshot of a stopped machine.
     Target  RouteLive  (bool isOn, uint64_t instructions, uint64_t cycles);
 
-    //  Sets each routine's colorIndex in lists to the routine's place in
-    //  timeline, the routines of the profile the timeline is drawn from.
-    static void  MatchColors (std::optional<ProfileData> & lists, const std::vector<ProfileRoutineEntry> & timeline);
-
     //  The most ranges m_requested has; the oldest goes first.
     static constexpr size_t  kMaxRequested = 64;
-    Target  GetTarget  (const Request & request) const;
     bool    IsSeen     (uint64_t build) const { return build <= m_seenBuild; }
 
     //  The view zoomed by factor around anchor, less than 1 zooming in, and
-    //  moved along by some cycles, each within limit and no narrower than
-    //  kMinFrames frames; none once it covers all of limit.
+    //  moved along by some cycles, each within limit; none once it covers
+    //  all of limit. A zoom in stops at kMinCycles, or at a narrower
+    //  view's width.
     static std::optional<Range>  ZoomAround (const Range & view, int64_t anchor, double factor, const Range & limit);
     static std::optional<Range>  Pan        (const Range & view, int64_t by, const Range & limit);
 
-    //  The whole frames from one cycle to another, either way round, at
-    //  least one, within limit.
-    static Range                 GetFramesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit);
+    //  The cycles from one to another, either way round, at least
+    //  kMinCycles of them, within limit.
+    static Range                 GetCyclesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit);
 
 private:
     std::vector<State>      m_states    = { State() };
     size_t                  m_at        = 0;
-    std::optional<Request>  m_expected;
+    std::optional<Range>    m_expected;
     std::vector<Range>      m_requested;             // the ranges requested since the stack was emptied
     uint64_t                m_seenBuild = 0;         // the latest build taken
 

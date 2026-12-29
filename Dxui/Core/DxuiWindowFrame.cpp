@@ -89,15 +89,91 @@ RECT DxuiWindowFrame::GetBorder (HWND hwnd)
 
 RECT DxuiWindowFrame::ToWindowRect (HWND hwnd, const RECT & visible)
 {
-    RECT  border = GetBorder (hwnd);
-    RECT  window = visible;
+    return AddBorder (visible, GetBorder (hwnd));
+}
 
 
 
-    window.left   -= border.left;
-    window.top    -= border.top;
-    window.right  += border.right;
-    window.bottom += border.bottom;
 
-    return window;
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowFrame::GetRestoredBorder
+//
+//  DWM returns the drawn thickness for hidden and maximized windows too.
+//  Windows 10 doesn't have the attribute, and draws one pixel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindowFrame::GetRestoredBorder (HWND hwnd)
+{
+    constexpr UINT  kDefaultDrawnPx = 1;
+    UINT            drawnPx         = 0;
+    UINT            dpi             = DxuiDisplay::Get().GetDpiForWindow (hwnd);
+    HRESULT         hr              = S_OK;
+    int             framePx         = 0;
+
+
+
+    hr      = DwmGetWindowAttribute (hwnd, DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, &drawnPx, sizeof (drawnPx));
+    drawnPx = SUCCEEDED (hr) ? drawnPx : kDefaultDrawnPx;
+    framePx = DxuiDisplay::Get().GetSystemMetricsForDpi (SM_CXFRAME, dpi) +
+              DxuiDisplay::Get().GetSystemMetricsForDpi (SM_CXPADDEDBORDER, dpi);
+
+    return GetRestoredBorder (framePx, (int) drawnPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowFrame::GetRestoredBorder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindowFrame::GetRestoredBorder (int framePx, int drawnPx)
+{
+    LONG  margin = (std::max) (0, framePx - drawnPx);
+
+
+
+    return RECT { margin, 0, margin, margin };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowFrame::AddBorder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindowFrame::AddBorder (const RECT & visible, const RECT & border)
+{
+    return RECT { visible.left   - border.left,
+                  visible.top    - border.top,
+                  visible.right  + border.right,
+                  visible.bottom + border.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowFrame::RemoveBorder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindowFrame::RemoveBorder (const RECT & window, const RECT & border)
+{
+    return RECT { window.left   + border.left,
+                  window.top    + border.top,
+                  window.right  - border.right,
+                  window.bottom - border.bottom };
 }

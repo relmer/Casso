@@ -274,6 +274,50 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::OnDeviceLost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::OnDeviceLost()
+{
+    ClearSceneDiskLabels();
+
+    m_sceneCalibTex.Reset();
+    m_sceneCalibSrv.Reset();
+    m_deskScene.ReleaseDevice();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::OnDeviceRestored
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDeskScene::OnDeviceRestored()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_deskScene.Initialize (m_shell.m_host->GetDevice(), m_shell.m_host->GetContext());
+    CHRA (hr);
+
+    ApplySceneAntiAliasing();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::InitializeDeskScene
 //
 //  Loads the model pair the ACTIVE MACHINE wore and stands the scene renderer

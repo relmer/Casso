@@ -53,6 +53,11 @@ public:
     void  SetHistoryProfiler (HistoryProfiler profiler) { m_historyProfiler = std::move (profiler); }
     void  InstallProfile     (const ProfileCounts & counts);
 
+    //  For the snapshots of a running machine, the last profile installed
+    //  since the machine was paused, built once; null for none, and while the
+    //  machine is paused, when its snapshots have the whole profile.
+    std::shared_ptr<const BuiltProfile>  GetBuiltProfile (DebugSession & session, bool isPaused);
+
     //  Whether PROFILE ON is in force.
     bool  IsProfiling () const override { return m_profile.IsOn(); }
 
@@ -146,15 +151,17 @@ private:
     //  The list for PROFILE LIST's word: none, ADDR, ROUTINES or TREE.
     static bool  TryGetProfileList (const std::string & word, ProfileList & list);
 
-    TraceState                         m_trace;
-    ProfileTable                       m_profile;
-    RoutineProfile                     m_routines;
-    HistoryProfiler                    m_historyProfiler;
-    CycleStopwatch                     m_stopwatch;
-    std::optional<PendingInstruction>  m_profilePending;
-    std::optional<CycleRange>          m_historyRange;   // the installed profile's, from history
-    bool                               m_isFromHistoryStart = false;   // and whether its period begins where history does
-    uint64_t                           m_historyBuilds      = 0;   // the builds from history installed
-    std::deque<Byte>                   m_keys;
-    uint64_t                           m_lastRunCycles      = 0;
+    TraceState                           m_trace;
+    ProfileTable                         m_profile;
+    RoutineProfile                       m_routines;
+    HistoryProfiler                      m_historyProfiler;
+    CycleStopwatch                       m_stopwatch;
+    std::optional<PendingInstruction>    m_profilePending;
+    std::optional<CycleRange>            m_historyRange;   // the installed profile's, from history
+    bool                                 m_isFromHistoryStart = false;   // and whether its period begins where history does
+    uint64_t                             m_historyBuilds      = 0;   // the builds from history installed
+    uint64_t                             m_builtProfileCount  = 0;   // m_historyBuilds when m_builtProfile was built, or at the last pause
+    std::shared_ptr<const BuiltProfile>  m_builtProfile;
+    std::deque<Byte>                     m_keys;
+    uint64_t                             m_lastRunCycles      = 0;
 };

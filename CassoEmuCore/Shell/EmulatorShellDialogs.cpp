@@ -230,7 +230,7 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 //  Hands the report to the message pump rather than opening a dialog here.
 //
 //  ShowNotification ends in a modal, which is wrong for a caller that is
-//  itself inside a message being handled: the Settings sheet's OK handler
+//  itself inside a message being handled: Machine configuration's OK handler
 //  reaches one, and a modal opened there runs a nested loop against a sheet
 //  that has neither finished committing nor closed. Posting lets the click
 //  finish first, so the dialog arrives over a settled window.

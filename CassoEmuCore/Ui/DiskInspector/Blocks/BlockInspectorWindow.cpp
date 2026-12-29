@@ -631,12 +631,6 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return DxuiPanel::OnKey (ev);
     }
 
-    //  Left and Right open and close the selected Contents row.
-    if (focused == (IDxuiControl *) &m_panel->GetContents().GetList() && m_panel->GetContents().OnArrowKey (ev))
-    {
-        return true;
-    }
-
     //  Keys in either hex view act on that view's image.
     if (m_panel->SelectEditView (focused) && m_panel->IsEditing() && m_edits->HandleKey (ev))
     {

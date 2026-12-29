@@ -5,12 +5,16 @@
 #include "Config/UserConfigStore.h"
 #include "Core/JsonParser.h"
 #include "Core/PathResolver.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Shell/EmulatorShell.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Chrome/CassoTheme.h"
+#include "Ui/Settings/MachineConfigSheet.h"
 #include "Ui/Settings/SettingsSheet.h"
+#include "Ui/Settings/SettingsWindowSetup.h"
+#include "Seams/Win32WindowCloak.h"
 #include "Ui/ThemeManager.h"
 #include "resource.h"
 #include "Core/AppTimerIds.h"
@@ -55,6 +59,26 @@ ShellSettings::~ShellSettings() = default;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellSettings::DestroyWindows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::DestroyWindows()
+{
+    m_settingsCloak.reset();
+    m_settingsSheet.reset();
+    m_machineConfigSheet.reset();
+
+    m_machineConfigSheetClosePending = false;
+    m_settingsSheetClosePending      = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellSettings::CreateConfigStore
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -91,17 +115,74 @@ void ShellSettings::CreateThemeManager (const std::wstring & themesDir)
 
 bool ShellSettings::TryDestroyClosedSheet()
 {
-    bool  isClosed = m_settingsSheetClosePending;
+    bool  isClosed = m_settingsSheetClosePending || m_machineConfigSheetClosePending;
 
 
 
-    if (isClosed)
+    if (m_settingsSheetClosePending)
     {
+        m_settingsCloak.reset();
         m_settingsSheet.reset();
         m_settingsSheetClosePending = false;
     }
 
+    if (m_machineConfigSheetClosePending)
+    {
+        m_machineConfigSheet.reset();
+        m_machineConfigSheetClosePending = false;
+    }
+
     return isClosed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::TryProcessDialogMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::TryProcessDialogMessage (const MSG & msg)
+{
+    bool  isHandled = false;
+
+
+
+    if (m_settingsSheet != nullptr)
+    {
+        isHandled = m_settingsSheet->GetKeyRouter().ProcessDialogMessage (msg);
+    }
+
+    if (!isHandled && m_machineConfigSheet != nullptr)
+    {
+        isHandled = m_machineConfigSheet->GetKeyRouter().ProcessDialogMessage (msg);
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::IsSheetActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::IsSheetActive() const
+{
+    HWND  active = GetActiveWindow();
+
+
+
+    return active != nullptr &&
+           ((m_settingsSheet      != nullptr && m_settingsSheet->GetHwnd()      == active) ||
+            (m_machineConfigSheet != nullptr && m_machineConfigSheet->GetHwnd() == active));
 }
 
 
@@ -218,7 +299,7 @@ void ShellSettings::RecordActiveMachineSelection()
 //  PersistColorModeForMachine
 //
 //  Writes the picked color mode into the machine's UI prefs, the same key
-//  the Settings panel saves on OK. The View menu's color commands
+//  Machine configuration saves on OK. The View menu's color commands
 //  deliberately do not persist -- they are a momentary look -- but a picker
 //  that shows the current value has to remember the one it was given.
 //
@@ -625,41 +706,20 @@ void ShellSettings::OpenSettingsFolder()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenSettings
+//  ShellSettings::OpenSettings
 //
-//  Opens the Settings dialog (View > Settings / Ctrl+,). The bespoke
-//  SettingsPanel + SettingsWindow were retired in T162 slice 3d; this shows
-//  the DxuiPropertySheet-based SettingsSheet MODELESS (FR-041) so the emulator
-//  keeps running behind it. The sheet is heap-owned; its close callback flags
-//  a deferred destroy handled by RunMessageLoop. A second invocation while it
-//  is already open just re-focuses the existing sheet.
-//
-//  showControllers lands on the Controllers tab, for Controller settings...,
-//  whether the sheet is opening or already open.
+//  Opens the Settings window (View > Settings / Ctrl+,) MODELESS (FR-041), so
+//  the emulator runs behind it. The sheet is heap-owned; its close callback
+//  flags a deferred destroy handled by RunMessageLoop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::OpenSettings (bool showControllers)
+void ShellSettings::OpenSettings()
 {
+    HRESULT    hr    = S_OK;
     HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
 
 
-
-    if (m_settingsSheet != nullptr)
-    {
-        HWND  existing = m_settingsSheet->GetHwnd();
-        if (existing != nullptr)
-        {
-            SetForegroundWindow (existing);
-        }
-
-        if (showControllers)
-        {
-            m_settingsSheet->ShowControllersPage();
-        }
-
-        return;
-    }
 
     m_settingsSheet = std::make_unique<SettingsSheet>();
     // A size the user dragged it to is kept for the next time it opens.
@@ -673,13 +733,95 @@ void ShellSettings::OpenSettings (bool showControllers)
         m_settingsSheetClosePending = true;
     });
 
-    (void) m_settingsSheet->OpenModeless (hInst, m_shell.m_hwnd,
-                                          *m_userConfigStore, m_globalPrefs, *m_themeManager,
-                                          m_shell, m_uiFs);
+    hr = m_settingsSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                        (m_machineConfigSheet != nullptr) ? m_machineConfigSheet->GetHwnd() : nullptr,
+                                        *m_userConfigStore, m_globalPrefs, *m_themeManager,
+                                        m_shell, m_uiFs);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (showControllers)
+    m_settingsCloak = std::make_unique<Win32WindowCloak> (m_settingsSheet->GetHwnd());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OpenMachineConfig
+//
+//  Opens the Machine configuration window (Machine > Configuration... /
+//  Ctrl+Shift+,) the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OpenMachineConfig()
+{
+    HRESULT    hr    = S_OK;
+    HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
+
+
+
+    m_machineConfigSheet = std::make_unique<MachineConfigSheet>();
+    m_machineConfigSheet->SetOnDialogEnd ([this] (int)
     {
-        m_settingsSheet->ShowControllersPage();
+        if (m_machineConfigSheet->TryStoreResizedSize())
+        {
+            SaveGlobalPrefs();
+        }
+
+        // A preview that was active as the window closed is not
+        // reported as ended.
+        UpdateSettingsCloak (false, RECT {});
+
+        m_machineConfigSheetClosePending = true;
+    });
+    m_machineConfigSheet->SetOnPreviewChanged ([this] (bool isActive, const RECT & pictureRect)
+    {
+        UpdateSettingsCloak (isActive, pictureRect);
+    });
+
+    hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                             (m_settingsSheet != nullptr) ? m_settingsSheet->GetHwnd() : nullptr,
+                                             *m_userConfigStore, m_globalPrefs, *m_themeManager,
+                                             m_shell, m_uiFs);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::IsWindowOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::IsWindowOpen (PrefsWindow window) const
+{
+    return (window == PrefsWindow::Settings) ? m_settingsSheet != nullptr : m_machineConfigSheet != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OpenNewWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OpenNewWindow (PrefsWindow window)
+{
+    if (window == PrefsWindow::Settings)
+    {
+        OpenSettings();
+    }
+    else
+    {
+        OpenMachineConfig();
     }
 }
 
@@ -689,19 +831,120 @@ void ShellSettings::OpenSettings (bool showControllers)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellSettings::OpenCrtSettings
-//
-//  The Settings dialog on the CRT effects tab, for the monitor-color picker.
+//  ShellSettings::BringToFront
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::OpenCrtSettings()
+void ShellSettings::BringToFront (PrefsWindow window)
 {
-    OpenSettings();
+    SetForegroundWindow ((window == PrefsWindow::Settings) ? m_settingsSheet->GetHwnd() : m_machineConfigSheet->GetHwnd());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::SelectSettingsTab
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::SelectSettingsTab (SettingsTab tab)
+{
+    m_settingsSheet->SelectTab (tab);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::SelectMachineConfigTab
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::SelectMachineConfigTab (MachineConfigTab tab)
+{
+    m_machineConfigSheet->SelectTab (tab);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::StartNewProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::StartNewProfile (const ControllerUnitKey & unit)
+{
+    m_machineConfigSheet->StartNewControllerProfile (unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::UpdateSettingsCloak
+//
+//  Both sheets are owned by the emulator window, so Settings is above it
+//  and can cover the picture a CRT preview changes, wherever Machine
+//  configuration is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::UpdateSettingsCloak (bool isPreviewActive, const RECT & pictureRect)
+{
+    RECT  settingsRect = {};
+    BOOL  isOk         = FALSE;
+
+
+
+    if (m_settingsSheet == nullptr || m_settingsCloak == nullptr)
+    {
+        return;
+    }
+
+    isOk = GetWindowRect (m_settingsSheet->GetHwnd(), &settingsRect);
+
+    SettingsWindowSetup::UpdateCloak (*m_settingsCloak, isPreviewActive && isOk, settingsRect, pictureRect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OnThemeChanged
+//
+//  Called from the theme manager's change listener, which runs for every
+//  change of the active theme: Apply now, OK, and Cancel in Settings, and the
+//  status bar's theme picker.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OnThemeChanged()
+{
+    const IDxuiTheme *  theme = &m_shell.GetChrome().GetTheme();
+
+
 
     if (m_settingsSheet != nullptr)
     {
-        m_settingsSheet->ShowDisplayPage();
+        m_settingsSheet->SetTheme (theme);
+    }
+
+    if (m_machineConfigSheet != nullptr)
+    {
+        m_machineConfigSheet->SetTheme (theme);
+        m_machineConfigSheet->AdoptThemeDefaults();
     }
 }
 

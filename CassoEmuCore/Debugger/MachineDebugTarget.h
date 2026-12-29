@@ -45,6 +45,7 @@ public:
     bool          TryPeekRom             (Word address, Byte & value) const override;
     bool          TryPoke                (Word address, Byte value) override;
     bool          TryPatch               (Word address, Byte value) override;
+    void          NoteHostFile           (const std::wstring & path) override;
     MemoryRegion  GetRegion              (Word address) const override;
     bool          TryPeek                (const DebugAddress & address, Byte & value) const override;
     bool          TryPoke                (const DebugAddress & address, Byte value) override;

@@ -70,7 +70,8 @@ int DxuiListTips::HitTestColumn (int xPx) const
 //
 //  DxuiListTips::TryGetCellTip
 //
-//  Over the header, the heading's tip at the pointer. Over a cell, the cell's
+//  Over the header, the heading's tip at the pointer. Over a group's header,
+//  the group's tip. Over a cell, the cell's
 //  tip, under the tip of the range the pointer is over, anchored on the
 //  cell's text; or, in a list set to SetCutTextTips, the whole text of a
 //  cell cut short with no tip.
@@ -86,8 +87,18 @@ bool DxuiListTips::TryGetCellTip (POINT pointPx, DxuiTip & tip) const
     int                                           row      = -1;
     const std::wstring                          * rangeTip = nullptr;
     bool                                          isCut    = false;
+    int                                           group    = m_list.HasGroupLines() ? m_list.HitTestGroupHeader (pointPx.x, pointPx.y) : -1;
 
 
+
+    if (group >= 0)
+    {
+        tip            = DxuiTip();
+        tip.text       = m_list.GetGroups()[(size_t) group].tip;
+        tip.isColorKey = true;
+
+        return !tip.text.empty() && m_list.m_grouping.TryGetGroupHeaderRectPx (group, tip.anchor);
+    }
 
     if (column < 0)
     {

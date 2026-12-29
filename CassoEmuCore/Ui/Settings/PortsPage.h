@@ -20,16 +20,16 @@ class SettingsPanelState;
 //
 //  PortsPage
 //
-//  Settings > Ports, on a //c or an Apple ///: the machine's connectors down
-//  the left, each with the device on it as text, and the selected connector's
-//  device and options in the panel at the right. Port 1 is the printer port
-//  and port 2 the modem port; both take the same devices. An Apple /// has two
-//  rows, its serial port and its disk port. The disk port's row has the
-//  drives on the port, and its panel the chain editor, or the number of
-//  drives on an Apple ///. Tab goes through the connectors in order, and
-//  through the selected one's options right after it. Up and Down move from
-//  one connector to the next. Present only while the staged machine has the
-//  ports. Edits are staged in SettingsPanelState.
+//  Machine configuration > Ports, on a //c or an Apple ///: the machine's
+//  connectors down the left, each with the device on it as text, and the
+//  selected connector's device and options in the panel at the right. Port 1
+//  is the printer port and port 2 the modem port; both take the same devices.
+//  An Apple /// has two rows, its serial port and its disk port. The disk
+//  port's row has the drives on the port, and its panel the chain editor, or
+//  the number of drives on an Apple ///. Tab goes through the connectors in
+//  order, and through the selected one's options right after it. Up and Down
+//  move from one connector to the next. Present only while the staged machine
+//  has the ports. Edits are staged in SettingsPanelState.
 //  A serial device is connected when OK is pressed, without a restart; a
 //  change of drives on the port takes a restart.
 //

@@ -56,7 +56,6 @@ public:
     DebuggerPaneFrame          * GetFindFrame      () const override { return m_frame.get(); }
     void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                         RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                         RouteContentMouse (const DxuiMouseEvent & ev) override;
     bool                         AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                         CanUndo           (bool redo) const override;
     std::wstring                 GetUndoText       (bool redo) const override;
@@ -110,7 +109,7 @@ private:
 
     static constexpr int  kEditMaxChars     = 64;
     static constexpr int  kFirstFieldColumn = 1;      // the ID cell comes before the watch's cells as rows are built
-    static constexpr int  kBankColumn       = 5;      // the list's column after Type, in the Watches pane alone; the gripper's is 0
+    static constexpr int  kBankColumn       = 6;      // the list's last column, in the Watches pane alone; the gripper's is 0
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
@@ -123,6 +122,7 @@ private:
     void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
+    static void                      AddLastCells     (std::vector<DxuiEditableGrid::GridRow> & rows);
 
     //  Only the Watches pane has the ID column. The Autos and Locals panes
     //  list Name, Value and Type, so their rows lose the ID cell, and a grid
@@ -139,11 +139,8 @@ private:
     DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
     static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
     static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
-    bool                             IsOnExpander   (int row, int x) const;
     bool                             TryToggleC     (int row);
     const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
-    bool                             TryMoveInCTree (int row, bool isLeft);
-    bool                             TryArrowKeyC   (bool isLeft);
     const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page
@@ -153,9 +150,23 @@ private:
     void                             RemoveSelected        ();
     void                             RemoveRows            (const std::vector<Row> & rows);
 
-    //  The menu's Remove on a row in a selection of several removes the
+    //  The menu's Remove and Keep for on a row in a selection act on the
     //  selection; on any other row, that row.
     void                             RemoveFromMenu        (const Row & row);
+    std::vector<Row>                 GetActedRows          (const Row & row) const;
+
+    //  Keep for: the watches and pointers moved to a debug project level, as
+    //  an undoable step.
+    struct KeptRows
+    {
+        std::vector<std::string>  watches;
+        std::vector<std::string>  pointers;
+    };
+
+    void                              AddKeepForItems      (const Row & row, PaneMenuItems & items);
+    void                              KeepFor              (const std::vector<Row> & rows, ProjectLevel level);
+    std::map<ProjectLevel, KeptRows>  GetKeptRows          (const std::vector<Row> & rows) const;
+    std::vector<DebuggerAction>       GetKeepActions       (const KeptRows & rows, ProjectLevel level) const;
 
     //  A watch or a zero-page pointer removed, as an undoable step: the undo
     //  adds it back where it was, and the redo removes it again.

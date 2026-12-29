@@ -224,6 +224,28 @@ void CommHexSource::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommHexSource::ReadRegions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexSource::ReadRegions (uint64_t offset, std::span<uint16_t> out) const
+{
+    std::ranges::fill (out, uint16_t (0));
+
+    if (!m_region)
+    {
+        return;
+    }
+
+    ForEachByte (offset, out.size(), [this, &out] (const IoLogRow & row, Byte, size_t i) { out[i] = m_region ((size_t) (&row - m_rows->data())); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommHexSource::TryGetByteTip
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -231,6 +253,7 @@ void CommHexSource::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
 bool CommHexSource::TryGetByteTip (uint64_t offset, std::wstring & tip) const
 {
     std::optional<size_t>  row = GetRowAt (offset);
+    std::wstring           note;
 
 
 
@@ -239,6 +262,9 @@ bool CommHexSource::TryGetByteTip (uint64_t offset, std::wstring & tip) const
         return false;
     }
 
+    note = m_note ? m_note (*row) : std::wstring();
+
     tip = std::format (L"{} {}\nCycle {}", CommLogPane::GetEventName ((*m_rows)[*row].event), EventLogText::FormatTime ((*m_rows)[*row].wallTime), EventLogText::FormatCycle ((*m_rows)[*row].cycle));
+    tip += note.empty() ? L"" : L"\n" + note;
     return true;
 }

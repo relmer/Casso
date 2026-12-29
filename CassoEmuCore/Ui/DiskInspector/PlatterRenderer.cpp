@@ -29,10 +29,19 @@ HRESULT PlatterRenderer::Initialize (ID3D11Device * pDevice)
 
     m_device = pDevice;
 
-    hr = m_device->CreateVertexShader (g_PlatterVs, sizeof (g_PlatterVs), nullptr, &m_vs);
+    //  EnsureKinds makes these again on the new device.
+    m_kinds.Reset();
+    m_kindsView.Reset();
+    m_timing.Reset();
+    m_timingView.Reset();
+    m_edges.Reset();
+    m_edgesView.Reset();
+    m_raster.Reset();
+
+    hr = m_device->CreateVertexShader (g_PlatterVs, sizeof (g_PlatterVs), nullptr, m_vs.ReleaseAndGetAddressOf());
     CHRA (hr);
 
-    hr = m_device->CreatePixelShader (g_PlatterPs, sizeof (g_PlatterPs), nullptr, &m_ps);
+    hr = m_device->CreatePixelShader (g_PlatterPs, sizeof (g_PlatterPs), nullptr, m_ps.ReleaseAndGetAddressOf());
     CHRA (hr);
 
     constants.ByteWidth      = sizeof (Constants);
@@ -40,21 +49,21 @@ HRESULT PlatterRenderer::Initialize (ID3D11Device * pDevice)
     constants.BindFlags      = D3D11_BIND_CONSTANT_BUFFER;
     constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 
-    hr = m_device->CreateBuffer (&constants, nullptr, &m_constants);
+    hr = m_device->CreateBuffer (&constants, nullptr, m_constants.ReleaseAndGetAddressOf());
     CHRA (hr);
 
     rings.ByteWidth = sizeof (uint32_t) * kRingCount * kRingStride;
     rings.Usage     = D3D11_USAGE_DEFAULT;
     rings.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
-    hr = m_device->CreateBuffer (&rings, nullptr, &m_rings);
+    hr = m_device->CreateBuffer (&rings, nullptr, m_rings.ReleaseAndGetAddressOf());
     CHRA (hr);
 
     ringsView.Format              = DXGI_FORMAT_R32_UINT;
     ringsView.ViewDimension       = D3D11_SRV_DIMENSION_BUFFER;
     ringsView.Buffer.NumElements  = kRingCount * kRingStride;
 
-    hr = m_device->CreateShaderResourceView (m_rings.Get(), &ringsView, &m_ringsView);
+    hr = m_device->CreateShaderResourceView (m_rings.Get(), &ringsView, m_ringsView.ReleaseAndGetAddressOf());
     CHRA (hr);
 
     raster.FillMode        = D3D11_FILL_SOLID;

@@ -230,6 +230,14 @@ void DebuggerWindow::SetWindowMenus()
     add (file, DebuggerMenuCommand::Make (L"Open project...", [this] { OpenProject(); }));
     add (file, DebuggerMenuCommand::Make (s_kpszSaveProjectLabel, [this] { SaveProjectAs(); }));
     add (file, DebuggerMenuCommand::Make (L"Project settings...", [this] { EditProjectSettings(); }));
+
+    if (!m_projects.levels.empty())
+    {
+        row = DebuggerMenuCommand::Make (L"Debug projects", [] {});
+        m_menuCommands.push_back (row);
+        file.push_back (DxuiPopupMenuItem::ForSubmenu (row, MakeProjectMenuRows()));
+    }
+
     file.push_back (DxuiPopupMenuItem::ForSeparator());
     add (file, DebuggerMenuCommand::Make (L"Close", [this] { PostMessageW (GetHwnd(), WM_CLOSE, 0, 0); }));
 

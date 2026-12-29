@@ -17,7 +17,8 @@ struct SoftSwitch;
 //  One entry in one of the I/O logs (IoLogKind): the machine's cycle count at
 //  the access, the beam position then, and what happened. A video
 //  entry has the mode bits that went on and off; a Mockingboard entry the
-//  card's slot, the chip, the register and the byte written.
+//  card's slot, the chip, the register and the byte written. A sound entry
+//  has the instruction's address in `block`.
 //
 //  A serial entry has the port in `chip`, its 6551's base in `address`, the
 //  byte in `value`, and the control and command registers and the line
@@ -53,6 +54,9 @@ struct SoftSwitch;
 //                        `address`, the reference number or unit in `reg`,
 //                        the block or byte count in `block`, and the path in
 //                        the cache entry's bytes
+//                        For a call made by DOS or BASIC.SYSTEM, `turnedOn`
+//                        is the address of the program's call to it. The same
+//                        is so of the DOS 3.3 calls below
 //      ProDosError       the same call's number and address, the error in
 //                        `value`
 //      DosFileCall       a DOS file manager call's number in `command`,
@@ -63,19 +67,46 @@ struct SoftSwitch;
 //      DosSectorCall     an RWTS call's command in `command`, the drive in
 //                        `chip`, the track in `reg`, the sector in `lines`
 //      DosSectorError    the same call, the error in `value`
-//      MemorySwitch      the memory map's bits (kMap*) that went on and off
+//      DosData           what a DOS call wrote or read, in the cache entry's
+//                        bytes: the call's kind (IoEventKind) in `control`,
+//                        with its number and address. A write's is after the
+//                        call and a read's after its return
+//      DosReturn         the end of a DOS call that worked and read nothing:
+//                        the call's kind in `control`, with its number and
+//                        address, and for a ProDOS OPEN the reference number
+//                        in `reg`
+//      MemorySwitch      the memory map's bits (kMap*) that went on and off,
+//                        every bit after the access in `length`, and the
+//                        instruction's address in `block`
 //      InterruptOn, InterruptOff
 //                        the source (IrqDevice) in `chip` and its number, a
-//                        slot or a port, in `reg`
+//                        slot or a port, in `reg`; for the end of a request,
+//                        the instruction's address in `block`; for a mouse
+//                        movement's request, a bit for each direction in
+//                        `value`, 1 << kMouse*
 //      InterruptTaken    the address the CPU was at in `address`; `value` is
-//                        1 for an NMI
-//      PrinterByte       the byte in `value`
+//                        1 for an NMI; the CPU's vector in `turnedOn`, and in
+//                        `turnedOff` the program's handler that the ROM jumps
+//                        to, or 0
+//      PrinterByte       the byte in `value`, and the instruction's address
+//                        in `block`
 //      MouseMoved        the direction in `value` (kMouse*)
 //      MouseInterrupts   movement in `reg` 0 or VBL in `reg` 1, on when
 //                        `value` is 1
-//      TapeOut, TapeIn   the level in `value`
+//      TapeOut, TapeIn   the level in `value`, and for TapeOut the
+//                        instruction's address in `block`
 //      ClockRead         the clock in `chip` (kClock*), the time as text in
 //                        the cache entry's bytes
+//      VideoMode         the switches that went on and off, every mode bit
+//                        after the access in `length`, the instruction's
+//                        address in `block`, and `control` 1 for a write
+//      VblRead           a read of $C019 whose bit 7 differs from the read
+//                        before, the byte in `value`, and the rest as
+//                        VideoMode
+//      BusRead           a display switch read a second time by the same
+//                        instruction within a scanline and no mode change, as
+//                        a loop on the floating bus does; once for the loop.
+//                        The byte is in `value`, and the rest as VideoMode
 //      Apple3Register    an Apple /// memory register (ChangedRegister) in
 //                        `chip`, its new value in `value` and the one before
 //                        it in `reg`
@@ -121,6 +152,10 @@ enum class IoEventKind : uint8_t
     TapeOut,
     TapeIn,
     ClockRead,
+    DosData,
+    VblRead,
+    BusRead,
+    DosReturn,
     Apple3Register,
     DacLevel,
     Beeper,
@@ -194,6 +229,11 @@ struct IoEvent
     Byte         control      = 0;
     Byte         command      = 0;
     Byte         lines        = 0;
+
+    //  The bytes at the address of the instruction the CPU was at, for the kinds
+    //  that have one; all 0 for the others.
+    std::array<Byte, 3>  code = {};
+
     uint16_t     length       = 0;
     uint32_t     block        = 0;
     bool         isApple2Mode = false; // on an Apple ///, a video switch accessed in Apple II mode
@@ -286,6 +326,8 @@ public:
     static constexpr Word  kSpeakerLast  = 0xC03F;
     static constexpr Word  kDisplayFirst = 0xC050;
     static constexpr Word  kDisplayLast  = 0xC05F;
+    static constexpr Word  kVblSwitch    = 0xC019;
+    static constexpr Byte  kVblBit       = 0x80;
 
     //  The language card's switches, and the //c's ROM bank switch, whose
     //  accesses can change the memory map as the switches above can.

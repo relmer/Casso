@@ -73,6 +73,9 @@ public:
     bool  HasSerialError   () const;
     void  FocusSerialError ();
 
+    // The outline around the selected slot's options.
+    const RECT  & GetPanelRect () const { return m_panelRect; }
+
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
     void                  ChooseCard       (int choice);
@@ -148,6 +151,7 @@ private:
     void                 ApplyCard              (const std::string & device);
     void                 OnEdited               (HRESULT hr, const std::wstring & error = std::wstring());
     void                 Relayout               ();
+    void                 OnCardLayoutChanged    ();
     void                 BuildChoices           (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
     void                 ApplyRunningCard       (int slot, std::vector<SlotCardChoice> & choices, int & index) const;
     int                  GetRunningChange       (int slot) const;
@@ -160,6 +164,8 @@ private:
     int                  GetFirstShownSlot      () const;
     int                  GetLastShownSlot       () const;
     bool                 IsSlotShown            (int slot) const { return slot >= GetFirstShownSlot() && slot <= GetLastShownSlot(); }
+    int                  FindSlotOf             (const char * device) const;
+    int                  MeasureCardsPx         (int widthPx);
 
     SettingsPanelState            * m_state          = nullptr;
     CardChosenFn                    m_onCardChosen;

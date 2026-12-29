@@ -96,13 +96,13 @@ const wchar_t * SoundBoardTips::GetRegisterPurpose (int reg)
         L"channel C's tone period, its low 8 bits",
         L"channel C's tone period, its high 4 bits",
         L"the noise period, 5 bits",
-        L"the mixer: bits 0 to 2 turn the tone off for A, B and C, bits 3 to 5 the noise, and bits 6 and 7 set the I/O ports' direction",
+        L"the mixer: bits 0 to 2 turn the tone off for A, B, and C, bits 3 to 5 the noise, and bits 6 and 7 set the I/O ports' direction",
         L"channel A's amplitude: bits 0 to 3 the level, and bit 4 set to follow the envelope",
         L"channel B's amplitude: bits 0 to 3 the level, and bit 4 set to follow the envelope",
         L"channel C's amplitude: bits 0 to 3 the level, and bit 4 set to follow the envelope",
         L"the envelope period, its low 8 bits",
         L"the envelope period, its high 8 bits",
-        L"the envelope's pattern, from CONT, ATT, ALT and HOLD; a write starts the envelope over",
+        L"the envelope's pattern, from CONT, ATT, ALT, and HOLD; a write starts the envelope over",
         L"I/O port A, which the Mockingboard doesn't use",
         L"I/O port B, which the Mockingboard doesn't use",
     };
@@ -490,7 +490,7 @@ std::wstring SoundBoardTips::GetVia (const std::wstring & label, const Diagnosti
 
     if (label == L"ORB")
     {
-        return std::format (L"Output register B. Bits 0 to 2 drive the AY's BC1, BDIR and RESET lines, which select inactive, latch address, write or read. "
+        return std::format (L"Output register B. Bits 0 to 2 drive the AY's BC1, BDIR, and RESET lines, which select inactive, latch address, write, or read. "
                             L"RESET is {}.", ((via.orb & kResetLine) != 0) ? L"high, so the AY runs" : L"low, so the AY is in reset");
     }
 
@@ -641,7 +641,7 @@ std::wstring SoundBoardTips::GetVoice (const std::wstring & label, const Diagnos
 
     if (label == L"Formants")
     {
-        return L"F1, F2 and F3 in Hz, the resonances of the vocal tract that make each phoneme sound like itself; F1 and F2 differ from vowel to vowel. "
+        return L"F1, F2, and F3 in Hz, the resonances of the vocal tract that make each phoneme sound like itself; F1 and F2 differ from vowel to vowel. "
                L"In the picture they're peaks on a logarithmic frequency axis, over the comb of the pitch's harmonics.";
     }
 

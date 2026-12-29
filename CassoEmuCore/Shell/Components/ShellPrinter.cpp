@@ -404,7 +404,7 @@ void ShellPrinter::UpdatePrinterPreview()
         m_shell.m_audio->GetPrinterAudio().PublishReveal (progressDots, colDots, inkActive, sweepWidthDots);
     }
 
-    // Printer-sound volume + mute (Settings > Printing audio, FR-034). Read from
+    // Printer-sound volume + mute (Machine configuration > Printing audio, FR-034). Read from
     // prefs each frame so an OK / Cancel in Settings binds on the next update
     // without any live-apply plumbing; the shared "Drive audio" master still
     // gates the whole bus above this.
@@ -688,7 +688,7 @@ HWND ShellPrinter::GetPrinterDialogOwner() const
 //
 //  PrintDpiFromPrefs
 //
-//  Settings > Printing knobs, read live from GlobalUserPrefs at each eject.
+//  Machine configuration > Printing knobs, read live from GlobalUserPrefs at each eject.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

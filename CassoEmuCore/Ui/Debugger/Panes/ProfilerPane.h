@@ -21,13 +21,14 @@ class ToolbarLabelEntry;
 //  tree, a routine two spaces in under its caller per level. Its bar turns
 //  profiling on and off, resets and saves it and chooses the view; a timeline
 //  of frames runs across the top, and in the flame graph view the flame graph
-//  is drawn in place of the list. It is read while the machine is paused, so
-//  a running machine's snapshots change only whether profiling is on.
+//  is drawn in place of the list. A profile counted as the machine runs is
+//  read while the machine is paused, and one built from history once it is
+//  built.
 //
 //  The wheel over the timeline zooms it around the pointer, as Ctrl+wheel
-//  anywhere over the pane does, and a drag on it selects frames, whose
-//  profile the list and the flame graph are drawn from;
-//  each zoom, selection and flame graph zoom is a state that the mouse's
+//  anywhere over the pane does, and a drag on it zooms to the cycles
+//  dragged over; the list and the flame graph are of the cycles it spans.
+//  Each zoom and pan is a state that the mouse's
 //  back and forward buttons and Alt+Left and Alt+Right move through.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -79,7 +80,7 @@ public:
     bool  IsPeriodDue  () const { return m_isPeriodDue; }
     bool  IsBarShown   () const { return m_isBarShown; }
 
-    //  The timeline's zoom and selection, and the profile the list is drawn
+    //  The timeline's zoom, and the profile the list is drawn
     //  from.
     ProfileTimelineNavigator  & GetNavigator () { return m_navigator; }
 
@@ -97,6 +98,7 @@ public:
     bool                         RouteEarlyMouse       (const DxuiMouseEvent & ev) override;
     bool                         RouteBarMouse         (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
     bool                         RouteContentMouse     (const DxuiMouseEvent & ev) override;
+    bool                         RouteMiddleMouse      (const DxuiMouseEvent & ev) override { return m_navigator.RoutePan (ev); }
     bool                         ZoomContent           (float notches, std::optional<POINT> clientPx) override { return m_navigator.ZoomContent (notches, clientPx); }
     bool                         ResetContentZoom      () override { return m_navigator.ResetContentZoom(); }
     bool                         RouteEditKey          (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
@@ -111,7 +113,10 @@ private:
     void  Refresh        () override;
     void  BuildIfDue     ();
     bool  IsStale        (const DebuggerViewSnapshot & snapshot);
-    void  UpdateBar      ();
+
+    //  The profile in a snapshot, of a paused machine or a running one.
+    static const std::optional<ProfileData>  & GetProfile (const DebuggerViewSnapshot & snapshot);
+    void                                       UpdateBar  ();
 
     //  Whether a build's cycles are those of a period that ends where the
     //  build does.
@@ -130,6 +135,7 @@ private:
     IPaneRouting                               & m_paneRouting;
     IPaneNavigator                             & m_paneNavigator;
     IPaneCommands                              & m_paneCommands;
+    IPaneFocus                                 & m_paneFocus;
     SymbolComments                             & m_symbolComments;
     const LatestSnapshot                       & m_latest;
     PaneBarSlot                                  m_bar;

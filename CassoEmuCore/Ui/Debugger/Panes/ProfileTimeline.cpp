@@ -26,9 +26,10 @@ void ProfileTimeline::SetData (const std::optional<ProfileData> & profile)
         return;
     }
 
-    m_frames   = profile->frames;
-    m_routines = profile->routines;
-    m_isPeriod = profile->historyRange.has_value();
+    m_frames      = profile->frames;
+    m_frameCycles = std::max<uint64_t> (profile->frameCycles, 1);
+    m_routines    = profile->routines;
+    m_isPeriod    = profile->historyRange.has_value();
 }
 
 
@@ -45,16 +46,16 @@ void ProfileTimeline::SetData (const std::optional<ProfileData> & profile)
 
 ProfileTimeline::Range ProfileTimeline::GetDataSpan() const
 {
-    constexpr int64_t  kFrame = (int64_t) RoutineProfile::kCyclesPerFrame;
+    int64_t  frame = (int64_t) m_frameCycles;
 
 
 
     if (m_frames.empty())
     {
-        return { 0, (int64_t) RoutineProfile::kFrameCount * kFrame };
+        return { 0, (int64_t) RoutineProfile::kFrameCount * frame };
     }
 
-    return { (int64_t) m_frames.front().index * kFrame, (int64_t) (m_frames.back().index + m_frames.back().count) * kFrame };
+    return { (int64_t) m_frames.front().index * frame, (int64_t) (m_frames.back().index + m_frames.back().count) * frame };
 }
 
 
@@ -78,7 +79,7 @@ ProfileTimeline::Range ProfileTimeline::GetDefaultView() const
         return span;
     }
 
-    return { std::min (span.first, span.second - (int64_t) RoutineProfile::kFrameCount * (int64_t) RoutineProfile::kCyclesPerFrame), span.second };
+    return { std::min (span.first, span.second - (int64_t) RoutineProfile::kFrameCount * (int64_t) m_frameCycles), span.second };
 }
 
 
@@ -151,7 +152,7 @@ int64_t ProfileTimeline::GetCycleAt (int x) const
 
 std::optional<size_t> ProfileTimeline::FindFrameAt (POINT point) const
 {
-    constexpr int64_t  kFrame = (int64_t) RoutineProfile::kCyclesPerFrame;
+    int64_t            frame  = (int64_t) m_frameCycles;
     int64_t            cycle  = GetCycleAt (point.x);
 
 
@@ -163,7 +164,7 @@ std::optional<size_t> ProfileTimeline::FindFrameAt (POINT point) const
 
     for (size_t i = 0; i < m_frames.size(); i++)
     {
-        if (cycle >= (int64_t) m_frames[i].index * kFrame && cycle < (int64_t) (m_frames[i].index + m_frames[i].count) * kFrame)
+        if (cycle >= (int64_t) m_frames[i].index * frame && cycle < (int64_t) (m_frames[i].index + m_frames[i].count) * frame)
         {
             return i;
         }
@@ -184,6 +185,7 @@ std::optional<size_t> ProfileTimeline::FindFrameAt (POINT point) const
 
 std::wstring ProfileTimeline::GetFrameTip (
     const ProfileFrameEntry                 & frame,
+    uint64_t                                  frameCycles,
     const std::vector<ProfileRoutineEntry>  & routines,
     uint32_t                                  otherArgb,
     std::vector<uint32_t>                   & swatches)
@@ -202,9 +204,17 @@ std::wstring ProfileTimeline::GetFrameTip (
 
     std::stable_sort (shares.begin(), shares.end(), [] (const auto & a, const auto & b) { return a.second > b.second; });
 
-    text = (frame.count > 1) ? std::format (L"Frames {} to {}: {} cycles", DebuggerStatusText::FormatCount (frame.index),
-                                            DebuggerStatusText::FormatCount (frame.index + frame.count - 1), DebuggerStatusText::FormatCount (total))
-                             : std::format (L"Frame {}: {} cycles", DebuggerStatusText::FormatCount (frame.index), DebuggerStatusText::FormatCount (total));
+    if (frameCycles != RoutineProfile::kCyclesPerFrame)
+    {
+        text = std::format (L"Cycles {} to {}: {} cycles", DebuggerStatusText::FormatCount (frame.index * frameCycles),
+                            DebuggerStatusText::FormatCount ((frame.index + frame.count) * frameCycles - 1), DebuggerStatusText::FormatCount (total));
+    }
+    else
+    {
+        text = (frame.count > 1) ? std::format (L"Frames {} to {}: {} cycles", DebuggerStatusText::FormatCount (frame.index),
+                                                DebuggerStatusText::FormatCount (frame.index + frame.count - 1), DebuggerStatusText::FormatCount (total))
+                                 : std::format (L"Frame {}: {} cycles", DebuggerStatusText::FormatCount (frame.index), DebuggerStatusText::FormatCount (total));
+    }
 
     swatches.assign (1, 0);
 
@@ -317,7 +327,7 @@ bool ProfileTimeline::TryGetTipAt (
         return false;
     }
 
-    text = GetFrameTip (m_frames[*frame], m_routines, m_otherArgb, swatches);
+    text = GetFrameTip (m_frames[*frame], m_frameCycles, m_routines, m_otherArgb, swatches);
     return true;
 }
 
@@ -343,6 +353,35 @@ void ProfileTimeline::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileTimeline::GetCapacity
+//
+//  An instruction's cycles all count in the frame it began in, so a full frame
+//  can be short by the rest of one that began in the frame before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ProfileTimeline::GetCapacity (const ProfileFrameEntry & frame, uint64_t frameCycles)
+{
+    constexpr uint64_t  kLongestInstruction = 8;
+    uint64_t            cycles              = frameCycles * std::max<uint64_t> (frame.count, 1);
+    uint64_t            counted             = frame.other;
+
+
+
+    for (const auto & [routine, share] : frame.shares)
+    {
+        counted += share;
+    }
+
+    return (counted > 0 && counted < cycles && counted + kLongestInstruction > cycles) ? counted : cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileTimeline::Paint
 //
 //  A frame's routines are stacked from the bottom in their order in the
@@ -353,7 +392,7 @@ void ProfileTimeline::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 
 void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    constexpr int64_t  kFrame = (int64_t) RoutineProfile::kCyclesPerFrame;
+    int64_t            frame  = (int64_t) m_frameCycles;
     float              height = (float) (m_boundsDip.bottom - m_boundsDip.top);
     float              bottom = (float) m_boundsDip.bottom;
     float              left   = (float) m_boundsDip.left;
@@ -373,12 +412,13 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     for (size_t i = 0; i < m_frames.size(); i++)
     {
-        std::vector<std::pair<size_t, uint64_t>>  shares = m_frames[i].shares;
-        float                                     x      = std::max (left,  GetCycleX ((int64_t) m_frames[i].index * kFrame));
-        float                                     end    = std::min (right, GetCycleX ((int64_t) (m_frames[i].index + m_frames[i].count) * kFrame));
-        float                                     width  = std::max (1.0f, end - x);
-        float                                     y      = bottom;
-        uint64_t                                  rest   = m_frames[i].other;
+        std::vector<std::pair<size_t, uint64_t>>  shares   = m_frames[i].shares;
+        float                                     x        = std::max (left,  GetCycleX ((int64_t) m_frames[i].index * frame));
+        float                                     end      = std::min (right, GetCycleX ((int64_t) (m_frames[i].index + m_frames[i].count) * frame));
+        float                                     width    = std::max (1.0f, end - x);
+        float                                     y        = bottom;
+        uint64_t                                  rest     = m_frames[i].other;
+        uint64_t                                  capacity = 0;
 
         //  Outside the range, the frame is not drawn.
         if (end <= x)
@@ -394,10 +434,11 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         std::erase_if    (shares, [] (const auto & share) { return share.first >= kColoredRoutines; });
         std::stable_sort (shares.begin(), shares.end(), [] (const auto & a, const auto & b) { return a.first < b.first; });
         shares.push_back ({ SIZE_MAX, rest });
+        capacity = GetCapacity (m_frames[i], m_frameCycles);
 
         for (const auto & [routine, cycles] : shares)
         {
-            float  tall = height * (float) cycles / ((float) RoutineProfile::kCyclesPerFrame * (float) std::max<uint64_t> (m_frames[i].count, 1));
+            float  tall = height * (float) cycles / (float) capacity;
 
             tall = std::min (tall, y - (float) m_boundsDip.top);
 
@@ -445,5 +486,11 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     {
         painter.FillRect ((float) *m_pointerX, (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), height,
                           theme.PlayheadHoverLine());
+    }
+
+    if (m_isFocused && IsFocusCueVisible())
+    {
+        painter.OutlineRect ((float) m_boundsDip.left, (float) m_boundsDip.top, (float) (m_boundsDip.right - m_boundsDip.left), (float) (m_boundsDip.bottom - m_boundsDip.top),
+                             std::max (1.0f, (float) std::lround (m_scaler.ToPxf (theme.FocusRingWidthDip()))), theme.FocusRing());
     }
 }

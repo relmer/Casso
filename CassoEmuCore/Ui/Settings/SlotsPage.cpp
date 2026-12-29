@@ -509,12 +509,35 @@ void SlotsPage::SetState (SettingsPanelState * state)
 {
     m_state = state;
     m_serial.SetState (state);
-    m_serial.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
+    m_serial.SetOnLayoutChanged ([this] () { OnCardLayoutChanged(); });
     m_network.SetState (state);
     m_parallel.SetState (state);
-    m_network.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
+    m_network.SetOnLayoutChanged ([this] () { OnCardLayoutChanged(); });
     m_network.SetOnFocusRequest  ([this] (IDxuiControl * control) { if (m_onFocusRequest) { m_onFocusRequest (control); } });
     Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::OnCardLayoutChanged
+//
+//  The serial or network card's options changed height, which can change the
+//  height the panel needs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::OnCardLayoutChanged()
+{
+    Relayout();
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
 }
 
 
@@ -808,11 +831,12 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
 
 void SlotsPage::RebuildDetail()
 {
-    int                          cardIndex = 0;
-    int                          entry     = GetSelectedEntry();
-    const HardwareEntry        * selected  = nullptr;
-    const BlockCardSpec        * card      = nullptr;
-    bool                         isLocked  = false;
+    int                          cardIndex  = 0;
+    int                          entry      = GetSelectedEntry();
+    int                          serialSlot = IsSerialSelected() ? m_selectedSlot : FindSlotOf (kpszSuperSerialCardDevice);
+    const HardwareEntry        * selected   = nullptr;
+    const BlockCardSpec        * card       = nullptr;
+    bool                         isLocked   = false;
 
 
 
@@ -933,17 +957,15 @@ void SlotsPage::RebuildDetail()
         }
     }
 
-    //  The panel is sized for the serial card's notes with any card selected,
-    //  and one of them includes the machine's title.
-    m_serial.GetAttachment().SetMachineName (SerialAttachmentView::GetMachineTitle (m_state));
-
-    if (IsSerialSelected())
+    //  The panel is sized for the serial and network cards with any slot
+    //  selected, so their options are always current.
+    if (serialSlot >= 0)
     {
-        m_serial.SetSlot (m_selectedSlot);
+        m_serial.SetSlot (serialSlot);
         m_serial.Rebuild();
     }
 
-    if (IsNetworkSelected())
+    if (FindSlotOf (SettingsPanelState::kpszNetworkCardDevice) >= 0)
     {
         m_network.Rebuild();
     }
@@ -1007,8 +1029,9 @@ void SlotsPage::Relayout()
     int                    controlsX    = x + labelW;
     int                    dropW        = right - controlsX;
     int                    colRight     = controlsX + dropW;
-    int                    panelMinW    = GetPanelMinWidthPx();   // GetLargestHeightPx uses the widths it measures
-    int                    largest      = m_serial.GetLargestHeightPx (s, right - x + 2 * pad);
+    int                    panelMinW    = GetPanelMinWidthPx();
+    int                    cardsH       = 0;
+    int                    neededBottom = 0;
     int                    panelBottom  = 0;
     int                    entry        = GetSelectedEntry();
     const HardwareEntry  * selected     = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
@@ -1027,6 +1050,8 @@ void SlotsPage::Relayout()
     {
         return;
     }
+
+    cardsH = MeasureCardsPx (right - x + 2 * pad);
 
     // Each row: its label, then its dropdown, placed so the dropdown's text
     // starts just past the label. Each note icon starts where the dropdown's
@@ -1152,17 +1177,17 @@ void SlotsPage::Relayout()
     // The Super Serial Card: its switches and connection, under the card.
     m_serial.SetVisible (showSerial);
 
-    // Every card's options line up with the serial card's columns, and the
-    // panel is the serial card's tallest layout, so it is one size.
+    // The panel is the height of the page, or of its tallest options when
+    // they are taller, so it is one size for every slot.
     m_serial.SetColumnsPx (labelW, dropW);
-    panelBottom = std::max ({ (int) rect.top + largest, listBottom + pad / 2, y + pad / 2 });
+    neededBottom = std::max ({ (int) rect.top + cardsH, listBottom + pad / 2, y + pad / 2 });
+    panelBottom  = std::max (neededBottom, (int) m_pageRect.bottom - pad);
 
     if (showSerial)
     {
         RECT  serialRect = { x - pad, y - pad, right + pad, panelBottom };
 
         m_serial.Layout (serialRect, s);
-        y += m_serial.GetContentHeightPx();
     }
 
     // The Uthernet II: its address, LAN access and port forwards.
@@ -1185,7 +1210,7 @@ void SlotsPage::Relayout()
     m_detailGroup.SetPlace  (MakeRect (x, GetSlotDropdown (m_selectedSlot).GetBounds().top, colRight - x, rowH));
 
     DxuiPanel::SetBounds (m_pageRect);
-    SetContentHeightPx (panelBottom + pad - m_pageRect.top);
+    SetContentHeightPx (neededBottom + pad - m_pageRect.top);
 
     //  The sheet's minimum width is the list and the widest card's options,
     //  so the sheet opens wide enough for every slot and card.
@@ -1391,6 +1416,78 @@ int SlotsPage::GetPanelMinWidthPx()
     }
 
     return widest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::FindSlotOf
+//
+//  The first slot with the card installed, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::FindSlotOf (const char * device) const
+{
+    for (int slot = kFirstSlot; slot <= kLastSlot && m_state != nullptr; slot++)
+    {
+        int  found = FindInstalled (m_state->GetHardware(), slot);
+
+        if (found >= 0 && m_state->GetHardware()[(size_t) found].type == device)
+        {
+            return slot;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::MeasureCardsPx
+//
+//  The height the panel needs for the serial and network cards the machine
+//  has, as they are set up now. They have the tallest options, so selecting
+//  another slot doesn't change the panel's height. Each is laid out in a panel
+//  of this width, and Relayout then places the selected one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::MeasureCardsPx (int widthPx)
+{
+    constexpr int  kAnyHeightPx = 100000;
+    int            inside       = widthPx - 2 * m_scaler.ToPx (SettingsRowPanel::kPagePadDp);
+    int            labelPx      = 0;
+    int            tallest      = 0;
+
+
+
+    if (FindSlotOf (kpszSuperSerialCardDevice) >= 0)
+    {
+        labelPx = m_serial.GetLabelColumnPx (m_scaler);
+
+        m_serial.SetColumnsPx (labelPx, inside - labelPx);
+        m_serial.Layout       ({ 0, 0, widthPx, 0 }, m_scaler);
+        tallest = m_serial.GetContentHeightPx();
+    }
+
+    if (FindSlotOf (SettingsPanelState::kpszNetworkCardDevice) >= 0)
+    {
+        labelPx = m_network.GetLabelColumnPx (m_scaler);
+
+        m_network.SetColumnsPx (labelPx, inside - labelPx);
+        m_network.Layout       ({ 0, 0, widthPx, kAnyHeightPx }, m_scaler);
+        tallest = std::max (tallest, m_network.GetContentHeightPx());
+    }
+
+    return tallest;
 }
 
 

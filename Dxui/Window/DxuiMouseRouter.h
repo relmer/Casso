@@ -66,6 +66,11 @@ public:
     DxuiMessageResult  OnMove   (WPARAM wParam, LPARAM lParam);
     DxuiMessageResult  OnWheel  (WPARAM wParam, LPARAM lParam, bool horizontal);
 
+    //  Whether the window's controls use the middle button, so its presses,
+    //  drags and releases are events. By default it does nothing.
+    void  SetMiddleButtonUsed (bool isUsed)  { m_isMiddleUsed = isUsed; }
+    bool  IsMiddleButtonUsed  () const       { return m_isMiddleUsed; }
+
     //  The pointer left the client area: the controls get a Leave event, at a
     //  point outside every control, so hover, tips and previews end. Not
     //  while the left button is down, since a drag goes on outside.
@@ -87,5 +92,6 @@ private:
 
     IDxuiMouseRouterHost  & m_host;
     DxuiPointerPath         m_pointerPath;          // the controls under the pointer, outermost first
-    bool                    m_wheelCtrl = false;    // Ctrl, by the flags of the wheel message being dispatched
+    bool                    m_wheelCtrl    = false;    // Ctrl, by the flags of the wheel message being dispatched
+    bool                    m_isMiddleUsed = false;
 };

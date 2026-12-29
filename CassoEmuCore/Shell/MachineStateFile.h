@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/IMachineState.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
@@ -50,7 +51,8 @@ struct SavedDisk
 //  A machine state file, read: which machine and ROM set saved it, the disks
 //  in it, the machine's state blob (MachineStateStream::SaveState), the time
 //  it was saved (a UTC FILETIME as one 64-bit value), a PNG thumbnail of the
-//  screen, and the hard disks' and 3.5-inch disks' images.
+//  screen, the hard disks' and 3.5-inch disks' images, and the disk last booted
+//  and program last started, with ProDOS's prefix.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -63,6 +65,8 @@ struct MachineStateContents
     uint64_t                savedAtUtc  = 0;
     std::vector<Byte>       thumbnailPng;
     std::vector<SavedImage> images;
+    ProgramStarts           starts;
+    std::string             prefix;
 };
 
 
@@ -108,7 +112,8 @@ struct MachineStateError
 //                    bytes, its file's identity, and whether it had writes
 //                    not yet in the file), the machine state blob, the time
 //                    it was saved, a PNG thumbnail of the screen, and a list
-//                    of the disk images
+//                    of the disk images, then the disk last booted, the
+//                    program last started and ProDOS's prefix
 //    disk images     each hard disk's and 3.5-inch disk's image, packed by
 //                    itself, in the order of the list
 //
@@ -134,7 +139,8 @@ public:
     static constexpr HRESULT          kOldFormat           = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
     static constexpr size_t           kHeaderSize          = 28;
     static constexpr uint32_t         kPayloadTag          = IMachineState::MakeTag ('S', 'F', 'I', 'L');
-    static constexpr uint16_t         kPayloadVersion      = 4;
+    static constexpr uint16_t         kPayloadVersion      = 5;
+    static constexpr uint16_t         kNoStartsVersion     = 4;   // the last without the boot disk and program
 
     static HRESULT  Build (MachineHost & machine, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError, class StateSaveProgress * progress = nullptr);
@@ -192,6 +198,9 @@ private:
     static HRESULT   ReadImageStreams   (std::span<const Byte> bytes, const std::vector<ImageStream> & streams, MachineStateContents & outContents);
     static HRESULT   PackPayload        (const std::vector<Byte> & section, std::vector<Byte> & outPayload);
     static HRESULT   UnpackPayload      (const Byte * data, size_t size, std::vector<Byte> & outSection);
+    static void      WriteText          (const std::string & text, StateWriter & writer);
+    static HRESULT   ReadText           (StateReader & reader, size_t size, std::string & outText);
+    static HRESULT   ReadStarts         (StateReader & reader, size_t size, MachineStateContents & outContents);
     static HRESULT   ReadPayload        (const Byte * data, size_t size, MachineStateContents & outContents, std::vector<ImageStream> & outStreams);
     static HRESULT   RestoreDisks       (MachineHost & machine, const MachineStateContents & contents, std::vector<DiskImage *> & outFlushed);
     static HRESULT   RollBack           (MachineHost & machine, const std::vector<Byte> & before);

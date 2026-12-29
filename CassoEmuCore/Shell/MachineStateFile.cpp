@@ -148,6 +148,8 @@ HRESULT MachineStateFile::Build (
     contents.machineState = state.GetBytes();
     contents.savedAtUtc   = savedAt.QuadPart;
     contents.thumbnailPng = thumbnailPng;
+    contents.starts       = machine.GetStartMonitor().GetStarts();
+    contents.prefix       = machine.GetStartMonitor().GetPrefix();
 
     hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
     CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
@@ -229,6 +231,14 @@ HRESULT MachineStateFile::Write (
 
     hr = WriteImageList (contents.images, payload);
     CHRF (hr, outError = MakeError ("disk not saved", "A disk's image could not be saved, so the state was not saved."));
+
+    WriteText (contents.starts.bootDisk, payload);
+    payload.WriteByte (static_cast<Byte> (contents.starts.bootSlot));
+    payload.WriteByte (static_cast<Byte> (contents.starts.bootDrive));
+    payload.WriteByte (static_cast<Byte> (contents.starts.program));
+    WriteText (contents.starts.programPath, payload);
+    WriteText (contents.starts.programFile, payload);
+    WriteText (contents.prefix, payload);
 
     hr = payload.EndSection();
     CHRA (hr);
@@ -475,6 +485,8 @@ HRESULT MachineStateFile::Apply (
     // The host connections open when the state was saved are gone, and the
     // ones open now are from the state just replaced, so each is closed.
     machine.GetHostInput().DropConnections();
+
+    machine.GetStartMonitor().SetStarts (contents.starts, contents.prefix);
 
 Error:
     if (FAILED (hr) && isStaged)
@@ -845,8 +857,8 @@ Error:
 //  MachineStateFile::ReadPayload
 //
 //  Every length is checked against what is left before anything is sized
-//  from it, and the payload must be read to its last byte. No state with this
-//  header has an older section.
+//  from it, and the payload must be read to its last byte. An older section has no
+//  boot disk and program, and a load of one starts with neither.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -875,7 +887,7 @@ HRESULT MachineStateFile::ReadPayload (
     hr = reader.BeginSection (kPayloadTag, kPayloadVersion, version);
     CHR (hr);
 
-    isCurrent = version == kPayloadVersion;
+    isCurrent = version == kPayloadVersion || version == kNoStartsVersion;
     CBREx (isCurrent, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     reader.ReadUInt32 (count);
@@ -951,11 +963,117 @@ HRESULT MachineStateFile::ReadPayload (
     hr = ReadImageList (reader, size, outContents, outStreams);
     CHR (hr);
 
+    if (version > kNoStartsVersion)
+    {
+        hr = ReadStarts (reader, size, outContents);
+        CHR (hr);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
     isAtEnd = reader.IsAtEnd();
     CBREx (isAtEnd, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::ReadStarts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::ReadStarts (
+    StateReader           & reader,
+    size_t                  size,
+    MachineStateContents  & outContents)
+{
+    HRESULT  hr      = S_OK;
+    Byte     slot    = 0;
+    Byte     drive   = 0;
+    Byte     program = 0;
+    bool     isValid = false;
+
+
+
+    hr = ReadText (reader, size, outContents.starts.bootDisk);
+    CHR (hr);
+
+    reader.ReadByte (slot);
+    reader.ReadByte (drive);
+    reader.ReadByte (program);
+
+    isValid = program <= static_cast<Byte> (ProgramStarts::Program::DiskFile);
+    CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outContents.starts.bootSlot  = slot;
+    outContents.starts.bootDrive = drive;
+    outContents.starts.program   = static_cast<ProgramStarts::Program> (program);
+
+    hr = ReadText (reader, size, outContents.starts.programPath);
+    CHR (hr);
+
+    hr = ReadText (reader, size, outContents.starts.programFile);
+    CHR (hr);
+
+    hr = ReadText (reader, size, outContents.prefix);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::WriteText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStateFile::WriteText (
+    const std::string  & text,
+    StateWriter        & writer)
+{
+    writer.WriteUInt32 (static_cast<uint32_t> (text.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (text.data()), text.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::ReadText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::ReadText (
+    StateReader  & reader,
+    size_t         size,
+    std::string  & outText)
+{
+    HRESULT   hr     = S_OK;
+    uint32_t  length = 0;
+    bool      fits   = false;
+
+
+
+    reader.ReadUInt32 (length);
+    fits = length <= size;
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outText.resize (length);
+    reader.ReadBytes (reinterpret_cast<Byte *> (outText.data()), length);
 
 Error:
     return hr;

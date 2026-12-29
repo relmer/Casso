@@ -62,8 +62,9 @@ HRESULT Dxui3DRenderer::Initialize (ID3D11Device * device, ID3D11DeviceContext *
 
     CBREx (device != nullptr && context != nullptr, E_INVALIDARG);
 
-    m_device  = device;
-    m_context = context;
+    m_device       = device;
+    m_context      = context;
+    m_deviceSerial = ++s_lastDeviceSerial;
 
     hr = CreateShaders();
     CHR (hr);
@@ -153,10 +154,27 @@ void Dxui3DRenderer::Shutdown()
     }
 
     m_shadowSlot = -1;
+
+    for (ComPtr<ID3D11RenderTargetView> & face : m_envRtv)
+    {
+        face.Reset();
+    }
+
+    m_envTex.Reset();
+    m_envSrv.Reset();
+    m_envDepthTex.Reset();
+    m_envDsv.Reset();
+    m_envSavedRtv.Reset();
+    m_envSavedDsv.Reset();
+    m_envSize = 0;
+    m_envFace = -1;
+
     m_blendState.Reset();
     m_rasterState.Reset();
+    m_rasterStateScissor.Reset();
     m_depthState.Reset();
     m_depthStateTest.Reset();
+    m_depthStateReadOnly.Reset();
     m_sampler.Reset();
     m_contentTex.Reset();
     m_contentSrv.Reset();
@@ -1717,7 +1735,7 @@ HRESULT Dxui3DRenderer::DrawStatic (StaticMesh           & mesh,
     // Immutable rather than default-plus-update: the contents are fixed for
     // the life of the buffer by construction, and a revision change discards
     // the whole thing anyway.
-    if (mesh.buffer == nullptr || mesh.revision != revision || mesh.vertexCount != vertexCount)
+    if (mesh.buffer == nullptr || mesh.revision != revision || mesh.vertexCount != vertexCount || mesh.deviceSerial != m_deviceSerial)
     {
         D3D11_BUFFER_DESC       desc = {};
         D3D11_SUBRESOURCE_DATA  init = {};
@@ -1733,8 +1751,9 @@ HRESULT Dxui3DRenderer::DrawStatic (StaticMesh           & mesh,
         hr = m_device->CreateBuffer (&desc, &init, mesh.buffer.GetAddressOf());
         CHR (hr);
 
-        mesh.vertexCount = vertexCount;
-        mesh.revision    = revision;
+        mesh.vertexCount  = vertexCount;
+        mesh.revision     = revision;
+        mesh.deviceSerial = m_deviceSerial;
     }
 
     hr = IssueDraw (mesh.buffer.Get(), vertexCount, mvp, srv, viewportPx, useDepth, depthState);

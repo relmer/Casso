@@ -784,20 +784,19 @@ void EmulatorShell::SetSerialCardSwitches (int slot, const std::string & sw1, co
 
 bool EmulatorShell::RequestReset()
 {
-    DWORD                       processId   = 0;
-    bool                        foreground  = false;
-    bool                        openApple   = false;
-    bool                        closedApple = false;
-    bool                        escape      = false;
-    AppleKeyMapping::AppleKeys  appleKeys   = m_input->GetHostAppleKeys();
-    std::string                 payload;
+    DWORD        processId   = 0;
+    bool         foreground  = false;
+    bool         openApple   = false;
+    bool         closedApple = false;
+    bool         escape      = false;
+    std::string  payload;
 
 
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
     foreground  = processId == GetCurrentProcessId();
-    openApple   = foreground && appleKeys.isOpen;
-    closedApple = foreground && appleKeys.isClosed;
+    openApple   = foreground && m_input->IsAppleKeyDown (AppleKeyId::Open);
+    closedApple = foreground && m_input->IsAppleKeyDown (AppleKeyId::Closed);
     escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
@@ -1220,6 +1219,8 @@ void EmulatorShell::ExecuteCpuSlices()
 
         sliceActual = RunWatchedSlice (sliceTarget, hooks);
         executed   += sliceActual;
+
+        m_debugger->NotifyDebugSliceEnded();
 
         // Behind live, the slice ended after a read that input held back
         // would change: the machine stops there and the user is asked.

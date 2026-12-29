@@ -726,8 +726,8 @@ void DxuiTextRenderer::Shutdown()
 
     UnbindBackBuffer();
 
-    m_targets.ReleaseOffscreen();
-    m_icons.ReleaseBitmaps();
+    m_targets.ReleaseDeviceResources();
+    m_icons.ReleaseDeviceResources();
     m_brushCache.clear();
     m_lastBrush = nullptr;
     m_layoutCache.clear();

@@ -363,6 +363,11 @@ int DxuiListColumns::GetTitleExtraPx (size_t column, int padPx) const
         extra += (int) std::ceil (m_list.m_scaler.ToPxf (DxuiListHeader::s_kFilterGlyphDip));
     }
 
+    if (m_list.m_header.IsSortAboveTitle() && m_list.m_header.IsFilterAlwaysShown() && column < m_list.m_columns.size() && m_list.m_columns[column].filterable)
+    {
+        extra += (std::max) (0, m_list.m_scaler.ToPx (DxuiListHeader::s_kChevronDip) - GetCellPadRightPx());
+    }
+
     if (!m_list.m_header.IsSortAboveTitle())
     {
         extra += (int) std::ceil (m_list.m_scaler.ToPxf (DxuiListHeader::s_kSortGlyphDip));

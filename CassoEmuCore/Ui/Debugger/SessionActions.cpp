@@ -174,6 +174,30 @@ DebuggerAction SessionActions::GetProject (const std::string & subcommand, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SessionActions::GetKeep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetKeep (ProjectLevel level, const std::string & kind, const std::vector<std::string> & items, CommandMode mode)
+{
+    std::string  text = std::format ("KEEP {} {}", ProjectLevelNames::GetName (level), kind);
+
+
+
+    for (const std::string & item : items)
+    {
+        text += " " + item;
+    }
+
+    return GetProject (text, {}, mode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SessionActions::GetIoLog
 //
 ////////////////////////////////////////////////////////////////////////////////

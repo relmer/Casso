@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/DeviceEventText.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Shell/MachineHost.h"
 
@@ -25,6 +26,9 @@ void MachineEventFeed::AttachToCaches (
     m_inputCache  = caches.input;
     m_ioCaches    = caches.io;
     m_isRecording = (isRecording != nullptr) ? isRecording : &s_kAlways;
+    m_starts      = &machine.GetStartMonitor();
+
+    m_starts->Follow (m_isRecording);
 
     Attach (machine);
 }
@@ -109,6 +113,7 @@ void MachineEventFeed::ClearOutputs()
     m_ioCaches    = {};
     m_ioOuts      = {};
     m_isRecording = &s_kAlways;
+    m_starts      = nullptr;
 }
 
 
@@ -191,6 +196,11 @@ void MachineEventFeed::AttachCpu()
 
     observers->SetCallSink (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
 
+    if (m_starts != nullptr)
+    {
+        observers->SetJumpPages (ProgramStartMonitor::GetJumpPages());
+    }
+
     OnKeyframe();
 }
 
@@ -236,6 +246,11 @@ void MachineEventFeed::Detach (MachineHost & machine)
     if (GetCpuObservers() != nullptr)
     {
         GetCpuObservers()->SetCallSink (nullptr, nullptr);
+    }
+
+    if (m_starts != nullptr)
+    {
+        m_starts->Follow (nullptr);
     }
 
     m_machine  = nullptr;
@@ -287,13 +302,15 @@ void MachineEventFeed::OnKeyframe()
 
 
 
+    m_decoder.ForgetReads();
+
     if (observers == nullptr || !HasOutput (IoLogKind::Dos))
     {
         return;
     }
 
     m_dosDecoder.Seed (*m_machine);
-    observers->SetReturnWatch (m_dosDecoder.IsPending());
+    UpdateReturnWatch();
 }
 
 
@@ -389,6 +406,8 @@ void MachineEventFeed::EmitInput (
 
     event.category           = InputEventCategory::Guest;
     event.type               = type;
+    event.instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
+    event.code               = IoEventDecoder::ReadCode (*m_machine, event.instruction);
     event.cycle              = cycle;
     event.payload.io.address = address;
     event.payload.io.value   = value;
@@ -721,6 +740,12 @@ void MachineEventFeed::OnCommEvent (
 
     stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
 
+    if (DeviceEventText::HasInstruction (event))
+    {
+        stamped.block = *m_machine->GetCpu()->GetInstructionStartPtr();
+        stamped.code  = IoEventDecoder::ReadCode (*m_machine, (Word) stamped.block);
+    }
+
     EmitIo (stamped, bytes);
 }
 
@@ -750,7 +775,7 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
     entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
     entry.value   = event.result;
 
-    OnCommEvent (entry, {});
+    OnCommEvent (entry, event.data);
 }
 
 
@@ -781,7 +806,7 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
     entry.lines   = event.side;
     entry.command = event.sector;
 
-    OnCommEvent (entry, {});
+    OnCommEvent (entry, event.data);
 }
 
 
@@ -796,6 +821,12 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 
 void MachineEventFeed::OnCall (Word target)
 {
+    if (m_starts != nullptr)
+    {
+        m_starts->OnCall (target);
+        UpdateReturnWatch();
+    }
+
     if (!m_dosDecoder.OnCall (*m_machine, target, m_dosCall))
     {
         return;
@@ -804,6 +835,15 @@ void MachineEventFeed::OnCall (Word target)
     GetCpuObservers()->SetReturnWatch (true);
 
     OnCommEvent (m_dosCall.event, std::span<const Byte> (reinterpret_cast<const Byte *> (m_dosCall.text.data()), m_dosCall.text.size()));
+
+    //  What a write is to write is in memory at the call.
+    if (!m_dosCall.data.empty())
+    {
+        m_dosCall.event.control = static_cast<Byte> (m_dosCall.event.kind);
+        m_dosCall.event.kind    = IoEventKind::DosData;
+
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
+    }
 }
 
 
@@ -818,19 +858,56 @@ void MachineEventFeed::OnCall (Word target)
 
 void MachineEventFeed::OnReturn (Word pc)
 {
-    bool  isFailure = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
+    bool  isListed = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
 
 
 
-    if (!m_dosDecoder.IsPending())
+    if (m_starts != nullptr)
     {
-        GetCpuObservers()->SetReturnWatch (false);
+        m_starts->OnReturn (pc);
     }
 
-    if (isFailure)
+    UpdateReturnWatch();
+
+    if (isListed)
     {
-        OnCommEvent (m_dosCall.event, {});
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnJump
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnJump (Word from, Word target)
+{
+    if (m_starts != nullptr)
+    {
+        m_starts->OnJump (from, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::UpdateReturnWatch
+//
+//  Returns matter only while a call one of the two decodes is in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::UpdateReturnWatch()
+{
+    GetCpuObservers()->SetReturnWatch (m_dosDecoder.IsPending() || (m_starts != nullptr && m_starts->IsPending()));
 }
 
 
@@ -841,17 +918,41 @@ void MachineEventFeed::OnReturn (Word pc)
 //
 //  MachineEventFeed::OnInterrupt
 //
+//  The CPU has not read its vector yet, so the entry has the one mapped now.
+//  Apple's ROM jumps through $03FE for an IRQ its firmware does not finish,
+//  and its NMI vector is the JMP a program puts at $03FB.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
 {
-    IoEvent  entry;
+    constexpr Word  kIrqVector  = 0xFFFE;
+    constexpr Word  kNmiVector  = 0xFFFA;
+    constexpr Word  kIrqAddress = 0x03FE;
+    constexpr Word  kNmiJump    = 0x03FB;
+    constexpr Byte  kJmp        = 0x4C;
+    IoEvent         entry;
 
 
 
     entry.kind    = IoEventKind::InterruptTaken;
     entry.address = pc;
     entry.value   = isNmi ? 1 : 0;
+
+    if (m_machine != nullptr)
+    {
+        entry.code     = IoEventDecoder::ReadCode (*m_machine, pc);
+        entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, isNmi ? kNmiVector : kIrqVector);
+
+        if (isNmi && entry.turnedOn == kNmiJump && DosCallDecoder::Read (*m_machine, kNmiJump) == kJmp)
+        {
+            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kNmiJump + 1);
+        }
+        else if (!isNmi && (IoEventDecoder::GetMemoryMapBits (*m_machine) & IoEventLog::kMapLcRead) == 0)
+        {
+            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kIrqAddress);
+        }
+    }
 
     OnCommEvent (entry, {});
 }

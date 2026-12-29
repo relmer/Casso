@@ -35,6 +35,10 @@ public:
     //  A name not yet held. isLoaded counts it toward the program's span.
     void  Add (const std::string & name, Word address, Word size = 0, bool isLoaded = false, bool isConstant = false);
 
+    //  A C function's or variable's name, which is matched in its exact case
+    //  and ahead of any symbol.
+    void  AddCName (const std::string & name, Word address, Word size);
+
     bool  TryGetRegister   (const std::string & name, Word & value) const override;
     bool  TryPeek          (Word address, Byte & value) const override;
     bool  TryResolveSymbol (const std::string & name, Word & address) const override;
@@ -57,7 +61,10 @@ private:
         Word  size    = 0;
     };
 
+    const Entry  * Find (const std::string & name) const;
+
     std::map<std::string, Entry>  m_symbols;
+    std::map<std::string, Entry>  m_cNames;
     std::map<Word, std::string>   m_names;
     std::optional<Word>           m_programFirst;
     uint32_t                      m_programLast = 0;

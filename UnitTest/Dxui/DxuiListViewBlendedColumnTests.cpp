@@ -55,6 +55,42 @@ public:
         return painter.Calls();
     }
 
+    //  Two selected rows next to each other are one block, with no gap at the
+    //  edge between them.
+    TEST_METHOD (SelectedRowsNextToEachOtherHaveNoGap)
+    {
+        MockDxuiPainter                 painter;
+        MockDxuiTextRenderer            text;
+        MockDxuiTheme                   theme;
+        DxuiListView                    list;
+        DxuiDpiScaler                   scaler;
+        std::vector<RecordedPaintCall>  fills;
+        DxuiListView::Column            column { L"Symbol", 40 };
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetColumns       ({ column });
+        list.SetRows          ({ { { L"A" } }, { { L"B" } }, { { L"C" } } });
+        list.SetMultiSelect   (true);
+        list.SetListFocused   (true);
+        list.SetSelectedRows  ({ 0, 1 }, 0);
+        list.Layout           (RECT { 0, 0, 200, 200 }, scaler);
+        list.Paint            (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::FillRect && call.argb == theme.ContentSelection() && call.height > 4.0f)
+            {
+                fills.push_back (call);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 2, fills.size());
+        Assert::AreEqual (fills[0].y + fills[0].height, fills[1].y, 0.01f);
+    }
+
     static std::vector<RecordedPaintCall> GetGradients (const std::vector<RecordedPaintCall> & calls)
     {
         std::vector<RecordedPaintCall>  gradients;

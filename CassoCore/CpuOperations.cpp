@@ -839,7 +839,14 @@ void CpuOperations::Increment (Cpu & cpu, Byte * pRegisterAffected, Word effecti
 
 void CpuOperations::Jump (Cpu & cpu, Instruction instruction, Word operand)
 {
+    constexpr Word  kJumpBytes = 3;
+    Word            from       = static_cast<Word> (cpu.PC - kJumpBytes);
+
+
+
     cpu.PC = operand;
+
+    cpu.m_fetchObservers.ObserveJump (from, operand);
 }
 
 

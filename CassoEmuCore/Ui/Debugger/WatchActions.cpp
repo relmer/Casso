@@ -76,7 +76,7 @@ DebuggerAction WatchActions::GetAddZeroPagePointer (Byte address, CommandMode mo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddZeroPagePointerAt (int slot, Byte address, CommandMode mode)
+DebuggerAction WatchActions::GetAddZeroPagePointerAt (int slot, Byte address, CommandMode mode, std::optional<ProjectLevel> level)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::AddZeroPagePointer, std::format ("ZP{} {:02X}", slot, address), mode);
 
@@ -84,6 +84,7 @@ DebuggerAction WatchActions::GetAddZeroPagePointerAt (int slot, Byte address, Co
 
     action.command.a1    = address;
     action.command.hasA1 = true;
+    action.command.level = level;
     return action;
 }
 
@@ -201,7 +202,7 @@ DebuggerAction WatchActions::GetAddWatch (Word address, CommandMode mode)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddWatch (const std::string & expression, CommandMode mode)
+DebuggerAction WatchActions::GetAddWatch (const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level)
 {
     DebuggerAction  action = DebuggerActions::Make (DebugVerb::AddWatch, "W EXPR " + expression, mode);
 
@@ -209,6 +210,7 @@ DebuggerAction WatchActions::GetAddWatch (const std::string & expression, Comman
 
     action.command.hasA1        = true;
     action.command.isTypedWatch = true;
+    action.command.level        = level;
     action.operand              = expression;
     return action;
 }
@@ -226,9 +228,9 @@ DebuggerAction WatchActions::GetAddWatch (const std::string & expression, Comman
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction WatchActions::GetAddWatchAt (int id, const std::string & expression, CommandMode mode)
+DebuggerAction WatchActions::GetAddWatchAt (int id, const std::string & expression, CommandMode mode, std::optional<ProjectLevel> level)
 {
-    DebuggerAction  action = GetAddWatch (expression, mode);
+    DebuggerAction  action = GetAddWatch (expression, mode, level);
 
 
 

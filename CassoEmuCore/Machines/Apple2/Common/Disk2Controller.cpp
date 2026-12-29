@@ -513,6 +513,46 @@ unique_ptr<MemoryDevice> Disk2Controller::Create (const DeviceConfig & config, M
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MakeDriveGroup
+//
+//  The disk in one drive: its image, the image's format, and whether it has
+//  writes that aren't in the file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsGroup Disk2Controller::MakeDriveGroup (const std::string & title, const Disk2Drive & drive)
+{
+    static constexpr const char * kFormats[] = { "WOZ", "DOS order", "DOS order", "ProDOS order", "nibbles", "Trackstar", "13 sectors" };
+    const DiskImage             * disk       = drive.GetDisk();
+    DiagnosticsGroup              group      { title, {} };
+    std::string                   name;
+
+
+
+    static_assert (std::size (kFormats) == (size_t) DiskFormat::Count);
+
+    if (!drive.HasDisk())
+    {
+        group.rows.push_back (MakeTextRow ("Image", "none"));
+        return group;
+    }
+
+    name = std::filesystem::path (disk->GetFilePath()).filename().string();
+
+    group.rows.push_back (MakeTextRow ("Image",           name.empty() ? std::string ("unnamed") : name));
+    group.rows.push_back (MakeTextRow ("Format",          std::format ("{}{}", disk->IsTwoImg() ? "2IMG, " : "", kFormats[(size_t) disk->GetSourceFormat()])));
+    group.rows.push_back (MakeFlagRow ("Write protected", drive.IsWriteProtected()));
+    group.rows.push_back (MakeFlagRow ("Unsaved changes", disk->IsDirty()));
+
+    return group;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disk2Controller::GetDiagnostics
 //
 //  Q6 and Q7 together select what the sequencer does: read, sense the write
@@ -566,6 +606,12 @@ void Disk2Controller::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     sequencer.rows.push_back (MakeTextRow ("Nibbles written", std::format ("{}", engine.GetWriteNibbles())));
 
     snapshot.groups.push_back (std::move (drive));
+
+    for (size_t i = 0; i < m_drives.size(); i++)
+    {
+        snapshot.groups.push_back (MakeDriveGroup (std::format ("Disk in drive {}", i + 1), m_drives[i]));
+    }
+
     snapshot.groups.push_back (std::move (head));
     snapshot.groups.push_back (std::move (sequencer));
     snapshot.visual = DiagnosticsDiskHead { quarter,

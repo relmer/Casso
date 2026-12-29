@@ -47,6 +47,7 @@ ProfilerPane::ProfilerPane (const DebuggerPaneParts & parts) :
     m_paneRouting    (parts.routing),
     m_paneNavigator  (parts.navigator),
     m_paneCommands   (parts.commands),
+    m_paneFocus      (parts.focus),
     m_symbolComments (parts.symbolComments),
     m_latest         (parts.latest),
     m_bar            (parts, DebuggerLayout::kProfiler, L"Profiler commands"),
@@ -334,7 +335,7 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
 
     if (!IsStale (snapshot))
     {
-        target = m_navigator.TakeSnapshotProfile (snapshot.profile, snapshot.profileByAddress);
+        target = m_navigator.TakeSnapshotProfile (GetProfile (snapshot), (snapshot.profile.has_value() || snapshot.builtProfile == nullptr) ? snapshot.profileByAddress : snapshot.builtProfile->byAddress);
     }
 
     UpdateBar();
@@ -426,6 +427,21 @@ bool ProfilerPane::IsOfPeriod (const CycleRange & range, size_t period)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfilerPane::GetProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::optional<ProfileData> & ProfilerPane::GetProfile (const DebuggerViewSnapshot & snapshot)
+{
+    return (snapshot.profile.has_value() || snapshot.builtProfile == nullptr) ? snapshot.profile : snapshot.builtProfile->byOpcode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfilerPane::IsStale
 //
 //  Whether a chosen period's profile is due and the snapshot has another's: the
@@ -437,9 +453,10 @@ bool ProfilerPane::IsOfPeriod (const CycleRange & range, size_t period)
 
 bool ProfilerPane::IsStale (const DebuggerViewSnapshot & snapshot)
 {
-    int64_t  now      = (int64_t) GetTickCount64();
-    bool     isLatest = snapshot.profile.has_value() && snapshot.profile->historyRange.has_value() && !m_navigator.IsTaken (*snapshot.profile) &&
-                        IsOfPeriod (*snapshot.profile->historyRange, m_period);
+    int64_t                             now      = (int64_t) GetTickCount64();
+    const std::optional<ProfileData>  & profile  = GetProfile (snapshot);
+    bool                                isLatest = profile.has_value() && profile->historyRange.has_value() && !m_navigator.IsTaken (*profile) &&
+                                                   IsOfPeriod (*profile->historyRange, m_period);
 
 
 
@@ -713,7 +730,7 @@ void ProfilerPane::SetBarEntries()
     add (s_kProfileReset, L"Reset",   L"Start the counts over",           DxuiToolbar::Kind::Command, 0, [this] { RunProfile ("RESET"); }, s_kpszMdl2Refresh);
     add (s_kProfileSave,  L"Save...", L"Save the profile to a text file", DxuiToolbar::Kind::Command, 0, [this] { Save(); },            s_kpszMdl2Save);
 
-    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses or opcodes", DxuiToolbar::Kind::DropDown, 1, [] {});
+    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses, or opcodes", DxuiToolbar::Kind::DropDown, 1, [] {});
     command->labelText = [this] { return std::wstring (ProfileRows::GetViewLabel (m_view)); };
 
     m_bar.GetBar()->SetEntries (std::move (entries));
@@ -874,8 +891,9 @@ void ProfilerPane::ShowPeriod (size_t period)
 //
 //  ProfilerPane::RouteContentMouse
 //
-//  The timeline takes a drag, which selects frames, and the flame graph a
-//  click on a bar, to zoom or to go to its routine.
+//  The timeline takes a drag, which zooms it, and the flame graph a drag,
+//  which pans it, and a click on a bar, to zoom or to go to its routine. A
+//  press on either focuses it, for the zoom keys.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -894,7 +912,12 @@ bool ProfilerPane::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    if (m_navigator.RouteDrag (ev))
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && (isOver || m_navigator.IsOverFlameGraph (ev.positionDip)))
+    {
+        m_paneFocus.FocusControl (isOver ? static_cast<IDxuiControl *> (m_timeline) : m_flameGraph);
+    }
+
+    if (m_navigator.RouteDrag (ev) || m_navigator.RoutePan (ev))
     {
         return true;
     }
@@ -990,7 +1013,8 @@ bool ProfilerPane::RouteEarlyMouse (const DxuiMouseEvent & ev)
 //
 //  Alt+Left and Alt+Right, while a control of the pane has the focus, move
 //  back and forward through the zoom's states, and Shift+Left and
-//  Shift+Right pan a flame graph zoomed in.
+//  Shift+Right pan a flame graph zoomed in. Left and Right pan the timeline
+//  or the flame graph while it has the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -998,18 +1022,19 @@ bool ProfilerPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused
 {
     std::vector<IDxuiControl *>  controls = GetControls();
     bool                         isArrow  = ev.vk == VK_LEFT || ev.vk == VK_RIGHT;
+    float                        notches  = (ev.vk == VK_LEFT) ? -1.0f : 1.0f;
 
 
 
-    if (ev.kind != DxuiKeyEventKind::Down || ev.alt == ev.shift || ev.ctrl || !isArrow || focused == nullptr ||
+    if (ev.kind != DxuiKeyEventKind::Down || (ev.alt && ev.shift) || ev.ctrl || !isArrow || focused == nullptr ||
         std::find (controls.begin(), controls.end(), focused) == controls.end())
     {
         return false;
     }
 
-    if (ev.shift)
+    if (!ev.alt)
     {
-        return m_navigator.PanFlame ((ev.vk == VK_LEFT) ? -1.0f : 1.0f);
+        return m_navigator.PanFocused (notches) || (ev.shift && m_navigator.PanFlame (notches));
     }
 
     return (ev.vk == VK_LEFT) ? m_navigator.GoBack() : m_navigator.GoForward();

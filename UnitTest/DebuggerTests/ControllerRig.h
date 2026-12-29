@@ -36,7 +36,7 @@ public:
     InMemoryFileSystem                   files;
     std::unique_ptr<DebuggerController>  controllerOwner;
     DebuggerController                 & controller;
-    std::unique_ptr<DebuggerViewState>   viewOwner;
+    std::unique_ptr<DebuggerViewState>   viewOwner;     // on the heap, since many tests have a rig and snapshots on the stack
     DebuggerViewState                  & view;
 
 

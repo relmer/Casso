@@ -238,6 +238,10 @@ public:
     virtual bool                         RouteBarMouse     (const DxuiMouseEvent & ev) { (void) ev; return false; }
     virtual bool                         RouteContentMouse (const DxuiMouseEvent & ev) { (void) ev; return false; }
 
+    //  A press, move or release of the middle button, which only a pane whose
+    //  content pans uses.
+    virtual bool                         RouteMiddleMouse  (const DxuiMouseEvent & ev) { (void) ev; return false; }
+
     //  The zoom of a pane whose content zooms apart from the panes' text,
     //  such as the heat map: a step of notches about a point in the window,
     //  or about the content's middle with none; and back to the zoom the

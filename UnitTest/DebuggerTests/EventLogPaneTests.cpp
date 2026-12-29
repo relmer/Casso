@@ -227,8 +227,10 @@ namespace EventLogPaneTests
         {
             DxuiListView       list;
             DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
-            IEventLogFilter  & filter = pane;
+            IEventLogFilter  & filter  = pane;
             DiskLogDelta       delta;
+            size_t             matched = 0;
+            std::string        saved;
 
 
 
@@ -258,6 +260,22 @@ namespace EventLogPaneTests
             filter.SetComparison (DiskLogPane::kCycle, { IEventLogFilter::Op::Between, 150, 250 });
             pane.Refresh();
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
+
+            //  Text in either case, or rows without it, and both saved.
+            filter.ClearFilter  (DiskLogPane::kCycle);
+            filter.SetTextMatch (DiskLogPane::kDetail, { L"CHECKSUM", false });
+            pane.Refresh();
+            matched = pane.GetView().size();
+            saved   = filter.GetFilterText();
+
+            filter.SetTextMatch (DiskLogPane::kDetail, { L"checksum", true });
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 5, matched + pane.GetView().size(), L"the three events between them, each with the start row");
+            Assert::IsTrue   (matched > 1 && matched < 4);
+
+            filter.SetFilterText (saved);
+            pane.Refresh();
+            Assert::AreEqual (matched, pane.GetView().size());
         }
 
         //  Each value of a column over the event rows, made from the list's
@@ -967,12 +985,12 @@ namespace EventLogPaneTests
             pane.SetColumnShown (DiskLogPane::kTime,  false);
             pane.SetColumnShown (DiskLogPane::kCycle, true);
 
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\t\r\n"), pane.GetText (false));
 
             pane.SetColumnShown (DiskLogPane::kDrive,  false);
             pane.SetColumnShown (DiskLogPane::kSector, false);
             pane.SetColumnShown (DiskLogPane::kVolume, false);
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\t\r\n"), pane.GetText (false));
         }
 
 
@@ -1072,6 +1090,8 @@ namespace EventLogPaneTests
             Assert::IsFalse (disk.IsColumnShown  (DiskLogPane::kVolume),   L"the rest of the layout is applied");
             Assert::IsTrue  (input.IsColumnShown (InputLogPane::kCycle));
             Assert::IsFalse (input.IsColumnShown (InputLogPane::kAddress));
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kInstruction), L"a layout saved before the column has it added");
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kPc));
 
             disk.SetColumnShown  (DiskLogPane::kCycle,  false);
             input.SetColumnShown (InputLogPane::kCycle, false);
@@ -1119,11 +1139,11 @@ namespace EventLogPaneTests
             pane.Apply   (delta);
             pane.Refresh();
 
-            Assert::AreEqual (std::wstring (L"HOST JOY0 Y = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+            Assert::AreEqual (std::wstring (L"JOY0 Y = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
 
             pane.SetPairJoystick (0, false);
             pane.Refresh();
-            Assert::AreEqual (std::wstring (L"HOST PDL1 = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+            Assert::AreEqual (std::wstring (L"PDL1 = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
 
             pane.SetLaneShown (InputLogPane::kPaddle, false);
             pane.Refresh();
@@ -1146,28 +1166,6 @@ namespace EventLogPaneTests
             pane.SetMouseButtonAtC063 (true);
             pane.FormatEvent (event, text);
             Assert::AreEqual (std::wstring (L"Button read $C063 -> $00  pressed=1  mouse button"), text.meaning);
-        }
-
-
-        TEST_METHOD (ASerialByteShowsThePortAndTheByte)
-        {
-            DxuiListView              list;
-            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                card    = MakeInputRow (10, InputEventType::HostSerialByte, 2, 'A').event;
-            InputEvent                builtIn = MakeInputRow (10, InputEventType::HostSerialByte, Acia6551::kCommPortBuiltIn | 2, 'A').event;
-
-
-
-            pane.FormatEvent (card, text);
-
-            Assert::AreEqual (std::wstring (L"Slot 2"), text.input);
-            Assert::IsTrue   (text.address.empty(), L"a host row has no address");
-            Assert::AreEqual (L"HOST serial byte " + text.value, text.meaning);
-
-            pane.FormatEvent (builtIn, text);
-
-            Assert::AreEqual (std::wstring (L"Port 2"), text.input);
         }
 
 
@@ -1196,58 +1194,6 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L"Ctrl+C"), InputLogPane::GetKeyName (0x03));
         }
 
-
-        TEST_METHOD (ASerialByteWithErrorsListsThem)
-        {
-            DxuiListView              list;
-            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialByte, 0, 0).event;
-
-
-
-            event.payload.io.flags = Acia6551::kRxErrorFraming | Acia6551::kRxErrorParity;
-
-            pane.FormatEvent (event, text);
-
-            Assert::AreEqual (L"HOST serial byte " + text.value + L", parity and framing errors", text.meaning);
-        }
-
-
-        TEST_METHOD (SerialLinesListTheLinesOn)
-        {
-            DxuiListView              list;
-            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialLines, Acia6551::kCommPortBuiltIn | 1, IoEventLog::kLineCts | IoEventLog::kLineDcd).event;
-
-
-
-            pane.FormatEvent (event, text);
-
-            Assert::AreEqual (std::wstring (L"Port 1"), text.input);
-            Assert::AreEqual (std::wstring (L"CTS DCD"), text.value);
-            Assert::AreEqual (std::wstring (L"HOST serial lines CTS DCD"), text.meaning);
-        }
-
-
-        TEST_METHOD (ASerialConnectionListsOpenedOrClosed)
-        {
-            DxuiListView              list;
-            InputLogPane              pane   (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                opened = MakeInputRow (10, InputEventType::HostSerialLink, 2, 1).event;
-            InputEvent                closed = MakeInputRow (11, InputEventType::HostSerialLink, 2, 0).event;
-
-
-
-            pane.FormatEvent (opened, text);
-            Assert::AreEqual (std::wstring (L"Slot 2"), text.input);
-            Assert::AreEqual (std::wstring (L"HOST serial connection opened"), text.meaning);
-
-            pane.FormatEvent (closed, text);
-            Assert::AreEqual (std::wstring (L"HOST serial connection closed"), text.meaning);
-        }
 
         TEST_METHOD (ThePaddleStrobeShowsUnderEitherGamePortFilter)
         {
@@ -1633,8 +1579,8 @@ namespace EventLogPaneTests
     {
     public:
 
-        //  A layout saved before the Slot column is for other columns, and one
-        //  saved since has every width applied.
+        //  A layout saved with older headings is for other columns, and one
+        //  saved with these has every width applied.
         TEST_METHOD (ALayoutSavedForOlderHeadingsIsDropped)
         {
             DxuiListView  list;
@@ -1648,11 +1594,11 @@ namespace EventLogPaneTests
             Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old widths");
             Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kAddress));
 
-            pane.SetOptionsText ("lanes=1111;headings=3;columnLayout=1101101101 -1,-1,-1,-1,72,-1,105,50,-1,866");
+            pane.SetOptionsText ("lanes=1111;headings=5;columnLayout=11011101101101 -1,-1,-1,-1,72,-1,-1,105,50,-1,-1,-1,-1,866");
 
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
             Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=4;") != std::string::npos, L"saved with the version");
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=7;") != std::string::npos, L"saved with the version");
         }
 
 
@@ -1870,6 +1816,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;
@@ -1908,6 +1855,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;
@@ -1938,6 +1886,7 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
+            pane.SetEveryRowShown (true);
 
             delta.isReset   = true;
             delta.isAtStart = true;

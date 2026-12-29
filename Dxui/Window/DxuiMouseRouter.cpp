@@ -34,13 +34,15 @@ DxuiMessageResult DxuiMouseRouter::OnButton (DxuiMouseEventKind kind, DxuiMouseB
 //
 //  WM_MOUSEMOVE has the held-button state in wParam (MK_LBUTTON). A move
 //  with the button held is reported with Left, so a scrollbar thumb or
-//  selection drag doesn't read its first move as a release.
+//  selection drag doesn't read its first move as a release. So is one with
+//  the middle button down, in a window that uses it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DxuiMouseRouter::OnMove (WPARAM wParam, LPARAM lParam)
 {
-    DxuiMouseButton  button = (wParam & MK_LBUTTON) ? DxuiMouseButton::Left : DxuiMouseButton::None;
+    bool             isMiddle = m_isMiddleUsed && (wParam & MK_MBUTTON) != 0;
+    DxuiMouseButton  button   = (wParam & MK_LBUTTON) ? DxuiMouseButton::Left : isMiddle ? DxuiMouseButton::Middle : DxuiMouseButton::None;
 
 
 

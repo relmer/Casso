@@ -155,10 +155,10 @@ namespace SerialAttachmentBuildTestNs
             Assert::IsNull  (old.GetRefs().serialChips[0]->GetEndpoint(), L"the chip is detached first");
 
             {
-                TestMachine  rebuilt ("Apple2c", TestMachine::Slots::AsShipped, customize);
+                std::unique_ptr<TestMachine>  rebuilt = std::make_unique<TestMachine> ("Apple2c", TestMachine::Slots::AsShipped, customize);
 
                 Assert::IsTrue (com3->isOpen);
-                Assert::AreEqual<size_t> (0, rebuilt.GetSerialLinkReports().GetReports().size());
+                Assert::AreEqual<size_t> (0, rebuilt->GetSerialLinkReports().GetReports().size());
             }
         }
 

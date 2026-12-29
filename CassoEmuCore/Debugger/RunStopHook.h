@@ -172,6 +172,7 @@ private:
     //  whether the step is a step out of the innermost of them.
     int                                  m_startDepth   = 0;
     bool                                 m_isInlineOut  = false;
+    bool                                 m_isFromC      = false;   // the source step began on a C line
 
     //  Where a watchpoint hit left the PC. The run ended before the
     //  instruction there was asked about, so the next run asks.

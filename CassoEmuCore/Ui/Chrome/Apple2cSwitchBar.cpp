@@ -337,8 +337,8 @@ void Apple2cSwitchBar::SetMachineDisplayName (const std::wstring & displayName)
 //  Two chords, one per line, because that is what the key does: nothing on its
 //  own, a reset with Ctrl, a reboot with Ctrl and the open Apple key. The
 //  Apple key is written as its keycap symbol rather than by name -- the reader
-//  is looking for that symbol on the keyboard, and the keyboard map is where
-//  the pair is taught.
+//  is looking for that symbol on the keyboard, and the Keyboard tab in Settings
+//  has the PC key used for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

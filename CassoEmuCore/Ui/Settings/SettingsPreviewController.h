@@ -10,7 +10,7 @@
 //
 //  SettingsPreviewController
 //
-//  Owns the live-preview fade state machine for the Settings panel.
+//  Owns the live-preview fade state machine for Machine configuration.
 //  While a slider is being dragged or a dropdown is open, the renderer
 //  reveals the emulator under the settings window. Keyboard-driven
 //  changes auto-end the preview a short time after the last keystroke.

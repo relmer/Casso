@@ -452,7 +452,7 @@ bool BreakpointHistory::IsDefined (DebugSession & session, const BreakpointInfo 
 
     for (const auto & [id, each] : ListById (session))
     {
-        if (BreakpointHandlers::MakeDefinition (each) == definition)
+        if (each.level == info.level && BreakpointHandlers::MakeDefinition (each) == definition)
         {
             return true;
         }
@@ -546,7 +546,7 @@ bool BreakpointHistory::IsSame (const BreakpointInfo & left, const BreakpointInf
 
 bool BreakpointHistory::HasSameFlags (const BreakpointInfo & left, const BreakpointInfo & right)
 {
-    return left.enabled == right.enabled && left.temporary == right.temporary && left.stops == right.stops && left.name == right.name && left.group == right.group;
+    return left.enabled == right.enabled && left.temporary == right.temporary && left.stops == right.stops && left.name == right.name && left.group == right.group && left.level == right.level;
 }
 
 
@@ -631,8 +631,8 @@ std::string BreakpointHistory::ToText() const
 //  BreakpointHistory::FormatSide
 //
 //  Empty where the breakpoint did not exist; else its definition, its
-//  enabled, temporary and stops flags as 1 or 0, its name, and its group
-//  when it is in one, apart at colons.
+//  enabled, temporary and stops flags as 1 or 0, its name, its group and its
+//  debug project level, apart at colons.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -643,9 +643,9 @@ std::string BreakpointHistory::FormatSide (const std::optional<BreakpointInfo> &
         return std::string();
     }
 
-    return std::format ("{}:{}{}{}:{}{}", UndoText::FormatText (BreakpointHandlers::MakeDefinition (*info)),
+    return std::format ("{}:{}{}{}:{}:{}:{}", UndoText::FormatText (BreakpointHandlers::MakeDefinition (*info)),
                         info->enabled ? 1 : 0, info->temporary ? 1 : 0, info->stops ? 1 : 0, UndoText::FormatText (info->name),
-                        info->group.empty() ? std::string() : ":" + UndoText::FormatText (info->group));
+                        UndoText::FormatText (info->group), ProjectLevelNames::GetName (info->level));
 }
 
 
@@ -765,12 +765,13 @@ bool BreakpointHistory::TryParseStep (DebugSession & session, const std::string 
 bool BreakpointHistory::TryParseSide (DebugSession & session, const std::string & text,
                                       std::optional<BreakpointInfo> & info, std::optional<Saved> & saved)
 {
-    std::vector<std::string>  fields = UndoText::Split (text, ':');
-    std::string               definition;
-    std::string               name;
-    std::string               group;
-    BreakpointInfo            rebuilt;
-    Saved                     entry;
+    std::vector<std::string>     fields     = UndoText::Split (text, ':');
+    std::optional<ProjectLevel>  level      = (fields.size() == 5) ? ProjectLevelNames::TryParse (fields[4]) : std::nullopt;
+    std::string                  definition;
+    std::string                  name;
+    std::string                  group;
+    BreakpointInfo               rebuilt;
+    Saved                        entry;
 
 
 
@@ -782,9 +783,9 @@ bool BreakpointHistory::TryParseSide (DebugSession & session, const std::string 
         return true;
     }
 
-    if ((fields.size() != 3 && fields.size() != 4) || fields[1].size() != 3 || !std::ranges::all_of (fields[1], [] (char ch) { return ch == '0' || ch == '1'; }) ||
+    if (fields.size() != 5 || !level.has_value() || fields[1].size() != 3 || !std::ranges::all_of (fields[1], [] (char ch) { return ch == '0' || ch == '1'; }) ||
         !UndoText::TryParseText (fields[0], definition) || !UndoText::TryParseText (fields[2], name) ||
-        (fields.size() == 4 && !UndoText::TryParseText (fields[3], group)) ||
+        !UndoText::TryParseText (fields[3], group) ||
         !TryRebuild (session, definition, rebuilt, entry))
     {
         return false;
@@ -795,6 +796,7 @@ bool BreakpointHistory::TryParseSide (DebugSession & session, const std::string 
     rebuilt.stops     = fields[1][2] == '1';
     rebuilt.name      = name;
     rebuilt.group     = group;
+    rebuilt.level     = *level;
 
     if (entry.isWatchpoint)
     {
@@ -803,6 +805,7 @@ bool BreakpointHistory::TryParseSide (DebugSession & session, const std::string 
         entry.watchpoint.stops     = rebuilt.stops;
         entry.watchpoint.name      = name;
         entry.watchpoint.group     = group;
+        entry.watchpoint.level     = level;
     }
     else
     {
@@ -811,6 +814,7 @@ bool BreakpointHistory::TryParseSide (DebugSession & session, const std::string 
         entry.breakpoint.stops     = rebuilt.stops;
         entry.breakpoint.name      = name;
         entry.breakpoint.group     = group;
+        entry.breakpoint.level     = level;
     }
 
     info  = rebuilt;

@@ -25,9 +25,12 @@ void DosCallDecoder::Seed (MachineHost & machine)
     int             at         = 0;
     Word            returnPc   = 0;
     Word            target     = 0;
+    Word            lastFile   = m_fileReturn;
+    Range           lastRange  = m_fileRange;
 
 
 
+    m_fileRange    = {};
     m_mliReturn    = 0;
     m_fileReturn   = 0;
     m_sectorReturn = 0;
@@ -62,6 +65,7 @@ void DosCallDecoder::Seed (MachineHost & machine)
         else if (IsFileEntry (target) && m_fileReturn == 0)
         {
             m_fileReturn = returnPc;
+            m_fileRange  = (returnPc == lastFile) ? lastRange : Range();
         }
     }
 }
@@ -100,26 +104,75 @@ bool DosCallDecoder::OnCall (
     {
         m_mliReturn = static_cast<Word> (returnPc + kMliInlineBytes);
         ReadProDosCall (machine, m_mliReturn, outDecoded);
+        ReadRange      (machine, GetProDosRange (machine, m_mliReturn, false), outDecoded.data);
     }
     else if (target == kSectorEntry && IsDos (machine))
     {
         m_sectorReturn = returnPc;
         m_sectorBlock  = static_cast<Word> (cpu.GetY() | (cpu.GetA() << 8));
         ReadSectorCall (machine, m_sectorBlock, outDecoded);
+        ReadRange      (machine, GetSectorRange (machine, m_sectorBlock, false), outDecoded.data);
     }
     else if (IsFileEntry (target) && IsDos (machine))
     {
         m_fileReturn = returnPc;
+        m_fileRange  = GetFileRange (machine, true);
         ReadFileCall (machine, outDecoded);
+        ReadRange    (machine, GetFileRange (machine, false), outDecoded.data);
     }
     else
     {
         return false;
     }
 
-    outDecoded.event.address = static_cast<Word> (returnPc - 3);
+    outDecoded.event.address  = static_cast<Word> (returnPc - 3);
+    outDecoded.event.turnedOn = FindCaller (machine, outDecoded.event.address);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::FindCaller
+//
+//  For a call that DOS or BASIC.SYSTEM makes, the JSR a program below them
+//  called them by: the first one on the stack from outside their memory. 0
+//  for a call that a program makes itself, or with no such JSR.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DosCallDecoder::FindCaller (MachineHost & machine, Word address)
+{
+    constexpr Word  kFirstResident = 0x9600;
+    constexpr Word  kLastResident  = 0xBFFF;
+    constexpr int   kStackTop      = 0xFF;
+    constexpr int   kReturnBytes   = 2;
+    constexpr Word  kFromReturn    = 2;     // a JSR's address is this far before the one it pushes
+    auto            isResident     = [] (Word at) { return at >= kFirstResident && at <= kLastResident; };
+    Word            caller         = 0;
+
+
+
+    if (!isResident (address))
+    {
+        return 0;
+    }
+
+    for (int at = machine.GetCpu()->GetSP() + 1 + kReturnBytes; at < kStackTop; at++)
+    {
+        caller = static_cast<Word> (ReadWord (machine, static_cast<Word> (kStackPage + at)) - kFromReturn);
+
+        if (Read (machine, caller) == kJsr && !isResident (caller))
+        {
+            return caller;
+        }
+    }
+
+    return 0;
 }
 
 
@@ -143,11 +196,16 @@ bool DosCallDecoder::OnReturn (
     constexpr Byte  kCarry      = 0x01;
     constexpr Word  kFileError  = 0x0A;
     constexpr Word  kSectorErr  = 0x0D;
+    constexpr Byte  kOpen       = 0xC8;
+    constexpr Word  kReference  = 5;     // where an OPEN returns its reference number, in its parameters
     const EmuCpu  & cpu         = *machine.GetCpu();
     bool            isFailed    = (cpu.GetCpu6502()->GetP() & kCarry) != 0;
     bool            isMli       = pc == m_mliReturn    && m_mliReturn    != 0;
     bool            isFile      = pc == m_fileReturn   && m_fileReturn   != 0;
     bool            isSector    = pc == m_sectorReturn && m_sectorReturn != 0;
+    Range           range;
+    IoEventKind     call        = IoEventKind::ProDosCall;
+    bool            isRead      = false;
 
 
 
@@ -156,6 +214,8 @@ bool DosCallDecoder::OnReturn (
     if (isMli)
     {
         m_mliReturn = 0;
+        range       = GetProDosRange (machine, pc, true);
+        isRead      = range.length > 0;
         ReadProDosCall (machine, pc, outDecoded);
         outDecoded.event.kind    = IoEventKind::ProDosError;
         outDecoded.event.address = static_cast<Word> (pc - kMliInlineBytes - 3);
@@ -164,6 +224,9 @@ bool DosCallDecoder::OnReturn (
     else if (isSector)
     {
         m_sectorReturn = 0;
+        range          = GetSectorRange (machine, m_sectorBlock, true);
+        isRead         = range.length > 0;
+        call           = IoEventKind::DosSectorCall;
         ReadSectorCall (machine, m_sectorBlock, outDecoded);
         outDecoded.event.kind    = IoEventKind::DosSectorError;
         outDecoded.event.address = static_cast<Word> (pc - 3);
@@ -172,7 +235,11 @@ bool DosCallDecoder::OnReturn (
     else if (isFile)
     {
         m_fileReturn = 0;
+        range        = m_fileRange;
+        m_fileRange  = {};
+        call         = IoEventKind::DosFileCall;
         ReadFileCall (machine, outDecoded);
+        isRead       = IsFileRead (machine);
         outDecoded.event.kind    = IoEventKind::DosFileError;
         outDecoded.event.address = static_cast<Word> (pc - 3);
         outDecoded.event.value   = Read (machine, kFileParameters + kFileError);
@@ -180,7 +247,26 @@ bool DosCallDecoder::OnReturn (
 
     outDecoded.text.clear();
 
-    return isFailed && (isMli || isSector || isFile);
+    if (!isFailed)
+    {
+        outDecoded.event.kind    = IoEventKind::DosReturn;
+        outDecoded.event.control = static_cast<Byte> (call);
+        outDecoded.event.value   = 0;
+    }
+
+    if (isMli && outDecoded.event.command == kOpen)
+    {
+        outDecoded.event.reg = Read (machine, static_cast<Word> (ReadWord (machine, static_cast<Word> (pc - kMliInlineBytes + 1)) + kReference));
+    }
+
+    if (!isFailed && isRead)
+    {
+        outDecoded.event.kind = IoEventKind::DosData;
+
+        ReadRange (machine, range, outDecoded.data);
+    }
+
+    return isMli || isSector || isFile;
 }
 
 
@@ -282,6 +368,7 @@ void DosCallDecoder::ReadFileCall (
 {
     constexpr Byte  kHighBit    = 0x80;
     constexpr Byte  kRangeCall  = 2;
+    constexpr Byte  kPlaceRange = 4;
     constexpr Word  kSubcall    = 1;
     constexpr Word  kDrive      = 5;
     constexpr Word  kLength     = 6;
@@ -322,7 +409,7 @@ void DosCallDecoder::ReadFileCall (
     case 0x03:
     case 0x04:
         outDecoded.event.reg   = Read (machine, kFileParameters + kSubcall);
-        outDecoded.event.block = (outDecoded.event.reg == kRangeCall) ? ReadWord (machine, kFileParameters + kLength) : 1;
+        outDecoded.event.block = (outDecoded.event.reg == kRangeCall || outDecoded.event.reg == kPlaceRange) ? ReadWord (machine, kFileParameters + kLength) : 1;
         break;
 
     default:
@@ -360,6 +447,170 @@ void DosCallDecoder::ReadSectorCall (
     outDecoded.event.reg     = Read (machine, static_cast<Word> (block + kTrack));
     outDecoded.event.lines   = Read (machine, static_cast<Word> (block + kSector));
     outDecoded.event.command = Read (machine, static_cast<Word> (block + kCommand));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::GetProDosRange
+//
+//  A block call moves a block. A file read has the count it read on its
+//  return, and a file write the count to write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DosCallDecoder::Range DosCallDecoder::GetProDosRange (
+    MachineHost  & machine,
+    Word           returnPc,
+    bool           isReturn)
+{
+    constexpr Byte  kReadBlock   = 0x80;
+    constexpr Byte  kWriteBlock  = 0x81;
+    constexpr Byte  kRead        = 0xCA;
+    constexpr Byte  kWrite       = 0xCB;
+    constexpr Word  kBuffer      = 2;
+    constexpr Word  kRequested   = 4;
+    constexpr Word  kTransferred = 6;
+    constexpr Word  kBlockBytes  = 512;
+    Byte            call         = Read     (machine, static_cast<Word> (returnPc - kMliInlineBytes));
+    Word            list         = ReadWord (machine, static_cast<Word> (returnPc - kMliInlineBytes + 1));
+    Word            buffer       = ReadWord (machine, static_cast<Word> (list + kBuffer));
+
+
+
+    if (call == (isReturn ? kReadBlock : kWriteBlock))
+    {
+        return { buffer, kBlockBytes };
+    }
+
+    if (call == (isReturn ? kRead : kWrite))
+    {
+        return { buffer, ReadWord (machine, static_cast<Word> (list + (isReturn ? kTransferred : kRequested))) };
+    }
+
+    return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::IsFileRead
+//
+//  Whether the file manager's parameters are a read's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DosCallDecoder::IsFileRead (MachineHost & machine)
+{
+    constexpr Byte  kNoOperation = 0;
+
+
+
+    return Read (machine, kFileParameters) == kFileReadCall && Read (machine, kFileParameters + kFileSubcall) != kNoOperation;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::GetFileRange
+//
+//  A read's or a write's bytes in the file manager's parameters at a call. One
+//  byte is in the parameters, where a range's address is for a range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DosCallDecoder::Range DosCallDecoder::GetFileRange (
+    MachineHost  & machine,
+    bool           isRead)
+{
+    constexpr Word  kLength = 6;
+    constexpr Word  kBuffer = 8;
+    Byte            call    = Read (machine, kFileParameters);
+    Byte            subcall = Read (machine, kFileParameters + kFileSubcall);
+
+
+
+    if (call != (isRead ? kFileReadCall : kFileWriteCall))
+    {
+        return {};
+    }
+
+    switch (subcall)
+    {
+    case 1:
+    case 3:
+        return { kFileParameters + kBuffer, 1 };
+
+    case 2:
+    case 4:
+        return { ReadWord (machine, kFileParameters + kBuffer), ReadWord (machine, kFileParameters + kLength) };
+
+    default:
+        return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::GetSectorRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DosCallDecoder::Range DosCallDecoder::GetSectorRange (
+    MachineHost  & machine,
+    Word           block,
+    bool           isReturn)
+{
+    constexpr Word  kBuffer      = 8;
+    constexpr Word  kCommand     = 0x0C;
+    constexpr Byte  kRead        = 1;
+    constexpr Byte  kWrite       = 2;
+    constexpr Word  kSectorBytes = 256;
+
+
+
+    if (Read (machine, static_cast<Word> (block + kCommand)) != (isReturn ? kRead : kWrite))
+    {
+        return {};
+    }
+
+    return { ReadWord (machine, static_cast<Word> (block + kBuffer)), kSectorBytes };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DosCallDecoder::ReadRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DosCallDecoder::ReadRange (
+    MachineHost        & machine,
+    const Range        & range,
+    std::vector<Byte>  & outBytes)
+{
+    outBytes.resize (range.length);
+
+    for (size_t i = 0; i < outBytes.size(); i++)
+    {
+        outBytes[i] = Read (machine, static_cast<Word> (range.address + i));
+    }
 }
 
 

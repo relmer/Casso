@@ -165,6 +165,8 @@ public:
     static constexpr uint16_t  kFirstUnreleasedVersion   = 4;   // versions 4 and 5 had other IWM fields and were never released
 
 private:
+    static DiagnosticsGroup  MakeDriveGroup (const std::string & title, const Disk2Drive & drive);
+
     HRESULT  LoadParts      (StateReader & reader, uint16_t version, Byte quarterTrack);
     void     NoteAccess     ();
 

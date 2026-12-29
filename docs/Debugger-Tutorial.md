@@ -475,9 +475,9 @@ needed. To build them yourself, install the
     that has them. Both panes go away when no ELF file is loaded.
 11. To see what a cc65 program has, type
     `SYM LOAD "UnitTest\Fixtures\Debugger\Cc65C\bounce.dbg"`. An infobar and
-    a console line show the notice that cc65 debug files have no types, no globals, and no
-    reliable locations for local variables. Source lines, breakpoints and
-    stepping work. **Don't show again** on the infobar turns the infobar off;
+    a console line show the notice that cc65 debug files have no types and no
+    reliable locations for local variables. Source lines, breakpoints, stepping,
+    and the names of functions and globals work. **Don't show again** on the infobar turns the infobar off;
     the console line stays.
 
 **What you should see:** the stop in step 3 has `bounces` above 2, and the

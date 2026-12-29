@@ -15,6 +15,8 @@
 #include "Ui/Debugger/UndoText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/ProjectSettingsDialog.h"
+#include "Ui/Debugger/DebuggerMenuCommand.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 
 
 
@@ -41,12 +43,12 @@ static FileDialogSpec GetProjectFileSpec()
 //
 //  DebuggerWindow::SaveProjectAs
 //
-//  A copy of the open project in a file the user picks, which becomes the
-//  project's file (FR-170).
+//  A copy of a level's project, the innermost's with none given, in a file the
+//  user picks, which becomes the project's file (FR-170).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::SaveProjectAs()
+void DebuggerWindow::SaveProjectAs (std::optional<ProjectLevel> level)
 {
     HRESULT                hr     = S_OK;
     std::filesystem::path  chosen;
@@ -61,7 +63,7 @@ void DebuggerWindow::SaveProjectAs()
 
     BAIL_OUT_IF (!picked, S_OK);
 
-    RunAction (SessionActions::GetProject ("SAVEAS", TextEncoding::WideToNarrow (chosen.wstring()), GetMode()));
+    RunAction (SessionActions::GetProject (level.has_value() ? std::string ("SAVEAS ") + ProjectLevelNames::GetName (*level) : "SAVEAS", TextEncoding::WideToNarrow (chosen.wstring()), GetMode()));
 
 Error:
     return;
@@ -77,7 +79,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::OpenProject()
+void DebuggerWindow::OpenProject (std::optional<ProjectLevel> level)
 {
     HRESULT                hr     = S_OK;
     std::filesystem::path  chosen;
@@ -92,7 +94,7 @@ void DebuggerWindow::OpenProject()
 
     BAIL_OUT_IF (!picked, S_OK);
 
-    RunAction (SessionActions::GetProject ("OPEN", TextEncoding::WideToNarrow (chosen.wstring()), GetMode()));
+    RunAction (SessionActions::GetProject (level.has_value() ? std::string ("OPEN ") + ProjectLevelNames::GetName (*level) : "OPEN", TextEncoding::WideToNarrow (chosen.wstring()), GetMode()));
 
 Error:
     return;
@@ -128,6 +130,105 @@ void DebuggerWindow::EditProjectSettings()
     if (commands.has_value())
     {
         m_host->SetDebuggerStartupCommands (*commands);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::MakeProjectMenuRows
+//
+//  A level's file has no folder to open until its first save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> DebuggerWindow::MakeProjectMenuRows()
+{
+    std::vector<DxuiPopupMenuItem>  rows;
+    std::vector<DxuiPopupMenuItem>  choices;
+    std::shared_ptr<DxuiCommand>    command;
+    auto  add = [] (std::vector<DxuiPopupMenuItem> & menu, std::shared_ptr<DxuiCommand> each)
+    {
+        menu.push_back (DxuiPopupMenuItem::ForCommand (std::move (each)));
+    };
+    auto  addSubmenu = [&rows] (const std::wstring & label, std::vector<DxuiPopupMenuItem> children)
+    {
+        rows.push_back (DxuiPopupMenuItem::ForSubmenu (DebuggerMenuCommand::Make (label, [] {}), std::move (children)));
+    };
+
+
+
+    for (const ProjectData::Entry & entry : m_projects.levels)
+    {
+        std::vector<DxuiPopupMenuItem>  children;
+        std::wstring                    file     = TextEncoding::NarrowToWide (entry.file);
+        ProjectLevel                    level    = entry.level;
+
+        command            = DebuggerMenuCommand::Make (L"Show in folder", [this, file] { m_host->OpenDebuggerFile (file); });
+        command->isEnabled = [this, file] { return m_host != nullptr && m_host->DoesDebuggerFileExist (file); };
+        add (children, command);
+        add (children, DebuggerMenuCommand::Make (L"Open...",    [this, level] { OpenProject   (level); }));
+        add (children, DebuggerMenuCommand::Make (L"Save as...", [this, level] { SaveProjectAs (level); }));
+        children.push_back (DxuiPopupMenuItem::ForSeparator());
+
+        command            = DebuggerMenuCommand::Make (L"Delete all items...", [this, entry] { ClearProjectItems (entry); });
+        command->isEnabled = [hasItems = entry.items > 0] { return hasItems; };
+        add (children, command);
+
+        addSubmenu (ProjectLevelText::GetMenuLabel (entry), std::move (children));
+
+        add (choices, DebuggerMenuCommand::Make (ProjectLevelText::GetChoiceText (level), level == m_projects.newItems, [this, level]
+        {
+            RunAction (SessionActions::GetProject (std::string ("NEW ") + ProjectLevelNames::GetName (level), {}, GetMode()));
+        }));
+    }
+
+    rows.push_back (DxuiPopupMenuItem::ForSeparator());
+    addSubmenu (ProjectLevelText::s_kpszNewItems, std::move (choices));
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::OpenProjectMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OpenProjectMenu (const RECT & field)
+{
+    if (m_host != nullptr && GetMenuHost() != nullptr && !m_projects.levels.empty())
+    {
+        DxuiContextMenu::ShowUnder (*GetMenuHost(), field, MakeProjectMenuRows());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ClearProjectItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ClearProjectItems (const ProjectData::Entry & entry)
+{
+    int  answer = ShowMessageBox (GetHwnd(), ProjectLevelText::GetClearQuestion (entry), L"Delete debug project items", MB_ICONWARNING,
+                                  { { L"&Delete", IDYES }, { L"&Cancel", IDCANCEL } }, IDCANCEL);
+
+
+
+    if (answer == IDYES)
+    {
+        RunAction (SessionActions::GetProject (std::string ("CLEAR ") + ProjectLevelNames::GetName (entry.level), {}, GetMode()));
     }
 }
 

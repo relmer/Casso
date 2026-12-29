@@ -305,8 +305,8 @@ Casso commands:
     LOADSTATE file            Replace the machine's current state, including mounted disks
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
-    PROJECT [SAVEAS file|OPEN file|MERGE]
-                              List the debug project; save it as or open a file; add the last one's breakpoints
+    PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     SAVESTATE file            Save the whole machine, disks included, to a state file
 ```
 
@@ -611,8 +611,8 @@ Casso commands:
     /PRINT item[,item ...]    Print strings, and expressions in hex
     /PRINTF "format"[,expr ...]
                               Print expressions through a format
-    /PROJECT [SAVEAS file|OPEN file|MERGE]
-                              List the debug project; save it as or open a file; add the last one's breakpoints
+    /PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     /PWD                      Show the current directory
     /RUN file                 Run a script of commands
     /SAVE file                Save breakpoints, watches, pointers and bookmarks
@@ -860,8 +860,8 @@ Casso commands:
     PRINT item[,item ...]     Print strings, and expressions in hex
     PRINTF "format"[,expr ...]
                               Print expressions through a format
-    PROJECT [SAVEAS file|OPEN file|MERGE]
-                              List the debug project; save it as or open a file; add the last one's breakpoints
+    PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     PWD                       Show the current directory
     RUN file                  Run a script of commands
     SAVESTATE file            Save the whole machine, disks included, to a state file
@@ -1130,8 +1130,8 @@ Casso commands:
     !PRINT item[,item ...]    Print strings, and expressions in hex
     !PRINTF "format"[,expr ...]
                               Print expressions through a format
-    !PROJECT [SAVEAS file|OPEN file|MERGE]
-                              List the debug project; save it as or open a file; add the last one's breakpoints
+    !PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     !PWD                      Show the current directory
     !RUN file                 Run a script of commands
     !SAVE file                Save breakpoints, watches, pointers and bookmarks
@@ -1428,8 +1428,8 @@ Casso commands:
     PRINT item[,item ...]     Print strings, and expressions in hex
     PRINTF "format"[,expr ...]
                               Print expressions through a format
-    PROJECT [SAVEAS file|OPEN file|MERGE]
-                              List the debug project; save it as or open a file; add the last one's breakpoints
+    PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     PWD                       Show the current directory
     RUN file                  Run a script of commands
     SAVE file                 Save breakpoints, watches, pointers and bookmarks

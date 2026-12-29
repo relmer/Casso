@@ -202,7 +202,6 @@ void CallRecordKeeper::Adopt (const CallRecord & record)
 CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const std::set<Word> * entries)
 {
     CallStackData      data;
-    SymbolTableId      table = SymbolTableId::User;
     Cpu6502Registers   registers;
 
 
@@ -220,8 +219,8 @@ CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const
         {
             row.frame->siteSpace = DebugMemoryView::GetSourceSpace (row.frame->source);
 
-            symbols.TryFindAccessName        (row.frame->target, DebugAddress::MakeInSpace (row.frame->targetSpace, row.frame->target), row.frame->symbol, table);
-            symbols.TryFindNearestAccessName (row.frame->callSite, DebugAddress::MakeInSpace (row.frame->siteSpace, row.frame->callSite), kSiteSymbolReach, row.frame->siteSymbol);
+            symbols.TryFindRoutineAccessName        (row.frame->target, DebugAddress::MakeInSpace (row.frame->targetSpace, row.frame->target), row.frame->symbol);
+            symbols.TryFindNearestRoutineAccessName (row.frame->callSite, DebugAddress::MakeInSpace (row.frame->siteSpace, row.frame->callSite), kSiteSymbolReach, row.frame->siteSymbol);
             row.frame->site = GetSiteState (m_target, *row.frame);
         }
     }
@@ -229,7 +228,7 @@ CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const
     if (data.lastReturn.has_value())
     {
         data.lastReturn->siteSpace = DebugMemoryView::GetSourceSpace (data.lastReturn->source);
-        symbols.TryFindAccessName (data.lastReturn->target, DebugAddress::MakeInSpace (data.lastReturn->targetSpace, data.lastReturn->target), data.lastReturn->symbol, table);
+        symbols.TryFindRoutineAccessName (data.lastReturn->target, DebugAddress::MakeInSpace (data.lastReturn->targetSpace, data.lastReturn->target), data.lastReturn->symbol);
     }
 
     if (m_recorder.IsActive())

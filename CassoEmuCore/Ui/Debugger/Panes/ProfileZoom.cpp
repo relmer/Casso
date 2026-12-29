@@ -80,13 +80,13 @@ ProfileZoom::Target ProfileZoom::RouteLive (bool isOn, uint64_t instructions, ui
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileZoom::SetRequest (const Request & request)
+void ProfileZoom::SetRequest (const Range & range)
 {
-    m_expected = request;
+    m_expected = range;
 
-    if (std::find (m_requested.begin(), m_requested.end(), request.range) == m_requested.end())
+    if (std::find (m_requested.begin(), m_requested.end(), range) == m_requested.end())
     {
-        AddRequested (request.range);
+        AddRequested (range);
     }
 }
 
@@ -172,12 +172,9 @@ bool ProfileZoom::Forward()
 //
 //  ProfileZoom::Route
 //
-//  A build already taken goes nowhere. One of the range requested last goes
-//  where the request was for: a selection's to the lists while that
-//  selection is current, and a view's to the timeline, and to the lists too
-//  when nothing is selected. One of a range requested before that goes
-//  nowhere, and any other is a whole new profile, the first range of a new
-//  stack.
+//  A build already taken is passed over. One of the range requested last is
+//  the view's, one of a range requested before that is passed over, and any
+//  other is a whole new profile, the first range of a new stack.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -209,64 +206,7 @@ ProfileZoom::Target ProfileZoom::Route (const std::optional<CycleRange> & histor
         return Target::Whole;
     }
 
-    if (!m_expected.has_value() || m_expected->range != range)
-    {
-        return Target::None;
-    }
-
-    return GetTarget (*m_expected);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ProfileZoom::MatchColors
-//
-//  A selection's profile lists its routines hottest first within the
-//  selection, which is not the timeline's order. Each routine gets the color
-//  index of the same routine in the timeline's profile, so a swatch or a
-//  flame graph bar has the color of that routine's bars in the timeline. A
-//  routine the timeline's profile doesn't have is given the color of the
-//  routines the timeline draws together.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ProfileZoom::MatchColors (std::optional<ProfileData> & lists, const std::vector<ProfileRoutineEntry> & timeline)
-{
-    if (!lists.has_value())
-    {
-        return;
-    }
-
-    for (ProfileRoutineEntry & routine : lists->routines)
-    {
-        auto  same = std::find_if (timeline.begin(), timeline.end(), [&routine] (const ProfileRoutineEntry & other) { return other.GetAt() == routine.GetAt() && other.kind == routine.kind; });
-
-        routine.colorIndex = (same != timeline.end()) ? (size_t) (same - timeline.begin()) : SIZE_MAX;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ProfileZoom::GetTarget
-//
-////////////////////////////////////////////////////////////////////////////////
-
-ProfileZoom::Target ProfileZoom::GetTarget (const Request & request) const
-{
-    if (request.isSelection)
-    {
-        return (GetState().selection == request.range) ? Target::Lists : Target::None;
-    }
-
-    return GetState().selection.has_value() ? Target::Timeline : Target::Both;
+    return (m_expected == range) ? Target::View : Target::None;
 }
 
 
@@ -291,9 +231,9 @@ std::optional<ProfileZoom::Range> ProfileZoom::ZoomAround (
     double         factor,
     const Range  & limit)
 {
-    int64_t  minWidth   = kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame;
     int64_t  limitWidth = limit.second - limit.first;
     int64_t  viewWidth  = std::max (view.second - view.first, (int64_t) 1);
+    int64_t  minWidth   = std::min (kMinCycles, viewWidth);
     int64_t  width      = std::min (viewWidth, limitWidth);
     int64_t  next       = (int64_t) std::llround ((double) width * factor);
     double   share      = (double) (anchor - view.first) / (double) viewWidth;
@@ -354,20 +294,22 @@ std::optional<ProfileZoom::Range> ProfileZoom::Pan (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileZoom::GetFramesBetween
+//  ProfileZoom::GetCyclesBetween
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ProfileZoom::Range ProfileZoom::GetFramesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit)
+ProfileZoom::Range ProfileZoom::GetCyclesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit)
 {
-    constexpr int64_t  kFrame = (int64_t) RoutineProfile::kCyclesPerFrame;
-    int64_t            first  = std::min (fromCycle, toCycle);
-    int64_t            last   = std::max (fromCycle, toCycle);
+    int64_t  first = std::clamp (std::min (fromCycle, toCycle), limit.first, limit.second);
+    int64_t  last  = std::clamp (std::max (fromCycle, toCycle), limit.first, limit.second);
 
 
 
-    first = std::max (first - first % kFrame, limit.first);
-    last  = std::min (std::max ((last + kFrame - 1) / kFrame * kFrame, first + kFrame), limit.second);
+    if (last - first < kMinCycles)
+    {
+        last  = std::min (first + kMinCycles, limit.second);
+        first = std::max (last  - kMinCycles, limit.first);
+    }
 
-    return Range { first, std::max (last, first + 1) };
+    return Range { first, last };
 }

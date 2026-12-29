@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/IInputEventSink.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 
 
@@ -794,22 +795,19 @@ unique_ptr<MemoryDevice> AppleKeyboard::Create (const DeviceConfig & config, Mem
 
 void AppleKeyboard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
-    constexpr Byte    kDataMask  = 0x7F;
-    constexpr Byte    kFirstShow = 0x20;
-    Byte              latch      = m_latchedKey.load (memory_order_acquire);
-    Byte              key        = (Byte) (latch & kDataMask);
-    Byte              repeat     = m_repeatKey.load (memory_order_acquire);
-    DiagnosticsGroup  group      { "Keyboard", {} };
+    Byte              latch  = m_latchedKey.load (memory_order_acquire);
+    Byte              repeat = m_repeatKey.load (memory_order_acquire);
+    DiagnosticsGroup  group  { "Keyboard", {} };
 
 
 
     group.rows.push_back (MakeByteRow ("Latch ($C000)", latch, { "STROBE", "", "", "", "", "", "", "" }));
-    group.rows.push_back (MakeTextRow ("Key",           key >= kFirstShow && key < kDataMask ? std::format ("'{}'", (char) key)
-                                                                                             : std::format ("${:02X}", key)));
+    group.rows.push_back (MakeTextRow ("Key",           (latch != 0) ? DeviceValueText::FormatKey (latch) : std::string ("none")));
     group.rows.push_back (MakeFlagRow ("Key pending",   !IsStrobeClear()));
     group.rows.push_back (MakeFlagRow ("Any key down",  m_anyKeyDown.load (memory_order_acquire)));
-    group.rows.push_back (MakeHexRow  ("Repeat key",    repeat, kByteDigits));
+    group.rows.push_back (MakeTextRow ("Repeat key",    (repeat & kKeyArmedBit) != 0 ? DeviceValueText::FormatKey (repeat) : std::string ("none")));
     group.rows.push_back (MakeFlagRow ("Repeating",     m_repeatStarted));
+    group.rows.push_back (MakeTextRow ("Left to paste", std::format ("{}", m_pasteRemaining)));
 
     snapshot.groups.push_back (std::move (group));
 }

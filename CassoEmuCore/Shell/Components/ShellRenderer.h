@@ -127,6 +127,10 @@ public:
 
     HRESULT InitializeRenderer              ();
 
+    // The host's Direct3D device is being replaced.
+    void    OnDeviceLost                    ();
+    void    OnDeviceRestored                ();
+
     // The monitor this machine ships with, from its config rather than from
     // its name. Both the desk scene's mesh and the screen's default color
     // come from the one answer, so they cannot disagree about what is
@@ -161,7 +165,7 @@ public:
 
     // Live-set the text color used on the Color monitor (0xAARRGGBB),
     // resolved from a ColorMonitorTextMode + custom color. Like
-    // SetColorModeLive, the Settings panel calls this on hover / select so
+    // SetColorModeLive, Machine configuration calls this on hover / select so
     // the change shows on the next CPU frame, and on Cancel to restore.
     void  SetColorMonitorTextArgbLive (uint32_t argb);
 

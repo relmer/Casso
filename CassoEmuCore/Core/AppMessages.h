@@ -31,7 +31,6 @@ enum class AppMessage : UINT
     ShellConfirmDiverge      = WM_APP + 0x2D,
     ShellConfirmInput        = WM_APP + 0x2E,
     ShellHeldInputRead       = WM_APP + 0x2F,
-    ShellConfirmProjectMerge = WM_APP + 0x30,
     ShellPasteText           = WM_APP + 0x40,
     ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
     ShellSalvageOffer        = WM_APP + 0x56,   // a damaged disk's salvage assessment, from the CPU thread to the UI thread

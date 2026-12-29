@@ -74,7 +74,7 @@ public:
 
     struct Frame
     {
-        uint64_t            index  = 0;     // the first frame of the bar
+        uint64_t            index  = 0;     // the first frame of the bar, in spans of GetFrameCycles
         std::vector<Share>  shares;
         uint64_t            other  = 0;
         uint64_t            count  = 1;     // the frames the bar covers
@@ -99,6 +99,8 @@ public:
     static constexpr size_t    kFrameCount     = 600;
     static constexpr size_t    kSharesPerFrame = 16;
     static constexpr uint64_t  kCyclesPerFrame = 17030;
+    static constexpr uint64_t  kFewFrames      = 60;
+    static constexpr uint64_t  kMinFrameCycles = 16;
     static constexpr Byte      kJsr            = 0x20;
     static constexpr Byte      kBrk            = 0x00;
     static constexpr Byte      kTxs            = 0x9A;
@@ -124,6 +126,13 @@ public:
     //  Every frame since the reset is in a bar, of more than one frame once
     //  there are too many, in place of only the last kFrameCount.
     void  SetFramesCoverAll (bool isAll) { m_isAllFrames = isAll; }
+
+    //  The cycles to a frame, for the next Reset on: kCyclesPerFrame, or for
+    //  a period of fewer than kFewFrames of those, the shortest span that has
+    //  no more than kFrameCount to the period.
+    void             SetFrameCycles    (uint64_t cycles) { m_frameCycles = cycles; }
+    uint64_t         GetFrameCycles    () const          { return m_frameCycles; }
+    static uint64_t  GetFrameCyclesFor (uint64_t periodCycles);
 
     //  A profile of what ran after this one's added to it: its routines, its
     //  call tree, joined by each node's chain of callers, and its frames.
@@ -185,5 +194,6 @@ private:
     int64_t                                 m_depth       = 0;      // the stack's fall since the start, unwrapped, so a deep frame is not taken for a return
     std::unordered_map<uint32_t, uint64_t>  m_topCycles;
     bool                                    m_isAllFrames = false;
+    uint64_t                                m_frameCycles = kCyclesPerFrame;
     uint64_t                                m_bucket      = 1;      // frames a bar covers, with m_isAllFrames
 };

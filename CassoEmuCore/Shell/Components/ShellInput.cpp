@@ -6,6 +6,7 @@
 #include "Shell/ShellDebugger.h"
 #include "Shell/IInputHost.h"
 #include "Core/JsonWriter.h"
+#include "Core/TextEncoding.h"
 #include "Machines/MachineDefinition.h"
 #include "Shell/ClipboardManager.h"
 #include "Shell/EmulatorShellInternal.h"
@@ -16,6 +17,8 @@
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/Input/AppleKeyMapping.h"
+#include "Shell/Input/ShortcutText.h"
+#include "Seams/Win32KeyboardLayoutInfo.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple3/Apple3System.h"
@@ -188,11 +191,11 @@ void ShellInput::ReleaseMouseButton()
 //  ApplyAppleModifierKeys
 //
 //  Submits the host modifier state to the game-port mixer as the //e modifier
-//  keys' contribution: left Alt -> Open Apple (PB0, $C061), right Alt ->
-//  Closed Apple (PB1, $C062), Shift -> Shift (PB2, $C063). GetKeyState gives
-//  the canonical left/right state, so a modifier stays asserted while either
-//  physical key is still down. A no-op on the ][/][+ where the keyboard is
-//  not an Apple //e keyboard.
+//  keys' contribution: Open Apple (PB0, $C061), Closed Apple (PB1, $C062),
+//  and Shift (PB2, $C063). The Apple keys are the PC keys in MachineKeys. A key
+//  event for either Alt has the same virtual key, so both Apple keys are read
+//  with GetKeyState on each event for one of them. A no-op on the ][/][+ where
+//  the keyboard is not an Apple //e keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -203,17 +206,17 @@ void ShellInput::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
     constexpr size_t  kShiftButton      = 2;
     HRESULT           hr                = S_OK;
     auto            * iieKbd            = m_machine.GetRefs().iieKeyboard;
-    bool              isAlt             = vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU;
+    bool              isAppleKey        = m_machineKeys.IsAppleKeyVk (vk, GetAppleKeyFamily());
     bool              isShift           = vk == VK_SHIFT;
 
 
 
-    BAIL_OUT_IF (iieKbd == nullptr || !(isAlt || isShift), S_OK);
+    BAIL_OUT_IF (iieKbd == nullptr || !(isAppleKey || isShift), S_OK);
 
-    if (isAlt)
+    if (isAppleKey)
     {
-        m_appleModifierContribution.buttons.set (kOpenAppleButton,  DxuiInputState::IsKeyDown (VK_LMENU));
-        m_appleModifierContribution.buttons.set (kSolidAppleButton, DxuiInputState::IsKeyDown (VK_RMENU));
+        m_appleModifierContribution.buttons.set (kOpenAppleButton,  IsAppleKeyDown (AppleKeyId::Open));
+        m_appleModifierContribution.buttons.set (kSolidAppleButton, IsAppleKeyDown (AppleKeyId::Closed));
     }
     else
     {
@@ -312,7 +315,8 @@ void ShellInput::ApplyApple3ModifierKeys()
 //  stops a later non-character press (a bare modifier, say) from resurrecting
 //  the previous character's repeat.
 //
-//  Joystick emulation overlays the arrows and X / Z, and only when the mode
+//  Joystick emulation overlays the arrows and the two joystick button keys
+//  (X and Z until the user changes them), and only when the mode
 //  is on AND a game-port paddle bank exists. Three details matter:
 //
 //    - whether the keys drive the joystick is asked per event, so a mode
@@ -320,10 +324,10 @@ void ShellInput::ApplyApple3ModifierKeys()
 //      left held
 //    - arrows are WITHHELD from the keyboard latch in this mode; a held
 //      direction would otherwise flood $C000 and starve a game's reads
-//    - the fire buttons are re-resolved on EVERY key event, not just X / Z,
-//      so an Alt press re-applies its Open / Closed-Apple mapping without
-//      clobbering a still-held X, and a released X cannot leave a button
-//      stuck down while Alt is still held
+//    - the fire buttons are re-resolved on EVERY key event, not just theirs,
+//      so an Apple key's press re-applies its mapping without releasing a
+//      button whose key is down, and releasing a button key releases its
+//      button when the Apple key is also down
 //
 //  Opposing arrows resolve last-pressed-wins via the per-axis memory, which
 //  is what makes a quick left-right reversal read as a reversal rather than
@@ -454,10 +458,10 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
         // never reaches the latch; a fresh press arms the $C000 strobe once
         // and registers the key for the emulator's own authentic //e
         // auto-repeat cadence (Tick). With "Map arrows to joystick" on (and a
-        // game-port paddle bank present), arrow keys are withheld from the
-        // keyboard latch so a held direction cannot flood $C000 and starve a
-        // joystick game's reads.
-        if (!ev.repeat && isSpecial && !(IsDrivingJoystickFromKeys() && AppleKeyMapping::IsArrowVk (vk)))
+        // game-port paddle bank present), the arrow keys and the button keys
+        // are withheld from the keyboard latch so a direction key that is down
+        // cannot flood $C000 and starve a joystick game's reads.
+        if (!ev.repeat && isSpecial && !IsWithheldFromKeyboard (vk))
         {
             appleCode = m_machine.GetRefs().keyboard->PressSpecialKey (specialKey);
 
@@ -527,8 +531,117 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
 
 bool ShellInput::IsDrivingJoystickFromKeys() const
 {
-    return m_arrowsJoystick &&
-           (m_machine.GetRefs().iieSoftSwitches != nullptr || m_machine.GetRefs().gamePort != nullptr || m_machine.GetApple3() != nullptr);
+    return m_arrowsJoystick && HasGamePort();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::HasGamePort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::HasGamePort() const
+{
+    return m_machine.GetRefs().iieSoftSwitches != nullptr || m_machine.GetRefs().gamePort != nullptr || m_machine.GetApple3() != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsJoystickButtonKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsJoystickButtonKey (WPARAM vk) const
+{
+    return IsDrivingJoystickFromKeys() && m_machineKeys.FindJoystickButton (vk).has_value();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsWithheldFromKeyboard
+//
+//  Whether a key drives the joystick now, so it doesn't type.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsWithheldFromKeyboard (WPARAM vk) const
+{
+    return IsDrivingJoystickFromKeys() && (AppleKeyMapping::IsArrowVk (vk) || IsJoystickButtonKey (vk));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsAppleKeyDown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsAppleKeyDown (AppleKeyId key) const
+{
+    AppleKeyMapping::AppleKeys  apple3Keys = GetHostAppleKeys();
+
+
+
+    if (m_machine.GetApple3() != nullptr)
+    {
+        return (key == AppleKeyId::Open) ? apple3Keys.isOpen : apple3Keys.isClosed;
+    }
+
+    return m_machineKeys.IsAppleKeyDown (DxuiInputState::IsKeyDown, GetAppleKeyFamily(), key);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsJoystickButtonDown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsJoystickButtonDown (size_t button) const
+{
+    return (DxuiInputState::GetAsyncKeyState ((int) m_machineKeys.GetJoystickButtonVk (button)) & 0x8000) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::GetMachineKeyFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineKeyFacts ShellInput::GetMachineKeyFacts() const
+{
+    MachineKeyFacts  facts;
+
+
+
+    facts.displayName  = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
+    facts.hasAppleKeys = m_machine.GetRefs().iieKeyboard != nullptr;
+    facts.hasGamePort  = HasGamePort();
+    facts.family       = GetAppleKeyFamily();
+
+    return facts;
 }
 
 
@@ -547,11 +660,11 @@ bool ShellInput::IsDrivingJoystickFromKeys() const
 //  Opposing arrows resolve last-pressed-wins via the per-axis memory, which
 //  is what makes a quick left-right reversal read as a reversal rather than
 //  as centered. The fire buttons are re-resolved on EVERY key event in
-//  joystick mode, not just X / Z, so an Alt press/release re-applies its
-//  Open/Closed-Apple mapping without clobbering a still-held X / Z, and a
-//  released X / Z can't leave a button stuck while Alt is down. The matching
-//  X / Z WM_CHAR is suppressed in OnChar so the letters don't also type into
-//  the //e keyboard latch.
+//  joystick mode, not only the button keys', so an Apple key's press or
+//  release re-applies its mapping without releasing a button whose key is
+//  down, and releasing a button key releases its button when the Apple key is
+//  also down. The button key's WM_CHAR is discarded so that it doesn't also
+//  type into the //e keyboard latch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -700,7 +813,7 @@ std::optional<Byte> ShellInput::GetHeldKeyLatch (
         code            = isSpecial ? keyboard->MapSpecialKey (specialKey) : 0;
         outIsMachineKey = !isSpecial || code != 0;
 
-        if (!ev.repeat && code != 0 && !(IsDrivingJoystickFromKeys() && AppleKeyMapping::IsArrowVk (ev.vk)))
+        if (!ev.repeat && code != 0 && !IsWithheldFromKeyboard (ev.vk))
         {
             latch = keyboard->GetTypedLatch (code);
         }
@@ -823,7 +936,7 @@ void ShellInput::UpdateJoystickAxesFromKeys()
 //
 //  UpdateJoystickButtonsFromKeys
 //
-//  Host UI thread. Resolves the X / Z letter keys into the two emulated
+//  Host UI thread. Resolves the two joystick button keys into the two emulated
 //  joystick fire buttons and submits them to the game-port mixer as the fire
 //  keys' contribution. The mixer writes PB0/PB1 to the //e keyboard's
 //  Open/Closed-Apple lines or the ][/][+ game port's pushbuttons ($C061,
@@ -831,19 +944,18 @@ void ShellInput::UpdateJoystickAxesFromKeys()
 //
 //  Reads real-time physical key state via GetAsyncKeyState, matching the
 //  axis helper so a key-up lost to a focus change can't wedge a button on.
-//  The fire state is OR'd with the host left/right Alt keys so the X / Z
-//  mapping coexists with the existing Alt->button mapping instead of
-//  clobbering a held Alt.
+//  The fire state is OR'd with the Apple keys, so a button key doesn't
+//  release an Apple key that is down.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellInput::UpdateJoystickButtonsFromKeys()
 {
     GamePortContribution  contribution;
-    bool                  xDown        = false;
-    bool                  zDown        = false;
-    bool                  leftAltDown  = false;
-    bool                  rightAltDown = false;
+    bool                  isButton0Down = false;
+    bool                  isButton1Down = false;
+    bool                  isOpenDown    = false;
+    bool                  isClosedDown  = false;
     std::bitset<2>        buttons;
 
 
@@ -859,13 +971,13 @@ void ShellInput::UpdateJoystickButtonsFromKeys()
     // joystick's switches, so Alt is not a fire button there.
     if (GetForegroundWindow() == m_host.GetMainWindow())
     {
-        xDown        = (DxuiInputState::GetAsyncKeyState (static_cast<int> (s_kJoystickButton0Vk)) & 0x8000) != 0;
-        zDown        = (DxuiInputState::GetAsyncKeyState (static_cast<int> (s_kJoystickButton1Vk)) & 0x8000) != 0;
-        leftAltDown  = m_machine.GetApple3() == nullptr && DxuiInputState::IsKeyDown (VK_LMENU);
-        rightAltDown = m_machine.GetApple3() == nullptr && DxuiInputState::IsKeyDown (VK_RMENU);
+        isButton0Down = IsJoystickButtonDown (0);
+        isButton1Down = IsJoystickButtonDown (1);
+        isOpenDown    = m_machine.GetApple3() == nullptr && IsAppleKeyDown (AppleKeyId::Open);
+        isClosedDown  = m_machine.GetApple3() == nullptr && IsAppleKeyDown (AppleKeyId::Closed);
     }
 
-    buttons = InputModeRules::GetFireKeyButtons (xDown, zDown, leftAltDown, rightAltDown,
+    buttons = InputModeRules::GetFireKeyButtons (isButton0Down, isButton1Down, isOpenDown, isClosedDown,
                                                  m_controllers.IsJoyportInEffect());
 
     contribution.buttons.set (0, buttons.test (0));
@@ -883,8 +995,8 @@ void ShellInput::UpdateJoystickButtonsFromKeys()
 //
 //  Sets the host input mapping mode (Off / Joystick / Paddle) and persists
 //  it. Leaving Paddle drops the mouse capture. Joystick resolves the axes
-//  and fire buttons from the current key state so a held arrow / X / Z
-//  takes effect immediately. Off and Paddle both neutralize the
+//  and fire buttons from the current key state so an arrow or button key that
+//  is already down takes effect immediately. Off and Paddle both neutralize the
 //  key-derived stick and buttons so the game port reads neutral; Paddle
 //  then centers the paddle and grabs the mouse.
 //
@@ -1124,14 +1236,21 @@ void ShellInput::SetPointerMapping (InputMappingMode pointer)
 
 std::wstring ShellInput::GetStandInBannerText() const
 {
-    InputModeRules::State  state;
+    InputModeRules::State                                state;
+    Win32KeyboardLayoutInfo                              layout;
+    std::array<std::wstring, MachineKeys::kButtonCount>  keys;
 
 
 
     state.arrowsJoystick = m_arrowsJoystick;
     state.mousePaddle    = (m_pointerMode == InputMappingMode::Paddle);
 
-    return InputModeRules::GetStandInBannerText (state);
+    for (size_t i = 0; m_arrowsJoystick && i < keys.size(); i++)
+    {
+        keys[i] = ShortcutText::FormatKey (m_machineKeys.GetJoystickButtonVk (i), layout);
+    }
+
+    return InputModeRules::GetStandInBannerText (state, keys);
 }
 
 
@@ -1706,6 +1825,27 @@ HRESULT ShellInput::Start()
 
 
 
+    ConnectGamePort();
+
+    hr = m_controllers.Start();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::ConnectGamePort
+//
+//  From here on the mixer writes to the machine's game port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInput::ConnectGamePort()
+{
     // Every paddle and pushbutton write goes through the mixer from here on.
     // Writes happen on this (the UI) thread; a submission from any other
     // thread posts a flush back to the window.
@@ -1754,10 +1894,6 @@ HRESULT ShellInput::Start()
     });
 
     m_gamePortMixer.SetSink (m_gamePortSink.get());
-
-    hr = m_controllers.Start();
-
-    return hr;
 }
 
 

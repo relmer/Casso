@@ -457,6 +457,7 @@
     <ClInclude Include="Debugger\DebugExpressionEvaluator.h" />
     <ClInclude Include="Debugger\IDebugExpressionContext.h" />
     <ClInclude Include="Debugger\DebugCommand.h" />
+    <ClInclude Include="Debugger\ProjectLevel.h" />
     <ClInclude Include="Debugger\BreakpointDefinition.h" />
     <ClInclude Include="Debugger\DiskBreakSpec.h" />
     <ClInclude Include="Debugger\DiskBreakSpecText.h" />

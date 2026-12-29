@@ -188,8 +188,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     //  An RWTS or driver breakpoint is listed at the routine it resolved to.
     for (const BreakpointInfo & info : breakpoints.breakpoints)
     {
-        SymbolTableId  table   = SymbolTableId::Main;
-        Word           address = info.resolved.value_or (info.address);
+        Word  address = info.resolved.value_or (info.address);
 
 
 
@@ -197,7 +196,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                           std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindAccessName (address, DebugAddress::MakeInSpace (info.space, address), snapshot.breakpoints.back().label, table);
+        session.GetSymbols().TryFindRoutineAccessName (address, DebugAddress::MakeInSpace (info.space, address), snapshot.breakpoints.back().label);
     }
 
     AddSessionStops (session, snapshot);
@@ -353,7 +352,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows, entry.space });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows, entry.space });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -373,12 +372,14 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
         }
 
         snapshot.zeroPagePointers.push_back ({ entry.id, entry.address, text, entry.enabled });
+        snapshot.zeroPagePointers.back().level = entry.level;
     }
 
     for (const WatchEntry & entry : bookmarks.entries)
     {
         snapshot.bookmarks.push_back ({ entry.id, entry.address, std::string(), entry.enabled });
         snapshot.bookmarks.back().space = entry.space;
+        snapshot.bookmarks.back().level = entry.level;
     }
 }
 
@@ -406,14 +407,9 @@ void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapsh
 
         for (int table = 0; table < SymbolTable::kTableCount; table++)
         {
-            auto  load = std::ranges::find_if (session.GetFiles().GetSymbolLoads(), [table] (const DebugSession::SymbolLoad & each) { return each.table == (SymbolTableId) table; });
-
-
-
             state->tables.push_back ({ ReplyJson::GetSymbolTableName ((SymbolTableId) table), session.GetSymbols().GetCount ((SymbolTableId) table),
                                        session.GetSymbols().IsEnabled ((SymbolTableId) table), (SymbolTableId) table,
-                                       session.GetSymbols().GetOrigins ((SymbolTableId) table),
-                                       (load != session.GetFiles().GetSymbolLoads().end()) ? load->path : std::wstring() });
+                                       session.GetSymbols().GetOrigins ((SymbolTableId) table) });
             session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
         }
 
@@ -736,6 +732,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     const LineTable                       & table = session.GetFiles().GetLineTable();
     const DebugFile                       & file  = session.GetFiles().GetDebugFile();
     const std::vector<SourcePosition>     & atPc  = table.GetPositionsAt (snapshot.pc);
+    const SourcePosition                  * body  = table.GetInnermostAt (snapshot.pc);
     DebuggerViewSnapshot::SourceState       state;
     std::string                             key;
 
@@ -795,7 +792,8 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     }
 
     state.debugFilePath  = session.GetFiles().GetDebugFilePath();
-    state.programKey     = session.GetFiles().GetDebugFileKey();
+    state.programKey     = SourcePathList::WideToUtf8 (session.GetFiles().GetDebugFilePath());
+    state.contentKey     = session.GetFiles().GetDebugFileKey();
     state.files          = file.files;
     state.hasCSymbols    = file.hasCSymbols;
     state.stepBySource   = session.GetFiles().IsStepBySource();
@@ -824,17 +822,24 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         return;
     }
 
-    if (!atPc.empty() && session.GetFiles().IsInDebugFileBank (snapshot.pc))
+    if (body != nullptr && session.GetFiles().IsInDebugFileBank (snapshot.pc))
     {
         state.fileId     = atPc.front().file;
         state.line       = atPc.front().line;
-        state.bodyFileId = atPc.back().file;
-        state.bodyLine   = atPc.back().line;
-        state.depth      = atPc.back().depth;
+        state.bodyFileId = body->file;
+        state.bodyLine   = body->line;
+        state.depth      = body->depth;
 
+        //  A C line has no levels under it: the assembly a compiler wrote for
+        //  it isn't a macro body.
         for (const SourcePosition & position : atPc)
         {
             state.places.push_back ({ position.file, position.line });
+
+            if (&position == body)
+            {
+                break;
+            }
         }
     }
 

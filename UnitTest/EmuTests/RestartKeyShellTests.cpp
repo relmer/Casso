@@ -11,6 +11,7 @@
 #include "HResultAssert.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "resource.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -81,6 +82,60 @@ public:
         rig.GetKeyboard().TickResetHold (Apple2eKeyboard::kResetHoldCycles);
         Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC061));
         Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062));
+    }
+
+
+    TEST_METHOD (AChosenPcKeyIsClosedAppleInTheMachine)
+    {
+        Rig           rig   ("Apple2eEnhanced");
+        ShellInput  & input = rig.shell->GetInput();
+        int           down  = VK_APPS;
+        MachineKeys   keys;
+
+
+
+        DxuiInputState::SetKeyReader ([&down] (int vk) { return (SHORT) (vk == down ? 0x8000 : 0); });
+
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        input.SetMachineKeys (keys);
+        input.ConnectGamePort();
+
+        input.ApplyAppleModifierKeys (VK_APPS, true);
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC061));
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062), L"Menu is down");
+
+        down = VK_RMENU;
+        input.ApplyAppleModifierKeys (VK_MENU, true);
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062), L"Right Alt is down");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    static MachineKeyFacts GetKeyFacts (const std::string & machineId)
+    {
+        Rig  rig (machineId);
+
+
+
+        return rig.shell->GetInput().GetMachineKeyFacts();
+    }
+
+
+    TEST_METHOD (OnlyAMachineWithAppleKeysHasThemForTheKeyboardPage)
+    {
+        MachineKeyFacts  plus = GetKeyFacts ("Apple2Plus");
+        MachineKeyFacts  twoe = GetKeyFacts ("Apple2e");
+        MachineKeyFacts  twoc = GetKeyFacts ("Apple2c");
+
+
+
+        Assert::IsFalse (plus.hasAppleKeys);
+        Assert::IsTrue  (twoe.hasAppleKeys);
+        Assert::IsTrue  (twoc.hasAppleKeys);
+        Assert::IsTrue  (plus.hasGamePort && twoe.hasGamePort && twoc.hasGamePort);
+
+        Assert::AreEqual (std::wstring (L"Apple //c"), twoc.displayName);
     }
 
 

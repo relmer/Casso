@@ -356,7 +356,6 @@ HRESULT D3DRenderer::UploadAndComposite (ID3D11RenderTargetView * dstRtv, const 
 
 
     BAIL_OUT_IF (m_context == nullptr || dstRtv == nullptr, S_OK);
-    BAIL_OUT_IF (m_deviceRemoved,                           S_OK);
 
     // Minimized (or mid-resize to zero): nothing to composite, and the CRT
     // post-process rejects the empty target. Skip; resumes on restore.
@@ -457,7 +456,6 @@ HRESULT D3DRenderer::UploadAndCompositeOffscreen (const uint32_t * framebuffer, 
 
 
     BAIL_OUT_IF (m_context == nullptr,                     S_OK);
-    BAIL_OUT_IF (m_deviceRemoved,                          S_OK);
     BAIL_OUT_IF (m_backBufferW <= 0 || m_backBufferH <= 0, S_OK);
     BAIL_OUT_IF (pictureW <= 0 || pictureH <= 0,           S_OK);
 
@@ -486,6 +484,10 @@ HRESULT D3DRenderer::UploadAndCompositeOffscreen (const uint32_t * framebuffer, 
 
     hr = RenderCrtFrame (m_sceneRtv.Get(), pictureRect, pictureW, pictureH);
     CHRA (hr);
+
+    // RenderCrtFrame caches the rect in the target, which is not a position
+    // in the window. The picture is drawn on the monitor's glass.
+    CacheEmulatorContentScreenRect (m_targetBoundsPx);
 
     // Remembered for the screenshot readback: a Crt capture wants exactly the
     // region the picture was just rendered into, and recomputing it there

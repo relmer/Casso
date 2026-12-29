@@ -252,6 +252,11 @@ void DxuiSplitter::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         painter.FillRect ((float) sash.left, midY,        (float) (sash.right - sash.left), line, theme.ContentEdge());
         painter.FillRect ((float) sash.left, midY + line, (float) (sash.right - sash.left), line, theme.SplitterHighlight());
     }
+
+    if (m_isFocused && IsFocusCueVisible())
+    {
+        painter.OutlineRect ((float) sash.left, (float) sash.top, (float) (sash.right - sash.left), (float) (sash.bottom - sash.top), line, theme.FocusRing());
+    }
 }
 
 

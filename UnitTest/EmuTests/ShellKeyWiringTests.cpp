@@ -11,6 +11,7 @@
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/ShellDebugger.h"
+#include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Ui/Chrome/PrinterStatusLed.h"
@@ -282,6 +283,89 @@ public:
 
 
         return (shell.GetMachine().GetApple3()->GetKeyboard().GetKbPort() & kOpenApple) == 0;
+    }
+
+
+    //  A key set as a joystick button doesn't type in joystick mode, and X
+    //  types again once it isn't one. Ctrl with the key is a control character.
+    TEST_METHOD (AJoystickButtonsKeyDoesNotType)
+    {
+        std::unique_ptr<TestShell>  shell      = std::make_unique<TestShell>();
+        IDxuiHostClient *           host       = shell.get();
+        bool                        isCtrlDown = false;
+        StubViewport                viewport;
+        AppleKeyboard               keyboard;
+        AppleGamePort               gamePort;
+        MachineKeys                 keys;
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+        shell->GetMachine().GetRefs().gamePort = &gamePort;
+        shell->GetInput().SetStandIns (true, InputMappingMode::Off);
+
+        (void) host->OnKeyDown ('X', 0);
+        Assert::IsTrue  (shell->IsSwallowArmed(), L"X is button 0");
+
+        Assert::IsTrue (keys.TrySetJoystickButton (0, 'C'));
+        shell->GetInput().SetMachineKeys (keys);
+
+        (void) host->OnKeyDown ('X', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"X isn't a button now");
+
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsTrue  (shell->IsSwallowArmed(), L"C is button 0");
+
+        isCtrlDown = true;
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"Ctrl+C is for the guest");
+        isCtrlDown = false;
+
+        shell->GetInput().SetStandIns (false, InputMappingMode::Off);
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"not in joystick mode");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  The keys a reset and the joystick buttons read.
+    TEST_METHOD (TheShellReadsTheChosenMachineKeys)
+    {
+        std::unique_ptr<TestShell>  shell = std::make_unique<TestShell>();
+        ShellInput                & input = shell->GetInput();
+        int                         down  = VK_APPS;
+        MachineKeys                 keys;
+
+
+
+        DxuiInputState::SetKeyReader      ([&down] (int vk) { return (SHORT) (vk == down ? 0x8000 : 0); });
+        DxuiInputState::SetAsyncKeyReader ([&down] (int vk) { return (SHORT) (vk == down ? 0x8000 : 0); });
+
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Closed));
+
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        Assert::IsTrue   (keys.TrySetJoystickButton (1, VK_F7));
+        input.SetMachineKeys (keys);
+
+        Assert::IsTrue  (input.IsAppleKeyDown (AppleKeyId::Closed), L"Menu");
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Open));
+
+        down = VK_RMENU;
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Closed), L"Right Alt");
+
+        down = VK_F7;
+        Assert::IsTrue  (input.IsJoystickButtonDown (1), L"F7");
+        Assert::IsFalse (input.IsJoystickButtonDown (0));
+
+        down = 'Z';
+        Assert::IsFalse (input.IsJoystickButtonDown (1), L"Z");
+
+        DxuiInputState::SetKeyReader      (nullptr);
+        DxuiInputState::SetAsyncKeyReader (nullptr);
     }
 
 

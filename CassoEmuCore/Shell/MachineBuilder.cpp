@@ -476,7 +476,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     for (const auto & slot : config.slots)
     {
-        // A slot the user disabled in Settings > Hardware installs neither its
+        // A slot the user disabled in Machine configuration installs neither its
         // device nor its slot ROM -- e.g. removing the slot-6 Disk II
         // controller actually stops the machine from booting off floppy.
         if (!slot.enabled)

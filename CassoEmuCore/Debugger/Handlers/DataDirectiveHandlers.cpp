@@ -268,7 +268,7 @@ void DataDirectiveHandlers::Define (DebugSession & session, const DebugCommand &
         session.GetSymbols().TryFindAccessName (command.a1, session.MakeCommandAddress (command.a1), name, table);
     }
 
-    entry = session.GetDataBlocks().Add (name, session.MakeCommandAddress (command.a1), last, kind, perLine);
+    entry = session.GetDataBlocks().Add (name, session.MakeCommandAddress (command.a1), last, kind, perLine, command.level.value_or (session.GetLevels().GetNewItemLevel()));
 
     list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind, entry.space });
     reply.data = list;

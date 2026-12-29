@@ -132,6 +132,7 @@ private:
     MemorySource    GetRamSource          (const Byte * page) const;
     MemorySource    GetCxxxSource         (int page) const;
     int             GetExpansionSlot      () const;
+    void            AddMapDiagnostics     (DiagnosticsSnapshot & snapshot) const;
     HRESULT         LoadClockState        (StateReader & reader);
 
     MemoryBus            *   m_bus         = nullptr;

@@ -176,6 +176,49 @@ bool CommGraphNavigator::RouteDrag (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommGraphNavigator::RoutePan
+//
+//  A drag with the middle button moves the graph with the pointer, as one new
+//  state however far it goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::RoutePan (const DxuiMouseEvent & ev)
+{
+    if (!m_panFromX.has_value())
+    {
+        if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Middle || !IsOver (ev.positionDip) || m_dragFromX.has_value())
+        {
+            return false;
+        }
+
+        m_panFromX   = ev.positionDip.x;
+        m_panFrom    = GetRange();
+        m_isPanMoved = false;
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != DxuiMouseButton::Middle))
+    {
+        m_panFromX.reset();
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move && (m_isPanMoved || std::abs (ev.positionDip.x - *m_panFromX) >= kDragDip))
+    {
+        SetState (CommGraphZoom::Pan (m_panFrom, (double) (*m_panFromX - ev.positionDip.x) * m_graph->GetCyclesPerPx()), !m_isPanMoved);
+        m_isPanMoved = true;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommGraphNavigator::ZoomStep
 //
 //  To half or twice as many cycles, around the graph's middle, or around the

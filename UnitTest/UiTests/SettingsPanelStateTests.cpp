@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsPanelState.h"
-#include "Ui/Settings/SettingsApplyController.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "SettingsRecordingSink.h"
@@ -22,7 +21,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  SettingsPanelStateTests
 //
-//  The Settings sheet's model: baseline versus staged state, dirty tracking,
+//  Machine configuration's model: baseline versus staged state, dirty tracking,
 //  and the reset-required question.
 //
 //  Cancel is the behavior under test, and it is a RESTORE rather than a
@@ -1594,17 +1593,19 @@ public:
         cv = ParseOrFail (cJson);
         AssertSucceeded (cSt.LoadFromMachine ("Apple //c", cv, cv));
         Assert::IsTrue (cSt.GetMachineInfo().supportsExternalDrive, L"//c has optional external drive");
+        Assert::IsFalse (cSt.HasSlots(), L"//c has ports in place of slots");
 
         ev = ParseOrFail (eJson);
         AssertSucceeded (eSt.LoadFromMachine ("Apple //e", ev, ev));
         Assert::IsFalse (eSt.GetMachineInfo().supportsExternalDrive, L"//e second drive is fixed hardware");
+        Assert::IsTrue (eSt.HasSlots(), L"//e has slots");
     }
 
 
     // The //c's drive is a built-in IWM, not a "disk-ii" slot, so the
     // hardware-list scan alone would hide the Settings Disk tab on the //c
     // (the dynamic-tab gate). A banked system ROM must count as a
-    // controller. Regression: Settings > Disk disappeared on the //c.
+    // controller. Regression: Machine configuration > Storage disappeared on the //c.
     TEST_METHOD (HasDiskIIController_TrueForBuiltInIwmMachine)
     {
         SettingsPanelState  st;
@@ -2189,7 +2190,7 @@ public:
         AssertSucceeded (st.SetSerialCardAttachment (2, "serial-file-out", "C:\\out.txt"));
 
         //  OK re-reads the machine's prefs from disk before applying, as
-        //  SettingsApplyController::CommitApply does.
+        //  MachineConfigApplyController::CommitApply does.
         st.RefreshMergedJson (shipped);
         st.Apply (sink, outJson);
 
@@ -2433,49 +2434,5 @@ public:
 
         Assert::IsFalse (target.IsDirty());
         Assert::IsFalse (target.RequiresReset());
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SettingsOkLabelTests
-//
-//  A card or slot change applied with OK power-cycles the machine, and a
-//  machine type change switches machines; with both, the switch
-//  takes precedence.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-TEST_CLASS (SettingsOkLabelTests)
-{
-public:
-
-    TEST_METHOD (OkSaysWhatHappens)
-    {
-        Assert::AreEqual (std::wstring (L"OK"),                  SettingsApplyController::GetOkLabel (false, false));
-        Assert::AreEqual (std::wstring (L"OK (power cycle)"),    SettingsApplyController::GetOkLabel (false, true));
-        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  false));
-        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  true));
-    }
-
-
-    TEST_METHOD (TheTitleHasThePickedMachineAndWhetherItIsRunning)
-    {
-        Assert::AreEqual (std::wstring (L"Settings for Apple //c (running)"),                      SettingsApplyController::GetSheetTitle (L"Apple //c", true));
-        Assert::AreEqual (std::wstring (L"Settings for Apple //e Enhanced (pending switch)"), SettingsApplyController::GetSheetTitle (L"Apple //e Enhanced", false));
-        Assert::AreEqual (std::wstring (L"Settings"),                                              SettingsApplyController::GetSheetTitle (L"", true));
-    }
-
-
-    TEST_METHOD (ThePendingNoticeSaysWhatHappens)
-    {
-        Assert::AreEqual (std::wstring(),                                                 SettingsApplyController::GetPendingNotice (false, false, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Pending. Press OK to power cycle the machine."), SettingsApplyController::GetPendingNotice (false, true,  L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch to the Apple //c."), SettingsApplyController::GetPendingNotice (true,  true,  L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch machines."),         SettingsApplyController::GetPendingNotice (true,  false, std::wstring()));
     }
 };

@@ -155,6 +155,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="UiTests\KeyboardPageStateTests.cpp" />
+    <ClCompile Include="UiTests\KeyboardPageTests.cpp" />
+    <ClCompile Include="UiTests\ShortcutCaptureFieldTests.cpp" />
     <ClCompile Include="UiTests\PortsPageTests.cpp" />
     <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
     <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
@@ -1098,7 +1101,13 @@
     <ClCompile Include="UpdateTests\UpdateIndicatorModelTests.cpp" />
     <ClCompile Include="UpdateTests\ZipArchiveTests.cpp" />
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
+    <ClCompile Include="UiTests\SettingsApplyControllerTests.cpp" />
+    <ClCompile Include="UiTests\MachineConfigApplyControllerTests.cpp" />
+    <ClCompile Include="UiTests\SettingsSheetPagesTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
+    <ClCompile Include="UiTests\SettingsThemeCatalogTests.cpp" />
+    <ClCompile Include="UiTests\SettingsWindowOpenerTests.cpp" />
+    <ClCompile Include="UiTests\SettingsWindowSetupTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />
@@ -1210,9 +1219,11 @@
     <ClCompile Include="Dxui\DxuiHwndSourceAdoptModeTests.cpp" />
     <ClCompile Include="Dxui\DxuiSystemSettingsTests.cpp" />
     <ClCompile Include="Dxui\DxuiColorTests.cpp" />
+    <ClCompile Include="Dxui\DxuiDeviceLossTests.cpp" />
     <ClCompile Include="Dxui\DxuiFramePacerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextRunsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourcePlacementTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWindowFrameTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceClientTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertyPageTests.cpp" />
@@ -1320,10 +1331,12 @@
     <ClCompile Include="Dxui\DxuiListViewFindTests.cpp" />
     <ClCompile Include="Dxui\DxuiHexViewSelectionContrastTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewTextSelectionTests.cpp" />
+    <ClCompile Include="Dxui\DxuiListViewTreeTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrolledHitTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrollKeepTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrollModelTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewBackgroundRangeTests.cpp" />
+    <ClCompile Include="Dxui\DxuiListViewMarkedRowsTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewBrowserShapeTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewFocusScrollTests.cpp" />
     <ClCompile Include="Dxui\DxuiListHeaderSortGlyphTests.cpp" />
@@ -1377,7 +1390,12 @@
     <ClCompile Include="Dxui\MockDxuiThemeTests.cpp" />
     <ClCompile Include="DiskMruTests.cpp" />
     <ClCompile Include="RepoCheckoutTests.cpp" />
-    <ClCompile Include="KeyboardMapTextTests.cpp" />
+    <ClCompile Include="MachineKeysTests.cpp" />
+    <ClCompile Include="MachineKeyRowsTests.cpp" />
+    <ClCompile Include="ShortcutRulesTests.cpp" />
+    <ClCompile Include="ShortcutSetTests.cpp" />
+    <ClCompile Include="ShortcutTableTests.cpp" />
+    <ClCompile Include="ShortcutTextTests.cpp" />
     <ClCompile Include="StartupDownloadSetTests.cpp" />
     <ClCompile Include="EmuTests\MachineDefinitionTests.cpp" />
     <ClCompile Include="EmuTests\PerfStatsTests.cpp" />
@@ -1643,6 +1661,8 @@
     <ClInclude Include="NetworkTests\DhcpTestPackets.h" />
     <ClInclude Include="NetworkTests\RecordingPacketSink.h" />
     <ClInclude Include="UiTests\SettingsRecordingSink.h" />
+    <ClInclude Include="UiTests\SettingsApplyFakes.h" />
+    <ClInclude Include="UiTests\FakeMachineSettingsSource.h" />
     <ClInclude Include="EmuTests\Woz35Builder.h" />
     <ClInclude Include="Devices\ImageHeadBuilder.h" />
     <ClInclude Include="DiskCheck\BootWorkerRig.h" />

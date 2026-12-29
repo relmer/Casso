@@ -1158,6 +1158,21 @@ public:
         Assert::IsTrue (session.GetFiles().GetDebugFile().hasCSymbols, L"bounce.dbg has csym records");
         Assert::IsTrue (session.GetFiles().HasSourceLines(),           L"source lines still load");
 
+        //  A C line, not the generated assembly's, and the C names.
+        std::string  sourceFile;
+        int          sourceLine = 0;
+        Word         address    = 0;
+
+        Assert::IsTrue   (session.GetFiles().TryGetSourceLine (0x0970, sourceFile, sourceLine));
+        Assert::AreEqual (std::string ("bounce.c"), sourceFile);
+        Assert::AreEqual (56, sourceLine);
+        Assert::IsTrue   (session.TryResolveSymbol ("main", address));
+        Assert::AreEqual ((Word) 0x0951, address);
+        Assert::IsTrue   (session.TryResolveSymbol ("draw", address));
+        Assert::AreEqual ((Word) 0x0823, address, L"the program's draw, not the ROM's DRAW");
+        Assert::IsTrue   (session.TryResolveSymbol ("bounces", address), L"a global");
+        Assert::AreEqual ((Word) 0x12A5, address);
+
         //  The same load again has the notice again, as every load does.
         reply = session.ExecuteLine ("SYMUSER LOAD \"bounce.dbg\"");
         session.FormatReply (reply);

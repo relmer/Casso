@@ -291,7 +291,7 @@ namespace DebuggerTests
             Prepare (rig);
             rig.RunOk ("SYMUSER LOAD prog.dbg,BANK2:0");
 
-            project.CaptureEngine (rig.session);
+            project.CaptureItems (rig.session);
 
             Assert::IsTrue   (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error), TextEncoding::NarrowToWide (error).c_str());
             Assert::AreEqual ((size_t) 1, read.symbolFiles.size());
@@ -319,8 +319,8 @@ namespace DebuggerTests
             rig.RunOk ("SYMUSER PRINT = BANK2:3000");
             rig.RunOk ("DB TABLE = BANK1:4000:4007");
 
-            project.CaptureEngine (rig.session);
-            project.ApplyEngine   (loaded.session, failures);
+            project.CaptureItems (rig.session);
+            project.ApplyItems   (loaded.session, failures);
 
             Assert::IsTrue   (GetSpaceOf (loaded, "PRINT") == DebugAddress::MakeBank (kBank, 0x3000));
             Assert::AreEqual ((size_t) 1, loaded.session.GetDataBlocks().GetAll().size());
@@ -341,7 +341,7 @@ namespace DebuggerTests
             Prepare (rig);
             rig.RunOk ("SYMUSER LOAD prog.dbg");
 
-            project.CaptureEngine (rig.session);
+            project.CaptureItems (rig.session);
 
             Assert::IsTrue   (project.ToJson (L"C:\\Work").find ("\"bank\"") == std::string::npos, L"no bank is written");
             Assert::IsTrue   (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error));

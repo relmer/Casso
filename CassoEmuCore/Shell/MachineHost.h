@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/MachineConfig.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Serial/SerialLinkReports.h"
 #include "Devices/Printer/PrinterByteRing.h"
@@ -173,6 +174,7 @@ public:
     MachineObserverWiring     & GetObserverWiring   ()       noexcept { return m_observerWiring; }
     MachineTape               & GetTape             ()       noexcept { return m_tape; }
     MachineClockPanel         & GetClockPanel       ()       noexcept { return m_clockPanel; }
+    ProgramStartMonitor       & GetStartMonitor     ()       noexcept { return m_startMonitor; }
     const MachineConnectors   & GetConnectors       () const noexcept { return m_connectors; }
     const MachineStateStream  & GetStateStream      () const noexcept { return m_stateStream; }
     const MachineRunner       & GetRunner           () const noexcept { return m_runner; }
@@ -325,4 +327,5 @@ private:
     MachineObserverWiring              m_observerWiring;
     MachineTape                        m_tape;
     MachineClockPanel                  m_clockPanel;
+    ProgramStartMonitor                m_startMonitor    { *this };
 };

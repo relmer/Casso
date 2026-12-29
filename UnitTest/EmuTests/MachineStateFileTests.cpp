@@ -923,6 +923,45 @@ public:
     }
 
 
+    //  A resumed machine has the disk last booted, the program last started and
+    //  ProDOS's prefix. A state from before they were saved loads with none.
+    TEST_METHOD (TheBootDiskAndProgramAreRestored)
+    {
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        ProgramStarts          starts;
+        std::vector<Byte>      bytes;
+        MachineStateContents   contents;
+        MachineStateError      error;
+        HRESULT                hr       = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        starts.bootDisk    = "C:\\Disks\\work.po";
+        starts.bootSlot    = 5;
+        starts.bootDrive   = 1;
+        starts.program     = ProgramStarts::Program::DiskFile;
+        starts.programPath = "C:\\Disks\\work.po";
+        starts.programFile = "TOOLS/EDIT.SYSTEM";
+
+        machine.GetStartMonitor().SetStarts (starts, "TOOLS");
+        bytes = Build (machine);
+        machine.GetStartMonitor().SetStarts ({});
+        Load (machine, bytes);
+
+        Assert::IsTrue   (machine.GetStartMonitor().GetStarts() == starts);
+        Assert::AreEqual (std::string ("TOOLS"), machine.GetStartMonitor().GetPrefix());
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+        Load (machine, Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kNoStartsVersion, contents));
+
+        Assert::IsTrue   (machine.GetStartMonitor().GetStarts() == ProgramStarts(), L"the older state has neither");
+    }
+
+
     //  An older section in a file with this header is one no Casso saved.
     TEST_METHOD (AnOlderPayloadSectionIsADamagedFile)
     {
@@ -940,7 +979,7 @@ public:
         hr = MachineStateFile::Parse (Build (machine), contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        hr = MachineStateFile::Parse (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion - 1, contents), parsed, error);
+        hr = MachineStateFile::Parse (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kNoStartsVersion - 1, contents), parsed, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr);
         Assert::AreEqual (std::string ("damaged state file"), error.label);
     }
@@ -1427,6 +1466,17 @@ private:
         payload.WriteBytes  (contents.thumbnailPng.data(), contents.thumbnailPng.size());
         payload.WriteUInt32 (0);
 
+        if (payloadVersion > MachineStateFile::kNoStartsVersion)
+        {
+            AppendText (contents.starts.bootDisk, payload);
+            payload.WriteByte (static_cast<Byte> (contents.starts.bootSlot));
+            payload.WriteByte (static_cast<Byte> (contents.starts.bootDrive));
+            payload.WriteByte (static_cast<Byte> (contents.starts.program));
+            AppendText (contents.starts.programPath, payload);
+            AppendText (contents.starts.programFile, payload);
+            AppendText (contents.prefix, payload);
+        }
+
         hr = payload.EndSection();
         AssertSucceeded (hr, L"EndSection");
 
@@ -1437,6 +1487,13 @@ private:
         stored.insert (stored.end(), packed.begin(), packed.end());
 
         return WrapInHeader (formatVersion, stored);
+    }
+
+
+    static void AppendText (const std::string & text, StateWriter & writer)
+    {
+        writer.WriteUInt32 (static_cast<uint32_t> (text.size()));
+        writer.WriteBytes  (reinterpret_cast<const Byte *> (text.data()), text.size());
     }
 
 

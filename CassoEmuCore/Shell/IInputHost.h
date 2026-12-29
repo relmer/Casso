@@ -75,8 +75,8 @@ public:
     //  The clipboard a paste reads, or null before it exists.
     virtual ClipboardManager *  GetClipboard  ()                                  = 0;
 
-    //  Settings opened on the Controllers page with the New Profile dialog up
-    //  for a controller.
+    //  Machine configuration opened on the Controllers page with the New
+    //  Profile dialog up for a controller.
     virtual void      StartNewControllerProfile (ControllerUnitKey unit)          = 0;
 
     //  The preferences, saved at once; and the machine's own, where each

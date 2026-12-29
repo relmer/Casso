@@ -12,7 +12,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DataBlockEntry DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt, Word last, DataBlockKind kind, int perLine)
+DataBlockEntry DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt, Word last, DataBlockKind kind, int perLine, ProjectLevel level)
 {
     DataBlockEntry  entry;
     Word            first = firstAt.GetAddress();
@@ -24,18 +24,15 @@ DataBlockEntry DataBlockTable::Add (const std::string & name, const DebugAddress
         return entry;
     }
 
-    RemoveWhere (first, last, [&firstAt] (const DataBlockEntry & each) { return each.space.IsSameSpace (firstAt); });
-
     entry.name    = name.empty() ? MakeName (kind, first) : name;
     entry.first   = first;
     entry.last    = last;
     entry.space   = firstAt;
     entry.kind    = kind;
     entry.perLine = perLine;
+    entry.level   = level;
 
-    m_entries.push_back (entry);
-    std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
-
+    Insert (entry);
     return entry;
 }
 
@@ -56,9 +53,14 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
         return;
     }
 
-    RemoveWhere (entry.first, entry.last, [&entry] (const DataBlockEntry & each) { return each.space.IsSameSpace (entry.space); });
-    m_entries.push_back (entry);
-    std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
+    for (auto & entries : std::span (m_levels).subspan ((size_t) entry.level))
+    {
+        RemoveSameSpace (entries, entry);
+    }
+
+    m_levels[(size_t) entry.level].push_back (entry);
+    std::ranges::sort (m_levels[(size_t) entry.level], {}, &DataBlockEntry::first);
+    Combine();
 }
 
 
@@ -69,19 +71,19 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
 //
 //  DataBlockTable::Remove
 //
-//  A block inside the range goes; one straddling an end is trimmed; one
-//  that contains the range is split around it, both halves keeping the
-//  name. A range that ends before it begins covers nothing. A block in
-//  another bank stays.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DataBlockTable::Remove (const DebugAddress & first, Word last)
 {
-    RemoveWhere (first.GetAddress(), last, [this, &first] (const DataBlockEntry & entry)
+    for (Entries & level : m_levels)
     {
-        return first.IsCurrentView() ? IsShownAt (entry, std::max (first.GetAddress(), entry.first)) : entry.space.IsInScope (first);
-    });
+        RemoveFrom (level, first.GetAddress(), last, [this, &first] (const DataBlockEntry & entry)
+        {
+            return first.IsCurrentView() ? IsShownAt (entry, std::max (first.GetAddress(), entry.first)) : entry.space.IsInScope (first);
+        });
+    }
+
+    Combine();
 }
 
 
@@ -90,13 +92,35 @@ void DataBlockTable::Remove (const DebugAddress & first, Word last)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DataBlockTable::RemoveWhere
+//  DataBlockTable::RemoveSameSpace
+//
+//  A block's range, from the blocks in its bank alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::RemoveWhere (Word first, Word last, const std::function<bool (const DataBlockEntry & entry)> & isInScope)
+void DataBlockTable::RemoveSameSpace (Entries & entries, const DataBlockEntry & block)
 {
-    std::vector<DataBlockEntry>  kept;
+    RemoveFrom (entries, block.first, block.last, [&block] (const DataBlockEntry & entry) { return entry.space.IsSameSpace (block.space); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::RemoveFrom
+//
+//  A block inside the range goes; one straddling an end is trimmed; one
+//  that contains the range is split around it, both halves keeping the
+//  name. A range that ends before it begins covers nothing. A block in
+//  another bank stays.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::RemoveFrom (Entries & entries, Word first, Word last, const std::function<bool (const DataBlockEntry & entry)> & isInScope)
+{
+    Entries  kept;
 
 
 
@@ -105,7 +129,7 @@ void DataBlockTable::RemoveWhere (Word first, Word last, const std::function<boo
         return;
     }
 
-    for (const DataBlockEntry & entry : m_entries)
+    for (const DataBlockEntry & entry : entries)
     {
         DataBlockEntry  head = entry;
         DataBlockEntry  tail = entry;
@@ -131,7 +155,35 @@ void DataBlockTable::RemoveWhere (Word first, Word last, const std::function<boo
         }
     }
 
-    m_entries = kept;
+    entries = std::move (kept);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::Combine
+//
+//  Each level's blocks over the ones of the levels outside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::Combine()
+{
+    m_entries = m_levels[0];
+
+    for (size_t level = 1; level < m_levels.size(); level++)
+    {
+        for (const DataBlockEntry & entry : m_levels[level])
+        {
+            RemoveSameSpace (m_entries, entry);
+            m_entries.push_back (entry);
+        }
+    }
+
+    std::ranges::sort (m_entries, {}, &DataBlockEntry::first);
 }
 
 
@@ -146,7 +198,65 @@ void DataBlockTable::RemoveWhere (Word first, Word last, const std::function<boo
 
 void DataBlockTable::Clear()
 {
+    m_levels = {};
     m_entries.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::ClearLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::ClearLevel (ProjectLevel level)
+{
+    m_levels[(size_t) level].clear();
+    Combine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::TrySetLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DataBlockTable::TrySetLevel (Word address, ProjectLevel level)
+{
+    DataBlockEntry  shown;
+    Entries         moved;
+
+
+
+    if (!TryFindAt (address, shown))
+    {
+        return false;
+    }
+
+    //  The whole block, which an inner level's block may cover part of.
+    for (const DataBlockEntry & entry : m_levels[(size_t) shown.level])
+    {
+        if (address >= entry.first && address <= entry.last && entry.space.IsSameSpace (shown.space))
+        {
+            moved.push_back (entry);
+        }
+    }
+
+    for (DataBlockEntry & entry : moved)
+    {
+        RemoveSameSpace (m_levels[(size_t) shown.level], entry);
+        entry.level = level;
+        Insert (entry);
+    }
+
+    return true;
 }
 
 
