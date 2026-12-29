@@ -6,6 +6,7 @@
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 #include "Ui/Debugger/Panes/VideoFrameView.h"
 #include "Ui/Debugger/Panes/VideoGraphPart.h"
 #include "Ui/Debugger/Panes/VideoLogRuns.h"
@@ -508,7 +509,7 @@ namespace VideoLogTests
             picture = log->GetGraphPart()->GetFrameView().GetBounds();
             rows    = list->GetBounds();
 
-            Assert::IsTrue   (graph.right < picture.left && graph.top == picture.top && graph.bottom == picture.bottom, L"beside each other");
+            Assert::IsTrue   (graph.right < picture.left && graph.top == picture.top + LogOverview::kHeightDip && graph.bottom == picture.bottom, L"beside each other");
             Assert::IsTrue   (rows.top >= graph.bottom && rows.left == graph.left && rows.right == picture.right, L"with the list under both");
             Assert::AreEqual ((size_t) 3, log->GetGraphPart()->GetFrameView().GetSpans().size(), L"the last whole frame with no row selected");
             Assert::IsFalse  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
@@ -521,7 +522,7 @@ namespace VideoLogTests
 
             //  The frame at the pointer while it is on the graph, whose rows
             //  have no more in them than the frame's.
-            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { graph.right - 2, (graph.top + graph.bottom) / 2 } });
+            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { (graph.left + graph.right) / 2, (graph.top + graph.bottom) / 2 } });
             Assert::IsFalse (log->GetGraphPart()->GetFrameView().GetMark().has_value(), L"the pointer's frame and not the selected row's");
             (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Leave });
             Assert::IsTrue  (log->GetGraphPart()->GetFrameView().GetMark().has_value());

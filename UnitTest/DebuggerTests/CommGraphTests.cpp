@@ -210,7 +210,10 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::wstring (L"2.00 s"),                        CommGraph::FormatSpan (2 * CommGraph::kCpuClockHz, CommTimeScale()));
             Assert::AreEqual (std::wstring (L"19.6 ms"),                       CommGraph::FormatSpan (20'000, CommTimeScale()));
-            Assert::AreEqual (std::wstring (L"100.0 ms, 960 bits at 9600 baud"), CommGraph::FormatSpan (CommGraph::kCpuClockHz / 10, { 0, 0, 9600.0 }));
+            Assert::AreEqual (std::wstring (L"100.0 ms, 960 bits at 9600 baud"), CommGraph::FormatSpan (CommGraph::kCpuClockHz / 10, { {}, 9600.0 }));
+
+            Assert::AreEqual (std::wstring (L"2 min 5 s"), CommGraph::FormatSpan (125 * (uint64_t) CommGraph::kCpuClockHz, CommTimeScale()));
+            Assert::AreEqual (std::wstring (L"1 h 1 min"), CommGraph::FormatSpan (3661 * (uint64_t) CommGraph::kCpuClockHz, { {}, 9600.0 }), L"with no bit times for so long");
 
             CommGraph::BuildSerial ({ near_ }, 0, kStart, kEnd, lanes);
             Assert::IsTrue (CommGraph::GetTip (lanes, {}, kStart, scale).starts_with (EventLogText::FormatTime (kWallTime) + L", cycle "));

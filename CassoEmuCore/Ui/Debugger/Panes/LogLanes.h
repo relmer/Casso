@@ -54,6 +54,14 @@ public:
     static void                       BuildSwitches (const Rows & rows, IoLogKind log, std::span<const Switch> switches, uint64_t before,
                                                      uint64_t first, uint64_t last, std::vector<CommLane> & outLanes);
 
+    //  The times of entries across the cycles [first, last), and the power
+    //  cycles in them.
+    static CommTimeScale              GetTimes      (const Rows & rows, IoLogKind log, uint64_t before, uint64_t first, uint64_t last);
+
+    //  The rows in each of `count` equal parts of the cycles [first, last). One
+    //  that isn't an entry is with the entry before it.
+    static std::vector<size_t>        CountParts    (const Rows & rows, IoLogKind log, uint64_t before, uint64_t first, uint64_t last, size_t count);
+
     //  The bits before an entry's change.
     static uint16_t                   GetBefore     (const IoEvent & event) { return (uint16_t) ((event.length & ~event.turnedOn) | event.turnedOff); }
 

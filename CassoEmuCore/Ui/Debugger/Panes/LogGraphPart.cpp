@@ -6,6 +6,8 @@
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
+#include "Ui/Debugger/Panes/LogLanes.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 
 
 
@@ -17,16 +19,16 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, uint64_t span) :
+LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, IoLogKind log, std::wstring name) :
     m_window    (parts.window),
     m_layout    (parts.layout),
     m_routing   (parts.routing),
     m_focus     (parts.focus),
     m_look      (parts.look),
+    m_kind      (log),
     m_name      (std::move (name)),
     m_navigator ([this] { OnNavigated(); }, [this] { OnRegionChanged(); })
 {
-    m_navigator.SetDefaultSpan (span);
 }
 
 
@@ -55,16 +57,19 @@ void LogGraphPart::Create (DxuiListView * list, int minListDip, ChangeFn onChang
 {
     m_list      = list;
     m_onChanged = std::move (onChanged);
+    m_overview  = m_window.CreateChild<LogOverview>();
     m_graph     = m_window.CreateChild<CommSignalGraph>();
     m_splitter  = m_window.CreateChild<DxuiSplitter>();
-    m_split     = std::make_unique<CommGraphSplit> (m_graph, m_splitter, m_list, [minListDip] { return minListDip; });
+    m_split     = std::make_unique<CommGraphSplit> (m_overview, m_graph, m_splitter, m_list, [minListDip] { return minListDip; });
 
-    m_graph->SetLabels (kLabelDip, m_name);
+    m_graph->SetLabels      (kLabelDip, m_name);
+    m_overview->SetLabelDip (kLabelDip);
     CreateBeside       (m_window, *m_split);
 
     m_graph->SetTipFn      ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
     m_splitter->SetOnMoved ([this] (int positionDip) { OnSplitterMoved (positionDip); });
-    m_navigator.SetGraph   (m_graph);
+    m_navigator.SetGraph    (m_graph);
+    m_navigator.SetOverview (m_overview);
 
     //  The graph follows the selected row, so it stays drawn while the
     //  splitter has the keyboard.
@@ -102,10 +107,10 @@ std::vector<IDxuiControl *> LogGraphPart::GetControls() const
 {
     if (GetBeside() != nullptr)
     {
-        return { m_graph, GetBeside(), m_splitter };
+        return { m_overview, m_graph, GetBeside(), m_splitter };
     }
 
-    return { m_graph, m_splitter };
+    return { m_overview, m_graph, m_splitter };
 }
 
 
@@ -181,13 +186,33 @@ std::optional<size_t> LogGraphPart::FindNewest() const
 {
     for (size_t i = (m_rows != nullptr) ? m_rows->size() : 0; i > 0; i--)
     {
-        if ((*m_rows)[i - 1].position < m_before && IsGraphRow ((*m_rows)[i - 1]))
+        if ((*m_rows)[i - 1].position < m_before && LogLanes::IsEntry ((*m_rows)[i - 1], m_kind))
         {
             return i - 1;
         }
     }
 
     return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::FindOldest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> LogGraphPart::FindOldest() const
+{
+    size_t  end = (m_rows != nullptr) ? LogLanes::GetEnd (*m_rows, m_before) : 0;
+    size_t  row = (m_rows != nullptr) ? LogLanes::FindNextEntry (*m_rows, m_kind, 0, end) : 0;
+
+
+
+    return (row < end) ? std::optional<size_t> (row) : std::nullopt;
 }
 
 
@@ -206,6 +231,8 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     std::optional<RowKey>  selectedKey;
     std::optional<RowKey>  newestKey;
     bool                   isPast    = false;
+    bool                   isNewRows = false;
+    bool                   isMoved   = false;
 
 
 
@@ -215,15 +242,18 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
         return;
     }
 
-    m_isDue     = m_isDue || m_rows != &rows || m_rowCount != rows.size() || m_before != before;
+    m_isDue     = m_isDue || m_rows != &rows || m_before != before;
+    isNewRows   = m_rowCount != rows.size();
     m_rows      = &rows;
-    m_rowCount  = rows.size();
     m_before    = before;
     m_selected  = selected;
     selectedKey = GetKey (selected);
     newestKey   = GetKey (FindNewest());
 
-    if (!m_isDue && selectedKey == m_selectedKey && newestKey == m_newestKey)
+    isNewRows   = isNewRows || newestKey != m_newestKey;
+    isMoved     = m_isDue || selectedKey != m_selectedKey;
+
+    if (!isMoved && (!isNewRows || !m_pace.IsDue (rows.size())))
     {
         return;
     }
@@ -246,6 +276,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
         m_navigator.DropRegion();
     }
 
+    m_rowCount    = rows.size();
     m_selectedKey = selectedKey;
     m_newestKey   = newestKey;
 
@@ -265,18 +296,17 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
 
 void LogGraphPart::Rebuild()
 {
-    constexpr uint64_t       kPastNewest = 20;    // of the span, the part after the newest row
-    CommGraphZoom::State     state       = m_navigator.GetZoom().GetState();
-    std::optional<size_t>    newest      = FindNewest();
-    std::optional<size_t>    anchor      = (m_isAtNewest || !m_selected.has_value()) ? newest : m_selected;
-    uint64_t                 first       = 0;
-    uint64_t                 last        = state.span;
-    uint64_t                 cycle       = 0;
-    int                      height      = 0;
-    CommTimeScale            scale;
+    std::optional<size_t>    oldest = FindOldest();
+    std::optional<size_t>    newest = FindNewest();
+    std::optional<size_t>    anchor = (m_isAtNewest || !m_selected.has_value()) ? newest : m_selected;
+    CommGraphZoom::Extent    extent;
+    CommGraphZoom::Range     range;
+    int                      height = 0;
     std::vector<CommLane>    lanes;
     std::vector<bool>        shown;
     std::optional<uint64_t>  marked;
+    const Rows               none;
+    const Rows             & rows   = (m_rows != nullptr) ? *m_rows : none;
 
 
 
@@ -285,35 +315,33 @@ void LogGraphPart::Rebuild()
         return;
     }
 
+    m_pace.Begin();
+
     m_isDue = false;
     height  = m_graph->GetNaturalHeightDip();
 
-    if (anchor.has_value())
+    if (oldest.has_value() && newest.has_value())
     {
-        cycle = (*m_rows)[*anchor].event.cycle;
-        last  = cycle + (m_isAtNewest ? state.span / kPastNewest : state.span / 2);
-        first = (last > state.span) ? last - state.span : 0;
-        scale = { cycle, (*m_rows)[*anchor].wallTime, 0.0 };
+        extent = CommGraphZoom::GetExtent (rows[*oldest].event.cycle, rows[*newest].event.cycle);
     }
 
-    if (state.first.has_value())
+    range = CommGraphZoom::GetRange (m_navigator.GetZoom().GetState(), extent, anchor.has_value() ? rows[*anchor].event.cycle : 0, m_isAtNewest);
+
+    m_navigator.SetExtent (extent);
+    AddLanes (rows, m_before, range.first, range.second, lanes, shown);
+
+    if (m_selected.has_value() && LogLanes::IsEntry (rows[*m_selected], m_kind))
     {
-        first = *state.first;
-        last  = first + state.span;
+        marked = rows[*m_selected].event.cycle;
     }
 
-    AddLanes ((m_rows != nullptr) ? *m_rows : Rows(), m_before, first, last, lanes, shown);
-
-    if (m_selected.has_value() && IsGraphRow ((*m_rows)[*m_selected]))
-    {
-        marked = (*m_rows)[*m_selected].event.cycle;
-    }
-
-    m_graph->SetLanes       (std::move (lanes), std::move (shown), first, last, false);
-    m_graph->SetTimeScale   (scale);
+    m_graph->SetLanes       (std::move (lanes), std::move (shown), range.first, range.second, false);
+    m_graph->SetTimeScale   (LogLanes::GetTimes (rows, m_kind, m_before, range.first, range.second));
     m_graph->SetMarker      (marked);
+    m_overview->SetTimeline ({ extent.first, extent.last }, range, LogLanes::CountParts (rows, m_kind, m_before, extent.first, extent.last, LogOverview::kParts));
     ShowRegion              ();
     ShowBeside              ();
+    m_pace.End              ();
 
     //  With no rows yet, the window is being created.
     if (m_rows != nullptr && m_graph->GetNaturalHeightDip() != height)
@@ -384,7 +412,8 @@ void LogGraphPart::ShowRegion()
 
 
 
-    m_graph->SetRegion (region);
+    m_graph->SetRegion    (region);
+    m_overview->SetRegion (region);
 
     if (m_log != nullptr && m_look.GetTheme() != nullptr)
     {
@@ -524,7 +553,7 @@ bool LogGraphPart::RouteEarlyMouse (const DxuiMouseEvent & ev, const DebuggerPan
         return false;
     }
 
-    if (ev.kind == DxuiMouseEventKind::Wheel && m_navigator.IsOver (ev.positionDip))
+    if (ev.kind == DxuiMouseEventKind::Wheel && m_navigator.IsOverAny (ev.positionDip))
     {
         m_navigator.RouteWheel (ev);
         return true;
@@ -567,6 +596,16 @@ bool LogGraphPart::RouteMouse (const DxuiMouseEvent & ev)
     }
 
     if (m_splitter->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && m_overview->IsOver (ev.positionDip))
+    {
+        m_focus.FocusControl (m_overview);
+    }
+
+    if (m_overview->OnMouse (ev))
     {
         return true;
     }

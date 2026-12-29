@@ -1152,6 +1152,9 @@ namespace DebuggerToolPanesTests
             DxuiMouseEvent       wheel;
             RECT                 bounds = {};
             float                zoom   = 0.0f;
+            uint64_t             whole  = 0;
+            DebugLogDeltas       deltas;
+            IoLogDelta           delta;
 
 
 
@@ -1169,18 +1172,33 @@ namespace DebuggerToolPanesTests
 
             Assert::IsTrue (serial->GetLists().front()->IsVisible() && bounds.bottom > bounds.top, L"the serial log is open and laid out");
 
+            for (uint64_t cycle : { 1'000, 1'000'000 })
+            {
+                IoLogRow  row;
+
+                row.position    = cycle;
+                row.cycle       = cycle;
+                row.event.cycle = cycle;
+                row.event.kind  = IoEventKind::SerialSent;
+                delta.newer.push_back (row);
+            }
+
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial->ApplyLogDeltas (deltas, true);
+            whole = serial->GetSpan();
+
             wheel.kind        = DxuiMouseEventKind::Wheel;
             wheel.ctrl        = true;
             wheel.wheelDelta  = 1.0f;
             wheel.positionDip = POINT { (bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2 };
 
             Assert::IsTrue   (window.OnMouse (wheel));
-            Assert::AreEqual (CommLogController::kDefaultSpan / 2, serial->GetSpan(), L"over the list, the graph zoomed in");
+            Assert::AreEqual ((double) whole / 2.0, (double) serial->GetSpan(), 1.0, L"over the list, the graph zoomed in");
             Assert::AreEqual (zoom, window.GetTextZoom(), L"and the text did not");
 
             wheel.wheelDelta = -1.0f;
             Assert::IsTrue   (window.OnMouse (wheel));
-            Assert::AreEqual (CommLogController::kDefaultSpan, serial->GetSpan(), L"and back out");
+            Assert::AreEqual (whole, serial->GetSpan(), L"and back out");
         }
 
 

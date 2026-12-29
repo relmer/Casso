@@ -6,6 +6,7 @@
 #include "Devices/Network/W5100Registers.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/LogLanes.h"
 #include "Ui/Debugger/Panes/SocketEndpoints.h"
 
 
@@ -90,7 +91,8 @@ void CommGraph::BuildSerial (
 //
 //  CommGraph::AddBits
 //
-//  One byte's bits on a data lane, those inside [first, last).
+//  One byte's bits on a data lane, those inside [first, last), or the byte in
+//  one piece on a graph of too long a time to draw them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -116,6 +118,12 @@ void CommGraph::AddBits (
     //  before their bits are laid out. One bit of slack covers rounding.
     if (start >= last || start + length + (uint64_t) std::llround (perBit) <= first)
     {
+        return;
+    }
+
+    if (perBit < (double) (last - first) * kLeastBit)
+    {
+        lane.segments.push_back ({ start, start + length, 0, std::format (L"${:02X}", value) });
         return;
     }
 
@@ -358,8 +366,10 @@ std::wstring CommGraph::GetTip (
     uint64_t                       cycle,
     const CommTimeScale          & scale)
 {
-    std::wstring  time = FormatTime (cycle, scale);
-    std::wstring  text = std::format (L"{}ycle {}", time.empty() ? L"C" : time + L", c", DebuggerStatusText::FormatCount (cycle));
+    const CommTime  * at   = FindTime (scale, cycle);
+    std::wstring      time = FormatTime (cycle, scale);
+    uint64_t          base = (at != nullptr) ? std::min (at->base, cycle) : 0;
+    std::wstring      text = std::format (L"{}ycle {}", time.empty() ? L"C" : time + L", c", DebuggerStatusText::FormatCount (cycle - base));
 
 
 
@@ -412,30 +422,16 @@ CommTimeScale CommGraph::FindTimeScale (
     uint64_t                       first,
     uint64_t                       last)
 {
-    CommTimeScale  scale;
-    uint64_t       nearest = UINT64_MAX;
+    CommTimeScale  scale = LogLanes::GetTimes (rows, isNetwork ? IoLogKind::Network : IoLogKind::Serial, UINT64_MAX, first, last);
 
 
 
     for (const IoLogRow & row : rows)
     {
-        const IoEvent  & event    = row.event;
-        uint64_t         distance = (event.cycle > first) ? event.cycle - first : first - event.cycle;
+        const IoEvent  & event  = row.event;
+        bool             isByte = event.kind == IoEventKind::SerialSent || event.kind == IoEventKind::SerialReceived;
 
-        if (row.kind != DebugLogRowKind::Event)
-        {
-            continue;
-        }
-
-        if (row.wallTime != 0 && distance < nearest)
-        {
-            nearest        = distance;
-            scale.cycle    = event.cycle;
-            scale.wallTime = row.wallTime;
-        }
-
-        if (!isNetwork && event.chip == port && (event.kind == IoEventKind::SerialSent || event.kind == IoEventKind::SerialReceived) &&
-            (scale.baud == 0.0 || event.cycle < last))
+        if (!isNetwork && row.kind == DebugLogRowKind::Event && event.chip == port && isByte && (scale.baud == 0.0 || event.cycle < last))
         {
             scale.baud = Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
         }
@@ -450,7 +446,36 @@ CommTimeScale CommGraph::FindTimeScale (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommGraph::FindTime
+//
+//  The last of the scale's entries at or before a cycle, or its first one;
+//  null with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const CommTime * CommGraph::FindTime (const CommTimeScale & scale, uint64_t cycle)
+{
+    std::vector<CommTime>::const_iterator  after = std::ranges::upper_bound (scale.times, cycle, {}, &CommTime::cycle);
+
+
+
+    if (scale.times.empty())
+    {
+        return nullptr;
+    }
+
+    return (after != scale.times.begin()) ? &*std::prev (after) : &scale.times.front();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommGraph::FormatTime
+//
+//  From the entry before the cycle, and no later than the one after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -459,16 +484,27 @@ std::wstring CommGraph::FormatTime (
     const CommTimeScale  & scale)
 {
     constexpr double  kFileTimePerSecond = 1e7;
-    double            seconds            = ((double) cycle - (double) scale.cycle) / (double) kCpuClockHz;
+    const CommTime  * at                 = FindTime (scale, cycle);
+    double            seconds            = 0.0;
+    uint64_t          time               = 0;
 
 
 
-    if (scale.wallTime == 0)
+    if (at == nullptr || at->wallTime == 0)
     {
         return std::wstring();
     }
 
-    return EventLogText::FormatTime ((uint64_t) ((int64_t) scale.wallTime + std::llround (seconds * kFileTimePerSecond)));
+    seconds = ((double) cycle - (double) at->cycle) / (double) kCpuClockHz;
+    time    = (uint64_t) ((int64_t) at->wallTime + std::llround (seconds * kFileTimePerSecond));
+
+    //  The machine ran faster than its clock here.
+    if (at != &scale.times.back() && (at + 1)->wallTime != 0)
+    {
+        time = std::min (time, std::max (at->wallTime, (at + 1)->wallTime));
+    }
+
+    return EventLogText::FormatTime (time);
 }
 
 
@@ -485,18 +521,25 @@ std::wstring CommGraph::FormatSpan (
     uint64_t               cycles,
     const CommTimeScale  & scale)
 {
-    constexpr double  kMsPerSecond = 1000.0;
-    constexpr double  kTenMs       = 10.0;
-    double            ms           = (double) cycles * kMsPerSecond / (double) kCpuClockHz;
-    std::wstring      text;
+    constexpr double    kMsPerSecond      = 1000.0;
+    constexpr double    kTenMs            = 10.0;
+    constexpr double    kMostMsWithBits   = 10.0 * kMsPerSecond;
+    constexpr uint64_t  kSecondsPerMinute = 60;
+    constexpr uint64_t  kMinutesPerHour   = 60;
+    double              ms                = (double) cycles * kMsPerSecond / (double) kCpuClockHz;
+    uint64_t            seconds           = (uint64_t) std::llround (ms / kMsPerSecond);
+    uint64_t            minutes           = seconds / kSecondsPerMinute;
+    std::wstring        text;
 
 
 
-    text = (ms >= kMsPerSecond) ? std::format (L"{:.2f} s", ms / kMsPerSecond)
-         : (ms >= kTenMs)       ? std::format (L"{:.1f} ms", ms)
-                                : std::format (L"{:.2f} ms", ms);
+    text = (minutes >= kMinutesPerHour) ? std::format (L"{} h {} min", minutes / kMinutesPerHour, minutes % kMinutesPerHour)
+         : (minutes > 0)                ? std::format (L"{} min {} s", minutes, seconds % kSecondsPerMinute)
+         : (ms >= kMsPerSecond)         ? std::format (L"{:.2f} s", ms / kMsPerSecond)
+         : (ms >= kTenMs)               ? std::format (L"{:.1f} ms", ms)
+                                        : std::format (L"{:.2f} ms", ms);
 
-    if (scale.baud > 0.0)
+    if (scale.baud > 0.0 && ms < kMostMsWithBits)
     {
         text += std::format (L", {} bits at {:g} baud", DebuggerStatusText::FormatCount ((uint64_t) std::llround (ms * scale.baud / kMsPerSecond)), scale.baud);
     }

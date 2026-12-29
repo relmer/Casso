@@ -40,8 +40,9 @@ namespace DebuggerTests
                 graph.Layout  (RECT { 0, 0, CommSignalGraph::kLabelDip + kWidth, 100 }, scaler);
                 graph.SetLanes ({}, {}, kFirst, kFirst + kWidth, false);
 
-                navigator.SetGraph       (&graph);
-                navigator.SetDefaultSpan (kWidth);
+                navigator.SetGraph  (&graph);
+                navigator.SetExtent ({ 0, 100 * kFirst });
+                navigator.GetZoom().Replace ({ kWidth, std::nullopt });
             }
 
             //  The graph at the zoom's cycles, as a log's pane has it.

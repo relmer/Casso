@@ -142,6 +142,87 @@ size_t LogLanes::FindNextEntry (const Rows & rows, IoLogKind log, size_t from, s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LogLanes::GetTimes
+//
+//  A few hundred of the entries, and each that is the first after a power
+//  cycle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommTimeScale LogLanes::GetTimes (const Rows & rows, IoLogKind log, uint64_t before, uint64_t first, uint64_t last)
+{
+    constexpr uint64_t         kTimes  = 400;
+    std::pair<size_t, size_t>  entries = FindEntries (rows, log, before, first, last);
+    size_t                     end     = std::min (entries.second + 1, GetEnd (rows, before));
+    uint64_t                   step    = (last - first) / kTimes;
+    uint64_t                   next    = 0;
+    uint64_t                   base    = 0;
+    CommTimeScale              scale;
+
+
+
+    for (size_t i = entries.first; i < end; i++)
+    {
+        const IoLogRow  & row = rows[i];
+
+        if (row.kind == DebugLogRowKind::PowerCycle && row.event.cycle >= first && row.event.cycle < last)
+        {
+            scale.powerCycles.push_back (row.event.cycle);
+        }
+
+        if (!IsEntry (row, log))
+        {
+            continue;
+        }
+
+        base = row.event.cycle - std::min (row.event.cycle, row.cycle);
+
+        if (scale.times.empty() || row.event.cycle >= next || base != scale.times.back().base)
+        {
+            scale.times.push_back ({ row.event.cycle, row.wallTime, base });
+            next = row.event.cycle + step;
+        }
+    }
+
+    return scale;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogLanes::CountParts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<size_t> LogLanes::CountParts (const Rows & rows, IoLogKind log, uint64_t before, uint64_t first, uint64_t last, size_t count)
+{
+    size_t               end  = GetEnd   (rows, before);
+    size_t               from = FindFrom (rows, log, end, first);
+    size_t               to   = from;
+    double               part = (double) (last - first) / (double) count;
+    std::vector<size_t>  parts (count);
+
+
+
+    for (size_t i = 0; i < count; i++)
+    {
+        to       = FindFrom (rows, log, end, first + (uint64_t) std::llround (part * (double) (i + 1)));
+        parts[i] = to - from;
+        from     = to;
+    }
+
+    return parts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LogLanes::BuildSwitches
 //
 //  A reset, a power cycle, or a stretch that can't be rebuilt changes a switch

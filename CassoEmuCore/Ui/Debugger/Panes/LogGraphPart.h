@@ -6,10 +6,12 @@
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
+#include "Ui/Debugger/Panes/GraphBuildPace.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 
 class CommGraphSplit;
 class CommSignalGraph;
+class LogOverview;
 class DebuggerPaneFrame;
 class DebuggerPaneLook;
 struct DebuggerPaneParts;
@@ -22,11 +24,11 @@ struct DebuggerPaneParts;
 //
 //  LogGraphPart
 //
-//  The graph over a log's list, with a splitter between them. A log's graph
-//  is a class derived from this one that builds its lanes.
+//  The graph over a log's list, with a splitter between them, and over the
+//  graph a strip with the log's whole timeline. A log's graph is a class
+//  derived from this one that builds its lanes.
 //
-//  The graph is centered on the selected row, or ends at the newest one, until
-//  a zoom or a pan fixes the cycles it covers, as the serial log's graph does.
+//  The graph covers the whole timeline until a zoom, as the serial log's does.
 //  The list scrolls to a region selected on the graph, and the region's rows
 //  are marked (CommGraphNavigator).
 //
@@ -42,9 +44,9 @@ public:
 
     static constexpr int  kLabelDip = 116;
 
-    //  `name` is the graph's accessible name, and `span` the cycles it covers
-    //  until a zoom.
-    LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, uint64_t span = CommGraphZoom::kDefaultSpan);
+    //  `log` is the log whose entries the graph is built from, and `name` the
+    //  graph's accessible name.
+    LogGraphPart (const DebuggerPaneParts & parts, IoLogKind log, std::wstring name);
     virtual ~LogGraphPart();
 
     //  Creates the graph and the splitter as children of the window.
@@ -60,6 +62,7 @@ public:
     int                          GetMinimumDip  () const;
     std::vector<IDxuiControl *>  GetControls    () const;
     CommSignalGraph            & GetGraph       () const { return *m_graph; }
+    LogOverview                & GetOverview    () const { return *m_overview; }
 
     CommGraphNavigator         & GetNavigator   ()       { return m_navigator; }
 
@@ -85,9 +88,6 @@ public:
     bool                         ResetZoom        ();
 
 protected:
-    //  Whether a row is one the graph is built from.
-    virtual bool                 IsGraphRow     (const IoLogRow & row) const = 0;
-
     //  The lanes over [first, last), and which of them to show; all of them for
     //  an empty `outShown`.
     virtual void                 AddLanes       (const Rows & rows, uint64_t before, uint64_t first, uint64_t last,
@@ -124,6 +124,7 @@ private:
     void                         ShowRegion      ();
     void                         Rebuild         ();
     void                         ShowBeside      ();
+    std::optional<size_t>        FindOldest      () const;
     std::optional<size_t>        FindNewest      () const;
     std::optional<RowKey>        GetKey          (std::optional<size_t> row) const;
 
@@ -132,12 +133,14 @@ private:
     IPaneRouting                     & m_routing;
     IPaneFocus                       & m_focus;
     const DebuggerPaneLook           & m_look;
+    IoLogKind                          m_kind;
     std::wstring                       m_name;
     ChangeFn                           m_onChanged;
     CommGraphNavigator                 m_navigator;
     DxuiListView                     * m_list         = nullptr;
     ILogCycles                       * m_log          = nullptr;
     CommSignalGraph                  * m_graph        = nullptr;
+    LogOverview                      * m_overview     = nullptr;
     DxuiSplitter                     * m_splitter     = nullptr;
     std::unique_ptr<CommGraphSplit>    m_split;
     bool                               m_isShown      = true;
@@ -151,4 +154,5 @@ private:
     size_t                             m_rowCount     = 0;
     bool                               m_isAtNewest   = true;
     bool                               m_isDue        = true;
+    GraphBuildPace                     m_pace;
 };

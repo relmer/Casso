@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/CommGraphSplit.h"
 
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 
 
 
@@ -15,10 +16,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 CommGraphSplit::CommGraphSplit (
+    LogOverview      * overview,
     CommSignalGraph  * graph,
     DxuiSplitter     * splitter,
     IDxuiControl     * data,
     MinimumFn          minimum) :
+    m_overview (overview),
     m_graph    (graph),
     m_splitter (splitter),
     m_data     (data),
@@ -39,6 +42,7 @@ CommGraphSplit::CommGraphSplit (
 
 void CommGraphSplit::OnVisibilityChanged()
 {
+    m_overview->SetVisible (IsVisible() && m_isGraphShown);
     m_graph->SetVisible    (IsVisible() && m_isGraphShown);
     m_splitter->SetVisible (IsVisible() && m_isGraphShown);
     m_data->SetVisible     (IsVisible());
@@ -86,7 +90,7 @@ int CommGraphSplit::GetMinimumDip() const
         first = m_graph->GetNaturalHeightDip();
     }
 
-    return m_isGraphShown ? first + DxuiSplitter::kSashDip + m_minimum() : m_minimum();
+    return m_isGraphShown ? LogOverview::kHeightDip + first + DxuiSplitter::kSashDip + m_minimum() : m_minimum();
 }
 
 
@@ -101,7 +105,7 @@ int CommGraphSplit::GetMinimumDip() const
 
 void CommGraphSplit::OnSplitterMoved (int positionDip)
 {
-    m_graph->SetHeightDip (positionDip);
+    m_graph->SetHeightDip (positionDip - LogOverview::kHeightDip);
     Layout (RECT (m_boundsDip), m_scaler);
 }
 
@@ -120,6 +124,7 @@ void CommGraphSplit::OnSplitterMoved (int positionDip)
 
 void CommGraphSplit::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
+    RECT  strip  = {};
     RECT  graph  = boundsPx;
     RECT  data   = boundsPx;
     RECT  sash   = {};
@@ -136,9 +141,9 @@ void CommGraphSplit::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
         return;
     }
 
-    m_splitter->SetLimitsDip   (m_graph->GetMinimumHeightDip(), m_minimum());
+    m_splitter->SetLimitsDip   (LogOverview::kHeightDip + m_graph->GetMinimumHeightDip(), m_minimum());
     m_splitter->Layout         (boundsPx, scaler);
-    m_splitter->SetPositionDip (m_graph->GetHeightDip());
+    m_splitter->SetPositionDip (LogOverview::kHeightDip + m_graph->GetHeightDip());
 
     sash         = m_splitter->GetSashRect();
     graph.bottom = std::min (sash.top, boundsPx.bottom);
@@ -153,6 +158,11 @@ void CommGraphSplit::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
         m_beside->Layout (beside, scaler);
     }
 
-    m_graph->Layout (graph, scaler);
-    m_data->Layout  (data, scaler);
+    strip        = graph;
+    strip.bottom = std::min (strip.top + (LONG) scaler.ToPx (LogOverview::kHeightDip), graph.bottom);
+    graph.top    = strip.bottom;
+
+    m_overview->Layout (strip, scaler);
+    m_graph->Layout    (graph, scaler);
+    m_data->Layout     (data, scaler);
 }

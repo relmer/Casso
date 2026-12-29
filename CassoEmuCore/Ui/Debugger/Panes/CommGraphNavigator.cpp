@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 
 
 
@@ -24,6 +25,70 @@ bool CommGraphNavigator::IsOver (POINT positionPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommGraphNavigator::IsOverAny
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::IsOverAny (POINT positionPx) const
+{
+    return IsOver (positionPx) || (m_overview != nullptr && m_overview->IsOver (positionPx));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::SetOverview
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::SetOverview (LogOverview * overview)
+{
+    m_overview = overview;
+
+    m_overview->SetOnWindow ([this] (const LogOverview::Range & window, bool isNewState) { ShowRange (window, isNewState); });
+    m_overview->SetOnZoom   ([this] (bool isIn) { ZoomStep (isIn); });
+    m_overview->SetOnWhole  ([this] { Reset(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::ShowCycle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::ShowCycle (uint64_t cycle)
+{
+    Range     range = GetRange();
+    uint64_t  half  = (range.second - range.first) / 2;
+
+
+
+    if (m_zoom.GetState().IsWhole())
+    {
+        return;
+    }
+
+    if (cycle < range.first || cycle >= range.second)
+    {
+        range = { cycle - std::min (cycle, half), cycle - std::min (cycle, half) + 2 * half };
+    }
+
+    m_zoom.Replace (CommGraphZoom::FitRange (range.first, range.second, m_extent));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommGraphNavigator::GetRange
 //
 //  The cycles on the graph now, whether or not the zoom's state has a fixed
@@ -31,9 +96,9 @@ bool CommGraphNavigator::IsOver (POINT positionPx) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CommGraphNavigator::State CommGraphNavigator::GetRange() const
+CommGraphNavigator::Range CommGraphNavigator::GetRange() const
 {
-    return { m_graph->GetLast() - m_graph->GetFirst(), m_graph->GetFirst() };
+    return { m_graph->GetFirst(), m_graph->GetLast() };
 }
 
 
@@ -82,12 +147,17 @@ void CommGraphNavigator::RouteWheel (const DxuiMouseEvent & ev)
 {
     int64_t                  now          = (int64_t) GetTickCount64();
     bool                     isNewGesture = now - m_lastWheelMs > kWheelGestureMs;
-    State                    range        = GetRange();
+    Range                    range        = GetRange();
     double                   notches      = (double) ev.wheelDelta;
-    double                   step         = (double) range.span * kPanPerNotch * notches;
+    double                   step         = (double) (range.second - range.first) * kPanPerNotch * notches;
     std::optional<uint64_t>  cycle        = m_graph->GetCycleAt (ev.positionDip);
 
 
+
+    if (!cycle.has_value() && m_overview != nullptr && m_overview->IsOver (ev.positionDip))
+    {
+        cycle = std::clamp (m_overview->GetCycleAtX (ev.positionDip.x), range.first, range.second);
+    }
 
     m_lastWheelMs = now;
 
@@ -98,11 +168,11 @@ void CommGraphNavigator::RouteWheel (const DxuiMouseEvent & ev)
 
     if (ev.wheelHorizontal || ev.shift)
     {
-        SetState (CommGraphZoom::Pan (range, ev.wheelHorizontal ? step : -step), isNewGesture);
+        SetState (CommGraphZoom::Pan (range, ev.wheelHorizontal ? step : -step, m_extent), isNewGesture);
     }
     else
     {
-        SetState (CommGraphZoom::ZoomAround (range, *cycle, std::pow (kZoomPerNotch, notches)), isNewGesture);
+        SetState (CommGraphZoom::ZoomAround (range, *cycle, std::pow (kZoomPerNotch, notches), m_extent), isNewGesture);
     }
 }
 
@@ -114,7 +184,7 @@ void CommGraphNavigator::RouteWheel (const DxuiMouseEvent & ev)
 //
 //  CommGraphNavigator::SetRegion
 //
-//  The graph stays at its cycles from then on, so the region doesn't move
+//  A zoomed graph stays at its cycles from then on, so the region doesn't move
 //  under the pointer as rows are added.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -136,9 +206,9 @@ void CommGraphNavigator::SetRegion (uint64_t from, uint64_t to)
         return;
     }
 
-    if (next.has_value() && !state.first.has_value())
+    if (next.has_value() && !state.IsWhole() && !state.first.has_value())
     {
-        m_zoom.Replace (GetRange());
+        m_zoom.Replace ({ m_graph->GetLast() - m_graph->GetFirst(), m_graph->GetFirst() });
     }
 
     m_region = next;
@@ -188,7 +258,7 @@ bool CommGraphNavigator::ZoomToRegion()
         return false;
     }
 
-    SetState (CommGraphZoom::FitRange (m_region->first, m_region->second), true);
+    SetState (CommGraphZoom::FitRange (m_region->first, m_region->second, m_extent), true);
     return true;
 }
 
@@ -351,7 +421,7 @@ bool CommGraphNavigator::RoutePan (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Move && (m_isPanMoved || std::abs (ev.positionDip.x - *m_panFromX) >= kDragDip))
     {
-        SetState (CommGraphZoom::Pan (m_panFrom, (double) (*m_panFromX - ev.positionDip.x) * m_graph->GetCyclesPerPx()), !m_isPanMoved);
+        SetState (CommGraphZoom::Pan (m_panFrom, (double) (*m_panFromX - ev.positionDip.x) * m_graph->GetCyclesPerPx(), m_extent), !m_isPanMoved);
         m_isPanMoved = true;
     }
 
@@ -366,8 +436,8 @@ bool CommGraphNavigator::RoutePan (const DxuiMouseEvent & ev)
 //
 //  CommGraphNavigator::ZoomStep
 //
-//  To half or twice as many cycles, around the graph's middle, or around the
-//  row the graph moves with.
+//  To half or twice as many cycles, around the graph's middle, or from the
+//  whole timeline or a graph that moves with a row, around that row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -376,18 +446,18 @@ void CommGraphNavigator::ZoomStep (bool isIn)
     constexpr double  kIn    = 0.5;
     constexpr double  kOut   = 2.0;
     State             state  = m_zoom.GetState();
-    State             range  = GetRange();
+    Range             range  = GetRange();
     double            scale  = isIn ? kIn : kOut;
 
 
 
     if (state.first.has_value())
     {
-        state = CommGraphZoom::ZoomAround (range, *range.first + range.span / 2, scale);
+        state = CommGraphZoom::ZoomAround (range, range.first + (range.second - range.first) / 2, scale, m_extent);
     }
     else
     {
-        state.span = CommGraphZoom::ZoomAround (state, 0, scale).span;
+        state = CommGraphZoom::ScaleSpan (range, scale, m_extent);
     }
 
     SetState (state, true);
@@ -501,10 +571,11 @@ void CommGraphNavigator::FollowRow (std::optional<uint64_t> cycle)
 
 void CommGraphNavigator::MoveCursor (int steps, bool isBig, bool isSelecting)
 {
-    State                    range  = GetRange();
+    Range                    range  = GetRange();
+    uint64_t                 span   = range.second - range.first;
     uint64_t                 cursor = m_graph->GetCursorOrDefault();
     uint64_t                 anchor = cursor;
-    uint64_t                 step   = std::max<uint64_t> (1, range.span / (uint64_t) (isBig ? kCursorBigSteps : kCursorSteps));
+    uint64_t                 step   = std::max<uint64_t> (1, span / (uint64_t) (isBig ? kCursorBigSteps : kCursorSteps));
     uint64_t                 next   = (steps < 0) ? cursor - std::min (cursor, step) : cursor + step;
     std::optional<uint64_t>  first;
 
@@ -515,18 +586,20 @@ void CommGraphNavigator::MoveCursor (int steps, bool isBig, bool isSelecting)
         anchor = (cursor == m_region->first) ? m_region->second : m_region->first;
     }
 
-    if (next < *range.first)
+    next = std::clamp (next, m_extent.first, m_extent.last - 1);
+
+    if (next < range.first)
     {
         first = next;
     }
-    else if (next >= *range.first + range.span)
+    else if (next >= range.second)
     {
-        first = next + 1 - range.span;
+        first = next + 1 - span;
     }
 
     if (first.has_value())
     {
-        m_zoom.Replace ({ range.span, first });
+        m_zoom.Replace ({ span, first });
     }
 
     m_graph->SetCursor (next);

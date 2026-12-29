@@ -3,10 +3,12 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
+#include "Ui/Debugger/Panes/GraphBuildPace.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 class CommDataSplit;
 class CommGraphSplit;
+class LogOverview;
 class CommHexContent;
 class CommLogPane;
 class CommSignalGraph;
@@ -25,10 +27,10 @@ class CommSignalGraph;
 //  each of the graph's lanes, Zoom in and Zoom out, the hex view's toggles,
 //  and in the serial log one for a modem's commands.
 //
-//  The graph covers a span of cycles ending at the newest row, or centered
-//  on the row the keyboard is on, until a zoom or a pan fixes the cycles it
-//  covers. While the list is at its newest row, new rows move the graph to
-//  them. The serial graph is of that row's port. The list follows a region
+//  The graph covers the log's whole timeline until a zoom, and a strip over it
+//  has the timeline with the part the graph covers. A zoomed graph is at the
+//  row the keyboard is on, or while the list is at its newest row, moves with
+//  new rows. The serial graph is of that row's port. The list follows a region
 //  selected on the graph, and not the zoom.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -36,8 +38,6 @@ class CommSignalGraph;
 class CommLogController : public EventLogController
 {
 public:
-    static constexpr uint64_t  kDefaultSpan = CommGraphZoom::kDefaultSpan;
-
     //  The bar's ids for the region's buttons.
     static constexpr int  kZoomToRegion = 26;
     static constexpr int  kClearRegion  = kZoomToRegion + 1;
@@ -47,9 +47,10 @@ public:
 
     CommLogPane                 & GetModel       () const { return *m_model; }
     CommSignalGraph             & GetGraph       () const { return *m_graph; }
+    LogOverview                 & GetOverview    () const { return *m_overview; }
     CommHexContent              & GetHexContent  () const { return *m_hexContent; }
     DxuiHexView                 & GetHexView     () const { return *m_hex; }
-    uint64_t                      GetSpan        () const { return m_navigator.GetZoom().GetState().span; }
+    uint64_t                      GetSpan        () const;
 
     const std::optional<CommGraphNavigator::Range>  & GetRegion () const { return m_navigator.GetRegion(); }
 
@@ -127,6 +128,7 @@ private:
     IPaneTips                     & m_paneTips;
     IPanePlaces                   & m_panePlaces;
     std::unique_ptr<CommLogPane>    m_model;
+    LogOverview                   * m_overview        = nullptr;
     CommSignalGraph               * m_graph           = nullptr;
     DxuiSplitter                  * m_graphSplitter   = nullptr;
     DxuiSplitter                  * m_splitter        = nullptr;
@@ -135,6 +137,7 @@ private:
     std::unique_ptr<CommGraphSplit> m_graphSplit;
     std::unique_ptr<CommHexContent> m_hexContent;
     CommGraphNavigator              m_navigator;
+    GraphBuildPace                  m_pace;
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view

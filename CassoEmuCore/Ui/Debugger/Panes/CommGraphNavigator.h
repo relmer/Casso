@@ -6,6 +6,7 @@
 #include "Ui/Debugger/Panes/ILogCycles.h"
 
 class CommSignalGraph;
+class LogOverview;
 
 
 
@@ -34,6 +35,7 @@ class CommGraphNavigator
 public:
     using ChangedFn = std::function<void ()>;
     using State     = CommGraphZoom::State;
+    using Extent    = CommGraphZoom::Extent;
     using Range     = ILogCycles::Range;
 
     //  `onChanged` is called after a change of the cycles on the graph or of the
@@ -45,12 +47,28 @@ public:
     CommGraphZoom        & GetZoom    ()       { return m_zoom; }
     const CommGraphZoom  & GetZoom    () const { return m_zoom; }
 
+    //  The strip with the whole timeline, whose mouse and keyboard it takes too.
+    void                   SetOverview (LogOverview * overview);
+
+    //  The log's timeline, which every zoom and pan is within.
+    void                   SetExtent  (const Extent & extent) { m_extent = extent; }
+
+    //  Whether a point is over the graph's lanes, or over them or the strip.
     bool                   IsOver     (POINT positionPx) const;
+    bool                   IsOverAny  (POINT positionPx) const;
     void                   RouteWheel (const DxuiMouseEvent & ev);
     bool                   RouteDrag  (const DxuiMouseEvent & ev);
     bool                   RoutePan   (const DxuiMouseEvent & ev);
     void                   ZoomStep   (bool isIn);
-    void                   Reset      () { SetState (m_default, true); }
+
+    //  Zooms the graph to a range of cycles, as a new state or in place of the
+    //  last one, and to the whole timeline.
+    void                   ShowRange  (const Range & range, bool isNewState) { SetState (CommGraphZoom::FitRange (range.first, range.second, m_extent), isNewState); }
+    void                   Reset      ()                                     { SetState (State(), true); }
+
+    //  A zoomed graph with the cycle on it, at its middle when the graph has to
+    //  move for it. The graph stays there.
+    void                   ShowCycle  (uint64_t cycle);
 
     const std::optional<Range>  & GetRegion () const { return m_region; }
 
@@ -69,7 +87,7 @@ public:
     bool                   RouteKey     (const DxuiKeyEvent & ev, bool isOnGraph, bool isOnList);
 
     //  The graph after another row was selected at `cycle`, or none was. One
-    //  whose cycles have the row stays where it is, and any other moves to the
+    //  that has the row on it stays where it is, and any other moves to the
     //  row. With a region selected, the graph doesn't move when no row is.
     void                   FollowRow    (std::optional<uint64_t> cycle);
 
@@ -77,8 +95,6 @@ public:
     //  region.
     bool                   IsFollowingRows () const { return !m_region.has_value(); }
 
-    //  The span Reset goes back to, which the graph also starts at.
-    void  SetDefaultSpan (uint64_t span) { m_default.span = span; m_zoom.Replace (m_default); }
     bool  GoBack         ();
     bool  GoForward      ();
 
@@ -97,7 +113,7 @@ private:
         POINT      at   = {};
     };
 
-    State  GetRange      () const;
+    Range  GetRange      () const;
     void   SetState      (const State & state, bool isNewState);
     void   SetRegion     (uint64_t from, uint64_t to);
     void   PressGraph    (const DxuiMouseEvent & ev);
@@ -108,8 +124,9 @@ private:
     ChangedFn                m_onChanged;
     ChangedFn                m_onRegion;
     CommSignalGraph        * m_graph       = nullptr;
+    LogOverview            * m_overview    = nullptr;
     CommGraphZoom            m_zoom;
-    State                    m_default;
+    Extent                   m_extent;
     int64_t                  m_lastWheelMs = 0;
     std::optional<Range>     m_region;
     std::optional<Press>     m_lastPress;
@@ -118,6 +135,6 @@ private:
     int                      m_dragOffset  = 0;     // from the pointer to the end being dragged
     bool                     m_isDragMoved = false;
     std::optional<int>       m_panFromX;            // the middle button's press, and the range then
-    State                    m_panFrom;
+    Range                    m_panFrom;
     bool                     m_isPanMoved  = false;
 };

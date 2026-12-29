@@ -23,10 +23,9 @@
 class MemoryGraphPart : public LogGraphPart
 {
 public:
-    explicit MemoryGraphPart (const DebuggerPaneParts & parts) : LogGraphPart (parts, L"Memory graph") {}
+    explicit MemoryGraphPart (const DebuggerPaneParts & parts) : LogGraphPart (parts, IoLogKind::Memory, L"Memory graph") {}
 
 protected:
-    bool  IsGraphRow (const IoLogRow & row) const override;
     void  AddLanes   (const Rows & rows, uint64_t before, uint64_t first, uint64_t last,
                       std::vector<CommLane> & outLanes, std::vector<bool> & outShown) override;
 

@@ -400,6 +400,9 @@ uint32_t CommSignalGraph::GetLaneColor (size_t lane)
 //  segment that begins before the span or ends after it has no edge at the
 //  plot's end, where the level does not change.
 //
+//  On a graph of a long time many segments are in one pixel. Their edges there
+//  are drawn as one, from the lowest level to the highest.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommSignalGraph::PaintLevels (
@@ -415,21 +418,45 @@ void CommSignalGraph::PaintLevels (
     float     low    = bottom - inset;
     int       level  = lane.restLevel;
     float     x      = GetX (m_first);
+    float     from   = x;                   // where the line at this level starts
+    float     edgeX  = -1.0f;               // the edges not yet drawn, and their levels
+    int       least  = 0;
+    int       most   = 0;
     uint64_t  reach  = m_first;
     auto      levelY = [&] (int value) { return low - (low - high) * (float) std::clamp (value, 0, lane.maxLevel) / (float) lane.maxLevel; };
+    auto      flush  = [&]
+    {
+        if (edgeX >= 0.0f)
+        {
+            painter.DrawLine (edgeX, levelY (most), edgeX, levelY (least), thick, color);
+        }
+
+        edgeX = -1.0f;
+    };
     auto      run    = [&] (float to, int value)
     {
         if (value != level)
         {
-            painter.DrawLine (x, std::min (levelY (level), levelY (value)), x, std::max (levelY (level), levelY (value)), thick, color);
+            if (x > from + 0.5f)
+            {
+                painter.DrawLine (from, levelY (level), x, levelY (level), thick, color);
+            }
+
+            if (edgeX < 0.0f || std::floor (edgeX) != std::floor (x))
+            {
+                flush();
+                edgeX = x;
+                least = level;
+                most  = level;
+            }
+
+            least = std::min ({ least, level, value });
+            most  = std::max ({ most, level, value });
             level = value;
+            from  = x;
         }
 
-        if (to > x)
-        {
-            painter.DrawLine (x, levelY (level), to, levelY (level), thick, color);
-            x = to;
-        }
+        x = std::max (x, to);
     };
 
 
@@ -458,6 +485,13 @@ void CommSignalGraph::PaintLevels (
     {
         run (GetX (m_last), lane.restLevel);
     }
+
+    if (x > from)
+    {
+        painter.DrawLine (from, levelY (level), x, levelY (level), thick, color);
+    }
+
+    flush();
 }
 
 
@@ -495,6 +529,9 @@ void CommSignalGraph::PaintStates (
     float                   mid              = (top + bottom) / 2.0f;
     float                   x                = 0.0f;
     float                   width            = 0.0f;
+    float                   drawnTo          = -1.0f;
+    float                   sentTo           = -1.0f;
+    float                   receivedTo       = -1.0f;
     uint32_t                tick             = 0;
 
 
@@ -510,6 +547,15 @@ void CommSignalGraph::PaintStates (
 
         x     = GetX (segment.first);
         width = std::max (1.0f, GetX (segment.last) - x);
+
+        //  One in the same pixel as the last one drawn.
+        if (x + width < drawnTo + 0.5f)
+        {
+            continue;
+        }
+
+        drawnTo = x + width;
+
         painter.FillRect (x, top + inset, width, bottom - top - 2.0f * inset, DxuiColor::Mix (theme.ContentBackground(), color, kTintMix));
         painter.FillRect (x, top + inset, width, line, color);
         painter.FillRect (x, bottom - inset - line, width, line, color);
@@ -533,7 +579,15 @@ void CommSignalGraph::PaintStates (
             continue;
         }
 
-        x    = GetX (mark.cycle);
+        x = GetX (mark.cycle);
+
+        if (x < (mark.isReceived ? receivedTo : sentTo))
+        {
+            continue;
+        }
+
+        (mark.isReceived ? receivedTo : sentTo) = std::floor (x) + 1.0f;
+
         tick = DxuiColor::ComputeFillForContrast (mark.isReceived ? GetReceivedColor() : GetSentColor(), theme.ContentBackground(), kMinTickContrast);
         painter.FillRect (x, mark.isReceived ? mid : top + 1.0f, m_scaler.ToPxf (2.0f), mid - top - 1.0f, tick);
     }
@@ -716,8 +770,8 @@ void CommSignalGraph::PaintRegionEdges (
 //
 //  CommSignalGraph::PaintLines
 //
-//  The lines across the lanes at the marker, the keyboard's cursor, and the
-//  pointer.
+//  The lines across the lanes at each power cycle, the marker, the keyboard's
+//  cursor, and the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -733,6 +787,14 @@ void CommSignalGraph::PaintLines (
     std::optional<uint64_t>  cursor     = GetCursor();
 
 
+
+    for (uint64_t cycle : m_scale.powerCycles)
+    {
+        if (IsOnGraph (cycle))
+        {
+            painter.FillRect ((float) std::lround (GetX (cycle)), top, line, bottom - top, theme.ForegroundMuted());
+        }
+    }
 
     if (IsOnGraph (m_marker))
     {
