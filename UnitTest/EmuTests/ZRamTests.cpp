@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Core/ICoprocessor.h"
+#include "Machines/Apple2/Common/Apple80ColTextMode.h"
+#include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/Z80Card.h"
 #include "TestMachine.h"
@@ -154,14 +156,356 @@ public:
         Assert::IsTrue    (machine.GetZRam()->GetModel() == ZRam::Model::kUltra1);
     }
 
+
+
+
+
+    //  The program in both boards' manuals that lists the 64 KB banks it finds,
+    //  starting with the //c's bank 0.
+    TEST_METHOD (TheManualsProgramFindsTheBanks)
+    {
+        struct Board
+        {
+            ZRam::Model        model;
+            int                memoryKB;
+            std::vector<Byte>  banks;
+        };
+
+        const Board  kBoards[] =
+        {
+            { ZRam::Model::kNone,   0,   { 0 } },
+            { ZRam::Model::kUltra1, 256, { 0, 1, 2, 3, 4 } },
+            { ZRam::Model::kUltra2, 512, { 0, 1, 2, 3, 4, 5, 6, 7, 8 } },
+            { ZRam::Model::kUltra3, 960, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } },
+            { ZRam::Model::kZRam2,  256, { 0, 3, 7, 11, 15 } },
+            { ZRam::Model::kZRam2,  512, { 0, 1, 3, 5, 7, 9, 11, 13, 15 } },
+            { ZRam::Model::kZRam2,  768, { 0, 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15 } },
+            { ZRam::Model::kZRam2,  960, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } },
+        };
+
+        for (const Board & board : kBoards)
+        {
+            TestMachine        machine ("Apple2c", WithZRam (board.model, board.memoryKB));
+            std::vector<Byte>  found;
+
+
+
+            machine.PowerCycle();
+            Load (machine, kMain, { 0x8D, 0x09, 0xC0,       //            STA $C009
+                                    0xA0, 0x7F,             //            LDY #$7F
+                                    0x8C, 0x73, 0xC0,       // FindBanks  STY $C073
+                                    0x84, 0x00,             //            STY $00
+                                    0x98,                   //            TYA
+                                    0x49, 0xFF,             //            EOR #$FF
+                                    0x85, 0x01,             //            STA $01
+                                    0x88,                   //            DEY
+                                    0x10, 0xF3,             //            BPL FindBanks
+                                    0xA9, 0x00,             //            LDA #$00
+                                    0xA8,                   //            TAY
+                                    0xAA,                   //            TAX
+                                    0x8C, 0x73, 0xC0,       // FindThem   STY $C073
+                                    0x8D, 0x76, 0xC0,       //            STA $C076
+                                    0xC4, 0x00,             //            CPY $00
+                                    0xD0, 0x10,             //            BNE NotOne
+                                    0x98,                   //            TYA
+                                    0x49, 0xFF,             //            EOR #$FF
+                                    0xC5, 0x01,             //            CMP $01
+                                    0xD0, 0x09,             //            BNE NotOne
+                                    0xE8,                   //            INX
+                                    0x98,                   //            TYA
+                                    0x9D, 0x80, 0x03,       //            STA BankTbl,X
+                                    0xE0, 0x30,             //            CPX #$30
+                                    0xB0, 0x03,             //            BCS Done
+                                    0xC8,                   // NotOne     INY
+                                    0x10, 0xE3,             //            BPL FindThem
+                                    0xA9, 0x00,             // Done       LDA #$00
+                                    0x8D, 0x73, 0xC0,       //            STA $C073
+                                    0x8D, 0x08, 0xC0,       //            STA $C008
+                                    0x8E, 0x80, 0x03 });    //            STX BankTbl
+            machine.GetCpu()->SetPC (kMain);
+
+            for (int i = 0; i < kMaxSteps && machine.GetCpu()->GetPC() != kFindBanksEnd; i++)
+            {
+                machine.StepOne();
+            }
+
+            Assert::AreEqual ((int) kFindBanksEnd, (int) machine.GetCpu()->GetPC());
+
+            for (int i = 1; i <= machine.GetMemoryBus().ReadByte (kBankTable); i++)
+            {
+                found.push_back (machine.GetMemoryBus().ReadByte ((Word) (kBankTable + i)));
+            }
+
+            Assert::IsTrue (board.banks == found);
+        }
+    }
+
+
+
+
+
+    //  Each auxiliary memory switch, and the language card's window, uses the
+    //  selected bank.
+    TEST_METHOD (EverySwitchUsesTheSelectedBank)
+    {
+        TestMachine             machine ("Apple2c", WithZRam (ZRam::Model::kUltra2, 512));
+        MemoryBus                & bus        = machine.GetMemoryBus();
+        const std::vector<Word>    kAddresses = { 0x0010, 0x01F0, 0x0410, 0x1000, 0x2010, 0xBFFF, 0xD010, 0xE010, 0xFFF0 };
+
+
+
+        machine.PowerCycle();
+        SelectAuxMemory (bus);
+
+        for (Byte bank : { 0, 3, 5 })
+        {
+            bus.WriteByte (kBankSelect, bank);
+
+            for (Word address : kAddresses)
+            {
+                bus.WriteByte (address, (Byte) (0x40 + bank));
+            }
+
+            //  $D000 has two banks of RAM.
+            SelectLanguageCardRam (bus, 0xC08B);
+            bus.WriteByte (0xD010, (Byte) (0x60 + bank));
+            SelectLanguageCardRam (bus, 0xC083);
+        }
+
+        for (Byte bank : { 5, 0, 3 })
+        {
+            bus.WriteByte (kBankSelect, bank);
+
+            for (Word address : kAddresses)
+            {
+                Assert::AreEqual (0x40 + bank, (int) bus.ReadByte (address));
+            }
+
+            SelectLanguageCardRam (bus, 0xC08B);
+            Assert::AreEqual (0x60 + bank, (int) bus.ReadByte (0xD010));
+            SelectLanguageCardRam (bus, 0xC083);
+        }
+
+        //  80STORE and PAGE2.
+        SelectMainMemory (bus);
+        bus.WriteByte (0xC001, 0);
+        bus.WriteByte (0xC055, 0);
+        bus.WriteByte (0xC057, 0);
+        bus.WriteByte (kBankSelect, 5);
+        Assert::AreEqual (0x45, (int) bus.ReadByte (0x0410));
+        Assert::AreEqual (0x45, (int) bus.ReadByte (0x2010));
+        bus.WriteByte (0xC054, 0);
+        Assert::AreNotEqual (0x45, (int) bus.ReadByte (0x0410));
+    }
+
+
+
+
+
+    TEST_METHOD (ABankThatIsNotThereDropsWrites)
+    {
+        TestMachine  machine ("Apple2c", WithZRam (ZRam::Model::kUltra2, 256));
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.PowerCycle();
+        bus.WriteByte (0x1000, 0x11);
+        SelectAuxMemory (bus);
+        bus.WriteByte (kBankSelect, 9);
+
+        for (Word address : { 0x0010, 0x0410, 0x1000, 0x2010, 0xD010, 0xE010 })
+        {
+            bus.WriteByte (address, 0x22);
+            Assert::AreEqual (0xFF, (int) bus.ReadByte (address));
+        }
+
+        SelectMainMemory (bus);
+        Assert::AreEqual (0x11, (int) bus.ReadByte (0x1000));
+
+        //  Writes to the main language card RAM go through with the bank
+        //  selected.
+        bus.WriteByte (0xE010, 0x33);
+        Assert::AreEqual (0x33, (int) bus.ReadByte (0xE010));
+    }
+
+
+
+
+
+    TEST_METHOD (AResetDoesNotChangeTheBankAndAPowerCycleDoes)
+    {
+        TestMachine  machine ("Apple2c", WithZRam (ZRam::Model::kUltra3, 256));
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.PowerCycle();
+        SelectAuxMemory (bus);
+        bus.WriteByte (0x1000, 0x20);
+        bus.WriteByte (kBankSelect, 2);
+
+        for (Word address = 0x1000; address < 0x1100; address++)
+        {
+            bus.WriteByte (address, 0x22);
+        }
+
+        machine.SoftReset();
+        SelectAuxMemory (bus);
+        Assert::AreEqual (0x22, (int) bus.ReadByte (0x1000));
+
+        machine.PowerCycle();
+        SelectAuxMemory (bus);
+        bus.WriteByte (0x1000, 0x55);
+        bus.WriteByte (kBankSelect, 0);
+        Assert::AreEqual (0x55, (int) bus.ReadByte (0x1000));
+
+        bus.WriteByte (kBankSelect, 2);
+        Assert::IsFalse (IsFilledWith (bus, 0x1000, 0x22));
+    }
+
+
+
+
+
+    TEST_METHOD (TheScreenShowsBankZero)
+    {
+        TestMachine            machine    ("Apple2c", WithZRam (ZRam::Model::kUltra2, 512));
+        MemoryBus            & bus        = machine.GetMemoryBus();
+        std::vector<uint32_t>  text       (kWidth * kHeight, 0);
+        std::vector<uint32_t>  graphics   (kWidth * kHeight, 0);
+        std::vector<uint32_t>  textAfter  (kWidth * kHeight, 0);
+        std::vector<uint32_t>  graphAfter (kWidth * kHeight, 0);
+
+
+
+        machine.PowerCycle();
+        SelectAuxMemory (bus);
+        FillScreens     (bus, 0xC1, 0x2A);
+        machine.GetRefs().text80->Render      (nullptr, text.data(),     kWidth, kHeight);
+        machine.GetRefs().doubleHiRes->Render (nullptr, graphics.data(), kWidth, kHeight);
+
+        bus.WriteByte (kBankSelect, 5);
+        FillScreens   (bus, 0xA0, 0x55);
+        machine.GetRefs().text80->Render      (nullptr, textAfter.data(),  kWidth, kHeight);
+        machine.GetRefs().doubleHiRes->Render (nullptr, graphAfter.data(), kWidth, kHeight);
+        Assert::IsTrue (text == textAfter);
+        Assert::IsTrue (graphics == graphAfter);
+
+        //  The same fill in bank 0 is on the screen.
+        bus.WriteByte (kBankSelect, 0);
+        FillScreens   (bus, 0xA0, 0x55);
+        machine.GetRefs().text80->Render      (nullptr, textAfter.data(),  kWidth, kHeight);
+        machine.GetRefs().doubleHiRes->Render (nullptr, graphAfter.data(), kWidth, kHeight);
+        Assert::IsFalse (text == textAfter);
+        Assert::IsFalse (graphics == graphAfter);
+    }
+
+
+
+
+
+    TEST_METHOD (TheBankRegisterStartsThePaddles)
+    {
+        TestMachine  machine ("Apple2c", WithZRam (ZRam::Model::kUltra2, 256));
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.PowerCycle();
+        Load (machine, kMain, { 0xAD, 0x64, 0xC0,           // LDA $C064
+                                0x4C, 0x00, 0x03 });        // JMP $0300
+        machine.GetCpu()->SetPC (kMain);
+        machine.RunCycles (kPaddleTimeout);
+        Assert::AreEqual (0, bus.ReadByte (0xC064) & 0x80);
+
+        bus.WriteByte (kBankSelect, 1);
+        Assert::AreEqual (0x80, bus.ReadByte (0xC064) & 0x80);
+    }
+
+
+
+
+
+    TEST_METHOD (WithNoBoardTheBankRegisterDoesNothing)
+    {
+        TestMachine  machine ("Apple2c");
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.PowerCycle();
+        SelectAuxMemory (bus);
+        bus.WriteByte (0x1000, 0x44);
+        bus.WriteByte (kBankSelect, 3);
+        Assert::AreEqual (0x44, (int) bus.ReadByte (0x1000));
+    }
+
 private:
 
     static constexpr Word  kMain = 0x0300;
     static constexpr Word  kZ80  = 0x1000;
 
-    static std::function<void (MachineConfig &)> WithZRam (ZRam::Model model)
+    static constexpr Word      kBankSelect    = 0xC073;
+    static constexpr Word      kBankTable     = 0x0380;
+    static constexpr Word      kFindBanksEnd  = 0x033E;
+    static constexpr int       kMaxSteps      = 10000;
+    static constexpr uint32_t  kPaddleTimeout = 5000;
+    static constexpr int       kWidth         = 560;
+    static constexpr int       kHeight        = 384;
+
+    static std::function<void (MachineConfig &)> WithZRam (ZRam::Model model, int memoryKB = 256)
     {
-        return [model] (MachineConfig & config) { config.zramModel = (int) model; };
+        return [model, memoryKB] (MachineConfig & config) { config.zramModel = (int) model; config.zramKB = memoryKB; };
+    }
+
+    static void SelectLanguageCardRam (MemoryBus & bus, Word address)
+    {
+        bus.ReadByte (address);
+        bus.ReadByte (address);
+    }
+
+    //  RAMRD, RAMWRT, and ALTZP on, and the language card's RAM on.
+    static void SelectAuxMemory (MemoryBus & bus)
+    {
+        bus.WriteByte (0xC003, 0);
+        bus.WriteByte (0xC005, 0);
+        bus.WriteByte (0xC009, 0);
+        SelectLanguageCardRam (bus, 0xC083);
+    }
+
+    static void SelectMainMemory (MemoryBus & bus)
+    {
+        bus.WriteByte (0xC002, 0);
+        bus.WriteByte (0xC004, 0);
+        bus.WriteByte (0xC008, 0);
+    }
+
+    static void FillScreens (MemoryBus & bus, Byte text, Byte graphics)
+    {
+        for (Word address = 0x0400; address < 0x0800; address++)
+        {
+            bus.WriteByte (address, text);
+        }
+
+        for (Word address = 0x2000; address < 0x4000; address++)
+        {
+            bus.WriteByte (address, graphics);
+        }
+    }
+
+    static bool IsFilledWith (MemoryBus & bus, Word page, Byte value)
+    {
+        bool  isFilled = true;
+
+
+
+        for (Word i = 0; i < 0x100; i++)
+        {
+            isFilled = isFilled && bus.ReadByte ((Word) (page + i)) == value;
+        }
+
+        return isFilled;
     }
 
     static void Load (TestMachine & machine, Word address, std::initializer_list<Byte> bytes)

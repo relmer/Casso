@@ -273,10 +273,19 @@ void MachineHost::SetAccelerator (std::unique_ptr<ICpuClockScaler> accelerator)
 //
 //  MachineHost::SetZRam
 //
+//  The board watches $C073 through the memory bus. The //c Plus accelerator
+//  uses the same observer, and no machine has both, so removing a board that
+//  isn't there doesn't change the observer.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
 {
+    if (zram != nullptr || m_parts.zram != nullptr)
+    {
+        m_parts.memoryBus->SetIoObserver (zram.get());
+    }
+
     m_parts.zram = std::move (zram);
 }
 

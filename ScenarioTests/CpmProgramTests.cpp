@@ -96,6 +96,37 @@ public:
         PrintAndCompare (machine, kZRamDisk, "SAMPLE.SUB");
     }
 
+
+
+
+
+    //  MEGDRIVE makes a drive from the 512 KB on the board and the 52 KB of the
+    //  //c's auxiliary memory that CP/AM doesn't use.
+    TEST_METHOD (ZRam_CopiesAFileToTheRamDriveAndBack)
+    {
+        TestMachine        machine  ("Apple2c", TestMachine::Video::Timed, WithZRam);
+        const char       * name     = "CPAM60US.COM";
+        std::vector<Byte>  original = ReadFile (GuestSession::RequireFetchedDisk (kZRamDisk), name);
+        std::vector<Byte>  blank;
+        std::vector<Byte>  copied;
+
+
+
+        CpmVolume::WriteBlank (blank);
+
+        Boot (machine, kZRamDisk);
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, kDrive2, "copy.dsk", DiskFormat::Dsk, blank));
+
+        GuestProgramRig::Type (machine, "MEGDRIVE\r");
+        GuestWait::RunUntilText (machine, "Available storage space is 564k", kCommandCycles, L"MEGDRIVE finds the board's memory");
+
+        RunPip (machine, std::string ("C:=A:") + name);
+        RunPip (machine, std::string ("B:=C:") + name);
+
+        AssertSucceeded (machine.GetDiskStore().GetImage (kDiskSlot, kDrive2)->Serialize (copied));
+        Assert::IsTrue  (ReadFile (copied, name) == original, L"the copy is the same as the original");
+    }
+
 private:
 
     static constexpr const char  * kZRamDisk        = "cpam-5.1.dsk";
@@ -147,6 +178,7 @@ private:
     static void WithZRam (MachineConfig & config)
     {
         config.zramModel = (int) ZRam::Model::kUltra3;
+        config.zramKB    = 512;
 
         for (PortConfig & port : config.ports)
         {

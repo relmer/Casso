@@ -599,6 +599,32 @@ public:
     }
 
 
+    TEST_METHOD (SetZRam_UsesTheSizesTheBoardWasSoldIn)
+    {
+        SettingsPanelState  st;
+        JsonValue           json = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", json, json));
+        st.SetMemoryExpansionKB (1024);
+
+        st.SetZRam (2, 960);
+        Assert::AreEqual (2,   st.GetPrefs().zramModel);
+        Assert::AreEqual (960, st.GetPrefs().zramKB);
+        Assert::AreEqual (0,   st.GetPrefs().memoryExpansionKB);
+        Assert::IsTrue   (st.RequiresReset());
+
+        st.SetZRam (1, 960);
+        Assert::AreEqual (512, st.GetPrefs().zramKB);
+
+        st.SetZRam (9, 960);
+        Assert::AreEqual (0, st.GetPrefs().zramModel);
+        Assert::AreEqual (0, st.GetPrefs().zramKB);
+        Assert::IsFalse  (st.RequiresReset());
+    }
+
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;

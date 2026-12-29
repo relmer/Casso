@@ -76,6 +76,14 @@ public:
     Byte        * GetAuxBuffer ()       { return m_auxRam.data (); }
     const Byte  * GetAuxBuffer () const { return m_auxRam.data (); }
 
+    // The banks of an auxiliary memory board. Bank 0 is the machine's 64 KB,
+    // which GetAuxBuffer returns and the video always comes from. `banks` lists
+    // the board's numbers. With any other number selected, reads return $FF and
+    // writes are dropped. A power cycle selects bank 0, and a reset doesn't
+    // change the bank.
+    void  SetAuxBanks    (std::span<const Byte> banks);
+    void  SelectAuxBank  (Byte bank);
+
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
     // owns the CxxxRomRouter device that is registered on the bus.
@@ -134,6 +142,9 @@ private:
     int             GetExpansionSlot      () const;
     void            AddMapDiagnostics     (DiagnosticsSnapshot & snapshot) const;
     HRESULT         LoadClockState        (StateReader & reader);
+    void            AttachAuxBanks        ();
+
+    static bool     IsInBuffer            (const vector<Byte> & buffer, const Byte * page);
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;
@@ -141,6 +152,22 @@ private:
     LanguageCard         *   m_lc          = nullptr;
     vector<Byte>             m_auxRam;
     RamPages                 m_auxPages;           // marks aux RAM's written pages; see RamPages
+
+    // The board's other banks. The selected one is where auxiliary reads and
+    // writes go: for a bank that isn't there, m_noRam for reads and
+    // m_droppedRam for writes. Both are empty on a machine with no board.
+    struct AuxBank
+    {
+        vector<Byte>  ram;
+        RamPages      pages;
+    };
+
+    std::map<Byte, AuxBank>  m_auxBanks;
+    vector<Byte>             m_noRam;
+    vector<Byte>             m_droppedRam;
+    Byte                 *   m_auxRead     = nullptr;
+    Byte                 *   m_auxWrite    = nullptr;
+
     CxxxRomRouter            m_cxxxRouter;
 
     std::unique_ptr<NoSlotClock>  m_clock;

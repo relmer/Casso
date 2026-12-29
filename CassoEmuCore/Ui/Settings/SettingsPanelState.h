@@ -398,7 +398,10 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
-    // The Applied Engineering Z-RAM, which only a //c has the sockets for.
+    // The Applied Engineering Z-RAM, which only a //c has the sockets for. A
+    // board uses the memory expansion's space, so selecting one sets the
+    // expansion to none. memoryKB is changed to a size the board was sold in.
+    void       SetZRam                  (int model, int memoryKB);
     bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }

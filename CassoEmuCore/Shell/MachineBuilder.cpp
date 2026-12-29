@@ -1062,7 +1062,7 @@ void MachineBuilder::WireZRam (const MachineConfig & config)
 
     if (model != ZRam::Model::kNone && mmu != nullptr && m_host.GetCurrentMachineName() == L"Apple2c")
     {
-        zram = std::make_unique<ZRam> (model, config.zramKB, m_host.GetMemoryBus(), *mmu->GetCxxxRouter());
+        zram = std::make_unique<ZRam> (model, config.zramKB, m_host.GetMemoryBus(), *mmu);
 
         m_host.GetRefs().coprocessor = zram->GetZ80Card();
         m_host.SetZRam (std::move (zram));

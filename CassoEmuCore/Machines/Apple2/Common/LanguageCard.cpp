@@ -21,6 +21,10 @@
 static constexpr Word  kLc4KSize           = 0x1000;
 static constexpr Word  kLcHighSize         = 0x2000;
 static constexpr Word  kLcRomDataSize      = 0x3000;
+
+//  Where bank 2 and $E000-$FFFF are in a RAM of LanguageCard::kAuxRamSize.
+static constexpr Word  kAuxBank2Offset     = 0x1000;
+static constexpr Word  kAuxHighOffset      = 0x2000;
 static constexpr Word  kLcWindowStart      = 0xD000;
 static constexpr Word  kLcBank2Last        = 0xDFFF;
 static constexpr Word  kLcHighStart        = 0xE000;
@@ -217,12 +221,17 @@ void LanguageCard::ApplySwitch (Byte switchAddr, bool isWrite)
 
 Byte * LanguageCard::SelectBank4K (Word address)
 {
-    bool  altZp = m_mmu != nullptr && m_mmu->GetAltZp();
+    bool  altZp = IsAuxSelected();
     bool  bank2 = (m_flags & kLcFlagBank2) != 0;
 
 
 
     UNREFERENCED_PARAMETER (address);
+
+    if (altZp && m_auxRam != nullptr)
+    {
+        return m_auxRam + (bank2 ? kAuxBank2Offset : 0);
+    }
 
     return altZp ? (bank2 ? m_ramBank2Aux.data()  : m_ramBank1Aux.data())
                  : (bank2 ? m_ramBank2Main.data() : m_ramBank1Main.data());
@@ -243,13 +252,53 @@ Byte * LanguageCard::SelectBank4K (Word address)
 
 Byte * LanguageCard::SelectMainHigh (Word address)
 {
-    bool  altZp = m_mmu != nullptr && m_mmu->GetAltZp();
+    bool  altZp = IsAuxSelected();
 
 
 
     UNREFERENCED_PARAMETER (address);
 
+    if (altZp && m_auxRam != nullptr)
+    {
+        return m_auxRam + kAuxHighOffset;
+    }
+
     return altZp ? m_ramAuxHigh.data() : m_ramMainHigh.data();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsAuxSelected
+//
+//  Whether ALTZP routes the window to the auxiliary side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LanguageCard::IsAuxSelected() const
+{
+    return m_mmu != nullptr && m_mmu->GetAltZp();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SelectAuxRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LanguageCard::SelectAuxRam (Byte * ram, bool isWritable)
+{
+    m_auxRam        = ram;
+    m_isAuxWritable = isWritable;
+
+    RebindWindow();
 }
 
 
@@ -297,13 +346,14 @@ Byte LanguageCard::ReadRam (Word address)
 
 void LanguageCard::WriteRam (Word address, Byte value)
 {
-    bool    canWrite = (m_flags & kLcFlagWriteRam) != 0;
+    bool    canWrite = (m_flags & kLcFlagWriteRam) != 0 && (m_isAuxWritable || !IsAuxSelected());
     Byte *  bank     = nullptr;
 
 
 
     // Mirrors ReadRam's window split. WRITERAM un-latched means the card is
-    // write-protected and the store is simply dropped.
+    // write-protected and the store is simply dropped, as is one to an
+    // auxiliary bank that the board doesn't have.
     if (canWrite && address >= kLcWindowStart && address <= kLcBank2Last)
     {
         bank = SelectBank4K (address);
@@ -334,8 +384,8 @@ void LanguageCard::WriteRam (Word address, Byte value)
 
 const Byte * LanguageCard::GetWriteTarget (Word address) const
 {
-    bool  canWrite = (m_flags & kLcFlagWriteRam) != 0;
-    bool  altZp    = m_mmu != nullptr && m_mmu->GetAltZp();
+    bool  altZp    = IsAuxSelected();
+    bool  canWrite = (m_flags & kLcFlagWriteRam) != 0 && (m_isAuxWritable || !altZp);
     bool  bank2    = (m_flags & kLcFlagBank2) != 0;
 
 
@@ -343,6 +393,12 @@ const Byte * LanguageCard::GetWriteTarget (Word address) const
     if (!canWrite || address < kLcWindowStart)
     {
         return nullptr;
+    }
+
+    if (altZp && m_auxRam != nullptr)
+    {
+        return m_auxRam + ((address >= kLcHighStart) ? kAuxHighOffset + (address - kLcHighStart)
+                                                     : (bank2 ? kAuxBank2Offset : 0) + (address - kLcWindowStart));
     }
 
     if (address <= kLcBank2Last)
