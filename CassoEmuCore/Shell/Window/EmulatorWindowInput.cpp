@@ -2433,7 +2433,7 @@ bool EmulatorShell::HandleHostMetaShortcut (WPARAM vk, bool ctrlHeld, bool altHe
 //
 //  Submits the host modifier state to the game-port mixer as the //e modifier
 //  keys' contribution: left Alt -> Open Apple (PB0, $C061), right Alt ->
-//  Closed Apple (PB1, $C062), Shift -> Shift (PB2, $C063). GetKeyState gives
+//  Closed Apple (PB1, $C062), Shift -> Shift ($C063). GetKeyState returns
 //  the canonical left/right state, so a modifier stays asserted while either
 //  physical key is still down. A no-op on the ][/][+ where the keyboard is
 //  not an Apple //e keyboard.
@@ -2444,7 +2444,6 @@ void EmulatorShell::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
 {
     constexpr size_t  kOpenAppleButton  = 0;
     constexpr size_t  kSolidAppleButton = 1;
-    constexpr size_t  kShiftButton      = 2;
     HRESULT           hr                = S_OK;
     auto            * iieKbd            = m_machine.GetRefs().iieKeyboard;
     bool              isAlt             = vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU;
@@ -2461,7 +2460,7 @@ void EmulatorShell::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
     }
     else
     {
-        m_appleModifierContribution.buttons.set (kShiftButton, keyDown);
+        m_appleModifierContribution.isShiftDown = keyDown;
     }
 
     m_gamePortMixer.Submit (GamePortSource::AppleModifierKeys, m_appleModifierContribution);

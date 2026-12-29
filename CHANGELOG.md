@@ -30,6 +30,9 @@ Entries before versioning was introduced use dates only.
 - Fix the window opening at about half its normal size when the first launch
   starts minimized.
 - Fix shadow alignment on the 3D monitor.
+- Fix the Shift key on the //e reading backward at `$C063`. Bit 7 is now 1 with
+  Shift up and 0 with it down, as on later //e boards. A controller's PB2 button
+  does nothing on a //e, because the Shift key uses that input.
 
 #### Casso Explorer
 

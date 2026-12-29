@@ -63,6 +63,7 @@ private:
 
     static void WritePaddles (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
     static void WriteButtons (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+    static void WriteShift   (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
     static void WriteJacks   (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
 
     std::shared_mutex  & m_lifetimeLock;

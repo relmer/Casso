@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Shell/EmulatorShell.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -59,6 +60,8 @@ public:
     class TestShell : public EmulatorShell
     {
     public:
+        using EmulatorShell::m_gamePortMixer;
+
         bool  IsSwallowArmed() const            { return m_swallowMetaChar; }
         void  ArmSwallow     (bool armed)       { m_swallowMetaChar = armed; }
         void  SetViewport    (DxuiViewport * v) { m_viewport = v; }
@@ -210,5 +213,30 @@ public:
         (void) host->OnKeyDown ('A', 0);
 
         Assert::AreEqual (1, viewport.keys, L"and a guest keydown goes through");
+    }
+
+
+    TEST_METHOD (ShiftReachesTheMixerAsShiftAndNotAsPb2)
+    {
+        std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+        IDxuiViewportInputSink *    input    = shell.get();
+        Apple2eKeyboard             keyboard;
+        DxuiKeyEvent                ev;
+
+
+        shell->GetMachine().GetRefs().keyboard    = &keyboard;
+        shell->GetMachine().GetRefs().iieKeyboard = &keyboard;
+
+        ev.kind = DxuiKeyEventKind::Down;
+        ev.vk   = VK_SHIFT;
+        (void) input->OnViewportKey (ev);
+
+        Assert::IsTrue (shell->m_gamePortMixer.GetTargetState().isShiftDown);
+        Assert::IsTrue (shell->m_gamePortMixer.GetTargetState().buttons.none(), L"PB2 is a different input");
+
+        ev.kind = DxuiKeyEventKind::Up;
+        (void) input->OnViewportKey (ev);
+
+        Assert::IsFalse (shell->m_gamePortMixer.GetTargetState().isShiftDown);
     }
 };

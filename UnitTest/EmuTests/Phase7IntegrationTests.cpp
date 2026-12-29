@@ -292,9 +292,9 @@ public:
         Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven),
             L"$C062 bit 7 must read 0 with Closed Apple released");
-        Assert::AreEqual (Byte (0x00),
+        Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven),
-            L"$C063 bit 7 must read 0 with Shift released");
+            L"$C063 bit 7 must read 1 with Shift released");
 
         machine.GetRefs().iieKeyboard->SetOpenApple   (true);
         machine.GetRefs().iieKeyboard->SetClosedApple (true);
@@ -306,9 +306,9 @@ public:
         Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven),
             L"$C062 bit 7 must read 1 with Closed Apple pressed");
-        Assert::AreEqual (kBitSeven,
+        Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven),
-            L"$C063 bit 7 must read 1 with Shift pressed");
+            L"$C063 bit 7 must read 0 with Shift pressed");
 
         machine.GetRefs().iieKeyboard->SetOpenApple   (false);
         machine.GetRefs().iieKeyboard->SetClosedApple (false);
@@ -318,7 +318,7 @@ public:
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC061) & kBitSeven));
         Assert::AreEqual (Byte (0x00),
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC062) & kBitSeven));
-        Assert::AreEqual (Byte (0x00),
+        Assert::AreEqual (kBitSeven,
             static_cast<Byte> (machine.GetMemoryBus().ReadByte (0xC063) & kBitSeven));
     }
 };
