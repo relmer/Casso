@@ -79,6 +79,11 @@ public:
 
     void  Update (const ReadTestData & data, const ReadTestProgress & progress);
 
+    //  The heading, for a page that has it in its status row. Such a page calls
+    //  SetHeadingShown (false) before it creates the view's controls.
+    void                  SetHeadingShown (bool isShown) { m_isHeadingShown = isShown; }
+    const std::wstring  & GetHeading      () const       { return m_headingText; }
+
     std::vector<IDxuiControl *>  GetStops  () const;
     DxuiSegmentedControl       * GetPicker () const { return m_picker; }
 
@@ -109,21 +114,24 @@ private:
     void  CreateBelow       (DxuiScrollPanel & panel, DiskPictureLegend * legend);
     void  CreateScanPicture (DxuiScrollPanel & panel, const RecoveryScanData & data);
     void  CreateText        (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next);
+    void  SetHeading        (const std::wstring & heading);
     void  Highlight         (int file);
     void  ApplyGrid         ();
     int   PlaceLabel        (DxuiScrollPanel & panel, DxuiLabel * label, int left, int right, int top) const;
 
-    IDriveTestHost                             & m_host;
-    MeasureFn                                    m_measure;
-    ReadTestData                                 m_data;
-    std::array<DiskPicture *, 2>                 m_pictures = {};
-    std::array<DxuiLabel *, 2>                   m_captions = {};
-    DiskPictureLegend                          * m_legend   = nullptr;
-    DxuiSegmentedControl                       * m_picker   = nullptr;
-    DxuiLabel                                  * m_heading  = nullptr;
-    DxuiLabel                                  * m_detail   = nullptr;
-    DxuiLabel                                  * m_next     = nullptr;
-    DiskFileList                               * m_files    = nullptr;
-    bool                                         m_isGrid   = false;
+    IDriveTestHost                & m_host;
+    MeasureFn                       m_measure;
+    ReadTestData                    m_data;
+    std::array<DiskPicture *, 2>    m_pictures       = {};
+    std::array<DxuiLabel *, 2>      m_captions       = {};
+    DiskPictureLegend             * m_legend         = nullptr;
+    DxuiSegmentedControl          * m_picker         = nullptr;
+    DxuiLabel                     * m_heading        = nullptr;
+    DxuiLabel                     * m_detail         = nullptr;
+    DxuiLabel                     * m_next           = nullptr;
+    DiskFileList                  * m_files          = nullptr;
+    bool                            m_isGrid         = false;
+    bool                            m_isHeadingShown = true;
+    std::wstring                    m_headingText;
 };
 

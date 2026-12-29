@@ -72,7 +72,8 @@ void CrossCheckRun::Start()
     m_shared = std::make_shared<Shared> (TextEncoding::WideToUtf8 (m_driveA.label), TextEncoding::WideToUtf8 (m_driveB.label));
     m_end     = DriveSuiteEnd::Running;
     m_state   = State::Running;
-    m_startMs = GetNow();
+
+    m_clock.Start();
 }
 
 
@@ -175,6 +176,8 @@ void CrossCheckRun::Reset()
     m_shared = nullptr;
     m_state  = State::Setup;
     m_end    = DriveSuiteEnd::Running;
+
+    m_clock.Clear();
 }
 
 
@@ -199,7 +202,11 @@ bool CrossCheckRun::Refresh()
         isEnded = m_end != DriveSuiteEnd::Running;
 
         m_state = isEnded ? State::Ended : State::Running;
-        m_endMs = GetNow();
+
+        if (isEnded)
+        {
+            m_clock.End();
+        }
     }
 
     return isEnded;
@@ -277,6 +284,11 @@ std::wstring CrossCheckRun::GetStateText() const
         return CrossCheck::GetEndText (m_end);
     }
 
+    if (m_clock.IsPaused())
+    {
+        return TestClock::kPausedText;
+    }
+
     if (snapshot.current < CrossCheck::kStepCount)
     {
         text = std::format (L"Step {} of {}: {}", snapshot.current + 1, CrossCheck::kStepCount,
@@ -284,27 +296,6 @@ std::wstring CrossCheckRun::GetStateText() const
     }
 
     return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CrossCheckRun::GetTimeText
-//
-//  The time since the start, or the total once the cross-check ended.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CrossCheckRun::GetTimeText() const
-{
-    int64_t  now = (m_state == State::Ended) ? m_endMs : GetNow();
-
-
-
-    return (m_state == State::Setup) ? std::wstring() : std::format (L"Time {}", DriveSuiteRun::FormatElapsed (now - m_startMs));
 }
 
 

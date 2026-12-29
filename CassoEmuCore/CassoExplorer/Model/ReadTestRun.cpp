@@ -22,6 +22,8 @@ void ReadTestRun::Start()
     {
         m_shared = std::make_shared<Shared>();
         m_state  = State::Running;
+
+        m_clock.Start();
     }
 }
 
@@ -131,9 +133,28 @@ void ReadTestRun::Reset()
     {
         m_shared = nullptr;
         m_state  = State::Setup;
+        m_clock.Clear();
         m_comparedRunId.clear();
         m_comparedLabel.clear();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestRun::Abandon
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestRun::Abandon()
+{
+    m_state  = State::Setup;
+    m_shared = nullptr;
+
+    m_clock.Clear();
 }
 
 
@@ -155,6 +176,7 @@ bool ReadTestRun::Refresh()
     if (isEnded)
     {
         m_state = State::Ended;
+        m_clock.End();
     }
 
     return isEnded;

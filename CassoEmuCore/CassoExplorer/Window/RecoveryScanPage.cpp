@@ -101,6 +101,7 @@ void RecoveryScanPage::Stop()
     {
         m_run.RequestStop();
         CancelSession();
+        SetAction (L"Stop", false, false, [this]() { Stop(); });
     }
 }
 
@@ -110,17 +111,18 @@ void RecoveryScanPage::Stop()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RecoveryScanPage::Reset
+//  RecoveryScanPage::Restart
 //
-//  Back to the page before a scan.
+//  Scans the disk again at once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RecoveryScanPage::Reset()
+void RecoveryScanPage::Restart()
 {
     m_run.Reset();
+    m_savedRunId.clear();
 
-    RequestRebuild();
+    Start();
 }
 
 
@@ -156,6 +158,7 @@ void RecoveryScanPage::Refresh()
     else if (IsRunning())
     {
         m_view.UpdateScan (m_run.GetData(), m_run.GetProgress());
+        ApplyStatus();
         m_host.Invalidate();
     }
 }
@@ -176,27 +179,68 @@ void RecoveryScanPage::CreateControls()
 
 
 
-    BeginControls (kTitle);
-
     m_builtState = state;
 
-    if (state == RecoveryScanRun::State::Setup)
+    if (state == RecoveryScanRun::State::Ended)
     {
-        CreateSetup (L"Saves what can be read from a failing disk. Every sector is read once first, and the tracks with errors are then read many times. "
-                     L"Each track with errors takes about two minutes.", [this]() { Start(); });
+        CreateEnded();
     }
     else if (state == RecoveryScanRun::State::Running)
     {
         m_view.CreateScanRunning (*m_panel);
-        m_view.UpdateScan        (m_run.GetData(), m_run.GetProgress());
+        m_view.UpdateScan (m_run.GetData(), m_run.GetProgress());
 
         AddViewStops();
-        AddButton (L"Stop", false, [this]() { Stop(); });
+        SetNote   (kNeverWrites);
+        SetAction (L"Stop", false, m_run.CanStop(), [this]() { Stop(); });
     }
     else
     {
-        CreateEnded();
+        SetNote   (kNeverWrites);
+        SetAction (L"Start", true, m_run.CanStart(), [this]() { Start(); });
     }
+
+    ApplyStatus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RecoveryScanPage::GetIntroText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RecoveryScanPage::GetIntroText() const
+{
+    return L"Saves what can be read from a failing disk. Every sector is read once first, and the tracks with errors are then read many times. "
+           L"Each track with errors takes about two minutes.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RecoveryScanPage::ApplyStatus
+//
+//  The verdict of a test that ended, the track of one that runs, or why the last
+//  one didn't start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RecoveryScanPage::ApplyStatus()
+{
+    bool         isSetup = m_run.GetState() == RecoveryScanRun::State::Setup;
+    bool         isEnded = m_run.GetState() == RecoveryScanRun::State::Ended;
+    DriveHealth  health  = isEnded ? DriveTestTreeModel::GetRecoveryHealth (m_run.GetData()) : DriveHealth::Untested;
+
+
+
+    SetStatus (isSetup ? m_failure : m_view.GetHeading(), isSetup && !m_failure.empty(), m_run.GetTimeText(), health);
 }
 
 
@@ -227,10 +271,10 @@ void RecoveryScanPage::CreateEnded()
 
     if (canSave)
     {
-        AddButton (L"Save disk image...", true, [this]() { SaveImage(); });
+        AddFollowUp (L"Save disk image...", true, [this]() { SaveImage(); });
     }
 
-    AddButton (L"Run again", !canSave, [this]() { Reset(); });
+    SetAction (L"Scan again", !canSave, true, [this]() { Restart(); });
 }
 
 

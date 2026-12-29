@@ -41,6 +41,7 @@ public:
     static constexpr int    kSectionGapDip    = 24;
     static constexpr int    kRowGapDip        = 8;
     static constexpr int    kRowHeightDip     = 32;
+    static constexpr int    kLabelHeightDip   = 20;
     static constexpr int    kHeadingHeightDip = 24;
     static constexpr int    kCaptionWidthDip  = 120;
     static constexpr int    kPageWidthDip     = 720;
@@ -67,25 +68,13 @@ public:
     bool            BeginRename        () override;
     bool            IsEditing          () const override;
 
-protected:
-    virtual void  CreateControls () = 0;
-    virtual void  PlaceControls  (int left, int right, int top) = 0;
+    //  What a page and its views make their controls with. A control is made in
+    //  the panel GetPanel returns.
+    IDriveTestHost   & GetHost  () { return m_host; }
+    DxuiScrollPanel  & GetPanel () { return *m_panel; }
 
-    //  Drops every control and creates them again, visible. RequestRebuild
-    //  does it at the next ApplyPending, for a change made in a control's
-    //  handler.
-    void  Rebuild        ();
-    void  RequestRebuild ();
-
-    void  AddStop     (IDxuiControl & control);
-    void  FocusAt     (int index, bool isRevealed = true);
-    int   GetNextStop (int from, bool backward) const;
-
-    //  Makes the page's header and adds its controls to the walk. PlaceHeader
-    //  returns the top of what follows it. A rename ends by calling
-    //  `onRename` with the new label.
-    void  CreateHeader (const DriveHeaderModel & model, DriveTestHeader::RenameFn onRename, DriveTestHeader::ActionFn onLink);
-    int   PlaceHeader  (int left, int right, int top);
+    //  A control that Tab visits, in the order added.
+    void  AddStop (IDxuiControl & control);
 
     DxuiLabel  * CreateLabel   (const std::wstring & text, DxuiTextRole role = DxuiTextRole::Body);
     DxuiLabel  * CreateHeading (const std::wstring & text);
@@ -106,6 +95,47 @@ protected:
 
     int  ToPx (int dip) const;
 
+    //  The lines of a label's text; 0 for no text.
+    static int  GetLineCount (const DxuiLabel & label);
+
+protected:
+    virtual void  CreateControls () = 0;
+    virtual void  PlaceControls  (int left, int right, int top) = 0;
+
+    //  The page's panels: one, or more for a page with areas. CreateAreas fills
+    //  them, and LayoutAreas places the controls in the column from `left` to
+    //  `right` and lays the panels out in `content`.
+    virtual void  CreatePanels ();
+    virtual void  RemovePanels ();
+    virtual void  ShowPanels   (bool isShown);
+    virtual void  CreateAreas  ();
+    virtual void  LayoutAreas  (const RECT & content, int left, int right);
+
+    //  The stop that has the focus after a rebuild deleted the one that had it.
+    virtual IDxuiControl  * FindMainButton () const;
+
+    //  Drops every control and creates them again, visible. RequestRebuild
+    //  does it at the next ApplyPending, for a change made in a control's
+    //  handler.
+    void  Rebuild        ();
+    void  RequestRebuild ();
+
+    DxuiScrollPanel  * AddPanel    ();
+    void               RemovePanel (DxuiScrollPanel *& panel);
+
+    void  FocusAt     (int index, bool isRevealed = true);
+    int   GetNextStop (int from, bool backward) const;
+
+    //  Moves the focus off a control that was hidden or disabled, to the next
+    //  stop, or the one before it.
+    void  LeaveUnusableStop ();
+
+    //  Makes the page's header and adds its controls to the walk. PlaceHeader
+    //  returns the top of what follows it. A rename ends by calling
+    //  `onRename` with the new label.
+    void  CreateHeader (const DriveHeaderModel & model, DriveTestHeader::RenameFn onRename, DriveTestHeader::ActionFn onLink);
+    int   PlaceHeader  (int left, int right, int top);
+
     IDriveTestHost                    & m_host;
     std::unique_ptr<DriveTestHeader>    m_header;
     DxuiScrollPanel                   * m_panel     = nullptr;
@@ -113,11 +143,10 @@ protected:
     bool                                m_isVisible = false;
 
 private:
-    void         CreatePanel      ();
-    void         EndRename        (bool isCommitted);
-    int          FindStop         (const IDxuiControl * control) const;
-    void         FocusFirstButton ();
-    static bool  IsUsable         (const IDxuiControl & control);
+    void         EndRename    (bool isCommitted);
+    int          FindStop     (const IDxuiControl * control) const;
+    void         RestoreFocus (int index, const std::string & kind);
+    static bool  IsUsable     (const IDxuiControl & control);
 
     std::vector<IDxuiControl *>  m_stops;
     int                          m_focused          = -1;

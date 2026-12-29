@@ -141,7 +141,9 @@ private:
     void  RefreshPages     ();
     void  HideAllPages     ();
     void  OpenTest         (const std::string & driveId, DriveAction action);
-    void  OpenTestPage     (const Drive & drive, const std::string & link);
+    void  OpenTestPage     (const Drive & drive, const std::string & link, std::optional<DriveTestKind> kind = std::nullopt);
+    void  ShowPageTitle    (const std::wstring & test, const std::wstring & drive);
+    bool  IsTiming         ();
     bool  ShowRunningTest  (const std::string & driveId);
     bool  OpenSuite        (const std::string & driveId, DriveSuiteKind kind = DriveSuiteKind::Full);
     void  StartTestAll     (const std::string & computerId);

@@ -761,6 +761,36 @@ DriveHealth DriveTestTreeModel::GetSpeedHealth (double rpm)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeModel::GetVerifyHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetVerifyHealth (const std::vector<VerifySector> & sectors)
+{
+    VerifyTotals  totals;
+    DriveHealth   health  = DriveHealth::Untested;
+    int           failing = 0;
+
+
+
+    TrackVerifyTest::ComputeTotals (sectors, totals);
+
+    failing = totals.sectorsTested - totals.sectorsPassed;
+
+    if (totals.sectorsTested != 0)
+    {
+        health = (failing == 0 && totals.totalFailures == 0) ? DriveHealth::Good : (failing <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
+    }
+
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeModel::GetReportHealth
 //
 //  A speed report with no result, and a verify with no sector tested, have
@@ -773,22 +803,17 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     HRESULT                    hr          = S_OK;
     DriveHealth                health      = DriveHealth::Untested;
     std::vector<VerifySector>  sectors;
-    VerifyTotals               totals;
     StepperRun                 stepper;
     AlignmentRun               alignment;
     CrossCheckData             crossData;
     CrossCheckResult           crossResult;
     CrossCheckSide             crossSide   = CrossCheckSide::A;
     ReadTestData               readData;
-    ReadCounts                 readCounts;
     RecoveryScanData           scanData;
     SurfaceData                surface;
-    RecoveryCounts             scanCounts;
     double                     rpm         = 0.0;
-    int                        failing     = 0;
     bool                       isSpeed     = report.testId == DriveSpeedTest::kTestId;
     bool                       isComplete  = report.status == DiagnosticStatus::Complete;
-    bool                       hasTested   = false;
 
 
 
@@ -805,13 +830,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         hr = TrackVerifyTest::DecodeSectors (report.results, sectors);
         CHR (hr);
 
-        TrackVerifyTest::ComputeTotals (sectors, totals);
-
-        hasTested = totals.sectorsTested != 0;
-        BAIL_OUT_IF (!hasTested, S_OK);
-
-        failing = totals.sectorsTested - totals.sectorsPassed;
-        health  = (failing == 0 && totals.totalFailures == 0) ? DriveHealth::Good : (failing <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
+        health = GetVerifyHealth (sectors);
     }
     else if (report.testId == StepperTest::kTestId)
     {
@@ -841,16 +860,14 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         hr = ReadTestData::Decode (report.results, readData);
         CHR (hr);
 
-        readCounts = readData.GetCounts();
-        health     = readData.IsOnlyProtected() ? DriveHealth::Warning : readCounts.unreadable > 0 ? DriveHealth::Bad : readCounts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
+        health = GetReadHealth (readData);
     }
     else if (report.testId == DiskRecoveryScan::kTestId)
     {
         hr = RecoveryScanData::Decode (report, scanData);
         CHR (hr);
 
-        scanCounts = scanData.GetCounts();
-        health     = scanCounts.unreadable > 0 ? DriveHealth::Bad : scanCounts.recovered + scanCounts.reconstructed > 0 ? DriveHealth::Warning : DriveHealth::Good;
+        health = GetRecoveryHealth (scanData);
     }
     else if (report.testId == SurfaceTest::kTestId)
     {
@@ -861,6 +878,60 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     }
 
 Error:
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetReadHealth
+//
+//  Untested for a test that didn't finish.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetReadHealth (const ReadTestData & data)
+{
+    DriveHealth  health = DriveHealth::Untested;
+    ReadCounts   counts = data.GetCounts();
+
+
+
+    if (data.status == DiagnosticStatus::Complete)
+    {
+        health = data.IsOnlyProtected() ? DriveHealth::Warning : counts.unreadable > 0 ? DriveHealth::Bad : counts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
+    }
+
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetRecoveryHealth
+//
+//  Untested for a scan that didn't finish.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetRecoveryHealth (const RecoveryScanData & data)
+{
+    DriveHealth     health = DriveHealth::Untested;
+    RecoveryCounts  counts = data.GetCounts();
+
+
+
+    if (data.status == DiagnosticStatus::Complete)
+    {
+        health = counts.unreadable > 0 ? DriveHealth::Bad : counts.recovered + counts.reconstructed > 0 ? DriveHealth::Warning : DriveHealth::Good;
+    }
+
     return health;
 }
 

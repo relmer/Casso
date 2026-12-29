@@ -16,12 +16,13 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title)
+void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title, const OpenFn & onOpen)
 {
     DriveTestPrompt::Request  request;
     std::wstring              text;
     int                       answer = IDCANCEL;
     UINT                      icon   = MB_ICONWARNING;
+    bool                      isOpen = false;
 
 
 
@@ -34,6 +35,16 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
 
     while (prompt.TryTakeRequest (request))
     {
+        if (!isOpen)
+        {
+            isOpen = true;
+
+            if (onOpen)
+            {
+                onOpen (true);
+            }
+        }
+
         text = TextEncoding::NarrowToWide (request.text);
 
         if (request.kind == DriveTestPrompt::Kind::Confirm)
@@ -63,6 +74,11 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
 
         icon = (request.kind == DriveTestPrompt::Kind::Blocked) ? MB_ICONERROR : MB_ICONWARNING;
         context.messageBoxes.Show (hwnd, context.theme, text, title, MB_OK | icon, {}, -1);
+    }
+
+    if (isOpen && onOpen)
+    {
+        onOpen (false);
     }
 
     m_isPrompting = false;

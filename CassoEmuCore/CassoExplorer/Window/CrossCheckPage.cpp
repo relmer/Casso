@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 CrossCheckPage::CrossCheckPage (ExplorerContext & context, IDriveTestHost & host)
-    : DriveTestFormPane (host),
+    : DriveTestAreaPane (host),
       m_context         (context)
 {
 }
@@ -107,6 +107,7 @@ bool CrossCheckPage::Start()
         return false;
     }
 
+    m_failure.clear();
     m_run.SetLastDisk (m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk());
     m_run.Start();
     BAIL_OUT_IF (!IsRunning(), S_OK);
@@ -179,22 +180,6 @@ void CrossCheckPage::Stop()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CrossCheckPage::Reset
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CrossCheckPage::Reset()
-{
-    m_run.Reset();
-    RequestRebuild();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CrossCheckPage::Refresh
 //
 //  The prompt to move the disk is displayed, and the end of a cross-check is
@@ -211,7 +196,17 @@ void CrossCheckPage::Refresh()
 
     if (m_run.GetPrompt() != nullptr && IsRunning())
     {
-        m_presenter.Show (m_context, m_host.GetHwnd(), *m_run.GetPrompt(), L"Cross-check drives");
+        m_presenter.Show (m_context, m_host.GetHwnd(), *m_run.GetPrompt(), L"Cross-check drives", [this] (bool isOpen)
+        {
+            if (isOpen)
+            {
+                m_run.PauseClock();
+            }
+            else
+            {
+                m_run.ResumeClock();
+            }
+        });
     }
 
     isEnded = m_run.Refresh();
@@ -240,85 +235,59 @@ void CrossCheckPage::Refresh()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CrossCheckPage::CreateSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CrossCheckPage::CreateSettings()
+{
+    m_description = CreateLabel (L"Each drive formats a scratch disk and the other drive reads it, which finds a drive that is off center when neither disk "
+                                 L"is a commercial one.", DxuiTextRole::Muted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CrossCheckPage::PlaceSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CrossCheckPage::PlaceSettings (int left, int right, int top)
+{
+    return PlaceText (*m_description, left, right, top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CrossCheckPage::CreateControls
 //
-//  The title, what the cross-check does or its state, a row for each step,
-//  and the button of the state the page is in. A cross-check that ended has
-//  its outcome with a dot of its health.
+//  The outcome of a cross-check that ended, and a row for each step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CrossCheckPage::CreateControls()
 {
-    std::vector<CrossCheckRun::StepView>  steps  = m_run.GetSteps();
-    CrossCheckRun::State                  state  = m_run.GetState();
-    CrossCheckResult                      result;
-    DriveHealth                           health = DriveHealth::Untested;
-
-
-
     m_rows.clear();
 
-    m_title = m_description = m_stateText = m_stepsHeading = m_outcome = nullptr;
-    m_outcomeDot = nullptr;
-    m_start = m_stop = m_again = nullptr;
-
-    m_builtState = state;
-
-    m_title = CreateHeading (L"Cross-check drives: " + m_run.GetDrive (CrossCheckSide::A).label + L" and " + m_run.GetDrive (CrossCheckSide::B).label);
-
-    if (state == CrossCheckRun::State::Setup)
-    {
-        m_description = CreateLabel (L"Each drive formats a scratch disk and the other drive reads it, which finds a drive that is off center when neither disk "
-                                     L"is a commercial one. The cross-check erases the disk, so use a scratch disk.", DxuiTextRole::Muted);
-    }
-    else
-    {
-        m_stateText = CreateLabel (L"");
-    }
-
+    m_builtState   = m_run.GetState();
+    m_outcome      = CreateLabel (L"");
     m_stepsHeading = CreateSectionHeading (L"Steps");
 
-    for (const CrossCheckRun::StepView & step : steps)
+    for (const CrossCheckRun::StepView & step : m_run.GetSteps())
     {
         StepRow  row;
-
-
 
         row.name  = CreateLabel (step.name);
         row.state = CreateLabel (step.stateText, DxuiTextRole::Muted);
 
         m_rows.push_back (row);
-    }
-
-    if (state == CrossCheckRun::State::Setup)
-    {
-        m_start = m_panel->CreateChild<DxuiButton> (L"Start");
-        m_start->SetVariant (DxuiButton::Variant::Primary);
-        m_start->SetOnClick ([this]() { Start(); });
-
-        AddStop (*m_start);
-    }
-    else if (state == CrossCheckRun::State::Running)
-    {
-        m_stop = m_panel->CreateChild<DxuiButton> (L"Stop");
-        m_stop->SetOnClick ([this]() { Stop(); });
-
-        AddStop (*m_stop);
-    }
-    else
-    {
-        result = m_run.GetResult();
-        health = (result.outcome == CrossCheckOutcome::Incomplete) ? DriveHealth::Untested : DriveTestTreeModel::GetLevelHealth (result.level);
-
-        m_outcomeDot = CreateHealthDot (health);
-        m_outcome    = CreateLabel (L"");
-
-        m_again = m_panel->CreateChild<DxuiButton> (L"Run again");
-        m_again->SetVariant (DxuiButton::Variant::Primary);
-        m_again->SetOnClick ([this]() { Reset(); });
-
-        AddStop (*m_again);
     }
 
     ApplyModel();
@@ -354,11 +323,14 @@ void CrossCheckPage::UpdateTimes()
 
 void CrossCheckPage::ApplyModel()
 {
-    std::vector<CrossCheckRun::StepView>  steps = m_run.GetSteps();
+    std::vector<CrossCheckRun::StepView>  steps   = m_run.GetSteps();
+    CrossCheckResult                      result;
+    DriveHealth                           health  = DriveHealth::Untested;
+    bool                                  isEnded = m_run.GetState() == CrossCheckRun::State::Ended;
 
 
 
-    if (m_title == nullptr)
+    if (m_stepsHeading == nullptr)
     {
         return;
     }
@@ -377,14 +349,24 @@ void CrossCheckPage::ApplyModel()
                                            steps[index].state == DriveSuiteStepState::Skipped) ? DxuiTextRole::Muted : DxuiTextRole::Body);
     }
 
-    if (m_stateText != nullptr)
+    if (isEnded)
     {
-        m_stateText->SetText (m_failure.empty() ? m_run.GetStateText() + L" " + m_run.GetTimeText() : m_failure);
+        result = m_run.GetResult();
+        health = (result.outcome == CrossCheckOutcome::Incomplete) ? DriveHealth::Untested : DriveTestTreeModel::GetLevelHealth (result.level);
+
+        m_outcome->SetText (m_run.GetOutcomeText());
     }
 
-    if (m_outcome != nullptr)
+    SetNote   (kErasesNote);
+    SetStatus (m_failure.empty() ? m_run.GetStateText() : m_failure, !m_failure.empty(), m_run.GetTimeText(), health);
+
+    if (IsRunning())
     {
-        m_outcome->SetText (m_run.GetOutcomeText());
+        SetAction (L"Stop", false, m_run.CanStop(), [this]() { Stop(); });
+    }
+    else
+    {
+        SetAction (L"Start", true, m_run.CanStart(), [this]() { Start(); });
     }
 
     m_host.Invalidate();
@@ -398,10 +380,6 @@ void CrossCheckPage::ApplyModel()
 //
 //  CrossCheckPage::PlaceControls
 //
-//  The title, then the description or the state, the steps in a column with a
-//  state at the right, and the outcome and the button. The controls not made
-//  yet take no room.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CrossCheckPage::PlaceControls (int left, int right, int top)
@@ -409,30 +387,10 @@ void CrossCheckPage::PlaceControls (int left, int right, int top)
     int  gap    = ToPx (kRowGapDip);
     int  rowH   = ToPx (kRowHeightDip);
     int  stateW = ToPx (kStateWidthDip);
-    int  dotPx  = ToPx (kDotSizeDip);
-    int  dotGap = ToPx (kDotGapDip);
 
 
 
-    if (m_title == nullptr)
-    {
-        return;
-    }
-
-    m_panel->PlaceChild (*m_title, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip) + gap;
-
-    if (m_description != nullptr)
-    {
-        m_panel->PlaceChild (*m_description, RECT { left, top, right, top + rowH * kDescriptionLines });
-        top += rowH * kDescriptionLines + ToPx (kSectionGapDip);
-    }
-
-    if (m_stateText != nullptr)
-    {
-        m_panel->PlaceChild (*m_stateText, RECT { left, top, right, top + rowH * 2 });
-        top += rowH * 2 + ToPx (kSectionGapDip);
-    }
+    top = PlaceText (*m_outcome, left, right, top, kSectionGapDip);
 
     m_panel->PlaceChild (*m_stepsHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip) + gap;
@@ -442,29 +400,5 @@ void CrossCheckPage::PlaceControls (int left, int right, int top)
         m_panel->PlaceChild (*row.name,  RECT { left, top, right - stateW - gap, top + rowH });
         m_panel->PlaceChild (*row.state, RECT { right - stateW, top, right, top + rowH });
         top += rowH;
-    }
-
-    top += ToPx (kSectionGapDip) - gap;
-
-    if (m_outcome != nullptr)
-    {
-        m_panel->PlaceChild (*m_outcomeDot, RECT { left, top + (rowH - dotPx) / 2, left + dotPx, top + (rowH + dotPx) / 2 });
-        m_panel->PlaceChild (*m_outcome,    RECT { left + dotPx + dotGap, top, right, top + rowH * kOutcomeLines });
-        top += rowH * kOutcomeLines + gap;
-    }
-
-    if (m_start != nullptr)
-    {
-        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (L"Start"), top + rowH });
-    }
-
-    if (m_stop != nullptr)
-    {
-        m_panel->PlaceChild (*m_stop, RECT { left, top, left + GetButtonWidthPx (L"Stop"), top + rowH });
-    }
-
-    if (m_again != nullptr)
-    {
-        m_panel->PlaceChild (*m_again, RECT { left, top, left + GetButtonWidthPx (L"Run again"), top + rowH });
     }
 }

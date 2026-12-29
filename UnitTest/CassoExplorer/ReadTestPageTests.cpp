@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/ReadTestDrives.h"
 #include "CassoExplorer/Window/DiskFileList.h"
 #include "CassoExplorer/Window/ReadTestPage.h"
+#include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "CassoExplorer/Window/RunPage.h"
 
 
@@ -176,6 +177,35 @@ public:
         DriveTestWalkAsserts::AssertPageWalk   (page, L"Read test ended");
         DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Read test ended");
     }
+
+
+    //  The verdict is in the status row, and Read again starts the test at once.
+    //  The rig has no link, so the test can't start, and the status row has why.
+    TEST_METHOD (Ended_StatusHasTheVerdict_AndReadAgainStartsAtOnce)
+    {
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page  = *owner;
+
+
+
+        page.Create();
+        page.Open (MakeDrive ("d1", 1, L"Built-in"));
+        RunTest (page, true);
+
+        Assert::AreEqual (ReadTestVerdict::GetHeading (page.GetRun().GetData()), page.GetStateLabel()->GetText());
+        Assert::IsTrue (page.GetTimeLabel()->GetText().starts_with (L"Took "));
+        Assert::IsTrue (page.GetHealth() == DriveTestTreeModel::GetReadHealth (page.GetRun().GetData()));
+        Assert::IsTrue (page.GetHealth() != DriveHealth::Untested);
+
+        Press (page, L"Read again");
+        page.ApplyPending();
+        Assert::IsTrue (page.GetRun().GetState() == ReadTestRun::State::Setup);
+        Assert::AreEqual (std::wstring (L"The read test couldn't be started."), page.GetStateLabel()->GetText());
+        Assert::IsTrue (page.GetTimeLabel()->GetText().empty());
+    }
+
 
 
     TEST_METHOD (ReadInAnotherDrive_AfterOk_ComparesTheTwoTests)

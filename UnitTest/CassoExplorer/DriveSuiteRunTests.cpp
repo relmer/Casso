@@ -245,7 +245,7 @@ public:
 
         Assert::AreEqual (std::wstring (L"0:01"), views[kSpeed].timeText);
         Assert::AreEqual (DriveTestPageModel::FormatRpm (300.0), views[kSpeed].detailText);
-        Assert::IsTrue (run.GetSummaryText().ends_with (L"Total time 0:16."), run.GetSummaryText().c_str());
+        Assert::AreEqual (std::wstring (L"Took 0:16"), run.GetClockText());
 
         AssertSucceeded (run.BuildRun ("2026-12-14T10:00:00Z", saved));
         Assert::IsTrue (saved.reports.back().summary.find ("Stepper test: Passed, 0:01") != std::string::npos, L"the saved run has each step's time");

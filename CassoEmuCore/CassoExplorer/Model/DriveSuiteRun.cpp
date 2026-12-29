@@ -805,10 +805,10 @@ std::wstring DriveSuiteRun::GetClockText() const
 
     if (m_state != State::Running)
     {
-        return std::format (L"{} elapsed", FormatElapsed (elapsedMs));
+        return std::format (L"Took {}", FormatElapsed (elapsedMs));
     }
 
-    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed (DriveSuite::EstimateMsLeft (m_plan, m_shared->suite.GetSettings(), snapshot)));
+    return std::format (L"Elapsed {}, about {} left", FormatElapsed (elapsedMs), FormatElapsed (DriveSuite::EstimateMsLeft (m_plan, m_shared->suite.GetSettings(), snapshot)));
 }
 
 
@@ -848,9 +848,8 @@ std::wstring DriveSuiteRun::GetStateText() const
 //
 //  DriveSuiteRun::GetSummaryText
 //
-//  The time so far, and the steps that passed, passed with a warning, and
-//  failed. Once the suite has ended, the steps that were skipped, too, and the
-//  total time.
+//  The steps that passed, passed with a warning, and failed. Once the suite has
+//  ended, the steps that were skipped, too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -858,13 +857,13 @@ std::wstring DriveSuiteRun::GetSummaryText() const
 {
     std::array<int, 6>    counts {};
     DriveSuite::Snapshot  snapshot;
-    std::wstring          elapsed;
+    std::wstring          text;
 
 
 
     if (m_state == State::Setup || m_shared == nullptr)
     {
-        return L"";
+        return text;
     }
 
     snapshot = m_shared->suite.GetSnapshot();
@@ -874,18 +873,16 @@ std::wstring DriveSuiteRun::GetSummaryText() const
         counts[(size_t) state]++;
     }
 
-    elapsed = FormatElapsed (snapshot.total.GetElapsedMs (snapshot.nowMs));
+    text = std::format (L"{} passed, {} with a warning, {} failed",
+                        counts[(size_t) DriveSuiteStepState::Passed], counts[(size_t) DriveSuiteStepState::Warning],
+                        counts[(size_t) DriveSuiteStepState::Failed]);
 
-    if (m_state == State::Running)
+    if (m_state == State::Ended)
     {
-        return std::format (L"Time so far {}. {} passed, {} with a warning, {} failed.", elapsed,
-                            counts[(size_t) DriveSuiteStepState::Passed], counts[(size_t) DriveSuiteStepState::Warning],
-                            counts[(size_t) DriveSuiteStepState::Failed]);
+        text += std::format (L", {} skipped", counts[(size_t) DriveSuiteStepState::Skipped]);
     }
 
-    return std::format (L"{} passed, {} with a warning, {} failed, {} skipped. Total time {}.",
-                        counts[(size_t) DriveSuiteStepState::Passed],  counts[(size_t) DriveSuiteStepState::Warning],
-                        counts[(size_t) DriveSuiteStepState::Failed],  counts[(size_t) DriveSuiteStepState::Skipped], elapsed);
+    return text;
 }
 
 
@@ -1215,7 +1212,7 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
     report.drive.drive      = (Byte) m_drive;
     report.drive.controller = m_controller;
     report.status           = status;
-    report.summary          = GetResultSummary (m_end, m_settings.kind) + " " + TextEncoding::WideToUtf8 (GetSummaryText() + L"\n" + GetTimesText());
+    report.summary          = GetResultSummary (m_end, m_settings.kind) + " " + TextEncoding::WideToUtf8 (GetSummaryText() + L". " + GetClockText() + L".\n" + GetTimesText());
 
     return report;
 }

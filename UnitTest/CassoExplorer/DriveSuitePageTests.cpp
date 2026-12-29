@@ -97,7 +97,7 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
         page->Layout (kContent);
 
         Assert::IsTrue (page->IsShowing());
@@ -121,7 +121,7 @@ public:
 
             page->Create();
             page->GetRun().GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) format);
-            page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+            page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
             page->Layout (kContent);
 
             DriveTestWalkAsserts::AssertPageWalk (*page, state.c_str());
@@ -142,7 +142,7 @@ public:
 
 
             page->Create();
-            page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Surface, { 300.0, isVerified });
+            page->Open (MakeLinkId(), DriveSuiteKind::Surface, { 300.0, isVerified });
             page->Layout (kContent);
 
             DriveTestWalkAsserts::AssertPageWalk (*page, L"Surface test options");
@@ -175,7 +175,7 @@ public:
         page->Create();
         page->GetRun().GetOptions().SelectPassIndex (3);
         page->GetRun().GetOptions().SetNeighborCheck (true);
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Quick, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Quick, {});
         page->Layout (kContent);
 
         DriveTestWalkAsserts::AssertPageWalk (*page, L"Quick suite options");
@@ -204,7 +204,7 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
         page->GetRun().Start();
         page->Refresh();
         page->ApplyPending();
@@ -218,23 +218,19 @@ public:
 
 
 
-    TEST_METHOD (Walk_SuitePage_Ended_HasRunAgain_AndItReturnsToTheOptions)
+    TEST_METHOD (Walk_SuitePage_Ended_HasStart_AndTheTimeItTook)
     {
         ExplorerWindowPartsRig           rig;
         FakeDriveTestHost                host;
         std::unique_ptr<DriveSuitePage>  page  = std::make_unique<DriveSuitePage> (rig.parts->context, host);
         EndingSteps                      steps (page->GetRun());
-        DxuiKeyEvent                     enter;
         int                              ended = 0;
 
 
 
-        enter.kind = DxuiKeyEventKind::Down;
-        enter.vk   = VK_RETURN;
-
         page->SetOnRunEnded ([&ended] (const std::string &, DriveSuiteRun &) { ended++; });
         page->Create();
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
         page->GetRun().Start();
 
         AssertSucceeded (page->GetRun().RunSteps (steps, nullptr));
@@ -253,11 +249,8 @@ public:
         DriveTestWalkAsserts::AssertPageWalk (*page, L"Suite ended");
         DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, L"Suite ended");
 
-        page->HandleFocusEntered (true);
-        page->HandleKey (enter);
-        page->ApplyPending();
-
-        Assert::IsTrue (page->GetRun().GetState() == DriveSuiteRun::State::Setup, L"Run again returns to the options");
+        Assert::AreEqual (std::wstring (L"Start"), page->GetActionButton()->GetAccessibleName());
+        Assert::IsTrue (page->GetTimeLabel()->GetText().starts_with (L"Took "));
     }
 
 
@@ -271,9 +264,9 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
         page->GetRun().Start();
-        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
+        page->Open (MakeLinkId(), DriveSuiteKind::Full, {});
 
         Assert::IsTrue (page->IsRunning());
     }

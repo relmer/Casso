@@ -229,16 +229,34 @@ void ReadTestView::CreateBelow (DxuiScrollPanel & panel, DiskPictureLegend * leg
 void ReadTestView::CreateText (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next)
 {
     m_heading = panel.CreateChild<DxuiLabel>();
-    m_heading->SetText        (heading);
     m_heading->SetTextRole    (DxuiTextRole::Heading);
     m_heading->SetFontSizeDip (DriveTestFormPane::kHeadingFontDip);
     m_heading->SetFontWeight  (DxuiFontWeight::SemiBold);
+
+    SetHeading (heading);
 
     m_detail = panel.CreateChild<DxuiLabel>();
     m_detail->SetText (detail);
 
     m_next = panel.CreateChild<DxuiLabel>();
     m_next->SetText (next);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::SetHeading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::SetHeading (const std::wstring & heading)
+{
+    m_headingText = heading;
+
+    m_heading->SetText (m_isHeadingShown ? heading : std::wstring());
 }
 
 
@@ -496,7 +514,8 @@ void ReadTestView::UpdateScan (const RecoveryScanData & data, const RecoveryProg
         return;
     }
 
-    m_heading->SetText (RecoveryScanVerdict::GetPhaseText  (progress));
+    SetHeading (RecoveryScanVerdict::GetPhaseText (progress));
+
     m_detail->SetText  (RecoveryScanVerdict::GetCountText  (data));
     m_next->SetText    (RecoveryScanVerdict::GetErrorsText (data));
 
@@ -524,7 +543,8 @@ void ReadTestView::Update (const ReadTestData & data, const ReadTestProgress & p
         return;
     }
 
-    m_heading->SetText (ReadTestRun::GetTrackText  (progress));
+    SetHeading (ReadTestRun::GetTrackText (progress));
+
     m_detail->SetText  (ReadTestRun::GetCountText  (data, progress));
     m_next->SetText    (ReadTestRun::GetErrorsText (data));
 

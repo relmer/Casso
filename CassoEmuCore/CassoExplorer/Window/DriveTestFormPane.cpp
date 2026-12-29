@@ -2,7 +2,6 @@
 
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
-#include "CassoExplorer/Window/DriveTestPage.h"
 
 
 
@@ -43,9 +42,8 @@ DriveTestFormPane::~DriveTestFormPane() = default;
 
 void DriveTestFormPane::Create()
 {
-    CreatePanel();
-
-    m_panel->SetVisible (false);
+    CreatePanels();
+    ShowPanels (false);
 }
 
 
@@ -54,14 +52,124 @@ void DriveTestFormPane::Create()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestFormPane::CreatePanel
+//  DriveTestFormPane::AddPanel
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestFormPane::CreatePanel()
+DxuiScrollPanel * DriveTestFormPane::AddPanel()
 {
-    m_panel = m_host.GetChildPanel().CreateChild<DxuiScrollPanel>();
-    m_panel->SetLineStepPx (ToPx (kRowHeightDip));
+    DxuiScrollPanel  * panel = m_host.GetChildPanel().CreateChild<DxuiScrollPanel>();
+
+
+
+    panel->SetLineStepPx (ToPx (kRowHeightDip));
+
+    return panel;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::RemovePanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::RemovePanel (DxuiScrollPanel *& panel)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (panel != nullptr)
+    {
+        hr = m_host.GetChildPanel().Remove (panel);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        panel = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreatePanels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::CreatePanels()
+{
+    m_panel = AddPanel();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::RemovePanels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::RemovePanels()
+{
+    RemovePanel (m_panel);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::ShowPanels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::ShowPanels (bool isShown)
+{
+    if (m_panel != nullptr)
+    {
+        m_panel->SetVisible (isShown);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateAreas
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::CreateAreas()
+{
+    CreateControls();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::LayoutAreas
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::LayoutAreas (const RECT & content, int left, int right)
+{
+    PlaceControls (left, right, content.top + ToPx (kPaddingDip));
+
+    m_panel->Layout (content, m_host.GetScaler());
 }
 
 
@@ -72,31 +180,22 @@ void DriveTestFormPane::CreatePanel()
 //
 //  DriveTestFormPane::Rebuild
 //
-//  The panel is removed and made again, since a scroll panel has the places
+//  The panels are removed and made again, since a scroll panel has the places
 //  of its earlier children.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestFormPane::Rebuild()
 {
-    HRESULT  hr = S_OK;
-
-
-
     ClearFocus();
     m_stops.clear();
     m_header.reset();
 
     m_isRebuildPending = false;
 
-    if (m_panel != nullptr)
-    {
-        hr = m_host.GetChildPanel().Remove (m_panel);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    CreatePanel();
-    CreateControls();
+    RemovePanels();
+    CreatePanels();
+    CreateAreas();
 
     m_isVisible = true;
 
@@ -136,9 +235,17 @@ void DriveTestFormPane::RequestRebuild()
 
 void DriveTestFormPane::ApplyPending()
 {
-    bool  hasFocus = m_focused >= 0;
+    IDxuiControl  * focused  = GetFocusedControl();
+    bool            hasFocus = focused != nullptr;
+    int             index    = m_focused;
+    std::string     kind;
 
 
+
+    if (hasFocus)
+    {
+        kind = typeid (*focused).name();
+    }
 
     if (m_isRebuildPending && m_isVisible)
     {
@@ -146,7 +253,7 @@ void DriveTestFormPane::ApplyPending()
 
         if (hasFocus)
         {
-            FocusFirstButton();
+            RestoreFocus (index, kind);
         }
     }
 
@@ -179,9 +286,8 @@ void DriveTestFormPane::Tick (int64_t nowMs)
 //
 //  DriveTestFormPane::Layout
 //
-//  One column no wider than kPageWidthDip. The panel scrolls the controls
-//  when they run past the pane, with its scrollbar in the strip at the right
-//  edge.
+//  One column no wider than kPageWidthDip, with a scrollbar in the strip at the
+//  right edge when the controls run past the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -192,7 +298,6 @@ void DriveTestFormPane::Layout (const RECT & content)
     int                    barW   = scaler.ToPx (DxuiScrollPanel::kScrollbarWidthDip);
     int                    left   = content.left + pad;
     int                    right  = (std::max) (left, (std::min) ((int) content.right - pad - barW, left + ToPx (kPageWidthDip)));
-    int                    top    = content.top + pad;
 
 
 
@@ -200,9 +305,7 @@ void DriveTestFormPane::Layout (const RECT & content)
 
     if (m_panel != nullptr)
     {
-        PlaceControls (left, right, top);
-
-        m_panel->Layout (content, scaler);
+        LayoutAreas (content, left, right);
     }
 }
 
@@ -223,10 +326,7 @@ void DriveTestFormPane::Hide()
     m_isVisible        = false;
     m_isRebuildPending = false;
 
-    if (m_panel != nullptr)
-    {
-        m_panel->SetVisible (false);
-    }
+    ShowPanels (false);
 }
 
 
@@ -256,11 +356,22 @@ void DriveTestFormPane::AddStop (IDxuiControl & control)
 //
 //  DriveTestFormPane::IsUsable
 //
+//  Whether the control can have the focus. A control in a hidden panel can't.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveTestFormPane::IsUsable (const IDxuiControl & control)
 {
-    return control.IsVisible() && control.IsEnabled();
+    bool  isShown = true;
+
+
+
+    for (const IDxuiControl * at = &control; at != nullptr && isShown; at = at->GetParent())
+    {
+        isShown = at->IsVisible();
+    }
+
+    return isShown && control.IsEnabled() && control.IsFocusable();
 }
 
 
@@ -331,9 +442,9 @@ void DriveTestFormPane::FocusAt (int index, bool isRevealed)
         m_stops[(size_t) index]->OnFocusChanged (true);
     }
 
-    if (hasNext && isRevealed)
+    for (IDxuiControl * at = (hasNext && isRevealed) ? m_stops[(size_t) index]->GetParent() : nullptr; at != nullptr; at = at->GetParent())
     {
-        m_panel->RevealDescendant (*m_stops[(size_t) index]);
+        at->RevealDescendant (*m_stops[(size_t) index]);
     }
 
     m_host.Invalidate();
@@ -363,25 +474,78 @@ void DriveTestFormPane::ClearFocus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestFormPane::FocusFirstButton
+//  DriveTestFormPane::FindMainButton
 //
-//  Focus goes to the first stop on a page with no enabled button.
+//  The first enabled button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestFormPane::FocusFirstButton()
+IDxuiControl * DriveTestFormPane::FindMainButton() const
 {
     auto  found = std::find_if (m_stops.begin(), m_stops.end(), [] (IDxuiControl * stop) { return dynamic_cast<DxuiButton *> (stop) != nullptr && stop->IsEnabled(); });
 
 
 
-    if (found != m_stops.end())
+    return (found != m_stops.end()) ? *found : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::RestoreFocus
+//
+//  The focus returns to the control at the same place in the walk when it is of
+//  the same kind, as a setting is when another one changes. From a button, it
+//  goes to the page's main button, or to the first stop on a page with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::RestoreFocus (int index, const std::string & kind)
+{
+    bool            isThere  = index >= 0 && index < (int) m_stops.size() && IsUsable (*m_stops[(size_t) index]);
+    IDxuiControl  * stop     = isThere ? m_stops[(size_t) index] : nullptr;
+    bool            isButton = kind == typeid (DxuiButton).name();
+    bool            isSame   = stop != nullptr && !isButton && kind == typeid (*stop).name();
+    int             main     = FindStop (FindMainButton());
+
+
+
+    if (isSame || main >= 0)
     {
-        FocusAt ((int) (found - m_stops.begin()));
+        FocusAt (isSame ? index : main);
     }
     else
     {
         HandleFocusEntered (true);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::LeaveUnusableStop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::LeaveUnusableStop()
+{
+    bool  isUnusable = m_focused >= 0 && !IsUsable (*m_stops[(size_t) m_focused]);
+    int   next       = -1;
+
+
+
+    if (isUnusable)
+    {
+        next = GetNextStop (m_focused, false);
+        next = (next >= 0) ? next : GetNextStop (m_focused, true);
+
+        FocusAt (next);
     }
 }
 
@@ -405,6 +569,11 @@ void DriveTestFormPane::FocusAtPoint (POINT point)
     {
         RECT  bounds = m_stops[(size_t) index]->GetBounds();
         bool  isHit  = IsUsable (*m_stops[(size_t) index]) && PtInRect (&bounds, point);
+
+        for (IDxuiControl * at = m_stops[(size_t) index]->GetParent(); at != nullptr; at = at->GetParent())
+        {
+            isHit = isHit && !at->IsPointClipped (point);
+        }
 
 
 
@@ -842,6 +1011,25 @@ DxuiLabel * DriveTestFormPane::CreateHeading (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestFormPane::GetLineCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::GetLineCount (const DxuiLabel & label)
+{
+    const std::wstring  & text = label.GetText();
+
+
+
+    return text.empty() ? 0 : 1 + (int) std::count (text.begin(), text.end(), L'\n');
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestFormPane::GetTextHeightPx
 //
 //  A label's height with its text wrapped to `widthPx`: at least a row for
@@ -852,7 +1040,7 @@ DxuiLabel * DriveTestFormPane::CreateHeading (const std::wstring & text)
 int DriveTestFormPane::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
 {
     const DxuiDpiScaler & scaler    = m_host.GetScaler();
-    int                   rows      = (std::max) (DriveTestPage::GetLineCount (label), 1);
+    int                   rows      = (std::max) (GetLineCount (label), 1);
     float                 widthDip  = (float) widthPx * 96.0f / (float) scaler.GetDpi();
     float                 heightDip = 0.0f;
     HRESULT               hr        = S_OK;
@@ -866,7 +1054,7 @@ int DriveTestFormPane::GetTextHeightPx (const DxuiLabel & label, int widthPx) co
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    return (std::max) (rows * ToPx (DriveTestPage::kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
+    return (std::max) (rows * ToPx (kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
 }
 
 

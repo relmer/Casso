@@ -4,21 +4,14 @@
 
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
-#include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DriveTestAreaPane.h"
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
-#include "CassoExplorer/Window/IDriveTestHost.h"
-#include "CassoExplorer/Window/IDriveTestPane.h"
+#include "CassoExplorer/Window/DriveTestView.h"
 #include "CassoLink/Diagnostics/TestDiskId.h"
 
 class CassoLinkHost;
 class DriveSpeedFeed;
-class DriveSpeedGauge;
-class DriveAlignmentChart;
-class DriveStepperMap;
 class DriveTestPrompt;
-class DriveVerifyGrid;
-class DriveScanMap;
-class DriveSpeedChart;
 struct ExplorerContext;
 
 
@@ -29,78 +22,43 @@ struct ExplorerContext;
 //
 //  DriveTestPage
 //
-//  The drive test window's page for a linked Apple: a drive picker, then a section for each test, one under another, in a
-//  panel that scrolls when they run past the pane. The speed section has
-//  the latest reading, a gauge and a strip chart of the last minute with
-//  the 299.5 to 300.5 RPM band, and Start and Stop. The verify
-//  section under it has the passes, the pattern, the neighbor-track check,
-//  Verify and Stop, the grid of sectors, the sectors passed,
-//  and the list of failures. Verify starts with a disk check on the Apple,
-//  and a disk with data is erased only when the user confirms, with Cancel as
-//  the default button. The stepper section under it has Start and Stop, its
-//  state, a map of the positions with the quarters and tracks labeled, and
-//  once it ends, a dot and a word for its health and its findings. It starts
-//  with the same disk check. The alignment section under it has a line of
-//  instructions, Start and Stop, its state, a dot, a word, and a line for
-//  each of its three findings once it ends, and a chart of the reads for
-//  each test track. It writes nothing, so it starts with no disk check. The
-//  scan section has Scan and Stop, its state, a heat map of
-//  the positions,
-//  a quarter track a row and a track a column, the selected position's
-//  counts, and the findings. The capture section has a track and quarter
-//  picker, Capture, Save, and its state.
+//  The drive test window's page for one test of a linked computer's drive. The
+//  test's settings are at the top, its results in the middle, and the button that
+//  starts and stops it at the bottom. A DriveTestView makes the settings and the
+//  results of the test.
 //
-//  Each control is a stop in the page, in
-//  DriveTestPageModel's order: Tab moves between those that are visible and
-//  enabled, Enter and Space click a button or toggle the check box, and the
-//  arrow keys move a picker's selection or between the buttons. The heat
-//  map and the track list take their keys while they have focus.
+//  A test that erases the disk starts with a disk check on the computer, and a
+//  disk with data is erased only when the user confirms, with Cancel as the
+//  default button. A test runs on the link's thread, and goes on while the page
+//  is hidden or displays another computer's test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DriveTestPage : public IDriveTestPane
+class DriveTestPage : public DriveTestAreaPane
 {
 public:
     DriveTestPage (ExplorerContext & context, IDriveTestHost & host);
-    ~DriveTestPage();
+    ~DriveTestPage() override;
 
-    static constexpr int    kPaddingDip          = 16;
-    static constexpr int    kSectionGapDip       = 24;
-    static constexpr int    kRowGapDip           = 8;
-    static constexpr int    kLabelHeightDip      = 20;
-    static constexpr int    kNoticeLines         = 2;
-    static constexpr int    kHeadingHeightDip    = 24;
     static constexpr int    kRpmHeightDip        = 40;
     static constexpr int    kGaugeHeightDip      = 40;
     static constexpr int    kChartHeightDip      = 120;
-    static constexpr int    kButtonHeightDip     = 28;
-    static constexpr int    kButtonWidthDip      = 96;
-    static constexpr int    kDriveLabelWidthDip  = 48;
-    static constexpr int    kPageWidthDip        = 640;
-    static constexpr int    kOptionLabelWidthDip = 72;
-    static constexpr int    kCheckboxWidthDip    = 320;
     static constexpr int    kGridHeightDip       = 240;
-    static constexpr int    kHeatMapHeightDip    = 88;
     static constexpr int    kStepperMapHeightDip = 104;
-    static constexpr int    kDotGapDip           = 8;
     static constexpr int    kWordWidthDip        = 64;
     static constexpr size_t kLongLineChars       = 70;
-    static constexpr int    kTrackPickerWidthDip = 140;
     static constexpr float  kRpmFontDip          = 28.0f;
-    static constexpr float  kHeadingFontDip      = 15.0f;
-    static constexpr float  kFieldFontDip        = 12.0f;
-    static constexpr int    kLeaveComboWidthDip  = 160;
-    static constexpr int    kLeaveLabelWidthDip  = 112;
-    static constexpr int    kLeaveFieldWidthDip  = 160;
 
-    void  Create    ();
-    void  Layout    (const RECT & content) override;
-    void  Hide      () override;
+    //  The page for the link whose root id is `linkId`, shown or hidden. A test
+    //  that runs on the link is the one displayed.
+    void  Update (const std::wstring & linkId, bool visible);
 
-    //  The page for the link whose root id is `linkId`, shown or hidden.
-    void  Update    (const std::wstring & linkId, bool visible);
-    bool  IsShowing () const override { return m_isVisible; }
-    bool  HasFocus  () const { return m_focused != Stop::Count; }
+    //  Displays a test, with the focus on its first control.
+    void           ShowTest (DriveTestKind kind);
+    DriveTestKind  GetKind  () const { return m_kind; }
+
+    //  The test's title, such as "Format and verify".
+    static std::wstring  GetTitle (DriveTestKind kind);
 
     //  Whether a test runs on the link, shown or not.
     bool  IsRunning (const std::string & link) const;
@@ -109,17 +67,12 @@ public:
     bool  IsTiming    () { return m_isVisible && GetRun().model.IsActive(); }
     void  UpdateTimes ();
 
-    //  The drive picker set to `drive`, when the drive is one of the page's
-    //  and no test is running.
+    //  Sets the drive to test, when the computer has it and no test is running.
     void  SelectDrive (int drive);
 
     //  The verify's or the stepper test's "Leave the disk formatted as" set
     //  to `format`, when no test is running.
     void  SelectLeaveFormat (DriveTestKind kind, VerifyLeaveFormat format);
-
-    //  A page driven from a window with its own drive tree: the drive picker is
-    //  not shown or visited, so the drive is whichever SelectDrive set.
-    void  SetPickerShown (bool isShown);
 
     //  The diagnosis of the verify that ended on the link, displayed after
     //  its findings until the next test starts.
@@ -136,30 +89,16 @@ public:
     //  prompt of a disk whose ID can't be read.
     void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
 
-    //  The lines of a label's text; 0 for no text.
-    static int  GetLineCount (const DxuiLabel & label);
-
-    //  The sections the window opens a page to.
-    enum class Section { Speed, Verify, Stepper, Alignment, Capture, Count };
-
-    //  The page scrolled so the section's heading is at the top.
-    void  ShowSection (Section section);
-
-    //  Each picker's selection moved toward its choice.
-    void  Tick (int64_t nowMs) override;
-
     //  The runs' readings and ends taken from the link's thread, and the
-    //  controls set from the shown Apple's model.
+    //  controls set from the shown computer's model.
     void  Refresh();
 
-    void            HandleFocusEntered (bool forward) override;
-    bool            HandleTabKey       (const DxuiKeyEvent & ev) override;
-    bool            HandleKey          (const DxuiKeyEvent & ev) override;
-    IDxuiControl  * GetFocusedControl  () const override;
-    bool            IsEditing          () const override;
-    void            ClearFocus         () override;
-    void            FocusAtPoint       (POINT) override {}
-    void            ApplyPending       () override {}
+protected:
+    bool  HasSettings    () const override { return true; }
+    void  CreateSettings () override;
+    int   PlaceSettings  (int left, int right, int top) override;
+    void  CreateControls () override;
+    void  PlaceControls  (int left, int right, int top) override;
 
 private:
     struct Run
@@ -169,132 +108,28 @@ private:
         std::shared_ptr<DriveTestPrompt>  prompt;
     };
 
-    using Stop = DriveTestPageModel::Stop;
+    using WorkFn = std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)>;
 
-    //  "Leave the disk formatted as" of the verify or the stepper test.
-    struct LeaveControls
-    {
-        DxuiLabel      * label      = nullptr;
-        DxuiComboBox   * format     = nullptr;
-        DxuiLabel      * fieldLabel = nullptr;
-        DxuiTextInput  * field      = nullptr;
-        DxuiLabel      * error      = nullptr;
-    };
-
-    Run  & GetRun               ();
-    void   SetVisible           (bool visible);
-    void   ApplyModel           ();
-    void   Start                ();
-    void   StopTest             ();
-    void   CreateScanAndCapture ();
-    void   CreateStepper        ();
-    void   CreateAlignment      ();
-    void   CreateLeave          (DriveTestKind kind, LeaveControls & outControls);
-    int    LayoutLeave          (const LeaveControls & controls, int left, int right, int top);
-    bool   ApplyLeave           (const LeaveControls & controls, DriveTestKind kind, bool isFieldFocused);
-
-    const LeaveControls  & GetLeaveControls (Stop stop) const;
-    void                   StartVerify      ();
-    void                   StartStepper     ();
-    void                   StartAlignment   ();
-    void                   StartScan        ();
-    void                   StartCapture     ();
-    void                   SaveCapture      ();
-    void                   SaveEndedRun     (const std::string & link, Run & run);
-    void                   ShowPrompts      (DriveTestPrompt & prompt, const std::wstring & title);
-    void                   SubmitRun        (const std::function<HRESULT (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)> & work);
-    void                   ApplyScan        ();
-    void                   ApplyStepper     ();
-    std::wstring           AddTime          (const std::wstring & text, DriveTestKind kind);
-    bool                   ApplyAlignment   ();
-    void                   FocusStop        (Stop stop);
-    void                   ClickStop        (Stop stop);
-    int                    LayoutSpeed      (int left, int right, int top);
-    int                    LayoutVerify     (int left, int right, int top);
-    int                    LayoutStepper    (int left, int right, int top);
-    int                    LayoutAlignment  (int left, int right, int top);
-    int                    LayoutCapture    (int left, int right, int top);
-    bool                   MovePick         (bool isBack);
-
-    static Stop  GetButtonRow (Stop stop);
-
-    using SectionTops = std::array<int, (size_t) Section::Count>;
-    using AlignHealth = std::array<DriveHealth, AlignmentResult::kFindingCount>;
-    using AlignDots   = std::array<DxuiStatusDot *, AlignmentResult::kFindingCount>;
-    using AlignLabels = std::array<DxuiLabel *, AlignmentResult::kFindingCount>;
+    Run  & GetRun       ();
+    void   SetKind      (DriveTestKind kind);
+    void   ApplyModel   ();
+    void   StartTest    ();
+    WorkFn BeginRun     (Run & run);
+    void   StopTest     ();
+    void   SubmitRun    (const WorkFn & work);
+    void   TakeFeed     (Run & run);
+    void   SaveCapture  ();
+    void   SaveEndedRun (const std::string & link, Run & run);
+    void   ShowPrompts  (Run & run);
 
     ExplorerContext                 & m_context;
-    IDriveTestHost                  & m_host;
     std::map<std::string, Run>        m_runs;
     std::string                       m_link;
     LinkCompletionGuard               m_guard;
-    RECT                              m_content       = {};
-    SectionTops                       m_sectionTops   = {};
-    Stop                              m_focused       = Stop::Count;
-    bool                              m_isVisible     = false;
-    bool                              m_isPickerShown = true;
     DriveTestPromptPresenter          m_presenter;
-    DriveHealth                       m_stepHealth    = DriveHealth::Untested;
     RunEndedFn                        m_onRunEnded;
     LastDiskFn                        m_getLastDisk;
-    AlignHealth                       m_alignHealth   = {};
-    int                               m_alignShown    = 0;
-
-    DxuiScrollPanel       * m_panel          = nullptr;
-    DxuiLabel             * m_driveLabel     = nullptr;
-    DxuiSegmentedControl  * m_drives         = nullptr;
-    DxuiLabel             * m_speedHeading   = nullptr;
-    DxuiLabel             * m_rpm            = nullptr;
-    DriveSpeedGauge       * m_gauge          = nullptr;
-    DriveSpeedChart       * m_chart          = nullptr;
-    DxuiButton            * m_start          = nullptr;
-    DxuiButton            * m_stop           = nullptr;
-    DxuiLabel             * m_state          = nullptr;
-    DxuiLabel             * m_speedNotice    = nullptr;
-    DxuiLabel             * m_summary        = nullptr;
-    DxuiLabel             * m_verifyHeading  = nullptr;
-    DxuiLabel             * m_passesLabel    = nullptr;
-    DxuiSegmentedControl  * m_passes         = nullptr;
-    DxuiLabel             * m_patternLabel   = nullptr;
-    DxuiSegmentedControl  * m_pattern        = nullptr;
-    DxuiCheckbox          * m_neighbor       = nullptr;
-    DxuiButton            * m_verify         = nullptr;
-    DxuiButton            * m_verifyStop     = nullptr;
-    DriveVerifyGrid       * m_grid           = nullptr;
-    DxuiLabel             * m_verifySummary  = nullptr;
-    DxuiLabel             * m_failures       = nullptr;
-    DxuiLabel             * m_verifyState    = nullptr;
-    DxuiLabel             * m_stepperHeading = nullptr;
-    DxuiButton            * m_stepperStart   = nullptr;
-    DxuiButton            * m_stepperStop    = nullptr;
-    DxuiLabel             * m_stepperState   = nullptr;
-    DriveStepperMap       * m_stepperMap     = nullptr;
-    DxuiStatusDot         * m_stepperDot     = nullptr;
-    DxuiLabel             * m_stepperWord    = nullptr;
-    DxuiLabel             * m_stepFindings   = nullptr;
-    DxuiLabel             * m_alignHeading   = nullptr;
-    DxuiLabel             * m_alignHelp      = nullptr;
-    DxuiButton            * m_alignStart     = nullptr;
-    DxuiButton            * m_alignStop      = nullptr;
-    DxuiLabel             * m_alignState     = nullptr;
-    AlignDots               m_alignDots      = {};
-    AlignLabels             m_alignWords     = {};
-    AlignLabels             m_alignTexts     = {};
-    DriveAlignmentChart   * m_alignChart     = nullptr;
-    DxuiLabel             * m_scanHeading    = nullptr;
-    DxuiButton            * m_scan           = nullptr;
-    DxuiButton            * m_scanStop       = nullptr;
-    DxuiLabel             * m_scanState      = nullptr;
-    DriveScanMap          * m_heatMap        = nullptr;
-    DxuiLabel             * m_readout        = nullptr;
-    DxuiLabel             * m_findings       = nullptr;
-    DxuiLabel             * m_captureHeading = nullptr;
-    DxuiLabel             * m_trackLabel     = nullptr;
-    DxuiComboBox          * m_captureTrack   = nullptr;
-    DxuiSegmentedControl  * m_captureQuarter = nullptr;
-    DxuiButton            * m_capture        = nullptr;
-    DxuiButton            * m_captureSave    = nullptr;
-    DxuiLabel             * m_captureState   = nullptr;
-    LeaveControls           m_verifyLeave;
-    LeaveControls           m_stepperLeave;
+    DriveTestKind                     m_kind  = DriveTestKind::Speed;
+    std::unique_ptr<DriveTestView>    m_view;
+    DxuiLabel                       * m_intro = nullptr;
 };

@@ -93,20 +93,6 @@ public:
     }
 
 
-    //  Enter presses the page's focused control.
-    static void  ClickFocused (DriveTestPage & page)
-    {
-        DxuiKeyEvent  key;
-
-
-
-        key.kind = DxuiKeyEventKind::Down;
-        key.vk   = VK_RETURN;
-
-        Assert::IsTrue (page.HandleKey (key), L"Enter presses the focused button");
-    }
-
-
     //  Waits until the link has no job queued or running, then runs the
     //  jobs' completions and refreshes the page, which takes the run's end.
     static void  AwaitEnd (Rig & rig, DriveTestPage & page)
@@ -129,8 +115,7 @@ public:
 
     //  In each state of the drive test page, Tab moves the focus to every control
     //  that is visible and enabled (FR-015), and the window's walk visits the
-    //  tree, Back, Export report, and the page. The quarter-track scan has no
-    //  section in the page.
+    //  tree, Back, Export report, and the page.
     TEST_METHOD (DriveTestPage_TabReachesEveryControl_WithNoTestRunning)
     {
         Rig                rig;
@@ -141,12 +126,20 @@ public:
 
         OpenDriveTest (rig, page);
 
-        AssertTabWalk (page, L"Idle");
+        for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Stepper, DriveTestKind::Alignment, DriveTestKind::Capture })
+        {
+            page.ShowTest (kind);
+            AssertTabWalk (page, DriveTestPage::GetTitle (kind).c_str());
+        }
 
         //  Each format shows its field, so the walk has it.
-        page.SelectLeaveFormat (DriveTestKind::Verify,  VerifyLeaveFormat::ProDos);
+        page.ShowTest          (DriveTestKind::Verify);
+        page.SelectLeaveFormat (DriveTestKind::Verify, VerifyLeaveFormat::ProDos);
+        AssertTabWalk (page, L"Format and verify, leaving a ProDOS disk");
+
+        page.ShowTest          (DriveTestKind::Stepper);
         page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);
-        AssertTabWalk (page, L"Idle, leaving the disk formatted");
+        AssertTabWalk (page, L"Stepper test, leaving a DOS 3.3 disk");
     }
 
 
@@ -162,6 +155,7 @@ public:
 
         OpenDriveTest (rig, page);
 
+        page.ShowTest (DriveTestKind::Speed);
         ClickButton (page, L"Start");
         AssertTabWalk (page, L"The speed test running");
         ClickButton (page, L"Cancel");
@@ -169,9 +163,10 @@ public:
         AssertTabWalk (page, L"The speed test stopped");
 
         //  The verify's confirmation opens only after the disk check on the
-        //  Apple, so no box opens when Verify is pressed.
+        //  Apple, so no box opens when Start is pressed.
         rig.boxes->answer = IDOK;
-        ClickButton (page, L"Verify");
+        page.ShowTest (DriveTestKind::Verify);
+        ClickButton (page, L"Start");
         Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
         AssertTabWalk (page, L"The verify running");
         ClickButton (page, L"Stop");
@@ -192,17 +187,16 @@ public:
 
         rig.boxes->answer = IDOK;
 
-        //  The stepper section's Start has the same label as the speed
-        //  test's, so the section is focused and its Start pressed directly.
-        page.ShowSection (DriveTestPage::Section::Stepper);
-        ClickFocused (page);
+        page.ShowTest (DriveTestKind::Stepper);
+        ClickButton (page, L"Start");
         Assert::AreEqual (size_t (0), rig.boxes->captions.size(), L"No box opens before the disk check");
         AssertTabWalk (page, L"The stepper test running");
         ClickButton (page, L"Stop");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The stepper test stopped");
 
-        ClickButton (page, L"Capture");
+        page.ShowTest (DriveTestKind::Capture);
+        ClickButton (page, L"Start");
         AssertTabWalk (page, L"The capture running", true);
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The capture ended");
@@ -271,31 +265,9 @@ public:
     }
 
 
-    //  SelectDrive sets the drive test page's drive picker to that drive.
-    TEST_METHOD (DriveTestPage_SelectDrive_PicksThatDrive)
-    {
-        Rig                            rig;
-        FakeDriveTestHost              host;
-        DriveTestPage                  page (rig.parts->context, host);
-        const DxuiSegmentedControl   * picker = nullptr;
-
-
-
-        OpenDriveTest (rig, page);
-
-        page.SelectDrive (2);
-        page.HandleFocusEntered (true);
-
-        picker = dynamic_cast<const DxuiSegmentedControl *> (page.GetFocusedControl());
-        Assert::IsNotNull (picker, L"The drive picker is the first stop");
-        Assert::AreEqual (std::wstring (L"Drive 2"), picker->GetSegments()[(size_t) picker->GetSelected()], L"Drive 2 is picked");
-    }
-
-
-
-    //  A page driven from the drive tree has no drive picker, so the first
-    //  stop is the speed test's Start, and no scan control is a stop.
-    TEST_METHOD (DriveTestPage_PickerHidden_TabSkipsThePickerAndTheScan)
+    //  ShowTest creates a page with only that test and focuses its first control,
+    //  and ClearFocus takes the focus off every control.
+    TEST_METHOD (DriveTestPage_ShowTest_HasOnlyThatTest)
     {
         Rig                rig;
         FakeDriveTestHost  host;
@@ -305,41 +277,18 @@ public:
 
         OpenDriveTest (rig, page);
 
-        page.SetPickerShown (false);
         page.SelectDrive (1);
-        page.HandleFocusEntered (true);
+        page.ShowTest    (DriveTestKind::Speed);
 
-        Assert::IsNull (dynamic_cast<const DxuiSegmentedControl *> (page.GetFocusedControl()), L"The drive picker is not a stop");
+        Assert::IsTrue   (page.GetKind() == DriveTestKind::Speed);
+        Assert::IsTrue   (page.GetFocusedControl() == page.GetActionButton(), L"the speed test has no settings, so Start is the first stop");
+        Assert::AreEqual (std::wstring (L"Start"), page.GetActionButton()->GetAccessibleName());
 
-        AssertTabWalk (page, L"The picker hidden");
-    }
-
-
-
-    //  ShowSection puts the focus in the section the window opened the page
-    //  to, and ClearFocus takes it off every control.
-    TEST_METHOD (DriveTestPage_ShowSection_FocusesThatSection)
-    {
-        Rig                rig;
-        FakeDriveTestHost  host;
-        DriveTestPage      page (rig.parts->context, host);
-        const DxuiButton * button = nullptr;
-
-
-
-        OpenDriveTest (rig, page);
-
-        page.SetPickerShown (false);
-        page.SelectDrive (1);
-        page.ShowSection (DriveTestPage::Section::Speed);
-
-        button = dynamic_cast<const DxuiButton *> (page.GetFocusedControl());
-        Assert::IsNotNull (button, L"A button of the speed section has the focus");
-        Assert::IsTrue (page.HasFocus());
+        page.ShowTest (DriveTestKind::Verify);
+        Assert::IsFalse (page.GetFocusedControl() == page.GetActionButton(), L"the verify's settings are before Start");
 
         page.ClearFocus();
-
-        Assert::IsFalse (page.HasFocus());
+        Assert::IsNull (page.GetFocusedControl());
     }
 
 

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Window/DriveTestAreaPane.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/IDriveTestPane.h"
 
@@ -75,32 +76,54 @@ public:
     }
 
 
-    //  The outermost scroll panel the focused control is in, which has every
-    //  control of a page that scrolls, or else the outermost control it is in.
-    //  Null when no control has the focus.
-    static const IDxuiControl *  FindPanel (const IDriveTestPane & page)
+    //  The outermost scroll panel a control is in, or null.
+    static const IDxuiControl *  FindArea (const IDxuiControl & control)
     {
-        const IDxuiControl  * panel = nullptr;
-        const IDxuiControl  * top   = nullptr;
+        const IDxuiControl  * area = nullptr;
 
 
 
-        for (const IDxuiControl * at = page.GetFocusedControl(); at != nullptr; at = at->GetParent())
+        for (const IDxuiControl * at = &control; at != nullptr; at = at->GetParent())
         {
-            top   = at;
-            panel = (dynamic_cast<const DxuiScrollPanel *> (at) != nullptr) ? at : panel;
+            area = (dynamic_cast<const DxuiScrollPanel *> (at) != nullptr) ? at : area;
         }
 
-        return (panel != nullptr) ? panel : top;
+        return area;
+    }
+
+
+    //  The control that every control of the page is in: the outermost scroll
+    //  panel, or its parent for a test's page, which has one for each area. A
+    //  page with no scroll panel has the outermost control the focus is in. Null
+    //  when no control has the focus.
+    static const IDxuiControl *  FindPanel (const IDriveTestPane & page)
+    {
+        const IDxuiControl  * focused = page.GetFocusedControl();
+        const IDxuiControl  * area    = (focused != nullptr) ? FindArea (*focused) : nullptr;
+        const IDxuiControl  * top     = nullptr;
+        bool                  isApart = dynamic_cast<const DriveTestAreaPane *> (&page) != nullptr;
+
+
+
+        for (const IDxuiControl * at = focused; at != nullptr; at = at->GetParent())
+        {
+            top = at;
+        }
+
+        return (area == nullptr) ? top : isApart ? area->GetParent() : area;
     }
 
 
     //  Whether `a` comes before `b` reading the page: above it, or in the
-    //  same row and to its left.
+    //  same row and to its left. Controls in two areas compare as their areas do,
+    //  since a control in an area that scrolls can be past its bottom.
     static bool  IsBefore (const IDxuiControl & a, const IDxuiControl & b)
     {
-        RECT  ra = a.GetBounds();
-        RECT  rb = b.GetBounds();
+        const IDxuiControl  * areaA   = FindArea (a);
+        const IDxuiControl  * areaB   = FindArea (b);
+        bool                  isApart = areaA != areaB && areaA != nullptr && areaB != nullptr;
+        RECT                  ra      = isApart ? areaA->GetBounds() : a.GetBounds();
+        RECT                  rb      = isApart ? areaB->GetBounds() : b.GetBounds();
 
 
 

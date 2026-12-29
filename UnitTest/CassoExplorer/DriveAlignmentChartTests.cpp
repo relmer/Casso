@@ -39,7 +39,7 @@ public:
 
         chart.SetRun (AlignmentFixtures::MakeRun (1.0, 0.0));
 
-        Assert::AreEqual (std::wstring (L"Track 16\nAfter moving in: about +1.0 quarter tracks\nAfter moving out: centered"), chart.GetTipText (0, kTrack16Row));
+        Assert::AreEqual (std::wstring (L"Track 16\nAfter moving inward: about +1.0 quarter tracks\nAfter moving outward: centered"), chart.GetTipText (0, kTrack16Row));
     }
 
 
@@ -54,7 +54,7 @@ public:
 
         Assert::IsFalse (chart.TryGetError (kTrack16Row, true, quarters), L"no error");
         Assert::AreEqual (0.0, quarters);
-        Assert::AreEqual (std::wstring (L"Track 16\nAfter moving in: not read\nAfter moving out: not read"), chart.GetTipText (0, kTrack16Row));
+        Assert::AreEqual (std::wstring (L"Track 16\nAfter moving inward: not read\nAfter moving outward: not read"), chart.GetTipText (0, kTrack16Row));
     }
 
 

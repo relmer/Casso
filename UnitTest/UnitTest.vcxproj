@@ -721,6 +721,8 @@
     <ClCompile Include="CassoExplorer\DriveSuitePageTests.cpp" />
     <ClCompile Include="CassoExplorer\CrossCheckRunTests.cpp" />
     <ClCompile Include="CassoExplorer\CrossCheckPageTests.cpp" />
+    <ClCompile Include="CassoExplorer\DriveTestAreaPaneTests.cpp" />
+    <ClCompile Include="CassoExplorer\TestClockTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskFileListTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskPictureTests.cpp" />
     <ClCompile Include="CassoExplorer\ReadTestPageTests.cpp" />

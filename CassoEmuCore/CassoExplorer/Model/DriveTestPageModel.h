@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/TestClock.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
@@ -13,6 +14,7 @@
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 class IFileSystem;
+enum class DriveHealth : Byte;
 struct CassoLinkClient;
 struct CassoLinkStatus;
 
@@ -74,12 +76,7 @@ enum class DriveTestKind
 //  the drive picked, the state of the run, the speed test's readings, the
 //  verify's options and its grid of sector results, the scan's positions and
 //  findings, the stepper test's reads and findings, the capture's position
-//  and image, and the text for each. One test runs at a time. The page's
-//  controls are the drive picker, the speed test's Start and Stop, the
-//  verify's passes, pattern, neighbor check, Verify, and Stop, the stepper
-//  test's Start and Stop, the scan's Scan, Stop, and heat map, then the capture's
-//  track, quarter, Capture, and Save, in that order; IsStopAvailable is true
-//  for those that can take focus.
+//  and image, and the text for each. One test runs at a time.
 //
 //  A run that ends, fails, or is canceled leaves one ended run to take with
 //  TryTakeEndedRun, which the page saves.
@@ -103,10 +100,6 @@ public:
     static constexpr Byte                kDefaultSlot     = 6;
     static constexpr int                 kLeavePass       = 0;
     static constexpr size_t              kVolumeDigits    = 3;
-
-    enum class Stop { DrivePicker, Start, Stop, SpeedChart, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop, VerifyGrid,
-                      StepperLeave, StepperVolume, StepperStart, StepperStop, StepperMap, AlignStart, AlignStop, AlignChart, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
-                      CaptureSave, Count };
 
     //  "Leave the disk formatted as" of the verify or the stepper test: the
     //  format, and the text of its volume name or volume number field.
@@ -197,11 +190,14 @@ public:
     //  FailStart, with the kind of test it was.
     bool  TryTakeEndedRun (DriveTestKind & outKind);
 
-    //  The time since the run of `kind` started, or its total once it ended.
-    //  Empty when the last run was another test. SetNow's clock, in
+    //  "Elapsed 0:04" for the run of `kind`, or "Took 3:10" once it ended.
+    //  Empty when the last run was another test. The clock stops from PauseClock
+    //  to ResumeClock, while a message waits for an answer. SetNow's clock, in
     //  milliseconds, is for the tests.
     std::wstring          GetTimeText    (DriveTestKind kind) const;
-    void                  SetNow         (std::function<int64_t()> fn) { m_now = std::move (fn); }
+    void                  SetNow         (std::function<int64_t()> fn) { m_clock.SetNow (std::move (fn)); }
+    void                  PauseClock     () { m_clock.Pause(); }
+    void                  ResumeClock    () { m_clock.Resume(); }
 
     //  How the last run ended, and for a failed run the text that says why.
     DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
@@ -272,13 +268,21 @@ public:
     double                  GetLatest  () const;
     bool                    IsOnTarget () const;
 
-    std::wstring  GetStateText   () const;
+    //  What a test does, and the state of its last run: the step it is on, how
+    //  it ended, or why it failed. The state is empty before the test runs.
+    std::wstring  GetIntroText   (DriveTestKind kind) const;
+    std::wstring  GetStatusText  (DriveTestKind kind) const;
+    bool          IsFailed       (DriveTestKind kind) const { return kind == m_kind && m_state == DriveTestState::Failed; }
+
+    //  The health of the last run's result; untested while it runs, and for a
+    //  run with no result.
+    DriveHealth   GetHealth      (DriveTestKind kind) const;
+
     std::wstring  GetRpmText     () const;
     std::wstring  GetSummaryText () const;
 
-    //  The countdown to a speed test's result, then the text that the test can
-    //  be stopped, and empty when no speed test is running. The button that ends
-    //  the test is Cancel until it has a result, and Stop from then on.
+    //  The text that a speed test can be stopped, once it has a result. The
+    //  button that ends the test is Cancel until then, and Stop after.
     std::wstring  GetSpeedNotice () const;
     std::wstring  GetStopLabel   () const;
 
@@ -288,10 +292,9 @@ public:
     static std::wstring  FormatRpm            (double rpm);
     static std::wstring  FormatSpeedSummary   (const DriveSpeedRun::Summary & summary, const SpeedRange & range);
 
-    //  The verify's text: its state, the confirmation before a run, the
-    //  sectors passed, and a line for each failing sector, up to
-    //  kMaxFailureLines and a count of the rest.
-    std::wstring  GetVerifyStateText   () const;
+    //  The verify's text: the confirmation before a run, the sectors passed,
+    //  and a line for each failing sector, up to kMaxFailureLines and a count of
+    //  the rest.
     std::wstring  GetConfirmText       () const;
     std::wstring  GetVerifySummaryText () const;
     std::wstring  GetFailureListText   () const;
@@ -336,9 +339,8 @@ public:
 
     const StepperRun  &  GetStepperRun () const { return m_stepper; }
 
-    //  The stepper test's text: its state, and once it ends, the healthy text
-    //  or a line for each finding, up to kMaxFindingLines.
-    std::wstring  GetStepperStateText    () const;
+    //  The stepper test's text once it ends: the healthy text or a line for
+    //  each finding, up to kMaxFindingLines.
     std::wstring  GetStepperFindingsText () const;
 
     static std::wstring  FormatStepperFindings (const StepperRun & run);
@@ -364,10 +366,9 @@ public:
 
     using AlignmentLines = std::array<AlignmentLine, AlignmentResult::kFindingCount>;
 
-    //  The alignment test's text: the line of instructions, its state, and
-    //  once it ends, a line for each finding, which has no text before then.
+    //  The alignment test's text: the line of instructions, and once it ends, a
+    //  line for each finding, which has no text before then.
     static std::wstring  GetAlignmentInstructionText ();
-    std::wstring         GetAlignmentStateText       () const;
     AlignmentLines       GetAlignmentLines           () const;
 
     static AlignmentLines  GetAlignmentLines (const AlignmentRun & run);
@@ -391,7 +392,6 @@ public:
     static std::vector<std::wstring>  GetTrackLabels   ();
     static std::vector<std::wstring>  GetQuarterLabels ();
 
-    std::wstring  GetCaptureStateText () const;
     std::wstring  GetCaptureFileName  () const;
 
     static std::wstring  FormatCaptureSummary (const TrackCaptureResult & capture);
@@ -432,31 +432,17 @@ public:
 
     static std::string  FormatTimestamp (const SYSTEMTIME & utc);
 
-    //  The stop Tab moves to from `focused` (Stop::Count for none), or
-    //  Stop::Count past the first or last; and the first or last stop for a
-    //  Tab into the page.
-    Stop  GetTabStop      (Stop focused, bool backward) const;
-    Stop  GetEntryStop    (bool forward) const;
-    bool  IsStopAvailable (Stop stop) const;
-
-    //  Where the focus on `focused` goes after a change: to the running
-    //  test's Stop button as a test starts, and to that test's Start button
-    //  as it ends, so the page doesn't scroll to another section.
-    Stop  GetFocusStop    (Stop focused) const;
-    void  SetState        (DriveTestState state);
-
-    //  Whether the scan section and the drive picker are stops. Both are
-    //  when a page is the only one of its window; a page driven from a drive
-    //  tree has no picker, and none has the scan.
-    void  SetScanShown   (bool isShown) { m_isScanShown   = isShown; }
-    void  SetPickerShown (bool isShown) { m_isPickerShown = isShown; }
+    void  SetState (DriveTestState state);
 
 private:
     using PassResults = std::vector<VerifyResult>;
 
     void          AddLeaveTrack  (int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
     void          ResetLeave     (DriveTestKind kind);
-    std::wstring  GetLeavingText () const;
+
+    std::wstring  GetRunningText   () const;
+    std::wstring  GetMeasuringText () const;
+    std::wstring  GetEndedText     () const;
 
     static size_t  GetLeaveIndex (DriveTestKind kind);
 
@@ -488,9 +474,7 @@ private:
     std::string                      m_diskId;
     std::wstring                     m_diagnosisText;
     DriveTestState                   m_state            = DriveTestState::Idle;
-    std::function<int64_t()>         m_now;
-    int64_t                          m_startMs          = -1;
-    int64_t                          m_endMs            = 0;
+    TestClock                        m_clock;
     DriveTestKind                    m_kind             = DriveTestKind::Speed;
     int                              m_selected         = -1;
     int                              m_runDrive         = 0;
@@ -515,6 +499,4 @@ private:
     uint64_t                         m_otherTracks      = 0;
     bool                             m_isLeaving        = false;
     bool                             m_isEndUnsaved     = false;
-    bool                             m_isScanShown      = true;
-    bool                             m_isPickerShown    = true;
 };

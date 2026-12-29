@@ -58,6 +58,8 @@ void RecoveryScanRun::Start()
     {
         m_shared = std::make_shared<Shared>();
         m_state  = State::Running;
+
+        m_clock.Start();
     }
 }
 
@@ -188,7 +190,26 @@ void RecoveryScanRun::Reset()
     {
         m_shared = nullptr;
         m_state  = State::Setup;
+        m_clock.Clear();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RecoveryScanRun::Abandon
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RecoveryScanRun::Abandon()
+{
+    m_state  = State::Setup;
+    m_shared = nullptr;
+
+    m_clock.Clear();
 }
 
 
@@ -210,6 +231,7 @@ bool RecoveryScanRun::Refresh()
     if (isEnded)
     {
         m_state = State::Ended;
+        m_clock.End();
     }
 
     return isEnded;

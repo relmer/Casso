@@ -297,18 +297,18 @@ Findings from the owner's walk through the drive test. They are fixed together
 after the walk. New text needs the owner's approval.
 
 - [ ] T171 [US7] Make the band of the alignment chart that the result is in glow, and dim the others, as on the speed gauge (FR-029, FR-045)
-- [ ] T172 [US7] Replace "toward the hub" and "toward the edge" with inward and outward in the alignment test's result, chart, and health report
-- [ ] T173 [US7] Remove the alignment test's first "Warning" line, which has no text beside it
-- [ ] T174 [US13] Don't draw the dashed outline and its "Tracks 1 to 33" label on a disk that may be copy-protected, and make the outline's meaning clear on other disks (FR-063)
-- [ ] T175 [US13] List the affected tracks in the read test's verdict, so that every other track isn't mistaken for all of them, and make single tracks more distinct in the picture (FR-058, FR-058b)
-- [ ] T176 [US13] Add to the copy protection verdict that the results may not be valid, since copy protection is often designed to cause read errors (FR-058b)
-- [ ] T177 [US11] Make it clear in the recovery scan's result that nothing is written to the disk, and that recovered data is saved only with Save image
+- [x] T172 [US7] Replace "toward the hub" and "toward the edge" with inward and outward in the alignment test's result, chart, and health report
+- [x] T173 [US7] Remove the alignment test's first "Warning" line, which has no text beside it
+- [x] T174 [US13] Don't draw the dashed outline and its "Tracks 1 to 33" label on a disk that may be copy-protected, and make the outline's meaning clear on other disks (FR-063)
+- [x] T175 [US13] List the affected tracks in the read test's verdict, so that every other track isn't mistaken for all of them, and make single tracks more distinct in the picture (FR-058, FR-058b)
+- [x] T176 [US13] Add to the copy protection verdict that the results may not be valid, since copy protection is often designed to cause read errors (FR-058b)
+- [x] T177 [US11] Make it clear in the recovery scan's result that nothing is written to the disk, and that recovered data is saved only with Save image
 - [ ] T178 [US11] Save the recovered data with a recovery scan's run, with Save image on the run's page and a link to the saved file. A saved run has only each sector's class
 - [ ] T179 [US11] Add to the result how many times the failed sectors were retried, and how many turns of each track were read. The turns aren't saved with a run
 - [ ] T180 [US2] Don't request an alignment test for a drive that has had one that didn't pass (FR-047)
 - [ ] T181 [US2] Separate the drive's tests from the disk tests on the drive's page, each in a section with a heading, and mark the tests that erase the disk (FR-025)
 - [ ] T182 [US2] Separate the runs that test the drive from the runs that test a disk under a drive in the tree. A failed read test is red under a drive that is green (FR-019)
-- [ ] T183 [US13] Replace the button that switches between the disk and the grid with a Disk and Grid segmented control above the picture, on every page that has them (FR-065)
+- [x] T183 [US13] Replace the button that switches between the disk and the grid with a Disk and Grid segmented control above the picture, on every page that has them (FR-065)
 - [ ] T184 [US14] Remove the drive dropdown and the Read test button from a disk's page for one drive, and add text on the disk's page that they read this disk again (FR-071)
 - [ ] T185 [US14] Add a prompt before saving a read test under the disk whose page it was started from when the disk in the drive has other data or another ID (FR-070, FR-071)
 - [ ] T186 [US13] Draw the outlines on the disk picture as a moving marquee, without the motion when Windows animations are off (FR-063, FR-066)
@@ -322,19 +322,19 @@ after the walk. New text needs the owner's approval.
 - [ ] T194 [US2] Open a check's history from its tile, by mouse or keyboard: every run of that test on the drive, by date, with its result, reason, and disk, and a link to the run. Mark the run that the health is from, and the runs that don't count because the disk was at fault (FR-025, FR-015)
 - [ ] T195 [US14] Replace the disk suggestion with the question "Is this disk "name"?", with Yes and No buttons and the reasons for the match under it. No opens a dropdown, where the user picks another disk or types a new name, with a choice of side. With no match, the dropdown is there from the start. It replaces the "Which disk is this?" dialog, and is also on the page of a saved run with no disk (FR-069, FR-070)
 - [ ] T196 [US14] Move the Disk line of a finished read test from below the files to the top of the page, where a saved run has it (FR-069)
-- [ ] T197 [US13] Arrange the buttons of a finished read test and recovery scan in one row under the title: Read again, Read in another drive, and Save disk image (FR-061, FR-075)
-- [ ] T198 [US13] Rename "Save image" to "Save disk image..." everywhere in the drive test, since it can be mistaken for a picture (FR-061)
+- [x] T197 [US13] Arrange the buttons of a finished read test and recovery scan in one row under the title: Read again, Read in another drive, and Save disk image (FR-061, FR-075)
+- [x] T198 [US13] Rename "Save image" to "Save disk image..." everywhere in the drive test, since it can be mistaken for a picture (FR-061)
 - [ ] T199 [US13] Collapse the file list of a read test with no errors to one line with the number of files, which opens the list (FR-059, FR-063)
 - [ ] T200 [US2] Select the row of the test, not the row of its drive, in the tree while the test's page is open, both while it runs and after it finishes. Needs T189 (FR-019)
 - [ ] T201 [US2] Replace the "Needs ..." lines on a drive's page with the state and date of each requirement for "Verified", for example "Full suite: not run yet" and "Alignment: warning on Dec 28". Covers T180 (FR-047)
 - [ ] T202 [US2] Add a Retest button at the bottom right of the tile of each check whose health is Warning or Bad, which opens a prompt with the disk that the check needs and the Start and Cancel buttons. Start opens the test's page and runs the test, and the disk check's messages follow for a test that erases. For a check that erases the disk, add a note to the left of the button. Disable the button when the drive can't be tested now (FR-025)
-- [ ] T203 [US2] Display only the chosen test on the page that opens from a drive's page, in place of all the tests one under another, and put the name of the test in the title with the drive, for example "Format and verify: Apple 5.25". Back returns to the drive's page (FR-025)
-- [ ] T204 [US2] Lay out each test's page in three areas with a rule between them: Settings at the top, Results in the middle, and a bar at the bottom of the pane with one button at the right, Start before the test and Stop while it runs, and the note for a test that erases at the left. The bar doesn't scroll with the page. Use "Start" on every test in place of "Verify" and "Scan". Wherever a page has more than one test, put a rule and a heading between them (FR-025)
-- [ ] T205 Fix the segmented control so that a label is never closer to the ends of its segment than the control's padding: size each segment to its label in `Dxui/Widgets/DxuiSegmentedControl.cpp`, and size the pickers in `DriveTestPage.cpp` from `GetMinWidthPx` in place of fixed widths
-- [ ] T206 [US2] Put the state at the left and the time at the right of the Results heading on each test's page, the time labeled "Elapsed" while the test runs and "Took" once it ends, in place of the time at the end of the state line. Stop the time while a prompt is open. While the test loads, display a progress bar under the heading if the load has progress to report (FR-025)
-- [ ] T207 [US2] Remove "the Apple" from the drive test's text in `DriveTestPageModel.cpp` and `DriveSuiteRun.cpp`: "Loading the test...", "The test stopped because the connection was lost.", and the computer's model in "This Apple //c has no 5.25-inch drive to test."
+- [x] T203 [US2] Display only the chosen test on the page that opens from a drive's page, in place of all the tests one under another, and put the name of the test in the title with the drive, for example "Format and verify: Apple 5.25". Back returns to the drive's page (FR-025)
+- [x] T204 [US2] Lay out each test's page in three areas with a rule between them: Settings at the top, Results in the middle, and a bar at the bottom of the pane with one button at the right, Start before the test and Stop while it runs, and the note for a test that erases at the left. The bar doesn't scroll with the page. Use "Start" on every test in place of "Verify" and "Scan". Wherever a page has more than one test, put a rule and a heading between them (FR-025)
+- [x] T205 Fix the segmented control so that a label is never closer to the ends of its segment than the control's padding: size each segment to its label in `Dxui/Widgets/DxuiSegmentedControl.cpp`, and size the pickers in `DriveTestPage.cpp` from `GetMinWidthPx` in place of fixed widths
+- [x] T206 [US2] Put the state at the left and the time at the right of the Results heading on each test's page, the time labeled "Elapsed" while the test runs and "Took" once it ends, in place of the time at the end of the state line. Stop the time while a prompt is open. While the test loads, display a progress bar under the heading if the load has progress to report (FR-025)
+- [x] T207 [US2] Remove "the Apple" from the drive test's text in `DriveTestPageModel.cpp` and `DriveSuiteRun.cpp`: "Loading the test...", "The test stopped because the connection was lost.", and the computer's model in "This Apple //c has no 5.25-inch drive to test."
 - [ ] T208 [US14] Move the verdict and its reason to the top of a disk's page, under the title and above the pictures and the runs (FR-071)
-- [ ] T209 [US13] Add the unit to the counts under each disk picture in `ReadTestView.cpp` and to the count in `ReadTestRun.cpp`, for example "Side A: 3 unreadable sectors, 1 weak sector" and "1 weak sector, 3 unreadable sectors so far" (FR-063)
+- [x] T209 [US13] Add the unit to the counts under each disk picture in `ReadTestView.cpp` and to the count in `ReadTestRun.cpp`, for example "Side A: 3 unreadable sectors, 1 weak sector" and "1 weak sector, 3 unreadable sectors so far" (FR-063)
 - [ ] T210 Reword "the Apple" in the rest of Casso Explorer's text (Full Send, the connection and bootstrap dialogs, the options, the walkthrough), with the computer's model where it is known and "the computer" where it is not. The PC is "this PC" in the same text. Commit it apart from 057, on master
 
 ## Dependencies after the redesign

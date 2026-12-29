@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
+#include "CassoExplorer/Model/TestClock.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 
@@ -79,7 +80,7 @@ public:
     //  The text of the page.
     std::vector<StepView>  GetSteps        () const;
     std::wstring           GetStateText    () const;
-    std::wstring           GetTimeText     () const;
+    std::wstring           GetTimeText     () const { return m_clock.GetText(); }
     std::wstring           GetOutcomeText  () const;
     CrossCheckResult       GetResult       () const;
     CrossCheckData         GetData         () const;
@@ -94,11 +95,13 @@ public:
     static DiagnosticStatus  GetRunStatus (DriveSuiteEnd end);
 
     //  The clock of the cross-check's time, in milliseconds, for the tests.
-    void  SetNow (DriveSuite::NowFn fn) { m_now = std::move (fn); }
+    void  SetNow (TestClock::NowFn fn) { m_clock.SetNow (std::move (fn)); }
+
+    //  The time stops while a prompt is open.
+    void  PauseClock  () { m_clock.Pause(); }
+    void  ResumeClock () { m_clock.Resume(); }
 
 private:
-    int64_t  GetNow () const { return m_now ? m_now() : (int64_t) GetTickCount64(); }
-
     struct Shared
     {
         Shared (const std::string & labelA, const std::string & labelB) : check (labelA, labelB) {}
@@ -117,7 +120,5 @@ private:
     DriveSuiteEnd              m_end        = DriveSuiteEnd::Running;
     DriveController            m_controller = DriveController::DiskII;
     Byte                       m_slot       = DriveTestPageModel::kDefaultSlot;
-    DriveSuite::NowFn          m_now;
-    int64_t                    m_startMs    = 0;
-    int64_t                    m_endMs      = 0;
+    TestClock                  m_clock;
 };

@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
+#include "CassoExplorer/Model/TestClock.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/ReadTest.h"
@@ -58,7 +59,7 @@ public:
     void    Reset       ();
 
     //  Back to Setup from a test that the link didn't take.
-    void    Abandon     () { m_state = State::Setup; m_shared = nullptr; }
+    void    Abandon     ();
 
     //  The test on the calling thread with the link given, for a caller that
     //  has no CassoLinkHost.
@@ -66,6 +67,9 @@ public:
 
     //  Returns true once, when the test has ended.
     bool  Refresh ();
+
+    //  The time since the start, or how long the test took.
+    std::wstring  GetTimeText () const { return m_clock.GetText(); }
 
     ReadTestData      GetData     () const;
     ReadTestProgress  GetProgress () const { return m_shared != nullptr ? m_shared->test.GetProgress() : ReadTestProgress(); }
@@ -94,6 +98,7 @@ private:
     std::string              m_comparedRunId;
     std::string              m_comparedLabel;
     std::shared_ptr<Shared>  m_shared;
+    TestClock                m_clock;
     State                    m_state = State::Setup;
 };
 

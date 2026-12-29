@@ -26,8 +26,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The drive test page's model alone: its drives from a drive map, the
 //  speed test's states and their text, the Status messages, the verify's
-//  options, sector results, and text, and the order Tab moves through the
-//  controls, each test's report, and the results read on connect. Also the
+//  options, sector results, and text, each test's report, and the results read
+//  on connect. Also the
 //  feed between the link's thread and the window's, the gauge's scale, and
 //  the verify grid.
 //
@@ -36,8 +36,6 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (DriveTestPageModelTests)
 {
 public:
-    using Stop = DriveTestPageModel::Stop;
-
     static constexpr Byte  kBothDrives  = 0x03;
     static constexpr Byte  kDrive2Only  = 0x02;
     static constexpr Byte  kNoDrives    = 0x00;
@@ -126,8 +124,8 @@ public:
 
         model.SelectIndex (1);
         Assert::IsTrue   (model.GetState() == DriveTestState::Idle);
-        Assert::AreEqual (fresh.GetCaptureStateText(), model.GetCaptureStateText());
-        Assert::AreEqual (fresh.GetStateText(),        model.GetStateText());
+        Assert::IsTrue   (model.GetStatusText (DriveTestKind::Capture).empty());
+        Assert::IsFalse  (model.IsFailed (DriveTestKind::Capture));
         Assert::IsTrue   (model.GetTimeText (DriveTestKind::Capture).empty());
     }
 
@@ -200,7 +198,7 @@ public:
         model.AddReading (4000, 300.6);
         Assert::IsFalse (model.IsOnTarget(), L"300.6");
 
-        Assert::AreEqual (std::wstring (L"Adjust the speed until the reading stays between 299.5 and 300.5 RPM."), model.GetStateText());
+        Assert::IsTrue (model.GetIntroText (DriveTestKind::Speed).ends_with (L"Adjust the speed until the reading stays between 299.5 and 300.5 RPM."));
     }
 
 
@@ -212,7 +210,7 @@ public:
 
         model.RequestStop();
         Assert::IsFalse (model.CanStop(), L"Stop is pressed once");
-        Assert::AreEqual (std::wstring (L"Stopping..."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"Stopping..."), model.GetStatusText (DriveTestKind::Speed));
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
         Assert::IsTrue (model.GetState() == DriveTestState::Canceled);
@@ -228,33 +226,34 @@ public:
 
         model.SetDriveMap (kBothDrives);
 
-        Assert::IsTrue (model.GetSpeedNotice().empty());
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Speed).empty());
         Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
 
         model.Start();
 
-        Assert::AreEqual (std::wstring (L"Waiting for the first reading..."), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Loading the test..."), model.GetStatusText (DriveTestKind::Speed));
         Assert::AreEqual (std::wstring (L"Cancel"), model.GetStopLabel());
 
         model.AddReading (5000, 290.0);
-        Assert::AreEqual (std::wstring (L"Measuring the speed: 10 seconds left"), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 10 seconds left"), model.GetStatusText (DriveTestKind::Speed));
 
         model.AddReading (8000, 290.0);
-        Assert::AreEqual (std::wstring (L"Measuring the speed: 7 seconds left"), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 7 seconds left"), model.GetStatusText (DriveTestKind::Speed));
 
         model.AddReading (14500, 300.0);
-        Assert::AreEqual (std::wstring (L"Measuring the speed: 1 second left"), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 1 second left"), model.GetStatusText (DriveTestKind::Speed));
         Assert::AreEqual (std::wstring (L"Cancel"), model.GetStopLabel());
 
         model.AddReading (15500, 300.0);
-        Assert::AreEqual (std::wstring (L"Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds."), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Test complete"), model.GetStatusText (DriveTestKind::Speed));
+        Assert::AreEqual (std::wstring (L"You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds."), model.GetSpeedNotice());
         Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
 
         model.RequestStop();
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
 
         Assert::IsTrue (model.GetSpeedNotice().empty());
-        Assert::AreEqual (std::wstring (L"Test complete: 296.7 RPM (average over the last 10 seconds)."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"Test complete: 296.7 RPM (average over the last 10 seconds)"), model.GetStatusText (DriveTestKind::Speed));
     }
 
 
@@ -269,7 +268,7 @@ public:
         model.RequestStop();
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
 
-        Assert::AreEqual (std::wstring (L"Stopped."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"Stopped"), model.GetStatusText (DriveTestKind::Speed));
         Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
     }
 
@@ -307,7 +306,7 @@ public:
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNotFound, 0));
 
         Assert::IsTrue   (model.GetState() == DriveTestState::Failed);
-        Assert::AreEqual (std::wstring (L"No disk in the drive."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"No disk in the drive."), model.GetStatusText (DriveTestKind::Speed));
     }
 
 
@@ -319,7 +318,7 @@ public:
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNotFound, 1));
 
-        Assert::AreEqual (std::wstring (L"The disk isn't formatted."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"The disk isn't formatted."), model.GetStatusText (DriveTestKind::Speed));
     }
 
 
@@ -331,7 +330,7 @@ public:
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorDrive));
         Assert::IsTrue  (model.GetState() == DriveTestState::Failed);
-        Assert::IsFalse (model.GetStateText().empty());
+        Assert::IsFalse (model.GetStatusText (DriveTestKind::Speed).empty());
 
         model = MakeRunning();
         model.Finish (HRESULT_FROM_WIN32 (ERROR_TIMEOUT), MakeStatus (CassoLinkHost::kErrorNone));
@@ -339,23 +338,23 @@ public:
     }
 
 
-    TEST_METHOD (EveryState_HasText)
+    TEST_METHOD (EveryStateAfterStart_HasText)
     {
         DriveTestPageModel  model;
 
 
 
         model.SetDriveMap (kBothDrives);
-        Assert::IsFalse (model.GetStateText().empty(), L"Idle");
+        Assert::IsFalse (model.GetIntroText (DriveTestKind::Speed).empty(), L"Idle");
 
         model.Start();
-        Assert::IsFalse (model.GetStateText().empty(), L"Loading module");
+        Assert::IsFalse (model.GetStatusText (DriveTestKind::Speed).empty(), L"Loading module");
 
         model.AddReading (0, 300.0);
-        Assert::IsFalse (model.GetStateText().empty(), L"Running");
+        Assert::IsFalse (model.GetStatusText (DriveTestKind::Speed).empty(), L"Running");
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
-        Assert::IsFalse (model.GetStateText().empty(), L"Complete");
+        Assert::IsFalse (model.GetStatusText (DriveTestKind::Speed).empty(), L"Complete");
     }
 
 
@@ -385,85 +384,48 @@ public:
     }
 
 
-    TEST_METHOD (Tab_PickerAndScanHidden_GoesStartThenVerifyThenCapture)
+    TEST_METHOD (PauseClock_LeavesOutTheTimeAPromptIsOpen)
     {
-        DriveTestPageModel  model;
+        DriveTestPageModel        model;
+        std::shared_ptr<int64_t>  now = std::make_shared<int64_t> (1000);
 
 
 
+        model.SetNow ([now] () { return *now; });
         model.SetDriveMap (kBothDrives);
-        model.SetPickerShown (false);
-        model.SetScanShown   (false);
-
-        Assert::IsTrue (model.GetEntryStop (true)               == Stop::Start);
-        Assert::IsFalse (model.IsStopAvailable (Stop::DrivePicker));
-        Assert::IsFalse (model.IsStopAvailable (Stop::Scan));
-        Assert::IsFalse (model.IsStopAvailable (Stop::HeatMap));
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)  == Stop::StepperLeave, L"the walk goes from the verify section to the stepper section");
-        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart, L"the stepper's Stop is disabled, so the walk goes on to the alignment section");
-        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::CaptureTrack, L"the alignment's Stop is disabled, so the walk goes on to the capture section");
-        Assert::IsTrue (model.GetEntryStop (false)              == Stop::Capture);
-    }
-
-    TEST_METHOD (Tab_Idle_GoesPickerThenStart)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-
-        Assert::IsTrue (model.GetEntryStop (true)                   == Stop::DrivePicker);
-        Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, false) == Stop::Start);
-        Assert::IsTrue (model.GetTabStop (Stop::Start, false)       == Stop::Passes, L"Stop is disabled, so the walk goes on to the verify");
-        Assert::IsTrue (model.GetTabStop (Stop::Verify, false)      == Stop::StepperLeave, L"the verify's Stop is disabled, so the walk goes on to the stepper test");
-        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart, L"the stepper's Stop is disabled, so the walk goes on to the alignment section");
-        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::Scan, L"the alignment's Stop is disabled, so the walk goes on to the scan");
-        Assert::IsTrue (model.GetTabStop (Stop::Scan, false)        == Stop::HeatMap, L"the scan's Stop is disabled");
-        Assert::IsTrue (model.GetTabStop (Stop::Capture, false)     == Stop::Count, L"Save is disabled with no capture, so Tab moves out of the page");
-        Assert::IsTrue (model.GetEntryStop (false)                  == Stop::Capture);
-        Assert::IsTrue (model.GetTabStop (Stop::DrivePicker, true)  == Stop::Count);
-    }
-
-
-    TEST_METHOD (Focus_AsATestRuns_StaysInItsSection)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-        Assert::IsTrue (model.GetFocusStop (Stop::Start) == Stop::Start, L"an enabled button has the focus until it changes");
-        Assert::IsTrue (model.GetFocusStop (Stop::Count) == Stop::Count, L"no focus");
-
-        model.Start();
-        model.AddReading (0, 300.0);
-        Assert::IsTrue (model.GetFocusStop (Stop::Start)  == Stop::Stop, L"a test started, so Start is disabled");
-        Assert::IsTrue (model.GetFocusStop (Stop::Passes) == Stop::Stop, L"a control of another section is disabled while a test runs");
-
-        model.RequestStop();
-        Assert::IsTrue (model.GetFocusStop (Stop::Stop) == Stop::Stop, L"stopping: Start isn't enabled yet");
-
-        model.Finish (S_OK, MakeStatus (0));
-        Assert::IsTrue (model.GetFocusStop (Stop::Stop) == Stop::Start, L"ended, and the focus doesn't go to the chart or another section");
-
         model.StartVerify();
-        Assert::IsTrue (model.GetFocusStop (Stop::Verify)     == Stop::VerifyStop);
-        Assert::IsTrue (model.GetFocusStop (Stop::SpeedChart) == Stop::SpeedChart, L"the chart has its readings");
+
+        *now = 4000;
+        model.PauseClock();
+        *now = 64000;
+        Assert::AreEqual (std::wstring (L"Elapsed 0:03"), model.GetTimeText (DriveTestKind::Verify));
+        Assert::AreEqual (std::wstring (TestClock::kPausedText), model.GetStatusText (DriveTestKind::Verify));
+
+        model.ResumeClock();
+        *now = 66000;
+        Assert::AreEqual (std::wstring (L"Elapsed 0:05"), model.GetTimeText (DriveTestKind::Verify));
+        Assert::AreEqual (std::wstring (L"Loading the test..."), model.GetStatusText (DriveTestKind::Verify));
     }
 
 
-    TEST_METHOD (Tab_Running_GoesToStopAndTheHeatMap)
+    //  The health of a test that ended is the page's dot, and a running test has
+    //  none.
+    TEST_METHOD (GetHealth_IsOfTheTestThatEnded)
     {
-        DriveTestPageModel  model = MakeRunning();
+        DriveTestPageModel  model;
+        DriveTestPageModel  centered = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete);
 
 
 
-        Assert::IsTrue (model.GetEntryStop (true)  == Stop::Stop);
-        Assert::IsTrue (model.GetEntryStop (false) == Stop::HeatMap);
-        Assert::IsTrue (model.GetTabStop (Stop::Stop, false)       == Stop::SpeedChart, L"the chart is a stop once it has a reading");
-        Assert::IsTrue (model.GetTabStop (Stop::SpeedChart, false) == Stop::HeatMap, L"the heat map is a stop while a test runs");
-        Assert::IsTrue (model.GetTabStop (Stop::HeatMap, false) == Stop::Count);
+        model.SetDriveMap (kBothDrives);
+        model.StartStepper();
+        model.AddStepReplies ({ MakeStepTrack (3), MakeStepPosition (12) });
+        Assert::IsTrue (model.GetHealth (DriveTestKind::Stepper) == DriveHealth::Untested, L"running");
+
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+        Assert::IsTrue (model.GetHealth (DriveTestKind::Stepper)      == DriveHealth::Good);
+        Assert::IsTrue (model.GetHealth (DriveTestKind::Verify)       == DriveHealth::Untested, L"another test");
+        Assert::IsTrue (centered.GetHealth (DriveTestKind::Alignment) == DriveHealth::Good);
     }
 
 
@@ -481,24 +443,12 @@ public:
 
         model.StartVerify();
         *now = 66000;
-        Assert::AreEqual (std::wstring (L"Time 1:05"), model.GetTimeText (DriveTestKind::Verify));
+        Assert::AreEqual (std::wstring (L"Elapsed 1:05"), model.GetTimeText (DriveTestKind::Verify));
         Assert::IsTrue (model.GetTimeText (DriveTestKind::Speed).empty(), L"another test has no time");
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
         *now = 99000;
-        Assert::AreEqual (std::wstring (L"Time 1:05"), model.GetTimeText (DriveTestKind::Verify));
-    }
-
-
-    TEST_METHOD (Tab_OneDrive_SkipsThePicker)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kDrive2Only);
-
-        Assert::IsTrue (model.GetEntryStop (true) == Stop::Start);
+        Assert::AreEqual (std::wstring (L"Took 1:05"), model.GetTimeText (DriveTestKind::Verify));
     }
 
 
@@ -941,8 +891,9 @@ public:
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorWriteProtected));
 
         Assert::IsTrue (model.GetState() == DriveTestState::Failed);
-        Assert::IsTrue (model.GetVerifyStateText().find (L"write-protected") != std::wstring::npos);
-        Assert::AreEqual (std::wstring (L"Put a formatted disk in the drive, then press Start."), model.GetStateText(), L"the speed section's text is its idle text");
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Verify).find (L"write-protected") != std::wstring::npos);
+        Assert::IsTrue (model.IsFailed (DriveTestKind::Verify));
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Speed).empty(), L"another test has no status");
     }
 
 
@@ -956,35 +907,6 @@ public:
 
         Assert::IsTrue (model.GetConfirmText().find (L"drive 2") != std::wstring::npos);
         Assert::IsTrue (model.GetConfirmText().find (L"erases") != std::wstring::npos);
-    }
-
-
-    TEST_METHOD (Tab_VerifyRunning_GoesToItsStopAndTheHeatMap)
-    {
-        DriveTestPageModel  model = MakeVerifying();
-
-
-
-        Assert::IsTrue (model.GetEntryStop (true)  == Stop::VerifyStop);
-        Assert::IsTrue (model.GetEntryStop (false) == Stop::HeatMap);
-        Assert::IsFalse (model.IsStopAvailable (Stop::ScanStop), L"the scan's Stop is for the scan");
-        Assert::IsFalse (model.IsStopAvailable (Stop::Stop), L"the speed test's Stop is for the speed test");
-    }
-
-
-    TEST_METHOD (Tab_Idle_WalksTheVerifyControlsInOrder)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-
-        Assert::IsTrue (model.GetTabStop (Stop::Passes, false)        == Stop::Pattern);
-        Assert::IsTrue (model.GetTabStop (Stop::Pattern, false)       == Stop::NeighborCheck);
-        Assert::IsTrue (model.GetTabStop (Stop::NeighborCheck, false) == Stop::VerifyLeave);
-        Assert::IsTrue (model.GetTabStop (Stop::VerifyLeave, false)   == Stop::Verify, L"Don't format has no field");
-        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)         == Stop::Start);
     }
 
 
@@ -1182,18 +1104,6 @@ public:
     }
 
 
-    TEST_METHOD (Tab_Scanning_GoesToTheScansStopAndTheHeatMap)
-    {
-        DriveTestPageModel  model = MakeScanning();
-
-
-
-        Assert::IsTrue (model.GetEntryStop (true)                == Stop::ScanStop);
-        Assert::IsTrue (model.GetTabStop (Stop::ScanStop, false) == Stop::HeatMap);
-        Assert::IsFalse (model.IsStopAvailable (Stop::CaptureTrack), L"the capture's options are fixed while a test runs");
-    }
-
-
     TEST_METHOD (Capture_Position_IsTheTrackAndQuarter)
     {
         DriveTestPageModel  model;
@@ -1221,7 +1131,6 @@ public:
         model.SetDriveMap (kBothDrives);
         model.StartCapture();
         Assert::IsFalse (model.CanSave());
-        Assert::IsFalse (model.IsStopAvailable (Stop::CaptureSave));
 
         result.position    = 68;
         result.woz         = { 'W', 'O', 'Z', '2' };
@@ -1231,8 +1140,7 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Complete);
         Assert::IsTrue (model.CanSave());
-        Assert::IsTrue (model.IsStopAvailable (Stop::CaptureSave));
-        Assert::AreEqual (std::wstring (L"Track 17.00 captured: 6400 nibbles, 51024 bits."), model.GetCaptureStateText());
+        Assert::AreEqual (std::wstring (L"Track 17.00 captured: 6400 nibbles, 51024 bits."), model.GetStatusText (DriveTestKind::Capture));
         Assert::AreEqual (std::wstring (L"Track 17.00.woz"), model.GetCaptureFileName());
     }
 
@@ -1249,7 +1157,7 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Failed);
         Assert::IsFalse (model.CanSave());
-        Assert::IsTrue (model.GetCaptureStateText().find (L"No repeating track") == 0);
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Capture).find (L"No repeating track") == 0);
     }
 
 
@@ -1413,20 +1321,6 @@ public:
 
         model.SetResultsArea (MakeArea (TrackVerifyTest::kTestId));
         Assert::AreEqual (std::wstring (L"Drive 1 verify.cassodiag"), model.GetReportFileName (DriveTestKind::Verify));
-    }
-
-
-    TEST_METHOD (TabWalk_AfterTheSpeedRunEnds_SkipsStopToThePassesPicker)
-    {
-        DriveTestPageModel  model = MakeRunning();
-
-
-
-        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
-
-        Assert::IsTrue (model.GetTabStop (Stop::Start,  false)     == Stop::SpeedChart, L"Stop is disabled once the run ends");
-        Assert::IsTrue (model.GetTabStop (Stop::SpeedChart, false) == Stop::Passes);
-        Assert::IsTrue (model.GetTabStop (Stop::Passes, true)      == Stop::SpeedChart);
     }
 
 
@@ -1599,11 +1493,11 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Running);
         Assert::IsTrue (model.GetStepperRun().tracks[3].isTested);
-        Assert::AreEqual (std::wstring (L"Whole tracks: 1 of 35 read."), model.GetStepperStateText());
+        Assert::AreEqual (std::wstring (L"Whole tracks: 1 of 35 read"), model.GetStatusText (DriveTestKind::Stepper));
 
         model.AddStepReplies ({ MakeStepPosition (12) });
 
-        Assert::AreEqual (std::wstring (L"Quarter tracks: 1 of 140 read."), model.GetStepperStateText());
+        Assert::AreEqual (std::wstring (L"Quarter tracks: 1 of 140 read"), model.GetStatusText (DriveTestKind::Stepper));
         Assert::IsTrue (model.GetStepperFindingsText().empty(), L"no findings until the test ends");
     }
 
@@ -1619,7 +1513,7 @@ public:
         model.AddStepReplies ({ MakeStepTrack (3), MakeStepPosition (12) });
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
 
-        Assert::AreEqual (std::wstring (L"The stepper test ended."), model.GetStepperStateText());
+        Assert::AreEqual (std::wstring (L"Passed"), model.GetStatusText (DriveTestKind::Stepper));
         Assert::AreEqual (std::wstring (L"Every step lands correctly."), model.GetStepperFindingsText());
         Assert::AreEqual (std::wstring (L"1 track and 1 position tested."), DriveTestPageModel::FormatStepperSummary (model.GetStepperRun()));
         Assert::IsTrue (DriveTestTreeModel::GetStepperHealth (model.GetStepperRun()) == DriveHealth::Good);
@@ -1659,21 +1553,6 @@ public:
 
         Assert::IsFalse (model.GetStepperRun().tracks[3].isTested);
         Assert::IsTrue (model.GetStepperFindingsText().empty(), L"nothing tested, so no findings");
-    }
-
-
-    TEST_METHOD (Stepper_Running_TabGoesToItsStop)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-        model.StartStepper();
-
-        Assert::IsTrue (model.GetEntryStop (true) == Stop::StepperStop);
-        Assert::IsFalse (model.IsStopAvailable (Stop::StepperStart));
-        Assert::IsFalse (model.IsStopAvailable (Stop::VerifyStop));
     }
 
 
@@ -1736,14 +1615,14 @@ public:
         Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
         Assert::IsTrue (model.CanStopAlignment());
         Assert::IsFalse (model.CanStartAlignment());
-        Assert::AreEqual (std::wstring (L"Loading the test..."), model.GetAlignmentStateText());
+        Assert::AreEqual (std::wstring (L"Loading the test..."), model.GetStatusText (DriveTestKind::Alignment));
 
         model.AddStepReplies ({ replies[0] });
 
         Assert::IsTrue (model.GetState() == DriveTestState::Running);
         Assert::IsTrue (model.GetAlignmentRun().tracks[0].isTested);
         Assert::IsFalse (model.GetAlignmentRun().tracks[1].isTested);
-        Assert::AreEqual (std::wstring (L"Tracks read: 1 of 8."), model.GetAlignmentStateText());
+        Assert::AreEqual (std::wstring (L"Tracks read: 1 of 8"), model.GetStatusText (DriveTestKind::Alignment));
         Assert::IsFalse (model.GetAlignmentLines()[0].isShown, L"no finding until the test ends");
     }
 
@@ -1755,7 +1634,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"The alignment test ended."), model.GetAlignmentStateText());
+        Assert::AreEqual (std::wstring (L"Passed"), model.GetStatusText (DriveTestKind::Alignment));
 
         for (const DriveTestPageModel::AlignmentLine & line : lines)
         {
@@ -1817,7 +1696,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Stopped."), model.GetAlignmentStateText());
+        Assert::AreEqual (std::wstring (L"Stopped"), model.GetStatusText (DriveTestKind::Alignment));
         Assert::IsFalse (model.GetAlignmentLines()[0].isShown);
     }
 
@@ -1835,39 +1714,6 @@ public:
         model.AddStepReplies ({ replies[0] });
 
         Assert::IsFalse (model.GetAlignmentRun().tracks[0].isTested);
-    }
-
-
-    TEST_METHOD (Alignment_Running_TabGoesToItsStop_AndTheStartIsOutOfTheWalk)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-        model.StartAlignment();
-
-        Assert::IsTrue (model.GetEntryStop (true) == Stop::AlignStop);
-        Assert::IsFalse (model.IsStopAvailable (Stop::AlignStart));
-        Assert::IsTrue (model.IsStopAvailable (Stop::AlignStop));
-    }
-
-
-    TEST_METHOD (Alignment_IdleTab_VisitsStartThenTheNextSection)
-    {
-        DriveTestPageModel  model;
-
-
-
-        model.SetDriveMap (kBothDrives);
-        model.SetPickerShown (false);
-        model.SetScanShown   (false);
-
-        Assert::IsTrue (model.IsStopAvailable (Stop::AlignStart));
-        Assert::IsFalse (model.IsStopAvailable (Stop::AlignStop));
-        Assert::IsTrue (model.GetTabStop (Stop::StepperStart, false) == Stop::AlignStart);
-        Assert::IsTrue (model.GetTabStop (Stop::AlignStart, false)   == Stop::CaptureTrack);
-        Assert::IsTrue (model.GetTabStop (Stop::CaptureTrack, true)  == Stop::AlignStart);
     }
 
 
@@ -1928,14 +1774,11 @@ public:
         model.SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::ProDos);
 
         Assert::IsTrue (model.IsLeaveValid (DriveTestKind::Verify), L"BLANK is a ProDOS name");
-        Assert::IsTrue (model.IsStopAvailable (Stop::VerifyVolume), L"the name field is a stop");
-        Assert::IsTrue (model.GetTabStop (Stop::VerifyLeave, false) == Stop::VerifyVolume);
 
         model.SetLeaveText (DriveTestKind::Verify, L"1DISK");
 
         Assert::IsFalse (model.GetLeaveError (DriveTestKind::Verify).empty(), L"a name starting with a digit");
         Assert::IsFalse (model.CanStartVerify());
-        Assert::IsFalse (model.IsStopAvailable (Stop::Verify));
         Assert::IsTrue  (model.CanStartStepper(), L"the stepper test's options are its own");
         Assert::IsTrue  (model.GetLeave (DriveTestKind::Verify).leaveFormat == VerifyLeaveFormat::None, L"options a run can't use");
     }
@@ -1964,7 +1807,6 @@ public:
 
         Assert::IsTrue (leave.leaveFormat == VerifyLeaveFormat::Dos33);
         Assert::AreEqual (200, leave.volumeNumber);
-        Assert::IsTrue (model.IsStopAvailable (Stop::StepperVolume));
     }
 
 
@@ -2039,6 +1881,6 @@ public:
         }
 
         Assert::IsTrue (model.GetVerifyFindings (DriveTestKind::Verify).formatOutcome == VerifyFormatOutcome::Failed);
-        Assert::IsTrue (model.GetVerifyStateText().find (L"Leaving the disk formatted as DOS 3.3") == 0);
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Verify).find (L"Formatting the disk as DOS 3.3, track ") == 0);
     }
 };

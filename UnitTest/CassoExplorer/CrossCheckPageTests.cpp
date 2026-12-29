@@ -146,19 +146,15 @@ public:
     }
 
 
-    TEST_METHOD (Walk_CrossCheckPage_Ended_HasRunAgain_AndItReturnsToTheSteps)
+    TEST_METHOD (Walk_CrossCheckPage_Ended_HasStart_AndTheTimeItTook)
     {
         ExplorerWindowPartsRig  rig;
         FakeDriveTestHost       host;
         CrossCheckPage          page (rig.parts->context, host);
         PassingSteps            steps;
-        DxuiKeyEvent            enter;
         int                     ended = 0;
 
 
-
-        enter.kind = DxuiKeyEventKind::Down;
-        enter.vk   = VK_RETURN;
 
         page.SetOnRunEnded ([&ended] (const std::string &, CrossCheckRun &) { ended++; });
 
@@ -181,11 +177,8 @@ public:
         DriveTestWalkAsserts::AssertPageWalk (page, L"Cross-check ended");
         DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Cross-check ended");
 
-        page.HandleFocusEntered (true);
-        page.HandleKey (enter);
-        page.ApplyPending();
-
-        Assert::IsTrue (page.GetRun().GetState() == CrossCheckRun::State::Setup, L"Run again returns to the steps");
+        Assert::AreEqual (std::wstring (L"Start"), page.GetActionButton()->GetAccessibleName());
+        Assert::IsTrue (page.GetTimeLabel()->GetText().starts_with (L"Took "));
     }
 
 

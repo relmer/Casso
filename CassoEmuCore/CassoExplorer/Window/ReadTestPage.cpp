@@ -108,6 +108,7 @@ void ReadTestPage::Stop()
     {
         m_run.RequestStop();
         CancelSession();
+        SetAction (L"Stop", false, false, [this]() { Stop(); });
     }
 }
 
@@ -117,18 +118,19 @@ void ReadTestPage::Stop()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReadTestPage::Reset
+//  ReadTestPage::Restart
 //
-//  Back to the page before a test. A comparison ends with it.
+//  Reads the disk again at once. A comparison ends with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ReadTestPage::Reset()
+void ReadTestPage::Restart()
 {
     m_run.Reset();
     m_first = std::nullopt;
+    m_savedRunId.clear();
 
-    RequestRebuild();
+    Start();
 }
 
 
@@ -164,6 +166,7 @@ void ReadTestPage::Refresh()
     else if (IsRunning())
     {
         m_view.Update (m_run.GetData(), m_run.GetProgress());
+        ApplyStatus();
         m_host.Invalidate();
     }
 }
@@ -195,7 +198,7 @@ void ReadTestPage::ApplyPending()
         return;
     }
 
-    DriveTestFormPane::ApplyPending();
+    DriveTestAreaPane::ApplyPending();
 }
 
 
@@ -214,26 +217,67 @@ void ReadTestPage::CreateControls()
 
 
 
-    BeginControls (kTitle);
-
     m_builtState = state;
 
-    if (state == ReadTestRun::State::Setup)
+    if (state == ReadTestRun::State::Ended)
     {
-        CreateSetup (L"Reads every sector of the disk twice, and lists the tracks and files that have errors.", [this]() { Start(); });
+        CreateEnded();
     }
     else if (state == ReadTestRun::State::Running)
     {
         m_view.CreateRunning (*m_panel);
-        m_view.Update        (m_run.GetData(), m_run.GetProgress());
+        m_view.Update (m_run.GetData(), m_run.GetProgress());
 
         AddViewStops();
-        AddButton (L"Stop", false, [this]() { Stop(); });
+        SetNote   (kNeverWrites);
+        SetAction (L"Stop", false, m_run.CanStop(), [this]() { Stop(); });
     }
     else
     {
-        CreateEnded();
+        SetNote   (kNeverWrites);
+        SetAction (L"Start", true, m_run.CanStart(), [this]() { Start(); });
     }
+
+    ApplyStatus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPage::GetIntroText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestPage::GetIntroText() const
+{
+    return L"Reads every sector of the disk twice, and lists the tracks and files that have errors.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPage::ApplyStatus
+//
+//  The verdict of a test that ended, the track of one that runs, or why the last
+//  one didn't start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestPage::ApplyStatus()
+{
+    bool         isSetup = m_run.GetState() == ReadTestRun::State::Setup;
+    bool         isEnded = m_run.GetState() == ReadTestRun::State::Ended;
+    DriveHealth  health  = isEnded ? DriveTestTreeModel::GetReadHealth (m_run.GetData()) : DriveHealth::Untested;
+
+
+
+    SetStatus (isSetup ? m_failure : m_view.GetHeading(), isSetup && !m_failure.empty(), m_run.GetTimeText(), health);
 }
 
 
@@ -274,12 +318,12 @@ void ReadTestPage::CreateEnded()
 
     if (m_run.CanSave())
     {
-        AddButton (L"Save disk image...", hasDamage, [this]() { SaveImage(); });
+        AddFollowUp (L"Save disk image...", hasDamage, [this]() { SaveImage(); });
     }
 
     if (hasDamage && m_onRecover)
     {
-        AddButton (L"Recover sectors...", false, [this]() { m_onRecover (m_drive.id); });
+        AddFollowUp (L"Recover sectors...", false, [this]() { m_onRecover (m_drive.id); });
     }
 
     for (const DriveRef & other : others)
@@ -288,16 +332,16 @@ void ReadTestPage::CreateEnded()
         {
             std::wstring  name = ReadTestDrives::GetText (other, others, m_drive);
 
-            AddButton (others.size() == 1 ? std::wstring (L"Read in another drive") : L"Read in " + name, false, [this, other, name]() { ReadOther (other, name); });
+            AddFollowUp (others.size() == 1 ? std::wstring (L"Read in another drive") : L"Read in " + name, false, [this, other, name]() { ReadOther (other, name); });
         }
     }
 
     if (hasDamage && m_onVerify)
     {
-        AddButton (L"Format and verify...", false, [this]() { m_onVerify (m_drive.id); });
+        AddFollowUp (L"Format and verify...", false, [this]() { m_onVerify (m_drive.id); });
     }
 
-    AddButton (L"Run again", !counts.HasError(), [this]() { Reset(); });
+    SetAction (L"Read again", !counts.HasError(), true, [this]() { Restart(); });
 }
 
 

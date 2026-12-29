@@ -61,7 +61,10 @@ public:
     bool           IsComparing () const { return m_first.has_value(); }
 
 protected:
-    void  CreateControls () override;
+    bool          HasSettings    () const override { return m_run.GetState() == ReadTestRun::State::Setup; }
+    void          CreateControls () override;
+    std::wstring  GetIntroText   () const override;
+    void          ApplyStatus    () override;
 
 private:
     struct First
@@ -73,7 +76,7 @@ private:
 
     void  CreateEnded ();
     void  Stop        ();
-    void  Reset       ();
+    void  Restart     ();
     void  SaveImage   ();
     void  ReadOther   (const DriveRef & other, const std::wstring & name);
 

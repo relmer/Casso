@@ -5,6 +5,8 @@
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 #include "CassoLink/Diagnostics/DiskDiagnosis.h"
 
+struct ReadTestData;
+struct RecoveryScanData;
 struct StepResult;
 struct AlignmentRun;
 struct StepperRun;
@@ -188,11 +190,17 @@ public:
     //  direction.
     static DriveHealth  GetStepperHealth (const StepperRun & run);
 
+    //  Good with no failure, a warning for no more failed sectors than a track
+    //  has, and untested with no sector tested.
+    static DriveHealth  GetVerifyHealth (const std::vector<VerifySector> & sectors);
+
     //  The worst finding of an alignment test, or Untested for a disk the
     //  test can't use. GetLevelHealth is a finding's level as a health.
     static DriveHealth  GetAlignmentHealth (const AlignmentRun & run);
     static DriveHealth  GetLevelHealth     (AlignLevel level);
     static DriveHealth  GetSurfaceHealth   (SurfaceVerdict verdict);
+    static DriveHealth  GetReadHealth      (const ReadTestData & data);
+    static DriveHealth  GetRecoveryHealth  (const RecoveryScanData & data);
     static DriveHealth  GetStepHealth      (const StepResult & result);
 
     //  A run is as healthy as its worst report. The latest health of a test

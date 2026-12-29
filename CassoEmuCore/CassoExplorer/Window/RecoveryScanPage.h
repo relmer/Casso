@@ -47,14 +47,17 @@ public:
     RecoveryScanRun  & GetRun () { return m_run; }
 
 protected:
-    void  CreateControls () override;
+    bool          HasSettings    () const override { return m_run.GetState() == RecoveryScanRun::State::Setup; }
+    void          CreateControls () override;
+    std::wstring  GetIntroText   () const override;
+    void          ApplyStatus    () override;
 
 private:
     std::wstring  GetNote () const;
 
     void  CreateEnded ();
     void  Stop        ();
-    void  Reset       ();
+    void  Restart     ();
     void  SaveImage   ();
 
     RecoveryScanRun         m_run;

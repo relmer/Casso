@@ -24,8 +24,9 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveSuitePage::DriveSuitePage (ExplorerContext & context, IDriveTestHost & host)
-    : DriveTestFormPane (host),
-      m_context         (context)
+    : DriveTestAreaPane (host),
+      m_context         (context),
+      m_leave           (*this, DriveTestKind::Verify)
 {
 }
 
@@ -63,7 +64,7 @@ DriveSuitePage::~DriveSuitePage()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveSuitePage::Open (const std::wstring & linkId, const std::wstring & driveLabel, DriveSuiteKind kind, const DriveHistory & history)
+void DriveSuitePage::Open (const std::wstring & linkId, DriveSuiteKind kind, const DriveHistory & history)
 {
     std::wstring        link;
     int                 slot       = 0;
@@ -74,7 +75,6 @@ void DriveSuitePage::Open (const std::wstring & linkId, const std::wstring & dri
 
 
 
-    m_driveLabel = driveLabel;
     m_failure.clear();
 
     if (isParsed)
@@ -125,6 +125,8 @@ bool DriveSuitePage::Start()
     {
         return false;
     }
+
+    m_failure.clear();
 
     m_suite.SetLastDisk (m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk());
     m_suite.Start();
@@ -189,24 +191,6 @@ void DriveSuitePage::Stop()
     }
 
     ApplyModel();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveSuitePage::Reset
-//
-//  Back to the options, with the values the user set.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveSuitePage::Reset()
-{
-    m_suite.Reset();
-    RequestRebuild();
 }
 
 
@@ -281,60 +265,25 @@ void DriveSuitePage::UpdateTimes()
 //
 //  DriveSuitePage::CreateControls
 //
-//  The title, the description or the state, the options before the suite
-//  starts, a row for each step, the live results, and the button of the
-//  state the page is in.
+//  Before the suite starts, a row for each step it will run. Once it starts, the
+//  segments, the tiles, and the live results, too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveSuitePage::CreateControls()
 {
-    std::vector<DriveSuiteRun::StepView>  steps = m_suite.GetSteps();
-    DriveSuiteRun::State                  state = m_suite.GetState();
+    static const wchar_t * const          s_captions[kTileCount] = { L"Speed", L"Current track", L"Failed sectors" };
+    std::vector<DriveSuiteRun::StepView>  steps                  = m_suite.GetSteps();
+    DriveSuiteRun::State                  state                  = m_suite.GetState();
+    bool                                  isSetup                = state == DriveSuiteRun::State::Setup;
 
 
-
-    m_rows.clear();
-
-    m_title = m_description = m_warning = m_stateText = m_summary = m_stepsHeading = nullptr;
-    m_passesLabel = m_leaveLabel = m_fieldLabel = m_error = nullptr;
-    m_passes      = nullptr;
-    m_neighbor    = nullptr;
-    m_leave       = nullptr;
-    m_field       = nullptr;
-    m_segments    = nullptr;
-    m_clock       = nullptr;
-    m_tileCaptions.fill (nullptr);
-    m_tileValues.fill (nullptr);
-    m_rpm         = nullptr;
-    m_grid        = nullptr;
-    m_stepperMap  = nullptr;
-    m_start       = m_stop = m_again = nullptr;
 
     m_builtState = state;
     m_builtSteps = steps.size();
 
-    m_title = CreateHeading (std::wstring (GetKindText (m_suite.GetKind()).title) + L": " + m_driveLabel);
-
-    if (state == DriveSuiteRun::State::Setup)
+    if (!isSetup)
     {
-        m_description = CreateLabel (GetKindText (m_suite.GetKind()).description, DxuiTextRole::Muted);
-
-        if (IsSurface() && !m_suite.IsDriveVerified())
-        {
-            m_warning = CreateLabel (SurfaceTest::kNotVerifiedText);
-        }
-
-        CreateOptions();
-    }
-    else
-    {
-        static const wchar_t * const  s_captions[kTileCount] = { L"Speed", L"Current track", L"Failed sectors" };
-
-        m_stateText = CreateLabel (L"");
-        m_clock     = CreateLabel (L"", DxuiTextRole::Muted);
-        m_clock->SetTextAlign (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
-
         m_segments = m_panel->CreateChild<DriveSuiteSegments>();
         m_summary  = CreateLabel (L"", DxuiTextRole::Muted);
 
@@ -352,50 +301,21 @@ void DriveSuitePage::CreateControls()
     {
         StepRow  row;
 
-
-
         row.name   = CreateLabel (step.name);
         row.detail = CreateLabel (step.detailText, DxuiTextRole::Muted);
         row.time   = CreateLabel (step.timeText, DxuiTextRole::Muted);
         row.state  = CreateLabel (step.stateText, DxuiTextRole::Muted);
 
-        row.detail->SetVisible (state == DriveSuiteRun::State::Setup);
-        row.time->SetVisible   (state == DriveSuiteRun::State::Setup);
+        row.detail->SetVisible (isSetup);
+        row.time->SetVisible   (isSetup);
 
         m_rows.push_back (row);
     }
 
-    if (state != DriveSuiteRun::State::Setup)
+    if (!isSetup)
     {
         CreateLive();
-    }
 
-    if (state == DriveSuiteRun::State::Setup)
-    {
-        m_start = m_panel->CreateChild<DxuiButton> (GetKindText (m_suite.GetKind()).startLabel);
-        m_start->SetVariant (DxuiButton::Variant::Primary);
-        m_start->SetOnClick ([this]() { Start(); });
-
-        AddStop (*m_start);
-    }
-    else if (state == DriveSuiteRun::State::Running)
-    {
-        m_stop = m_panel->CreateChild<DxuiButton> (L"Stop");
-        m_stop->SetOnClick ([this]() { Stop(); });
-
-        AddStop (*m_stop);
-    }
-    else
-    {
-        m_again = m_panel->CreateChild<DxuiButton> (L"Run again");
-        m_again->SetVariant (DxuiButton::Variant::Primary);
-        m_again->SetOnClick ([this]() { Reset(); });
-
-        AddStop (*m_again);
-    }
-
-    if (m_grid != nullptr)
-    {
         AddStop (*m_grid);
         AddStop (*m_stepperMap);
     }
@@ -420,7 +340,6 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
         L"Full suite",
         L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
         L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk.",
-        L"Run full suite",
         L"The suite couldn't be started."
     };
     static const KindText  s_kSurface =
@@ -428,7 +347,6 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
         L"Surface test",
         L"Finds bad spots on a disk. Formats the disk with every pattern, reads each write several times, "
         L"and measures the speed before and after. The surface test erases the disk.",
-        L"Run surface test",
         L"The surface test couldn't be started."
     };
     static const KindText  s_kQuick =
@@ -437,7 +355,6 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
         L"A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test "
         L"on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. "
         L"It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.",
-        L"Run quick suite",
         L"The suite couldn't be started."
     };
 
@@ -454,7 +371,35 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveSuitePage::CreateOptions
+//  DriveSuitePage::ClearControls
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuitePage::ClearControls()
+{
+    m_rows.clear();
+
+    m_description = m_warning = m_summary = m_stepsHeading = m_passesLabel = nullptr;
+
+    m_passes   = nullptr;
+    m_neighbor = nullptr;
+    m_segments = nullptr;
+
+    m_tileCaptions.fill (nullptr);
+    m_tileValues.fill   (nullptr);
+
+    m_rpm        = nullptr;
+    m_grid       = nullptr;
+    m_stepperMap = nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuitePage::CreateSettings
 //
 //  The passes of each pattern, the neighbor-track check, and "Leave the
 //  disk formatted as", which is the verify's of the options model. Only the
@@ -463,73 +408,83 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveSuitePage::CreateOptions()
+void DriveSuitePage::CreateSettings()
 {
-    DriveTestPageModel  & options = m_suite.GetOptions();
+    ClearControls();
 
-
-
-    m_passesLabel = CreateLabel (L"Passes of each pattern");
-
-    m_passes = m_panel->CreateChild<DxuiSegmentedControl>();
-    m_passes->SetSegments (DriveTestPageModel::GetPassLabels());
-    m_passes->SetOnChange ([this] (int index)
+    if (m_suite.GetState() == DriveSuiteRun::State::Setup)
     {
-        m_suite.GetOptions().SelectPassIndex (index);
-        ApplyModel();
-    });
+        m_description = CreateLabel (GetKindText (m_suite.GetKind()).description, DxuiTextRole::Muted);
 
-    m_passesLabel->SetVisible (HasPasses());
-    m_passes->SetVisible      (HasPasses());
+        if (IsSurface() && !m_suite.IsDriveVerified())
+        {
+            m_warning = CreateLabel (SurfaceTest::kNotVerifiedText);
+        }
+    }
 
     if (HasPasses())
     {
+        m_passesLabel = CreateLabel (L"Passes of each pattern");
+
+        m_passes = m_panel->CreateChild<DxuiSegmentedControl>();
+        m_passes->SetSegments (DriveTestPageModel::GetPassLabels());
+        m_passes->SetOnChange ([this] (int index)
+        {
+            m_suite.GetOptions().SelectPassIndex (index);
+            ApplyModel();
+        });
+
         AddStop (*m_passes);
     }
 
-    m_neighbor = m_panel->CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
-    m_neighbor->SetOnChange ([this] (bool isChecked)
-    {
-        m_suite.GetOptions().SetNeighborCheck (isChecked);
-        ApplyModel();
-    });
-
-    m_neighbor->SetVisible (HasNeighborCheck());
-
     if (HasNeighborCheck())
     {
+        m_neighbor = m_panel->CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
+        m_neighbor->SetOnChange ([this] (bool isChecked)
+        {
+            m_suite.GetOptions().SetNeighborCheck (isChecked);
+            ApplyModel();
+        });
+
         AddStop (*m_neighbor);
     }
 
-    m_leaveLabel = CreateLabel (L"Leave the disk formatted as");
+    m_leave.Create ([this]() -> DriveTestPageModel & { return m_suite.GetOptions(); }, [this]() { ApplyModel(); });
+}
 
-    m_leave = m_panel->CreateChild<DxuiComboBox>();
-    m_leave->SetPopupHost (m_host.GetPopupHost());
-    m_leave->SetItems     (DriveTestPageModel::GetLeaveLabels());
-    m_leave->SetSelect    ([this] (int index)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuitePage::PlaceSettings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveSuitePage::PlaceSettings (int left, int right, int top)
+{
+    if (m_description != nullptr)
     {
-        m_suite.GetOptions().SelectLeaveFormat (DriveTestKind::Verify, index);
-        RequestRebuild();
-    });
+        top = PlaceText (*m_description, left, right, top, kIntroGapDip);
+    }
 
-    AddStop (*m_leave);
-
-    m_fieldLabel = CreateLabel (options.GetLeaveFieldLabel (DriveTestKind::Verify));
-
-    m_field = m_panel->CreateChild<DxuiTextInput>();
-    m_field->SetTheme        (m_host.GetTheme());
-    m_field->SetHwnd         (m_host.GetHwnd());
-    m_field->SetTextRenderer (m_host.GetTextRenderer());
-    m_field->SetFont         (DxuiTheme::GetUiFace(), kFieldFontDip);
-    m_field->SetOnChange     ([this] (const std::wstring & text)
+    if (m_warning != nullptr)
     {
-        m_suite.GetOptions().SetLeaveText (DriveTestKind::Verify, text);
-        ApplyModel();
-    });
+        top = PlaceText (*m_warning, left, right, top, kIntroGapDip);
+    }
 
-    AddStop (*m_field);
+    if (m_passes != nullptr)
+    {
+        top = PlaceSetting (m_passesLabel, *m_passes, m_passes->GetMinWidthPx (m_host.GetScaler()), left, top);
+    }
 
-    m_error = CreateLabel (L"", DxuiTextRole::Error);
+    if (m_neighbor != nullptr)
+    {
+        top = PlaceSetting (nullptr, *m_neighbor, ToPx (kCheckboxWidthDip), left, top);
+    }
+
+    return m_leave.Place (left, right, top);
 }
 
 
@@ -574,12 +529,11 @@ void DriveSuitePage::CreateLive()
 void DriveSuitePage::ApplyModel()
 {
     std::vector<DriveSuiteRun::StepView>  steps  = m_suite.GetSteps();
-    DriveSuiteRun::State                  state  = m_suite.GetState();
     std::vector<DriveSuiteStepState>      states;
 
 
 
-    if (m_title == nullptr)
+    if (m_stepsHeading == nullptr)
     {
         return;
     }
@@ -601,24 +555,27 @@ void DriveSuitePage::ApplyModel()
                                            steps[index].state == DriveSuiteStepState::Skipped) ? DxuiTextRole::Muted : DxuiTextRole::Body);
     }
 
-    if (state == DriveSuiteRun::State::Setup)
-    {
-        ApplyOptions();
-    }
-    else
-    {
-        m_stateText->SetText (m_failure.empty() ? m_suite.GetStateText() : m_failure);
+    ApplyOptions();
 
-        m_clock->SetText       (m_suite.GetClockText());
-        m_segments->SetStates  (states);
-
-        if (m_summary != nullptr)
-        {
-            m_summary->SetText (m_suite.GetSummaryText());
-        }
+    if (m_segments != nullptr)
+    {
+        m_segments->SetStates (states);
+        m_summary->SetText    (m_suite.GetSummaryText());
 
         ApplyLive();
         ApplyTiles();
+    }
+
+    SetNote   (kErasesNote);
+    SetStatus (m_failure.empty() ? m_suite.GetStateText() : m_failure, !m_failure.empty(), m_suite.GetClockText());
+
+    if (IsRunning())
+    {
+        SetAction (L"Stop", false, m_suite.CanStop(), [this]() { Stop(); });
+    }
+    else
+    {
+        SetAction (L"Start", true, m_suite.CanStart(), [this]() { Start(); });
     }
 
     m_host.Invalidate();
@@ -632,40 +589,31 @@ void DriveSuitePage::ApplyModel()
 //
 //  DriveSuitePage::ApplyOptions
 //
-//  The field is shown for a format, and its text set only when it doesn't
-//  have the focus, so typing keeps its caret. The button is enabled for
-//  options a suite can run with.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveSuitePage::ApplyOptions()
 {
-    const DriveTestPageModel  & options  = m_suite.GetOptions();
-    bool                        hasField = options.HasLeaveField (DriveTestKind::Verify);
-    std::wstring                error    = hasField ? options.GetLeaveError (DriveTestKind::Verify) : std::wstring();
-    bool                        isFocus  = GetFocusedControl() == m_field;
+    const DriveTestPageModel  & options   = m_suite.GetOptions();
+    bool                        canChange = !IsRunning();
 
 
 
-    m_passes->SetSelected   (options.GetPassIndex());
-    m_neighbor->SetChecked  (options.IsNeighborCheck());
-    m_leave->SetSelected    ((int) options.GetLeaveOptions (DriveTestKind::Verify).format);
-
-    m_fieldLabel->SetText    (options.GetLeaveFieldLabel (DriveTestKind::Verify));
-    m_fieldLabel->SetVisible (hasField);
-
-    m_field->SetMaxLength (options.GetLeaveOptions (DriveTestKind::Verify).format == VerifyLeaveFormat::Dos33 ? DriveTestPageModel::kVolumeDigits : TrackVerifyTest::kVolumeNameMax);
-    m_field->SetVisible   (hasField);
-
-    if (!isFocus && m_field->GetText() != options.GetLeaveText (DriveTestKind::Verify))
+    if (m_passes != nullptr)
     {
-        m_field->SetText (options.GetLeaveText (DriveTestKind::Verify));
+        m_passes->SetSelected (options.GetPassIndex());
+        m_passes->SetEnabled  (canChange);
     }
 
-    m_error->SetText    (error);
-    m_error->SetVisible (!error.empty());
+    if (m_neighbor != nullptr)
+    {
+        m_neighbor->SetChecked (options.IsNeighborCheck());
+        m_neighbor->SetEnabled (canChange);
+    }
 
-    m_start->SetEnabled (m_suite.CanStart());
+    if (m_leave.Apply (options, canChange))
+    {
+        LayoutAgain();
+    }
 }
 
 
@@ -701,7 +649,7 @@ void DriveSuitePage::ApplyLive()
 
     if (isChanged)
     {
-        Layout (m_content);
+        LayoutAgain();
     }
 
     if (!isVerify)
@@ -806,10 +754,9 @@ void DriveSuitePage::ApplyTiles()
 //
 //  DriveSuitePage::PlaceControls
 //
-//  Before the suite starts: the title, the description, the options, the
-//  steps in a column with the result, the time, and the state at the right,
-//  and the button. Once it starts: the title, the header, the tiles, and the
-//  steps beside the live results.
+//  Before the suite starts, the steps in a column with the result, the time, and
+//  the state at the right. Once it starts, the segments, the tiles, and the steps
+//  beside the live results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -820,42 +767,12 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
     int  stateL  = right - ToPx (kStateWidthDip);
     int  timeL   = stateL - gap - ToPx (kTimeWidthDip);
     int  detailL = timeL - gap - ToPx (kDetailWidthDip);
-    int  textH   = 0;
 
 
 
-    if (m_title == nullptr)
+    if (m_segments != nullptr)
     {
-        return;
-    }
-
-    m_panel->PlaceChild (*m_title, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip) + gap;
-
-    if (m_description != nullptr)
-    {
-        textH = GetTextHeightPx (*m_description, right - left);
-
-        m_panel->PlaceChild (*m_description, RECT { left, top, right, top + textH });
-        top += textH + ToPx (kSectionGapDip);
-
-        if (m_warning != nullptr)
-        {
-            textH = GetTextHeightPx (*m_warning, right - left);
-
-            m_panel->PlaceChild (*m_warning, RECT { left, top, right, top + textH });
-            top += textH + ToPx (kSectionGapDip);
-        }
-
-        top = PlaceOptions (left, right, top);
-    }
-
-    if (m_stateText != nullptr)
-    {
-        top = PlaceHeader (left, right, top);
-        top = PlaceTiles  (left, right, top);
-
-        PlaceLive (left, right, top);
+        PlaceLive (left, right, PlaceTiles (left, right, PlaceHeader (left, right, top)));
         return;
     }
 
@@ -870,69 +787,6 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
         m_panel->PlaceChild (*row.state,  RECT { stateL, top, right, top + rowH });
         top += rowH;
     }
-
-    top += ToPx (kSectionGapDip) - gap;
-
-    if (m_start != nullptr)
-    {
-        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (GetKindText (m_suite.GetKind()).startLabel), top + rowH });
-    }
-
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveSuitePage::PlaceOptions
-//
-//  The passes, the check box, and the format with its field and message,
-//  each under its label. Returns where the next row goes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DriveSuitePage::PlaceOptions (int left, int right, int top)
-{
-    int  gap     = ToPx (kRowGapDip);
-    int  rowH    = ToPx (kRowHeightDip);
-    int  comboW  = ToPx (kComboWidthDip);
-    int  fieldL  = left + comboW + gap;
-    int  labelW  = ToPx (kFieldLabelDip);
-
-
-
-    if (HasPasses())
-    {
-        m_panel->PlaceChild (*m_passesLabel, RECT { left, top, right, top + rowH });
-        top += rowH;
-
-        m_panel->PlaceChild (*m_passes, RECT { left, top, (std::min) (right, left + m_passes->GetMinWidthPx (m_host.GetScaler())), top + rowH });
-        top += rowH + gap;
-    }
-
-    if (HasNeighborCheck())
-    {
-        m_panel->PlaceChild (*m_neighbor, RECT { left, top, (std::min) (right, left + ToPx (kCheckboxWidthDip)), top + rowH });
-        top += rowH + gap;
-    }
-
-    m_panel->PlaceChild (*m_leaveLabel, RECT { left, top, right, top + rowH });
-    top += rowH;
-
-    m_panel->PlaceChild (*m_leave,      RECT { left, top, left + comboW, top + rowH });
-    m_panel->PlaceChild (*m_fieldLabel, RECT { fieldL, top, fieldL + labelW, top + rowH });
-    m_panel->PlaceChild (*m_field,      RECT { fieldL + labelW, top, fieldL + labelW + ToPx (kFieldWidthDip), top + rowH });
-    top += rowH + gap;
-
-    if (!m_error->GetText().empty())
-    {
-        m_panel->PlaceChild (*m_error, RECT { left, top, right, top + rowH });
-        top += rowH + gap;
-    }
-
-    return top + ToPx (kSectionGapDip) - gap;
 }
 
 
@@ -943,38 +797,18 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
 //
 //  DriveSuitePage::PlaceHeader
 //
-//  The step and the button on one row, with the times between them, then the
-//  segments and the summary. Returns where the next row goes.
+//  The segments and the summary. Returns where the next row goes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DriveSuitePage::PlaceHeader (int left, int right, int top)
 {
-    int            gap     = ToPx (kRowGapDip);
-    int            rowH    = ToPx (kRowHeightDip);
-    DxuiButton   * button  = (m_stop != nullptr) ? m_stop : m_again;
-    int            buttonW = (button != nullptr) ? GetButtonWidthPx (button == m_stop ? L"Stop" : L"Run again") : 0;
-    int            buttonL = right - buttonW;
-    int            clockL  = buttonL - gap - ToPx (kClockWidthDip);
-
-
-
-    m_panel->PlaceChild (*m_stateText, RECT { left, top, (std::max) (left, clockL - gap), top + rowH });
-    m_panel->PlaceChild (*m_clock,     RECT { clockL, top, buttonL - gap, top + rowH });
-
-    if (button != nullptr)
-    {
-        m_panel->PlaceChild (*button, RECT { buttonL, top, right, top + rowH });
-    }
-
-    top += rowH + gap;
-
     m_panel->PlaceChild (*m_segments, RECT { left, top, right, top + ToPx (kProgressHeightDip) });
-    top += ToPx (kProgressHeightDip) + gap;
+    top += ToPx (kProgressHeightDip) + ToPx (kRowGapDip);
 
-    m_panel->PlaceChild (*m_summary, RECT { left, top, right, top + rowH });
+    m_panel->PlaceChild (*m_summary, RECT { left, top, right, top + ToPx (kRowHeightDip) });
 
-    return top + rowH + gap;
+    return top + ToPx (kRowHeightDip) + ToPx (kRowGapDip);
 }
 
 

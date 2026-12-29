@@ -646,6 +646,14 @@
     <ClCompile Include="CassoExplorer\Window\DriveSuiteSegments.cpp" />
     <ClCompile Include="CassoExplorer\Window\CrossCheckPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestAreaPane.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\LeaveFormatView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\SpeedTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\VerifyTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\StepperTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\AlignmentTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\CaptureTestView.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestPromptPresenter.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteQueue.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWindow.cpp" />
@@ -702,6 +710,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveAlignmentChart.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
+    <ClCompile Include="CassoExplorer\Model\TestClock.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPrompt.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
@@ -2197,6 +2206,14 @@
     <ClInclude Include="CassoExplorer\Window\DriveSuiteSegments.h" />
     <ClInclude Include="CassoExplorer\Window\CrossCheckPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestAreaPane.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\LeaveFormatView.h" />
+    <ClInclude Include="CassoExplorer\Window\SpeedTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\VerifyTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\StepperTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\AlignmentTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\CaptureTestView.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestPromptPresenter.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteQueue.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestWindow.h" />
@@ -2256,6 +2273,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveAlignmentChart.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
+    <ClInclude Include="CassoExplorer\Model\TestClock.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPrompt.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />

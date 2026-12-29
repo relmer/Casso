@@ -27,7 +27,11 @@ struct ExplorerContext;
 class DriveTestPromptPresenter
 {
 public:
-    void  Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title);
+    //  `onOpen` is called with true before the first message opens, and with
+    //  false after the last one closes, so a test's clock can stop meanwhile.
+    using OpenFn = std::function<void (bool isOpen)>;
+
+    void  Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title, const OpenFn & onOpen = {});
 
 private:
     bool  m_isPrompting = false;

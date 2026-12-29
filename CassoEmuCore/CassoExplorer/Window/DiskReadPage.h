@@ -5,7 +5,7 @@
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/ReadTestDrives.h"
 #include "CassoExplorer/Model/ReadTestRun.h"
-#include "CassoExplorer/Window/DriveTestFormPane.h"
+#include "CassoExplorer/Window/DriveTestAreaPane.h"
 #include "CassoExplorer/Window/DiskChoiceView.h"
 #include "CassoExplorer/Window/ReadTestView.h"
 
@@ -23,21 +23,18 @@ enum class DiskFormat;
 //
 //  DiskReadPage
 //
-//  What the pages of the read test and the recovery scan have in common: a
-//  heading and the line that the test never writes, then the text before the test
-//  or the view of the disk, the Disk line, and a row of buttons that wraps. The
-//  base class submits the work to the drive's link, cancels it, and saves the
-//  image.
+//  What the pages of the read test and the recovery scan have in common: the text
+//  before the test, then the view of the disk with the Disk line. The base class
+//  submits the work to the drive's link, cancels it, and saves the image.
 //
 //  A disk with no ID is picked with the Disk line of a saved test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DiskReadPage : public DriveTestFormPane
+class DiskReadPage : public DriveTestAreaPane
 {
 public:
-    static constexpr int              kButtonGapDip = 8;
-    static constexpr const wchar_t  * kNeverWrites  = L"Never writes to the disk";
+    static constexpr const wchar_t  * kNeverWrites = L"Never writes to the disk";
 
     using DriveFn  = std::function<void (const std::string & driveId)>;
     using DriveRef = ReadTestDrives::DriveRef;
@@ -51,6 +48,9 @@ public:
     //  runs is not. With `diskId`, the test is for that disk.
     virtual void  Open      (const DriveRef & drive, const std::string & diskId = std::string()) = 0;
     virtual bool  IsRunning () const = 0;
+
+    //  The time of a running test set again, once a second.
+    void  UpdateTimes ();
 
     const std::string  & GetDriveId  () const { return m_drive.id; }
     const std::string  & GetLink     () const { return m_drive.link; }
@@ -67,15 +67,16 @@ public:
 protected:
     using BuildFn = std::function<HRESULT (DiskFormat format, std::vector<Byte> & outImage)>;
 
-    void  PlaceControls (int left, int right, int top) override;
+    void  CreateSettings () override;
+    int   PlaceSettings  (int left, int right, int top) override;
+    void  PlaceControls  (int left, int right, int top) override;
 
-    //  Clears the controls, and creates the heading and the line under it.
-    void  BeginControls (const std::wstring & title);
+    //  What the test does, for the text before it starts.
+    virtual std::wstring  GetIntroText () const = 0;
 
-    //  The text and Start of a page whose test hasn't started. `text` is what
-    //  the test does.
-    void  CreateSetup    (const std::wstring & text, std::function<void()> onStart);
-    void  AddButton      (const std::wstring & label, bool isPrimary, std::function<void()> onClick);
+    //  The state and the time in the status row.
+    virtual void  ApplyStatus () = 0;
+
     void  AddViewStops   ();
     void  CreateDiskView ();
 
@@ -101,17 +102,8 @@ protected:
     std::wstring         m_failure;
 
 private:
-    struct Button
-    {
-        DxuiButton  * control = nullptr;
-        int           width   = 0;
-    };
-
     static std::wstring  GetSectorsText (int count, const wchar_t * kind);
 
     LinkCompletionGuard    m_guard;
-    DxuiLabel            * m_title       = nullptr;
-    DxuiLabel            * m_note        = nullptr;
-    DxuiLabel            * m_description = nullptr;
-    std::vector<Button>    m_buttons;
+    DxuiLabel            * m_intro = nullptr;
 };

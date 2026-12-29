@@ -4,7 +4,7 @@
 
 #include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/CrossCheckRun.h"
-#include "CassoExplorer/Window/DriveTestFormPane.h"
+#include "CassoExplorer/Window/DriveTestAreaPane.h"
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 
 struct ExplorerContext;
@@ -17,30 +17,23 @@ struct ExplorerContext;
 //
 //  CrossCheckPage
 //
-//  The page of the cross-check of a computer's two drives. Before it starts,
-//  it has what it does and the steps it will run, and Start. While it runs,
-//  it has a state for each step and Stop; the prompt to move the disk is a
-//  message box of the window. After it ends, it has each step's state, the
-//  outcome with its health, and Run again; the window saves the run for each
-//  drive.
+//  The cross-check of a computer's two drives, with a row for each step and the
+//  state it has. Before the cross-check starts, the settings area has what it
+//  does. The prompt to move the disk is a message box of the window. After the
+//  cross-check ends, the page has the outcome under its health, and the window
+//  saves the run for each drive.
 //
-//  Start, Stop, and Run again are stops of the page, so Tab visits the button
-//  of the state the page is in. A change of state creates the controls
-//  again, at the next ApplyPending.
+//  A change of state creates the controls again, at the next ApplyPending.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class CrossCheckPage : public DriveTestFormPane
+class CrossCheckPage : public DriveTestAreaPane
 {
 public:
     CrossCheckPage (ExplorerContext & context, IDriveTestHost & host);
     ~CrossCheckPage() override;
 
-    static constexpr int  kStateWidthDip     = 96;
-    static constexpr int  kDescriptionLines  = 3;
-    static constexpr int  kOutcomeLines      = 3;
-    static constexpr int  kDotSizeDip        = 12;
-    static constexpr int  kDotGapDip         = 8;
+    static constexpr int  kStateWidthDip = 96;
 
     //  A cross-check that ended is passed to this function once, with the
     //  link it ran on. The window saves it.
@@ -72,6 +65,9 @@ public:
     void  UpdateTimes ();
 
 protected:
+    bool  HasSettings    () const override { return m_run.GetState() == CrossCheckRun::State::Setup; }
+    void  CreateSettings () override;
+    int   PlaceSettings  (int left, int right, int top) override;
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;
 
@@ -84,7 +80,6 @@ private:
 
     void  ApplyModel  ();
     void  Stop        ();
-    void  Reset       ();
 
     ExplorerContext            & m_context;
     CrossCheckRun                m_run;
@@ -96,13 +91,7 @@ private:
     std::wstring                 m_failure;
     CrossCheckRun::State         m_builtState   = CrossCheckRun::State::Setup;
     std::vector<StepRow>         m_rows;
-    DxuiLabel                  * m_title        = nullptr;
     DxuiLabel                  * m_description  = nullptr;
-    DxuiLabel                  * m_stateText    = nullptr;
     DxuiLabel                  * m_stepsHeading = nullptr;
-    DxuiStatusDot              * m_outcomeDot   = nullptr;
     DxuiLabel                  * m_outcome      = nullptr;
-    DxuiButton                 * m_start        = nullptr;
-    DxuiButton                 * m_stop         = nullptr;
-    DxuiButton                 * m_again        = nullptr;
 };

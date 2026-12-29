@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/FailureDiagnosis.h"
@@ -281,21 +282,23 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
 
 void DriveTestPageModel::SetState (DriveTestState state)
 {
-    int64_t  now       = m_now ? m_now() : (int64_t) GetTickCount64();
-    bool     wasActive = IsActive();
+    bool  wasActive = IsActive();
 
 
 
     m_state = state;
 
-    if (!wasActive)
+    if (!wasActive && IsActive())
     {
-        m_startMs = IsActive() ? now : -1;
+        m_clock.Start();
     }
-
-    if (!IsActive())
+    else if (!wasActive)
     {
-        m_endMs = now;
+        m_clock.Clear();
+    }
+    else if (!IsActive())
+    {
+        m_clock.End();
     }
 }
 
@@ -311,21 +314,301 @@ void DriveTestPageModel::SetState (DriveTestState state)
 
 std::wstring DriveTestPageModel::GetTimeText (DriveTestKind kind) const
 {
-    int64_t  now = m_endMs;
+    return (kind == m_kind && m_state != DriveTestState::Idle) ? m_clock.GetText() : std::wstring();
+}
 
 
 
-    if (kind != m_kind || m_state == DriveTestState::Idle || m_startMs < 0)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetIntroText
+//
+//  What the test does, or that the computer has no drive for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetIntroText (DriveTestKind kind) const
+{
+    std::wstring  text;
+
+
+
+    if (m_drives.empty())
     {
-        return std::wstring();
+        return GetNoDriveText();
     }
 
-    if (IsActive())
+    switch (kind)
     {
-        now = m_now ? m_now() : (int64_t) GetTickCount64();
+        case DriveTestKind::Speed:
+            text = std::format (L"Put a formatted disk in the drive, then choose Start. Adjust the speed until the reading stays between {:.1f} and {:.1f} RPM.", kTargetLowRpm, kTargetHighRpm);
+            break;
+
+        case DriveTestKind::Verify:
+            text = L"Formats every track of the disk and reads every sector back. Use a disk you don't need.";
+            break;
+
+        case DriveTestKind::Stepper:
+            text = L"Checks that the head stops on each track. Use a disk you don't need.";
+            break;
+
+        case DriveTestKind::Alignment:
+            text = GetAlignmentInstructionText();
+            break;
+
+        case DriveTestKind::Capture:
+            text = L"Reads one position of the disk, which you can then save as a WOZ image.";
+            break;
+
+        case DriveTestKind::Scan:
+            break;
     }
 
-    return std::format (L"Time {}", DriveSuiteRun::FormatElapsed (now - m_startMs));
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetStatusText
+//
+//  The state of the last run, which is empty when it was of another test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetStatusText (DriveTestKind kind) const
+{
+    std::wstring  text;
+
+
+
+    if (kind != m_kind)
+    {
+        return text;
+    }
+
+    if (m_clock.IsPaused())
+    {
+        return TestClock::kPausedText;
+    }
+
+    switch (m_state)
+    {
+        case DriveTestState::Idle:
+            break;
+
+        case DriveTestState::LoadingModule:
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
+            break;
+
+        case DriveTestState::Running:
+            text = m_isStopping ? std::wstring (L"Stopping...") : GetRunningText();
+            break;
+
+        case DriveTestState::Complete:
+            text = GetEndedText();
+            break;
+
+        case DriveTestState::Canceled:
+            text = (m_kind == DriveTestKind::Speed) ? GetEndedText() : std::wstring (L"Stopped");
+            break;
+
+        case DriveTestState::Failed:
+            text = m_failure;
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetRunningText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetRunningText() const
+{
+    std::wstring  text;
+    int           tracks    = 0;
+    int           positions = 0;
+
+
+
+    if (m_isLeaving)
+    {
+        return std::format (L"Formatting the disk as {}, track {} of {}", GetLeaveFormatName (m_runLeave.leaveFormat), m_track, kLastTrack);
+    }
+
+    switch (m_kind)
+    {
+        case DriveTestKind::Speed:
+            text = GetMeasuringText();
+            break;
+
+        case DriveTestKind::Verify:
+            text = std::format (L"{} track {}, pass {} of {}", m_isPhaseWriting ? L"Writing" : L"Reading", (std::max) (m_phaseTrack, (std::max) (m_track, 0)), (std::max) (m_pass, 1), GetPasses());
+            break;
+
+        case DriveTestKind::Stepper:
+            tracks    = StepperTest::CountTested (m_stepper.tracks);
+            positions = StepperTest::CountTested (m_stepper.positions);
+            text      = positions == 0 ? std::format (L"Whole tracks: {} of {} read",   tracks,    StepperTest::kTrackCount)
+                                       : std::format (L"Quarter tracks: {} of {} read", positions, StepperTest::kPositionCount);
+            break;
+
+        case DriveTestKind::Alignment:
+            for (const AlignTrack & track : m_alignment.tracks)
+            {
+                tracks += track.isTested ? 1 : 0;
+            }
+
+            text = std::format (L"Tracks read: {} of {}", tracks, AlignmentTest::kTrackCount);
+            break;
+
+        case DriveTestKind::Capture:
+            text = std::format (L"Capturing track {}...", GetPositionText (GetCapturePosition()));
+            break;
+
+        case DriveTestKind::Scan:
+            text = GetScanStateText();
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetMeasuringText
+//
+//  The countdown to a speed test's result, then that it has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetMeasuringText() const
+{
+    static constexpr int64_t  kMsPerSecond = 1000;
+
+
+
+    int64_t       seconds = (m_run.GetRemainingMs() + kMsPerSecond - 1) / kMsPerSecond;
+    std::wstring  text    = L"Test complete";
+
+    if (!HasReading())
+    {
+        text = L"Waiting for the first reading...";
+    }
+    else if (seconds > 0)
+    {
+        text = std::format (L"Measuring the speed: {} {} left", seconds, seconds == 1 ? L"second" : L"seconds");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetEndedText
+//
+//  The result of a test that ended. A speed test ends when it is stopped, and
+//  has a result once it has measured for long enough.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetEndedText() const
+{
+    std::wstring  text = L"Test complete";
+    double        rpm  = 0.0;
+
+
+
+    if (m_kind == DriveTestKind::Speed)
+    {
+        return m_run.TryGetResult (rpm) ? std::format (L"Test complete: {:.1f} RPM (average over the last 10 seconds)", rpm) : L"Stopped";
+    }
+
+    if (m_kind == DriveTestKind::Capture)
+    {
+        return FormatCaptureSummary (m_capture);
+    }
+
+    switch (GetHealth (m_kind))
+    {
+        case DriveHealth::Good:     text = L"Passed";                break;
+        case DriveHealth::Warning:  text = L"Passed with a warning"; break;
+        case DriveHealth::Bad:      text = L"Failed";                break;
+        case DriveHealth::Untested:                                  break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestPageModel::GetHealth (DriveTestKind kind) const
+{
+    DriveHealth  health  = DriveHealth::Untested;
+    double       rpm     = 0.0;
+    bool         isSpeed = m_kind == DriveTestKind::Speed;
+    bool         isEnded = m_state == DriveTestState::Complete || (isSpeed && m_state == DriveTestState::Canceled);
+
+
+
+    if (kind != m_kind || !isEnded)
+    {
+        return health;
+    }
+
+    switch (m_kind)
+    {
+        case DriveTestKind::Speed:
+            health = m_run.TryGetResult (rpm) ? DriveTestTreeModel::GetSpeedHealth (rpm) : DriveHealth::Untested;
+            break;
+
+        case DriveTestKind::Verify:
+            health = DriveTestTreeModel::GetVerifyHealth (m_sectors);
+            break;
+
+        case DriveTestKind::Stepper:
+            health = DriveTestTreeModel::GetStepperHealth (m_stepper);
+            break;
+
+        case DriveTestKind::Alignment:
+            health = DriveTestTreeModel::GetAlignmentHealth (m_alignment);
+            break;
+
+        case DriveTestKind::Capture:
+        case DriveTestKind::Scan:
+            break;
+    }
+
+    return health;
 }
 
 
@@ -452,59 +735,6 @@ bool DriveTestPageModel::IsOnTarget() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPageModel::GetStateText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetStateText() const
-{
-    std::wstring  text;
-    double        rpm = 0.0;
-
-
-
-    if (m_kind != DriveTestKind::Speed && m_state != DriveTestState::Idle)
-    {
-        return m_drives.empty() ? GetNoDriveText() : std::wstring (L"Put a formatted disk in the drive, then press Start.");
-    }
-
-    switch (m_state)
-    {
-        case DriveTestState::Idle:
-            text = m_drives.empty() ? GetNoDriveText()
-                                    : std::wstring (L"Put a formatted disk in the drive, then press Start.");
-            break;
-
-        case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
-            break;
-
-        case DriveTestState::Running:
-            text = m_isStopping ? L"Stopping..." : std::format (L"Adjust the speed until the reading stays between {:.1f} and {:.1f} RPM.", kTargetLowRpm, kTargetHighRpm);
-            break;
-
-        case DriveTestState::Complete:
-            text = L"The test ended.";
-            break;
-
-        case DriveTestState::Canceled:
-            text = m_run.TryGetResult (rpm) ? std::format (L"Test complete: {:.1f} RPM (average over the last 10 seconds).", rpm) : L"Stopped.";
-            break;
-
-        case DriveTestState::Failed:
-            text = m_failure;
-            break;
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestPageModel::GetNoDriveText
 //
 //  The model without its ROM's version. An unknown model is "this computer".
@@ -532,34 +762,11 @@ std::wstring DriveTestPageModel::GetNoDriveText() const
 
 std::wstring DriveTestPageModel::GetSpeedNotice() const
 {
-    static constexpr int64_t  kMsPerSecond = 1000;
+    bool  hasResult = CanStopSpeed() && HasReading() && m_run.GetRemainingMs() <= 0;
 
 
 
-    std::wstring  text;
-    int64_t       seconds = (m_run.GetRemainingMs() + kMsPerSecond - 1) / kMsPerSecond;
-
-
-
-    if (!CanStopSpeed())
-    {
-        return text;
-    }
-
-    if (!HasReading())
-    {
-        text = L"Waiting for the first reading...";
-    }
-    else if (seconds > 0)
-    {
-        text = std::format (L"Measuring the speed: {} {} left", seconds, seconds == 1 ? L"second" : L"seconds");
-    }
-    else
-    {
-        text = L"Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds.";
-    }
-
-    return text;
+    return hasResult ? L"You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds." : L"";
 }
 
 
@@ -657,57 +864,6 @@ std::wstring DriveTestPageModel::FormatSpeedSummary (const DriveSpeedRun::Summar
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPageModel::IsStopAvailable
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DriveTestPageModel::IsStopAvailable (Stop stop) const
-{
-    bool  isAvailable = false;
-
-
-
-    switch (stop)
-    {
-        case Stop::DrivePicker:    isAvailable = m_isPickerShown && CanPick();                         break;
-        case Stop::Start:          isAvailable = CanStart();                                           break;
-        case Stop::Stop:           isAvailable = CanStopSpeed();                                       break;
-        case Stop::SpeedChart:     isAvailable = HasReading();                                         break;
-        case Stop::Passes:         isAvailable = CanSetOptions();                                      break;
-        case Stop::Pattern:        isAvailable = CanSetOptions();                                      break;
-        case Stop::NeighborCheck:  isAvailable = CanSetOptions();                                      break;
-        case Stop::VerifyLeave:    isAvailable = CanSetOptions();                                      break;
-        case Stop::VerifyVolume:   isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Verify);  break;
-        case Stop::Verify:         isAvailable = CanStartVerify();                                     break;
-        case Stop::VerifyStop:     isAvailable = CanStopVerify();                                      break;
-        case Stop::VerifyGrid:     isAvailable = !FormatVerifySummary (m_sectors).empty();             break;
-        case Stop::StepperLeave:   isAvailable = CanSetOptions();                                      break;
-        case Stop::StepperVolume:  isAvailable = CanSetOptions() && HasLeaveField (DriveTestKind::Stepper); break;
-        case Stop::StepperStart:   isAvailable = CanStartStepper();                                    break;
-        case Stop::StepperStop:    isAvailable = CanStopStepper();                                     break;
-        case Stop::StepperMap:     isAvailable = StepperTest::HasTested (m_stepper);                   break;
-        case Stop::AlignStart:     isAvailable = CanStartAlignment();                                  break;
-        case Stop::AlignStop:      isAvailable = CanStopAlignment();                                   break;
-        case Stop::AlignChart:     isAvailable = HasAlignmentReads();                                  break;
-        case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
-        case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
-        case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
-        case Stop::CaptureTrack:   isAvailable = CanSetOptions();                                      break;
-        case Stop::CaptureQuarter: isAvailable = CanSetOptions();                                      break;
-        case Stop::Capture:        isAvailable = CanStart();                                           break;
-        case Stop::CaptureSave:    isAvailable = CanSave();                                            break;
-        case Stop::Count:          isAvailable = false;                                                break;
-    }
-
-    return isAvailable;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestPageModel::HasAlignmentReads
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -727,111 +883,6 @@ bool DriveTestPageModel::HasAlignmentReads() const
     }
 
     return hasReads;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetTabStop
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DriveTestPageModel::Stop DriveTestPageModel::GetTabStop (Stop focused, bool backward) const
-{
-    int  step = backward ? -1 : 1;
-    int  at   = (int) focused + step;
-
-
-
-    if (focused == Stop::Count)
-    {
-        return GetEntryStop (!backward);
-    }
-
-    while (at >= 0 && at < (int) Stop::Count && !IsStopAvailable ((Stop) at))
-    {
-        at += step;
-    }
-
-    return (at >= 0 && at < (int) Stop::Count) ? (Stop) at : Stop::Count;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetFocusStop
-//
-//  A stop that is available has the focus until it changes. With a test
-//  running and no Stop button enabled, as while a test is stopping, the focus
-//  doesn't move.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DriveTestPageModel::Stop DriveTestPageModel::GetFocusStop (Stop focused) const
-{
-    static constexpr std::array<std::pair<Stop, Stop>, 5>  kButtons =
-    {{
-        { Stop::Start,        Stop::Stop        },
-        { Stop::Verify,       Stop::VerifyStop  },
-        { Stop::StepperStart, Stop::StepperStop },
-        { Stop::AlignStart,   Stop::AlignStop   },
-        { Stop::Scan,         Stop::ScanStop    },
-    }};
-    Stop                                                   next     = focused;
-
-
-
-    if (focused == Stop::Count || IsStopAvailable (focused))
-    {
-        return focused;
-    }
-
-    for (const auto & [start, stop] : kButtons)
-    {
-        if ((IsActive() && IsStopAvailable (stop)) || (stop == focused && IsStopAvailable (start)))
-        {
-            next = IsActive() ? stop : start;
-        }
-    }
-
-    if (next == focused && !IsActive())
-    {
-        next = GetTabStop (focused, false);
-        next = (next != Stop::Count) ? next : GetTabStop (focused, true);
-    }
-
-    return next;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetEntryStop
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DriveTestPageModel::Stop DriveTestPageModel::GetEntryStop (bool forward) const
-{
-    int  step = forward ? 1 : -1;
-    int  at   = forward ? 0 : (int) Stop::Count - 1;
-
-
-
-    while (at >= 0 && at < (int) Stop::Count && !IsStopAvailable ((Stop) at))
-    {
-        at += step;
-    }
-
-    return (at >= 0 && at < (int) Stop::Count) ? (Stop) at : Stop::Count;
 }
 
 
@@ -1549,21 +1600,6 @@ void DriveTestPageModel::AddLeaveTrack (int track, const std::array<VerifyResult
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPageModel::GetLeavingText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetLeavingText() const
-{
-    return std::format (L"Leaving the disk formatted as {}: track {} of {} written.", GetLeaveFormatName (m_runLeave.leaveFormat), m_track, kLastTrack);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestPageModel::ResetLeave
 //
 //  The run takes its options from the test's "Leave the disk formatted
@@ -1647,58 +1683,6 @@ std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
         case VerifyResult::DataMismatch:       text = L"data mismatch";                    break;
         case VerifyResult::NeighborDamage:     text = L"damaged by the neighboring track"; break;
         case VerifyResult::NotTested:          text = L"not tested";                       break;
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetVerifyStateText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetVerifyStateText() const
-{
-    std::wstring  text;
-
-
-
-    if (m_kind != DriveTestKind::Verify || m_state == DriveTestState::Idle)
-    {
-        return m_drives.empty() ? std::wstring() : std::wstring (L"Format and verify erases the disk. Use a disk you don't need.");
-    }
-
-    switch (m_state)
-    {
-        case DriveTestState::Idle:
-            break;
-
-        case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
-            break;
-
-        case DriveTestState::Running:
-            text = m_isStopping ? std::wstring (L"Stopping...")
-                 : m_isLeaving  ? GetLeavingText()
-                                : std::format (L"Pass {} of {}: track {} of {} verified.", m_pass, GetPasses(), m_track, kLastTrack);
-            break;
-
-        case DriveTestState::Complete:
-            text = L"The verify ended.";
-            break;
-
-        case DriveTestState::Canceled:
-            text = L"Stopped.";
-            break;
-
-        case DriveTestState::Failed:
-            text = m_failure;
-            break;
     }
 
     return text;
@@ -2233,63 +2217,6 @@ void DriveTestPageModel::AddStepReplies (const std::vector<std::vector<Byte>> & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPageModel::GetStepperStateText
-//
-//  The test writes and reads whole tracks first, then quarter tracks.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetStepperStateText() const
-{
-    std::wstring  text;
-    int           tracks    = StepperTest::CountTested (m_stepper.tracks);
-    int           positions = StepperTest::CountTested (m_stepper.positions);
-
-
-
-    if (m_kind != DriveTestKind::Stepper || m_state == DriveTestState::Idle)
-    {
-        return m_drives.empty() ? std::wstring() : std::wstring (L"The stepper test erases the disk. Use a disk you don't need.");
-    }
-
-    switch (m_state)
-    {
-        case DriveTestState::Idle:
-            break;
-
-        case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
-            break;
-
-        case DriveTestState::Running:
-            text = m_isStopping     ? std::wstring (L"Stopping...")
-                 : m_isLeaving      ? GetLeavingText()
-                 : positions == 0   ? std::format (L"Whole tracks: {} of {} read.", tracks, StepperTest::kTrackCount)
-                                    : std::format (L"Quarter tracks: {} of {} read.", positions, StepperTest::kPositionCount);
-            break;
-
-        case DriveTestState::Complete:
-            text = L"The stepper test ended.";
-            break;
-
-        case DriveTestState::Canceled:
-            text = L"Stopped.";
-            break;
-
-        case DriveTestState::Failed:
-            text = m_failure;
-            break;
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveTestPageModel::GetStepperFindingsText
 //
 //  Empty until a stepper test ends.
@@ -2426,64 +2353,6 @@ void DriveTestPageModel::StartAlignment()
 std::wstring DriveTestPageModel::GetAlignmentInstructionText()
 {
     return L"Use a commercial disk without copy protection. The alignment test writes nothing to it.";
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetAlignmentStateText
-//
-//  The tracks read so far while the test runs.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetAlignmentStateText() const
-{
-    std::wstring  text;
-    int           tracks = 0;
-
-
-
-    if (m_kind != DriveTestKind::Alignment || m_state == DriveTestState::Idle)
-    {
-        return text;
-    }
-
-    for (const AlignTrack & track : m_alignment.tracks)
-    {
-        tracks += track.isTested ? 1 : 0;
-    }
-
-    switch (m_state)
-    {
-        case DriveTestState::Idle:
-            break;
-
-        case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
-            break;
-
-        case DriveTestState::Running:
-            text = m_isStopping ? std::wstring (L"Stopping...") : std::format (L"Tracks read: {} of {}.", tracks, AlignmentTest::kTrackCount);
-            break;
-
-        case DriveTestState::Complete:
-            text = L"The alignment test ended.";
-            break;
-
-        case DriveTestState::Canceled:
-            text = L"Stopped.";
-            break;
-
-        case DriveTestState::Failed:
-            text = m_failure;
-            break;
-    }
-
-    return text;
 }
 
 
@@ -2723,53 +2592,6 @@ std::vector<std::wstring> DriveTestPageModel::GetTrackLabels()
 std::vector<std::wstring> DriveTestPageModel::GetQuarterLabels()
 {
     return { L"+ 0", L"+ 0.25", L"+ 0.5", L"+ 0.75" };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveTestPageModel::GetCaptureStateText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveTestPageModel::GetCaptureStateText() const
-{
-    std::wstring  text;
-
-
-
-    if (m_kind != DriveTestKind::Capture || m_state == DriveTestState::Idle)
-    {
-        return m_drives.empty() ? std::wstring() : std::wstring (L"Capture reads one position and saves it as a WOZ image.");
-    }
-
-    switch (m_state)
-    {
-        case DriveTestState::Idle:
-            break;
-
-        case DriveTestState::LoadingModule:
-        case DriveTestState::Running:
-            text = std::format (L"Capturing track {}...", GetPositionText (GetCapturePosition()));
-            break;
-
-        case DriveTestState::Complete:
-            text = FormatCaptureSummary (m_capture);
-            break;
-
-        case DriveTestState::Canceled:
-            text = L"Stopped.";
-            break;
-
-        case DriveTestState::Failed:
-            text = m_failure;
-            break;
-    }
-
-    return text;
 }
 
 

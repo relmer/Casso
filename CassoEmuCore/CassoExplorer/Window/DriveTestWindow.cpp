@@ -409,8 +409,7 @@ void DriveTestWindow::ShowLink (const std::string & link, int drive)
 //
 //  DriveTestWindow::Refresh
 //
-//  The clock timer runs while a suite, a cross-check, or the test on the
-//  page does, so the times count up between the Apple's replies.
+//  The clock timer runs while a test does, so the times count up between the Apple's replies.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -422,7 +421,7 @@ void DriveTestWindow::Refresh()
     m_readPage.Refresh();
     m_recoveryPage.Refresh();
 
-    if (!m_isClockOn && (m_suitePage.IsRunning() || m_crossPage.IsRunning() || m_testPage.IsTiming()) && GetHwnd() != nullptr)
+    if (!m_isClockOn && IsTiming() && GetHwnd() != nullptr)
     {
         m_isClockOn = ::SetTimer (GetHwnd(), kClockTimerId, kClockMs, &DriveTestWindow::OnClockTimer) != 0;
     }
@@ -905,7 +904,7 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 {
     const Drive            * drive   = m_store.FindDrive (driveId);
     std::string              link;
-    DriveTestPage::Section   section = DriveTestPage::Section::Speed;
+    DriveTestKind            kind    = DriveTestKind::Speed;
     bool                     isRead  = action == DriveAction::ReadTest || action == DriveAction::RecoveryScan;
     const DiskReadPage     * chosen  = (action == DriveAction::ReadTest) ? (const DiskReadPage *) &m_readPage : &m_recoveryPage;
     const DiskReadPage     * running = nullptr;
@@ -935,7 +934,7 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 
     //  One test at a time runs on a link, and its page is the one on screen.
     running = GetRunningRead();
-    isBusy  = isRead ? (m_testPage.IsRunning (link) || (running != nullptr && running != chosen)) : running != nullptr;
+    isBusy  = m_testPage.IsRunning (link) || (isRead ? (running != nullptr && running != chosen) : running != nullptr);
 
     if (isBusy)
     {
@@ -957,17 +956,15 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 
     switch (action)
     {
-        case DriveAction::Speed:            section = DriveTestPage::Section::Speed;   break;
-        case DriveAction::FormatAndVerify:  section = DriveTestPage::Section::Verify;  break;
-        case DriveAction::CaptureTrack:     section = DriveTestPage::Section::Capture; break;
-        case DriveAction::Stepper:          section = DriveTestPage::Section::Stepper; break;
-        case DriveAction::Alignment:        section = DriveTestPage::Section::Alignment; break;
+        case DriveAction::Speed:            kind = DriveTestKind::Speed;     break;
+        case DriveAction::FormatAndVerify:  kind = DriveTestKind::Verify;    break;
+        case DriveAction::CaptureTrack:     kind = DriveTestKind::Capture;   break;
+        case DriveAction::Stepper:          kind = DriveTestKind::Stepper;   break;
+        case DriveAction::Alignment:        kind = DriveTestKind::Alignment; break;
         default:                            break;
     }
 
-    OpenTestPage (*drive, link);
-
-    m_testPage.ShowSection (section);
+    OpenTestPage (*drive, link, kind);
 
     m_zone = Zone::Page;
 
@@ -985,11 +982,12 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 //  DriveTestWindow::OpenTestPage
 //
 //  The single tests' page for the drive, under the Back button. The drive is
-//  remembered for its link, so a test that runs is found from its drive.
+//  remembered for its link, so a test that runs is found from its drive. With
+//  no kind, the page is the running test's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestWindow::OpenTestPage (const Drive & drive, const std::string & link)
+void DriveTestWindow::OpenTestPage (const Drive & drive, const std::string & link, std::optional<DriveTestKind> kind)
 {
     int           number = DriveTestConnections::GetDriveNumber (drive.position);
     std::wstring  linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
@@ -1001,13 +999,51 @@ void DriveTestWindow::OpenTestPage (const Drive & drive, const std::string & lin
     m_testDrives[link] = drive.id;
     m_view             = View::Test;
 
-    m_title->SetText    (TextEncoding::Utf8ToWide (drive.label));
-    m_back->SetVisible  (true);
-    m_title->SetVisible (true);
+    m_testPage.Update      (linkId, true);
+    m_testPage.SelectDrive (number);
 
-    m_testPage.SetPickerShown (false);
-    m_testPage.Update         (linkId, true);
-    m_testPage.SelectDrive    (number);
+    if (kind.has_value())
+    {
+        m_testPage.ShowTest (*kind);
+    }
+
+    ShowPageTitle (DriveTestPage::GetTitle (m_testPage.GetKind()), TextEncoding::Utf8ToWide (drive.label));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowPageTitle
+//
+//  The title of a test's page, such as "Speed test: Apple 5.25", and Back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowPageTitle (const std::wstring & test, const std::wstring & drive)
+{
+    m_title->SetText    (test + L": " + drive);
+    m_title->SetVisible (true);
+    m_back->SetVisible  (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::IsTiming
+//
+//  Whether a page has a time that counts up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestWindow::IsTiming()
+{
+    return m_suitePage.IsRunning() || m_crossPage.IsRunning() || m_readPage.IsRunning() || m_recoveryPage.IsRunning() || m_testPage.IsTiming();
 }
 
 
@@ -1191,16 +1227,14 @@ bool DriveTestWindow::OpenSuite (const std::string & driveId, DriveSuiteKind kin
     m_suiteDriveId = drive->id;
     m_view         = View::Suite;
 
-    m_title->SetText    (TextEncoding::Utf8ToWide (drive->label));
-    m_back->SetVisible  (true);
-    m_title->SetVisible (true);
-
     linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
 
     history.lastGoodRpm = DriveVerification::GetLastGoodRpm (m_runs[driveId]);
     history.isVerified  = DriveVerification::IsVerified     (m_runs[driveId], DiskDiagnosis::Build (m_runs, m_store.GetCatalog()));
 
-    m_suitePage.Open (linkId, TextEncoding::Utf8ToWide (drive->label), kind, history);
+    m_suitePage.Open (linkId, kind, history);
+
+    ShowPageTitle (DriveSuitePage::GetTitle (m_suitePage.GetRun().GetKind()), TextEncoding::Utf8ToWide (drive->label));
 
     m_zone = Zone::Page;
 
@@ -1317,9 +1351,7 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 
     m_view = View::CrossCheck;
 
-    m_title->SetText    (L"Cross-check drives");
-    m_back->SetVisible  (true);
-    m_title->SetVisible (true);
+    ShowPageTitle (L"Cross-check", first.label + L" and " + second.label);
 
     m_crossPage.Open (link, (Byte) driveA->position.slot, first, second);
 
@@ -1396,9 +1428,7 @@ void DriveTestWindow::OpenReadPage (DiskReadPage & page, View view, const std::s
 
     m_view = view;
 
-    m_title->SetText    (drive.drive.label);
-    m_back->SetVisible  (true);
-    m_title->SetVisible (true);
+    ShowPageTitle (view == View::ReadTest ? ReadTestPage::kTitle : RecoveryScanPage::kTitle, drive.drive.label);
 
     page.Open (drive, diskId);
 
@@ -2188,14 +2218,14 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
 //
 //  DriveTestWindow::OnClockTimer
 //
-//  Once a second while a suite, a cross-check, or the test on the page runs.
+//  Once a second while a test runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CALLBACK DriveTestWindow::OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD)
 {
     DriveTestWindow  * window    = s_windows.contains (hwnd) ? s_windows[hwnd] : nullptr;
-    bool               isRunning = window != nullptr && (window->m_suitePage.IsRunning() || window->m_crossPage.IsRunning() || window->m_testPage.IsTiming());
+    bool               isRunning = window != nullptr && window->IsTiming();
 
 
 
@@ -2204,6 +2234,8 @@ void CALLBACK DriveTestWindow::OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, 
         window->m_suitePage.UpdateTimes();
         window->m_crossPage.UpdateTimes();
         window->m_testPage.UpdateTimes();
+        window->m_readPage.UpdateTimes();
+        window->m_recoveryPage.UpdateTimes();
         return;
     }
 

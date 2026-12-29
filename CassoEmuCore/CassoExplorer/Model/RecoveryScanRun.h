@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/ReadTestRun.h"
+#include "CassoExplorer/Model/TestClock.h"
 #include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 
 
@@ -43,7 +44,7 @@ public:
     void    Reset       ();
 
     //  Back to Setup from a scan that the link didn't take.
-    void    Abandon     () { m_state = State::Setup; m_shared = nullptr; }
+    void    Abandon     ();
 
     //  The scan on the calling thread with the link given, for a caller that
     //  has no CassoLinkHost.
@@ -51,6 +52,9 @@ public:
 
     //  Returns true once, when the scan has ended.
     bool  Refresh ();
+
+    //  The time since the start, or how long the scan took.
+    std::wstring  GetTimeText () const { return m_clock.GetText(); }
 
     RecoveryScanData  GetData     () const;
     RecoveryProgress  GetProgress () const;
@@ -79,5 +83,6 @@ private:
 
     Drive                    m_drive;
     std::shared_ptr<Shared>  m_shared;
+    TestClock                m_clock;
     State                    m_state = State::Setup;
 };

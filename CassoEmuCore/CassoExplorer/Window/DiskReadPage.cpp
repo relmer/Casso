@@ -25,13 +25,14 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 DiskReadPage::DiskReadPage (ExplorerContext & context, IDriveTestHost & host)
-    : DriveTestFormPane (host),
+    : DriveTestAreaPane (host),
       m_context         (context),
       m_view            (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); }),
       m_diskView        (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
                          [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
                          [this]() { RequestRebuild(); })
 {
+    m_view.SetHeadingShown (false);
 }
 
 
@@ -102,20 +103,17 @@ void DiskReadPage::CancelSession()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskReadPage::BeginControls
+//  DiskReadPage::UpdateTimes
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskReadPage::BeginControls (const std::wstring & title)
+void DiskReadPage::UpdateTimes()
 {
-    m_view.Clear();
-    m_diskView.Clear();
-    m_buttons.clear();
-
-    m_description = nullptr;
-
-    m_title = CreateHeading (title + L": " + m_drive.drive.label);
-    m_note  = CreateLabel   (kNeverWrites, DxuiTextRole::Muted);
+    if (m_isVisible && IsRunning())
+    {
+        ApplyStatus();
+        m_host.Invalidate();
+    }
 }
 
 
@@ -124,25 +122,28 @@ void DiskReadPage::BeginControls (const std::wstring & title)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskReadPage::CreateSetup
+//  DiskReadPage::CreateSettings
+//
+//  What the test does. With a disk chosen, the disk to put in the drive is first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskReadPage::CreateSetup (const std::wstring & text, std::function<void()> onStart)
+void DiskReadPage::CreateSettings()
 {
     const TestDisk  * disk = (m_services != nullptr) ? m_services->store->FindDisk (m_diskId) : nullptr;
-    std::wstring      full = text;
+    std::wstring      text = GetIntroText();
 
 
+
+    m_view.Clear();
+    m_diskView.Clear();
 
     if (disk != nullptr)
     {
-        full = std::format (L"Put the disk \"{}\" in the drive, then choose Start. ", TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*disk))) + text;
+        text = std::format (L"Put the disk \"{}\" in the drive, then choose Start. ", TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*disk))) + text;
     }
 
-    m_description = CreateLabel (m_failure.empty() ? full : m_failure, m_failure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
-
-    AddButton (L"Start", true, std::move (onStart));
+    m_intro = CreateLabel (text, DxuiTextRole::Muted);
 }
 
 
@@ -151,25 +152,13 @@ void DiskReadPage::CreateSetup (const std::wstring & text, std::function<void()>
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskReadPage::AddButton
+//  DiskReadPage::PlaceSettings
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskReadPage::AddButton (const std::wstring & label, bool isPrimary, std::function<void()> onClick)
+int DiskReadPage::PlaceSettings (int left, int right, int top)
 {
-    DxuiButton  * button = m_panel->CreateChild<DxuiButton> (label);
-
-
-
-    if (isPrimary)
-    {
-        button->SetVariant (DxuiButton::Variant::Primary);
-    }
-
-    button->SetOnClick (std::move (onClick));
-
-    AddStop (*button);
-    m_buttons.push_back (Button { button, GetButtonWidthPx (label) });
+    return PlaceText (*m_intro, left, right, top);
 }
 
 
@@ -358,58 +347,19 @@ std::wstring DiskReadPage::GetSectorsText (int count, const wchar_t * kind)
 
 void DiskReadPage::PlaceControls (int left, int right, int top)
 {
-    int                   gap    = ToPx (kRowGapDip);
-    int                   rowH   = ToPx (kRowHeightDip);
-    int                   x      = left;
-    int                   start  = left;
-    int                   width  = 0;
-    int                   height = 0;
     ReadTestView::Placed  placed;
 
 
 
-    if (m_title == nullptr)
+    if (m_view.GetPicture (0) == nullptr)
     {
         return;
     }
 
-    m_panel->PlaceChild (*m_title, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip);
+    placed = m_view.Place (*m_panel, left, right, top);
 
-    m_panel->PlaceChild (*m_note, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
-    top += ToPx (kHeadingHeightDip) + gap;
-
-    if (m_description != nullptr)
+    if (m_diskView.IsShown())
     {
-        height = GetTextHeightPx (*m_description, right - left);
-
-        m_panel->PlaceChild (*m_description, RECT { left, top, right, top + height });
-        top += height + ToPx (kSectionGapDip);
-    }
-    else
-    {
-        placed = m_view.Place (*m_panel, left, right, top);
-        start  = placed.columnLeft;
-        top    = placed.columnBottom + gap;
-        x      = start;
-
-        if (m_diskView.IsShown())
-        {
-            top = m_diskView.Place (*m_panel, start, right, top) + ToPx (kSectionGapDip);
-        }
-    }
-
-    for (const Button & button : m_buttons)
-    {
-        width = button.width;
-
-        if (x > start && x + width > right)
-        {
-            x    = start;
-            top += rowH + ToPx (kButtonGapDip);
-        }
-
-        m_panel->PlaceChild (*button.control, RECT { x, top, x + width, top + rowH });
-        x += width + ToPx (kButtonGapDip);
+        m_diskView.Place (*m_panel, placed.columnLeft, right, placed.columnBottom + ToPx (kRowGapDip));
     }
 }
