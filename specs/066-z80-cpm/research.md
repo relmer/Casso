@@ -69,6 +69,7 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
   - Its breakpoint hook compares the 6502's PC before each step. While the Z80 runs, that PC doesn't change, so a breakpoint there would stop the machine at every step. The hook must be skipped while the Z80 runs.
   - Its saved machine state comes from `IMachineState` on each device. The Z80, `SoftCard`, `ZRam` with its banks, and `Oki6242` need `SaveState` and `LoadState`.
   - Its history recorder and replayer run once per step, and need the Z80's registers.
+  - `Debugger/Events/MachineEventFeed`, `IoEventLog`, and `HistoryTimeline` are where the switch events, the log, and the processor band go (FR-044). A CP/M boot to `A>` has 72 Z80 turns with a SoftCard and 92 with a Z-RAM II, and the Z80 runs for 0.14 of 4.7 seconds and 0.34 of 6.5, so a band needs a minimum width for a turn.
   - `MemoryBus` is mostly rewritten there. `ReadDevice` and the coprocessor's bus cycles need to be added to it again.
   - `ThumbnailRecord::kVersion` is 3 here. If `Debugger` raised its value too, raise it once more at the merge.
   - `BootCheck::Run` calls `ClaimDiskOwnership` and `ReleaseDiskOwnership` around its threads. Here that code is in `RunOn`.

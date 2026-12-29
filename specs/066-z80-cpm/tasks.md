@@ -170,6 +170,8 @@
 
 - [ ] T061 Merge master, then follow the `Debugger` notes in R10 of `specs/066-z80-cpm/research.md`: the coprocessor branch in each of `MachineRunner`'s steps, no breakpoint checks while the Z80 runs, and the coprocessor's bus cycles in `MemoryBus`. Add a test that a 6502 breakpoint at an address the Z80 executes doesn't stop the machine (FR-034)
 - [ ] T062 Add `SaveState` and `LoadState` to the Z80, `SoftCard`, `ZRam`, and `Oki6242`, and the Z80's registers to the history recorder, with a test that saves and loads a machine while CP/M runs
+- [ ] T066 Add an event for each processor switch in `Z80Card::Write` to the event feed and the debugger's event log, with the turn's length, the address of the write, and the reason for a 6502 turn, and a test that boots CP/M and checks the events (FR-044)
+- [ ] T067 Add the processor band and percentages to the history timeline, and moving the history from a click on the band or a log line, with keyboard access. Send the owner the labels for approval (FR-037, FR-038, FR-044)
 - [ ] T063 Run T054 and T057 again
 
 ---
