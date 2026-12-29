@@ -10,6 +10,7 @@
 
 static constexpr uint32_t  s_kFastCycleTicks = 1;
 static constexpr uint32_t  s_kSlowCycleTicks = 2;
+static constexpr uint32_t  s_kMaxTableCycles = 8;
 
 
 
@@ -17,21 +18,68 @@ static constexpr uint32_t  s_kSlowCycleTicks = 2;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsRefreshState
+//  RamTickTable
 //
-//  Whether a state of the line is a RAM refresh state. The decode ROM that
-//  places them is not documented, so the refresh states are spread evenly
-//  through the line, and their count is calibrated to Apple's averages of
-//  1.8 MHz with the screen off and 1.4 MHz with it on. The state count and
-//  the refresh count have no common factor, so the product walks every
-//  residue once and exactly kRefreshStatesPerLine states qualify.
+//  The ticks a run of RAM cycles costs at 2 MHz, by whether the line is
+//  displayed, the tick of the line the run starts on, and its cycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple3TimeBase::IsRefreshState (uint32_t state)
+struct RamTickTable
 {
-    return (state * kRefreshStatesPerLine) % kStatesPerLine < kRefreshStatesPerLine;
+    Byte  ticks[2][Apple3TimeBase::kTicksPerLine][s_kMaxTableCycles + 1];
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BuildRamTickTable
+//
+//  A run can go on into the next line. The start of every line is blanked,
+//  for longer than the longest run here, so the next line's ticks are the same
+//  whether that line is displayed or not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static constexpr RamTickTable BuildRamTickTable()
+{
+    RamTickTable  table       = {};
+    uint32_t      tick        = 0;
+    uint32_t      state       = 0;
+    bool          isDisplayed = false;
+
+
+
+    for (uint32_t displayedLine = 0; displayedLine < 2; displayedLine++)
+    {
+        for (uint32_t start = 0; start < Apple3TimeBase::kTicksPerLine; start++)
+        {
+            tick = start;
+
+            for (uint32_t cycles = 1; cycles <= s_kMaxTableCycles; cycles++)
+            {
+                state       = (tick % Apple3TimeBase::kTicksPerLine) / Apple3TimeBase::kTicksPerState;
+                isDisplayed = displayedLine != 0 && state >= Apple3TimeBase::kFirstDisplayedState;
+                tick       += (isDisplayed || Apple3TimeBase::IsRefreshState (state)) ? s_kSlowCycleTicks : s_kFastCycleTicks;
+
+                table.ticks[displayedLine][start][cycles] = (Byte) (tick - start);
+            }
+        }
+    }
+
+    return table;
 }
+
+
+
+
+
+static constexpr RamTickTable  s_kRamTicks = BuildRamTickTable();
+
+static_assert (s_kMaxTableCycles * s_kSlowCycleTicks < Apple3TimeBase::kFirstDisplayedState * Apple3TimeBase::kTicksPerState);
 
 
 
@@ -90,18 +138,35 @@ uint32_t Apple3TimeBase::ChargeCycle (Apple3Access access)
 //
 //  ChargeCycles
 //
+//  ChargeCycle for each of an instruction's cycles. Only a RAM cycle at 2 MHz
+//  has a cost that depends on the tick, and the table has those for a run as
+//  long as an instruction.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t Apple3TimeBase::ChargeCycles (uint32_t cycles, Apple3Access access)
 {
-    uint32_t  ticks = 0;
+    bool      isRam           = access == Apple3Access::Ram && !m_isOneMhz;
+    bool      isSlow          = access == Apple3Access::Fspace || m_isOneMhz;
+    bool      isDisplayedLine = m_isScreenOn && m_line < kDisplayedLines;
+    uint32_t  ticks           = 0;
 
 
 
-    for (uint32_t i = 0; i < cycles; i++)
+    if (isRam && cycles > s_kMaxTableCycles)
     {
-        ticks += ChargeCycle (access);
+        for (uint32_t i = 0; i < cycles; i++)
+        {
+            ticks += ChargeCycle (access);
+        }
+
+        return ticks;
     }
+
+    ticks = isRam ? s_kRamTicks.ticks[isDisplayedLine ? 1 : 0][m_tickInLine][cycles]
+                  : cycles * (isSlow ? s_kSlowCycleTicks : s_kFastCycleTicks);
+
+    Advance (ticks);
 
     return ticks;
 }

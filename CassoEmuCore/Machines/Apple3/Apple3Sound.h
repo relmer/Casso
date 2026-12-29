@@ -62,7 +62,14 @@ public:
 
     //  E VIA port B: the DAC level is its low six bits. A change is logged at
     //  the current tick.
-    void            SetDacPort      (Byte portB);
+    void            SetDacPort      (Byte portB)
+    {
+        if ((portB & kDacMask) != m_latestLevel)
+        {
+            ChangeDacLevel ((Byte) (portB & kDacMask));
+        }
+    }
+
     Byte            GetDacLevel     () const { return m_latestLevel; }
 
     void            Reset           ();
@@ -97,6 +104,7 @@ private:
     };
 
     uint64_t        GetNow          () const { return (m_ticks != nullptr) ? *m_ticks : 0; }
+    void            ChangeDacLevel  (Byte level);
     float           RenderSample    (uint64_t tick);
     void            NoteTrace       (Byte level);
     void            Emit            (IoEventKind kind, Word address, Byte value);

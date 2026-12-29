@@ -445,6 +445,7 @@ void MachineConnectors::AttachSerialPrinter (int port)
     m_printerEndpoints[(size_t) port] = raw;
 
     UpdatePrinterRing();
+    UpdateHasTicked();
 }
 
 
@@ -760,6 +761,7 @@ void MachineConnectors::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEn
     m_serialEndpoints[(size_t) port] = std::move (endpoint);
     m_serialTcpPorts[(size_t) port]  = 0;
 
+    UpdateHasTicked();
     NotifyChange();
 }
 
@@ -807,6 +809,8 @@ void MachineConnectors::DetachSerialPorts()
     m_parallelCards    = {};
     m_parallelPrinters = {};
     m_serialCards      = {};
+
+    UpdateHasTicked();
 }
 
 
@@ -833,13 +837,33 @@ void MachineConnectors::WithdrawSerialPorts()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConnectors::Tick
+//  MachineConnectors::UpdateHasTicked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::UpdateHasTicked()
+{
+    m_hasTickedEndpoint = false;
+
+    for (int port = 1; port <= kPortCount; port++)
+    {
+        m_hasTickedEndpoint = m_hasTickedEndpoint || m_serialBridges[(size_t) port] != nullptr || m_printerEndpoints[(size_t) port] != nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::TickEndpoints
 //
 //  The bridges and each ImageWriter II endpoint, after every instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineConnectors::Tick (Byte cycles)
+void MachineConnectors::TickEndpoints (Byte cycles)
 {
     for (AciaBridgeEndpoint * bridge : m_serialBridges)
     {

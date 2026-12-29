@@ -213,8 +213,12 @@ uint32_t Apple3System::OnInstruction (uint32_t cycles, Word pc)
     m_disk.SetOneMhz       ((environment & Apple3Mmu::kEnvSlowClock) != 0);
     m_timeBase.SetScreenOn ((environment & Apple3Mmu::kEnvScreen) != 0);
 
-    ticks  = m_timeBase.ChargeCycles (cycles - slow, GetFetchAccess (pc));
-    ticks += m_timeBase.ChargeCycles (slow, Apple3Access::Fspace);
+    ticks = m_timeBase.ChargeCycles (cycles - slow, GetFetchAccess (pc));
+
+    if (slow > 0)
+    {
+        ticks += m_timeBase.ChargeCycles (slow, Apple3Access::Fspace);
+    }
 
     SyncDevices();
 

@@ -414,9 +414,9 @@ Byte Via6522::GetIfr() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetCa1
+//  ChangeCa1
 //
-//  Drives the CA1 control-line input from an external peripheral. The active
+//  The CA1 control-line input at a new level from its peripheral. The active
 //  edge is selected by PCR bit 0 (0 = falling, 1 = rising); crossing it latches
 //  the CA1 interrupt flag, which software clears by accessing ORA ($1) or by
 //  writing the bit back to IFR.
@@ -428,7 +428,7 @@ Byte Via6522::GetIfr() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Via6522::SetCa1 (bool level)
+void Via6522::ChangeCa1 (bool level)
 {
     bool   rising = false;
     bool   active = false;
@@ -508,14 +508,14 @@ void Via6522::SetCb1 (bool level)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetCa2
+//  ChangeCa2
 //
-//  Drives the CA2 input. In an input mode, the edge the mode selects sets
+//  The CA2 input at a new level. In an input mode, the edge the mode selects sets
 //  the CA2 flag. An output mode ignores the input.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Via6522::SetCa2 (bool level)
+void Via6522::ChangeCa2 (bool level)
 {
     bool  active = IsActiveEdge (GetCa2Mode(), m_ca2, level);
 

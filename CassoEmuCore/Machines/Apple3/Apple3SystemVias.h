@@ -68,7 +68,7 @@ public:
     //  Input lines. A request is asserted low on the board; these take
     //  whether it is asserted.
     void     SetSlotInterrupt (int slot, bool asserted);
-    void     SetInterruptLine (bool asserted);
+    void     SetInterruptLine (bool asserted) { SetPortAInputBit (kIrqLine, !asserted); }
 
     //  The Apple II lockout: the E VIA's bit 6 driven low. As an input it
     //  reads high.
@@ -97,7 +97,12 @@ private:
 
     Via6522  & GetVia           (Word address) { return (address >= kFirstE) ? m_e : m_d; }
     void       UpdateOutputs    ();
-    void       SetPortAInputBit (Byte bit, bool high);
+
+    void       SetPortAInputBit (Byte bit, bool high)
+    {
+        m_eInputA = high ? (Byte) (m_eInputA | bit) : (Byte) (m_eInputA & ~bit);
+        m_e.SetPortAInput (m_eInputA);
+    }
 
     Apple3Mmu       & m_mmu;
     Via6522           m_d;

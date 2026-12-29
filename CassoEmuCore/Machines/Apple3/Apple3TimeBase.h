@@ -80,7 +80,13 @@ public:
     uint32_t   GetStateInLine  () const        { return m_tickInLine / kTicksPerState; }
     bool       IsDisplayActive () const;
 
-    static bool  IsRefreshState (uint32_t state);
+    //  Whether a state of the line is a RAM refresh state. The decode ROM that
+    //  places them is not documented, so the refresh states are spread evenly
+    //  through the line, and their count is calibrated to Apple's averages of
+    //  1.8 MHz with the screen off and 1.4 MHz with it on. The state count and
+    //  the refresh count have no common factor, so the product walks every
+    //  residue once and exactly kRefreshStatesPerLine states qualify.
+    static constexpr bool  IsRefreshState (uint32_t state) { return (state * kRefreshStatesPerLine) % kStatesPerLine < kRefreshStatesPerLine; }
 
     HRESULT    SaveState       (StateWriter & writer) const override;
     HRESULT    LoadState       (StateReader & reader) override;

@@ -106,7 +106,7 @@ bool Apple3Sound::IsBeeping() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetDacPort
+//  ChangeDacLevel
 //
 //  The log is bounded: when a program writes the DAC with no frames being
 //  rendered, such as in a run with sound off, the log is cleared at its
@@ -114,17 +114,8 @@ bool Apple3Sound::IsBeeping() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3Sound::SetDacPort (Byte portB)
+void Apple3Sound::ChangeDacLevel (Byte level)
 {
-    Byte  level = (Byte) (portB & kDacMask);
-
-
-
-    if (level == m_latestLevel)
-    {
-        return;
-    }
-
     m_latestLevel = level;
     NoteTrace (level);
     Emit      (IoEventKind::DacLevel, s_kDacPort, level);

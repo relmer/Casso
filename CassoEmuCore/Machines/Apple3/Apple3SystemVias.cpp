@@ -251,22 +251,6 @@ bool Apple3SystemVias::IsLockedOut() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetPortAInputBit
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Apple3SystemVias::SetPortAInputBit (Byte bit, bool high)
-{
-    m_eInputA = high ? (Byte) (m_eInputA | bit) : (Byte) (m_eInputA & ~bit);
-    m_e.SetPortAInput (m_eInputA);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SetSlotInterrupt
 //
 //  Slots 3 and 4 each have an E VIA port A input, low while requesting.
@@ -299,24 +283,6 @@ void Apple3SystemVias::SetSlotInterrupt (int slot, bool asserted)
     }
 
     m_d.SetCa1 (m_slotRequests == 0);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetInterruptLine
-//
-//  The CPU's interrupt line, low while asserted, wired back to E VIA port A
-//  bit 7 for the diagnostics.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Apple3SystemVias::SetInterruptLine (bool asserted)
-{
-    SetPortAInputBit (kIrqLine, !asserted);
 }
 
 

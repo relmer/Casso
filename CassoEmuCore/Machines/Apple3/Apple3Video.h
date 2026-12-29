@@ -79,7 +79,15 @@ public:
     void     HandleSwitch      (Word address);
 
     //  The beam's line, 0-261, from the time base.
-    void     OnBeamLine        (uint32_t line);
+    __forceinline void  OnBeamLine (uint32_t line)
+    {
+        m_beamLine = line;
+
+        if ((line >= kDisplayedLines) != m_isVerticalBlank)
+        {
+            OnBlankChange (line >= kDisplayedLines);
+        }
+    }
 
     void     Render            (Apple3Screen & screen) const;
 
@@ -124,6 +132,7 @@ public:
 
 private:
     std::string  GetModeTitle      () const;
+    void         OnBlankChange     (bool isBlank);
     void         SetVerticalBlank  (bool isBlank);
     void         HashDisplay       (Word first, Word end, uint32_t & hash) const;
 

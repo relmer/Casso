@@ -111,19 +111,13 @@ void Apple3Video::HandleSwitch (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnBeamLine
+//  OnBlankChange
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3Video::OnBeamLine (uint32_t line)
+void Apple3Video::OnBlankChange (bool isBlank)
 {
-    bool  isBlank = line >= kDisplayedLines;
-
-
-
-    m_beamLine = line;
-
-    if (isBlank && !m_isVerticalBlank)
+    if (isBlank)
     {
         if (m_readSystem)
         {
@@ -139,10 +133,7 @@ void Apple3Video::OnBeamLine (uint32_t line)
         }
     }
 
-    if (isBlank != m_isVerticalBlank)
-    {
-        SetVerticalBlank (isBlank);
-    }
+    SetVerticalBlank (isBlank);
 }
 
 

@@ -191,9 +191,11 @@ public:
     void    SetPortAInput (Byte value) { m_portAIn = value; }
     void    SetPortBInput (Byte value) { m_portBIn = value; }
 
-    void    SetCa1        (bool level);
+    // CA1 and CA2 are driven after every instruction, and only a change of
+    // level can set a flag.
+    void    SetCa1        (bool level) { if (level != m_ca1) { ChangeCa1 (level); } }
     void    SetCb1        (bool level);
-    void    SetCa2        (bool level);
+    void    SetCa2        (bool level) { if (level != m_ca2) { ChangeCa2 (level); } }
     void    SetCb2        (bool level);
 
     bool    GetCa1        () const { return m_ca1; }
@@ -248,6 +250,8 @@ private:
     void      TickShift      (uint32_t cycles);
     void      StartShift     ();
     void      ShiftOne       ();
+    void      ChangeCa1      (bool level);
+    void      ChangeCa2      (bool level);
     void      OnPortAAccess  ();
     void      OnPortBAccess  (bool isWrite);
     Byte      GetCa2Mode     () const { return static_cast<Byte> ((m_pcr >> kPcrCa2Shift) & kPcrModeMask); }

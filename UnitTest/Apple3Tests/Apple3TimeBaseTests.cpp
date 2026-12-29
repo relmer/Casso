@@ -129,6 +129,69 @@ public:
     }
 
 
+    //  A run of cycles costs what its cycles cost one at a time, from every
+    //  tick of the first and last displayed lines, the first blanked line, and
+    //  the last line of the frame. The longest runs here are longer than any
+    //  instruction.
+    TEST_METHOD (RunOfCycles_CostsTheSumOfItsCycles)
+    {
+        static constexpr uint32_t      kLines[]    = { 0, Apple3TimeBase::kDisplayedLines - 1, Apple3TimeBase::kDisplayedLines, Apple3TimeBase::kLinesPerFrame - 1 };
+        static constexpr Apple3Access  kAccesses[] = { Apple3Access::Ram, Apple3Access::Rom, Apple3Access::Fspace };
+
+        Apple3TimeBase  start;
+
+
+
+        for (uint32_t line : kLines)
+        {
+            while (start.GetLine() != line)
+            {
+                start.ChargeCycle (Apple3Access::Rom);
+            }
+
+            for (; start.GetLine() == line; start.ChargeCycle (Apple3Access::Rom))
+            {
+                for (Apple3Access access : kAccesses)
+                {
+                    start.SetScreenOn (true);
+                    CheckRuns (start, access);
+
+                    start.SetScreenOn (false);
+                    CheckRuns (start, access);
+
+                    start.SetOneMhz (true);
+                    CheckRuns (start, access);
+                    start.SetOneMhz (false);
+                }
+            }
+        }
+    }
+
+
+    //  Runs of each length from `start`, against the cycles one at a time.
+    static void CheckRuns (const Apple3TimeBase & start, Apple3Access access)
+    {
+        static constexpr uint32_t  kMaxCycles = 12;
+
+        Apple3TimeBase  single = start;
+        Apple3TimeBase  run;
+        uint32_t        ticks  = 0;
+        bool            isSame = false;
+
+
+
+        for (uint32_t cycles = 1; cycles <= kMaxCycles; cycles++)
+        {
+            run    = start;
+            ticks += single.ChargeCycle (access);
+            isSame = run.ChargeCycles (cycles, access) == ticks && run.GetTicks() == single.GetTicks() &&
+                     run.GetMasterClocks() == single.GetMasterClocks() && run.GetLine() == single.GetLine();
+
+            Assert::IsTrue (isSame);
+        }
+    }
+
+
     TEST_METHOD (RefreshStates_AreTheCalibratedCountPerLine)
     {
         uint32_t  count = 0;
