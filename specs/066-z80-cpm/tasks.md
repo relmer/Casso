@@ -49,7 +49,7 @@
 - [ ] T016 [US6] Run the reduced vectors and then the full set, fix every failure, and write the full run's result in `specs/066-z80-cpm/research.md`
 - [ ] T017 [US6] Stub `Z80Alu`'s add to return a constant, confirm `Z80VectorTests` fails, and restore it (the mutation check in copilot-instructions.md)
 
-### Exercisers (only if the owner allows the download, research R5)
+### Exercisers (research R5)
 
 - [ ] T018 [US6] Add `scripts/FetchZ80Exercisers.ps1`, which fetches ZEXDOC and ZEXALL to a gitignored folder outside `UnitTest/`, and have `RunTests.ps1 -Scenario` call it
 - [ ] T019 [US6] Add `ScenarioTests/Z80ExerciserTests.cpp`: load the program at 0100H, stub BDOS calls 2 and 9 at 0005H, run one test method per exerciser group, fail on any group that prints an error or when the program is missing, with each method under the scenario time limit
@@ -76,7 +76,7 @@
 - [ ] T024 [US1] Add `CassoEmuCore/Machines/Apple2/Common/Z80Card.h` and `.cpp`: a `MemoryDevice` on the control page, `IZ80Bus` over `MemoryBus` through `Z80AddressMap`, `ICoprocessor` with "tStatesPerCycle: 2" and the remainder, floating-bus reads, and soft reset and power cycle that stop and reset the Z80
 - [ ] T025 [US1] Call the coprocessor from `MachineHost::StepOne` in `CassoEmuCore/Shell/MachineHost.cpp` and `.h`, and check that `RunCycles` terminates when a step returns 0 cycles, with a machine test that a slice of N cycles at each speed setting advances the clock by N while the Z80 runs (FR-020)
 - [ ] T026 [US1] Add `kpszSoftCardDevice = "softcard"` to `CassoEmuCore/Core/MachineConfig.h`, register `Z80Card::Create` in `CassoEmuCore/Core/ComponentRegistry.cpp`, and wire the card to the host in `CassoEmuCore/Shell/MachineBuilder.cpp`, with no entry in `Resources/AssetCatalog.json` (FR-024)
-- [ ] T027 [US1] Add the SoftCard to the add-on cards in `CassoEmuCore/Ui/Settings/SlotCards.cpp`, in one slot at a time, with the proposed label from `contracts/settings.md` marked as waiting for approval, and extend `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/MachineConfigTests.cpp`
+- [ ] T027 [US1] Add the SoftCard to the add-on cards in `CassoEmuCore/Ui/Settings/SlotCards.cpp`, in one slot at a time, with the approved label from `contracts/settings.md`, and extend `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/MachineConfigTests.cpp`
 - [ ] T028 [US1] Add `ScenarioTests/CpmBootTests.cpp`: boot the stock CP/M 2.23 disk on a //e and on a ][+ with a SoftCard in slot 4 until the text screen has `A>`, within 30 seconds of emulated time (SC-007), type `DIR`, and check a file from the disk's directory; fail when the disk can't be fetched
 - [ ] T029 [US1] Add a test to `ScenarioTests/CpmBootTests.cpp` that the same disk on a //e with no SoftCard ends at the loader's message
 
@@ -124,10 +124,10 @@
 **Independent Test**: `scripts\RunTests.ps1 -Build -Filter ZRamUltra`.
 
 - [ ] T041 [US4] Check whether `MemoryBus` accepts a null page that sends an access to the device list, choose how an unpopulated bank is mapped, and write it in `specs/066-z80-cpm/research.md` (research R8)
-- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write; a //c with the board and the memory expansion card of spec 063 has both (FR-033)
+- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write; a //c configuration with the board and the memory expansion card of spec 063 is built with the board alone (FR-033)
 - [ ] T043 [US4] Add the bank set and `SelectAuxBank` to `CassoEmuCore/Machines/Apple2/Apple2e/Apple2eMmu.h` and `.cpp`, with a separate accessor for the video's bank 0, and no change in behavior with one bank
 - [ ] T044 [US4] Handle the $C073 write in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, keeping the paddle strobe, and size the bank set from `zramUltraKB` ("256 or 512 for model 1. 256, 512, 768, or 960 for models 2 and 3")
-- [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, neither list on a //c Plus (FR-025), labels from `contracts/settings.md` marked as waiting for approval, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
+- [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, neither list on a //c Plus (FR-025), the memory expansion card's list set to none and disabled while a model is selected (FR-033), the approved labels from `contracts/settings.md`, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
 - [ ] T046 [US4] Add to `ScenarioTests/CpmBootTests.cpp`: under CP/AM on a //c with model 3 and 512 KB, run `RAMDRIVE` and copy a file to the RAM drive and back
 
 **Checkpoint**: Commit.
@@ -156,7 +156,7 @@
 - [ ] T053 Update the CP/M rows of `ScenarioTests/BootInventory.tsv` to their new results
 - [ ] T054 Run the 6502 speed measurement from T003 again and compare (SC-006)
 - [ ] T055 Tab through the Slots tab and the //c's Machine tab with each model selected, with the owner's go-ahead for the window, and fix any control that Tab skips (FR-037)
-- [ ] T056 Send the owner the list of new labels and messages for approval, and apply the approved text (FR-038)
+- [ ] T056 Send the owner any label or message that isn't in `contracts/settings.md` for approval, and apply the approved text (FR-038)
 - [ ] T057 Run `scripts\CheckStyle.ps1 -Mode Tree`, the unit, scenario, and AddressSanitizer suites with `scripts\RunJob.ps1`, and the 6502 Harte and Dormann suites, and compare with the T001 baseline (FR-039)
 - [ ] T058 Update `CHANGELOG.md` and `README.md` last, and comment on issue 65 with the corrections in the spec
 

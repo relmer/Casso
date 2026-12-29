@@ -20,7 +20,7 @@ A Z-RAM Ultra is two keys on a //c machine:
 
 ## User interface
 
-Every string below is a proposal and needs the owner's approval.
+The owner approved every string below on 2026-12-28.
 
 | Place | Control | Text |
 |---|---|---|
@@ -30,7 +30,7 @@ Every string below is a proposal and needs the owner's approval.
 | //c Machine tab | Drop-down label | "Z-RAM Ultra memory" |
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
 
-The size list is hidden while no model is selected, and it is in the tab order only while visible. A change offers the same restart as any other hardware change.
+The size list is hidden while no model is selected, and it is in the tab order only while visible. While a model is selected, the memory expansion card's list is set to none and disabled, because a real //c has room for one of the two boards (FR-033). A file with both loads with the Z-RAM Ultra alone. A change offers the same restart as any other hardware change.
 
 ## Boot check
 
