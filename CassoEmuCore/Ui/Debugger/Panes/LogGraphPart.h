@@ -7,7 +7,6 @@
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
-#include "Ui/Debugger/Panes/LogRangeMark.h"
 
 class CommGraphSplit;
 class CommSignalGraph;
@@ -28,8 +27,8 @@ struct DebuggerPaneParts;
 //
 //  The graph is centered on the selected row, or ends at the newest one, until
 //  a zoom or a pan fixes the cycles it covers, as the serial log's graph does.
-//  The list scrolls to those cycles, and the rows in them are marked until
-//  another zoom or a reset (LogRangeMark).
+//  The list scrolls to a region selected on the graph, and the region's rows
+//  are marked (CommGraphNavigator).
 //
 //  UI thread only.
 //
@@ -54,13 +53,15 @@ public:
     //  before the dock is laid out again.
     void                         Create         (DxuiListView * list, int minListDip, ChangeFn onChanged);
 
-    //  The log, whose list follows a zoom.
+    //  The log, whose list follows the region.
     void                         SetLog         (ILogCycles * log) { m_log = log; }
 
     IDxuiControl               * GetContent     () const;
     int                          GetMinimumDip  () const;
     std::vector<IDxuiControl *>  GetControls    () const;
     CommSignalGraph            & GetGraph       () const { return *m_graph; }
+
+    CommGraphNavigator         & GetNavigator   ()       { return m_navigator; }
 
     bool                         IsShown        () const { return m_isShown; }
     void                         Show           (bool isShown);
@@ -79,7 +80,7 @@ public:
     bool                         RouteEarlyMouse  (const DxuiMouseEvent & ev, const DebuggerPaneFrame * frame);
     bool                         RouteMouse       (const DxuiMouseEvent & ev);
     bool                         RouteMiddleMouse (const DxuiMouseEvent & ev);
-    bool                         RouteKey         (const DxuiKeyEvent & ev);
+    bool                         RouteKey         (const DxuiKeyEvent & ev, const IDxuiControl * focused);
     bool                         Zoom             (bool isIn);
     bool                         ResetZoom        ();
 
@@ -119,6 +120,8 @@ private:
     bool                         TryGetTipAt     (POINT clientPx, DxuiTip & tip) const;
     void                         OnSplitterMoved (int positionDip);
     void                         OnNavigated     ();
+    void                         OnRegionChanged ();
+    void                         ShowRegion      ();
     void                         Rebuild         ();
     void                         ShowBeside      ();
     std::optional<size_t>        FindNewest      () const;
@@ -127,11 +130,11 @@ private:
     DxuiWindow                       & m_window;
     IPaneLayout                      & m_layout;
     IPaneRouting                     & m_routing;
+    IPaneFocus                       & m_focus;
     const DebuggerPaneLook           & m_look;
     std::wstring                       m_name;
     ChangeFn                           m_onChanged;
     CommGraphNavigator                 m_navigator;
-    LogRangeMark                       m_range;
     DxuiListView                     * m_list         = nullptr;
     ILogCycles                       * m_log          = nullptr;
     CommSignalGraph                  * m_graph        = nullptr;

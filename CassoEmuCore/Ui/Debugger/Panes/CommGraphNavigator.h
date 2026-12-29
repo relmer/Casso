@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/CommGraphZoom.h"
+#include "Ui/Debugger/Panes/ILogCycles.h"
 
 class CommSignalGraph;
 
@@ -14,10 +15,17 @@ class CommSignalGraph;
 //
 //  CommGraphNavigator
 //
-//  The mouse and keyboard zoom of the serial or network log's graph. The
-//  wheel zooms around the pointer, or pans with Shift, and a drag zooms to
-//  the cycles it crosses. Each zoom is a state that back and forward move
-//  through, one turn of the wheel being one state.
+//  The mouse and keyboard on a log's graph: its zoom, and a region of its
+//  cycles, which is apart from the zoom.
+//
+//  The wheel zooms around the pointer, or pans with Shift. Each zoom is a state
+//  that back and forward move through, one turn of the wheel being one state.
+//
+//  A drag selects the cycles it crosses, and a drag of an end of the region
+//  moves that end. The region stays selected through zooms and pans until
+//  another replaces it or it is cleared. A double-click in it zooms to it. The
+//  keyboard moves a cursor across the graph, and with Shift one end of the
+//  region with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,8 +34,11 @@ class CommGraphNavigator
 public:
     using ChangedFn = std::function<void ()>;
     using State     = CommGraphZoom::State;
+    using Range     = ILogCycles::Range;
 
-    explicit CommGraphNavigator (ChangedFn onChanged) : m_onChanged (std::move (onChanged)) {}
+    //  `onChanged` is called after a change of the cycles on the graph or of the
+    //  cursor, and `onRegion` after one of the region.
+    CommGraphNavigator (ChangedFn onChanged, ChangedFn onRegion) : m_onChanged (std::move (onChanged)), m_onRegion (std::move (onRegion)) {}
 
     void                   SetGraph   (CommSignalGraph * graph) { m_graph = graph; }
 
@@ -41,6 +52,31 @@ public:
     void                   ZoomStep   (bool isIn);
     void                   Reset      () { SetState (m_default, true); }
 
+    const std::optional<Range>  & GetRegion () const { return m_region; }
+
+    //  False with no region.
+    bool                   ClearRegion  ();
+    bool                   ZoomToRegion ();
+
+    //  The region is dropped without a call, for a log with no rows left.
+    void                   DropRegion   () { m_region.reset(); m_dragAnchor.reset(); }
+
+    //  Alt+Left and Alt+Right, back and forward through the zooms, from any
+    //  control of the pane. With the focus on the graph or the list, Escape
+    //  clears the region. With the focus on the graph, Left and Right move the
+    //  cursor, Shift selects from it, Ctrl takes bigger steps, and Enter zooms to
+    //  the region.
+    bool                   RouteKey     (const DxuiKeyEvent & ev, bool isOnGraph, bool isOnList);
+
+    //  The graph after another row was selected at `cycle`, or none was. One
+    //  whose cycles have the row stays where it is, and any other moves to the
+    //  row. With a region selected, the graph doesn't move when no row is.
+    void                   FollowRow    (std::optional<uint64_t> cycle);
+
+    //  New rows at the end of the log move the graph to them, unless there is a
+    //  region.
+    bool                   IsFollowingRows () const { return !m_region.has_value(); }
+
     //  The span Reset goes back to, which the graph also starts at.
     void  SetDefaultSpan (uint64_t span) { m_default.span = span; m_zoom.Replace (m_default); }
     bool  GoBack         ();
@@ -51,18 +87,37 @@ private:
     static constexpr int      kDragDip        = 3;      // the move that makes a press on the graph a drag
     static constexpr double   kZoomPerNotch   = 0.8;
     static constexpr double   kPanPerNotch    = 0.1;    // of the span
+    static constexpr int      kCursorSteps    = 100;    // of the cursor, across the graph
+    static constexpr int      kCursorBigSteps = 10;
 
-    State  GetRange () const;
-    void   SetState (const State & state, bool isNewState);
+    //  A press on the graph, for the second of a double-click.
+    struct Press
+    {
+        ULONGLONG  time = 0;
+        POINT      at   = {};
+    };
 
-    ChangedFn            m_onChanged;
-    CommSignalGraph    * m_graph       = nullptr;
-    CommGraphZoom        m_zoom;
-    State                m_default;
-    int64_t              m_lastWheelMs = 0;
-    std::optional<int>   m_dragFromX;
-    std::optional<int>   m_dragToX;
-    std::optional<int>   m_panFromX;             // the middle button's press, and the range then
-    State                m_panFrom;
-    bool                 m_isPanMoved  = false;
+    State  GetRange      () const;
+    void   SetState      (const State & state, bool isNewState);
+    void   SetRegion     (uint64_t from, uint64_t to);
+    void   PressGraph    (const DxuiMouseEvent & ev);
+    bool   IsDoubleClick (const DxuiMouseEvent & ev);
+    bool   IsInRegion    (int x) const;
+    void   MoveCursor    (int steps, bool isBig, bool isSelecting);
+
+    ChangedFn                m_onChanged;
+    ChangedFn                m_onRegion;
+    CommSignalGraph        * m_graph       = nullptr;
+    CommGraphZoom            m_zoom;
+    State                    m_default;
+    int64_t                  m_lastWheelMs = 0;
+    std::optional<Range>     m_region;
+    std::optional<Press>     m_lastPress;
+    std::optional<int>       m_dragFromX;           // the left button's press
+    std::optional<uint64_t>  m_dragAnchor;          // the end of the region that a drag doesn't move
+    int                      m_dragOffset  = 0;     // from the pointer to the end being dragged
+    bool                     m_isDragMoved = false;
+    std::optional<int>       m_panFromX;            // the middle button's press, and the range then
+    State                    m_panFrom;
+    bool                     m_isPanMoved  = false;
 };

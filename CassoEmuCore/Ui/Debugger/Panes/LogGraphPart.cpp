@@ -21,9 +21,10 @@ LogGraphPart::LogGraphPart (const DebuggerPaneParts & parts, std::wstring name, 
     m_window    (parts.window),
     m_layout    (parts.layout),
     m_routing   (parts.routing),
+    m_focus     (parts.focus),
     m_look      (parts.look),
     m_name      (std::move (name)),
-    m_navigator ([this] { OnNavigated(); })
+    m_navigator ([this] { OnNavigated(); }, [this] { OnRegionChanged(); })
 {
     m_navigator.SetDefaultSpan (span);
 }
@@ -232,20 +233,18 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     if (selectedKey != m_selectedKey)
     {
         m_isAtNewest = !selectedKey.has_value();
-        state        = m_range.Follow (state, selectedKey.has_value() ? std::optional<uint64_t> (selectedKey->second) : std::nullopt);
+        m_navigator.FollowRow (selectedKey.has_value() ? std::optional<uint64_t> (selectedKey->second) : std::nullopt);
     }
-    else if (newestKey != m_newestKey && isAtBottom && !isPast)
+    else if (newestKey != m_newestKey && isAtBottom && !isPast && m_navigator.IsFollowingRows())
     {
         m_isAtNewest = true;
-        state        = m_range.Follow (state, std::nullopt);
+        m_navigator.FollowRow (std::nullopt);
     }
 
     if (!newestKey.has_value())
     {
-        m_range.Clear();
+        m_navigator.DropRegion();
     }
-
-    m_navigator.GetZoom().Replace (state);
 
     m_selectedKey = selectedKey;
     m_newestKey   = newestKey;
@@ -313,13 +312,8 @@ void LogGraphPart::Rebuild()
     m_graph->SetLanes       (std::move (lanes), std::move (shown), first, last, false);
     m_graph->SetTimeScale   (scale);
     m_graph->SetMarker      (marked);
-    m_graph->SetMarkedRange (m_range.Get());
+    ShowRegion              ();
     ShowBeside              ();
-
-    if (m_log != nullptr && m_look.GetTheme() != nullptr)
-    {
-        m_log->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
-    }
 
     //  With no rows yet, the window is being created.
     if (m_rows != nullptr && m_graph->GetNaturalHeightDip() != height)
@@ -342,13 +336,14 @@ void LogGraphPart::Rebuild()
 
 void LogGraphPart::ShowBeside()
 {
-    std::optional<int>  x = m_graph->GetPointer();
+    std::optional<int>       x     = m_graph->GetPointer();
+    std::optional<uint64_t>  cycle = x.has_value() ? std::optional<uint64_t> (m_graph->GetCycleAtX (*x)) : m_graph->GetCursor();
 
 
 
-    if (m_rows != nullptr && x.has_value())
+    if (m_rows != nullptr && cycle.has_value())
     {
-        PointBeside (*m_rows, m_graph->GetCycleAtX (*x), m_before);
+        PointBeside (*m_rows, *cycle, m_before);
         return;
     }
 
@@ -367,13 +362,53 @@ void LogGraphPart::ShowBeside()
 
 void LogGraphPart::OnNavigated()
 {
-    m_range.OnNavigated (m_navigator.GetZoom().GetState());
-
     Rebuild();
+    m_layout.Repaint();
+}
 
-    if (m_log != nullptr && m_navigator.GetZoom().GetState().first.has_value())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::ShowRegion
+//
+//  While the graph is off, no rows are marked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::ShowRegion()
+{
+    std::optional<ILogCycles::Range>  region = m_isShown ? m_navigator.GetRegion() : std::nullopt;
+
+
+
+    m_graph->SetRegion (region);
+
+    if (m_log != nullptr && m_look.GetTheme() != nullptr)
     {
-        m_log->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
+        m_log->SetMarkedCycles (region, CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::OnRegionChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::OnRegionChanged()
+{
+    ShowRegion();
+
+    if (m_log != nullptr && m_navigator.GetRegion().has_value())
+    {
+        m_log->ShowCycles (*m_navigator.GetRegion());
     }
 
     m_layout.Repaint();
@@ -434,12 +469,7 @@ bool LogGraphPart::ResetZoom()
         return false;
     }
 
-    //  With the graph away from the range, the mark's removal can be the only
-    //  change.
-    m_range.Clear();
     m_navigator.Reset();
-    Rebuild();
-    m_layout.Repaint();
     return true;
 }
 
@@ -536,7 +566,17 @@ bool LogGraphPart::RouteMouse (const DxuiMouseEvent & ev)
         m_layout.Repaint();
     }
 
-    return m_splitter->OnMouse (ev) || m_navigator.RouteDrag (ev);
+    if (m_splitter->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (isOver && ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        m_focus.FocusControl (m_graph);
+    }
+
+    return m_navigator.RouteDrag (ev);
 }
 
 
@@ -562,23 +602,11 @@ bool LogGraphPart::RouteMiddleMouse (const DxuiMouseEvent & ev)
 //
 //  LogGraphPart::RouteKey
 //
-//  Alt+Left and Alt+Right, back and forward through the zooms.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool LogGraphPart::RouteKey (const DxuiKeyEvent & ev)
+bool LogGraphPart::RouteKey (const DxuiKeyEvent & ev, const IDxuiControl * focused)
 {
-    if (!IsUsable() || ev.kind != DxuiKeyEventKind::Down || !ev.alt || ev.ctrl || ev.shift)
-    {
-        return false;
-    }
-
-    switch (ev.vk)
-    {
-    case VK_LEFT:  return m_navigator.GoBack();
-    case VK_RIGHT: return m_navigator.GoForward();
-    default:       return false;
-    }
+    return IsUsable() && m_navigator.RouteKey (ev, focused == m_graph, focused == m_list);
 }
 
 

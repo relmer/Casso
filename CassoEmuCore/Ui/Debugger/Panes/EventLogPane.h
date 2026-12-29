@@ -334,7 +334,6 @@ public:
 
     void  ShowCycles (Range cycles) override
     {
-        constexpr int          kRowsAbove = 2;    // so the range's first row has the end of what is before it above it
         std::optional<size_t>  found;
         std::optional<size_t>  after;
 
@@ -355,7 +354,7 @@ public:
 
         if (found.has_value())
         {
-            m_list->SetTopRow (std::max ((int) *found - kRowsAbove, 0));
+            m_list->SetTopRow ((int) *found);
         }
         else if (!m_view.empty())
         {

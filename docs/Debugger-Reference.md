@@ -1946,10 +1946,11 @@ panels: the Disk II, input, video, sound, serial and network logs, and the
 logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
-A chevron at the right of a heading opens the column's filter, as does Alt+Down
-on a heading that has the keyboard focus. Tab moves the focus from the list to
-its headings, and the Left and Right arrow keys move along them. Click a heading,
-or press Enter on it, to sort by its column. A column of a
+Point to a heading for a chevron at its right, which opens the column's filter.
+Tab moves the focus from the list to its headings, and the Left and Right arrow
+keys move along them. Alt+Down opens the filter of the heading with the focus.
+Click a heading, or press Enter on it, to sort by its column. An arrow at the top
+of the heading shows the order. A column of a
 few values, such as Source, Severity, Event or Track, lists each value its
 events show with a check box, and checking values lists only their rows. A
 column of numbers, such as Time, Cycle, Address or Interval, filters by Less
@@ -2088,16 +2089,16 @@ speech chip. A lane is up while its channel sounds, and higher for a higher
 note. A speech chip's lane is up from each phoneme to the next pause or power
 down, at the pitch its inflection sets. With more than one card, each lane
 shows the card's slot, such as `Slot 4 AY 1 A`. The tip shows each lane's note,
-noise, volume, or phoneme at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
-off with **Graph** on the bar.
+noise, volume, or phoneme at the pointer. Zoom the graph and select a region of
+it as you do in the serial log, and turn it off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
 of the display modes in one frame. The picture shows a band for each mode, with
 the blanking dimmed, and the frame's time under it. It is the frame at the
 pointer while you point to the graph, and otherwise the selected row's, with a
 mark at that row's place. Point to the picture for the mode, the scanline, and
-the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
-the bar hides both.
+the cycle. Zoom the graph and select a region of it as you do in the serial log.
+**Graph** on the bar hides both.
 
 Press Enter on a row, double-click it, or choose **Go to this point in history**
 from its menu to move the Wayback Machine to just after the access. The menu can
@@ -2132,17 +2133,26 @@ just after the newest row, or centers on the row the keyboard is on; the
 serial graph is of that row's port. Under the graph are the time it is at and
 how much time it is wide, with the number of bits that is at the port's baud
 rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
-horizontal wheel, or a drag with the middle button pans it. Drag across the
-graph to zoom to that part of it. The mouse's back and forward buttons, or
-Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
-rows in that part of the graph and marks them in amber, with a bar at the left
-edge, a line above the first row and below the last, and a strip on the scroll
-bar. If there are no rows in that part, a line marks its place in the list. The
-graph has an amber bar under the same part. The
-marks stay while you select rows, until you zoom to another part of the graph or
-press Ctrl+0. Selecting a row outside them moves the graph to that row, and
-selecting one inside them moves it back. The graphs of the other logs do the
-same. Rest the pointer on the graph for the state
+horizontal wheel, or a drag with the middle button pans it. The mouse's back and
+forward buttons, or Alt+Left and Alt+Right, move through the zooms, and Ctrl+0
+resets the zoom. Selecting a row that isn't on the graph moves the graph to it.
+
+Drag across the graph to select a region, which is shown in amber. Drag either
+end of it to change its size, or drag anywhere else to select another. The region
+stays selected while you zoom, pan, and select rows. The list scrolls the
+region's first row to the top and marks the region's rows in amber, with a bar at
+the left edge, a line above the first row and below the last, and a strip on the
+scroll bar. If there are no rows in the region, a line marks its place in the
+list. Double-click the region, or choose **Zoom to region** on the bar, to fit it
+to the graph. **Clear region** on the bar, or Esc, clears it.
+
+From the keyboard, press Tab to get to the graph. The Left and Right arrow keys
+move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
+select a region from the cursor. Press Enter to zoom to the region.
+
+The graphs of the other logs work the same way.
+
+Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2239,7 +2249,7 @@ where the program and not the hardware caused the entry.
   program reads and writes after the change. A change that one instruction makes again and again is one
   row with the number of times. The graph over the list has a lane for each
   language card switch, and for any other switch that was on in the time it
-  covers. Zoom, pan, and hide it as you do the sound log's.
+  covers. Zoom it, select a region of it, and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
   one row, with the cycles until the CPU took it, the cycles until it was cleared,

@@ -35,6 +35,7 @@ static constexpr int  s_kVideoReads        = 13;
 static constexpr int  s_kLogGraph          = 14;
 static constexpr int  s_kLogGraphZoomIn    = 15;
 static constexpr int  s_kLogGraphZoomOut   = 16;
+static constexpr int  s_kLogGraphRegion    = 17;    // and the next one
 
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
@@ -600,6 +601,37 @@ void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entr
     command->isEnabled = [this] { return m_laneGraph->IsShown(); };
     command->dispatch  = [this] { (void) m_laneGraph->Zoom (false); };
     entries.back().iconOnly = true;
+
+    AddRegionEntries (entries, s_kLogGraphRegion, m_laneGraph->GetNavigator());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddRegionEntries
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddRegionEntries (std::vector<DxuiToolbar::Entry> & entries, int firstId, CommGraphNavigator & navigator)
+{
+    std::shared_ptr<DxuiCommand>  command;
+
+
+
+    command            = AddEntry (entries, firstId, L"Zoom to region", L"Zoom the graph to the selected region", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2FitPage;
+    command->isEnabled = [&navigator] { return navigator.GetRegion().has_value(); };
+    command->dispatch  = [&navigator] { (void) navigator.ZoomToRegion(); };
+    entries.back().iconOnly = true;
+
+    command            = AddEntry (entries, firstId + 1, L"Clear region", L"Clear the region selected on the graph", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2ClearSel;
+    command->isEnabled = [&navigator] { return navigator.GetRegion().has_value(); };
+    command->dispatch  = [&navigator] { (void) navigator.ClearRegion(); };
+    entries.back().iconOnly = true;
 }
 
 
@@ -879,7 +911,7 @@ bool EventLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * f
 
 
 
-    if (m_laneGraph != nullptr && isInPane && m_laneGraph->RouteKey (ev))
+    if (m_laneGraph != nullptr && isInPane && m_laneGraph->RouteKey (ev, focused))
     {
         return true;
     }

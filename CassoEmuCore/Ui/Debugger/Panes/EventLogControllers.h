@@ -8,6 +8,7 @@
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
+class CommGraphNavigator;
 class LogGraphPart;
 class LogHexPart;
 class SoundGraphPart;
@@ -117,6 +118,11 @@ protected:
     //  the graph's changes.
     void                         AddGraphEntries    (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
     void                         OnGraphChanged     ();
+
+    //  The buttons for the region selected on a graph, the first with the id
+    //  `firstId`.
+    void                         AddRegionEntries   (std::vector<DxuiToolbar::Entry> & entries, int firstId, CommGraphNavigator & navigator);
+
     virtual int                  GetMinimumDip      () const;
     void                         UpdateMinimum      ();
 

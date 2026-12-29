@@ -45,7 +45,7 @@ CommLogController::CommLogController (const DebuggerPaneParts & parts, DebugLogK
     m_paneFocus (parts.focus),
     m_paneTips (parts.tips),
     m_panePlaces (parts.places),
-    m_navigator ([this] { OnNavigated(); })
+    m_navigator ([this] { OnNavigated(); }, [this] { OnRegionChanged(); })
 {
 }
 
@@ -219,7 +219,8 @@ void CommLogController::SetBarEntries()
     command->dispatch = [this] { Zoom (false); };
     entries.back().iconOnly = true;
 
-    AddHexEntries     (entries);
+    AddRegionEntries (entries, kZoomToRegion, m_navigator);
+    AddHexEntries    (entries);
 
     if (IsNetwork())
     {
@@ -259,13 +260,48 @@ void CommLogController::Zoom (bool isIn)
 void CommLogController::OnNavigated()
 {
     m_isGraphDue = true;
-    m_range.OnNavigated (m_navigator.GetZoom().GetState());
 
     UpdateGraph();
+    m_paneLayout.Repaint();
+}
 
-    if (m_navigator.GetZoom().GetState().first.has_value())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowRegion()
+{
+    m_graph->SetRegion (m_navigator.GetRegion());
+
+    if (m_look.GetTheme() != nullptr)
     {
-        m_model->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
+        m_model->SetMarkedCycles (m_navigator.GetRegion(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::OnRegionChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::OnRegionChanged()
+{
+    ShowRegion();
+
+    if (m_navigator.GetRegion().has_value())
+    {
+        m_model->ShowCycles (*m_navigator.GetRegion());
     }
 
     m_paneLayout.Repaint();
@@ -315,13 +351,7 @@ bool CommLogController::ResetContentZoom()
         return false;
     }
 
-    //  With the graph away from the range, the mark's removal can be the only
-    //  change.
-    m_range.Clear();
-    m_isGraphDue = true;
     m_navigator.Reset();
-    UpdateGraph();
-    m_paneLayout.Repaint();
     return true;
 }
 
@@ -462,10 +492,10 @@ std::optional<CommLogController::RowKey> CommLogController::GetRowKey (std::opti
 //
 //  CommLogController::FollowRows
 //
-//  A row selected in the list has the graph, unless the row is in the cycles
-//  the user zoomed to.
-//  New rows take the graph back while the list is at its newest row, unless a
-//  zoom has it at cycles from before the newest row.
+//  A row selected in the list has the graph, unless the row is on a zoomed graph
+//  already. New rows take the graph back while the list is at its newest row,
+//  unless there is a region or a zoom has the graph at cycles from before the
+//  newest row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -482,21 +512,19 @@ void CommLogController::FollowRows (const std::optional<RowKey> & selected, cons
     {
         m_isAtNewest = !selected.has_value();
         m_markedCycle.reset();
-        state = m_range.Follow (state, selected.has_value() ? std::optional<uint64_t> (selected->cycle) : std::nullopt);
+        m_navigator.FollowRow (selected.has_value() ? std::optional<uint64_t> (selected->cycle) : std::nullopt);
     }
-    else if (isNewRows && m_list->IsAtBottom() && !isPast)
+    else if (isNewRows && m_list->IsAtBottom() && !isPast && m_navigator.IsFollowingRows())
     {
         m_isAtNewest = true;
         m_markedCycle.reset();
-        state = m_range.Follow (state, std::nullopt);
+        m_navigator.FollowRow (std::nullopt);
     }
 
     if (!newest.has_value())
     {
-        m_range.Clear();
+        m_navigator.DropRegion();
     }
-
-    m_navigator.GetZoom().Replace (state);
 }
 
 
@@ -520,6 +548,7 @@ void CommLogController::UpdateGraph()
     std::optional<size_t>          selected = GetSelectedIndex();
     std::optional<size_t>          newest;
     std::optional<size_t>          anchor;
+    std::optional<uint64_t>        marked   = m_markedCycle;
     std::vector<IoLogRow>          before;
     std::vector<CommLane>          lanes;
     CommGraphZoom::State           state;
@@ -580,6 +609,12 @@ void CommLogController::UpdateGraph()
         last  = first + state.span;
     }
 
+    //  The selected row can be anywhere on a zoomed graph.
+    if (!marked.has_value() && !m_isAtNewest && selected.has_value())
+    {
+        marked = all[*selected].event.cycle;
+    }
+
     if (IsNetwork())
     {
         CommGraph::BuildNetwork (rows, first, last, lanes);
@@ -591,14 +626,9 @@ void CommLogController::UpdateGraph()
 
     m_graph->SetLanes       (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
     m_graph->SetTimeScale   (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
-    m_graph->SetMarker      (m_markedCycle);
-    m_graph->SetMarkedRange (m_range.Get());
+    m_graph->SetMarker      (marked);
 
-    if (m_look.GetTheme() != nullptr)
-    {
-        m_model->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
-    }
-
+    ShowRegion();
     m_paneLayout.Repaint();
 }
 
@@ -819,7 +849,17 @@ bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    return (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev)) || m_navigator.RouteDrag (ev) || m_split->RouteMouse (ev, m_paneLayout, m_paneFocus, m_paneTips);
+    if (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (isOver && ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        m_paneFocus.FocusControl (m_graph);
+    }
+
+    return m_navigator.RouteDrag (ev) || m_split->RouteMouse (ev, m_paneLayout, m_paneFocus, m_paneTips);
 }
 
 
@@ -850,19 +890,13 @@ bool CommLogController::RouteMiddleMouse (const DxuiMouseEvent & ev)
 bool CommLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 {
     std::vector<IDxuiControl *>  controls = GetControls();
-    bool                         isAlt    = ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && !ev.shift;
     bool                         isInPane = focused != nullptr && std::ranges::find (controls, focused) != controls.end();
 
 
 
-    if (isAlt && isInPane && ev.vk == VK_LEFT)
+    if (isInPane && m_graph != nullptr && m_paneRouting.IsRoutable (m_graph) && m_navigator.RouteKey (ev, focused == m_graph, focused == m_list))
     {
-        return m_navigator.GoBack();
-    }
-
-    if (isAlt && isInPane && ev.vk == VK_RIGHT)
-    {
-        return m_navigator.GoForward();
+        return true;
     }
 
     return EventLogController::RouteEditKey (ev, focused);

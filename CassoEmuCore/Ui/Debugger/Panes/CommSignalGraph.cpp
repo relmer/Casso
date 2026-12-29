@@ -543,33 +543,44 @@ void CommSignalGraph::PaintStates (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommSignalGraph::PaintDrag
+//  CommSignalGraph::GetRegionEdgeAt
 //
-//  The lanes outside the range are dimmed under the background, with a line
-//  at each end of it, as the profiler's timeline draws its selection.
+//  The nearer end, and in a region too narrow for both, the one on the
+//  pointer's side of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommSignalGraph::PaintDrag (
-    IDxuiPainter      & painter,
-    const IDxuiTheme  & theme,
-    float               bottom) const
+std::optional<CommSignalGraph::Edge> CommSignalGraph::GetRegionEdgeAt (POINT point) const
 {
-    constexpr uint32_t  kScrim = 0xB0000000;
-    uint32_t            dim    = (theme.ContentBackground() & 0x00FFFFFF) | kScrim;
-    float               line   = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
-    float               top    = (float) m_boundsDip.top;
-    float               left   = (float) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
-    float               right  = (float) m_boundsDip.right;
-    float               from   = std::clamp ((float) m_dragRange->first,  left, right);
-    float               to     = std::clamp ((float) m_dragRange->second, left, right);
+    constexpr float  kEdgeDip = 5.0f;
+    float            reach    = m_scaler.ToPxf (kEdgeDip);
+    float            x        = (float) point.x;
+    float            toFirst  = reach + 1.0f;
+    float            toLast   = reach + 1.0f;
 
 
 
-    painter.FillRect (left, top, from - left, bottom - top, dim);
-    painter.FillRect (to,   top, right - to,  bottom - top, dim);
-    painter.FillRect (from, top, line,        bottom - top, theme.Foreground());
-    painter.FillRect (to,   top, line,        bottom - top, theme.Foreground());
+    if (!m_region.has_value() || !GetCycleAt (point).has_value())
+    {
+        return std::nullopt;
+    }
+
+    if (m_region->first >= m_first && m_region->first < m_last)
+    {
+        toFirst = std::abs (x - GetX (m_region->first));
+    }
+
+    if (m_region->second > m_first && m_region->second <= m_last)
+    {
+        toLast = std::abs (x - GetX (m_region->second));
+    }
+
+    if (std::min (toFirst, toLast) > reach)
+    {
+        return std::nullopt;
+    }
+
+    return (toFirst < toLast) ? Edge::First : Edge::Last;
 }
 
 
@@ -578,46 +589,162 @@ void CommSignalGraph::PaintDrag (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommSignalGraph::PaintRange
-//
-//  A bar under the marked cycles, below the lanes so it isn't over a signal,
-//  and a line up the lanes at each end of them that is inside the graph.
+//  CommSignalGraph::GetCursorOrDefault
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommSignalGraph::PaintRange (
+uint64_t CommSignalGraph::GetCursorOrDefault() const
+{
+    if (IsOnGraph (m_cursor))
+    {
+        return *m_cursor;
+    }
+
+    return IsOnGraph (m_marker) ? *m_marker : m_first + (m_last - m_first) / 2;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetRegionSpan
+//
+//  The x of each end of the part of the region that is on the graph.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<CommSignalGraph::Span> CommSignalGraph::GetRegionSpan() const
+{
+    if (!m_region.has_value() || m_region->first >= m_last || m_region->second <= m_first)
+    {
+        return std::nullopt;
+    }
+
+    return Span { GetX (std::max (m_region->first, m_first)), GetX (std::min (m_region->second, m_last)) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::PaintRegionTint
+//
+//  A tint across the lanes. It is under the signals, so they stay in their
+//  colors, and over a socket's states, which fill their lanes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::PaintRegionTint (
     IDxuiPainter      & painter,
     const IDxuiTheme  & theme,
     float               bottom) const
 {
-    constexpr float  kBarDip = 3.0f;
-    uint32_t         argb    = GetRowMarkArgb (theme);
-    float            bar     = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (kBarDip)));
-    float            line    = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
-    float            top     = (float) m_boundsDip.top;
-    float            from    = 0.0f;
-    float            to      = 0.0f;
+    constexpr float      kBandTint = 0.22f;
+    std::optional<Span>  span      = GetRegionSpan();
+    float                top       = (float) m_boundsDip.top;
 
 
 
-    if (m_markedRange->first >= m_last || m_markedRange->second <= m_first)
+    if (span.has_value())
+    {
+        painter.FillRect (span->first, top, span->second - span->first, bottom - top, DxuiColor::ScaleAlpha (GetRowMarkArgb (theme), kBandTint));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::PaintRegionEdges
+//
+//  A line at each end of the region that is on the graph, and a bar under the
+//  lanes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::PaintRegionEdges (
+    IDxuiPainter      & painter,
+    const IDxuiTheme  & theme,
+    float               bottom) const
+{
+    constexpr float      kBarDip  = 3.0f;
+    constexpr float      kEdgeDip = 1.5f;
+    std::optional<Span>  span     = GetRegionSpan();
+    uint32_t             argb     = GetRowMarkArgb (theme);
+    float                bar      = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (kBarDip)));
+    float                edge     = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (kEdgeDip)));
+    float                top      = (float) m_boundsDip.top;
+    float                from     = 0.0f;
+    float                to       = 0.0f;
+
+
+
+    if (!span.has_value())
     {
         return;
     }
 
-    from = GetX (std::max (m_markedRange->first,  m_first));
-    to   = GetX (std::min (m_markedRange->second, m_last));
+    from = span->first;
+    to   = span->second;
 
-    painter.FillRect (from, bottom, std::max (to - from, bar), bar, argb);
+    painter.FillRect (from, bottom, std::max (to - from, bar), bar,          argb);
 
-    if (m_markedRange->first > m_first)
+    if (m_region->first >= m_first)
     {
-        painter.FillRect (from, top, line, bottom - top, argb);
+        painter.FillRect (from, top, edge, bottom - top, argb);
     }
 
-    if (m_markedRange->second < m_last)
+    if (m_region->second <= m_last)
     {
-        painter.FillRect (to, top, line, bottom - top, argb);
+        painter.FillRect (to - edge, top, edge, bottom - top, argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::PaintLines
+//
+//  The lines across the lanes at the marker, the keyboard's cursor, and the
+//  pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::PaintLines (
+    IDxuiPainter      & painter,
+    const IDxuiTheme  & theme,
+    float               bottom) const
+{
+    constexpr float          kMarkerDip = 2.0f;
+    float                    top        = (float) m_boundsDip.top;
+    float                    line       = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
+    float                    thick      = std::max (kMarkerDip, (float) std::lround (m_scaler.ToPxf (kMarkerDip)));
+    std::optional<uint64_t>  cursor     = GetCursor();
+
+
+
+    if (IsOnGraph (m_marker))
+    {
+        painter.FillRect ((float) std::lround (GetX (*m_marker)), top, thick, bottom - top, theme.Accent());
+    }
+
+    if (cursor.has_value())
+    {
+        painter.FillRect ((float) std::lround (GetX (*cursor)), top, line, bottom - top, theme.Foreground());
+    }
+
+    if (m_pointerX.has_value())
+    {
+        painter.FillRect ((float) *m_pointerX, top, line, bottom - top, theme.PlayheadHoverLine());
     }
 }
 
@@ -655,6 +782,11 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     painter.FillRect (left, y, width, (float) (m_boundsDip.bottom - m_boundsDip.top), theme.ContentBackground());
 
+    if (!m_isNetwork)
+    {
+        PaintRegionTint (painter, theme, y + height);
+    }
+
     for (size_t i = 0; i < m_lanes.size(); i++)
     {
         if (i < m_shown.size() && !m_shown[i])
@@ -681,27 +813,14 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         y += laneH;
     }
 
-    if (m_markedRange.has_value())
+    if (m_isNetwork)
     {
-        PaintRange (painter, theme, y);
+        PaintRegionTint (painter, theme, y);
     }
 
-    if (m_marker.has_value() && *m_marker >= m_first && *m_marker < m_last)
-    {
-        painter.FillRect ((float) std::lround (GetX (*m_marker)), (float) m_boundsDip.top, std::max (2.0f, (float) std::lround (m_scaler.ToPxf (2.0f))), y - (float) m_boundsDip.top,
-                          theme.Accent());
-    }
+    PaintRegionEdges (painter, theme, y);
 
-    if (m_dragRange.has_value())
-    {
-        PaintDrag (painter, theme, y);
-    }
-
-    if (m_pointerX.has_value())
-    {
-        painter.FillRect ((float) *m_pointerX, (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), y - (float) m_boundsDip.top,
-                          theme.PlayheadHoverLine());
-    }
+    PaintLines (painter, theme, y);
 
     if (time.empty())
     {
@@ -715,4 +834,10 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     hr = text.DrawString (CommGraph::FormatSpan (m_last - m_first, m_scale).c_str(), left + labelW, y, width - labelW - m_scaler.ToPxf (4.0f), axisH,
                           theme.ForegroundMuted(), size, font.face, DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (m_isFocused && IsFocusCueVisible())
+    {
+        painter.OutlineRect (left, (float) m_boundsDip.top, width, height,
+                             std::max (1.0f, (float) std::lround (m_scaler.ToPxf (theme.FocusRingWidthDip()))), theme.FocusRing());
+    }
 }

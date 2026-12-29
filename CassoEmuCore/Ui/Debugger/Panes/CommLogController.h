@@ -4,7 +4,6 @@
 
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
-#include "Ui/Debugger/Panes/LogRangeMark.h"
 
 class CommDataSplit;
 class CommGraphSplit;
@@ -29,7 +28,8 @@ class CommSignalGraph;
 //  The graph covers a span of cycles ending at the newest row, or centered
 //  on the row the keyboard is on, until a zoom or a pan fixes the cycles it
 //  covers. While the list is at its newest row, new rows move the graph to
-//  them. The serial graph is of that row's port.
+//  them. The serial graph is of that row's port. The list follows a region
+//  selected on the graph, and not the zoom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,6 +37,10 @@ class CommLogController : public EventLogController
 {
 public:
     static constexpr uint64_t  kDefaultSpan = CommGraphZoom::kDefaultSpan;
+
+    //  The bar's ids for the region's buttons.
+    static constexpr int  kZoomToRegion = 26;
+    static constexpr int  kClearRegion  = kZoomToRegion + 1;
 
     CommLogController (const DebuggerPaneParts & parts, DebugLogKind kind);
     ~CommLogController() override;
@@ -46,6 +50,8 @@ public:
     CommHexContent              & GetHexContent  () const { return *m_hexContent; }
     DxuiHexView                 & GetHexView     () const { return *m_hex; }
     uint64_t                      GetSpan        () const { return m_navigator.GetZoom().GetState().span; }
+
+    const std::optional<CommGraphNavigator::Range>  & GetRegion () const { return m_navigator.GetRegion(); }
 
     void                          CreateControls  () override;
     void                          Configure       () override;
@@ -104,6 +110,8 @@ private:
     void                   UpdateHex            (bool isByteChoice);
     void                   OnByteChosen         (size_t row);
     void                   OnNavigated          ();
+    void                   OnRegionChanged      ();
+    void                   ShowRegion           ();
     void                   OnSplitterMoved      (int positionDip);
     void                   OnGraphSplitterMoved (int positionDip);
     void                   UpdateMinimum        ();
@@ -129,7 +137,6 @@ private:
     CommGraphNavigator              m_navigator;
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
-    LogRangeMark                    m_range;                    // the cycles the user zoomed or panned the graph to
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view
     std::optional<RowKey>           m_graphedSelected;          // the keyboard's row when the graph was last built
     std::optional<RowKey>           m_graphedNewest;            // the newest row then

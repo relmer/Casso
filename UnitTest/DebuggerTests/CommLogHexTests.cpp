@@ -143,6 +143,25 @@ namespace CommLogHexTests
             return window.OnMouse (ev);
         }
 
+        void  Drag (float from, float to)
+        {
+            (void) Send (DxuiMouseEventKind::Down, GetGraphPoint (from), DxuiMouseButton::Left);
+            (void) Send (DxuiMouseEventKind::Move, GetGraphPoint (to),   DxuiMouseButton::Left);
+            (void) Send (DxuiMouseEventKind::Up,   GetGraphPoint (to),   DxuiMouseButton::Left);
+        }
+
+        void  Click (int id)
+        {
+            DxuiToolbar  * bar  = dynamic_cast<DxuiToolbar *> (serial->GetControls().back());
+            RECT           rect = {};
+
+
+
+            Assert::IsTrue (bar != nullptr && bar->TryGetEntryRect (id, rect));
+            (void) Send    (DxuiMouseEventKind::Down, POINT { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 }, DxuiMouseButton::Left);
+            (void) Send    (DxuiMouseEventKind::Up,   POINT { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 }, DxuiMouseButton::Left);
+        }
+
         CassoTheme               theme;
         NullDebuggerWindowHost   host;
         RepaintCountWindow       window;
@@ -317,9 +336,10 @@ namespace CommLogHexTests
         }
 
 
-        //  A drag over the graph zooms to the cycles it crosses. A click with
-        //  no drag does nothing.
-        TEST_METHOD (ADragZoomsToTheCyclesItCrosses)
+        //  A drag over the graph selects the cycles it crosses, without a zoom.
+        //  The bar's buttons, which are on only with a region, zoom to it and
+        //  clear it.
+        TEST_METHOD (ADragSelectsTheCyclesItCrosses)
         {
             SerialLogWindow  log;
             POINT            from  = {};
@@ -335,15 +355,20 @@ namespace CommLogHexTests
             first = log.serial->GetGraph().GetCycleAtX (from.x);
             last  = log.serial->GetGraph().GetCycleAtX (to.x);
 
-            (void) log.Send (DxuiMouseEventKind::Down, from, DxuiMouseButton::Left);
-            (void) log.Send (DxuiMouseEventKind::Up,   from, DxuiMouseButton::Left);
-            Assert::AreEqual (CommLogController::kDefaultSpan, log.serial->GetSpan(), L"a click");
+            log.Click        (CommLogController::kZoomToRegion);
+            Assert::AreEqual (CommLogController::kDefaultSpan, log.serial->GetSpan(), L"no region yet");
 
-            (void) log.Send (DxuiMouseEventKind::Down, to,   DxuiMouseButton::Left);
-            (void) log.Send (DxuiMouseEventKind::Move, from, DxuiMouseButton::Left);
-            (void) log.Send (DxuiMouseEventKind::Up,   from, DxuiMouseButton::Left);
+            log.Drag (0.75f, 0.25f);
+            Assert::IsTrue   (log.serial->GetRegion() == ILogCycles::Range (first, last));
+            Assert::AreEqual (CommLogController::kDefaultSpan, log.serial->GetSpan());
+
+            log.Click        (CommLogController::kZoomToRegion);
             Assert::AreEqual (first, log.serial->GetGraph().GetFirst());
             Assert::AreEqual (last,  log.serial->GetGraph().GetLast());
+
+            log.Click        (CommLogController::kClearRegion);
+            Assert::IsFalse  (log.serial->GetRegion().has_value());
+            Assert::AreEqual (first, log.serial->GetGraph().GetFirst(), L"at the same zoom");
         }
 
 
@@ -415,17 +440,16 @@ namespace CommLogHexTests
         }
 
 
-        //  A zoom into a gap between two rows has a mark in the list where the
-        //  gap is, and no row in it.
-        TEST_METHOD (AZoomIntoAGapIsMarkedBetweenTheRows)
+        //  A region between two rows has a mark in the list where the region is,
+        //  and no row in it.
+        TEST_METHOD (ARegionBetweenTwoRowsIsMarkedThere)
         {
             constexpr uint64_t               kRowCycle = 6 * SerialLogWindow::kLineCycles;
-            constexpr int                    kZooms    = 12;
             SerialLogWindow                  log;
             const DxuiListView::RowRanges  * marked    = &log.list->GetMarkedRows();
             const CommSignalGraph          & graph     = log.serial->GetGraph();
             int                              target    = SerialLogWindow::kFirstRow + 5;
-            POINT                            gap       = {};
+            float                            row       = 0.0f;
 
 
 
@@ -438,18 +462,16 @@ namespace CommLogHexTests
             log.Apply();
             Assert::IsTrue (graph.GetFirst() < kRowCycle && graph.GetLast() > kRowCycle, L"the row and the gap before it are in the graph");
 
-            //  Halfway from the graph's left edge to the row.
-            gap = log.GetGraphPoint ((float) (kRowCycle - graph.GetFirst()) / (float) (graph.GetLast() - graph.GetFirst()) / 2.0f);
+            row = (float) (kRowCycle - graph.GetFirst()) / (float) (graph.GetLast() - graph.GetFirst());
+            log.Drag (row / 4.0f, row / 2.0f);
 
-            for (int i = 0; i < kZooms; i++)
-            {
-                (void) log.Send (DxuiMouseEventKind::Wheel, gap, DxuiMouseButton::None, 1.0f);
-            }
-
-            Assert::IsTrue   (graph.GetLast() <= kRowCycle, L"the graph is in the gap");
             Assert::AreEqual ((size_t) 1, marked->size());
             Assert::AreEqual (marked->front().first, marked->front().second, L"no rows");
             Assert::AreEqual (target, marked->front().first, L"above the row after the gap");
+
+            log.Drag (row / 4.0f, 0.9f);
+            Assert::AreEqual (target,     marked->front().first);
+            Assert::AreEqual (target + 1, marked->front().second);
         }
 
 
@@ -479,28 +501,15 @@ namespace CommLogHexTests
         }
 
 
-        //  A zoom scrolls the list to the first row in the graph's cycles and
-        //  marks the rows in them. The marks stay while rows are selected, until
-        //  the zoom is reset.
-        TEST_METHOD (AZoomScrollsTheListAndMarksItsRows)
+        //  A region's rows are marked and its first one is at the top of the
+        //  list. Zooming and panning don't scroll the list or change the marks,
+        //  and neither does selecting rows. Escape clears the region.
+        TEST_METHOD (TheListFollowsTheRegionAndNotTheZoom)
         {
-            SerialLogWindow     log;
-            std::vector<int>    marked;
-            int                 target = 0;
-            auto                getMarked = [&]
-            {
-                marked.clear();
-
-                for (int row = 0; row < (int) log.serial->GetModel().GetView().size(); row++)
-                {
-                    if (log.list->IsRowMarked (row))
-                    {
-                        marked.push_back (row);
-                    }
-                }
-
-                return marked.size();
-            };
+            SerialLogWindow  log;
+            DxuiKeyEvent     key;
+            int              target   = SerialLogWindow::kFirstRow + 49;
+            auto             isMarked = [&] (int row) { return log.list->GetMarkedRows() == DxuiListView::RowRanges { { row, row + 1 } }; };
 
 
 
@@ -509,25 +518,36 @@ namespace CommLogHexTests
                 log.Add (IoEventKind::SerialSent, "HELLO\r");
             }
 
-            target = SerialLogWindow::kFirstRow + 49;
             log.list->SetSelectedRow (target);
             log.Apply();
-            Assert::AreEqual ((size_t) 0, getMarked(), L"no zoom yet");
-
             log.list->SetTopRow (0);
             (void) log.Send (DxuiMouseEventKind::Wheel, log.GetGraphPoint (0.5f), DxuiMouseButton::None, 1.0f);
+            Assert::IsTrue   (log.list->GetMarkedRows().empty(), L"a zoom marks nothing");
+            Assert::AreEqual (0, log.list->GetTopRow());
 
-            Assert::AreEqual ((size_t) 1, getMarked());
-            Assert::AreEqual (target, marked.front());
-            Assert::AreEqual (target - 2, log.list->GetTopRow(), L"the rows before the range are above it");
+            log.Drag (0.1f, 0.9f);
+            Assert::IsTrue   (isMarked (target));
+            Assert::AreEqual (target, log.list->GetTopRow());
+
+            log.list->SetTopRow (10);
+            (void) log.Send (DxuiMouseEventKind::Wheel, log.GetGraphPoint (0.5f), DxuiMouseButton::None, -3.0f);
+            (void) log.Send (DxuiMouseEventKind::Wheel, log.GetGraphPoint (0.5f), DxuiMouseButton::None,  1.0f, true);
+            log.Apply();
+            Assert::AreEqual (10, log.list->GetTopRow());
+            Assert::IsTrue   (isMarked (target));
 
             log.list->SetSelectedRow (target + 5);
             log.Apply();
-            Assert::AreEqual ((size_t) 1, getMarked(), L"the graph is at the row, and the marks stay");
-            Assert::AreEqual (target, marked.front());
+            Assert::IsTrue   (isMarked (target));
 
             Assert::IsTrue   (log.serial->ResetContentZoom());
-            Assert::AreEqual ((size_t) 0, getMarked());
+            Assert::IsTrue   (isMarked (target), L"Ctrl+0 is for the zoom alone");
+
+            key.kind = DxuiKeyEventKind::Down;
+            key.vk   = VK_ESCAPE;
+            Assert::IsFalse  (log.serial->RouteEditKey (key, nullptr), L"with the focus elsewhere");
+            Assert::IsTrue   (log.serial->RouteEditKey (key, log.list));
+            Assert::IsTrue   (log.list->GetMarkedRows().empty());
         }
 
 

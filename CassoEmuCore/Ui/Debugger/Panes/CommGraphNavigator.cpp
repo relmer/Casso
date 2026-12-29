@@ -112,59 +112,204 @@ void CommGraphNavigator::RouteWheel (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommGraphNavigator::SetRegion
+//
+//  The graph stays at its cycles from then on, so the region doesn't move
+//  under the pointer as rows are added.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::SetRegion (uint64_t from, uint64_t to)
+{
+    State                 state = m_zoom.GetState();
+    std::optional<Range>  next  = Range (std::min (from, to), std::max (from, to));
+
+
+
+    if (next->first == next->second)
+    {
+        next.reset();
+    }
+
+    if (next == m_region)
+    {
+        return;
+    }
+
+    if (next.has_value() && !state.first.has_value())
+    {
+        m_zoom.Replace (GetRange());
+    }
+
+    m_region = next;
+    m_onRegion();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::ClearRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::ClearRegion()
+{
+    bool  isCleared = m_region.has_value();
+
+
+
+    DropRegion();
+
+    if (isCleared)
+    {
+        m_onRegion();
+    }
+
+    return isCleared;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::ZoomToRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::ZoomToRegion()
+{
+    if (!m_region.has_value())
+    {
+        return false;
+    }
+
+    SetState (CommGraphZoom::FitRange (m_region->first, m_region->second), true);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::IsDoubleClick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::IsDoubleClick (const DxuiMouseEvent & ev)
+{
+    const DxuiSystemSettings  & settings = DxuiSystemSettings::Instance();
+    ULONGLONG                   now      = GetTickCount64();
+    bool                        isDouble = m_lastPress.has_value() && now - m_lastPress->time <= (ULONGLONG) settings.GetDoubleClickMs() &&
+                                           std::abs (ev.positionDip.x - m_lastPress->at.x) <= settings.GetDoubleClickSizePx().cx &&
+                                           std::abs (ev.positionDip.y - m_lastPress->at.y) <= settings.GetDoubleClickSizePx().cy;
+
+
+
+    m_lastPress.reset();
+
+    if (!isDouble)
+    {
+        m_lastPress = Press { now, ev.positionDip };
+    }
+
+    return isDouble;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::PressGraph
+//
+//  A press near an end of the region is on that end. A press anywhere else
+//  is where a new region starts once the pointer moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::PressGraph (const DxuiMouseEvent & ev)
+{
+    using Edge = CommSignalGraph::Edge;
+
+    std::optional<Edge>  edge = m_graph->GetRegionEdgeAt (ev.positionDip);
+
+
+
+    m_dragFromX   = ev.positionDip.x;
+    m_dragAnchor  = m_graph->GetCycleAtX (ev.positionDip.x);
+    m_dragOffset  = 0;
+    m_isDragMoved = false;
+
+    if (edge.has_value() && m_region.has_value())
+    {
+        m_dragAnchor = (*edge == Edge::First) ? m_region->second : m_region->first;
+        m_dragOffset = m_graph->GetXOf ((*edge == Edge::First) ? m_region->first : m_region->second) - ev.positionDip.x;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommGraphNavigator::RouteDrag
 //
 //  A press on the graph has the mouse until the button comes up, and the
-//  cycles between are the graph's new range. A click with no drag does
-//  nothing.
+//  region follows the pointer. A click with no drag does nothing, and a
+//  double-click in the region zooms to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CommGraphNavigator::RouteDrag (const DxuiMouseEvent & ev)
 {
-    bool                isEnd = ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != DxuiMouseButton::Left);
-    std::optional<int>  from  = m_dragFromX;
-    std::optional<int>  to    = m_dragToX;
+    bool  isPress = ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left;
+    bool  isEnd   = ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != DxuiMouseButton::Left);
 
 
 
     if (!m_dragFromX.has_value())
     {
-        if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || !IsOver (ev.positionDip))
+        if (!isPress || !IsOver (ev.positionDip))
         {
             return false;
         }
 
-        m_dragFromX = ev.positionDip.x;
-        m_dragToX.reset();
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Move && !isEnd)
-    {
-        if (m_dragToX.has_value() || std::abs (ev.positionDip.x - *m_dragFromX) >= kDragDip)
+        if (IsDoubleClick (ev) && m_region.has_value() && IsInRegion (ev.positionDip.x))
         {
-            m_dragToX = ev.positionDip.x;
-            m_graph->SetDragRange (std::pair (std::min (*m_dragFromX, *m_dragToX), std::max (*m_dragFromX, *m_dragToX)));
-            m_onChanged();
+            return ZoomToRegion();
         }
 
+        PressGraph (ev);
         return true;
     }
 
-    if (!isEnd)
+    if (isEnd)
+    {
+        m_dragFromX.reset();
+        m_dragAnchor.reset();
+        return true;
+    }
+
+    if (ev.kind != DxuiMouseEventKind::Move || !m_dragAnchor.has_value())
     {
         return true;
     }
 
-    m_dragFromX.reset();
-    m_dragToX.reset();
-    m_graph->SetDragRange (std::nullopt);
+    m_isDragMoved = m_isDragMoved || std::abs (ev.positionDip.x - *m_dragFromX) >= kDragDip;
 
-    if (to.has_value())
+    if (m_isDragMoved)
     {
-        SetState (CommGraphZoom::FitRange (m_graph->GetCycleAtX (std::min (*from, *to)), m_graph->GetCycleAtX (std::max (*from, *to))), true);
-        m_onChanged();
+        m_lastPress.reset();
+        SetRegion (*m_dragAnchor, m_graph->GetCycleAtX (ev.positionDip.x + m_dragOffset));
     }
 
     return true;
@@ -294,4 +439,148 @@ bool CommGraphNavigator::GoForward()
     }
 
     return isMoved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::IsInRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::IsInRegion (int x) const
+{
+    uint64_t  cycle = m_graph->GetCycleAtX (x);
+
+
+
+    return m_region.has_value() && cycle >= m_region->first && cycle < m_region->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::FollowRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::FollowRow (std::optional<uint64_t> cycle)
+{
+    State  state     = m_zoom.GetState();
+    bool   isOnGraph = cycle.has_value() && state.first.has_value() && *cycle >= *state.first && *cycle < *state.first + state.span;
+    bool   isKept    = !cycle.has_value() && m_region.has_value();
+
+
+
+    if (!isOnGraph && !isKept)
+    {
+        state.first.reset();
+        m_zoom.Replace (state);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::MoveCursor
+//
+//  A step is a part of the cycles on the graph. The graph moves with a cursor
+//  that goes off its end. While selecting, the end of the region at the cursor
+//  moves with it, and with no end there the region starts at the cursor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphNavigator::MoveCursor (int steps, bool isBig, bool isSelecting)
+{
+    State                    range  = GetRange();
+    uint64_t                 cursor = m_graph->GetCursorOrDefault();
+    uint64_t                 anchor = cursor;
+    uint64_t                 step   = std::max<uint64_t> (1, range.span / (uint64_t) (isBig ? kCursorBigSteps : kCursorSteps));
+    uint64_t                 next   = (steps < 0) ? cursor - std::min (cursor, step) : cursor + step;
+    std::optional<uint64_t>  first;
+
+
+
+    if (m_region.has_value() && (cursor == m_region->first || cursor == m_region->second))
+    {
+        anchor = (cursor == m_region->first) ? m_region->second : m_region->first;
+    }
+
+    if (next < *range.first)
+    {
+        first = next;
+    }
+    else if (next >= *range.first + range.span)
+    {
+        first = next + 1 - range.span;
+    }
+
+    if (first.has_value())
+    {
+        m_zoom.Replace ({ range.span, first });
+    }
+
+    m_graph->SetCursor (next);
+
+    if (isSelecting)
+    {
+        SetRegion (anchor, next);
+    }
+
+    m_onChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphNavigator::RouteKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommGraphNavigator::RouteKey (const DxuiKeyEvent & ev, bool isOnGraph, bool isOnList)
+{
+    bool  isArrow = ev.vk == VK_LEFT || ev.vk == VK_RIGHT;
+    int   step    = (ev.vk == VK_LEFT) ? -1 : 1;
+
+
+
+    if (ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    if (ev.alt)
+    {
+        return isArrow && !ev.ctrl && !ev.shift && ((step < 0) ? GoBack() : GoForward());
+    }
+
+    if (ev.vk == VK_ESCAPE && !ev.ctrl && !ev.shift)
+    {
+        return (isOnGraph || isOnList) && ClearRegion();
+    }
+
+    if (ev.vk == VK_RETURN && !ev.ctrl && !ev.shift)
+    {
+        return isOnGraph && ZoomToRegion();
+    }
+
+    if (!isOnGraph || !isArrow)
+    {
+        return false;
+    }
+
+    MoveCursor (step, ev.ctrl, ev.shift);
+    return true;
 }
