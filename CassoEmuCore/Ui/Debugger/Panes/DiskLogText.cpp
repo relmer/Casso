@@ -316,7 +316,7 @@ uint64_t DiskLogText::GetPlaceOrder (const Disk2Event & event)
 
     if (TryGetSector (event, track, sector))
     {
-        return ((uint64_t) (std::max (track, 0) << kQuarterShift) << kSectorShift) + (uint64_t) std::max (sector, 0) + 1;
+        return (((uint64_t) std::max (track, 0) << kQuarterShift) << kSectorShift) + (uint64_t) std::max (sector, 0) + 1;
     }
 
     switch (event.type)
