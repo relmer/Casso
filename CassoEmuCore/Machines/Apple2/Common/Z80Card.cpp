@@ -21,13 +21,13 @@ static constexpr Word  s_kSlotRomBase = 0xC000;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Z80Card::Z80Card (int slot, MemoryBus & bus, uint32_t tStatesPerCycle)
+Z80Card::Z80Card (int slot, MemoryBus & bus, const Z80Rate & rate)
     : m_bus (bus),
       m_cpu (*this)
 {
-    m_slot            = slot;
-    m_start           = (Word) (s_kSlotRomBase + slot * kPageSize);
-    m_tStatesPerCycle = tStatesPerCycle;
+    m_slot  = slot;
+    m_start = (Word) (s_kSlotRomBase + slot * kPageSize);
+    m_rate  = rate;
 
     Reset();
 }
@@ -50,7 +50,7 @@ unique_ptr<MemoryDevice> Z80Card::Create (const DeviceConfig & config, MemoryBus
 
 
 
-    return make_unique<Z80Card> (slot, bus, kSoftCardTStatesPerCycle);
+    return make_unique<Z80Card> (slot, bus, kSoftCardRate);
 }
 
 
@@ -112,8 +112,8 @@ void Z80Card::Reset()
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    m_isActive        = false;
-    m_tStateRemainder = 0;
+    m_isActive  = false;
+    m_remainder = 0;
 }
 
 
@@ -129,16 +129,26 @@ void Z80Card::Reset()
 uint32_t Z80Card::Step()
 {
     uint32_t  tStates = 0;
+    uint32_t  time    = 0;
     HRESULT   hr      = m_cpu.Step (tStates);
 
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    tStates           += m_tStateRemainder;
-    m_tStateRemainder  = tStates % m_tStatesPerCycle;
+    time = tStates * m_rate.cycles;
 
-    return tStates / m_tStatesPerCycle;
+    if (m_rate.isAligned)
+    {
+        time += m_rate.tStates - 1;
+    }
+    else
+    {
+        time        += m_remainder;
+        m_remainder  = time % m_rate.tStates;
+    }
+
+    return time / m_rate.tStates;
 }
 
 

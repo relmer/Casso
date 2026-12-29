@@ -116,6 +116,45 @@ public:
 
 
 
+    //  The times measured on a Z-RAM II in a real //c.
+    TEST_METHOD (Z80InstructionsTakeTheMeasuredCycles)
+    {
+        struct Case
+        {
+            Byte      opcode;
+            uint64_t  cycles;
+        };
+
+        for (ZRam::Model model : { ZRam::Model::kUltra3, ZRam::Model::kZRam2 })
+        {
+            for (const auto & [opcode, cycles] : { Case { 0x00, 2 },        // NOP
+                                                   Case { 0x7E, 3 },        // LD A,(HL)
+                                                   Case { 0x29, 5 } })      // ADD HL,HL
+            {
+                TestMachine  machine ("Apple2c", WithZRam (model));
+                uint64_t     before = 0;
+
+
+
+                Load (machine, kMain, { 0x8D, 0x00, 0xC7 });
+                Load (machine, kZ80,  { opcode, opcode, opcode, opcode });
+                machine.GetCpu()->SetPC (kMain);
+                Step (machine, 1);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    before = machine.GetCpu()->GetTotalCycles();
+                    Step (machine, 1);
+                    Assert::AreEqual (cycles, machine.GetCpu()->GetTotalCycles() - before);
+                }
+            }
+        }
+    }
+
+
+
+
+
     //  Only a //c has the sockets the board plugs into.
     TEST_METHOD (OtherMachinesIgnoreTheBoard)
     {

@@ -42,7 +42,7 @@ ZRam::ZRam (Model model, int memoryKB, MemoryBus & bus, Apple2eMmu & mmu)
 
     if (HasZ80 (model))
     {
-        m_z80 = std::make_unique<Z80Card> (kControlSlot, bus, kTStatesPerCycle);
+        m_z80 = std::make_unique<Z80Card> (kControlSlot, bus, kZ80Rate);
         mmu.GetCxxxRouter()->SetWriteWatcher (m_z80.get());
     }
 

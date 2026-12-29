@@ -80,13 +80,12 @@ public:
 
 
 
-    //  The disk that measures a real board. Each count is how many chunks of a
-    //  known number of T-states the Z80 runs in 512 video frames, so on the
-    //  emulated board it follows from the T-states per cycle.
-    TEST_METHOD (MeasuringDisk_FindsThePageAndTheRate)
+    //  The disk that measures a real board. Each count is how many times the
+    //  Z80 runs a loop in 512 video frames, and the counts here are the ones a
+    //  Z-RAM II printed in a real //c.
+    TEST_METHOD (MeasuringDisk_MatchesARealBoard)
     {
-        static constexpr int  kChunkTStates[] = { 8647, 8643, 8798 };
-        static constexpr int  kFrameTStates   = 17030 * (int) ZRam::kTStatesPerCycle;
+        static constexpr int  kRealCounts[] = { 0x07E7, 0x08A8, 0x0900 };
 
         TestMachine  machine ("Apple2c", TestMachine::Video::Timed, [] (MachineConfig & config) { config.zramModel = (int) ZRam::Model::kZRam2; });
 
@@ -100,12 +99,11 @@ public:
 
         for (int loop = 0; loop < 3; loop++)
         {
-            int  calculated = 512 * kFrameTStates / kChunkTStates[loop];
-            int  count      = ReadCount (machine, std::format ("LOOP {}: ", (char) ('A' + loop)));
+            int  count = ReadCount (machine, std::format ("LOOP {}: ", (char) ('A' + loop)));
 
 
 
-            Assert::IsTrue (std::abs (count - calculated) * 100 < calculated, std::format (L"loop {}: {}, calculated {}", loop, count, calculated).c_str());
+            Assert::AreEqual (kRealCounts[loop], count, std::format (L"loop {}", loop).c_str());
         }
     }
 

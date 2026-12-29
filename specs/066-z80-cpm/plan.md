@@ -109,7 +109,7 @@ scripts/GenerateZ80Vectors.py, RunHarteTests.ps1 -Cpu z80, RunZ80Exercisers.ps1
 - `Z80Card` implements `ICoprocessor`: `IsActive`, `Step` (returns machine cycles), and `Reset`.
 - `MachineHost::StepOne` calls the coprocessor's `Step` when one is installed and active, and the 6502's otherwise. The rest of `StepOne` (the accelerator scale, `AddCycles`, and the device ticks) runs on the returned cycles in both cases.
 - The write that passes control is the last bus access of the instruction on both processors (`STA abs` on the 6502, `LD (HL),A` on the Z80), so finishing the instruction and switching at the next `StepOne` matches the hardware.
-- `Step` adds the instruction's T-states to a remainder, returns `remainder / rate`, and sets the remainder to `remainder % rate`.
+- `Step` converts the instruction's T-states to Apple cycles. For a SoftCard the part of a cycle left over counts toward the next instruction. For a Z-RAM each instruction's time is rounded up to whole cycles.
 - The 6502's interrupt lines are not touched while the Z80 runs. They stay asserted in `InterruptController`, and the 6502 takes them on its first step.
 
 ### Memory
