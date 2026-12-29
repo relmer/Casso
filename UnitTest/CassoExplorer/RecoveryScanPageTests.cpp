@@ -7,6 +7,7 @@
 #include "ExplorerWindowPartsRig.h"
 #include "FakeDriveTestHost.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DiskImageSaver.h"
 #include "CassoExplorer/Window/RecoveryScanPage.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "Devices/Disk/IDiskImage.h"
@@ -61,6 +62,35 @@ public:
         page.Refresh();
         page.ApplyPending();
         page.Layout (kContent);
+    }
+
+
+    static void  PressStop (RunPage & page, const std::wstring & label)
+    {
+        DxuiButton    * button = nullptr;
+        DxuiKeyEvent    tab;
+
+
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        for (int step = 0; step < 20 && button == nullptr; step++)
+        {
+            button = dynamic_cast<DxuiButton *> (page.GetFocusedControl());
+            button = button != nullptr && button->GetAccessibleName() == label ? button : nullptr;
+
+            if (button == nullptr && !page.HandleTabKey (tab))
+            {
+                break;
+            }
+        }
+
+        Assert::IsNotNull (button, (L"no button " + label).c_str());
+        button->Click();
     }
 
 
@@ -163,6 +193,8 @@ public:
         DiagnosticRun             saved;
         ReadTestDrives::DriveRef  drive;
         std::string               driveId;
+        std::string               shown;
+        std::vector<Byte>         image;
 
 
 
@@ -185,5 +217,23 @@ public:
         DriveTestWalkAsserts::AssertPageWalk (page, L"Saved recovery scan");
         Assert::IsTrue (DriveTestTreeModel::GetRunHealth (saved) == DriveHealth::Bad);
         Assert::IsTrue (RunPageModel::GetTitleText (saved).starts_with (L"Recovery scan, "));
+
+        fixture.services.saveImage = [&] (const std::string & runId, const DriveTestServices::BuildImageFn & build, const ReadCounts & counts)
+        {
+            Assert::AreEqual (saved.id, runId);
+            Assert::AreEqual (1, counts.unreadable);
+            AssertSucceeded  (build (DiskFormat::Dsk, image));
+
+            fixture.runs[driveId][0].imagePath = "C:\\Images\\Saved.dsk";
+        };
+        fixture.services.showImage = [&] (const std::string & path) { shown = path; };
+
+        PressStop (page, DiskImageSaver::kButtonText);
+        Assert::AreEqual<size_t> (NibbleFormat::kImageByteSize, image.size());
+
+        page.ApplyPending();
+        page.Layout (kContent);
+        PressStop (page, L"Show \"Saved.dsk\" in its folder");
+        Assert::AreEqual<std::string> ("C:\\Images\\Saved.dsk", shown);
     }
 };

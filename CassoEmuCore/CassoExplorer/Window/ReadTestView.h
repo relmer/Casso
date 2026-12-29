@@ -42,6 +42,7 @@ public:
     static constexpr int  kRowGapDip    = 8;
     static constexpr int  kCaptionDip   = 24;
     static constexpr int  kPickerDip    = 28;
+    static constexpr int  kButtonDip    = 32;
 
     using MeasureFn = std::function<int (const DxuiLabel & label, int widthPx)>;
     using ResizeFn  = std::function<void()>;
@@ -77,6 +78,11 @@ public:
     void  CreateScanRunning (DxuiScrollPanel & panel);
     void  CreateScan        (DxuiScrollPanel & panel, const RecoveryScanData & data, const std::wstring & note);
     void  UpdateScan        (const RecoveryScanData & data, const RecoveryProgress & progress);
+
+    //  A button or a link under the text, after the view's other controls were
+    //  created. `measure` returns the width of its label with padding.
+    using WidthFn = std::function<int (const std::wstring & label)>;
+    DxuiButton  * AddButton (DxuiScrollPanel & panel, const std::wstring & label, DxuiButton::Variant variant, WidthFn measure, std::function<void()> onClick);
 
     //  Clears the pointers to the controls, which the panel has deleted.
     void  Clear ();
@@ -123,6 +129,12 @@ private:
     void  ApplyGrid         ();
     int   PlaceLabel        (DxuiScrollPanel & panel, DxuiLabel * label, int left, int right, int top) const;
 
+    struct SizedButton
+    {
+        DxuiButton  * button = nullptr;
+        WidthFn       measure;
+    };
+
     IDriveTestHost                & m_host;
     MeasureFn                       m_measure;
     ResizeFn                        m_onResized;
@@ -135,6 +147,7 @@ private:
     DxuiLabel                     * m_detail         = nullptr;
     DxuiLabel                     * m_next           = nullptr;
     DiskFileList                  * m_files          = nullptr;
+    std::vector<SizedButton>        m_buttons;
     bool                            m_isGrid         = false;
     bool                            m_isHeadingShown = true;
     std::wstring                    m_headingText;

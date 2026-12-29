@@ -200,7 +200,8 @@ enum class DiagnosticRunKind : Byte
 //  One saved run: a single test or the suite. reports has the results of each
 //  test in it. diskId is empty when the disk has no ID and the user hasn't
 //  picked one. isDiskPicked is true when the user picked the disk, and false
-//  when its ID was read from it.
+//  when its ID was read from it. imagePath is the last disk image that was saved
+//  from the run's data, or empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -215,6 +216,7 @@ struct DiagnosticRun
     DiagnosticStatus               status       = DiagnosticStatus::Running;
     std::vector<DiagnosticReport>  reports;
     bool                           isDiskPicked = false;
+    std::string                    imagePath;
 };
 
 

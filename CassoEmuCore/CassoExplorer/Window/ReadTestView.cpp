@@ -48,6 +48,8 @@ void ReadTestView::Clear()
     m_detail   = nullptr;
     m_next     = nullptr;
     m_files    = nullptr;
+
+    m_buttons.clear();
 }
 
 
@@ -656,6 +658,30 @@ void ReadTestView::ApplyGrid()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestView::AddButton
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiButton * ReadTestView::AddButton (DxuiScrollPanel & panel, const std::wstring & label, DxuiButton::Variant variant, WidthFn measure, std::function<void()> onClick)
+{
+    DxuiButton  * button = panel.CreateChild<DxuiButton> (label);
+
+
+
+    button->SetVariant (variant);
+    button->SetOnClick (std::move (onClick));
+
+    m_buttons.push_back (SizedButton { button, std::move (measure) });
+
+    return button;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestView::GetStops
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -682,6 +708,11 @@ std::vector<IDxuiControl *> ReadTestView::GetStops() const
     if (m_files != nullptr && m_files->HasChoices())
     {
         stops.push_back (m_files);
+    }
+
+    for (const SizedButton & each : m_buttons)
+    {
+        stops.push_back (each.button);
     }
 
     return stops;
@@ -783,6 +814,18 @@ ReadTestView::Placed ReadTestView::Place (DxuiScrollPanel & panel, int left, int
     }
 
     placed.columnBottom = PlaceLabel (panel, m_next, placed.columnLeft, right, placed.columnBottom);
+
+    placed.columnBottom += m_buttons.empty() || m_next == nullptr ? 0 : rowGap;
+
+    for (const SizedButton & each : m_buttons)
+    {
+        int  height = scaler.ToPx (kButtonDip);
+        int  width  = each.measure (each.button->GetAccessibleName());
+
+        panel.PlaceChild (*each.button, RECT { placed.columnLeft, placed.columnBottom, (std::min) (right, placed.columnLeft + width), placed.columnBottom + height });
+        placed.columnBottom += height + rowGap;
+    }
+
     placed.bottom       = (std::max) (placed.bottom, placed.columnBottom);
 
     return placed;

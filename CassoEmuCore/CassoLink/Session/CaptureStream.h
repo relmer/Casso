@@ -46,6 +46,11 @@ public:
     //  that repeats is where the revolution starts.
     static bool  FindUnevenRevolution (std::span<const Byte> bytes, size_t & outStart, size_t & outLength);
 
+    //  Whether two reads' revolutions are the same track, wherever each one
+    //  starts. Nine in ten of their chunks must match, since a drive can read
+    //  the place where a write started differently each time.
+    static bool  IsSameRevolution (std::span<const Byte> first, std::span<const Byte> second);
+
     //  One revolution of `length` bytes as bits, one to a byte, most
     //  significant first.
     static void  BuildRevolution (std::span<const Byte> bytes, size_t length, std::vector<uint8_t> & outBits);
@@ -100,6 +105,7 @@ public:
 
 private:
     static bool  IsSameChunk  (std::span<const Byte> values, size_t from, size_t to);
+    static int   CountMatches (std::span<const Byte> first, size_t start, std::span<const Byte> second, size_t place);
     static int   CountRepeats (std::span<const Byte> values, size_t start, size_t length, int & outChunks, int & outExact);
 
     static bool  DecodeValues (std::span<const Byte> encoded, size_t & ioAt, size_t count, const Predecessors & from, std::span<const Byte> stored, std::vector<Byte> & outBytes);
@@ -111,6 +117,8 @@ private:
     static constexpr size_t  s_kMaxTurnBytes  = 7'500;  // the longest revolution, at 273 RPM; two of the shortest are longer
     static constexpr size_t  s_kMaxStart      = 1024;   // the last place FindUnevenRevolution starts from
     static constexpr int     s_kMinChunks     = 8;
+    static constexpr int     s_kAnchors       = 8;      // the chunks IsSameRevolution looks for in the other read
+    static constexpr int     s_kSamePercent   = 90;
     static constexpr Byte    s_kEscape        = 0x00;
     static constexpr Byte    s_kRepeatToken   = 0x80;   // and up: a repeat; below, a copy
     static constexpr Byte    s_kCountMask     = 0x7F;

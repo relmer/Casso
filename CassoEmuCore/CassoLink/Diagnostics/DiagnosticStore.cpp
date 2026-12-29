@@ -794,6 +794,7 @@ HRESULT DiagnosticStore::ToRunText (const DiagnosticRun & run, std::string & out
     fields.emplace_back ("driveId",    JsonValue (run.driveId));
     fields.emplace_back ("diskId",     JsonValue (run.diskId));
     fields.emplace_back ("diskPicked", JsonValue (run.isDiskPicked));
+    fields.emplace_back ("imagePath",  JsonValue (run.imagePath));
     fields.emplace_back ("status",     JsonValue (static_cast<double> (run.status)));
     fields.emplace_back ("reports",    JsonValue (std::move (reports)));
 
@@ -876,6 +877,7 @@ HRESULT DiagnosticStore::FromRunText (const std::string & text, DiagnosticRun & 
 
     root.HasString ("diskId",     parsed.diskId);
     root.HasBool   ("diskPicked", parsed.isDiskPicked);
+    root.HasString ("imagePath",  parsed.imagePath);
 
     statusKnown = statusValue >= 0 && statusValue <= static_cast<int> (DiagnosticStatus::Failed);
     timestampOk = DiagnosticReport::IsValidTimestamp (parsed.timestamp);

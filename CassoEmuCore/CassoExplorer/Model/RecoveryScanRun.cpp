@@ -257,6 +257,7 @@ RecoveryScanData RecoveryScanRun::GetData() const
     {
         data.status  = m_shared->scan.GetStatus();
         data.classes = m_shared->scan.GetClasses();
+        data.effort  = m_shared->scan.GetEffort();
 
         m_shared->scan.GetAngles (data.pitch, data.angles);
     }

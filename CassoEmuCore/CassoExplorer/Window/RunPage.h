@@ -128,19 +128,20 @@ private:
     void  UpdateDisk       ();
     bool  CanRerun         () const;
 
-    void  CreateSection    (const RunSection & section);
-    void  CreateSpeed      (const RunSection & section, SectionView & view);
-    void  CreateVerify     (const RunSection & section, SectionView & view);
-    void  CreateStepper    (const RunSection & section, SectionView & view);
-    void  CreateAlignment  (const RunSection & section, SectionView & view);
-    void  CreateCrossCheck (const RunSection & section, SectionView & view);
-    void  CreateReadTest   (const RunSection & section, SectionView & view);
-    void  CreateRecovery   (const RunSection & section, SectionView & view);
-    void  CreateView       (SectionView & view);
-    void  AddViewStops     ();
-    int   PlaceSection     (const SectionView & view, int left, int right, int top);
-    void  ScrollBy         (int deltaPx);
-    void  GoToDrive        ();
+    void  CreateSection      (const RunSection & section);
+    void  CreateSpeed        (const RunSection & section, SectionView & view);
+    void  CreateVerify       (const RunSection & section, SectionView & view);
+    void  CreateStepper      (const RunSection & section, SectionView & view);
+    void  CreateAlignment    (const RunSection & section, SectionView & view);
+    void  CreateCrossCheck   (const RunSection & section, SectionView & view);
+    void  CreateReadTest     (const RunSection & section, SectionView & view);
+    void  CreateRecovery     (const RunSection & section, SectionView & view);
+    void  CreateView         (SectionView & view);
+    void  CreateImageButtons (const RecoveryScanData & data);
+    void  AddViewStops       ();
+    int   PlaceSection       (const SectionView & view, int left, int right, int top);
+    void  ScrollBy           (int deltaPx);
+    void  GoToDrive          ();
 
     DriveTestServices              & m_services;
     RunPageModel                     m_model;

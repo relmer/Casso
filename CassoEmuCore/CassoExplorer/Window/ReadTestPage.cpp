@@ -314,11 +314,12 @@ void ReadTestPage::CreateEnded()
         m_view.CreateResult (*m_panel, data);
     }
 
+    AddImageLink();
     AddViewStops();
 
     if (m_run.CanSave())
     {
-        AddFollowUp (L"Save disk image...", hasDamage, [this]() { SaveImage(); });
+        AddFollowUp (DiskImageSaver::kButtonText, hasDamage, [this]() { SaveImage(); });
     }
 
     if (hasDamage && m_onRecover)

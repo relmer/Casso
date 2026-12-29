@@ -94,6 +94,10 @@ public:
         Logger::WriteMessage (std::format ("capture: hr {:08X}, {} bytes, {} nibbles, {} bits\n", (uint32_t) hr, result.woz.size(), result.nibbleCount, result.bitCount).c_str());
         AssertSucceeded (hr);
 
+        Assert::AreEqual (TrackCaptureTest::kReads, result.matchCount, L"every read is the same");
+        Assert::IsTrue   (result.hasSectors);
+        Assert::AreEqual (16, result.goodSectors);
+
         AssertSucceeded (WozLoader::Load (result.woz, captured));
         FrameTrack (captured, kCaptureTrack, actual);
 

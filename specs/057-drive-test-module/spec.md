@@ -1024,6 +1024,13 @@ under the same disk.
   bit by bit, since a weak spot shifts the bytes after it.
 - **FR-055**: The read-only scan MUST save a `.dsk` or `.po` image, with zeros
   in unreadable sectors, at any time after the first pass.
+- **FR-055a**: A recovery scan's run MUST have the data it recovered, so its
+  page can save a disk image later. The result MUST have how many times the
+  failed sectors were read again and how many turns of each track were read. It
+  MUST state that nothing was written to the disk.
+- **FR-055b**: After a disk image is saved from a read test or a recovery scan,
+  the page MUST have a link that opens the image's folder with the image
+  selected.
 
 **Read test**
 
@@ -1147,7 +1154,9 @@ under the same disk.
 **Raw capture**
 
 - **FR-009**: Raw track capture MUST cover at least one full revolution and MUST be
-  saved in a form that Casso's disk tools can open.
+  saved in a form that Casso's disk tools can open. It MUST read the track three
+  times. The result MUST have how many of the reads match, how many standard
+  sectors have errors, and the time it took.
 
 ### Key Entities
 

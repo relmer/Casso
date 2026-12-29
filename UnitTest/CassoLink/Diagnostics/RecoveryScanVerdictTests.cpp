@@ -69,6 +69,29 @@ public:
     }
 
 
+    TEST_METHOD (Effort_HasTheRetriesAndTheTurns)
+    {
+        RecoveryScanData  data = MakeData();
+
+
+
+        Assert::AreEqual<std::wstring> (L"", RecoveryScanVerdict::GetEffortText (data));
+
+        data.classes[RecoveryScanData::GetIndex (29, 4)]        = SectorClass::Unreadable;
+        data.effort.retries[RecoveryScanData::GetIndex (29, 4)] = 3;
+        data.effort.turns[29]                                   = 50;
+
+        Assert::AreEqual<std::wstring> (L"The sectors that failed were read again up to 3 times. 1 track was then read for 50 turns of the disk.", RecoveryScanVerdict::GetEffortText (data));
+        Assert::AreEqual<std::wstring> (L"Track 29, sector 4\nUnreadable\nRead again 3 times\nTrack read for 50 turns", RecoveryScanVerdict::GetSectorText (data, 29, 4));
+        Assert::AreEqual<std::wstring> (L"Track 29, sector 5\nGood", RecoveryScanVerdict::GetSectorText (data, 29, 5));
+
+        data.effort.turns[30] = 8;
+
+        Assert::AreEqual<std::wstring> (L"The sectors that failed were read again up to 3 times. 2 tracks were then read for up to 50 turns of the disk each.", RecoveryScanVerdict::GetEffortText (data));
+        Assert::IsTrue (RecoveryScanVerdict::GetDetail (data).ends_with (RecoveryScanVerdict::GetEffortText (data)));
+    }
+
+
     TEST_METHOD (UnreadableSectors_AreListedByTrack)
     {
         RecoveryScanData                       data = MakeData();

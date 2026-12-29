@@ -464,6 +464,29 @@ public:
 
 
 
+    TEST_METHOD (SaveRun_Again_HasTheImagesPath)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store      (fs, kRoot);
+        std::string                 d1         = store.AddDrive ("D", DriveKind::Apple525, false);
+        DiagnosticRun               run        = MakeRun (d1, "2026-12-11T09:30:15Z");
+        std::vector<DiagnosticRun>  runs;
+        size_t                      unreadable = 0;
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run));
+
+        run.imagePath = "C:\\Images\\Disk 1.dsk";
+
+        Assert::AreEqual (S_OK, store.SaveRun (run));
+        Assert::AreEqual (S_OK, store.ListRuns (d1, runs, unreadable));
+        Assert::AreEqual<size_t> (1, runs.size());
+        Assert::AreEqual<std::string> ("C:\\Images\\Disk 1.dsk", runs[0].imagePath);
+    }
+
+
+
     TEST_METHOD (SaveRun_UnknownDrive_FailsAndWritesNothing)
     {
         InMemoryFileSystem  fs;

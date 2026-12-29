@@ -303,8 +303,8 @@ after the walk. New text needs the owner's approval.
 - [x] T175 [US13] List the affected tracks in the read test's verdict, so that every other track isn't mistaken for all of them, and make single tracks more distinct in the picture (FR-058, FR-058b)
 - [x] T176 [US13] Add to the copy protection verdict that the results may not be valid, since copy protection is often designed to cause read errors (FR-058b)
 - [x] T177 [US11] Make it clear in the recovery scan's result that nothing is written to the disk, and that recovered data is saved only with Save image
-- [ ] T178 [US11] Save the recovered data with a recovery scan's run, with Save image on the run's page and a link to the saved file. A saved run has only each sector's class
-- [ ] T179 [US11] Add to the result how many times the failed sectors were retried, and how many turns of each track were read. The turns aren't saved with a run
+- [X] T178 [US11] Save the recovered data with a recovery scan's run, with Save image on the run's page and a link to the saved file. A saved run has only each sector's class
+- [X] T179 [US11] Add to the result how many times the failed sectors were retried, and how many turns of each track were read. The turns aren't saved with a run
 - [x] T180 [US2] Don't request an alignment test for a drive that has had one that didn't pass (FR-047)
 - [x] T181 [US2] Separate the drive's tests from the disk tests on the drive's page, each in a section with a heading, and mark the tests that erase the disk (FR-025)
 - [x] T182 [US2] Separate the runs that test the drive from the runs that test a disk under a drive in the tree. A failed read test is red under a drive that is green (FR-019)
@@ -312,7 +312,7 @@ after the walk. New text needs the owner's approval.
 - [x] T184 [US14] Remove the drive dropdown and the Read test button from a disk's page for one drive, and add text on the disk's page that they read this disk again (FR-071)
 - [x] T185 [US14] Add a prompt before saving a read test under the disk whose page it was started from when the disk in the drive has other data or another ID (FR-070, FR-071)
 - [x] T186 [US13] Draw the outlines on the disk picture as a moving marquee, without the motion when Windows animations are off (FR-063, FR-066)
-- [ ] T187 [US12] Add a result to a raw track capture: whether it succeeded, the time it took, its errors, and how many of its reads matched. The run's page has only the size of the track (FR-009)
+- [X] T187 [US12] Add a result to a raw track capture: whether it succeeded, the time it took, its errors, and how many of its reads matched. The run's page has only the size of the track (FR-009)
 - [x] T188 [US14] Add a way to sort the Disks group by name or by the latest test (FR-067)
 - [x] T189 [US2] Add a running test to the tree under its drive, and under its disk when the disk is known, so that it can be opened again after another page was opened (FR-019)
 - [x] T190 [US14] Move runs to a disk or to the other side of one by dragging them in the tree, with several runs selected at a time. Only "Choose disk..." on a run's menu changes its side, one run at a time (FR-067, FR-069)

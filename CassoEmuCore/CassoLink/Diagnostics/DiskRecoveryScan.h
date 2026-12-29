@@ -175,9 +175,25 @@ public:
     static constexpr size_t  kOffsetAngles         = kResultsAreaSize;
     static constexpr size_t  kAnglesSize           = (size_t) kTrackCount * TrackAngle::kEncodedSize;
 
+    //  The turns captured of each track, then the data of every sector by track
+    //  and physical sector, with zeros for an unreadable one. A scan with
+    //  no data ends before it, and so does a run saved before they were added.
+    static constexpr size_t  kOffsetTurns          = kOffsetAngles + kAnglesSize;
+    static constexpr size_t  kOffsetSectors        = kOffsetTurns + kTrackCount;
+    static constexpr size_t  kSectorsSize          = kSectorCount * NibbleFormat::kSectorByteSize;
+    static constexpr size_t  kSavedAreaSize        = kOffsetSectors + kSectorsSize;
+
     using SectorFn   = std::function<void (const RecoveredSector & sector)>;
     using ProgressFn = std::function<void (const RecoveryProgress & progress)>;
     using ClassList  = std::array<SectorClass, kSectorCount>;
+
+    //  How many times each sector was read again, and how many turns of each
+    //  track were captured.
+    struct Effort
+    {
+        std::array<Byte, kSectorCount>  retries = {};
+        std::array<Byte, kTrackCount>   turns   = {};
+    };
 
     DiskRecoveryScan();
 
@@ -196,6 +212,7 @@ public:
     std::vector<RecoveredSector>  GetSectors () const;
     RecoveryCounts                GetCounts  () const;
     ClassList                     GetClasses () const;
+    Effort                        GetEffort  () const;
     void                          GetAngles  (SectorPitch & outPitch, TrackAngles::AngleList & outAngles) const;
     bool                          CanSave    () const;
 
@@ -215,6 +232,16 @@ public:
     //  Where the sectors are around the disk, untimed for a saved run
     //  without them.
     static void         DecodeAngles   (std::span<const Byte> results, SectorPitch & outPitch, TrackAngles::AngleList & outAngles);
+
+    static void         DecodeEffort   (std::span<const Byte> results, Effort & outEffort);
+
+    //  The data of every sector by track and physical sector, or empty for a
+    //  run with no data.
+    static void         DecodeSectors  (std::span<const Byte> results, std::vector<Byte> & outSectors);
+
+    //  The image of that data, with E_INVALIDARG for a format other than Dsk,
+    //  Do and Po.
+    static HRESULT      ToImage        (std::span<const Byte> sectors, DiskFormat format, std::vector<Byte> & outImage);
 
     static std::string  GetSummaryText (const RecoveryCounts & counts);
 
@@ -246,6 +273,7 @@ private:
 
     static size_t   GetIndex      (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
     static bool     IsSettled     (SectorClass sectorClass, bool isConfirming);
+    static void     ReadRetries   (std::span<const Byte> rows, Effort & outEffort);
     static HRESULT  CheckOptions  (const RecoveryScanOptions & options);
 
     HRESULT  RunPhases        (Context & context);
@@ -255,6 +283,7 @@ private:
     HRESULT  CaptureTracks    (Context & context);
     HRESULT  CaptureTrack     (Context & context, int track);
     void     AddCapture       (int track, int capture, std::span<const Byte> bytes);
+    void     AddTurns         (int track);
     void     ClassifyTrack    (Context & context, int track);
     void     SetSector        (Context & context, const RecoveredSector & sector);
     bool     IsTrackSettled   (const Context & context, int track) const;
@@ -270,6 +299,7 @@ private:
     mutable std::mutex            m_lock;
     std::vector<RecoveredSector>  m_sectors;
     std::vector<Byte>             m_rows;
+    std::array<Byte, kTrackCount> m_turns           = {};
     SectorPitch                   m_pitch;
     TrackAngles::AngleList        m_angles          = {};
     DiagnosticStatus              m_status          = DiagnosticStatus::Running;

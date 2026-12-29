@@ -390,6 +390,7 @@ HRESULT DiskRecoveryScan::CaptureTrack (Context & context, int track)
 
             AddCapture (track, captures, bytes);
             captures++;
+            AddTurns (track);
 
             ReportProgress (context, track, 0, captures * kRevolutionsPerCapture);
         }
@@ -439,6 +440,27 @@ void DiskRecoveryScan::AddCapture (int track, int capture, std::span<const Byte>
             m_evidence[GetIndex (track, field.sector)].AddField (capture, field.nibbles);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::AddTurns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::AddTurns (int track)
+{
+    constexpr int                kMostTurns = 255;
+    std::lock_guard<std::mutex>  lock       (m_lock);
+    Byte                       & turns      = m_turns[(size_t) track];
+
+
+
+    turns = (Byte) (std::min) (kMostTurns, turns + kRevolutionsPerCapture);
 }
 
 
@@ -805,33 +827,73 @@ bool DiskRecoveryScan::CanSave() const
 
 HRESULT DiskRecoveryScan::BuildImage (DiskFormat format, std::vector<Byte> & outImage, std::vector<RecoveredSector> & outMissing) const
 {
-    HRESULT      hr        = S_OK;
-    bool         isDos     = format == DiskFormat::Dsk || format == DiskFormat::Do;
-    bool         isProDos  = format == DiskFormat::Po;
-    bool         canSave   = CanSave();
-    const int  * fileOrder = isProDos ? SectorInterleave::kPo_PhysicalToFile : SectorInterleave::kDsk_PhysicalToFile;
+    HRESULT            hr      = S_OK;
+    bool               canSave = CanSave();
+    std::vector<Byte>  sectors (kSectorsSize, 0);
 
 
 
     outImage.clear();
     outMissing.clear();
 
-    CBRAEx (isDos || isProDos, E_INVALIDARG);
-    CBREx  (canSave,           HRESULT_FROM_WIN32 (ERROR_NOT_READY));
-
-    outImage.assign (NibbleFormat::kImageByteSize, 0);
+    CBREx (canSave, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
     for (const RecoveredSector & sector : GetSectors())
     {
-        size_t  at = GetIndex (sector.track, fileOrder[sector.sector]) * NibbleFormat::kSectorByteSize;
+        size_t  at = GetIndex (sector.track, sector.sector) * NibbleFormat::kSectorByteSize;
 
         if (SectorRecovery::HasData (sector.sectorClass))
         {
-            std::copy (sector.data.begin(), sector.data.end(), outImage.begin() + (ptrdiff_t) at);
+            std::copy (sector.data.begin(), sector.data.end(), sectors.begin() + (ptrdiff_t) at);
         }
         else
         {
             outMissing.push_back (sector);
+        }
+    }
+
+    hr = ToImage (sectors, format, outImage);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::ToImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskRecoveryScan::ToImage (std::span<const Byte> sectors, DiskFormat format, std::vector<Byte> & outImage)
+{
+    HRESULT      hr        = S_OK;
+    bool         isDos     = format == DiskFormat::Dsk || format == DiskFormat::Do;
+    bool         isProDos  = format == DiskFormat::Po;
+    bool         isWhole   = sectors.size() == kSectorsSize;
+    const int  * fileOrder = isProDos ? SectorInterleave::kPo_PhysicalToFile : SectorInterleave::kDsk_PhysicalToFile;
+
+
+
+    outImage.clear();
+
+    CBRAEx (isDos || isProDos, E_INVALIDARG);
+    CBRAEx (isWhole,           E_INVALIDARG);
+
+    outImage.assign (NibbleFormat::kImageByteSize, 0);
+
+    for (int track = 0; track < kTrackCount; track++)
+    {
+        for (int sector = 0; sector < kSectorsPerTrack; sector++)
+        {
+            size_t  from = GetIndex (track, sector) * NibbleFormat::kSectorByteSize;
+            size_t  to   = GetIndex (track, fileOrder[sector]) * NibbleFormat::kSectorByteSize;
+
+            std::copy_n (sectors.begin() + (ptrdiff_t) from, NibbleFormat::kSectorByteSize, outImage.begin() + (ptrdiff_t) to);
         }
     }
 
@@ -882,12 +944,15 @@ Error:
 void DiskRecoveryScan::BuildResults (Byte slot, Byte drive, std::vector<Byte> & outResults) const
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    Byte                         done = 0;
-    std::span<Byte>              angles;
+    Byte             done    = 0;
+    bool             hasData = false;
+    std::span<Byte>  angles;
 
 
 
-    outResults.assign (kResultsAreaSize + kAnglesSize, 0);
+    hasData = std::any_of (m_sectors.begin(), m_sectors.end(), [] (const RecoveredSector & each) { return SectorRecovery::HasData (each.sectorClass); });
+
+    outResults.assign (hasData ? kSavedAreaSize : kOffsetSectors, 0);
 
     angles = std::span<Byte> (outResults).subspan (kOffsetAngles);
 
@@ -908,13 +973,112 @@ void DiskRecoveryScan::BuildResults (Byte slot, Byte drive, std::vector<Byte> & 
     for (size_t at = 0; at < kSectorCount; at++)
     {
         outResults[kOffsetClasses + at] = (Byte) m_sectors[at].sectorClass;
+
+        if (SectorRecovery::HasData (m_sectors[at].sectorClass))
+        {
+            std::copy (m_sectors[at].data.begin(), m_sectors[at].data.end(), outResults.begin() + (ptrdiff_t) (kOffsetSectors + at * NibbleFormat::kSectorByteSize));
+        }
     }
+
+    std::copy (m_turns.begin(), m_turns.end(), outResults.begin() + kOffsetTurns);
 
     outResults[kOffsetTestId] = kTestId;
     outResults[kOffsetStatus] = (Byte) m_status;
     outResults[kOffsetSlot]   = slot;
     outResults[kOffsetDrive]  = drive;
     outResults[kOffsetDone]   = done;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::GetEffort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskRecoveryScan::Effort DiskRecoveryScan::GetEffort() const
+{
+    std::lock_guard<std::mutex>  lock   (m_lock);
+    Effort                       effort;
+
+
+
+    ReadRetries (m_rows, effort);
+
+    effort.turns = m_turns;
+
+    return effort;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::ReadRetries
+//
+//  The second half of each track's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::ReadRetries (std::span<const Byte> rows, Effort & outEffort)
+{
+    for (int track = 0; track < kTrackCount; track++)
+    {
+        for (int sector = 0; sector < kSectorsPerTrack; sector++)
+        {
+            outEffort.retries[GetIndex (track, sector)] = rows[(size_t) track * kRowSize + kSectorsPerTrack + (size_t) sector];
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::DecodeEffort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::DecodeEffort (std::span<const Byte> results, Effort & outEffort)
+{
+    outEffort = Effort();
+
+    if (results.size() >= kOffsetClasses)
+    {
+        ReadRetries (results.subspan (kResultsHeaderSize, kTrackCount * kRowSize), outEffort);
+    }
+
+    if (results.size() >= kOffsetSectors)
+    {
+        std::copy_n (results.begin() + kOffsetTurns, kTrackCount, outEffort.turns.begin());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::DecodeSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::DecodeSectors (std::span<const Byte> results, std::vector<Byte> & outSectors)
+{
+    outSectors.clear();
+
+    if (results.size() >= kSavedAreaSize)
+    {
+        outSectors.assign (results.begin() + kOffsetSectors, results.begin() + kSavedAreaSize);
+    }
 }
 
 

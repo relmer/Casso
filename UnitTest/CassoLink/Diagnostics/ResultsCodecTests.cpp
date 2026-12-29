@@ -154,6 +154,11 @@ public:
         capture.woz         = { 1, 2, 3, 4, 5 };
         capture.nibbleCount = 6656;
         capture.bitCount    = 51200;
+        capture.readCount   = 3;
+        capture.matchCount  = 2;
+        capture.seconds     = 9;
+        capture.hasSectors  = true;
+        capture.goodSectors = 16;
 
         for (DiagnosticStatus status : kStatuses)
         {
@@ -164,6 +169,11 @@ public:
             Assert::IsTrue (decoded.woz == capture.woz);
             Assert::AreEqual<size_t> (capture.nibbleCount, decoded.nibbleCount);
             Assert::AreEqual<size_t> (capture.bitCount, decoded.bitCount);
+            Assert::AreEqual (3,  decoded.readCount);
+            Assert::AreEqual (2,  decoded.matchCount);
+            Assert::AreEqual (9,  decoded.seconds);
+            Assert::AreEqual (16, decoded.goodSectors);
+            Assert::IsTrue   (decoded.hasSectors);
         }
     }
 

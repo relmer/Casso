@@ -394,6 +394,10 @@ public:
 
     std::wstring  GetCaptureFileName  () const;
 
+    //  A capture's result: which track it is, the lines about it, and both of
+    //  them with the time it took, for a saved run.
+    static std::wstring  FormatCaptureStatus  (const TrackCaptureResult & capture);
+    static std::wstring  FormatCaptureDetail  (const TrackCaptureResult & capture);
     static std::wstring  FormatCaptureSummary (const TrackCaptureResult & capture);
 
     //  The results area of the Apple's last test, as Send results returns

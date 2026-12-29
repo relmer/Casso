@@ -47,6 +47,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_runPage      (m_host, m_services),
       m_diskPage     (m_host, m_services),
       m_chooser      (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
+      m_imageSaver   (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
       m_editor       (context, *this, m_services,
                       [this] (const std::wstring & nodeId) { SelectNode (nodeId); },
                       [this] (const std::wstring & nodeId) { OnTreeChanged (nodeId); })
@@ -62,6 +63,8 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.chooseDisk  = [this] (const std::vector<std::string> & runIds) { return m_chooser.Choose (runIds); };
     m_services.setDisk     = [this] (const std::vector<std::string> & runIds, const DiskChoice & choice) { return m_chooser.Apply (runIds, choice); };
     m_services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { OpenReadTest (driveId, diskId); };
+    m_services.saveImage   = [this] (const std::string & runId, const DiskImageSaver::BuildFn & build, const ReadCounts & counts) { m_imageSaver.Save (runId, build, counts); };
+    m_services.showImage   = [this] (const std::string & path) { m_imageSaver.ShowInFolder (path); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};

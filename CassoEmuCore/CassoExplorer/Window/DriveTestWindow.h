@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/DiskChooser.h"
+#include "CassoExplorer/Window/DiskImageSaver.h"
 #include "CassoExplorer/Window/TestDiskPage.h"
 #include "CassoExplorer/Window/DriveHistoryPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
@@ -247,6 +248,7 @@ private:
     RunPage                 m_runPage;
     TestDiskPage            m_diskPage;
     DiskChooser             m_chooser;
+    DiskImageSaver          m_imageSaver;
     DriveTestTreeEditor     m_editor;
 
     DxuiTreeView         * m_tree           = nullptr;

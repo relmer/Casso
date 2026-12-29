@@ -290,6 +290,44 @@ public:
     }
 
 
+    //  Reads start at any place on the track, and the odd one out isn't chosen.
+    TEST_METHOD (ChooseRead_HasTheOneTheOthersMatch)
+    {
+        TrackCaptureResult              result;
+        std::vector<Byte>               read   = MakeRead (0);
+        std::vector<Byte>               turned (read.begin() + 1000, read.end());
+        std::vector<Byte>               other;
+        std::vector<Byte>               noise  = { 1, 2, 3 };
+        std::vector<std::vector<Byte>>  reads;
+
+
+
+        for (Byte value : read)
+        {
+            other.push_back ((Byte) ((value ^ 0x15) | kTopBit));
+        }
+
+        turned.insert (turned.end(), read.begin() + (ptrdiff_t) (1000 + kExtraBytes), read.begin() + (ptrdiff_t) (2000 + kExtraBytes));
+
+        reads = { other, read, turned };
+
+        Assert::AreEqual (S_OK, TrackCaptureTest::ChooseRead (0, reads, result));
+        Assert::AreEqual (3, result.readCount);
+        Assert::AreEqual (2, result.matchCount);
+        Assert::IsFalse  (result.hasSectors, L"the track has no sectors");
+
+        reads = { noise, other, read };
+
+        Assert::AreEqual (S_OK, TrackCaptureTest::ChooseRead (0, reads, result));
+        Assert::AreEqual (1, result.matchCount);
+
+        reads = { noise, noise, noise };
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackCaptureTest::ChooseRead (0, reads, result));
+        Assert::IsTrue   (result.woz.empty());
+    }
+
+
     TEST_METHOD (GetCaptureResult_BuildsWozOnSuccess)
     {
         TrackCaptureResult  result;

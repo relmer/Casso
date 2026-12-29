@@ -267,11 +267,12 @@ void RecoveryScanPage::CreateEnded()
 
     m_view.CreateScan (*m_panel, m_run.GetData(), GetNote());
 
+    AddImageLink();
     AddViewStops();
 
     if (canSave)
     {
-        AddFollowUp (L"Save disk image...", true, [this]() { SaveImage(); });
+        AddFollowUp (DiskImageSaver::kButtonText, true, [this]() { SaveImage(); });
     }
 
     SetAction (L"Scan again", !canSave, true, [this]() { Restart(); });
@@ -321,16 +322,8 @@ std::wstring RecoveryScanPage::GetNote() const
 
 void RecoveryScanPage::SaveImage()
 {
-    RecoveryCounts  counts = m_run.GetData().GetCounts();
-    ReadCounts      missing;
-
-
-
-    missing.unreadable = counts.unreadable;
-    missing.notRead    = counts.notRead;
-
     if (m_run.CanSave())
     {
-        DiskReadPage::SaveImage ([this] (DiskFormat format, std::vector<Byte> & outImage) { return m_run.BuildImage (format, outImage); }, missing);
+        DiskReadPage::SaveImage ([this] (DiskFormat format, std::vector<Byte> & outImage) { return m_run.BuildImage (format, outImage); }, m_run.GetData().GetMissing());
     }
 }

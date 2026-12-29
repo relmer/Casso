@@ -77,7 +77,23 @@ int CaptureTestView::PlaceSettings (int left, int right, int top)
 
 void CaptureTestView::CreateResults()
 {
-    m_save = m_pane.AddFollowUp (L"Save track image...", false, m_source.onSaveCapture);
+    m_detail = m_pane.CreateLabel (L"");
+    m_save   = m_pane.AddFollowUp (L"Save track image...", false, m_source.onSaveCapture);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureTestView::PlaceResults
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CaptureTestView::PlaceResults (int left, int right, int top)
+{
+    m_pane.PlaceText (*m_detail, left, right, top);
 }
 
 
@@ -103,5 +119,5 @@ bool CaptureTestView::Apply (const DriveTestPageModel & model)
 
     m_save->SetEnabled (model.CanSave());
 
-    return false;
+    return SetText (*m_detail, model.CanSave() ? DriveTestPageModel::FormatCaptureDetail (model.GetCapture()) : std::wstring());
 }

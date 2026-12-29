@@ -34,6 +34,29 @@ RecoveryCounts RecoveryScanData::GetCounts() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RecoveryScanData::GetMissing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ReadCounts RecoveryScanData::GetMissing() const
+{
+    RecoveryCounts  counts = GetCounts();
+    ReadCounts      missing;
+
+
+
+    missing.unreadable = counts.unreadable;
+    missing.notRead    = counts.notRead;
+
+    return missing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RecoveryScanData::Decode
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -49,7 +72,9 @@ HRESULT RecoveryScanData::Decode (const DiagnosticReport & report, RecoveryScanD
     hr = DiskRecoveryScan::DecodeClasses (report.results, outData.classes);
     CHR (hr);
 
-    DiskRecoveryScan::DecodeAngles (report.results, outData.pitch, outData.angles);
+    DiskRecoveryScan::DecodeAngles  (report.results, outData.pitch, outData.angles);
+    DiskRecoveryScan::DecodeEffort  (report.results, outData.effort);
+    DiskRecoveryScan::DecodeSectors (report.results, outData.sectors);
 
     outData.status = report.status;
 
@@ -119,6 +144,7 @@ std::wstring RecoveryScanVerdict::GetHeading (const RecoveryScanData & data)
 std::wstring RecoveryScanVerdict::GetDetail (const RecoveryScanData & data)
 {
     RecoveryCounts  counts = data.GetCounts();
+    std::wstring    effort = GetEffortText (data);
     std::wstring    text;
 
 
@@ -138,6 +164,7 @@ std::wstring RecoveryScanVerdict::GetDetail (const RecoveryScanData & data)
     text += counts.reconstructed > 0 ? L" " + GetCount (counts.reconstructed, L"sector was", L"sectors were") + L" reconstructed, and may have errors."                     : L"";
     text += counts.unreadable > 0    ? L" " + GetCount (counts.unreadable,    L"sector is",  L"sectors are")  + L" unreadable."                                             : L"";
     text += counts.notRead > 0       ? L" " + GetCount (counts.notRead,       L"sector wasn't", L"sectors weren't") + L" read."                                             : L"";
+    text += effort.empty()           ? L"" : L"\n\n" + effort;
 
     return text.starts_with (L' ') ? text.substr (1) : text;
 }
@@ -211,13 +238,66 @@ void RecoveryScanVerdict::AddRow (const RecoveryScanData & data, int track, Sect
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RecoveryScanVerdict::GetEffortText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RecoveryScanVerdict::GetEffortText (const RecoveryScanData & data)
+{
+    const DiskRecoveryScan::Effort  & effort  = data.effort;
+    int                               retries = *std::max_element (effort.retries.begin(), effort.retries.end());
+    int                               turns   = *std::max_element (effort.turns.begin(), effort.turns.end());
+    int                               tracks  = (int) std::count_if (effort.turns.begin(), effort.turns.end(), [] (Byte each) { return each > 0; });
+    std::wstring                      text;
+
+
+
+    if (retries > 0)
+    {
+        text = std::format (L"The sectors that failed were read again up to {}.", GetCount (retries, L"time", L"times"));
+    }
+
+    if (tracks > 0)
+    {
+        text += text.empty() ? L"" : L" ";
+        text += std::format (L"{} then read for {}{} turns of the disk{}.", GetCount (tracks, L"track was", L"tracks were"), tracks > 1 ? L"up to " : L"", turns, tracks > 1 ? L" each" : L"");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RecoveryScanVerdict::GetSectorText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring RecoveryScanVerdict::GetSectorText (const RecoveryScanData & data, int track, int sector)
 {
-    return std::format (L"Track {}, sector {}\n{}", track, sector, GetClassText (data.classes[RecoveryScanData::GetIndex (track, sector)]));
+    size_t        at      = RecoveryScanData::GetIndex (track, sector);
+    SectorClass   each    = data.classes[at];
+    int           retries = data.effort.retries[at];
+    int           turns   = data.effort.turns[(size_t) track];
+    bool          hasFail = each == SectorClass::Recovered || each == SectorClass::Reconstructed || each == SectorClass::Unreadable;
+    std::wstring  text    = std::format (L"Track {}, sector {}\n{}", track, sector, GetClassText (each));
+
+
+
+    if (hasFail && retries > 0)
+    {
+        text += L"\nRead again " + GetCount (retries, L"time", L"times");
+    }
+
+    if (hasFail && turns > 0)
+    {
+        text += std::format (L"\nTrack read for {} turns", turns);
+    }
+
+    return text;
 }
 
 

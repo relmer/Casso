@@ -27,6 +27,7 @@ public:
     void  CreateSettings () override;
     int   PlaceSettings  (int left, int right, int top) override;
     void  CreateResults  () override;
+    void  PlaceResults   (int left, int right, int top) override;
     bool  Apply          (const DriveTestPageModel & model) override;
 
 private:
@@ -34,4 +35,5 @@ private:
     DxuiComboBox          * m_track   = nullptr;
     DxuiSegmentedControl  * m_quarter = nullptr;
     DxuiButton            * m_save    = nullptr;
+    DxuiLabel             * m_detail  = nullptr;
 };

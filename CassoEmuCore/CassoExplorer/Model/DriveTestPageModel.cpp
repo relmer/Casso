@@ -547,7 +547,7 @@ std::wstring DriveTestPageModel::GetEndedText() const
 
     if (m_kind == DriveTestKind::Capture)
     {
-        return FormatCaptureSummary (m_capture);
+        return FormatCaptureStatus (m_capture);
     }
 
     switch (GetHealth (m_kind))
@@ -2621,7 +2621,86 @@ std::wstring DriveTestPageModel::GetCaptureFileName() const
 
 std::wstring DriveTestPageModel::FormatCaptureSummary (const TrackCaptureResult & capture)
 {
-    return std::format (L"Track {} captured: {} nibbles, {} bits.", GetPositionText (capture.position), capture.nibbleCount, capture.bitCount);
+    std::wstring  text = FormatCaptureStatus (capture) + L": " + FormatCaptureDetail (capture);
+
+
+
+    if (capture.seconds > 0)
+    {
+        text += std::format (L"\nThe capture took {} {}.", capture.seconds, capture.seconds == 1 ? L"second" : L"seconds");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatCaptureStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatCaptureStatus (const TrackCaptureResult & capture)
+{
+    return std::format (L"Track {} captured", GetPositionText (capture.position));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatCaptureDetail
+//
+//  A line each for the size of the track, how many reads match, and the sectors
+//  that pass. A capture saved with no reads has the size only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatCaptureDetail (const TrackCaptureResult & capture)
+{
+    constexpr int  kSectors = TrackVerifyTest::kSectorsPerTrack;
+    int            errors   = kSectors - capture.goodSectors;
+    std::wstring   text     = std::format (L"{} nibbles, {} bits.", capture.nibbleCount, capture.bitCount);
+
+
+
+    if (capture.readCount == 0)
+    {
+        return text;
+    }
+
+    if (capture.matchCount == capture.readCount)
+    {
+        text += std::format (L"\nAll {} reads of the track match.", capture.readCount);
+    }
+    else if (capture.matchCount > 1)
+    {
+        text += std::format (L"\n{} of the {} reads of the track match.", capture.matchCount, capture.readCount);
+    }
+    else
+    {
+        text += std::format (L"\nThe {} reads of the track are all different, so the capture may have errors.", capture.readCount);
+    }
+
+    if (!capture.hasSectors)
+    {
+        text += L"\nThe track has no standard sectors to check for errors.";
+    }
+    else if (errors == 0)
+    {
+        text += std::format (L"\nAll {} sectors were read with no errors.", kSectors);
+    }
+    else
+    {
+        text += std::format (L"\n{} of {} sectors {} errors.", errors, kSectors, errors == 1 ? L"has" : L"have");
+    }
+
+    return text;
 }
 
 

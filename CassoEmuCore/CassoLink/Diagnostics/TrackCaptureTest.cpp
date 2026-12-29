@@ -3,6 +3,7 @@
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/ResultsBytes.h"
+#include "CassoLink/Diagnostics/SectorRecovery.h"
 #include "CassoLink/Session/CaptureStream.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -51,6 +52,10 @@ void TrackCaptureTest::BuildResults (const TrackCaptureResult & result, Byte sta
 
     if (hasImage)
     {
+        outResults[kOffsetReads]   = (Byte) (result.readCount | (result.matchCount << kMatchShift));
+        outResults[kOffsetSeconds] = (Byte) (std::min) (result.seconds, 255);
+        outResults[kOffsetSectors] = (Byte) (result.goodSectors | (result.hasSectors ? kHasSectors : 0));
+
         ResultsBytes::AppendWord (outResults, (uint32_t) result.nibbleCount);
         ResultsBytes::AppendWord (outResults, (uint32_t) result.bitCount);
 
@@ -89,6 +94,11 @@ HRESULT TrackCaptureTest::DecodeResults (std::span<const Byte> results, TrackCap
 
     if (results.size() > kResultsHeaderSize)
     {
+        outResult.readCount   = results[kOffsetReads] & kReadMask;
+        outResult.matchCount  = results[kOffsetReads] >> kMatchShift;
+        outResult.seconds     = results[kOffsetSeconds];
+        outResult.hasSectors  = (results[kOffsetSectors] & kHasSectors) != 0;
+        outResult.goodSectors = results[kOffsetSectors] & kSectorMask;
         outResult.nibbleCount = ResultsBytes::ReadWord (results, kResultsHeaderSize);
         outResult.bitCount    = ResultsBytes::ReadWord (results, kResultsHeaderSize + ResultsBytes::kWordSize);
 
@@ -118,8 +128,8 @@ HRESULT TrackCaptureTest::BuildWoz (int position, std::span<const Byte> raw, Tra
     HRESULT               hr        = S_OK;
     bool                  isValid   = IsPositionValid (position);
     bool                  hasRepeat = false;
-    size_t                start     = 0;
     size_t                length    = 0;
+    std::span<const Byte> turn;
     DiskImage             image;
     std::vector<uint8_t>  bits;
     std::vector<Byte>   * packed    = nullptr;
@@ -131,10 +141,12 @@ HRESULT TrackCaptureTest::BuildWoz (int position, std::span<const Byte> raw, Tra
 
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
 
-    hasRepeat = CaptureStream::FindRevolution (raw, length) || CaptureStream::FindUnevenRevolution (raw, start, length);
+    hasRepeat = FindTurn (raw, turn);
     CBREx (hasRepeat, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    CaptureStream::BuildRevolution (raw.subspan (start), length, bits);
+    length = turn.size();
+
+    CaptureStream::BuildRevolution (raw.subspan ((size_t) (turn.data() - raw.data())), length, bits);
 
     image.ClearQuarterTrackMap();
     image.EnsureTrackSlots (1);
@@ -180,6 +192,124 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackCaptureTest::FindTurn
+//
+//  The bytes of one revolution in a read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TrackCaptureTest::FindTurn (std::span<const Byte> raw, std::span<const Byte> & outTurn)
+{
+    size_t  start    = 0;
+    size_t  length   = 0;
+    bool    hasFound = CaptureStream::FindRevolution (raw, length) || CaptureStream::FindUnevenRevolution (raw, start, length);
+
+
+
+    outTurn = hasFound ? raw.subspan (start, length) : std::span<const Byte>();
+
+    return hasFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackCaptureTest::CountSectors
+//
+//  A position between tracks has the sectors of the nearest one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackCaptureTest::CountSectors (std::span<const Byte> raw, TrackCaptureResult & ioResult)
+{
+    std::vector<CapturedField>  fields;
+    SectorRecovery::SectorData  data;
+    std::bitset<32>             good;
+    int                         track  = (ioResult.position + 1) / kPositionsPerTrack;
+
+
+
+    SectorRecovery::FindFields (raw, track, fields);
+
+    for (const CapturedField & field : fields)
+    {
+        if (SectorRecovery::TryDecode (field.nibbles, data))
+        {
+            good.set ((size_t) field.sector);
+        }
+    }
+
+    ioResult.hasSectors  = !fields.empty();
+    ioResult.goodSectors = (int) good.count();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackCaptureTest::ChooseRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TrackCaptureTest::ChooseRead (int position, const std::vector<std::vector<Byte>> & reads, TrackCaptureResult & outResult)
+{
+    HRESULT                             hr      = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    std::vector<std::span<const Byte>>  turns (reads.size());
+    size_t                              best    = 0;
+    int                                 most    = 0;
+
+
+
+    outResult = {};
+
+    for (size_t read = 0; read < reads.size(); read++)
+    {
+        FindTurn (reads[read], turns[read]);
+    }
+
+    for (size_t read = 0; read < reads.size(); read++)
+    {
+        int  matches = turns[read].empty() ? 0 : 1;
+
+        for (size_t other = 0; other < reads.size() && matches > 0; other++)
+        {
+            matches += other != read && CaptureStream::IsSameRevolution (turns[read], turns[other]) ? 1 : 0;
+        }
+
+        if (matches > most)
+        {
+            most = matches;
+            best = read;
+        }
+    }
+
+    if (most > 0)
+    {
+        hr = BuildWoz (position, reads[best], outResult);
+    }
+
+    CHR (hr);
+
+    outResult.readCount  = (int) reads.size();
+    outResult.matchCount = most;
+
+    CountSectors (reads[best], outResult);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackCaptureTest::GetCaptureResult
 //
 //  A failed call returns its HRESULT. A Status with an error is
@@ -215,19 +345,23 @@ Error:
 //
 //  TrackCaptureTest::Capture
 //
-//  A read in which no revolution repeats is read again, up to kReads times.
+//  A read that fails ends the capture, except for one in which no revolution
+//  repeats.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TrackCaptureTest::Capture (CassoLinkHost & host, Byte drive, int position, TrackCaptureResult & outResult)
 {
-    HRESULT            hr      = S_OK;
-    bool               isValid = IsPositionValid (position);
-    HRESULT            readHr  = S_OK;
-    std::vector<Byte>  module;
-    std::vector<Byte>  raw;
-    CassoLinkStatus    status;
-    CaptureTiming      timing;
+    HRESULT                         hr      = S_OK;
+    bool                            isValid = IsPositionValid (position);
+    HRESULT                         readHr  = S_OK;
+    std::vector<Byte>               module;
+    std::vector<Byte>               raw;
+    CassoLinkStatus                 status;
+    CaptureTiming                   timing;
+    TrackCaptureResult              one;
+    ULONGLONG                       startMs = GetTickCount64();
+    std::vector<std::vector<Byte>>  reads;
 
 
 
@@ -245,15 +379,22 @@ HRESULT TrackCaptureTest::Capture (CassoLinkHost & host, Byte drive, int positio
     {
         readHr = host.CaptureQuarterTrack (drive, (Byte) position, CassoLinkHost::kRecalibrate, 0, 100, CassoLinkHost::kNoSync, {}, raw, status, timing);
 
-        hr = GetCaptureResult (readHr, status, position, raw, outResult);
+        hr = GetCaptureResult (readHr, status, position, raw, one);
 
-        if (hr != HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+        if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
         {
-            break;
+            hr = S_OK;
         }
+
+        CHR (hr);
+
+        reads.push_back (raw);
     }
 
+    hr = ChooseRead (position, reads, outResult);
     CHR (hr);
+
+    outResult.seconds = (int) ((GetTickCount64() - startMs + 500) / 1000);
 
 Error:
     return hr;

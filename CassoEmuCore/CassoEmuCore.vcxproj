@@ -700,6 +700,7 @@
     <ClCompile Include="CassoExplorer\Window\DiskChoiceForm.cpp" />
     <ClCompile Include="CassoExplorer\Window\DiskChoiceView.cpp" />
     <ClCompile Include="CassoExplorer\Window\DiskChooser.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DiskImageSaver.cpp" />
     <ClCompile Include="CassoExplorer\Window\TestDiskPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
@@ -2267,6 +2268,7 @@
     <ClInclude Include="CassoExplorer\Window\DiskChoiceForm.h" />
     <ClInclude Include="CassoExplorer\Window\DiskChoiceView.h" />
     <ClInclude Include="CassoExplorer\Window\DiskChooser.h" />
+    <ClInclude Include="CassoExplorer\Window\DiskImageSaver.h" />
     <ClInclude Include="CassoExplorer\Window\TestDiskPage.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestTreeEditor.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestWalk.h" />

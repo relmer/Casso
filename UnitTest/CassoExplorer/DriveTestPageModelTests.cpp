@@ -1140,8 +1140,41 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Complete);
         Assert::IsTrue (model.CanSave());
-        Assert::AreEqual (std::wstring (L"Track 17.00 captured: 6400 nibbles, 51024 bits."), model.GetStatusText (DriveTestKind::Capture));
+        Assert::AreEqual (std::wstring (L"Track 17.00 captured"), model.GetStatusText (DriveTestKind::Capture));
         Assert::AreEqual (std::wstring (L"Track 17.00.woz"), model.GetCaptureFileName());
+    }
+
+
+    TEST_METHOD (Capture_Summary_HasTheReadsTheSectorsAndTheTime)
+    {
+        TrackCaptureResult  result;
+
+
+
+        result.position    = 68;
+        result.nibbleCount = 6400;
+        result.bitCount    = 51024;
+        result.readCount   = 3;
+        result.matchCount  = 3;
+        result.hasSectors  = true;
+        result.goodSectors = 16;
+        result.seconds     = 9;
+
+        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\nAll 3 reads of the track match.\nAll 16 sectors were read with no errors.\nThe capture took 9 seconds.",
+                                        DriveTestPageModel::FormatCaptureSummary (result));
+
+        result.matchCount  = 2;
+        result.goodSectors = 15;
+        result.seconds     = 0;
+
+        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\n2 of the 3 reads of the track match.\n1 of 16 sectors has errors.",
+                                        DriveTestPageModel::FormatCaptureSummary (result));
+
+        result.matchCount = 1;
+        result.hasSectors = false;
+
+        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\nThe 3 reads of the track are all different, so the capture may have errors.\nThe track has no standard sectors to check for errors.",
+                                        DriveTestPageModel::FormatCaptureSummary (result));
     }
 
 

@@ -437,6 +437,47 @@ public:
     }
 
 
+    TEST_METHOD (SavedResults_HaveTheDataAndHowManyTimesItWasRead)
+    {
+        FakeRecoveryLink              link;
+        DiskRecoveryScan              scan;
+        std::vector<Byte>             results;
+        std::vector<Byte>             image;
+        std::vector<Byte>             saved;
+        std::vector<RecoveredSector>  missing;
+        DiagnosticReport              report;
+        RecoveryScanData              data;
+
+
+
+        link.failures[{ kTrack, kSector }] = FakeRecoveryLink::kNeverReads;
+        link.isSameEdit                    = true;
+
+        AssertSucceeded (scan.Run (link, {}));
+        scan.BuildResults (6, 1, results);
+        AssertSucceeded (scan.Decode (results, report));
+        AssertSucceeded (RecoveryScanData::Decode (report, data));
+
+        for (DiskFormat format : { DiskFormat::Dsk, DiskFormat::Po })
+        {
+            AssertSucceeded (scan.BuildImage (format, image, missing));
+            AssertSucceeded (DiskRecoveryScan::ToImage (data.sectors, format, saved));
+            Assert::IsTrue  (image == saved);
+        }
+
+        Assert::AreEqual<int> (1,  data.GetMissing().unreadable);
+        Assert::AreEqual<int> (3,  data.effort.retries[RecoveryScanData::GetIndex (kTrack, kSector)]);
+        Assert::AreEqual<int> (50, data.effort.turns[kTrack]);
+        Assert::AreEqual<int> (0,  data.effort.turns[kTrack + 1]);
+
+        report.results.resize (DiskRecoveryScan::kOffsetTurns);
+
+        AssertSucceeded (RecoveryScanData::Decode (report, data));
+        Assert::IsTrue        (data.sectors.empty(), L"a run saved with no data");
+        Assert::AreEqual<int> (0, data.effort.turns[kTrack]);
+    }
+
+
     TEST_METHOD (Scan_NeverWrites)
     {
         Assert::IsFalse (DiskRecoveryScan().WritesToDisk());

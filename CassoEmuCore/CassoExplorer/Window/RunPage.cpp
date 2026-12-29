@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoExplorer/Window/DiskImageSaver.h"
 #include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
@@ -692,9 +693,47 @@ void RunPage::CreateRecovery (const RunSection & section, SectionView & view)
 {
     CreateView (view);
 
-    m_readTest->CreateScan (*m_panel, section.recovery, L"");
+    m_readTest->CreateScan (*m_panel, section.recovery, section.recovery.sectors.empty() ? L"" : RecoveryScanVerdict::kSavedText);
 
+    CreateImageButtons (section.recovery);
     AddViewStops();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateImageButtons
+//
+//  The button that saves a disk image of the scan's data, and a link to the last
+//  one saved. A run saved with no data has no button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateImageButtons (const RecoveryScanData & data)
+{
+    const DiagnosticRun      * run     = DiskAssignment::FindRun (m_services.getRuns(), m_runId);
+    ReadTestView::WidthFn      measure = [this] (const std::wstring & label) { return GetButtonWidthPx (label); };
+    ReadCounts                 missing = data.GetMissing();
+    std::string                path    = (run != nullptr) ? run->imagePath : std::string();
+
+
+
+    if (!data.sectors.empty())
+    {
+        m_readTest->AddButton (*m_panel, DiskImageSaver::kButtonText, DxuiButton::Variant::Default, measure, [this, missing, sectors = data.sectors]()
+        {
+            m_services.saveImage (m_runId, [&sectors] (DiskFormat format, std::vector<Byte> & outImage) { return DiskRecoveryScan::ToImage (sectors, format, outImage); }, missing);
+            RequestRebuild();
+        });
+    }
+
+    if (!path.empty())
+    {
+        m_readTest->AddButton (*m_panel, DiskImageSaver::GetLinkText (path), DxuiButton::Variant::Link, measure, [this, path]() { m_services.showImage (path); });
+    }
 }
 
 

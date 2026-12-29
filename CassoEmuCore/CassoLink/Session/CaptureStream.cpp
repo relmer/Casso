@@ -389,6 +389,108 @@ size_t CaptureStream::GetReadPage (size_t length)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CaptureStream::IsSameRevolution
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::IsSameRevolution (std::span<const Byte> first, std::span<const Byte> second)
+{
+    std::vector<Byte>  from;
+    std::vector<Byte>  to;
+    int                chunks = (int) (first.size() / s_kChunkBytes);
+    bool               isSame = false;
+
+
+
+    if (chunks < s_kMinChunks || second.size() < s_kMinChunks * s_kChunkBytes)
+    {
+        return false;
+    }
+
+    //  Each read twice, so a chunk or a match can go past the end of its turn.
+    for (int turn = 0; turn < 2; turn++)
+    {
+        from.insert (from.end(), first.begin(),  first.end());
+        to.insert   (to.end(),   second.begin(), second.end());
+    }
+
+    for (std::vector<Byte> * values : { &from, &to })
+    {
+        for (Byte & value : *values)
+        {
+            value |= s_kTopBit;
+        }
+    }
+
+    for (int anchor = 0; anchor < s_kAnchors && !isSame; anchor++)
+    {
+        size_t  start = (size_t) anchor * s_kChunkBytes;
+
+        for (size_t place = 0; place < second.size() && !isSame; place++)
+        {
+            if (std::memcmp (from.data() + start, to.data() + place, s_kChunkBytes) == 0)
+            {
+                isSame = CountMatches (from, start, to, place) * 100 >= chunks * s_kSamePercent;
+            }
+        }
+    }
+
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::CountMatches
+//
+//  The chunks of one turn of `first` from `start` that are in `second`, from
+//  `place` on. Both are two turns long. A chunk that is up to s_kMaxSlip bytes
+//  from its place moves the place of the ones after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CaptureStream::CountMatches (std::span<const Byte> first, size_t start, std::span<const Byte> second, size_t place)
+{
+    size_t     turn    = second.size() / 2;
+    size_t     chunks  = first.size() / 2 / s_kChunkBytes;
+    ptrdiff_t  slipped = 0;
+    int        found   = 0;
+
+
+
+    for (size_t chunk = 0; chunk < chunks; chunk++)
+    {
+        size_t  offset  = chunk * s_kChunkBytes;
+        bool    isFound = false;
+
+        for (ptrdiff_t slip = 0; slip <= (ptrdiff_t) s_kMaxSlip && !isFound; slip++)
+        {
+            for (ptrdiff_t move : { slip, -slip })
+            {
+                size_t  at = (place + offset + turn + (size_t) (slipped + move)) % turn;
+
+                if (!isFound && std::memcmp (first.data() + start + offset, second.data() + at, s_kChunkBytes) == 0)
+                {
+                    isFound  = true;
+                    slipped += move;
+                    found++;
+                }
+            }
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CaptureStream::BuildRevolution
 //
 ////////////////////////////////////////////////////////////////////////////////

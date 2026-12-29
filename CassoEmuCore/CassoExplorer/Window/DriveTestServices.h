@@ -8,6 +8,8 @@
 
 class DiagnosticStore;
 class DriveTestConnections;
+enum class DiskFormat;
+struct ReadCounts;
 
 
 
@@ -29,6 +31,9 @@ class DriveTestConnections;
 //  with no dialog. Both return true when the run's disk was changed.
 //  openReadTest opens the read test of a drive for a disk, which can be empty.
 //
+//  saveImage saves a disk image of a run's data where the user picks, and the
+//  path with the run. showImage opens the folder of one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveTestServices
@@ -45,4 +50,9 @@ struct DriveTestServices
     std::function<bool (const std::vector<std::string> & runIds)>                       chooseDisk;
     std::function<bool (const std::vector<std::string> & runIds, const DiskChoice & choice)>  setDisk;
     std::function<void (const std::string & driveId, const std::string & diskId)>       openReadTest;
+    std::function<void (const std::string & path)>              showImage;
+
+    using BuildImageFn = std::function<HRESULT (DiskFormat format, std::vector<Byte> & outImage)>;
+
+    std::function<void (const std::string & runId, const BuildImageFn & build, const ReadCounts & counts)>  saveImage;
 };

@@ -2,17 +2,12 @@
 
 #include "CassoExplorer/Window/DiskReadPage.h"
 
-#include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/IDiskFileIo.h"
-#include "Devices/Disk/IDiskImage.h"
-#include "Seams/IHostDialogs.h"
-#include "Seams/IMessageBoxes.h"
 
 
 
@@ -233,53 +228,15 @@ std::string DiskReadPage::FindSavedDisk() const
 //
 //  DiskReadPage::SaveImage
 //
-//  The image goes where the user picks. Its sectors that weren't read have
-//  zeros, and a message lists them.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskReadPage::SaveImage (const BuildFn & build, const ReadCounts & counts)
+void DiskReadPage::SaveImage (const DiskImageSaver::BuildFn & build, const ReadCounts & counts)
 {
-    HRESULT                hr        = S_OK;
-    FileDialogSpec         spec;
-    std::filesystem::path  picked;
-    std::vector<Byte>      image;
-    bool                   isChosen  = false;
-    bool                   isProDos  = false;
-
-
-
-    spec.filters          = { FileDialogFilter { L"DOS-order images (*.dsk, *.do)", L"*.dsk;*.do" },
-                              FileDialogFilter { L"ProDOS-order images (*.po)", L"*.po" } };
-    spec.defaultExtension = L"dsk";
-    spec.defaultFileName  = L"Disk.dsk";
-    spec.title            = L"Save disk image";
-    spec.content          = FileDialogContent::Images;
-
-    hr = m_context.dialogs.PickFileToSave (m_host.GetHwnd(), spec, picked, isChosen);
-    CHR (hr);
-    BAIL_OUT_IF (!isChosen, S_OK);
-
-    isProDos = _wcsicmp (picked.extension().c_str(), L".po") == 0;
-
-    hr = build (isProDos ? DiskFormat::Po : DiskFormat::Dsk, image);
-    CHR (hr);
-
-    hr = m_context.browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (picked.wstring()), image);
-    CHR (hr);
-
-    if (counts.unreadable + counts.notRead > 0)
+    if (m_services != nullptr)
     {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, GetMissingText (counts), L"Save disk image", MB_OK | MB_ICONINFORMATION, {}, -1);
+        m_services->saveImage (m_savedRunId, build, counts);
+        RequestRebuild();
     }
-
-Error:
-    if (FAILED (hr))
-    {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The image couldn't be saved.", L"Save disk image", MB_OK | MB_ICONERROR, {}, -1);
-    }
-
-    return;
 }
 
 
@@ -288,53 +245,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskReadPage::GetMissingText
-//
-//  A stopped test has sectors that were never read, so its image is partial.
-//  They are counted apart from the unreadable ones.
+//  DiskReadPage::AddImageLink
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DiskReadPage::GetMissingText (const ReadCounts & counts)
+void DiskReadPage::AddImageLink()
 {
-    bool          isPartial = counts.notRead > 0;
-    int           missing   = counts.unreadable + counts.notRead;
-    std::wstring  sectors;
+    const DiagnosticRun  * run = (m_services != nullptr) ? DiskAssignment::FindRun (m_services->getRuns(), m_savedRunId) : nullptr;
+    std::string            path;
 
 
 
-    if (missing == 0)
+    if (run == nullptr || run->imagePath.empty())
     {
-        return L"The image is saved.";
+        return;
     }
 
-    if (counts.unreadable > 0)
-    {
-        sectors = GetSectorsText (counts.unreadable, L"unreadable");
-    }
+    path = run->imagePath;
 
-    if (isPartial)
-    {
-        sectors += sectors.empty() ? L"" : L" and the ";
-        sectors += GetSectorsText (counts.notRead, L"unread");
-    }
-
-    return std::format (L"{} The {} {} written as zeros.", isPartial ? L"A partial image is saved." : L"The image is saved.", sectors, missing == 1 ? L"was" : L"were");
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskReadPage::GetSectorsText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DiskReadPage::GetSectorsText (int count, const wchar_t * kind)
-{
-    return (count == 1) ? std::format (L"{} sector", kind) : std::format (L"{} {} sectors", count, kind);
+    m_view.AddButton (*m_panel, DiskImageSaver::GetLinkText (path), DxuiButton::Variant::Link, [this] (const std::wstring & label) { return GetButtonWidthPx (label); }, [this, path]() { m_services->showImage (path); });
 }
 
 

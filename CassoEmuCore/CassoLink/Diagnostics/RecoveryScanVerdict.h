@@ -4,6 +4,7 @@
 
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DiskRecoveryScan.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 
 
 
@@ -13,8 +14,9 @@
 //
 //  RecoveryScanData
 //
-//  The result of a recovery scan: how it ended, the class of each sector, and
-//  where the sectors are around the disk.
+//  The result of a recovery scan: how it ended, the class of each sector, how
+//  many times it was read, and where the sectors are around the disk. A saved
+//  scan also has the recovered data.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,8 +26,13 @@ struct RecoveryScanData
     DiskRecoveryScan::ClassList  classes = {};
     SectorPitch                  pitch;
     TrackAngles::AngleList       angles  = {};
+    DiskRecoveryScan::Effort     effort;
+    std::vector<Byte>            sectors;
 
     RecoveryCounts  GetCounts () const;
+
+    //  The sectors that have zeros in a disk image.
+    ReadCounts      GetMissing () const;
 
     //  The data of a saved run.
     static HRESULT  Decode (const DiagnosticReport & report, RecoveryScanData & outData);
@@ -55,13 +62,17 @@ public:
         std::wstring  value;
     };
 
-    static constexpr const wchar_t  * kSavedText = L"Nothing was written to the disk. The recovered data is saved only with Save disk image.";
+    static constexpr const wchar_t  * kSavedText = L"Nothing was written to the disk. The recovered data is saved with the results, so a disk image can be saved now or later.";
 
     static std::wstring      GetHeading    (const RecoveryScanData & data);
     static std::wstring      GetDetail     (const RecoveryScanData & data);
     static std::vector<Row>  GetRows       (const RecoveryScanData & data);
 
-    //  A sector's line: its track, sector, and class.
+    //  How many times the failed sectors were read, or empty with none.
+    static std::wstring      GetEffortText (const RecoveryScanData & data);
+
+    //  A sector's lines: its track and sector, its class, and how many times it
+    //  was read when it failed.
     static std::wstring      GetSectorText (const RecoveryScanData & data, int track, int sector);
     static std::wstring      GetClassText  (SectorClass sectorClass);
 

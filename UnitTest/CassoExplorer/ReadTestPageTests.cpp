@@ -277,10 +277,10 @@ public:
 
 
         counts.unreadable = 1;
-        Assert::AreEqual<std::wstring> (L"The image is saved. The unreadable sector was written as zeros.", ReadTestPage::GetMissingText (counts));
+        Assert::AreEqual<std::wstring> (L"The image is saved. The unreadable sector was written as zeros.", DiskImageSaver::GetMissingText (counts));
 
         counts.unreadable = 13;
-        Assert::AreEqual<std::wstring> (L"The image is saved. The 13 unreadable sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
+        Assert::AreEqual<std::wstring> (L"The image is saved. The 13 unreadable sectors were written as zeros.", DiskImageSaver::GetMissingText (counts));
     }
 
 
@@ -291,10 +291,10 @@ public:
 
 
         counts.notRead = 464;
-        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 464 unread sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
+        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 464 unread sectors were written as zeros.", DiskImageSaver::GetMissingText (counts));
 
         counts.unreadable = 13;
-        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 13 unreadable sectors and the 464 unread sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
+        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 13 unreadable sectors and the 464 unread sectors were written as zeros.", DiskImageSaver::GetMissingText (counts));
     }
 
 

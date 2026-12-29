@@ -7,13 +7,13 @@
 #include "CassoExplorer/Model/ReadTestRun.h"
 #include "CassoExplorer/Window/DriveTestAreaPane.h"
 #include "CassoExplorer/Window/DiskChoiceView.h"
+#include "CassoExplorer/Window/DiskImageSaver.h"
 #include "CassoExplorer/Window/ReadTestView.h"
 
 
 
 struct ExplorerContext;
 struct ReadCounts;
-enum class DiskFormat;
 
 
 
@@ -63,12 +63,7 @@ public:
     //  for, or the one that was moved here from another drive.
     const std::string  & GetDiskId   () const { return m_diskId; }
 
-    //  The count of sectors with zeros in a saved image.
-    static std::wstring  GetMissingText (const ReadCounts & counts);
-
 protected:
-    using BuildFn = std::function<HRESULT (DiskFormat format, std::vector<Byte> & outImage)>;
-
     void  CreateSettings () override;
     int   PlaceSettings  (int left, int right, int top) override;
     void  PlaceControls  (int left, int right, int top) override;
@@ -89,9 +84,10 @@ protected:
     bool  Submit        (int drive, const ReadTestRun::WorkFn & work, const wchar_t * failure);
     void  CancelSession ();
 
-    //  The image goes where the user picks, and a message has the count of its
-    //  sectors that weren't read.
-    void  SaveImage     (const BuildFn & build, const ReadCounts & counts);
+    //  The disk image of the saved test, and the link to the last one saved,
+    //  which is under the view's text.
+    void  SaveImage    (const DiskImageSaver::BuildFn & build, const ReadCounts & counts);
+    void  AddImageLink ();
 
     //  The disk of the saved test, which can be picked after it ends.
     std::string  FindSavedDisk () const;
@@ -106,8 +102,6 @@ protected:
     std::wstring         m_failure;
 
 private:
-    static std::wstring  GetSectorsText (int count, const wchar_t * kind);
-
     LinkCompletionGuard    m_guard;
     DxuiLabel            * m_intro = nullptr;
 };
