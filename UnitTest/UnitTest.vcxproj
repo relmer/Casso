@@ -1078,6 +1078,7 @@
     <ClCompile Include="UiTests\HitTesterTests.cpp" />
     <ClCompile Include="UiTests\AnimationSyncTests.cpp" />
     <ClCompile Include="Dxui\DxuiLayerFlushTests.cpp" />
+    <ClCompile Include="Dxui\DxuiOcclusionTests.cpp" />
     <ClCompile Include="Dxui\DxuiPainterTests.cpp" />
     <ClCompile Include="Dxui\DxuiCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiFrameRateTests.cpp" />

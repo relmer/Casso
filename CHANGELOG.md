@@ -29,6 +29,7 @@ Entries before versioning was introduced use dates only.
   debugging symbols for its dumps.
 - Fix the window opening at about half its normal size when the first launch
   starts minimized.
+- Fix shadow alignment on the 3D monitor.
 
 #### Casso Explorer
 
