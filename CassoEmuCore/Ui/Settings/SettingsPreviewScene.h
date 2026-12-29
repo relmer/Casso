@@ -4,7 +4,7 @@
 
 #include "Ui/Scene/DeskScene.h"
 
-class SettingsSheet;
+class IPreviewSceneHost;
 
 
 
@@ -30,7 +30,7 @@ class SettingsSheet;
 class SettingsPreviewScene
 {
 public:
-    explicit SettingsPreviewScene (SettingsSheet & sheet) : m_sheet (sheet) {}
+    explicit SettingsPreviewScene (IPreviewSceneHost & host) : m_host (host) {}
 
     void  Render        (ID3D11RenderTargetView * rtv, int widthPx, int heightPx);
 
@@ -41,9 +41,9 @@ public:
 private:
     HRESULT  LoadModels ();
 
-    SettingsSheet  & m_sheet;
-    DeskScene        m_previewScene;
-    bool             m_previewSceneReady = false;
-    bool             m_previewSceneTried = false;
-    bool             m_previewSceneIsC   = false;
+    IPreviewSceneHost  & m_host;
+    DeskScene            m_previewScene;
+    bool                 m_previewSceneReady = false;
+    bool                 m_previewSceneTried = false;
+    bool                 m_previewSceneIsC   = false;
 };

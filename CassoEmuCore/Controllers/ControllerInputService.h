@@ -164,7 +164,7 @@ public:
     // Rescans what is attached on the next tick, for a machine switched to.
     void  RequestRescan      ();
 
-    // The controller the Settings sheet's Controllers page shows, read on
+    // The controller Machine configuration's Controllers page shows, read on
     // every tick while it is set whether or not it plays, so the page can
     // assign, calibrate and show live readings for any attached controller.
     // Cleared when the page closes, which ends the extra reads. A request for

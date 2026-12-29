@@ -786,8 +786,8 @@ bool EmulatorShell::RequestReset()
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
     foreground  = processId == GetCurrentProcessId();
-    openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
-    closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    openApple   = foreground && m_input->IsAppleKeyDown (AppleKeyId::Open);
+    closedApple = foreground && m_input->IsAppleKeyDown (AppleKeyId::Closed);
     escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)

@@ -820,7 +820,7 @@ bool ShellRenderer::TryPresentUiFrame()
         m_d3dRenderer.MarkRedrawNeeded();
     }
 
-    // While the modeless Settings sheet is open, force a present every UI
+    // While Machine configuration is open, force a present every UI
     // frame so live Display edits (brightness / contrast / scanlines / text
     // color) reflect in the emulator instantly. The retired SettingsWindow
     // was rendered inline in this loop each frame, which coupled the
@@ -828,7 +828,7 @@ bool ShellRenderer::TryPresentUiFrame()
     // sheet decoupled it, so between framebuffer changes (e.g. a cursor
     // blink) a CRT-param edit would otherwise wait for the next
     // NeedsPresent trigger and appear laggy.
-    if (m_shell.m_settings->GetSheet() != nullptr)
+    if (m_shell.m_settings->GetMachineConfigSheet() != nullptr)
     {
         m_d3dRenderer.MarkRedrawNeeded();
     }

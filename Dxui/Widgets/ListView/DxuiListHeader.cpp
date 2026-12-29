@@ -1283,7 +1283,7 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
 
     //  A hidden header is no stop. Space selects in a list that selects
     //  several, as Explorer's does; Enter opens.
-    int   stops      = m_list.IsHeaderShown() ? 2 : 1;
+    int   stops      = (m_list.IsHeaderShown() && m_list.m_isHeaderTabStop) ? 2 : 1;
     bool  isActivate = (ev.vk == VK_RETURN || (ev.vk == VK_SPACE && !m_list.m_multiSelect));
     bool  handled    = false;
 

@@ -413,6 +413,45 @@ public:
     }
 
 
+    //  With one row selected at a time, a header is selected with no row, by
+    //  key or by click, and every move is reported.
+    TEST_METHOD (SingleSelect_AHeaderIsSelectedWithNoRow)
+    {
+        DxuiListView      list;
+        std::vector<int>  reported;
+
+        ConfigureList (list, 6);
+        list.SetMultiSelect        (false);
+        list.SetKeyboardColumnNav  (true);
+        list.SetKeyboardMoveNotify (true);
+        list.SetOnSelectionChanged ([&reported] (int row) { reported.push_back (row); });
+        list.OnFocusChanged (true);
+        list.SetGroups ({ { L"A", 0 }, { L"B", 3 } });
+        list.SetSelectedRow (2);
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual ( 1, list.GetFocusedGroup());
+        Assert::AreEqual (-1, list.GetSelectedRow());
+
+        list.OnKey (Key (VK_DOWN));
+        Assert::AreEqual (-1, list.GetFocusedGroup());
+        Assert::AreEqual ( 3, list.GetSelectedRow());
+
+        list.OnKey (Key (VK_END));
+        Assert::AreEqual ( 5, list.GetSelectedRow());
+        Assert::IsTrue   (reported == std::vector<int> { -1, 3, 5 });
+
+        list.AsControl().OnMouse (Press (15, 5));
+        Assert::IsTrue   (list.IsGroupCollapsed (0));
+        Assert::AreEqual ( 0, list.GetFocusedGroup());
+        Assert::AreEqual (-1, list.GetSelectedRow());
+
+        list.SetSelectedRow (4);
+        Assert::AreEqual (-1, list.GetFocusedGroup());
+    }
+
+
+
     //  Rows chosen from a header take Ctrl clicks as any selection does,
     //  down to one row left.
     TEST_METHOD (CtrlClick_AfterAHeaderKeepsTheRest)

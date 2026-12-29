@@ -533,10 +533,10 @@ namespace W5100SocketBridgeTests
             W5100SocketBridge::ListenFailure  other { 6502, 0, E_FAIL };
 
             Assert::AreEqual (std::string ("The Uthernet II cannot listen on TCP port 6502, because the Super Serial Card in slot 2 is already using that port. "
-                                           "Change the card's serial connector on the Serial card tab in Settings."),
+                                           "Change the card's serial connector on the Slots tab in Machine configuration."),
                               W5100SocketBridge::DescribeListenFailure (inUse, 2, true));
             Assert::AreEqual (std::string ("The Uthernet II cannot listen on TCP port 6502, because serial port 2 is already using that port. "
-                                           "Change that port's connector in Settings."),
+                                           "Change that port's connector on the Ports tab in Machine configuration."),
                               W5100SocketBridge::DescribeListenFailure (inUse, 2, false));
             Assert::AreEqual (std::string ("The Uthernet II cannot listen on TCP port 6502, because another program on this PC has it."),
                               W5100SocketBridge::DescribeListenFailure (inUse, 0, false));

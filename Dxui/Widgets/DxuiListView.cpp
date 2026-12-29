@@ -625,6 +625,9 @@ void DxuiListView::SetSelectedRow (int r)
         return;
     }
 
+    //  With one row selected at a time, a selected header is no longer selected.
+    m_focusGroup = m_multiSelect ? m_focusGroup : -1;
+
     EnsureVisible (r);
     m_selectedRow       = r;
     m_anchorRow = r;
@@ -1860,14 +1863,14 @@ bool DxuiListView::OnRelease (int lx, int ly, bool inside)
 //
 //  DxuiListView::OnFocusEntered
 //
-//  Focus brought in by Shift+Tab starts on the header, when it is shown, so
-//  walking the window backward runs the list's stops in reverse.
+//  Focus brought in by Shift+Tab starts on the header, when it is a Tab stop,
+//  so walking the window backward runs the list's stops in reverse.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListView::OnFocusEntered (bool forward)
 {
-    if (!forward && m_kbColNavEnabled && !m_kbColResize && m_showHeader)
+    if (!forward && m_kbColNavEnabled && !m_kbColResize && m_showHeader && m_isHeaderTabStop)
     {
         m_header.m_kbColFocus = 1;
         m_header.ApplyBodyHeaderFocus();

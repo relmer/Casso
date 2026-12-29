@@ -482,8 +482,8 @@ void InputModeRules::SetHeldFace (
 //
 //  PERSISTENT RATHER THAN A FEW SECONDS, because it answers a question the
 //  user has for as long as the mode lasts, not only at the moment they chose
-//  it. Both modes bind host controls that carry no marking: nothing on
-//  screen says X and Z became the buttons, or that Escape is the way out of
+//  it. Both modes bind host controls that have no marking: nothing on
+//  screen indicates which keys are the buttons, or that Escape is the way out of
 //  paddle mode. A notice that expires leaves a user who looked away with no
 //  way to find out short of trying keys until one fires.
 //
@@ -496,7 +496,7 @@ void InputModeRules::SetHeldFace (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InputModeRules::GetStandInBannerText (const State & state)
+std::wstring InputModeRules::GetStandInBannerText (const State & state, const std::array<std::wstring, 2> & buttonKeys)
 {
     if (state.mousePaddle)
     {
@@ -505,7 +505,7 @@ std::wstring InputModeRules::GetStandInBannerText (const State & state)
 
     if (state.arrowsJoystick)
     {
-        return L"Using the arrow keys as a joystick. X and Z are the buttons.";
+        return std::format (L"Using the arrow keys as a joystick. {} and {} are the buttons.", buttonKeys[0], buttonKeys[1]);
     }
 
     return std::wstring();
@@ -682,26 +682,26 @@ InputModeRules::State InputModeRules::AfterSettingMousePaddle (State state, bool
 //
 //  GetFireKeyButtons
 //
-//  The Alt keys are also the //e's Open Apple and Closed Apple. With the
-//  Joyport attached those keys must change nothing the guest reads, so a held
-//  left Alt cannot close the Joyport's fire switch; X and Z still fire.
+//  With the Joyport attached the Apple keys must change nothing the guest
+//  reads, so Open Apple cannot close the Joyport's fire switch. Only the two
+//  button keys fire.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::bitset<2> InputModeRules::GetFireKeyButtons (
-    bool  xDown,
-    bool  zDown,
-    bool  leftAltDown,
-    bool  rightAltDown,
+    bool  button0Down,
+    bool  button1Down,
+    bool  openAppleDown,
+    bool  closedAppleDown,
     bool  isJoyportAttached)
 {
     std::bitset<2>  buttons;
-    bool            isAltUsed = !isJoyportAttached;
+    bool            isAppleUsed = !isJoyportAttached;
 
 
 
-    buttons.set (0, xDown || (isAltUsed && leftAltDown));
-    buttons.set (1, zDown || (isAltUsed && rightAltDown));
+    buttons.set (0, button0Down || (isAppleUsed && openAppleDown));
+    buttons.set (1, button1Down || (isAppleUsed && closedAppleDown));
 
     return buttons;
 }

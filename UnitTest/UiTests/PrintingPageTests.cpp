@@ -42,6 +42,14 @@ public:
                    { "slot": 6, "device": "disk-ii" } ]
     })JSON";
 
+    static constexpr const char *  kSlotsAndPort = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "X",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "slots": [ { "slot": 1, "device": "parallel-printer", "ports": [ "imagewriter" ] } ],
+        "ports": [ { "name": "serial1", "device": "imagewriter" } ]
+    })JSON";
+
 
     static void Load (SettingsPanelState & state, const char * text)
     {
@@ -108,6 +116,21 @@ public:
         hr = bare.SetSlotCard (5, "", error);
         Assert::IsTrue (SUCCEEDED (hr));
         Assert::IsTrue (PrintingPage::GetLinkTarget ({}, bare) == PrinterLinkTarget { false, 1 }, L"slot 1 with no such card");
+    }
+
+
+    //  With slots and a built-in port, each line opens the tab that has its
+    //  connector.
+    TEST_METHOD (OnAMachineWithSlotsAndPorts_EachLineOpensItsTab)
+    {
+        SettingsPanelState  both;
+
+
+
+        Load (both, kSlotsAndPort);
+
+        Assert::IsTrue (PrintingPage::GetLinkTarget ({ Kind::SerialPort, 1 },   both) == PrinterLinkTarget { true, 0 });
+        Assert::IsTrue (PrintingPage::GetLinkTarget ({ Kind::ParallelCard, 1 }, both) == PrinterLinkTarget { false, 1 });
     }
 
 

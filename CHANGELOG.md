@@ -15,6 +15,11 @@ Entries before versioning was introduced use dates only.
 - Add double lo-res graphics on the //e, //c, and //c Plus.
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
+- Change the shortcuts of the menu commands on the new Keyboard tab in
+  Settings. It warns about a shortcut that another command or the emulated
+  machine uses, and can go back to the defaults.
+- Choose the PC keys for Open Apple, Closed Apple, and the joystick buttons on
+  the same tab.
 
 #### Casso Explorer
 
@@ -59,6 +64,11 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Move the machine's settings to a Machine configuration window
+  (Ctrl+Shift+,), which opens from the Machine menu or the status bar.
+  Settings now has the General, Theme, and Screenshots tabs, and both windows
+  can be open at the same time.
+- Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 
@@ -66,6 +76,16 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Fix a crash when Casso closes while Settings is open.
+- Fix the shortcuts for Copy text (Ctrl+Shift+C) and for ejecting a disk
+  (Ctrl+Shift+1, 2, and 3), which did nothing.
+- Fix a shortcut running when AltGr types a character, such as AltGr+P on a
+  Slovak keyboard, which power cycled the machine.
+- Fix the write-protect tooltip, which pointed to a Settings tab without that
+  option. It is on the Storage menu.
+- Add the missing tooltips for the lock and the info icon in the drive bar.
+- Make the picture visible through the window while you drag a CRT effects
+  slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
 - Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
@@ -108,6 +128,12 @@ Entries before versioning was introduced use dates only.
   from a larger screen or moved to a more scaled one.
 - Redraw the windows after a graphics driver update or reset. They used to stay
   blank until Casso was restarted.
+- Changes to CRT effects, text color, printing, and screenshots in Settings are
+  saved at OK, and Cancel undoes them. A save made while Settings was open,
+  such as a window move, used to write them.
+- After a failed save at OK in Settings, the machine is not power cycled or
+  switched, since it would start without the changes. A theme that can't be
+  saved is now reported.
 
 #### Casso Explorer
 

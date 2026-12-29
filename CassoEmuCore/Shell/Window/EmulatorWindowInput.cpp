@@ -398,54 +398,24 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
 //
 //  EmulatorShell::TryGetDriveTip
 //
-//  The drives' tip at a point. On the desk and the fullscreen strip the scene
-//  finds it. The flat row has the info icon's, and a tip for a protected drive
-//  only, since the name is on the widget's marquee label.
+//  The drives' tip at a point. A drive on the desk or the fullscreen strip is
+//  in the scene. The flat row and the drive bar under the desk have widgets,
+//  so a point with no tip in the scene is looked up there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::TryGetDriveTip (POINT clientPx, DxuiTip & tip)
 {
-    DriveWidget  * wpDrive   = nullptr;
-    DriveWidget  * infoDrive = nullptr;
-
-
-
     tip = DxuiTip();
 
     if (DeskSceneActive())
     {
         m_scene->GetDriveTooltip (clientPx.x, clientPx.y, tip.text, tip.anchor);
-        return !tip.text.empty();
     }
 
-    for (DriveWidget & drive : m_disks->GetDriveChrome())
+    if (tip.text.empty())
     {
-        RECT  outer    = drive.GetOuterRect();
-        RECT  iconRect = drive.GetInfoIconRect();
-
-        if (drive.HasWozConflict() && PtInRect (&iconRect, clientPx))
-        {
-            infoDrive = &drive;
-        }
-        else if (PtInRect (&outer, clientPx) && drive.IsWriteProtected())
-        {
-            wpDrive = &drive;
-        }
-    }
-
-    if (infoDrive != nullptr)
-    {
-        tip.anchor = infoDrive->GetInfoIconRect();
-        tip.text   = m_disks->ComposeDriveInfoTooltip (infoDrive->GetDrive());
-    }
-    else if (wpDrive != nullptr)
-    {
-        std::wstring  imageName = std::filesystem::path (
-            GetShownDriveStatus().GetBay (6, wpDrive->GetDrive()).path).filename().wstring();
-
-        tip.anchor = wpDrive->GetOuterRect();
-        tip.text   = ComposeWriteProtectTooltip (wpDrive->GetDrive() + 1, imageName, wpDrive->WriteProtect());
+        m_disks->GetWidgetTooltip (clientPx, tip.text, tip.anchor);
     }
 
     return !tip.text.empty();
@@ -1318,9 +1288,9 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
 //  HandleHostMetaShortcut
 //
 //  Consume host-meta keys that never reach the emulated //e keyboard: menu
-//  mnemonic navigation, F10 menu focus, and Ctrl+V paste. Returns true when
-//  the key was claimed. Every accelerator the menu advertises is dispatched
-//  from the accelerator table instead, so nothing here duplicates one; an
+//  mnemonic navigation and F10 menu focus. Returns true when the key was
+//  claimed. Every shortcut the menus show is dispatched from the accelerator
+//  table instead, before this runs, and no character arrives for it; an
 //  unmatched Alt+key deliberately falls through, since Alt is the //e's
 //  Open / Closed Apple and belongs to the guest.
 //
@@ -1344,15 +1314,6 @@ bool EmulatorShell::HandleHostMetaShortcut (WPARAM vk, bool ctrlHeld, bool altHe
         // (dropdown closed). Exiting the ring is handled inside
         // HandleChromeFocusKey, which intercepts F10 once the ring is active.
         SetChromeFocusIndex (s_kChromeFocusMenuFirst);
-    }
-    else if (vk == 'V' && ctrlHeld && !altHeld)
-    {
-        // Windows has already synthesized this combo's WM_CHAR (^V, 0x16);
-        // without the swallow it lands in the guest keyboard latch AHEAD of
-        // the pasted text, planting an invisible control byte in the input
-        // line (the classic paste-then-SYNTAX-ERROR).
-        m_swallowMetaChar = true;
-        m_input->PasteClipboardText();
     }
     else
     {
@@ -1576,6 +1537,13 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
     consumed = HandleHostMetaShortcut (vk, ctrlHeld, altHeld);
     BAIL_OUT_IF (consumed, S_OK);
 
+    // A joystick button key does not type. With Ctrl it is a control
+    // character, which the guest gets.
+    if (!ctrlHeld && m_input->IsJoystickButtonKey (vk))
+    {
+        m_swallowMetaChar = true;
+    }
+
     // The chrome / settings / meta pre-checks above already skimmed off
     // every keystroke that belongs to the shell. Everything left is the
     // guest's: build a Down event and hand it to the viewport, which (with
@@ -1672,10 +1640,9 @@ DxuiMessageResult EmulatorShell::OnKeyUp (WPARAM vk, LPARAM lParam)
 //                    an open menu, the focus ring, Esc leaving paddle mode, a
 //                    host-meta shortcut -- would otherwise ALSO drop into the
 //                    //e latch as its character
-//    fire keys       X / Z are joystick buttons in joystick mode and were
-//                    already handled as key transitions, so their characters
-//                    must not type as well -- mirroring how the arrows are
-//                    withheld from the latch
+//    button keys     a joystick button's key in joystick mode was already
+//                    handled as a key transition, so OnKeyDown arms the
+//                    swallow for its character too
 //    OS auto-repeat  the host repeat rate would flood $C000 and confuse games
 //                    that poll it; the emulated //e generates its own repeat
 //                    in real time (AppleKeyboard::TickAutoRepeat) from the
@@ -1722,15 +1689,6 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // so Escape over an open picker closes the picker and the recomputed
     // answer says nobody owns the keyboard.
 
-    // In joystick mode the X / Z keys are fire buttons (handled in OnKeyDown
-    // / OnKeyUp), so swallow their WM_CHAR to keep the letters from also
-    // typing into the //e keyboard latch -- mirroring how arrow keys are
-    // withheld from the latch.
-    bool  isFireKey = m_input->IsArrowsJoystick() &&
-                      (m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                       m_machine.GetRefs().gamePort != nullptr) &&
-                      (ch == L'x' || ch == L'X' || ch == L'z' || ch == L'Z');
-
     // What survives all of the above is the guest's. `isRepeat` drops Windows
     // OS auto-repeat: the host repeat rate would flood $C000 and confuse
     // real-time games that poll it. A fresh press is latched once and
@@ -1738,8 +1696,7 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // (driven in real time by AppleKeyboard::TickAutoRepeat, so the emulation
     // speed does not move it).
     bool  isGuestChar = m_machine.GetRefs().keyboard != nullptr &&
-                        !isRepeat &&
-                        !isFireKey;
+                        !isRepeat;
 
 
 

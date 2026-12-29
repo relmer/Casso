@@ -405,7 +405,7 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     for (size_t line = 0; line < kMaxLinks; line++)
     {
-        m_links[line].Layout (MakeRect (x, y, m_lineMaxWidthPx, rowHeight));
+        m_links[line].Layout (MakeRect (x, y, m_lineMaxWidthPx, rowHeight), scaler);
         y += (line < m_lineTexts.size()) ? rowHeight : 0;
     }
 
@@ -507,7 +507,7 @@ void PrintingPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         // With a failed or empty measurement, the line is the full width and
         // can be clicked anywhere.
         bounds.right = bounds.left + ((widthPx > 0.0f) ? std::min ((int) std::ceil (widthPx), m_lineMaxWidthPx) : m_lineMaxWidthPx);
-        m_links[line].Layout (bounds);
+        m_links[line].Layout (bounds, m_lastScaler);
     }
 
     DxuiPanel::Paint (painter, text, theme);

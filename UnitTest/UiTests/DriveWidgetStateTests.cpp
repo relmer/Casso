@@ -398,7 +398,7 @@ public:
         wpReadOnly.readOnlyFile = true;
         wpNoPerm.noPermission   = true;
 
-        Assert::AreEqual (std::wstring (L"Drive 2 is write-protected in Settings > Disk."),
+        Assert::AreEqual (std::wstring (L"Drive 2 is write-protected in the Storage menu."),
                           ComposeWriteProtectTooltip (2, L"a.woz", wpSetting));
         Assert::AreEqual (std::wstring (L"\"Blank Disk.woz\" is write-protected (WOZ write-protect flag)."),
                           ComposeWriteProtectTooltip (1, L"Blank Disk.woz", wpImage));
@@ -490,7 +490,7 @@ public:
 
         Assert::AreEqual (
             std::wstring (L"\"a.woz\" is write-protected (WOZ write-protect flag). "
-                          L"Drive 1 is also write-protected in Settings > Disk."),
+                          L"Drive 1 is also write-protected in the Storage menu."),
             ComposeWriteProtectTooltip (1, L"a.woz", wp),
             L"an undamaged image still lists its causes and still includes 'also'");
     }
@@ -522,7 +522,7 @@ public:
 
         Assert::AreEqual (
             std::wstring (L"\"a.woz\" is write-protected (WOZ write-protect flag; file is read-only). "
-                          L"Drive 1 is also write-protected in Settings > Disk."),
+                          L"Drive 1 is also write-protected in the Storage menu."),
             ComposeWriteProtectTooltip (1, L"a.woz", wp),
             L"The drive-level pref appends its own sentence with \"also\"");
     }

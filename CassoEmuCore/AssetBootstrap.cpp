@@ -1858,7 +1858,7 @@ Error:
 //
 //  The machine `machineName` as the user currently has it configured: the
 //  embedded default config with the user's per-machine delta folded in, so
-//  a slot the user disabled in Settings > Machine ("enabled": false) reads
+//  a slot the user disabled in Machine configuration ("enabled": false) reads
 //  as it does when the machine is built (MachineConfig::Parse). Falls back
 //  to the embedded config if the merge fails.
 //
@@ -1915,7 +1915,7 @@ Error:
 //
 //  True iff the machine `machineName`, as the user currently has it
 //  configured, has an ENABLED Disk ][ controller slot. A slot the user
-//  disabled in Settings > Machine is reported as absent -- otherwise we'd
+//  disabled in Machine configuration is reported as absent -- otherwise we'd
 //  offer a boot-disk download / pop the boot-disk picker for a machine the
 //  user deliberately stripped of its controller. Used to gate the boot-disk
 //  flow.

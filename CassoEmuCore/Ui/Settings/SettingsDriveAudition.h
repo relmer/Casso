@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-class SettingsSheet;
+class IDriveAuditionHost;
 struct SettingsUiPrefs;
 
 
@@ -24,7 +24,7 @@ struct SettingsUiPrefs;
 class SettingsDriveAudition
 {
 public:
-    explicit SettingsDriveAudition (SettingsSheet & sheet) : m_sheet (sheet) {}
+    explicit SettingsDriveAudition (IDriveAuditionHost & host) : m_host (host) {}
 
     void  Audition         (int drive, int kind, bool centered);
     void  SnapshotBaseline (const SettingsUiPrefs & prefs);
@@ -39,13 +39,13 @@ private:
     //  last loaded, avoiding a redundant WAV reload.
     void  Push (float motor, float head, float door, float pan0, float pan1, const std::string & mechanism);
 
-    SettingsSheet  & m_sheet;
-    std::string      m_lastMechanism;
-    bool             m_isDirty           = false;
-    float            m_baselineMotorVol  = 0.0f;
-    float            m_baselineHeadVol   = 0.0f;
-    float            m_baselineDoorVol   = 0.0f;
-    float            m_baselineOnePan    = 0.0f;
-    float            m_baselineTwoPan    = 0.0f;
-    std::string      m_baselineMechanism;
+    IDriveAuditionHost  & m_host;
+    std::string           m_lastMechanism;
+    bool                  m_isDirty           = false;
+    float                 m_baselineMotorVol  = 0.0f;
+    float                 m_baselineHeadVol   = 0.0f;
+    float                 m_baselineDoorVol   = 0.0f;
+    float                 m_baselineOnePan    = 0.0f;
+    float                 m_baselineTwoPan    = 0.0f;
+    std::string           m_baselineMechanism;
 };

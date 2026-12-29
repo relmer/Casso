@@ -1680,7 +1680,7 @@ HRESULT UserConfigStore::SaveAll (
 {
     std::lock_guard<std::mutex>  guard  (m_lock);
     GlobalUserPrefs              stored;
-    GlobalUserPrefs              merged = RemoveTemporaryPrefs (prefs);
+    GlobalUserPrefs              merged = GetPrefsToWrite (prefs);
     HRESULT                      hrRead = ReadGlobalPrefs (fs, stored);
 
 
@@ -1740,7 +1740,7 @@ HRESULT UserConfigStore::SaveUpdateFields (
             m_prefs = nullptr;
         }
 
-        stored.CopyUpdateFieldsFrom (RemoveTemporaryPrefs (prefs));
+        stored.CopyUpdateFieldsFrom (GetPrefsToWrite (prefs));
 
         hr = SaveCombinedJson (&stored, fs, nullptr);
     }
@@ -2824,18 +2824,75 @@ void UserConfigStore::SyncTemporaryPrefsLocked() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UserConfigStore::RemoveTemporaryPrefs
+//  UserConfigStore::GetPrefsToWrite
 //
-//  The preferences to write for `prefs`, without the ones changed only while a
-//  temporary machine ran. For a caller that has m_lock.
+//  The preferences to write for `prefs`: without the ones changed only while a
+//  temporary machine ran, and without an open window's unsaved edits. For a
+//  caller that has m_lock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-GlobalUserPrefs UserConfigStore::RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const
+GlobalUserPrefs UserConfigStore::GetPrefsToWrite (const GlobalUserPrefs & prefs) const
 {
+    GlobalUserPrefs  written;
+
+
+
     SyncTemporaryPrefsLocked();
 
-    return m_temporaryPrefs.Remove (prefs);
+    written = m_temporaryPrefs.Remove (prefs);
+
+    for (PrefsWindow window : GlobalUserPrefs::kWindows)
+    {
+        const std::unique_ptr<GlobalUserPrefs> & baseline = m_unsavedBaselines[(size_t) window];
+
+        if (baseline != nullptr)
+        {
+            written.CopyEditsFrom (window, *baseline);
+        }
+    }
+
+    return written;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SetUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SetUnsavedEdits (
+    PrefsWindow             window,
+    const GlobalUserPrefs & baseline)
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    m_unsavedBaselines[(size_t) window] = std::make_unique<GlobalUserPrefs> (baseline);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::ClearUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::ClearUnsavedEdits (PrefsWindow window)
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    m_unsavedBaselines[(size_t) window].reset();
 }
 
 
@@ -2904,7 +2961,7 @@ HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::strin
 
     if (loaded != nullptr && !m_isTemporary)
     {
-        prefs = RemoveTemporaryPrefs (*loaded);
+        prefs = GetPrefsToWrite (*loaded);
 
         prefs->NoteDebuggerChange();
         loaded->isDebuggerChanged = prefs->isDebuggerChanged;

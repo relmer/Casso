@@ -23,7 +23,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  ControllersPageLayoutTests
 //
 //  The Controllers page's layout: its reported content height, which is what
-//  lets the Settings sheet scroll it, and the two players' rows, with the
+//  lets Machine configuration scroll it, and the two players' rows, with the
 //  warning under a player whose buttons the Joyport has taken. The players
 //  sit above the rest, so the page runs taller than the sheet, and a height
 //  that stops short of Reset profile leaves the bottom rows under the button
@@ -1179,7 +1179,7 @@ public:
     }
 
     //  The page's width reaches its rightmost control and its padding, which
-    //  is what the Settings sheet sizes its largest window to.
+    //  is what Machine configuration sizes its largest window to.
     TEST_METHOD (ContentWidth_ReachesTheRightmostControl)
     {
         ControllersPage        page;

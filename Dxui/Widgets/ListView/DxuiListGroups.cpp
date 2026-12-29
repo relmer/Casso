@@ -871,7 +871,15 @@ bool DxuiListGroups::OnPress (int lx, int ly)
     if (!m_list.m_flow.HasListGroups() && (twice || HitTestGroupChevron (lx, group)))
     {
         SetGroupCollapsed (group, !IsGroupCollapsed (group));
-        m_list.m_focusGroup = group;
+
+        if (m_list.m_multiSelect)
+        {
+            m_list.m_focusGroup = group;
+        }
+        else
+        {
+            SelectGroup (group);
+        }
     }
     else
     {
@@ -888,6 +896,9 @@ bool DxuiListGroups::OnPress (int lx, int ly)
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  SelectGroup
+//
+//  With one row selected at a time, the header is the selection: no row is
+//  selected, and the change is reported as row -1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -910,17 +921,26 @@ void DxuiListGroups::SelectGroup (int group)
         return;
     }
 
-    first = m_groups[(size_t) group].firstRow;
-    end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
-
-    for (int r = first; r < end; r++)
+    if (m_list.m_multiSelect)
     {
-        rows.push_back (r);
+        first = m_groups[(size_t) group].firstRow;
+        end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
+
+        for (int r = first; r < end; r++)
+        {
+            rows.push_back (r);
+        }
+
+        first = rows.empty() ? -1 : first;
+
+        m_list.SetSelectedRows (std::move (rows), first);
+    }
+    else
+    {
+        first = -1;
+        m_list.SetSelectedRow (-1);
     }
 
-    first = rows.empty() ? -1 : first;
-
-    m_list.SetSelectedRows (std::move (rows), first);
     m_list.m_focusGroup = group;
 
     if (m_list.m_onSelectionChanged)
@@ -956,7 +976,8 @@ void DxuiListGroups::PaintGroupHeader (IDxuiPainter & painter, IDxuiTextRenderer
     int          steps   = (int) (armHalf - thick * 0.5f);
     uint32_t     ink     = m_list.m_theme->ForegroundMuted();
     bool         focused = m_list.m_listFocused && group == m_list.m_focusGroup;
-    DxuiRowLook  look    = DxuiRowLook::Resolve (*m_list.m_theme, false, focused, group == m_hoverGroup, m_list.m_listFocused);
+    bool         chosen  = !m_list.m_multiSelect && group == m_list.m_focusGroup && (m_list.m_listFocused || m_list.m_alwaysShowSelection);
+    DxuiRowLook  look    = DxuiRowLook::Resolve (*m_list.m_theme, chosen, focused, group == m_hoverGroup, m_list.m_listFocused);
 
 
 

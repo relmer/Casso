@@ -395,8 +395,8 @@ void ShellControllers::PickControllerProfile (ControllerUnitKey unit, std::strin
 //
 //  ShellControllers::StartNewControllerProfile
 //
-//  New... at the foot of a player's profile section. Settings opens on the
-//  Controllers page with Editing on that section's controller, and the New
+//  New... at the foot of a player's profile section. Machine configuration
+//  opens on the Controllers page with Editing on that section's controller, and the New
 //  Profile dialog comes up for it. Opened without the Controllers page's own
 //  landing, which would move Editing to player one's controller first.
 //

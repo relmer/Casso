@@ -315,6 +315,10 @@ EmulatorShell::~EmulatorShell()
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
+    // Both settings windows use the chrome's theme, and the chrome is
+    // destroyed before m_settings is.
+    m_settings->DestroyWindows();
+
     // / T097 / FR-025. Final auto-flush of any dirty disks on
     // process shutdown — matches the "graceful exit" requirement from
     // audit §7 so a crash-free quit never loses user writes.

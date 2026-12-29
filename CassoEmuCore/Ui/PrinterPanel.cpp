@@ -310,7 +310,7 @@ HRESULT PrinterPanel::Create (
     params.createNoActivate = true;
 
     // Beside the emulator, right side first -- the opposite side from the
-    // Settings sheet and the disk picker, so a user with both open reads
+    // settings sheets and the disk picker, so a user with both open reads
     // one on each flank of the machine instead of one on top of the other.
     // Measured against the anchor rather than the owner: this window is
     // deliberately UNOWNED (see the no-activate note above and the z-order

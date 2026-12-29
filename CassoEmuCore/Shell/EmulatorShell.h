@@ -45,6 +45,7 @@ class WindowCommandManager;
 struct DialogDefinition;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
+class MachineConfigSheet;
 class SettingsSheet;
 class SettingsPanelState;
 class DriveWidget;
@@ -126,7 +127,7 @@ class EmulatorShell : public IDxuiHostClient,
                       private ICpuMachineCommands
 {
 public:
-    // The input component, for the Settings sheet's Controllers page.
+    // The input component, for Machine configuration's Controllers page.
     ShellInput       &  GetInput ()       { return *m_input; }
     const ShellInput &  GetInput () const { return *m_input; }
 
@@ -274,8 +275,9 @@ public:
     void  SetRunBlockAttachments (const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & hd,
                                   const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & smartPort);
 
-    // The preferences and the Settings dialog: the global preferences, the
-    // config store, the theme catalog and the Settings sheet.
+    // The preferences and the windows that edit them: the global
+    // preferences, the config store, the theme catalog, and the Settings
+    // and Machine configuration sheets.
     ShellSettings &  GetSettings();
 
     bool                 IsTracing      () const { return m_traceCapacity > 0; }
@@ -406,15 +408,16 @@ private:
     DxuiMessageResult  OnMouseLeave    () override;
 
     //  The drives' tip at a point in the client area, for the chrome's hit test.
-    bool               TryGetDriveTip  (POINT clientPx, DxuiTip & tip);
-    DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
-    DxuiMessageResult  OnActivateApp   (bool active) override;
-    DxuiMessageResult  OnKillFocus     () override;
+    bool               TryGetDriveTip        (POINT clientPx, DxuiTip & tip);
+    DxuiMessageResult  OnLButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnLButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnAppMessage          (UINT msg, WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnSetCursor           (WORD hitTest) override;
+    DxuiMessageResult  OnActivateApp         (bool active) override;
+    DxuiMessageResult  OnInputLanguageChange () override;
+    DxuiMessageResult  OnKillFocus           () override;
 
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
@@ -730,7 +733,7 @@ private:
     void    OnViewportBoundsChanged       (const RECT & boundsPx);
 
     // WM_KEYDOWN/WM_KEYUP helpers. HandleHostMetaShortcut consumes host-meta
-    // keys (menu navigation, paste); ApplyAppleModifierKeys mirrors the host
+    // keys (menu navigation); ApplyAppleModifierKeys mirrors the host
     // Alt/Shift state onto the //e Open/Closed-Apple and Shift soft switches;
     // The pure VK classifiers moved to AppleKeyMapping, where a test can
     // reach them without a window to press keys into.
@@ -1016,8 +1019,9 @@ private:
     friend class EmulatorUpdaterHost;
     friend class MachineManager;
     friend class WindowCommandManager;
+    friend class MachineConfigSheet;
     friend class SettingsSheet;
-    friend class SettingsApplyController;
+    friend class SettingsApplyHost;
     friend class SettingsDisplayCrtBridge;
     friend class SettingsMachineCatalog;
 
@@ -1081,7 +1085,7 @@ private:
     std::unique_ptr<ShellAudio>  m_audio;
 
     // The preferences, the store that keeps them, the UI thread's file system,
-    // the theme catalog and the Settings sheet. Declared early so it outlives
+    // the theme catalog and both settings sheets. Declared early so it outlives
     // every component and manager that holds a reference into it.
     std::unique_ptr<ShellSettings>  m_settings;
 
@@ -1107,9 +1111,8 @@ protected:
     //  guest. Everything else here stays private.
 
     // Set when OnKeyDown claims a keydown whose synthesized WM_CHAR must not
-    // reach the guest keyboard latch -- an open picker, the focus ring, Esc
-    // leaving paddle mode, or a host-meta shortcut (the ^V of a paste would
-    // land in the input line ahead of the pasted text). One shot: OnChar
+    // reach the guest keyboard latch -- an open picker, the focus ring, or
+    // Esc leaving paddle mode. One shot: OnChar
     // consumes it, and OnKeyDown clears it on the way in.
     bool                       m_swallowMetaChar = false;
 

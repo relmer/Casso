@@ -3470,11 +3470,13 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-these keys work as in the emulator window: Ctrl+F12 resets the machine, F12
-presses the Reset key without Control, which resets only a ][ or ][ plus,
-Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or pauses it.
+these keys work as in the emulator window by default: Ctrl+F12 resets the
+machine, F12 presses the Reset key without Control, which resets only a ][ or
+][ plus, Ctrl+Alt+R or Ctrl+Alt+Break reboots the machine, and Pause runs or
+pauses it.
 Power cycle has no key in the debugger window, where Ctrl+Alt+P starts the BASIC
-program pane's chord. Choose **Machine > Power cycle** instead.
+program pane's chord. Choose **Machine > Power cycle** instead. A shortcut
+changed on the **Keyboard** tab in Settings applies only to the emulator window.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu shows each pane's key beside it. They are Visual Studio's

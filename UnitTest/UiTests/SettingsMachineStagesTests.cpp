@@ -6,6 +6,7 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "FakeMachineSettingsSource.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -16,50 +17,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FakeMachineSettingsSource
-//
-//  In-memory machine documents by id. A machine not in the list fails to
-//  load, and every load is counted.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-class FakeMachineSettingsSource : public IMachineSettingsSource
-{
-public:
-    std::map<std::string, std::string>  documents;
-    std::map<std::string, int>          loads;
-
-    HRESULT LoadMachineSettings (const std::string & machineId, JsonValue & outDefaultJson, JsonValue & outMergedJson) override
-    {
-        HRESULT         hr    = S_OK;
-        JsonParseError  error;
-        auto            found = documents.find (machineId);
-
-
-
-        ++loads[machineId];
-
-        BAIL_OUT_IF (found == documents.end(), HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-
-        hr = JsonParser::Parse (found->second, outDefaultJson, error);
-        CHR (hr);
-
-        outMergedJson = outDefaultJson;
-
-    Error:
-        return hr;
-    }
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SettingsMachineStagesTests
 //
-//  The staged copy of every machine the Settings window visits: a pick
+//  The staged copy of every machine Machine configuration visits: a pick
 //  brings back a stored machine with its edits, loads a new one once, and
 //  changes nothing when the load fails.
 //

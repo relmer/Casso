@@ -2,7 +2,7 @@
 
 The Super Serial Card (the ][, ][+, //e and Enhanced //e, in slot 2) and the
 //c's two built-in ports each have a MOS 6551 ACIA/UART. Configure the SSC on
-Settings' **Slots** tab, with the card's slot selected, and a //c's ports on the
+Machine configuration's **Slots** tab, with the card's slot selected, and a //c's ports on the
 **Ports** tab, where port 1 is the printer port and port 2 the modem port.
 
 | Attachment | What it does |
@@ -27,7 +27,7 @@ of DSR or DCD raises its interrupt, as on the chip. Framing, parity and overrun
 errors, and a break, are reflected in the 6551's status register.
 
 - The COM port list is refreshed when it opens, so an adapter plugged in while
-  Settings is already open is listed.
+  Machine configuration is already open is listed.
 - A rate the PC port does not support is replaced by the closest one it has.
   When that rate is more than 2% off, the substitution is reported in an
   infobar; within 2%, each end of the line has room for the difference. The

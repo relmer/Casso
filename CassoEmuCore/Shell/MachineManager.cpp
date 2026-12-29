@@ -130,7 +130,7 @@ MachineManager::MachineManager (EmulatorShell & shell)
 //  ShowMachinePicker
 //
 //  Legacy `MachinePickerDialog` is retired (FR-027). The consolidated
-//  Settings panel hosts the machine selector and routes the actual
+//  Machine configuration window hosts the machine selector and routes the actual
 //  switch through `SwitchMachine` / `SettingsPanelState::Apply` on
 //  commit. Old entry points (`IDM_FILE_OPEN`, status-bar machine cell)
 //  funnel here so they keep working with no behavioral surprise to
@@ -302,7 +302,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     // Build the machine from the user-delta-merged config, not the base config
     // text, so machine-level edits -- e.g. a slot the user disabled in
-    // Settings > Hardware (slots[].enabled=false) -- actually take effect on a
+    // Machine configuration (slots[].enabled=false) -- actually take effect on a
     // switch/reboot instead of only the live-applied speed/color. Falls back to
     // the base text when there is no merged result (no user delta). The extra
     // $cassoUiPrefs / version keys the merge carries are ignored by the loader.

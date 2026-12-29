@@ -114,8 +114,9 @@ public:
     //  Whether a group or a page is still sliding, so the host keeps painting.
     bool                        IsGroupSliding         () { return m_grouping.IsGroupSliding(); }
 
-    //  The group whose header has the keyboard, or -1 when a row has it. A
-    //  header takes focus but never selection: selecting it selects its rows.
+    //  The group whose header has the keyboard, or -1 when a row has it.
+    //  Selecting a header selects its rows, or no row in a list that selects
+    //  one row at a time.
     int                         GetFocusedGroup        () const { return m_focusGroup; }
 
     //  Where a group header's check box is drawn and pressed, list-relative;
@@ -241,6 +242,10 @@ public:
     int   GetHighlightRow          () const                 { return m_highlightRow; }
     bool  IsHeaderShown            () const                 { return m_showHeader; }
     int   GetHeaderHeightPx        () const                 { return m_showHeader ? GetHeaderBarPx() : 0; }
+
+    //  The height at which the list has room for this many rows under its
+    //  header, at the scale of the last Layout.
+    int   GetHeightForRowsPx       (int rows) const         { return (m_showHeader ? GetHeaderBarPx() + GetHeaderGapPx() : 0) + rows * GetRowHeightPx(); }
     void  SetHeaderHeightDip       (int dip)                { m_headerHeightDip = (dip > 0) ? dip : s_kHeaderHeightDip; }
     int   GetVisibleColumnCount    () const { return m_columnSizing.GetVisibleColumnCount(); }
     int   GetNthVisibleColumnIndex (int n) const { return m_columnSizing.GetNthVisibleColumnIndex (n); }
@@ -282,9 +287,10 @@ public:
     // selection-changed callback with the row the click landed on.
     void                      ClickRow        (int row, bool ctrl, bool shift);
 
-    //  Selects every row of a group, as a click on its header does. A list
-    //  whose headers don't select has the focus moved to the header, and the
-    //  selection stays.
+    //  Selects a group's header, as a click on it does: every row of the group,
+    //  or no row in a list that selects one row at a time. In a list whose
+    //  headers don't select, the header only takes the focus, and the selection
+    //  stays.
     void                      SelectGroup         (int group) { m_grouping.SelectGroup (group); }
     void                      SetHeaderSelects    (bool b)    { m_headerSelects = b; }
 
@@ -334,6 +340,14 @@ public:
     // On: each header and the divider trailing it are separate sub-stops and
     // Left/Right resize the column.
     void  SetKeyboardColumnResize (bool enabled)           { m_kbColResize = enabled; }
+
+    // Whether Tab stops on the header after the body. Off for a list whose
+    // header has nothing for the keyboard to do, since it doesn't sort.
+    void  SetHeaderTabStop        (bool isTabStop)         { m_isHeaderTabStop = isTabStop; }
+
+    // Whether typing finds a row under a collapsed header. Its
+    // selection-changed callback has to open the group. Default off.
+    void  SetTypeAheadInCollapsed (bool isFound)           { m_isTypeAheadInCollapsed = isFound; }
 
     // Vertical scroll. The widget keeps a top-row index into m_rowData;
     // Paint clips to [m_topRow, m_topRow + capacity). A list opens at its
@@ -1013,8 +1027,11 @@ private:
     bool   m_isMonospaceTips    = false;
     bool   m_isCutTextTipped    = false;
     bool   m_kbMoveNotify       = false;
+    bool   m_isHeaderTabStop    = true;
     int    m_highlightRow       = -1;
     size_t m_highlightColumn    = 0;
+
+    bool  m_isTypeAheadInCollapsed = false;
 
     RowRanges  m_markedRows;
     uint32_t   m_markedRowsArgb = 0;

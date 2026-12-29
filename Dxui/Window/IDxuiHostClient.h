@@ -379,6 +379,13 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
+    // WM_INPUTLANGCHANGE: the keyboard layout changed, so text for a key can
+    // be different.
+    virtual DxuiMessageResult  OnInputLanguageChange ()
+    {
+        return DxuiMessageResult::NotHandled;
+    }
+
     virtual DxuiMessageResult  OnSetFocus       ()
     {
         return DxuiMessageResult::NotHandled;

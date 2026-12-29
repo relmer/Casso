@@ -239,7 +239,7 @@ bool DxuiListKeyboard::HandleKeyboardGroupedNav (WPARAM vk, bool shift, bool ctr
             m_list.SetSelectedRow (row);
         }
 
-        if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+        if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
         {
             m_list.m_onSelectionChanged (row);
         }
@@ -424,10 +424,8 @@ void DxuiListKeyboard::ApplyKeyboardMove (int row, bool shift, bool ctrl)
         m_list.SetSelectedRow (row);
     }
 
-    //  Reported only with multiple selection on, where a keyboard move is a
-    //  selection change like any click; a single-select list has always left
-    //  keyboard moves unreported.
-    if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+    //  Reported as in HandleKeyboardRowNav.
+    if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
     {
         m_keyMoveRow     = row;
         m_keyMovePending = true;
@@ -751,7 +749,8 @@ bool DxuiListKeyboard::SelectFocused (bool ctrl)
 //  with it instead, as Explorer's does. A new search begins below the current
 //  row; a growing prefix starts at the current row, which stays the current
 //  one while it matches. Either way the search wraps around the end, and a row
-//  under a collapsed header is passed over.
+//  under a collapsed header is passed over, unless the list has
+//  SetTypeAheadInCollapsed.
 //
 //  A row's text is matched past what leads it in a list drawn as a tree: the
 //  spaces of its indent and its expander's glyph.
@@ -797,7 +796,7 @@ bool DxuiListKeyboard::HandleTypeAhead (wchar_t ch)
         const std::vector<DxuiListViewTypes::Cell>  & cells = m_list.GetRowCells (row);
         size_t                                        lead  = 0;
 
-        if (m_list.m_grouping.GetLineOfRow (row) < 0)
+        if (!m_list.m_isTypeAheadInCollapsed && m_list.m_grouping.GetLineOfRow (row) < 0)
         {
             continue;
         }
@@ -812,7 +811,7 @@ bool DxuiListKeyboard::HandleTypeAhead (wchar_t ch)
         {
             m_list.SetSelectedRow (row);
 
-            if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+            if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
             {
                 m_list.m_onSelectionChanged (row);
             }

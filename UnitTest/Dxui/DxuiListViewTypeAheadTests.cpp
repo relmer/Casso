@@ -64,6 +64,43 @@ public:
 
 
 
+    TEST_METHOD (AMoveByTyping_IsReportedWhenKeyboardMovesAre)
+    {
+        Fixture           f;
+        std::vector<int>  reported;
+
+
+
+        f.list.SetMultiSelect        (false);
+        f.list.SetOnSelectionChanged ([&reported] (int row) { reported.push_back (row); });
+        f.Type (L'd');
+        Assert::IsTrue (reported.empty());
+
+        f.Wait (2000);
+        f.list.SetKeyboardMoveNotify (true);
+        f.Type (L'b');
+        Assert::IsTrue (reported == std::vector<int> { 1 });
+    }
+
+
+    TEST_METHOD (AHeaderThatIsNoTabStop_IsPassedOver)
+    {
+        Fixture       f;
+        DxuiKeyEvent  tab = { DxuiKeyEventKind::Down, VK_TAB };
+
+
+
+        f.list.SetShowHeader  (true);
+        f.list.OnFocusChanged (true);
+        Assert::IsTrue  (f.list.OnKey (tab), L"the header is a stop by default");
+
+        f.list.OnFocusChanged   (false);
+        f.list.SetHeaderTabStop (false);
+        f.list.OnFocusChanged   (true);
+        Assert::IsFalse (f.list.OnKey (tab));
+    }
+
+
     //  A list drawn as a tree leads a row's text with its indent and its
     //  expander's glyph; a letter matches the text after them.
     TEST_METHOD (ALetter_MatchesARowPastItsIndentAndExpander)
