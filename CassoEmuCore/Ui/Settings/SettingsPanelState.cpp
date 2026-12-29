@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
@@ -275,6 +276,32 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
     }
 
     return hasMmu;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetZRam (int model, int memoryKB)
+{
+    ZRam::Model  board = ZRam::GetModelFromNumber (model);
+
+
+
+    m_current.prefs.zramModel = (int) board;
+    m_current.prefs.zramKB    = 0;
+
+    if (board != ZRam::Model::kNone)
+    {
+        m_current.prefs.zramKB            = ZRam::GetNearestSizeKB (board, memoryKB);
+        m_current.prefs.memoryExpansionKB = 0;
+    }
 }
 
 

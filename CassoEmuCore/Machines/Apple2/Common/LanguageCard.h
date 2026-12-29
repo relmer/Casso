@@ -80,15 +80,24 @@ public:
     // on the LanguageCardBank device path, so only read pages are mapped.
     void RebindWindow ();
 
+    // Replaces the auxiliary side's RAM with a bank of an auxiliary memory
+    // board: kAuxRamSize bytes, with $D000 bank 1 first, then bank 2, then
+    // $E000-$FFFF. Null is the card's built-in RAM. Writes to a bank that
+    // isn't writable are dropped.
+    static constexpr size_t  kAuxRamSize = 0x4000;
+
+    void SelectAuxRam (Byte * ram, bool isWritable);
+
     void SoftReset    ();
     void PowerCycle   (Prng & prng) override;
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
-    void ApplySwitch  (Byte switchAddr, bool isWrite);
-    Byte * SelectBank4K (Word address);
-    Byte * SelectMainHigh (Word address);
+    void    ApplySwitch    (Byte switchAddr, bool isWrite);
+    Byte  * SelectBank4K   (Word address);
+    Byte  * SelectMainHigh (Word address);
+    bool    IsAuxSelected  () const;
 
     MemoryBus &    m_bus;
 
@@ -101,6 +110,9 @@ private:
     vector<Byte>   m_ramAuxHigh;
 
     vector<Byte>   m_romData;
+
+    Byte *         m_auxRam         = nullptr;
+    bool           m_isAuxWritable  = true;
 
     IMmu *         m_mmu            = nullptr;
     Word           m_flags          = kLcFlagsPowerOn;

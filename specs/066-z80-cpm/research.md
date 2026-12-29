@@ -51,6 +51,8 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 - **Decision**: The bank set is in `Apple2eMmu`, which has the auxiliary buffer and rebinds the page table. How an unpopulated bank is mapped depends on whether `MemoryBus` accepts a null page that sends the access to the device list. That is checked in the first task of the memory story.
 - **Rationale**: Every auxiliary mapping (RAMRD, RAMWRT, ALTZP, 80STORE, and the language card's auxiliary side) is made there, so one bank pointer covers all of them.
 - **Alternatives considered**: A separate device that copies 64 KB on each bank change, which is slow and makes the video's bank 0 rule hard.
+- **Result (2026-12-28)**: `MemoryBus` accepts a null page and sends the access to the device list, but main RAM is a device there, so with a null page an unpopulated bank would read and write main RAM. `Apple2eMmu` maps such a bank to a page of $FF for reads and to a page that nothing reads for writes. What a real board returns there isn't in the manuals. The manuals' bank-finding program lists the right banks for each board and size, and CP/AM's `MEGDRIVE` finds 564 KB with a 512 KB board.
+- **Bank register**: `ZRam` watches $C073 as the memory bus's I/O observer, which only the //c Plus accelerator used before, and the //c Plus doesn't have the board. The paddle timers start on the same write.
 
 ## R9. Z-RAM Ultra control page from the GAL files
 

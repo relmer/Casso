@@ -46,9 +46,12 @@ static constexpr int  kMain02_BFLast      = 0xBF;
 ////////////////////////////////////////////////////////////////////////////////
 
 Apple2eMmu::Apple2eMmu()
-    : m_auxRam     (kAuxRamSize, 0),
-      m_cxxxRouter (*this)
+    : m_auxRam      (kAuxRamSize, 0),
+      m_noRam       (LanguageCard::kAuxRamSize, 0xFF),
+      m_droppedPage (kPageSize, 0),
+      m_cxxxRouter  (*this)
 {
+    m_auxBase = m_auxRam.data();
 }
 
 
@@ -370,6 +373,16 @@ void Apple2eMmu::OnPowerCycle (Prng & prng)
 
     DramPowerOnPattern::Fill (m_auxRam.data(), m_auxRam.size(), prng);
 
+    for (auto & [number, bank] : m_auxBanks)
+    {
+        DramPowerOnPattern::Fill (bank.data(), bank.size(), prng);
+    }
+
+    if (!m_auxBanks.empty())
+    {
+        SelectAuxBank (0);
+    }
+
     if (m_clock != nullptr)
     {
         m_clock->PowerCycle();
@@ -463,20 +476,17 @@ void Apple2eMmu::EnableNoSlotClock()
 
 void Apple2eMmu::ResolveZeroPage()
 {
-    Byte *  base = m_altZp ? m_auxRam.data() : m_mainRamPtr;
-
-
-
-    if (m_bus == nullptr || base == nullptr)
+    if (m_bus == nullptr || m_mainRamPtr == nullptr)
     {
         return;
     }
 
     for (int page = kZeroPageFirst; page <= kZeroPageLast; page++)
     {
-        Byte *  p = base + (page * kPageSize);
-        m_bus->SetReadPage  (page, p);
-        m_bus->SetWritePage (page, p);
+        Byte *  main = m_mainRamPtr + (page * kPageSize);
+
+        m_bus->SetReadPage  (page, m_altZp ? GetAuxReadPage  (page) : main);
+        m_bus->SetWritePage (page, m_altZp ? GetAuxWritePage (page) : main);
     }
 }
 
@@ -540,11 +550,7 @@ void Apple2eMmu::ResolveMain02_BF()
 
 Byte * Apple2eMmu::SelectMainRead (int page)
 {
-    Byte *  base = m_ramRd ? m_auxRam.data() : m_mainRamPtr;
-
-
-
-    return base + (page * kPageSize);
+    return m_ramRd ? GetAuxReadPage (page) : m_mainRamPtr + (page * kPageSize);
 }
 
 
@@ -559,11 +565,98 @@ Byte * Apple2eMmu::SelectMainRead (int page)
 
 Byte * Apple2eMmu::SelectMainWrite (int page)
 {
-    Byte *  base = m_ramWrt ? m_auxRam.data() : m_mainRamPtr;
+    return m_ramWrt ? GetAuxWritePage (page) : m_mainRamPtr + (page * kPageSize);
+}
 
 
 
-    return base + (page * kPageSize);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetAuxReadPage / GetAuxWritePage
+//
+//  A page of the selected auxiliary bank. A null page in the bus's table would
+//  send the access to the device list, where main RAM is, so a bank that isn't
+//  there has pages too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::GetAuxReadPage (int page)
+{
+    return m_auxBase != nullptr ? m_auxBase + (page * kPageSize) : m_noRam.data();
+}
+
+
+
+Byte * Apple2eMmu::GetAuxWritePage (int page)
+{
+    return m_auxBase != nullptr ? m_auxBase + (page * kPageSize) : m_droppedPage.data();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SetAuxBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SetAuxBanks (std::span<const Byte> banks)
+{
+    m_auxBanks.clear();
+
+    for (Byte number : banks)
+    {
+        m_auxBanks[number].assign (kAuxRamSize, 0);
+    }
+
+    SelectAuxBank (0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SelectAuxBank
+//
+//  The language card's window of a bank is the bank's last 16 KB. Bank 0's is
+//  in the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SelectAuxBank (Byte bank)
+{
+    auto    found    = m_auxBanks.find (bank);
+    Byte  * lcWindow = nullptr;
+
+
+
+    if (bank == 0)
+    {
+        m_auxBase = m_auxRam.data();
+    }
+    else if (found != m_auxBanks.end())
+    {
+        m_auxBase = found->second.data();
+        lcWindow  = m_auxBase + (kAuxRamSize - LanguageCard::kAuxRamSize);
+    }
+    else
+    {
+        m_auxBase = nullptr;
+        lcWindow  = m_noRam.data();
+    }
+
+    RebindPageTable();
+
+    if (m_lc != nullptr)
+    {
+        m_lc->SelectAuxRam (lcWindow, m_auxBase != nullptr);
+    }
 }
 
 
@@ -584,7 +677,7 @@ Byte * Apple2eMmu::SelectMainWrite (int page)
 void Apple2eMmu::ResolveText04_07()
 {
     bool     page2 = false;
-    Byte *   base  = nullptr;
+    Byte *   main  = nullptr;
     int      page  = 0;
 
 
@@ -607,12 +700,13 @@ void Apple2eMmu::ResolveText04_07()
             // 80STORE on: PAGE2 alone picks the bank, for reads AND writes,
             // so one pointer serves both.
             page2 = (m_ssBank != nullptr) && m_ssBank->IsPage2();
-            base  = page2 ? m_auxRam.data() : m_mainRamPtr;
 
             for (page = kText04_07First; page <= kText04_07Last; page++)
             {
-                m_bus->SetReadPage  (page, base + (page * kPageSize));
-                m_bus->SetWritePage (page, base + (page * kPageSize));
+                main = m_mainRamPtr + (page * kPageSize);
+
+                m_bus->SetReadPage  (page, page2 ? GetAuxReadPage  (page) : main);
+                m_bus->SetWritePage (page, page2 ? GetAuxWritePage (page) : main);
             }
         }
     }
@@ -637,7 +731,7 @@ void Apple2eMmu::ResolveHires20_3F()
     bool     page2  = false;
     bool     hires  = false;
     bool     banked = false;
-    Byte *   base   = nullptr;
+    Byte *   main   = nullptr;
     int      page   = 0;
 
 
@@ -664,12 +758,12 @@ void Apple2eMmu::ResolveHires20_3F()
         }
         else
         {
-            base = page2 ? m_auxRam.data() : m_mainRamPtr;
-
             for (page = kHires20_3FFirst; page <= kHires20_3FLast; page++)
             {
-                m_bus->SetReadPage  (page, base + (page * kPageSize));
-                m_bus->SetWritePage (page, base + (page * kPageSize));
+                main = m_mainRamPtr + (page * kPageSize);
+
+                m_bus->SetReadPage  (page, page2 ? GetAuxReadPage  (page) : main);
+                m_bus->SetWritePage (page, page2 ? GetAuxWritePage (page) : main);
             }
         }
     }

@@ -69,8 +69,16 @@ public:
 
     void  SetIntC8Rom    (bool v) { m_intC8Rom = v; }
 
-    Byte *       GetAuxBuffer ()       { return m_auxRam.data (); }
-    const Byte * GetAuxBuffer () const { return m_auxRam.data (); }
+    Byte        * GetAuxBuffer ()       { return m_auxRam.data (); }
+    const Byte  * GetAuxBuffer () const { return m_auxRam.data (); }
+
+    // The banks of an auxiliary memory board. Bank 0 is the machine's 64 KB,
+    // which GetAuxBuffer returns and the video always comes from. `banks` lists
+    // the board's numbers. With any other number selected, reads return $FF and
+    // writes are dropped. A power cycle selects bank 0, and a reset doesn't
+    // change the bank.
+    void  SetAuxBanks    (std::span<const Byte> banks);
+    void  SelectAuxBank  (Byte bank);
 
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
@@ -94,19 +102,31 @@ public:
     void               SetLanguageCard       (LanguageCard * lc) { m_lc = lc; }
 
 private:
-    void   RebindPageTable       ();
-    void   ResolveZeroPage     ();
-    void   ResolveMain02_BF    ();
-    void   ResolveText04_07    ();
-    void   ResolveHires20_3F   ();
-    Byte * SelectMainRead      (int page);
-    Byte * SelectMainWrite     (int page);
+    void    RebindPageTable   ();
+    void    ResolveZeroPage   ();
+    void    ResolveMain02_BF  ();
+    void    ResolveText04_07  ();
+    void    ResolveHires20_3F ();
+    Byte  * SelectMainRead    (int page);
+    Byte  * SelectMainWrite   (int page);
+    Byte  * GetAuxReadPage    (int page);
+    Byte  * GetAuxWritePage   (int page);
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;
     AppleSoftSwitchBank  *   m_ssBank      = nullptr;
     LanguageCard         *   m_lc          = nullptr;
     vector<Byte>             m_auxRam;
+
+    // The selected bank, or null for a bank that isn't there, whose pages are
+    // m_noRam for reads and m_droppedPage for writes. m_noRam is large enough
+    // for the language card's window too.
+    std::map<Byte, vector<Byte>>  m_auxBanks;
+
+    Byte                 *   m_auxBase     = nullptr;
+    vector<Byte>             m_noRam;
+    vector<Byte>             m_droppedPage;
+
     CxxxRomRouter            m_cxxxRouter;
 
     std::unique_ptr<NoSlotClock>  m_clock;

@@ -2,8 +2,9 @@
 
 #include "Pch.h"
 
-class CxxxRomRouter;
-class MemoryBus;
+#include "Core/MemoryBus.h"
+
+class Apple2eMmu;
 class Z80Card;
 
 
@@ -22,12 +23,16 @@ class Z80Card;
 //  address where the //c has ROM also goes to the board. A write to the control
 //  page starts or stops its Z80, and a read there returns the firmware.
 //
+//  A write to $C073 selects the 64 KB bank that the //c's auxiliary memory
+//  switches use. The //c's paddle timers start on the same write, so the
+//  access also goes to its device.
+//
 //  The control page and the Z80's rate are not in either manual. The page is
 //  the first one the CP/AM loader writes to, and the rate is the SoftCard's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ZRam
+class ZRam : public IIoAccessObserver
 {
 public:
     // Saved in the machine document as these numbers.
@@ -43,8 +48,10 @@ public:
     static constexpr int         kControlSlot     = 7;    // $C700
     static constexpr uint32_t    kTStatesPerCycle = 2;
 
-    ZRam (Model model, int memoryKB, MemoryBus & bus, CxxxRomRouter & router);
-    ~ZRam();
+    ZRam (Model model, int memoryKB, MemoryBus & bus, Apple2eMmu & mmu);
+    ~ZRam() override;
+
+    bool                           OnIoAccess         (Word address, bool isWrite, Byte value, Byte & outValue) override;
 
     // kNone for a number that isn't a model.
     static Model                   GetModelFromNumber (int number);
@@ -52,6 +59,9 @@ public:
     // The sizes the board was sold in, smallest first.
     static std::span<const int>    GetMemorySizes     (Model model);
     static int                     GetNearestSizeKB   (Model model, int memoryKB);
+
+    // The board's bank numbers with 256K chips. Bank 0 is the //c's memory.
+    static std::vector<Byte>       GetBankNumbers     (Model model, int memoryKB);
 
     static bool                    HasZ80             (Model model) { return model == Model::kUltra3 || model == Model::kZRam2; }
 
@@ -64,5 +74,6 @@ public:
 private:
     Model                          m_model    = Model::kNone;
     int                            m_memoryKB = 0;
+    Apple2eMmu                   & m_mmu;
     std::unique_ptr<Z80Card>       m_z80;
 };

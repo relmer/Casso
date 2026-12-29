@@ -296,10 +296,19 @@ void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accele
 //
 //  MachineHost::SetZRam
 //
+//  The board watches $C073 through the memory bus. The //c Plus accelerator
+//  uses the same observer, and no machine has both, so removing a board that
+//  isn't there doesn't change the observer.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
 {
+    if (zram != nullptr || m_zram != nullptr)
+    {
+        m_memoryBus->SetIoObserver (zram.get());
+    }
+
     m_zram = std::move (zram);
 }
 

@@ -81,6 +81,8 @@ public:
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
+    DxuiComboBox                    & GetZRamDropdown       ()       { return m_zramDropdown; }
+    DxuiComboBox                    & GetZRamSizeDropdown   ()       { return m_zramSizeDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
@@ -148,6 +150,8 @@ private:
     static std::wstring            Widen              (const std::string & narrow);
     void                           RebuildSerialPorts (SettingsPanelState & state);
     void                           RebuildMemory      (SettingsPanelState & state);
+    void                           RebuildZRam        (SettingsPanelState & state);
+    void                           RebuildZRamSizes   (SettingsPanelState & state);
     uint32_t                       GetCpuClockHz      () const;
     void                           ShowClockSpeeds    ();
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
@@ -193,5 +197,13 @@ private:
     DxuiLabel                                                m_memoryLabel;
     DxuiComboBox                                             m_memoryDropdown;
     bool                                                     m_showMemory = false;
+
+    // The //c's Z-RAM board, and its size while a board is selected.
+    DxuiLabel                                                m_zramLabel;
+    DxuiComboBox                                             m_zramDropdown;
+    bool                                                     m_showZRam     = false;
+    DxuiLabel                                                m_zramSizeLabel;
+    DxuiComboBox                                             m_zramSizeDropdown;
+    bool                                                     m_showZRamSize = false;
 
 };
