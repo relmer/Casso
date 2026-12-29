@@ -7,6 +7,7 @@
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/Panes/LogRangeMark.h"
 
 class CommGraphSplit;
 class CommSignalGraph;
@@ -27,7 +28,8 @@ struct DebuggerPaneParts;
 //
 //  The graph is centered on the selected row, or ends at the newest one, until
 //  a zoom or a pan fixes the cycles it covers, as the serial log's graph does.
-//  The list scrolls to those cycles, and the rows in them are marked.
+//  The list scrolls to those cycles, and the rows in them are marked until
+//  another zoom or a reset (LogRangeMark).
 //
 //  UI thread only.
 //
@@ -129,6 +131,7 @@ private:
     std::wstring                       m_name;
     ChangeFn                           m_onChanged;
     CommGraphNavigator                 m_navigator;
+    LogRangeMark                       m_range;
     DxuiListView                     * m_list         = nullptr;
     ILogCycles                       * m_log          = nullptr;
     CommSignalGraph                  * m_graph        = nullptr;

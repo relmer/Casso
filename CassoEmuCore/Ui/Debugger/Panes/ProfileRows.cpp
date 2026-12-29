@@ -486,7 +486,7 @@ std::wstring ProfileRows::GetTotalsText (const std::optional<ProfileData> & prof
         return std::wstring();
     }
 
-    return std::format (L"{} of running: {} instructions, {} cycles, {} page crossings, {} branches taken",
+    return std::format (L"Ran for {}: {} instructions, {} cycles, {} page crossings, {} branches taken",
                         FormatTime ((double) profile->cycles / kCyclesPerSecond), DebuggerStatusText::FormatCount (profile->instructions),
                         DebuggerStatusText::FormatCount (profile->cycles), DebuggerStatusText::FormatCount (profile->pageCross),
                         DebuggerStatusText::FormatCount (profile->branchTaken));

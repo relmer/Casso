@@ -1952,10 +1952,10 @@ its headings, and the Left and Right arrow keys move along them. Click a heading
 or press Enter on it, to sort by its column. A column of a
 few values, such as Source, Severity, Event or Track, lists each value its
 events show with a check box, and checking values lists only their rows. A
-column of numbers, such as Time, Cycle, Address or Since, filters by Less
+column of numbers, such as Time, Cycle, Address or Interval, filters by Less
 than, Greater than, Equal to or Between, typed as the column shows the value:
 a count with its commas, an address after a $, a time of day. Any other column,
-such as Event, Text, or Instruction, filters by text it contains or doesn't
+such as Event, Text, PC, or Instruction, filters by text it contains or doesn't
 contain. A filtered column's heading shows a funnel in place of the chevron,
 Clear filter on its menu ends the filter, and the filters are saved with the
 log's settings.
@@ -2054,16 +2054,18 @@ The debugger window lists each log in a separate pane, **Video log** and
 panels' menus. A row is an entry, with the text the command lists divided into
 columns that can be sorted, displayed, or hidden. The video log shows the
 scanline and the line cycle (the CPU cycle within the scanline), whether the
-beam was in the picture, in horizontal blanking, or in vertical blanking, the
-instruction that made the access, such as `$0803 SPLIT+3: STA $C057`, and the
-display mode after it. The instruction is as it was at the time, even if the
-program has changed that memory since. The sound log
-shows the cycles since the last entry of its kind, the Mockingboard's slot
+beam was in the picture, in horizontal blanking, or in vertical blanking, and
+the display mode after the access. The PC column shows the address and symbol of
+the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction column
+shows the instruction, such as `STA $C057`. It is the instruction at the time,
+even if the program has changed that memory since. The sound log's Interval
+column shows the cycles between an entry and the one before it from the same
+sound source, the speaker or the Mockingboards. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
-heading's chevron narrows the rows to the sources checked. Its Instruction
-column shows the instruction that made the sound. Scrolling to the top rebuilds older entries from history. Clear and
+heading's chevron narrows the rows to the sources checked. Its PC and
+Instruction columns show the instruction that made the sound. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
 command always list the same log.
 
@@ -2133,8 +2135,12 @@ rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
 horizontal wheel, or a drag with the middle button pans it. Drag across the
 graph to zoom to that part of it. The mouse's back and forward buttons, or
 Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
-rows in that part of the graph and marks them. The graphs of the other logs do
-the same. Rest the pointer on the graph for the state
+rows in that part of the graph and marks them with a bar at the left edge, a
+line above the first row and below the last, and a strip on the scroll bar. The
+marks stay while you select rows, until you zoom to another part of the graph or
+press Ctrl+0. Selecting a row outside them moves the graph to that row, and
+selecting one inside them moves it back. The graphs of the other logs do the
+same. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2146,9 +2152,10 @@ with its length and the start of its text. A row ends with a line of
 text, after a pause of half a second, at 64 bytes, or when the other end
 answers. An echo doesn't end a row, so a command and its echo are one row each.
 The text ignores the high bit, which Apple software sets in text. Bytes that
-arrived before the program read the last one are lost, as on the chip. They are
-in the row with the bytes around them, which is marked **Received, some lost**,
-or **Lost** if every byte was. Bytes received with a framing, parity or overrun error
+arrived before the program read the last one are dropped, as on the chip. This is
+called an overrun. They are in the row with the bytes around them, which is
+marked **Received, 3 dropped (overrun)**, or **Dropped (overrun)** if every byte
+was. Bytes received with a framing, parity or overrun error
 list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
@@ -2167,8 +2174,9 @@ the block's number, and whether the checksum or CRC is good:
 
 The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more `CAN`
 bytes are shown as `Transfer canceled`. A block that ends early is shown as
-`incomplete`. In the hex view, a block's header, data, and checksum or CRC each
-have a background color. Rest the pointer on a byte to see which part it is in. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+`incomplete`. In the hex view, each field of a block is in a labeled box, such as
+`SOH`, `Blk`, `Data`, and `CRC`. Rest the pointer on a byte for its field's full
+name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
 transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
 The AT commands a program sends to a modem and the modem's replies are purple,
@@ -2187,8 +2195,8 @@ logs are, so they follow a rewind or a seek.
 
 Under the list, a hex view shows the bytes of the selected rows, or of the
 newest row when none is selected. Bytes sent and received are in the colors
-of their lanes, and bytes that were lost are dimmed. **All bytes** on the bar
-shows everything that port or socket sent and received, including lost bytes,
+of their lanes, and bytes that were dropped are dimmed. **All bytes** on the bar
+shows everything that port or socket sent and received, including dropped bytes,
 with the selected
 rows' bytes highlighted. Click a byte to select its row and mark its cycle on
 the graph, or rest the pointer on it for its time and cycle. Drag the
@@ -2208,7 +2216,7 @@ Each of these opens from **View > Logs**, and all but the DOS and interrupt
 logs from their devices' panels too. A row shows the time, the cycle, the
 address of the access or call, the slot, the source and what happened. They
 follow a rewind or a seek as the other logs do, and go back as far as history.
-The memory, interrupt, and device logs also show the instruction the CPU was at,
+The memory, interrupt, and device logs also show the PC and the instruction there,
 where the program and not the hardware caused the entry.
 
 - The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
@@ -2232,7 +2240,7 @@ where the program and not the hardware caused the entry.
   covers. Zoom, pan, and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
-  one row, with the cycles until the CPU took it, the cycles until it ended,
+  one row, with the cycles until the CPU took it, the cycles until it was cleared,
   and how many the device makes a second. The Handler column shows the address
   and symbol of the program's interrupt handler. That is the address in the
   CPU's vector, or the one at `$03FE` when the vector is to Apple's ROM. The
@@ -2268,8 +2276,8 @@ The **Input log** (Ctrl+Alt+L, I) lists the machine's input. Its filters and
 columns are saved with the [project](#projects). Text typed or pasted is one row,
 such as `Typed "RUN" and Return`, with the program's reads of the keys under it.
 The row also shows how many keys were lost because the next one replaced them
-before the program read them. The Instruction column shows the instruction that
-read the key, button, or paddle.
+before the program read them. The PC and Instruction columns show the instruction
+that read the key, button, or paddle.
 
 ### The cassette deck
 

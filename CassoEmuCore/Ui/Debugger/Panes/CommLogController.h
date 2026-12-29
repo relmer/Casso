@@ -4,6 +4,7 @@
 
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
+#include "Ui/Debugger/Panes/LogRangeMark.h"
 
 class CommDataSplit;
 class CommGraphSplit;
@@ -117,7 +118,6 @@ private:
     IPaneFocus                    & m_paneFocus;
     IPaneTips                     & m_paneTips;
     IPanePlaces                   & m_panePlaces;
-    const DebuggerPaneLook        & m_look;
     std::unique_ptr<CommLogPane>    m_model;
     CommSignalGraph               * m_graph           = nullptr;
     DxuiSplitter                  * m_graphSplitter   = nullptr;
@@ -129,7 +129,7 @@ private:
     CommGraphNavigator              m_navigator;
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
-    bool                            m_isZoomed        = false;  // the user zoomed or panned the graph to the cycles it covers
+    LogRangeMark                    m_range;                    // the cycles the user zoomed or panned the graph to
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view
     std::optional<RowKey>           m_graphedSelected;          // the keyboard's row when the graph was last built
     std::optional<RowKey>           m_graphedNewest;            // the newest row then

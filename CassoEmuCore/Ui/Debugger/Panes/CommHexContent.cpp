@@ -65,8 +65,13 @@ void CommHexContent::Configure (HWND owner)
         }
     });
 
-    m_source.SetNoteFn ([this] (size_t row) { return std::wstring (GetPartName (GetPartOfRow (row))); });
-    m_view.SetSource   (&m_source);
+    m_source.SetNoteFn    ([this] (size_t row) { return std::wstring (GetPartLook (GetPartOfRow (row)).name); });
+    m_source.SetRegionFns ([this] (size_t row) { return (uint16_t) GetPartOfRow (row); },
+                           [this] (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) { return TryGetPartStyle ((ITransferFrame::Part) region, outArgb, outLabel); });
+
+    m_view.SetShowRegions      (!m_model.IsNetwork());
+    m_view.SetTightRegionEdges (true);
+    m_view.SetSource           (&m_source);
 }
 
 
@@ -127,18 +132,42 @@ ITransferFrame::Part CommHexContent::GetPart (uint64_t offset) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommHexContent::GetPartName
+//  CommHexContent::GetPartLook
+//
+//  Colors of the graph's lanes that aren't those of sent and received bytes: one
+//  for the fields before the data, one for the data, and one for its check.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const wchar_t * CommHexContent::GetPartName (ITransferFrame::Part part)
+CommHexContent::PartLook CommHexContent::GetPartLook (ITransferFrame::Part part)
 {
+    using Part = ITransferFrame::Part;
+
+    constexpr size_t  kData  = 2;
+    constexpr size_t  kHead  = 4;
+    constexpr size_t  kCheck = 7;
+
+
+
     switch (part)
     {
-    case ITransferFrame::Part::Header: return L"Header";
-    case ITransferFrame::Part::Data:   return L"Data";
-    case ITransferFrame::Part::Check:  return L"Checksum or CRC";
-    default:                           return L"";
+    case Part::Sync:        return { L"SYN",    L"Synchronization character",      kHead };
+    case Part::Soh:         return { L"SOH",    L"Start of the block",             kHead };
+    case Part::Stx:         return { L"STX",    L"Start of a 1K block",            kHead };
+    case Part::Start:       return { L"Start",  L"Start of the header",            kHead };
+    case Part::Length:      return { L"Len",    L"Length",                         kHead };
+    case Part::Number:      return { L"Blk",    L"Block number",                   kHead };
+    case Part::Complement:  return { L"Inv",    L"Block number with its bits inverted", kHead };
+    case Part::Sequence:    return { L"Seq",    L"Packet number",                  kHead };
+    case Part::Type:        return { L"Typ",    L"Type",                           kHead };
+    case Part::HeaderCheck: return { L"Sum",    L"Checksum of the length",         kHead };
+    case Part::Position:    return { L"Offset", L"Offset in the file",             kHead };
+    case Part::Flags:       return { L"Flags",  L"Flags",                          kHead };
+    case Part::Data:        return { L"Data",   L"Data",                           kData };
+    case Part::End:         return { L"End",    L"End of the data",                kCheck };
+    case Part::Checksum:    return { L"Sum",    L"Checksum",                       kCheck };
+    case Part::Crc:         return { L"CRC",    L"CRC",                            kCheck };
+    default:                return {};
     }
 }
 
@@ -148,27 +177,31 @@ const wchar_t * CommHexContent::GetPartName (ITransferFrame::Part part)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommHexContent::GetPartColor
+//  CommHexContent::TryGetPartStyle
 //
-//  Colors of the graph's lanes that aren't those of sent and received bytes.
+//  The color of a field's box and label, moved until the label can be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t CommHexContent::GetPartColor (ITransferFrame::Part part)
+bool CommHexContent::TryGetPartStyle (
+    ITransferFrame::Part    part,
+    uint32_t              & outArgb,
+    std::wstring          & outLabel) const
 {
-    constexpr size_t  kGreen  = 2;
-    constexpr size_t  kYellow = 4;
-    constexpr size_t  kPink   = 7;
+    static constexpr float   kMinTextContrast = 4.5f;
+    const DxuiTheme        * theme            = m_look.GetTheme();
 
 
 
-    switch (part)
+    if (theme == nullptr || part == ITransferFrame::Part::None)
     {
-    case ITransferFrame::Part::Header: return FlameGraphView::GetRoutineColor (kYellow);
-    case ITransferFrame::Part::Data:   return FlameGraphView::GetRoutineColor (kGreen);
-    case ITransferFrame::Part::Check:  return FlameGraphView::GetRoutineColor (kPink);
-    default:                           return 0;
+        return false;
     }
+
+    outArgb  = DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (GetPartLook (part).color), theme->ContentBackground(), kMinTextContrast);
+    outLabel = GetPartLook (part).label;
+
+    return true;
 }
 
 
@@ -236,33 +269,17 @@ uint32_t CommHexContent::GetMarkColor (uint8_t mark) const
 uint32_t CommHexContent::GetByteFill (uint64_t offset) const
 {
     static constexpr float   kFillMix = 0.35f;
-    static constexpr float   kPartMix = 0.25f;
     const DxuiTheme        * theme    = m_look.GetTheme();
     std::optional<size_t>    row      = m_source.GetRowAt (offset);
-    ITransferFrame::Part     part     = ITransferFrame::Part::None;
-    uint32_t                 fill     = 0;
 
 
 
-    if (theme == nullptr || !row.has_value())
+    if (theme == nullptr || !row.has_value() || !m_isWhole || !std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
     {
         return 0;
     }
 
-    part = GetPartOfRow (*row);
-    fill = theme->ContentBackground();
-
-    if (part != ITransferFrame::Part::None)
-    {
-        fill = DxuiColor::Mix (fill, GetPartColor (part), kPartMix);
-    }
-
-    if (m_isWhole && std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
-    {
-        return DxuiColor::Mix (fill, DxuiHexView::GetSelectionFill (*theme), kFillMix);
-    }
-
-    return (part == ITransferFrame::Part::None) ? 0 : fill;
+    return DxuiColor::Mix (theme->ContentBackground(), DxuiHexView::GetSelectionFill (*theme), kFillMix);
 }
 
 
@@ -325,6 +342,10 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     {
         BuildChosen (chosen, isReplaced || isNewRows);
     }
+
+    //  The rows the view can scroll to depend on the boxes, which are other
+    //  ones now. They are counted again when the outlines are set.
+    m_view.SetTightRegionEdges (true);
 
     m_chosen     = chosen;
     m_lit        = isSelection ? chosen : std::vector<size_t>();

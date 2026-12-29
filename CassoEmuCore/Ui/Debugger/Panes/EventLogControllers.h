@@ -49,6 +49,7 @@ public:
     IDxuiFindTarget                 * GetFindView          () const override { return m_list; }
     DebuggerPaneFrame               * GetFindFrame         () const override { return m_frame.get(); }
     bool                              HasOwnColumnWidths   () const override { return true; }
+    bool                              HasTextLists         () const override { return false; }   // monospace, as the trace is
     void                              Apply                (const DebuggerViewSnapshot & snapshot) override;
     void                              OnProjectSwitched    () override;
     void                              OnWindowClose        () override;
@@ -134,6 +135,7 @@ protected:
     IPaneDialogs                               & m_paneDialogs;
     IPaneLayout                                & m_paneLayout;
     IPaneRouting                               & m_paneRouting;
+    const DebuggerPaneLook                     & m_look;
     IDebuggerWindowHost * const                & m_windowHost;
     std::wstring                                 m_id;
     std::wstring                                 m_title;
@@ -210,7 +212,6 @@ private:
     IPaneBars                     & m_paneBars;
     IPaneRouting                  & m_paneRouting;
     IPanePlaces                   & m_panePlaces;
-    const DebuggerPaneLook        & m_look;
     std::unique_ptr<DiskLogPane>    m_model;
     std::unique_ptr<LogHexPart>     m_hex;
     DxuiLabel                     * m_error       = nullptr;

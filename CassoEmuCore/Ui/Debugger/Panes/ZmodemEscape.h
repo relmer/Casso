@@ -36,7 +36,10 @@ public:
         Invalid,
     };
 
-    Result  Add (Byte value, Byte & outValue);
+    Result  Add       (Byte value, Byte & outValue);
+
+    //  Whether the last byte added was a ZDLE, with its byte yet to come.
+    bool    IsPending () const { return m_isEscaped; }
 
 private:
     bool  m_isEscaped = false;

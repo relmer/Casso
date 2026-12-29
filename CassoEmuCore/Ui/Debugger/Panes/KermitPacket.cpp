@@ -372,8 +372,9 @@ size_t KermitPacket::GetCheckSize() const
 
 ITransferFrame::Part KermitPacket::GetPart() const
 {
-    size_t  count = m_bytes.size();
-    size_t  head  = (count > kLengthAt && IsLong()) ? kLongHeadBytes : kTypeAt + 1;
+    static constexpr Part  kHead[kLongHeadBytes] = { Part::Soh, Part::Length, Part::Sequence, Part::Type, Part::Length, Part::Length, Part::HeaderCheck };
+    size_t                 count                 = m_bytes.size();
+    size_t                 head                  = (count > kLengthAt && IsLong()) ? kLongHeadBytes : kTypeAt + 1;
 
 
 
@@ -384,8 +385,10 @@ ITransferFrame::Part KermitPacket::GetPart() const
 
     if (count <= head)
     {
-        return Part::Header;
+        return kHead[count - 1];
     }
 
-    return (count + GetCheckSize() > GetSize()) ? Part::Check : Part::Data;
+    return (count + GetCheckSize() <= GetSize()) ? Part::Data
+         : (GetCheckType() == '3')               ? Part::Crc
+                                                 : Part::Checksum;
 }

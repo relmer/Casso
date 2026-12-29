@@ -231,7 +231,7 @@ void IoLogPane::SetOptionsText (const std::string & text)
     //  A layout saved before the Slot column is for other columns.
     if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kSlotHeadingsVersion)
     {
-        SetColumnsText (layout);
+        SetColumnsText ((EventLogText::GetHeadings (text, 0) < kPcHeadingsVersion) ? EventLogText::AddColumnToLayout (layout, kPc) : layout);
 
         //  One saved while the sound log had no Instruction column has it
         //  hidden.
@@ -272,10 +272,14 @@ void IoLogPane::SetFilterText (const std::string & options)
 
     if (headings < kVideoHeadingsVersion)
     {
-        for (size_t column : { (size_t) kBeam, (size_t) kInstruction, (size_t) kRepeats, (size_t) kMode })
+        for (size_t column : { (size_t) kBeam, (size_t) kPc, (size_t) kInstruction, (size_t) kRepeats, (size_t) kMode })
         {
             MoveFiltersForNewColumn (column);
         }
+    }
+    else if (headings < kPcHeadingsVersion)
+    {
+        MoveFiltersForNewColumn (kPc);
     }
 
     if (headings < kChipHeadingsVersion)
@@ -360,11 +364,12 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Scanline",   DxuiTextHAlign::Right,  70,   m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
              { L"Line cycle", DxuiTextHAlign::Right,  90,   m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
              { L"Beam",       DxuiTextHAlign::Left,  140,   m_isVideo,  L"Where the beam was: in the picture, in the horizontal blanking at the start of each scanline, or in the vertical blanking from scanline 192 on" },
-             { L"Since",      DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles since the speaker's last toggle, or since the last write to a board" },
+             { L"Interval",   DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles between this entry and the one before it from the same sound source: the speaker, or the Mockingboards" },
              { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
              { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
              { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
-             { L"Instruction", DxuiTextHAlign::Left, 230,   true,       L"The instruction and symbol at the PC" },
+             { L"PC",         DxuiTextHAlign::Left,  130,   true,       L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left, 120,   true,       L"The instruction at the PC" },
              { L"Repeats",    DxuiTextHAlign::Left,  100,   m_isVideo,  L"The number of frames in a row with this change at the same place. Click the arrow to show each one." },
              { L"Mode",       DxuiTextHAlign::Left,  180,   m_isVideo,  L"The display mode after the change" },
              { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
@@ -583,7 +588,7 @@ void IoLogPane::MakeCells (
         out[kSource].text = TextEncoding::NarrowToWide (IoEventLog::GetSoundSource    (event));
         out[kEvent].text  = TextEncoding::NarrowToWide (IoEventLog::FormatSoundAction (event));
 
-        out[kInstruction].text = FormatInstruction (event);
+        LogInstructionText::SetCells ((Word) event.block, event.code, m_symbol, out[kPc], out[kInstruction]);
     }
 
     if (event.slot > 0)
@@ -622,11 +627,11 @@ void IoLogPane::MakeVideoCells (
     out[kHorizontal].text  = std::format (L"{}", event.cycleInLine);
     out[kBeam].text        = VideoLogText::GetBeam (event.scanline, event.cycleInLine);
     out[kSource].text      = L"Display";
-    out[kInstruction].text = FormatInstruction (event);
     out[kMode].text        = VideoLogText::GetMode (event.length);
     out[kEvent].text       = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
 
-    MakeRepeatsCell (index, out);
+    LogInstructionText::SetCells ((Word) event.block, event.code, m_symbol, out[kPc], out[kInstruction]);
+    MakeRepeatsCell              (index, out);
 }
 
 
@@ -672,21 +677,6 @@ void IoLogPane::MakeRepeatsCell (size_t index, Cells & out) const
         cell.treeDepth = 0;
         cell.twisty    = isOpened ? Twisty::Expanded : Twisty::Collapsed;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IoLogPane::FormatInstruction
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring IoLogPane::FormatInstruction (const IoEvent & event) const
-{
-    return LogInstructionText::Format ((Word) event.block, event.code, m_symbol);
 }
 
 

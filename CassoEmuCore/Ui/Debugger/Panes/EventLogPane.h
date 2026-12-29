@@ -3,12 +3,14 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/DebuggerTextColors.h"
 #include "Ui/Debugger/Panes/EventLogRows.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
 #include "Ui/Debugger/Panes/ILogCycles.h"
 #include "Ui/Debugger/Panes/ILogGroups.h"
 #include "Ui/Debugger/Panes/ILogHexRows.h"
 #include "Ui/Debugger/Panes/LogGrouper.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 
 
 
@@ -159,6 +161,7 @@ public:
         for (const ColumnSpec & spec : GetColumnSpecs())
         {
             columns.push_back ({ spec.title, (std::max) (spec.widthDip, 0), spec.widthDip == 0, spec.align, spec.isShown, spec.tip });
+            columns.back().elide = DxuiElide::Tail;
         }
 
         m_list->SetColumns           (std::move (columns));
@@ -315,14 +318,23 @@ public:
     bool  HasGroups       () const override { return m_grouper != nullptr && m_grouper->HasGroups(); }
     bool  TakeGroupChange () override       { return std::exchange (m_isGroupChanged, false); }
 
-    void  SetMarkedCycles (std::optional<Range> cycles, uint32_t fill) override
+    void  SetMarkedCycles (std::optional<Range> cycles, uint32_t argb) override
     {
-        m_markedCycles = cycles;
-        m_markFill     = fill;
+        if (cycles != m_markedCycles || argb != m_markArgb)
+        {
+            m_markedCycles = cycles;
+            m_markArgb     = argb;
+            UpdateMarkedRows();
+        }
     }
+
+    //  The colors of the PC and Instruction columns, read for each row drawn.
+    using TextColorsFn = std::function<DebuggerTextColors::Set ()>;
+    void  SetTextColors (TextColorsFn colors) { m_textColors = std::move (colors); }
 
     void  ShowCycles (Range cycles) override
     {
+        constexpr int          kRowsAbove = 2;    // so the range's first row has the end of what is before it above it
         std::optional<size_t>  found;
         std::optional<size_t>  after;
 
@@ -343,7 +355,7 @@ public:
 
         if (found.has_value())
         {
-            m_list->SetTopRow ((int) *found);
+            m_list->SetTopRow (std::max ((int) *found - kRowsAbove, 0));
         }
         else if (!m_view.empty())
         {
@@ -394,7 +406,7 @@ public:
 
             if (column < cells.size() && !cells[column].text.empty())
             {
-                values.insert (cells[column].text);
+                values.insert (GetFilterValue (row, column, cells));
             }
         }
 
@@ -723,6 +735,7 @@ public:
         if (isExtended && !m_isRowInserted)
         {
             m_list->SetVirtualRowCount ((int) m_view.size());
+            ExtendMarkedRows();
             m_isSelectionTaken = false;
             return;
         }
@@ -776,6 +789,7 @@ public:
         }
 
         m_isTopKept = false;
+        UpdateMarkedRows();
     }
 
     //  In position order, the row above the oldest coming into view requests
@@ -1010,12 +1024,9 @@ public:
 
         MakeRowCells (m_view[(size_t) viewRow], out);
 
-        if (m_markedCycles.has_value() && m_view[(size_t) viewRow] != kTopRow && IsInCycles ((size_t) m_view[(size_t) viewRow], *m_markedCycles))
+        if (m_textColors && GetInstructionColumns().has_value())
         {
-            for (DxuiListView::Cell & cell : out)
-            {
-                cell.background = (cell.background != 0) ? cell.background : m_markFill;
-            }
+            LogInstructionText::ColorCells (out[GetInstructionColumns()->first], out[GetInstructionColumns()->second], m_textColors());
         }
     }
 
@@ -1106,9 +1117,9 @@ public:
 
         tip = out[GetLabelColumn()].text;
 
-        if (!out[GetTextColumn()].text.empty())
+        if (GetTextColumn() != GetLabelColumn() && !out[GetTextColumn()].text.empty())
         {
-            tip += L": " + out[GetTextColumn()].text;
+            tip += (tip.empty() ? L"" : L": ") + out[GetTextColumn()].text;
         }
 
         tip += L"\nCycle " + EventLogText::FormatCycle (row.cycle);
@@ -1220,6 +1231,14 @@ protected:
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;
 
+    //  The columns of the PC and of the instruction there, for a pane with
+    //  them.
+    virtual std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const { return std::nullopt; }
+
+    //  The value a column's filter has for a row: the cell's text, unless it
+    //  has a number in it that would make a value of each row.
+    virtual std::wstring  GetFilterValue (const Row & row, size_t column, const Cells & cells) const { (void) row; return cells[column].text; }
+
     //  A number for the event fields a value column's text is made from, so
     //  events with the same key have the same text. None makes the text of
     //  every event.
@@ -1238,6 +1257,62 @@ private:
     bool  IsInCycles (size_t index, const Range & cycles) const
     {
         return m_rows.GetRows()[index].kind == DebugLogRowKind::Event && GetGraphCycle (index) < cycles.second && GetGraphCycle (GetLastEntry (index)) >= cycles.first;
+    }
+
+    //  The ranges of the list's rows in the marked cycles. A row between two
+    //  of them that isn't an entry, such as a reset's, is in their range.
+    void  UpdateMarkedRows()
+    {
+        DxuiListView::RowRanges  ranges;
+        bool                     isJoined = false;
+
+
+
+        m_isMarkClosed = m_markedCycles.has_value() && !m_rows.GetRows().empty() && GetGraphCycle (m_rows.GetRows().size() - 1) >= m_markedCycles->second;
+
+        for (size_t i = 0; m_markedCycles.has_value() && i < m_view.size(); i++)
+        {
+            bool  isEntry = m_view[i] != kTopRow && m_rows.GetRows()[(size_t) m_view[i]].kind == DebugLogRowKind::Event;
+
+            if (!isEntry)
+            {
+                continue;
+            }
+
+            if (!IsInCycles ((size_t) m_view[i], *m_markedCycles))
+            {
+                isJoined = false;
+                continue;
+            }
+
+            if (!isJoined)
+            {
+                ranges.push_back ({ (int) i, (int) i });
+            }
+
+            ranges.back().second = (int) i + 1;
+            isJoined             = true;
+        }
+
+        m_list->SetMarkedRows (std::move (ranges), m_markArgb);
+    }
+
+    //  After newer rows were added at the end of the list. Once there is an
+    //  entry past the marked cycles, none of them can be in the range.
+    void  ExtendMarkedRows()
+    {
+        if (!m_markedCycles.has_value())
+        {
+            return;
+        }
+
+        if (m_isMarkClosed)
+        {
+            m_list->SetMarkedRows (m_list->GetMarkedRows(), m_markArgb);
+            return;
+        }
+
+        UpdateMarkedRows();
     }
 
     const ColumnSpecs &  GetSpecs() const
@@ -1494,7 +1569,7 @@ private:
 
         for (const auto & [column, checked] : m_valueFilters)
         {
-            if (column >= cells.size() || !checked.contains (cells[column].text))
+            if (column >= cells.size() || !checked.contains (GetFilterValue (m_rows.GetRows()[index], column, cells)))
             {
                 return false;
             }
@@ -1557,8 +1632,8 @@ private:
 
     void  SetMarkCells (Cells & out, const wchar_t * label, const wchar_t * text) const
     {
-        out[GetLabelColumn()].text = label;
         out[GetTextColumn()].text  = text;
+        out[GetLabelColumn()].text = label;
         out[GetLabelColumn()].dim  = true;
         out[GetTextColumn()].dim   = true;
     }
@@ -1852,8 +1927,10 @@ private:
     std::vector<int>                        m_view;
     std::vector<std::wstring>               m_sortKeys;   // the sort column's text of each row in a sorted view, by row index
     std::vector<std::optional<uint64_t>>    m_sortNumbers;   // the sort column's number of each row, where it has one
-    size_t                                  m_buildCount  = 0;   // full builds of the view, for a test
-    uint32_t                                m_markFill    = 0;
+    size_t                                  m_buildCount       = 0;   // full builds of the view, for a test
+    uint32_t                                m_markArgb         = 0;
+    bool                                    m_isMarkClosed     = false;   // an entry past the marked cycles has come
+    TextColorsFn                            m_textColors;
     std::optional<Range>                    m_markedCycles;
     mutable ColumnSpecs                     m_specs;
     std::vector<size_t>                     m_selected;
@@ -1861,18 +1938,18 @@ private:
     std::optional<size_t>                   m_keyboardRow;
     std::optional<size_t>                   m_keepTop;
     std::optional<size_t>                   m_viewTop;   // the top row's index, moved on by each delta since the view was built
-    bool                                    m_isTopKept   = false;   // a delta since the view was built put rows in front or dropped rows above
-    bool                     m_isEarlierPending = false;   // "earlier" was sent and no delta has come from it yet
-    uint64_t                 m_shownBefore      = UINT64_MAX;
-    size_t                   m_viewRowCount     = 0;        // the rows the view was built over
-    uint64_t                 m_requestedAt      = UINT64_MAX;
-    int                      m_sortColumn       = -1;
-    bool                     m_isSortDescending = false;
-    bool                     m_isShown          = false;
-    bool                     m_isDirty          = true;
-    bool                     m_isSelectionTaken = false;
-    bool                     m_isFullBuildDue   = true;
-    bool                     m_isRowInserted    = false;   // the last extension put a row above the last one
+    bool                                    m_isTopKept        = false;   // a delta since the view was built put rows in front or dropped rows above
+    bool                                    m_isEarlierPending = false;   // "earlier" was sent and no delta has come from it yet
+    uint64_t                                m_shownBefore      = UINT64_MAX;
+    size_t                                  m_viewRowCount     = 0;        // the rows the view was built over
+    uint64_t                                m_requestedAt      = UINT64_MAX;
+    int                                     m_sortColumn       = -1;
+    bool                                    m_isSortDescending = false;
+    bool                                    m_isShown          = false;
+    bool                                    m_isDirty          = true;
+    bool                                    m_isSelectionTaken = false;
+    bool                                    m_isFullBuildDue   = true;
+    bool                                    m_isRowInserted    = false;   // the last extension put a row above the last one
 
     //  Whether each row passes the column filters, for the rows looked at
     //  since the filters or the rows before them last changed.

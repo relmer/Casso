@@ -300,11 +300,30 @@ std::string XmodemFrame::Format() const
 
 ITransferFrame::Part XmodemFrame::GetPart() const
 {
-    size_t  count = m_block.size() + (m_isEscaped ? 1 : 0);
+    constexpr size_t  kNumberCount = 2;
+    size_t            count        = m_block.size() + (m_isEscaped ? 1 : 0);
 
 
 
-    return (count <= kHeadBytes)                  ? Part::Header
-         : (count <= kHeadBytes + GetDataBytes()) ? Part::Data
-                                                  : Part::Check;
+    if (count == 0)
+    {
+        return Part::Sync;
+    }
+
+    if (count == 1)
+    {
+        return (m_block.front() == kStx) ? Part::Stx : Part::Soh;
+    }
+
+    if (count <= kHeadBytes)
+    {
+        return (count == kNumberCount) ? Part::Number : Part::Complement;
+    }
+
+    if (count <= kHeadBytes + GetDataBytes())
+    {
+        return Part::Data;
+    }
+
+    return (m_status == Status::Whole && !HasCrc()) ? Part::Checksum : Part::Crc;
 }

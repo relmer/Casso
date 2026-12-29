@@ -99,6 +99,7 @@ protected:
     size_t                   GetLabelColumn  () const override { return kPort; }
     size_t                   GetTextColumn   () const override { return kText; }
     std::optional<uint64_t>  GetFilterKey    (const Row & row, size_t column) const override;
+    std::wstring             GetFilterValue  (const Row & row, size_t column, const Cells & cells) const override;
 
 private:
     std::vector<Byte>  GetRunBytes      (const Row & row) const;

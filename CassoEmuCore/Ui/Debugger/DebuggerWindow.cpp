@@ -320,7 +320,7 @@ void DebuggerWindow::ConfigureWidgets()
         DensePaneList::MakeDense (list);
     }
 
-    //  Every list but the disassemblies is in the proportional face, as
+    //  Every list but the disassemblies and logs is in the proportional face, as
     //  Visual Studio's Breakpoints, Watch and Call Stack windows are. Each
     //  column is aligned on its own, so a column lines up in either face.
     //  The event logs' fitted columns are measured from the labels the panes

@@ -305,7 +305,7 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
         break;
 
     case IoEventKind::BusRead:
-        text = std::format ("Floating bus read in a loop, first ${:02X}", entry.value);
+        text = std::format ("Floating bus read in a loop, first value ${:02X}", entry.value);
         break;
 
     case IoEventKind::Speaker:

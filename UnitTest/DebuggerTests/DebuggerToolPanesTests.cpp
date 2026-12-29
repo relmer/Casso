@@ -538,7 +538,7 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (std::wstring (L"LDA"), cells[0][0].text);
             Assert::AreEqual (std::wstring(), cells[1][1].text);
             Assert::AreEqual (std::wstring (L"$0300"), ProfileRows::GetCells (profile, ProfileRows::View::Addresses, true)[0][0].text);
-            Assert::IsTrue   (ProfileRows::GetTotalsText (profile).starts_with (L"2.0 s of running: 10 instructions"), ProfileRows::GetTotalsText (profile).c_str());
+            Assert::IsTrue   (ProfileRows::GetTotalsText (profile).starts_with (L"Ran for 2.0 s: 10 instructions"), ProfileRows::GetTotalsText (profile).c_str());
             Assert::AreEqual (std::wstring (L"14.3 ms"), ProfileRows::FormatTime (0.01427));
             Assert::AreEqual (std::wstring (L"0.10 ms"), ProfileRows::FormatTime (0.0001));
             Assert::AreEqual (std::wstring (L"250 ms"),  ProfileRows::FormatTime (0.25));
@@ -2174,13 +2174,13 @@ namespace DebuggerToolPanesTests
 
             add (IoEventKind::SerialOverrun, { 'O', 'K' });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tFrom modem, lost\t2\tOK\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tFrom modem, dropped (overrun)\t2\tOK\r\n") != std::wstring::npos, text.c_str());
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
 
             serial.GetModel().SortBy (CommLogPane::kCycle);
             add (IoEventKind::SerialOverrun, { '!' });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tLost\t3\tOK!\r\n") != std::wstring::npos, L"a sorted list too");
+            Assert::IsTrue (text.find (L"Slot 2\tDropped (overrun)\t3\tOK!\r\n") != std::wstring::npos, L"a sorted list too");
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
         }
 
@@ -2270,7 +2270,7 @@ namespace DebuggerToolPanesTests
 
             values = static_cast<IEventLogFilter &> (serial.GetModel()).GetFilterValues (CommLogPane::kDirection);
 
-            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Lost", L"Received", L"Received, framing error", L"Received, some lost" });
+            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Dropped (overrun)", L"Received", L"Received, framing error", L"Received, some dropped (overrun)" });
         }
 
 

@@ -55,6 +55,7 @@ EventLogController::EventLogController (const DebuggerPaneParts & parts, std::ws
     m_paneDialogs (parts.dialogs),
     m_paneLayout  (parts.layout),
     m_paneRouting (parts.routing),
+    m_look        (parts.look),
     m_windowHost  (parts.windowHost),
     m_id          (id),
     m_title       (std::move (title)),
@@ -295,7 +296,7 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter {}", heading), isBetween ? L"From and to" : L"Value",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isBetween ? L"From and to" : L"Value",
                                   isBetween ? L"100 to 200" : L"as the column shows it",
                                   [filters, column, isBetween, split] (const std::wstring & text, std::wstring & error)
     {
@@ -356,10 +357,10 @@ void EventLogController::AskTextMatch (size_t column, bool isExcluded)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
                                          [] (const std::wstring & text, std::wstring & error)
     {
-        error = text.empty() ? L"Type some of the text." : L"";
+        error = text.empty() ? L"Type the text to look for." : L"";
         return !text.empty();
     });
 
@@ -970,7 +971,6 @@ DiskLogController::DiskLogController (const DebuggerPaneParts & parts) :
     m_paneBars (parts.bars),
     m_paneRouting (parts.routing),
     m_panePlaces (parts.places),
-    m_look (parts.look),
     m_hex (std::make_unique<LogHexPart> (parts))
 {
 }
@@ -1316,7 +1316,8 @@ void InputLogController::CreateControls()
         }
     });
 
-    m_model->SetSymbolFn ([this] (Word address) { return FindSymbol (address); });
+    m_model->SetSymbolFn   ([this] (Word address) { return FindSymbol (address); });
+    m_model->SetTextColors ([this] { return m_look.GetTextColors(); });
 
     ConfigureGroups (*m_model);
 }
@@ -1585,6 +1586,8 @@ void IoLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (m_kind, request);
         }
     }, IsVideo());
+
+    m_model->SetTextColors ([this] { return m_look.GetTextColors(); });
 
     m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
     m_laneGraph->SetLog (m_model.get());

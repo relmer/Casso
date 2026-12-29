@@ -30,20 +30,49 @@ std::wstring LogInstructionText::FormatAddress (Word address, const SymbolFn & s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LogInstructionText::Format
+//  LogInstructionText::SetCells
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring LogInstructionText::Format (
-    Word               address,
-    const Code       & code,
-    const SymbolFn   & symbol)
+void LogInstructionText::SetCells (
+    Word                  address,
+    const Code          & code,
+    const SymbolFn      & symbol,
+    DxuiListView::Cell  & outPc,
+    DxuiListView::Cell  & outInstruction)
 {
-    std::wstring  text = FormatAddress (address, symbol);
+    outPc.text          = FormatAddress (address, symbol);
+    outInstruction.text = (code == Code()) ? std::wstring() : FormatCode (address, code);
+}
 
 
 
-    return (code == Code()) ? text : text + L": " + FormatCode (address, code);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogInstructionText::ColorCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogInstructionText::ColorCells (
+    DxuiListView::Cell             & pc,
+    DxuiListView::Cell             & instruction,
+    const DebuggerTextColors::Set  & colors)
+{
+    size_t  space = pc.text.find (L' ');
+
+
+
+    pc.argb          = colors.syntax.address;
+    instruction.argb = colors.syntax.address;
+
+    if (space != std::wstring::npos)
+    {
+        pc.colorRanges.push_back ({ (int) space, (int) pc.text.size(), colors.syntax.symbol });
+    }
+
+    instruction.colorRanges = DebuggerTextColors::GetInstructionRanges (instruction.text, colors);
 }
 
 

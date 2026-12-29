@@ -35,6 +35,7 @@ public:
         kAddress,
         kSlot,
         kSource,
+        kPc,
         kInstruction,
         kHandler,
         kMemory,
@@ -57,21 +58,21 @@ public:
     void         SetOptionsText (const std::string & text);
 
 protected:
-    ColumnSpecs              GetColumnSpecs () const override;
-    bool                     Matches        (const Row & row, size_t index) const override { (void) index; return row.event.kind != IoEventKind::DosData && row.event.kind != IoEventKind::DosReturn; }
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column == kSlot || column == kSource || column == kMemory || column == kFile) ? IEventLogFilter::Kind::Values : (column == kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
-    void                     MakeCells      (const Row & row, Cells & out) const override;
-    bool                     HasHexBytes    (const Row & row) const override { return m_kind != IoLogKind::Dos || row.event.kind == IoEventKind::DosData; }
-    Bytes                    FindHexBytes   (size_t index) const override;
-    size_t                   GetLabelColumn () const override { return kSource; }
-    size_t                   GetTextColumn  () const override { return kEvent; }
-    std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
+    ColumnSpecs                               GetColumnSpecs        () const override;
+    bool                                      Matches               (const Row & row, size_t index) const override { (void) index; return row.event.kind != IoEventKind::DosData && row.event.kind != IoEventKind::DosReturn; }
+    IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override { return (column == kSlot || column == kSource || column == kMemory || column == kFile) ? IEventLogFilter::Kind::Values : (column == kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
+    void                                      MakeCells             (const Row & row, Cells & out) const override;
+    bool                                      HasHexBytes           (const Row & row) const override { return m_kind != IoLogKind::Dos || row.event.kind == IoEventKind::DosData; }
+    Bytes                                     FindHexBytes          (size_t index) const override;
+    size_t                                    GetLabelColumn        () const override { return (m_kind == IoLogKind::Memory) ? kEvent : kSource; }
+    size_t                                    GetTextColumn         () const override { return kEvent; }
+    std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const override { return std::pair<size_t, size_t> (kPc, kInstruction); }
+    std::optional<uint64_t>                   GetFilterKey          (const Row & row, size_t column) const override;
 
 private:
     static std::unique_ptr<Grouper>  MakeGrouper (IoLogKind kind, const SymbolFn & symbol);
 
     Bytes         GetPrintedBytes   (size_t index) const;
-    std::wstring  FormatInstruction (const IoEvent & event) const;
 
     IoLogKind  m_kind = IoLogKind::Drive;
     SymbolFn   m_symbol;

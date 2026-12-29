@@ -78,7 +78,7 @@ public:
     uint64_t                 GetCycleAtX  (int x) const;
 
     //  The fill behind the list's rows that are in a zoomed graph's cycles.
-    static uint32_t          GetRowFill   (const IDxuiTheme & theme);
+    static uint32_t          GetRowMarkArgb (const IDxuiTheme & theme);
 
     //  A line at a cycle, for the byte the hex view's caret is on; and the
     //  range being dragged over, in x, with the lanes outside it dimmed.

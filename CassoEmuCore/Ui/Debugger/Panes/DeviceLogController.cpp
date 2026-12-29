@@ -111,6 +111,8 @@ void DeviceLogController::CreateControls()
         }
     }, TryGetIoLogKind (m_kind).value_or (IoLogKind::Device), [this] (Word address) { return FindSymbol (address); });
 
+    m_model->SetTextColors ([this] { return m_look.GetTextColors(); });
+
     ConfigureGroups (*m_model);
 
     if (m_hex != nullptr)

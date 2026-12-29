@@ -78,7 +78,9 @@ std::string TransferFrame::Format (
 //  TransferFrame::GetParts
 //
 //  A Kermit packet's check has one to three characters, and with no start of the
-//  transfer in the log, only the whole packet determines how many.
+//  transfer in the log, only the whole packet determines how many. A ZDLE can
+//  begin a byte of the data or the code that ends it, and only the byte after
+//  it determines which.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -108,6 +110,11 @@ std::vector<ITransferFrame::Part> TransferFrame::GetParts (
     {
         (void) frame->Add (value);
         parts.push_back (frame->GetPart());
+
+        if (parts.back() == ITransferFrame::Part::End && parts.size() > 1)
+        {
+            parts[parts.size() - 2] = ITransferFrame::Part::End;
+        }
     }
 
     return parts;

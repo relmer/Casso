@@ -336,18 +336,33 @@ bool SoundLogGrouper::HasAyWrites (size_t first) const
 
 std::string SoundLogGrouper::FormatMixer (Byte mixer)
 {
-    std::string  tones;
-    std::string  noises;
-
-
-
-    for (int channel = 0; channel < s_kChannels; channel++)
+    auto  format = [mixer] (const char * sound, int firstBit)
     {
-        tones  += ((mixer >> channel) & 1) == 0                 ? std::string (" ") + s_kChannelName[channel] : std::string();
-        noises += ((mixer >> (channel + s_kChannels)) & 1) == 0 ? std::string (" ") + s_kChannelName[channel] : std::string();
-    }
+        std::vector<std::string>  names;
+        std::string               text;
 
-    return std::format ("tone on{}, noise on{}", tones.empty() ? " none" : tones, noises.empty() ? " none" : noises);
+
+
+        for (int channel = 0; channel < s_kChannels; channel++)
+        {
+            if (((mixer >> (firstBit + channel)) & 1) == 0)
+            {
+                names.push_back (std::string (1, s_kChannelName[channel]));
+            }
+        }
+
+        for (size_t i = 0; i < names.size(); i++)
+        {
+            text += (i == 0) ? "" : (names.size() == 2) ? " and " : (i + 1 == names.size()) ? ", and " : ", ";
+            text += names[i];
+        }
+
+        return text.empty() ? std::format ("no {}", sound) : std::format ("{} on {}", sound, text);
+    };
+
+
+
+    return format ("tone", 0) + ", " + format ("noise", s_kChannels);
 }
 
 

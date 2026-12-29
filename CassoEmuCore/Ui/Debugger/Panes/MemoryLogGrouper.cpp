@@ -66,7 +66,7 @@ std::wstring MemoryLogGrouper::FormatMap (uint16_t bits)
     }
     else
     {
-        text += L", ROM at $D000" + (isOn (L::kMapLcWrite) ? L" that writes RAM " + bank.substr (0, bank.find (L" at ")) : std::wstring());
+        text += L", ROM at $D000" + (isOn (L::kMapLcWrite) ? L", writes go to RAM " + bank.substr (0, bank.find (L" at ")) : std::wstring());
     }
 
     text += isOn (L::kMapIntCxRom) ? L", internal ROM at $C100" : L"";

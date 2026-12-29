@@ -593,6 +593,7 @@
     <ClCompile Include="Ui\Debugger\Panes\LogHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogInstructionText.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogRangeMark.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SocketEndpoints.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraphSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SerialModemLines.cpp" />
@@ -2767,6 +2768,7 @@
     <ClInclude Include="Ui\Debugger\Panes\LogHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogInstructionText.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogRangeMark.h" />
     <ClInclude Include="Ui\Debugger\Panes\SocketEndpoints.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraphSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\SerialModemLines.h" />

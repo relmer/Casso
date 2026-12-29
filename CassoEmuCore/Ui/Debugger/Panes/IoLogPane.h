@@ -49,6 +49,7 @@ public:
         kAddress,
         kSlot,
         kSource,
+        kPc,
         kInstruction,
         kRepeats,
         kMode,
@@ -120,30 +121,32 @@ public:
     std::optional<uint64_t>  GetSince (size_t index) const;
 
 protected:
-    ColumnSpecs              GetColumnSpecs () const override;
-    void                     PrepareView    (const std::vector<Row> & rows, size_t from) override;
-    size_t                   GetGroupFirst  (size_t index) const override;
-    bool                     IsGroupOpen    (size_t first) const override;
-    size_t                   GetLastEntry   (size_t index) const override;
-    bool                     HasOpenGroups  () const override { return m_isVideo ? !m_opened.empty() : EventLogPane::HasOpenGroups(); }
-    bool                     Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override;
-    void                     MakeCells      (const Row & row, Cells & out) const override;
-    size_t                   GetLabelColumn () const override { return kSource; }
-    size_t                   GetTextColumn  () const override { return kEvent; }
-    std::optional<uint64_t>  GetSortNumber  (const Row & row, size_t index, size_t column) const override;
-    std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
+    ColumnSpecs                               GetColumnSpecs        () const override;
+    void                                      PrepareView           (const std::vector<Row> & rows, size_t from) override;
+    size_t                                    GetGroupFirst         (size_t index) const override;
+    bool                                      IsGroupOpen           (size_t first) const override;
+    size_t                                    GetLastEntry          (size_t index) const override;
+    bool                                      HasOpenGroups         () const override { return m_isVideo ? !m_opened.empty() : EventLogPane::HasOpenGroups(); }
+    bool                                      Matches               (const Row & row, size_t index) const override;
+    IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override;
+    void                                      MakeCells             (const Row & row, Cells & out) const override;
+    size_t                                    GetLabelColumn        () const override { return kSource; }
+    size_t                                    GetTextColumn         () const override { return kEvent; }
+    std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const override { return std::pair<size_t, size_t> (kPc, kInstruction); }
+    std::optional<uint64_t>                   GetSortNumber         (const Row & row, size_t index, size_t column) const override;
+    std::optional<uint64_t>                   GetFilterKey          (const Row & row, size_t column) const override;
 
 private:
     //  The version of the headings the saved options were written with: 2
     //  from Scanline and Line cycle on, 3 from Slot on, and 4 from the chips
     //  in Source on, 5 from the video log's four added columns on, and 6 from
     //  Instruction in the sound log on.
-    static constexpr int  kHeadingsVersion      = 6;
+    static constexpr int  kHeadingsVersion      = 7;
     static constexpr int  kSlotHeadingsVersion  = 3;
     static constexpr int  kChipHeadingsVersion  = 4;
     static constexpr int  kVideoHeadingsVersion = 5;
     static constexpr int  kSoundHeadingsVersion = 6;
+    static constexpr int  kPcHeadingsVersion    = 7;
 
     //  Where the Slot column was before the Beam column.
     static constexpr size_t  kFirstSlotColumn = 7;
@@ -151,7 +154,6 @@ private:
     static bool   IsVideoEvent      (const IoEvent & event);
     void          MakeVideoCells    (const IoEvent & event, size_t index, Cells & out) const;
     void          MakeRepeatsCell   (size_t index, Cells & out) const;
-    std::wstring  FormatInstruction (const IoEvent & event) const;
 
     bool                          m_isVideo = false;
     std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };

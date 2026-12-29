@@ -45,7 +45,6 @@ CommLogController::CommLogController (const DebuggerPaneParts & parts, DebugLogK
     m_paneFocus (parts.focus),
     m_paneTips (parts.tips),
     m_panePlaces (parts.places),
-    m_look (parts.look),
     m_navigator ([this] { OnNavigated(); })
 {
 }
@@ -260,11 +259,11 @@ void CommLogController::Zoom (bool isIn)
 void CommLogController::OnNavigated()
 {
     m_isGraphDue = true;
-    m_isZoomed   = m_navigator.GetZoom().GetState().first.has_value();
+    m_range.OnNavigated (m_navigator.GetZoom().GetState());
 
     UpdateGraph();
 
-    if (m_isZoomed)
+    if (m_navigator.GetZoom().GetState().first.has_value())
     {
         m_model->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
     }
@@ -316,7 +315,13 @@ bool CommLogController::ResetContentZoom()
         return false;
     }
 
+    //  With the graph away from the range, the mark's removal can be the only
+    //  change.
+    m_range.Clear();
+    m_isGraphDue = true;
     m_navigator.Reset();
+    UpdateGraph();
+    m_paneLayout.Repaint();
     return true;
 }
 
@@ -457,7 +462,8 @@ std::optional<CommLogController::RowKey> CommLogController::GetRowKey (std::opti
 //
 //  CommLogController::FollowRows
 //
-//  A row selected in the list has the graph, and ends a zoom at fixed cycles.
+//  A row selected in the list has the graph, unless the row is in the cycles
+//  the user zoomed to.
 //  New rows take the graph back while the list is at its newest row, unless a
 //  zoom has it at cycles from before the newest row.
 //
@@ -476,13 +482,18 @@ void CommLogController::FollowRows (const std::optional<RowKey> & selected, cons
     {
         m_isAtNewest = !selected.has_value();
         m_markedCycle.reset();
-        state.first.reset();
+        state = m_range.Follow (state, selected.has_value() ? std::optional<uint64_t> (selected->cycle) : std::nullopt);
     }
     else if (isNewRows && m_list->IsAtBottom() && !isPast)
     {
         m_isAtNewest = true;
         m_markedCycle.reset();
-        state.first.reset();
+        state = m_range.Follow (state, std::nullopt);
+    }
+
+    if (!newest.has_value())
+    {
+        m_range.Clear();
     }
 
     m_navigator.GetZoom().Replace (state);
@@ -584,7 +595,7 @@ void CommLogController::UpdateGraph()
 
     if (m_look.GetTheme() != nullptr)
     {
-        m_model->SetMarkedCycles ((m_isZoomed && state.first.has_value()) ? std::optional (ILogCycles::Range (first, last)) : std::nullopt, CommSignalGraph::GetRowFill (*m_look.GetTheme()));
+        m_model->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
     }
 }
 
@@ -667,7 +678,6 @@ void CommLogController::OnByteChosen (size_t row)
     m_markedCycle     = rows[row].event.cycle;
     m_isAtNewest      = !m_graphedSelected.has_value();
     m_isGraphDue      = true;
-    m_isZoomed        = false;
 
     if (*m_markedCycle >= m_graph->GetFirst() && *m_markedCycle < m_graph->GetLast())
     {

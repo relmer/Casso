@@ -194,7 +194,7 @@ std::string ZmodemHeader::Format() const
 
     text = std::string ("ZMODEM ") + GetName (GetType());
 
-    if (GetType() == kAck || GetType() == kRpos || GetType() == kData || GetType() == kEof)
+    if (HasPosition())
     {
         text += std::format (", offset {}", GetPosition());
     }
@@ -210,17 +210,27 @@ std::string ZmodemHeader::Format() const
 //
 //  ZmodemHeader::GetPart
 //
-//  A hex digit or an escape is part of the byte it begins.
+//  A hex digit or a ZDLE is part of the byte it begins.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 ITransferFrame::Part ZmodemHeader::GetPart() const
 {
-    size_t  count = m_bytes.size() + ((m_digit >= 0) ? 1 : 0);
+    size_t  count = m_bytes.size() + ((m_digit >= 0 || m_escape.IsPending()) ? 1 : 0);
 
 
 
-    return (m_tail != 0)         ? Part::None
-         : (count <= kBodyBytes) ? Part::Header
-                                 : Part::Check;
+    if (m_tail != 0)
+    {
+        return Part::None;
+    }
+
+    if (count <= 1)
+    {
+        return (count == 0) ? Part::Start : Part::Type;
+    }
+
+    return (count > kBodyBytes) ? Part::Crc
+         : HasPosition()        ? Part::Position
+                                : Part::Flags;
 }

@@ -20,7 +20,7 @@
 InputLogPane::InputLogPane (DxuiListView * list, RequestFn request) :
     EventLogPane (list, std::move (request))
 {
-    SetGrouper (std::make_unique<InputLogGrouper> ([this] (const InputEvent & event) { return FormatInstruction (event); }));
+    SetGrouper (std::make_unique<InputLogGrouper> ([this] (const InputEvent & event, Cells & out) { SetInstructionCells (event, out); }));
 }
 
 
@@ -153,7 +153,10 @@ void InputLogPane::SetOptionsText (const std::string & text)
         }
         else if (key == "columnLayout")
         {
-            SetColumnsText ((headings < kInstructionHeadingsVersion) ? EventLogText::AddColumnToLayout (value, kInstruction) : value);
+            value = (headings < kPcHeadingsVersion)          ? EventLogText::AddColumnToLayout (value, kPc)          : value;
+            value = (headings < kInstructionHeadingsVersion) ? EventLogText::AddColumnToLayout (value, kInstruction) : value;
+
+            SetColumnsText (value);
 
             if (headings < kCycleHeadingsVersion)
             {
@@ -388,25 +391,25 @@ void InputLogPane::FormatEvent (
             axis        = address;
             out.input   = GetAxisName (axis);
             out.value   = std::format (L"{}", value);
-            out.meaning = std::format (L"HOST {} = {}", out.input, value);
+            out.meaning = std::format (L"{} = {}", out.input, value);
             break;
 
         case InputEventType::HostButton:
             out.input   = GetLineName (address);
             out.value   = IsSwitchLine (address) ? ((value != 0) ? L"ON" : L"OFF") : ((value != 0) ? L"DOWN" : L"UP");
-            out.meaning = std::format (L"HOST {} {}", out.input, out.value);
+            out.meaning = std::format (L"{} {}", out.input, out.value);
             break;
 
         case InputEventType::HostMouseMove:
             out.input   = L"Mouse";
             out.value   = std::format (L"{}, {}", event.payload.motion.dx, event.payload.motion.dy);
-            out.meaning = L"HOST mouse moved " + out.value;
+            out.meaning = L"Mouse moved " + out.value;
             break;
 
         case InputEventType::HostMouseButton:
             out.input   = L"Mouse button";
             out.value   = (value != 0) ? L"DOWN" : L"UP";
-            out.meaning = L"HOST mouse button " + out.value;
+            out.meaning = L"Mouse button " + out.value;
             break;
 
         case InputEventType::KbdDataRead:
@@ -526,13 +529,13 @@ std::wstring InputLogPane::FormatKey (uint8_t ascii)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FormatInstruction
+//  SetInstructionCells
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InputLogPane::FormatInstruction (const InputEvent & event) const
+void InputLogPane::SetInstructionCells (const InputEvent & event, Cells & out) const
 {
-    return LogInstructionText::Format (event.instruction, event.code, m_symbol);
+    LogInstructionText::SetCells (event.instruction, event.code, m_symbol, out[kPc], out[kInstruction]);
 }
 
 
@@ -551,8 +554,9 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
-             { L"Instruction", DxuiTextHAlign::Left, 230, true, L"The instruction and symbol at the PC" },
-             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, or axis, for host and guest rows alike" },
+             { L"PC",        DxuiTextHAlign::Left,  130, true,  L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left, 120, true, L"The instruction at the PC" },
+             { L"Input",     DxuiTextHAlign::Left,  130, true,  L"The key, button, or axis" },
              { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
              { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
 }
@@ -715,7 +719,7 @@ void InputLogPane::MakeCells (
 
     if (row.event.category == InputEventCategory::Guest)
     {
-        out[kInstruction].text = FormatInstruction (row.event);
+        SetInstructionCells (row.event, out);
     }
 
     out[kAddress].text = std::move (text.address);

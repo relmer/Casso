@@ -181,7 +181,7 @@ namespace LogGrouperTests
 
             Assert::AreEqual ((size_t) 2, pane.GetView().size());
             Assert::IsTrue   (GetColumn (pane, IoLogPane::kEvent)[1].starts_with (L"440 Hz (A4"), GetColumn (pane, IoLogPane::kEvent)[1].c_str());
-            Assert::AreEqual (std::wstring (L"$0310"), GetColumn (pane, IoLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"$0310"), GetColumn (pane, IoLogPane::kPc)[1]);
 
             pane.OpenGroup (1, true);
             pane.Refresh();
@@ -382,8 +382,9 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP: BNE $0C10"), GetColumn (pane, DeviceLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kPc)[1]);
+            Assert::AreEqual (std::wstring (L"BNE $0C10"),      GetColumn (pane, DeviceLogPane::kInstruction)[1]);
         }
 
 
@@ -403,11 +404,31 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 2000, .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .turnedOn = 0x7000, .value = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$6000 TICK"),     GetColumn (pane, DeviceLogPane::kHandler)[1]);
             Assert::AreEqual (std::wstring (L"Mouse movement"), GetColumn (pane, DeviceLogPane::kSource)[1]);
             Assert::AreEqual (std::wstring (L"Took an NMI"),    GetColumn (pane, DeviceLogPane::kEvent)[2]);
             Assert::AreEqual (std::wstring (L"$7000"),          GetColumn (pane, DeviceLogPane::kHandler)[2]);
+        }
+
+
+        //  The memory log has no Source column, where the other logs' reset
+        //  rows have their label.
+        TEST_METHOD (TheMemoryLogsResetRowHasItsLabel)
+        {
+            DxuiListView           list;
+            DeviceLogPane          pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Memory);
+            std::vector<IoLogRow>  rows;
+
+
+
+            rows.push_back (MakeIo (1, { .cycle = 100 }));
+            rows.back().kind = DebugLogRowKind::Reset;
+
+            Show (pane, rows);
+
+            Assert::IsTrue   (pane.IsColumnShown (DeviceLogPane::kEvent));
+            Assert::AreEqual (std::wstring (L"Reset"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
         }
 
 
@@ -440,7 +461,7 @@ namespace LogGrouperTests
             Assert::IsTrue   (GetColumn (pane, DeviceLogPane::kEvent)[1].ends_with (L" (3 times)"));
             Assert::AreEqual (std::wstring (L"Main RAM, RAM bank 2 at $D000, write protected"), GetColumn (pane, DeviceLogPane::kMemory)[1]);
             Assert::AreEqual (std::wstring (L"Main RAM, ROM at $D000"),                         GetColumn (pane, DeviceLogPane::kMemory)[2]);
-            Assert::AreEqual (std::wstring (L"$0800"),                                          GetColumn (pane, DeviceLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"$0800"),                                          GetColumn (pane, DeviceLogPane::kPc)[1]);
         }
 
 
@@ -741,8 +762,9 @@ namespace LogGrouperTests
                 read,
                 MakeKey (3, 9'000'000, InputEventType::HostKeyDown, 'B') });
 
-            Assert::AreEqual (std::wstring (L"$0812 GETKEY: LDA $C000"), GetColumn (pane, InputLogPane::kInstruction)[1]);
-            Assert::AreEqual (std::wstring(),                            GetColumn (pane, InputLogPane::kInstruction)[2], L"not read yet");
+            Assert::AreEqual (std::wstring (L"$0812 GETKEY"), GetColumn (pane, InputLogPane::kPc)[1]);
+            Assert::AreEqual (std::wstring (L"LDA $C000"),    GetColumn (pane, InputLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring(),                 GetColumn (pane, InputLogPane::kPc)[2], L"not read yet");
         }
 
 

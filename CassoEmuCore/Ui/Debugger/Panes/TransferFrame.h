@@ -82,10 +82,23 @@ public:
     //  Which part of a frame a byte is.
     enum class Part : Byte
     {
-        None,       // outside a frame, or after its last part
-        Header,
+        None,           // outside a frame, or after its last part
+        Sync,           // a SYN before a block
+        Soh,
+        Stx,
+        Start,          // the asterisks, ZDLE, and format that begin a ZMODEM header
+        Length,
+        Number,         // a block's number
+        Complement,     // the number again with its bits inverted
+        Sequence,       // a packet's number
+        Type,
+        HeaderCheck,    // a check of a long packet's length
+        Position,       // an offset in the file
+        Flags,
         Data,
-        Check,      // a checksum or CRC
+        End,            // the code that ends a run of data
+        Checksum,
+        Crc,
     };
 
     virtual ~ITransferFrame() = default;

@@ -222,7 +222,7 @@ std::wstring InputLogGrouper::Format (const Typing & typing)
 
     if (typing.isUnread)
     {
-        text += (typing.keys.size() == 1) ? L", not read yet" : L", the last key not read yet";
+        text += (typing.keys.size() == 1) ? L", not read yet" : L", the last key wasn't read";
     }
 
     return text;
@@ -252,7 +252,7 @@ void InputLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
 
         if (found->second.firstRead != 0)
         {
-            out[InputLogPane::kInstruction].text = m_instruction (found->second.reader);
+            m_instruction (found->second.reader, out);
         }
 
         if (found->second.keys.size() > 1)
@@ -271,5 +271,5 @@ void InputLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
     }
 
     out[InputLogPane::kValue].text   = std::format (L"{}, {}", dx, dy);
-    out[InputLogPane::kMeaning].text = L"HOST mouse moved " + out[InputLogPane::kValue].text;
+    out[InputLogPane::kMeaning].text = L"Mouse moved " + out[InputLogPane::kValue].text;
 }

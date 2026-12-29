@@ -276,18 +276,20 @@ uint32_t CommSignalGraph::GetDimmedTipColor (const IDxuiTheme & theme)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommSignalGraph::GetRowFill
+//  CommSignalGraph::GetRowMarkArgb
+//
+//  The accent, moved until it can be seen on the list, for the bar beside the
+//  rows in the graph's range.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t CommSignalGraph::GetRowFill (const IDxuiTheme & theme)
+uint32_t CommSignalGraph::GetRowMarkArgb (const IDxuiTheme & theme)
 {
-    constexpr uint32_t  kColorMask = 0x00FFFFFF;
-    constexpr uint32_t  kAlpha     = 0x38000000;
+    constexpr float  kMinContrast = 3.0f;
 
 
 
-    return (theme.Accent() & kColorMask) | kAlpha;
+    return DxuiColor::ComputeFillForContrast (theme.Accent(), theme.ContentBackground(), kMinContrast);
 }
 
 

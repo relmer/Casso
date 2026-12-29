@@ -393,8 +393,8 @@ namespace CommLogHexTests
 
 
         //  A zoom scrolls the list to the first row in the graph's cycles and
-        //  marks the rows in them. A row selected in the list ends the zoom, and
-        //  the marks with it.
+        //  marks the rows in them. The marks stay while rows are selected, until
+        //  the zoom is reset.
         TEST_METHOD (AZoomScrollsTheListAndMarksItsRows)
         {
             SerialLogWindow     log;
@@ -402,15 +402,11 @@ namespace CommLogHexTests
             int                 target = 0;
             auto                getMarked = [&]
             {
-                std::vector<DxuiListView::Cell>  cells;
-
                 marked.clear();
 
                 for (int row = 0; row < (int) log.serial->GetModel().GetView().size(); row++)
                 {
-                    log.serial->GetModel().ProvideRow (row, cells);
-
-                    if (cells[CommLogPane::kText].background != 0)
+                    if (log.list->IsRowMarked (row))
                     {
                         marked.push_back (row);
                     }
@@ -436,20 +432,29 @@ namespace CommLogHexTests
 
             Assert::AreEqual ((size_t) 1, getMarked());
             Assert::AreEqual (target, marked.front());
-            Assert::AreEqual (target, log.list->GetTopRow());
+            Assert::AreEqual (target - 2, log.list->GetTopRow(), L"the rows before the range are above it");
 
             log.list->SetSelectedRow (target + 5);
             log.Apply();
-            Assert::AreEqual ((size_t) 0, getMarked(), L"the graph is at the row");
+            Assert::AreEqual ((size_t) 1, getMarked(), L"the graph is at the row, and the marks stay");
+            Assert::AreEqual (target, marked.front());
+
+            Assert::IsTrue   (log.serial->ResetContentZoom());
+            Assert::AreEqual ((size_t) 0, getMarked());
         }
 
 
-        //  A block's bytes are in its parts, and text's in none.
+        //  A block's bytes are in its fields, each with a labeled box, and
+        //  text's in none.
         TEST_METHOD (ABlocksBytesHaveItsParts)
         {
             SerialLogWindow  log;
-            std::string      block ("\x01\x01\xFE", 3);
-            std::wstring     tip;
+            std::string            block ("\x01\x01\xFE", 3);
+            std::wstring           tip;
+            std::wstring           label;
+            std::vector<uint16_t>  regions (132);
+            uint32_t               argb   = 0;
+            const CommHexSource  & source = log.serial->GetHexContent().GetSource();
 
 
 
@@ -457,15 +462,26 @@ namespace CommLogHexTests
             block += (char) 0x80;
 
             log.Add (IoEventKind::SerialReceived, block);
-            Assert::IsTrue (log.serial->GetHexContent().GetPart (2)   == ITransferFrame::Part::Header);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (0)   == ITransferFrame::Part::Soh);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (1)   == ITransferFrame::Part::Number);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (2)   == ITransferFrame::Part::Complement);
             Assert::IsTrue (log.serial->GetHexContent().GetPart (3)   == ITransferFrame::Part::Data);
-            Assert::IsTrue (log.serial->GetHexContent().GetPart (131) == ITransferFrame::Part::Check);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (131) == ITransferFrame::Part::Checksum);
 
             Assert::IsTrue (log.serial->GetHexContent().GetSource().TryGetByteTip (0, tip));
-            Assert::IsTrue (tip.ends_with (L"\nHeader"), tip.c_str());
+            Assert::IsTrue (tip.ends_with (L"\nStart of the block"), tip.c_str());
+
+            source.ReadRegions (0, regions);
+            Assert::IsTrue   (regions[0] != regions[1] && regions[1] != regions[2] && regions[2] != regions[3], L"a box for each field");
+            Assert::AreEqual (regions[3], regions[130]);
+            Assert::IsTrue   (source.TryGetRegionStyle (regions[131], argb, label));
+            Assert::AreEqual (std::wstring (L"Sum"), label);
 
             log.Add (IoEventKind::SerialReceived, "HELLO\r");
             Assert::IsTrue (log.serial->GetHexContent().GetPart (0) == ITransferFrame::Part::None);
+
+            source.ReadRegions (0, std::span<uint16_t> (regions).first (1));
+            Assert::IsFalse (source.TryGetRegionStyle (regions[0], argb, label));
         }
 
 

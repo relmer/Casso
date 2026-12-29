@@ -4,6 +4,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/NetworkLogGrouper.h"
 
@@ -171,7 +172,7 @@ const wchar_t * CommLogPane::GetEventName (const IoEvent & event)
     {
     case IoEventKind::SerialReceived:
     case IoEventKind::SocketReceived:   return L"Received";
-    case IoEventKind::SerialOverrun:    return L"Lost";
+    case IoEventKind::SerialOverrun:    return L"Dropped (overrun)";
     case IoEventKind::SerialConnection: return (event.value != 0) ? L"Connected" : L"Disconnected";
     case IoEventKind::SocketState:      return L"State";
     case IoEventKind::NetworkRegister:  return L"Register";
@@ -277,7 +278,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true        },
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
-             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, m_isNetwork ? 90 : 165, true },
+             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, m_isNetwork ? 90 : 270, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  true        },
              { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
 }
@@ -422,6 +423,40 @@ bool CommLogPane::IsModemLine (const Row & row) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::GetFilterValue
+//
+//  Rows with bytes dropped are one value, whatever their counts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommLogPane::GetFilterValue (const Row & row, size_t column, const Cells & cells) const
+{
+    static constexpr std::wstring_view  kDropped = L" dropped (overrun)";
+    std::wstring                        text     = EventLogPane::GetFilterValue (row, column, cells);
+    size_t                              end      = (column == kDirection && !m_isNetwork) ? text.find (kDropped) : std::wstring::npos;
+    size_t                              start    = end;
+
+
+
+    if (end == std::wstring::npos)
+    {
+        return text;
+    }
+
+    while (start > 0 && (iswdigit (text[start - 1]) != 0 || (text[start - 1] == L',' && start < end)))
+    {
+        start--;
+    }
+
+    return (start == end) ? text : text.replace (start, end - start, L"some");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::GetFrameParts
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -484,7 +519,7 @@ size_t CommLogPane::GetLastEntry (size_t index) const
 //
 //  CommLogPane::SetDirectionCell
 //
-//  Bytes a program lost are in the row with the ones it received, so text and
+//  Bytes the port dropped are in the row with the ones it received, so text and
 //  blocks are whole, and the tip has the count of them.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -507,19 +542,20 @@ void CommLogPane::SetDirectionCell (
 
     if (isAllLost)
     {
-        text                = isModemLine ? L"From modem, lost" : L"Lost";
-        out[kDirection].tip = L"Bytes lost because the program hadn't read the previous byte yet";
+        text                = isModemLine ? L"From modem, dropped (overrun)" : L"Dropped (overrun)";
+        out[kDirection].tip = L"An overrun: each byte arrived before the program read the one before it, so the serial port dropped it";
     }
     else if (IsSerialArrival (event))
     {
         text  = isModemLine ? L"From modem" : L"Received";
-        text += (arrivals.lost > 0) ? L", some lost" : L"";
+        text += (arrivals.lost > 0) ? std::format (L", {} dropped (overrun)", DebuggerStatusText::FormatCount (arrivals.lost)) : std::wstring();
         text += TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (arrivals.errors));
     }
 
     if (arrivals.lost > 0 && !isAllLost)
     {
-        out[kDirection].tip = std::format (L"{} of {} bytes were lost because the program hadn't read the previous byte yet", arrivals.lost, arrivals.lost + arrivals.received);
+        out[kDirection].tip = std::format (L"An overrun: {} of {} bytes arrived before the program read the one before, so the serial port dropped them",
+                                           DebuggerStatusText::FormatCount (arrivals.lost), DebuggerStatusText::FormatCount (arrivals.lost + arrivals.received));
     }
 
     if (isModemLine && m_modemColor)

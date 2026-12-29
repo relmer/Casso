@@ -1090,6 +1090,7 @@ namespace EventLogPaneTests
             Assert::IsTrue  (input.IsColumnShown (InputLogPane::kCycle));
             Assert::IsFalse (input.IsColumnShown (InputLogPane::kAddress));
             Assert::IsTrue  (input.IsColumnShown (InputLogPane::kInstruction), L"a layout saved before the column has it added");
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kPc));
 
             disk.SetColumnShown  (DiskLogPane::kCycle,  false);
             input.SetColumnShown (InputLogPane::kCycle, false);
@@ -1137,11 +1138,11 @@ namespace EventLogPaneTests
             pane.Apply   (delta);
             pane.Refresh();
 
-            Assert::AreEqual (std::wstring (L"HOST JOY0 Y = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+            Assert::AreEqual (std::wstring (L"JOY0 Y = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
 
             pane.SetPairJoystick (0, false);
             pane.Refresh();
-            Assert::AreEqual (std::wstring (L"HOST PDL1 = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+            Assert::AreEqual (std::wstring (L"PDL1 = 200"), GetColumn (pane, InputLogPane::kMeaning)[1]);
 
             pane.SetLaneShown (InputLogPane::kPaddle, false);
             pane.Refresh();
@@ -1596,7 +1597,7 @@ namespace EventLogPaneTests
 
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
             Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=6;") != std::string::npos, L"saved with the version");
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=7;") != std::string::npos, L"saved with the version");
         }
 
 

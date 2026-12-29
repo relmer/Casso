@@ -232,12 +232,17 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     if (selectedKey != m_selectedKey)
     {
         m_isAtNewest = !selectedKey.has_value();
-        state.first.reset();
+        state        = m_range.Follow (state, selectedKey.has_value() ? std::optional<uint64_t> (selectedKey->second) : std::nullopt);
     }
     else if (newestKey != m_newestKey && isAtBottom && !isPast)
     {
         m_isAtNewest = true;
-        state.first.reset();
+        state        = m_range.Follow (state, std::nullopt);
+    }
+
+    if (!newestKey.has_value())
+    {
+        m_range.Clear();
     }
 
     m_navigator.GetZoom().Replace (state);
@@ -311,7 +316,7 @@ void LogGraphPart::Rebuild()
 
     if (m_log != nullptr && m_look.GetTheme() != nullptr)
     {
-        m_log->SetMarkedCycles (state.first.has_value() ? std::optional (ILogCycles::Range (first, last)) : std::nullopt, CommSignalGraph::GetRowFill (*m_look.GetTheme()));
+        m_log->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
     }
 
     //  With no rows yet, the window is being created.
@@ -360,6 +365,8 @@ void LogGraphPart::ShowBeside()
 
 void LogGraphPart::OnNavigated()
 {
+    m_range.OnNavigated (m_navigator.GetZoom().GetState());
+
     Rebuild();
 
     if (m_log != nullptr && m_navigator.GetZoom().GetState().first.has_value())
@@ -425,7 +432,12 @@ bool LogGraphPart::ResetZoom()
         return false;
     }
 
+    //  With the graph away from the range, the mark's removal can be the only
+    //  change.
+    m_range.Clear();
     m_navigator.Reset();
+    Rebuild();
+    m_layout.Repaint();
     return true;
 }
 

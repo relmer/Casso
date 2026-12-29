@@ -24,9 +24,9 @@
 class InputLogGrouper : public LogGrouper<InputEvent>
 {
 public:
-    using InstructionFn = std::function<std::wstring (const InputEvent & event)>;
+    using InstructionFn = std::function<void (const InputEvent & event, Cells & out)>;
 
-    //  `instruction` returns the Instruction column's text for a read.
+    //  `instruction` sets the PC and Instruction cells for a read.
     explicit InputLogGrouper (InstructionFn instruction) : m_instruction (std::move (instruction)) {}
 
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;

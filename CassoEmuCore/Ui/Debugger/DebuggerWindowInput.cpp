@@ -90,9 +90,10 @@ std::vector<DxuiListView *> DebuggerWindow::GetLists() const
 //
 //  DebuggerWindow::GetTextLists
 //
-//  Every list but the disassemblies, whose columns are code laid out as
-//  Visual Studio lays out its own. Each column is aligned on its own, so a
-//  column lines up in either face.
+//  Every list but the disassemblies, whose columns are code laid out as in
+//  Visual Studio, and the logs, whose columns are cycles, addresses, and
+//  instructions. Each column is aligned separately, so it lines up in either
+//  face.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -61,21 +61,6 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DeviceLogPane::FormatInstruction
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DeviceLogPane::FormatInstruction (const IoEvent & event) const
-{
-    return LogInstructionText::Format ((Word) event.block, event.code, m_symbol);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DeviceLogPane::GetFilterKey
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -264,8 +249,9 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Cycle",   DxuiTextHAlign::Right, 110,  true,       L"The CPU's cycle count since the last power cycle" },
              { L"Address", DxuiTextHAlign::Left,   70,  hasAddress, L"The address the CPU accessed or called" },
              { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
-             { L"Source",  DxuiTextHAlign::Left,  140,  hasSource,  L"The device or program the entry is from" },
-             { L"Instruction", DxuiTextHAlign::Left, 230, hasInstruction, L"The instruction and symbol at the PC" },
+             { L"Source",  DxuiTextHAlign::Left,  185,  hasSource,  L"The device or program the entry is from" },
+             { L"PC",      DxuiTextHAlign::Left,  130,  hasInstruction, L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left, 120, hasInstruction, L"The instruction at the PC" },
              { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
              { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
              { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file read or written. Blank until the program reads the directory." },
@@ -304,7 +290,7 @@ void DeviceLogPane::MakeCells (
 
     if (DeviceEventText::HasInstruction (event))
     {
-        out[kInstruction].text = FormatInstruction (event);
+        LogInstructionText::SetCells ((Word) event.block, event.code, m_symbol, out[kPc], out[kInstruction]);
     }
 
     if (event.slot > 0)

@@ -189,7 +189,7 @@ namespace DebuggerTests
             keyboard.SetPasteRemaining (12);
 
             Assert::AreEqual (std::string ("Return"), GetValue (keyboard, "Key"));
-            Assert::AreEqual (std::string ("12"),     GetValue (keyboard, "Paste left"));
+            Assert::AreEqual (std::string ("12"),     GetValue (keyboard, "Left to paste"));
             Assert::AreEqual (std::string ("off"),    GetValue (keyboard, "Open Apple"));
 
             machine.GetRefs().iieKeyboard->SetOpenApple (true);

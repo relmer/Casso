@@ -325,8 +325,10 @@ namespace VideoLogTests
             Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"the start row and the two changes");
             Assert::AreEqual (std::wstring (L"5 frames"),            GetColumn (pane, IoLogPane::kRepeats)[1]);
             Assert::AreEqual (std::wstring (L"Hi-res"),              GetColumn (pane, IoLogPane::kMode)[1]);
-            Assert::AreEqual (std::wstring (L"$0800 SPLIT: STA $C057"), GetColumn (pane, IoLogPane::kInstruction)[1]);
-            Assert::AreEqual (std::wstring (L"$0810"),               GetColumn (pane, IoLogPane::kInstruction)[2]);
+            Assert::AreEqual (std::wstring (L"$0800 SPLIT"),         GetColumn (pane, IoLogPane::kPc)[1]);
+            Assert::AreEqual (std::wstring (L"STA $C057"),           GetColumn (pane, IoLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"$0810"),               GetColumn (pane, IoLogPane::kPc)[2]);
+            Assert::AreEqual (std::wstring(),                        GetColumn (pane, IoLogPane::kInstruction)[2], L"no bytes in the entry");
             Assert::AreEqual (std::wstring (L"Horizontal blanking"), GetColumn (pane, IoLogPane::kBeam)[1]);
 
             pane.ProvideRow (1, cells);
@@ -409,7 +411,7 @@ namespace VideoLogTests
 
             Assert::AreEqual ((size_t) 4, events.size());
             Assert::AreEqual (std::wstring (L"VBL switch read, bit 7 off"),             events[2]);
-            Assert::AreEqual (std::wstring (L"Floating bus read in a loop, first $A0"), events[3]);
+            Assert::AreEqual (std::wstring (L"Floating bus read in a loop, first value $A0"), events[3]);
             Assert::AreEqual (std::wstring (L"Text"), GetColumn (pane, IoLogPane::kMode)[2], L"the mode at the read");
         }
 

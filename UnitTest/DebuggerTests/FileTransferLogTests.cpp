@@ -515,14 +515,14 @@ public:
     }
 
 
-    //  Each byte of a block, a header, and a packet is in one of its parts.
+    //  Each byte of a block, a header, and a packet is in one of its fields.
     TEST_METHOD (AFramesBytesAreInItsParts)
     {
         using Kind = TransferContext::Kind;
 
         auto  format = [] (Kind kind, std::string_view bytes)
         {
-            static constexpr char  kLetters[] = { '.', 'H', 'D', 'C' };
+            static constexpr char  kLetters[] = ".YXSBLNIQTHPFDEKC";
             TransferContext        context;
             std::string            text;
 
@@ -538,9 +538,11 @@ public:
 
 
 
-        Assert::AreEqual ("HHH" + std::string (128, 'D') + "C",  format (Kind::Xmodem, Block (1, Pad ("HELLO"), "\x74")));
-        Assert::AreEqual (std::string ("HHHHHHHHCCCC"),          format (Kind::ZmodemHeader, Bytes ("*\x18" "C\x0A\x00\x00\x00\x00\xBC\xEF\x92\x8C", 12)));
-        Assert::AreEqual (std::string ("HHHHC."),                format (Kind::Kermit, "\x01# N3\r"));
+        Assert::AreEqual ("XNI" + std::string (128, 'D') + "K",  format (Kind::Xmodem, Block (1, Pad ("HELLO"), "\x74")));
+        Assert::AreEqual (std::string ("BBBTPPPPCCCC"),          format (Kind::ZmodemHeader, Bytes ("*\x18" "C\x0A\x00\x00\x00\x00\xBC\xEF\x92\x8C", 12)));
+        Assert::AreEqual (std::string ("XLQTK."),                format (Kind::Kermit, "\x01# N3\r"));
+        Assert::AreEqual (std::string ("DDDDEECC"),              format (Kind::ZmodemData, Bytes ("AB\x18\x58\x18h\x12\x34", 8)), L"an escape is part of its byte, and the end's ZDLE is part of the end");
+        Assert::AreEqual (std::string ("YYXNI"),                 format (Kind::Xmodem, "\x16\x16\x01\x01\xFE"), L"WXMODEM's SYNs");
     }
 
 

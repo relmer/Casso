@@ -61,6 +61,10 @@ private:
     static int           GetTail    (Byte value);
     static const char  * GetName    (Byte type);
 
+    //  Whether the four bytes after the type are an offset in the file, and
+    //  not flags.
+    bool                 HasPosition () const { return GetType() == kAck || GetType() == kRpos || GetType() == kData || GetType() == kEof; }
+
     size_t               GetSize    () const { return kBodyBytes + (IsCrc32() ? sizeof (uint32_t) : sizeof (Word)); }
     Status               AddHex     (Byte value);
     bool                 IsCrcGood  () const;

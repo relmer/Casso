@@ -224,6 +224,28 @@ void CommHexSource::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommHexSource::ReadRegions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexSource::ReadRegions (uint64_t offset, std::span<uint16_t> out) const
+{
+    std::ranges::fill (out, uint16_t (0));
+
+    if (!m_region)
+    {
+        return;
+    }
+
+    ForEachByte (offset, out.size(), [this, &out] (const IoLogRow & row, Byte, size_t i) { out[i] = m_region ((size_t) (&row - m_rows->data())); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommHexSource::TryGetByteTip
 //
 ////////////////////////////////////////////////////////////////////////////////

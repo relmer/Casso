@@ -26,7 +26,7 @@ public:
     Status       Add      (Byte value) override;
     bool         IsTail   (Byte value) const override { return !IsEnded() && value == ZmodemEscape::kXon; }
     bool         IsEnded  () const override { return m_end != ZmodemEscape::kEndWait || m_hasXon; }
-    Part         GetPart  () const override { return m_hasXon ? Part::None : (m_end != 0) ? Part::Check : Part::Data; }
+    Part         GetPart  () const override;
     std::string  Format   () const override;
 
     size_t       GetSize  () const { return m_data.size(); }

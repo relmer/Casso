@@ -155,7 +155,7 @@ std::wstring InterruptLogGrouper::Format (const Request & request) const
     {
         text = std::format (L"Taken after {} cycles, ", DebuggerStatusText::FormatCount (taken - request.cycle));
 
-        text += request.ended.has_value() ? std::format (L"request ended after {} more", DebuggerStatusText::FormatCount (*request.ended - taken)) : L"request not ended yet";
+        text += request.ended.has_value() ? std::format (L"cleared {} cycles later", DebuggerStatusText::FormatCount (*request.ended - taken)) : L"not cleared yet";
     }
 
     if (request.since.has_value() && *request.since > 0)
@@ -189,8 +189,9 @@ void InterruptLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & 
 
     if (event.kind == IoEventKind::InterruptTaken)
     {
-        out[DeviceLogPane::kEvent].text       = (event.value != 0) ? L"Took an NMI" : L"Took an IRQ";
-        out[DeviceLogPane::kInstruction].text = LogInstructionText::Format (event.address, event.code, m_symbol);
+        out[DeviceLogPane::kEvent].text = (event.value != 0) ? L"Took an NMI" : L"Took an IRQ";
+
+        LogInstructionText::SetCells (event.address, event.code, m_symbol, out[DeviceLogPane::kPc], out[DeviceLogPane::kInstruction]);
 
         if (event.turnedOff != 0)
         {
@@ -229,7 +230,7 @@ void InterruptLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells 
 
     if (found != m_requests.end() && found->second.taken.has_value())
     {
-        out[DeviceLogPane::kInstruction].text = LogInstructionText::Format (found->second.address, found->second.code, m_symbol);
+        LogInstructionText::SetCells (found->second.address, found->second.code, m_symbol, out[DeviceLogPane::kPc], out[DeviceLogPane::kInstruction]);
     }
 
     if (found != m_requests.end() && found->second.handler != 0)
