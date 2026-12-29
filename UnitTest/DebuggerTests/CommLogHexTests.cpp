@@ -366,6 +366,44 @@ namespace CommLogHexTests
         }
 
 
+        //  A zoom into a gap between two rows has a mark in the list where the
+        //  gap is, and no row in it.
+        TEST_METHOD (AZoomIntoAGapIsMarkedBetweenTheRows)
+        {
+            constexpr uint64_t               kRowCycle = 6 * SerialLogWindow::kLineCycles;
+            constexpr int                    kZooms    = 12;
+            SerialLogWindow                  log;
+            const DxuiListView::RowRanges  * marked    = &log.list->GetMarkedRows();
+            const CommSignalGraph          & graph     = log.serial->GetGraph();
+            int                              target    = SerialLogWindow::kFirstRow + 5;
+            POINT                            gap       = {};
+
+
+
+            for (int i = 0; i < 20; i++)
+            {
+                log.Add (IoEventKind::SerialSent, "HELLO\r");
+            }
+
+            log.list->SetSelectedRow (target);
+            log.Apply();
+            Assert::IsTrue (graph.GetFirst() < kRowCycle && graph.GetLast() > kRowCycle, L"the row and the gap before it are in the graph");
+
+            //  Halfway from the graph's left edge to the row.
+            gap = log.GetGraphPoint ((float) (kRowCycle - graph.GetFirst()) / (float) (graph.GetLast() - graph.GetFirst()) / 2.0f);
+
+            for (int i = 0; i < kZooms; i++)
+            {
+                (void) log.Send (DxuiMouseEventKind::Wheel, gap, DxuiMouseButton::None, 1.0f);
+            }
+
+            Assert::IsTrue   (graph.GetLast() <= kRowCycle, L"the graph is in the gap");
+            Assert::AreEqual ((size_t) 1, marked->size());
+            Assert::AreEqual (marked->front().first, marked->front().second, L"no rows");
+            Assert::AreEqual (target, marked->front().first, L"above the row after the gap");
+        }
+
+
         //  A modem's commands and replies have separate directions, and
         //  the bar's toggle takes them out of the list.
         TEST_METHOD (AModemsCommandsAreMarkedAndCanBeHidden)

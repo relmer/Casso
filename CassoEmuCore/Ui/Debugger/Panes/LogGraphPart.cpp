@@ -309,10 +309,11 @@ void LogGraphPart::Rebuild()
         marked = (*m_rows)[*m_selected].event.cycle;
     }
 
-    m_graph->SetLanes     (std::move (lanes), std::move (shown), first, last, false);
-    m_graph->SetTimeScale (scale);
-    m_graph->SetMarker    (marked);
-    ShowBeside            ();
+    m_graph->SetLanes       (std::move (lanes), std::move (shown), first, last, false);
+    m_graph->SetTimeScale   (scale);
+    m_graph->SetMarker      (marked);
+    m_graph->SetMarkedRange (m_range.Get());
+    ShowBeside              ();
 
     if (m_log != nullptr && m_look.GetTheme() != nullptr)
     {

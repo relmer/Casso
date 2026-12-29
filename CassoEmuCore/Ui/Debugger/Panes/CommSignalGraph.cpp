@@ -278,18 +278,19 @@ uint32_t CommSignalGraph::GetDimmedTipColor (const IDxuiTheme & theme)
 //
 //  CommSignalGraph::GetRowMarkArgb
 //
-//  The accent, moved until it can be seen on the list, for the bar beside the
-//  rows in the graph's range.
+//  Amber, moved until it can be seen on the list, since the selection and the
+//  graph's marker are the accent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t CommSignalGraph::GetRowMarkArgb (const IDxuiTheme & theme)
 {
-    constexpr float  kMinContrast = 3.0f;
+    constexpr float     kMinContrast = 3.0f;
+    constexpr uint32_t  kAmber       = 0xFFFFB300;
 
 
 
-    return DxuiColor::ComputeFillForContrast (theme.Accent(), theme.ContentBackground(), kMinContrast);
+    return DxuiColor::ComputeFillForContrast (kAmber, theme.ContentBackground(), kMinContrast);
 }
 
 
@@ -577,6 +578,55 @@ void CommSignalGraph::PaintDrag (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::PaintRange
+//
+//  A bar under the marked cycles, below the lanes so it isn't over a signal,
+//  and a line up the lanes at each end of them that is inside the graph.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::PaintRange (
+    IDxuiPainter      & painter,
+    const IDxuiTheme  & theme,
+    float               bottom) const
+{
+    constexpr float  kBarDip = 3.0f;
+    uint32_t         argb    = GetRowMarkArgb (theme);
+    float            bar     = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (kBarDip)));
+    float            line    = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
+    float            top     = (float) m_boundsDip.top;
+    float            from    = 0.0f;
+    float            to      = 0.0f;
+
+
+
+    if (m_markedRange->first >= m_last || m_markedRange->second <= m_first)
+    {
+        return;
+    }
+
+    from = GetX (std::max (m_markedRange->first,  m_first));
+    to   = GetX (std::min (m_markedRange->second, m_last));
+
+    painter.FillRect (from, bottom, std::max (to - from, bar), bar, argb);
+
+    if (m_markedRange->first > m_first)
+    {
+        painter.FillRect (from, top, line, bottom - top, argb);
+    }
+
+    if (m_markedRange->second < m_last)
+    {
+        painter.FillRect (to, top, line, bottom - top, argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::Paint
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -629,6 +679,11 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
         painter.FillRect (left, y + laneH - 1.0f, width, 1.0f, theme.Divider());
         y += laneH;
+    }
+
+    if (m_markedRange.has_value())
+    {
+        PaintRange (painter, theme, y);
     }
 
     if (m_marker.has_value() && *m_marker >= m_first && *m_marker < m_last)

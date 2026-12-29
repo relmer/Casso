@@ -2135,8 +2135,10 @@ rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
 horizontal wheel, or a drag with the middle button pans it. Drag across the
 graph to zoom to that part of it. The mouse's back and forward buttons, or
 Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
-rows in that part of the graph and marks them with a bar at the left edge, a
-line above the first row and below the last, and a strip on the scroll bar. The
+rows in that part of the graph and marks them in amber, with a bar at the left
+edge, a line above the first row and below the last, and a strip on the scroll
+bar. If there are no rows in that part, a line marks its place in the list. The
+graph has an amber bar under the same part. The
 marks stay while you select rows, until you zoom to another part of the graph or
 press Ctrl+0. Selecting a row outside them moves the graph to that row, and
 selecting one inside them moves it back. The graphs of the other logs do the

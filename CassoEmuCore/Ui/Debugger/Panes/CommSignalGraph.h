@@ -77,7 +77,8 @@ public:
     //  The cycle at an x, the nearest on the graph for one off its lanes.
     uint64_t                 GetCycleAtX  (int x) const;
 
-    //  The fill behind the list's rows that are in a zoomed graph's cycles.
+    //  The color of the list's rows that are in a zoomed graph's cycles, and of
+    //  the bar under those cycles in the graph.
     static uint32_t          GetRowMarkArgb (const IDxuiTheme & theme);
 
     //  A line at a cycle, for the byte the hex view's caret is on; and the
@@ -85,6 +86,9 @@ public:
     void                     SetMarker    (std::optional<uint64_t> cycle)        { m_marker = cycle; }
     std::optional<uint64_t>  GetMarker    () const                               { return m_marker; }
     void                     SetDragRange (std::optional<std::pair<int, int>> x) { m_dragRange = x; }
+
+    //  The cycles whose rows are marked in the list, with a bar under them.
+    void                     SetMarkedRange (std::optional<std::pair<uint64_t, uint64_t>> cycles) { m_markedRange = cycles; }
 
     //  The pointer's x while it is over the lanes, for the line drawn there,
     //  or none; true when the line moves, appears or goes.
@@ -112,20 +116,22 @@ private:
     int    GetShownCount () const;
     float  GetX          (uint64_t cycle) const;
     void   PaintDrag     (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
+    void   PaintRange    (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
     void   PaintLevels   (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
     void   PaintStates   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const CommLane & lane, float top, float bottom) const;
 
-    std::vector<CommLane>               m_lanes;
-    std::vector<bool>                   m_shown;
-    uint64_t                            m_first     = 0;
-    uint64_t                            m_last      = 1;
-    bool                                m_isNetwork = false;
-    int                                 m_labelDip  = kLabelDip;
-    std::wstring                        m_name;
-    float                               m_laneDip   = (float) kLaneDip;
-    CommTimeScale                       m_scale;
-    std::optional<int>                  m_pointerX;
-    std::optional<uint64_t>             m_marker;
-    std::optional<std::pair<int, int>>  m_dragRange;
-    DxuiDpiScaler                       m_scaler;
+    std::vector<CommLane>                         m_lanes;
+    std::vector<bool>                             m_shown;
+    uint64_t                                      m_first       = 0;
+    uint64_t                                      m_last        = 1;
+    bool                                          m_isNetwork   = false;
+    int                                           m_labelDip    = kLabelDip;
+    std::wstring                                  m_name;
+    float                                         m_laneDip     = (float) kLaneDip;
+    CommTimeScale                                 m_scale;
+    std::optional<int>                            m_pointerX;
+    std::optional<uint64_t>                       m_marker;
+    std::optional<std::pair<int, int>>            m_dragRange;
+    std::optional<std::pair<uint64_t, uint64_t>>  m_markedRange;
+    DxuiDpiScaler                                 m_scaler;
 };

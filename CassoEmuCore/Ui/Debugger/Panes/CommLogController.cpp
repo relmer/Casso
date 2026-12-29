@@ -589,9 +589,10 @@ void CommLogController::UpdateGraph()
         CommGraph::BuildSerial (rows, port, first, last, lanes);
     }
 
-    m_graph->SetLanes     (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
-    m_graph->SetTimeScale (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
-    m_graph->SetMarker    (m_markedCycle);
+    m_graph->SetLanes       (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
+    m_graph->SetTimeScale   (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
+    m_graph->SetMarker      (m_markedCycle);
+    m_graph->SetMarkedRange (m_range.Get());
 
     if (m_look.GetTheme() != nullptr)
     {

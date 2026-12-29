@@ -1260,7 +1260,9 @@ private:
     }
 
     //  The ranges of the list's rows in the marked cycles. A row between two
-    //  of them that isn't an entry, such as a reset's, is in their range.
+    //  of them that isn't an entry, such as a reset's, is in their range. With no
+    //  entry in the cycles, the mark is where one would be in the list, unless it
+    //  is sorted.
     void  UpdateMarkedRows()
     {
         DxuiListView::RowRanges  ranges;
@@ -1294,7 +1296,29 @@ private:
             isJoined             = true;
         }
 
+        if (ranges.empty() && m_markedCycles.has_value() && m_sortColumn < 0 && !m_view.empty())
+        {
+            int  place = (int) FindRowAfter (m_markedCycles->second);
+
+            ranges.push_back ({ place, place });
+        }
+
         m_list->SetMarkedRows (std::move (ranges), m_markArgb);
+    }
+
+    //  The first of the list's rows that is an entry at or after a cycle, or the
+    //  number of rows.
+    size_t  FindRowAfter (uint64_t cycle) const
+    {
+        for (size_t i = 0; i < m_view.size(); i++)
+        {
+            if (m_view[i] != kTopRow && m_rows.GetRows()[(size_t) m_view[i]].kind == DebugLogRowKind::Event && GetGraphCycle ((size_t) m_view[i]) >= cycle)
+            {
+                return i;
+            }
+        }
+
+        return m_view.size();
     }
 
     //  After newer rows were added at the end of the list. Once there is an
