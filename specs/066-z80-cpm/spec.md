@@ -63,7 +63,7 @@ At the `A>` prompt the user runs the programs on the disk: `STAT`, `PIP` to copy
 
 **Why this priority**: A prompt alone runs nothing. Programs exercise most of the Z80's instructions and every switch between the two processors.
 
-**Independent Test**: Boot CP/M, copy a file from A: to a formatted disk in B: with `PIP`, restart from that disk's copy of the file list, and compare the copied file with the original. Start MBASIC, enter a short program, and run it.
+**Independent Test**: Boot CP/M, copy a file from A: to a formatted disk in B: with `PIP`, and compare the copied file with the original. Start MBASIC, enter a short program, and run it.
 
 **Acceptance Scenarios**:
 
@@ -214,7 +214,7 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 #### Tests
 
 - **FR-040**: The unit suite MUST run a subset of published per-instruction Z80 vectors that covers every opcode, with the full set run by a script on demand, as the 6502's Harte vectors are.
-- **FR-041**: A scenario test MUST run the ZEXDOC and ZEXALL exercisers on the Z80 with a stub for the CP/M calls they make. A run MUST finish in less than 15 minutes, or be split into runs that do.
+- **FR-041**: If the owner allows the download of the ZEXDOC and ZEXALL exercisers (research.md, R5), a scenario test MUST run them on the Z80 with a stub for the CP/M calls they make. A run MUST finish in less than 15 minutes, or be split into runs that do. Without that decision, FR-040 and FR-043 are the Z80's tests.
 - **FR-042**: Machine tests MUST cover passing control in both directions, address translation, reset during Z80 execution, clock advance, bank selection, and the clock registers, with Z80 and 6502 programs built in memory.
 - **FR-043**: Scenario tests MUST boot the stock CP/M 2.23 disk on a //e and a ][+ with a SoftCard, and the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3, to the `A>` prompt.
 
@@ -230,12 +230,12 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 ### Measurable Outcomes
 
 - **SC-001**: The CP/M 2.23 disk boots to `A>` on a //e and on a ][+ with a SoftCard, and the CP/AM 5.1 disk boots to `A>` on a //c with a Z-RAM Ultra 3, with no file for the user to supply other than the disk.
-- **SC-002**: Every per-instruction vector passes, and ZEXDOC and ZEXALL report OK for every group.
+- **SC-002**: Every per-instruction vector passes. ZEXDOC and ZEXALL report OK for every group, if FR-041 applies.
 - **SC-003**: A file copied between two disks under CP/M matches its original.
 - **SC-004**: On each card, the first menu or prompt of at least one of WordStar, dBASE II, and Turbo Pascal appears.
 - **SC-005**: At each Z-RAM Ultra size, the manual's bank-finding routine reports the banks in the manual's chart.
-- **SC-006**: With no Z80 card, every existing suite passes and the 6502's speed at full throttle is within measurement noise of today's.
-- **SC-007**: CP/M's boot to `A>` doesn't take longer in emulated time than the same disk's 6502 loader needs plus the Z80's work at the card's rate.
+- **SC-006**: With no Z80 card, every existing suite passes and the 6502's speed at full throttle is within 2% of the speed measured before the change.
+- **SC-007**: Each stock disk boots to `A>` within 30 seconds of emulated time.
 
 ## Sources and Unknowns
 

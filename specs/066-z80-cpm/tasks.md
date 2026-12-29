@@ -67,17 +67,17 @@
 ### Tests first
 
 - [ ] T020 [P] [US1] Add `UnitTest/EmuTests/Z80AddressMapTests.cpp`: every row of the FR-015 table, both ends of each range, and that the map is one-to-one over 64 KB
-- [ ] T021 [US1] Add `UnitTest/EmuTests/Z80CardTests.cpp` to `MachineTests/MachineTests.vcxproj`: a 6502 write to $C400 starts a Z80 program placed at $1000; the Z80's write to E400H returns to the 6502 at the next instruction; a read of $C400 doesn't switch; the Z80 starts at 0 after reset and continues otherwise; a reset during Z80 execution returns to the 6502; machine cycles advance by half the T-states; a pending IRQ is taken by the 6502 after the switch back; `IN` returns $FF; a Z80 write to E010H clears the keyboard strobe
+- [ ] T021 [US1] Add `UnitTest/EmuTests/Z80CardTests.cpp` to `MachineTests/MachineTests.vcxproj`: a 6502 write to $C400 starts a Z80 program placed at $1000; the Z80's write to E400H returns to the 6502 at the next instruction; a read of $C400 doesn't switch; the Z80 starts at 0 after reset and continues otherwise; a reset during Z80 execution returns to the 6502; machine cycles advance by half the T-states; a pending IRQ is taken by the 6502 after the switch back; `IN` returns $FF; a Z80 write to E010H clears the keyboard strobe; `HALT` advances the machine's clock until a reset; a read of the card's $C0n0 range and of $C800 returns what an empty slot returns (FR-022)
 
 ### Implementation
 
 - [ ] T022 [P] [US1] Add `CassoEmuCore/Machines/Apple2/Common/Z80AddressMap.h` and `.cpp`
 - [ ] T023 [P] [US1] Add `CassoEmuCore/Core/ICoprocessor.h` as in `contracts/z80-bus.md`
 - [ ] T024 [US1] Add `CassoEmuCore/Machines/Apple2/Common/Z80Card.h` and `.cpp`: a `MemoryDevice` on the control page, `IZ80Bus` over `MemoryBus` through `Z80AddressMap`, `ICoprocessor` with "tStatesPerCycle: 2" and the remainder, floating-bus reads, and soft reset and power cycle that stop and reset the Z80
-- [ ] T025 [US1] Call the coprocessor from `MachineHost::StepOne` in `CassoEmuCore/Shell/MachineHost.cpp` and `.h`, and check that `RunCycles` terminates when a step returns 0 cycles
-- [ ] T026 [US1] Add `kpszSoftCardDevice = "softcard"` to `CassoEmuCore/Core/MachineConfig.h`, register `Z80Card::Create` in `CassoEmuCore/Core/ComponentRegistry.cpp`, and wire the card to the host in `CassoEmuCore/Shell/MachineBuilder.cpp`
+- [ ] T025 [US1] Call the coprocessor from `MachineHost::StepOne` in `CassoEmuCore/Shell/MachineHost.cpp` and `.h`, and check that `RunCycles` terminates when a step returns 0 cycles, with a machine test that a slice of N cycles at each speed setting advances the clock by N while the Z80 runs (FR-020)
+- [ ] T026 [US1] Add `kpszSoftCardDevice = "softcard"` to `CassoEmuCore/Core/MachineConfig.h`, register `Z80Card::Create` in `CassoEmuCore/Core/ComponentRegistry.cpp`, and wire the card to the host in `CassoEmuCore/Shell/MachineBuilder.cpp`, with no entry in `Resources/AssetCatalog.json` (FR-024)
 - [ ] T027 [US1] Add the SoftCard to the add-on cards in `CassoEmuCore/Ui/Settings/SlotCards.cpp`, in one slot at a time, with the proposed label from `contracts/settings.md` marked as waiting for approval, and extend `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/MachineConfigTests.cpp`
-- [ ] T028 [US1] Add `ScenarioTests/CpmBootTests.cpp`: boot the stock CP/M 2.23 disk on a //e and on a ][+ with a SoftCard in slot 4 until the text screen has `A>`, type `DIR`, and check a file from the disk's directory; fail when the disk can't be fetched
+- [ ] T028 [US1] Add `ScenarioTests/CpmBootTests.cpp`: boot the stock CP/M 2.23 disk on a //e and on a ][+ with a SoftCard in slot 4 until the text screen has `A>`, within 30 seconds of emulated time (SC-007), type `DIR`, and check a file from the disk's directory; fail when the disk can't be fetched
 - [ ] T029 [US1] Add a test to `ScenarioTests/CpmBootTests.cpp` that the same disk on a //e with no SoftCard ends at the loader's message
 
 **Checkpoint**: CP/M boots on a SoftCard. Commit.
@@ -93,9 +93,9 @@
 - [ ] T030 [US2] Decode the Z-RAM Ultra 2 GAL fuse maps from the Apple II Documentation Project (research R9) and write the equations and the control page they imply, or that they don't settle it, in `specs/066-z80-cpm/research.md`
 - [ ] T031 [US2] Read how a write to $C100-$CFFF is dispatched on a //c (`Apple2cRomBank`, `CxxxRomRouter`, `MemoryBus::WriteByte`) and write the chosen way to deliver control-page writes to a `Z80Card` in `specs/066-z80-cpm/research.md` (research R7)
 - [ ] T032 [US2] Add `zramUltraModel` and `zramUltraKB` to `CassoEmuCore/Core/MachineConfig.h` and `.cpp` with the validation in `data-model.md` ("a size the model can't have becomes the nearest smaller size, or 256"), and to `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, with tests in `UnitTest/EmuTests/MachineConfigTests.cpp`
-- [ ] T033 [US2] Add `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.h` and `.cpp` with the model and, for model 3, a `Z80Card` on the control page constant, built by `CassoEmuCore/Shell/MachineBuilder.cpp` for a //c only
+- [ ] T033 [US2] Add `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.h` and `.cpp` with the model and, for model 3, a `Z80Card` on the control page constant with the T-state rate constant (FR-019), built by `CassoEmuCore/Shell/MachineBuilder.cpp` for a //c only
 - [ ] T034 [US2] Add machine tests to `UnitTest/EmuTests/ZRamUltraTests.cpp` (in `MachineTests.vcxproj`): on a //c with model 3 a write to the control page starts the Z80 and the firmware ROM reads the same at that page; with model 1, 2, or none the write does nothing
-- [ ] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3 boots to `A>` in 80 columns, and on a //c with model 2 ends at the loader's message
+- [ ] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3 boots to `A>` in 80 columns within 30 seconds of emulated time, and on a //c with model 2 ends at the loader's message
 
 **Checkpoint**: CP/AM boots on a //c. Commit.
 
@@ -124,10 +124,10 @@
 **Independent Test**: `scripts\RunTests.ps1 -Build -Filter ZRamUltra`.
 
 - [ ] T041 [US4] Check whether `MemoryBus` accepts a null page that sends an access to the device list, choose how an unpopulated bank is mapped, and write it in `specs/066-z80-cpm/research.md` (research R8)
-- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write
+- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write; a //c with the board and the memory expansion card of spec 063 has both (FR-033)
 - [ ] T043 [US4] Add the bank set and `SelectAuxBank` to `CassoEmuCore/Machines/Apple2/Apple2e/Apple2eMmu.h` and `.cpp`, with a separate accessor for the video's bank 0, and no change in behavior with one bank
 - [ ] T044 [US4] Handle the $C073 write in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, keeping the paddle strobe, and size the bank set from `zramUltraKB` ("256 or 512 for model 1. 256, 512, 768, or 960 for models 2 and 3")
-- [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, labels from `contracts/settings.md` marked as waiting for approval, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
+- [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, neither list on a //c Plus (FR-025), labels from `contracts/settings.md` marked as waiting for approval, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
 - [ ] T046 [US4] Add to `ScenarioTests/CpmBootTests.cpp`: under CP/AM on a //c with model 3 and 512 KB, run `RAMDRIVE` and copy a file to the RAM drive and back
 
 **Checkpoint**: Commit.
