@@ -523,9 +523,9 @@ namespace VideoLogTests
             //  The frame at the pointer while it is on the graph, whose rows
             //  have no more in them than the frame's.
             (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { (graph.left + graph.right) / 2, (graph.top + graph.bottom) / 2 } });
-            Assert::IsFalse (log->GetGraphPart()->GetFrameView().GetMark().has_value(), L"the pointer's frame and not the selected row's");
+            Assert::AreEqual ((uint32_t) (log->GetGraphPart()->GetGraph().GetCycleAtX ((graph.left + graph.right) / 2) % kFrame), log->GetGraphPart()->GetFrameView().GetMark().value_or (0), L"the pointer's place in its frame");
             (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Leave });
-            Assert::IsTrue  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
+            Assert::AreEqual (160 * kLine, log->GetGraphPart()->GetFrameView().GetMark().value_or (0), L"the selected row's again");
 
             middle = { (picture.left + picture.right) / 2, (picture.top + picture.bottom) / 2 };
             Assert::IsTrue (log->GetGraphPart()->GetFrameView().TryGetTipAt (middle, tip));

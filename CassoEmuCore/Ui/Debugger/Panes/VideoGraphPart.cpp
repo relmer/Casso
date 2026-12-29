@@ -162,16 +162,18 @@ void VideoGraphPart::PointBeside (const Rows & rows, uint64_t cycle, uint64_t be
 {
     uint64_t                            start = 0;
     std::vector<VideoFrameModes::Span>  spans = VideoFrameModes::BuildAt (rows, cycle, before, start);
+    std::optional<uint32_t>             mark;
     std::wstring                        time;
 
 
 
     if (!spans.empty())
     {
+        mark = (uint32_t) std::min<uint64_t> (cycle - std::min (cycle, start), VideoTiming::kCyclesPerFrame - 1);
         time = FormatStart (rows, before, start);
     }
 
-    m_picture->SetFrame (std::move (spans), std::nullopt, std::move (time));
+    m_picture->SetFrame (std::move (spans), mark, std::move (time));
 }
 
 

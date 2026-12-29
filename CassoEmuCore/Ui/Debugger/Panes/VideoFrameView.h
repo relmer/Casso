@@ -15,8 +15,9 @@
 //
 //  A picture of one video frame: its 262 scanlines from top to bottom and the
 //  65 cycles of each from left to right, with a band for each display mode and
-//  a mark at the video log's selected change. The blanking is dimmed. Under it
-//  is the time the frame started at. A tip at the pointer has the scanline, the
+//  a mark at the video log's selected change, or at the pointer's place on the
+//  graph. The blanking has a color of no mode. Under the picture is the time
+//  the frame started at. A tip at the pointer has the scanline, the
 //  cycle in it and the mode there.
 //
 //  Bounds are pixels, like every Dxui control.
@@ -30,7 +31,7 @@ public:
 
     static constexpr int  kCaptionDip = 16;
 
-    //  The marked change's cycle in the frame, or none, and the frame's time.
+    //  The marked cycle in the frame, or none, and the frame's time.
     void  SetFrame (Spans spans, std::optional<uint32_t> mark, std::wstring time);
 
     const Spans              & GetSpans () const { return m_spans; }
@@ -59,6 +60,10 @@ private:
     float  GetY       (uint32_t scanline) const;
     void   PaintSpan  (IDxuiPainter & painter, const VideoFrameModes::Span & span) const;
     void   PaintLabel (IDxuiTextRenderer & text, const IDxuiTheme & theme, const VideoFrameModes::Span & span) const;
+
+    //  The first of two texts if it fits in an area, or else the second; none
+    //  in an area lower than a line of text.
+    void   PaintFit   (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height, const std::wstring & longer, const std::wstring & shorter, uint32_t color) const;
 
     Spans                    m_spans;
     std::optional<uint32_t>  m_mark;
