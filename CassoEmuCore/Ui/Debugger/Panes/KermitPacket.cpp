@@ -193,8 +193,7 @@ bool KermitPacket::IsCheckGood (
 
 std::string KermitPacket::GetData() const
 {
-    char         type       = GetCheckType();
-    size_t       checkBytes = (type == '3') ? 3 : (type == '2' || type == 'B') ? 2 : 1;
+    size_t       checkBytes = GetCheckSize();
     size_t       first      = IsLong() ? kLongHeadBytes : kTypeAt + 1;
     std::string  data;
 
@@ -340,4 +339,53 @@ std::string KermitPacket::Format() const
     }
 
     return std::format ("Kermit packet {}, {}{}", GetSequence(), FormatType(), FormatCheck());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KermitPacket::GetCheckSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t KermitPacket::GetCheckSize() const
+{
+    char  type = GetCheckType();
+
+
+
+    return (type == '3') ? 3 : (type == '2' || type == 'B') ? 2 : 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KermitPacket::GetPart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part KermitPacket::GetPart() const
+{
+    size_t  count = m_bytes.size();
+    size_t  head  = (count > kLengthAt && IsLong()) ? kLongHeadBytes : kTypeAt + 1;
+
+
+
+    if (m_hasLineEnd)
+    {
+        return Part::None;
+    }
+
+    if (count <= head)
+    {
+        return Part::Header;
+    }
+
+    return (count + GetCheckSize() > GetSize()) ? Part::Check : Part::Data;
 }

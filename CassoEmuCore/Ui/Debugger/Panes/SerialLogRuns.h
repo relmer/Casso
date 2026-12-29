@@ -15,13 +15,16 @@
 //  SerialLogRuns
 //
 //  The serial log's bytes grouped into runs, one for each row of the list. A
-//  run is bytes one port sent, received or lost, one after another, with the
-//  same receive errors. Bytes going the other way don't end it, so a line and
-//  its echo are two runs and not a run for each byte. It ends:
+//  run is bytes one port sent, or bytes that arrived at it, one after another.
+//  Bytes the port lost are in the run too, so text and blocks are whole. Bytes
+//  going the other way don't end it, so a line and its echo are two runs and not
+//  a run for each byte. It ends:
 //
 //      after a line of text and its CR, LF or both
 //      after kMaxBytes
-//      at a pause longer than kMaxPauseCycles
+//      at a pause longer than kMaxPauseCycles, or for a modem command typed a
+//      key at a time, longer than kMaxCommandPauseCycles
+//      at a byte with other receive errors, outside a file transfer's block
 //      once more than kMaxTurnBytes went the other way, an answer and not
 //      an echo
 //      when the port's connection opens or closes
@@ -44,6 +47,17 @@ public:
     static constexpr size_t    kMaxBytes       = 64;
     static constexpr uint64_t  kMaxPauseCycles = 512'000;    // half a second at 1 MHz
     static constexpr size_t    kMaxTurnBytes   = 4;
+
+    static constexpr uint64_t  kMaxCommandPauseCycles = 30'000'000;    // half a minute at 1 MHz
+
+    //  How many of a run's bytes were received and lost, and the receive
+    //  errors any of them had.
+    struct Arrivals
+    {
+        size_t  received = 0;
+        size_t  lost     = 0;
+        Byte    errors   = 0;
+    };
 
     static bool  IsByte (const IoEvent & event);
 
@@ -68,6 +82,8 @@ public:
     //  The same bytes' rows.
     void    GetRows         (const Rows & rows, size_t first, uint64_t before, std::vector<size_t> & outRows) const;
 
+    Arrivals  CountArrivals (const Rows & rows, size_t first, uint64_t before) const;
+
 private:
     static constexpr size_t  kTailRows = 3;
     static constexpr size_t  kNone     = SIZE_MAX;
@@ -79,7 +95,10 @@ private:
         size_t    count      = 0;
         size_t    turnCount  = 0;    // bytes the other way since the last byte
         uint64_t  lastCycle  = 0;
-        Byte      errors     = 0;
+
+        std::optional<Byte>  errors;     // of the bytes received
+        std::string          begin;      // the first characters of its text, in capitals
+
         bool      hasText    = false;
         bool      hasReturn  = false;    // a CR after text
         bool      isLineDone = false;    // an LF after text
@@ -92,23 +111,35 @@ private:
         TransferContext                  context;
         ITransferFrame::Status           status = ITransferFrame::Status::None;
         std::vector<Byte>                head;
+
+        //  The run before a byte in the middle of it that may be a block's
+        //  first. The two are one run again if it isn't.
+        std::unique_ptr<Run>             before;
     };
 
-    using Key = std::pair<Byte, IoEventKind>;    // the port, and which way
+    using Key = std::pair<Byte, IoEventKind>;    // the port, and SerialSent or SerialReceived
 
+    static Key   GetKey       (const IoEvent & event);
     static Byte  GetCharacter (Byte value);
     static bool  IsPadded     (const Run & run) { return run.count > 0 && run.frame == nullptr && run.tail[0].second == ZmodemHeader::kPad; }
 
+    static bool  IsPaused    (const Run & run, uint64_t cycle);
+    static bool  IsCommand   (const Run & run, Byte next);
+    static void  Append      (Run & run, const IoLogRow & row, size_t index);
+
     bool  CanExtend      (const Run & run, const IoLogRow & row) const;
+    bool  IsBlockStart   (const Run & run, const IoLogRow & row) const;
     bool  IsInReply      (const Run & run, const Key & key) const;
     bool  IsHeaderStart  (const Run & run, Byte port, bool isSent, Byte value) const;
     void  StartHeader    (Run & run, Byte port);
     void  StartFrame     (Run & run, const TransferContext & context);
-    void  AddToFrame     (Run & run, Byte port, bool isSent, Byte value);
+    void  AddToFrame     (const Rows & rows, Run & run, const Key & key, Byte value);
     void  RetryAsKermit  (Run & run, Byte port);
+    void  Rejoin         (const Rows & rows, Run & run, const Key & key);
 
-    void  AddByte     (const IoLogRow & row, size_t index);
-    void  ClosePort   (Byte port);
+    void  AddByte     (const Rows & rows, size_t index);
+    void  CloseAll    (const Rows & rows);
+    void  ClosePort   (const Rows & rows, Byte port);
     void  CloseEnded  (const Rows & rows);
 
     std::vector<size_t>  m_next;             // each byte's next in its run, or kNone

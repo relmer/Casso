@@ -33,10 +33,14 @@ public:
     bool         IsTail      (Byte value) const override { return !m_hasLineEnd && IsLineEnd (value); }
     bool         IsEnded     () const override { return m_hasLineEnd; }
     bool         IsRestart   (Byte value) const override { return !m_bytes.empty() && value == m_bytes.front(); }
+    Part         GetPart     () const override;
     std::string  Format      () const override;
 
     char         GetType     () const { return (char) GetCharacter (m_bytes[kTypeAt]); }
     int          GetSequence () const { return GetNumber (kSequenceAt); }
+
+    //  The check type, '1' to '3' or 'B', or 0 for one that isn't found.
+    char         GetCheckType () const;
 
     //  The characters between the type and the check.
     std::string  GetData     () const;
@@ -57,7 +61,7 @@ private:
 
     //  The packet's bytes from its SOH, or 0 before its length is there.
     size_t       GetSize      () const;
-    char         GetCheckType () const;
+    size_t       GetCheckSize () const;
     bool         IsCheckGood  (char type, bool isMasked) const;
     bool         IsCheckGood  (char type) const { return IsCheckGood (type, false) || IsCheckGood (type, true); }
     std::string  FormatCheck  () const;

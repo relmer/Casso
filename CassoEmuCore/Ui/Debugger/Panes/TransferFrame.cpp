@@ -75,6 +75,50 @@ std::string TransferFrame::Format (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TransferFrame::GetParts
+//
+//  A Kermit packet's check has one to three characters, and with no start of the
+//  transfer in the log, only the whole packet determines how many.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ITransferFrame::Part> TransferFrame::GetParts (
+    const TransferContext  & context,
+    std::span<const Byte>    bytes)
+{
+    TransferContext                    found  = context;
+    std::unique_ptr<ITransferFrame>    frame  = Make (context);
+    std::vector<ITransferFrame::Part>  parts;
+    ITransferFrame::Status             status = ITransferFrame::Status::Partial;
+
+
+
+    if (context.kind == TransferContext::Kind::Kermit && context.check == 0)
+    {
+        for (size_t i = 0; i < bytes.size() && status == ITransferFrame::Status::Partial; i++)
+        {
+            status = frame->Add (bytes[i]);
+        }
+
+        found.check = (status == ITransferFrame::Status::Whole) ? static_cast<const KermitPacket &> (*frame).GetCheckType() : (char) 0;
+        frame       = Make (found);
+    }
+
+    for (Byte value : bytes)
+    {
+        (void) frame->Add (value);
+        parts.push_back (frame->GetPart());
+    }
+
+    return parts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TransferFrame::FormatCheck
 //
 ////////////////////////////////////////////////////////////////////////////////

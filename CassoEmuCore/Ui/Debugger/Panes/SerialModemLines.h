@@ -17,7 +17,8 @@
 //  nothing for it and a rebuilt log has the same marks.
 //
 //  Outside a call, a sent line that starts with AT or A/ is a command, and a
-//  received line that is a command's echo or a result code is a reply. A
+//  line that arrives and is a command's echo or a result code is a reply,
+//  whether or not the program read it before the next byte arrived. A
 //  call starts at CONNECT, or at a connection after a dial or an answer, and
 //  ends at NO CARRIER, at a disconnection, or at OK after the +++ escape.
 //
@@ -43,11 +44,16 @@ private:
         bool  isConnectDue     = false;    // connected, with CONNECT to come
         bool  isEscaping       = false;    // +++ was sent in a call
         bool  hasSentCommand   = false;
+
+        std::string  command;              // the last one sent, for its echo
     };
 
     static std::string  GetLine     (const Rows & rows, const SerialLogRuns & runs, size_t first);
     static bool         IsCommand   (const std::string & line) { return line.starts_with ("AT") || line.starts_with ("A/"); }
     static bool         IsResult    (const std::string & line);
+
+    //  Part of the last command, from an echo that was cut up or partly lost.
+    static bool         IsEcho      (const Port & port, const std::string & line) { return line.size() > 1 && port.command.find (line) != std::string::npos; }
 
     static bool         ReadSent       (Port & port, const std::string & line);
     static bool         ReadReceived   (Port & port, const std::string & line);

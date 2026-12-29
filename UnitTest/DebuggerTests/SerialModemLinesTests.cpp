@@ -137,13 +137,22 @@ public:
     }
 
 
-    //  A reply that was lost isn't marked, and the call after it is.
-    TEST_METHOD (ALostReplyIsNotMarked)
+    //  A reply the program didn't read in time is the modem's too.
+    TEST_METHOD (ALostReplyIsTheModems)
     {
         Send ("ATDTHOST\r"); Open(); Add (IoEventKind::SerialOverrun, "CONNECT\r\n");
         Receive ("OK\r\n");
 
-        Assert::AreEqual (std::string ("ATDTHOST*|CONNECT|OK"), GetMarks());
+        Assert::AreEqual (std::string ("ATDTHOST*|CONNECT*|OK"), GetMarks());
+    }
+
+
+    //  An echo with bytes missing at its ends is the modem's.
+    TEST_METHOD (PartOfAnEchoIsTheModems)
+    {
+        Send ("ATDTHOST\r"); Receive ("TDTHO"); Receive ("ZZ\r\n");
+
+        Assert::AreEqual (std::string ("ATDTHOST*|TDTHO*|ZZ"), GetMarks());
     }
 
 

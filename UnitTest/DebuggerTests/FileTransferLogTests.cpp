@@ -480,6 +480,70 @@ public:
     }
 
 
+    //  Bytes the program didn't read in time are part of the block they were
+    //  sent in, and so are bytes with receive errors.
+    TEST_METHOD (ABlockWithLostBytesIsABlock)
+    {
+        std::string  block = Block (1, Pad ("HELLO"), "\x74");
+
+
+
+        Receive ("START YOUR RECEIVE NOW\r\n");
+        Send    ("\x15");
+        Receive (block.substr (0, 2));
+        Add     (IoEventKind::SerialOverrun, block.substr (2, 60));
+        Receive (block.substr (62));
+        Send    ("\x06");
+
+        Assert::AreEqual (std::string ("R:START YOUR RECEIVE NOW..|S:NAK|R:XMODEM block 1, checksum good|S:ACK|"), GetRows());
+    }
+
+
+    //  A block can begin right after a prompt, or after the echo of the NAK that
+    //  requested it. An SOH in the middle of text isn't the start of one.
+    TEST_METHOD (ABlockCanBeginInTheMiddleOfARow)
+    {
+        std::string  block = Block (1, Pad ("HELLO"), "\x74");
+
+
+
+        Receive ("READY>" + block);
+        Receive ("\x15" + block);
+        Receive ("AB\x01" "CD\r");
+
+        Assert::AreEqual (std::string ("R:READY>|R:XMODEM block 1, checksum good|R:NAK|R:XMODEM block 1, checksum good|R:AB.CD.|"), GetRows());
+    }
+
+
+    //  Each byte of a block, a header, and a packet is in one of its parts.
+    TEST_METHOD (AFramesBytesAreInItsParts)
+    {
+        using Kind = TransferContext::Kind;
+
+        auto  format = [] (Kind kind, std::string_view bytes)
+        {
+            static constexpr char  kLetters[] = { '.', 'H', 'D', 'C' };
+            TransferContext        context;
+            std::string            text;
+
+            context.kind = kind;
+
+            for (ITransferFrame::Part part : TransferFrame::GetParts (context, std::span<const Byte> ((const Byte *) bytes.data(), bytes.size())))
+            {
+                text += kLetters[(size_t) part];
+            }
+
+            return text;
+        };
+
+
+
+        Assert::AreEqual ("HHH" + std::string (128, 'D') + "C",  format (Kind::Xmodem, Block (1, Pad ("HELLO"), "\x74")));
+        Assert::AreEqual (std::string ("HHHHHHHHCCCC"),          format (Kind::ZmodemHeader, Bytes ("*\x18" "C\x0A\x00\x00\x00\x00\xBC\xEF\x92\x8C", 12)));
+        Assert::AreEqual (std::string ("HHHHC."),                format (Kind::Kermit, "\x01# N3\r"));
+    }
+
+
     //  At an earlier position of the log, only the first bytes are there.
     TEST_METHOD (AFrameIsIncompleteUntilItsLastByte)
     {

@@ -201,3 +201,26 @@ std::string ZmodemHeader::Format() const
 
     return text + ", " + TransferFrame::FormatCheck (true, IsCrcGood());
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZmodemHeader::GetPart
+//
+//  A hex digit or an escape is part of the byte it begins.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part ZmodemHeader::GetPart() const
+{
+    size_t  count = m_bytes.size() + ((m_digit >= 0) ? 1 : 0);
+
+
+
+    return (m_tail != 0)         ? Part::None
+         : (count <= kBodyBytes) ? Part::Header
+                                 : Part::Check;
+}

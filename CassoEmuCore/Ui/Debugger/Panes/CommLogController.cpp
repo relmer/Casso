@@ -78,6 +78,12 @@ void CommLogController::CreateControls()
 
     m_graph = m_paneWindow.CreateChild<CommSignalGraph>();
     m_graph->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
+
+    if (IsNetwork())
+    {
+        m_graph->SetLabels (CommSignalGraph::kSocketLabelDip, L"");
+    }
+
     m_model = std::make_unique<CommLogPane> (m_list, [this] (const DebugLogRequest & request)
     {
         if (GetWindowHost() != nullptr)
@@ -97,6 +103,8 @@ void CommLogController::CreateControls()
     m_split      = std::make_unique<CommDataSplit> (m_list, m_splitter, m_hex, kMinListDip);
     m_graphSplit = std::make_unique<CommGraphSplit> (m_graph, m_graphSplitter, m_split.get(), [this] { return m_split->GetMinimumDip(); });
     m_hexContent = std::make_unique<CommHexContent> (*m_hex, *m_model, m_look);
+
+    m_model->SetModemColorFn ([this] { return m_hexContent->GetModemColor(); });
 
     m_hex->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetByteTipAt (clientPx, tip); });
 
@@ -252,8 +260,15 @@ void CommLogController::Zoom (bool isIn)
 void CommLogController::OnNavigated()
 {
     m_isGraphDue = true;
+    m_isZoomed   = m_navigator.GetZoom().GetState().first.has_value();
 
     UpdateGraph();
+
+    if (m_isZoomed)
+    {
+        m_model->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
+    }
+
     m_paneLayout.Repaint();
 }
 
@@ -566,6 +581,11 @@ void CommLogController::UpdateGraph()
     m_graph->SetLanes     (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
     m_graph->SetTimeScale (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
     m_graph->SetMarker    (m_markedCycle);
+
+    if (m_look.GetTheme() != nullptr)
+    {
+        m_model->SetMarkedCycles ((m_isZoomed && state.first.has_value()) ? std::optional (ILogCycles::Range (first, last)) : std::nullopt, CommSignalGraph::GetRowFill (*m_look.GetTheme()));
+    }
 }
 
 
@@ -576,7 +596,8 @@ void CommLogController::UpdateGraph()
 //
 //  CommLogController::UpdateHex
 //
-//  The selected rows' bytes, or with no selection the newest row's.
+//  The selected rows' bytes, or with no selection those of the newest row the
+//  filters let through.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -598,7 +619,7 @@ void CommLogController::UpdateHex (bool isByteChoice)
 
     for (size_t i = rows.size(); chosen.empty() && i > 0; i--)
     {
-        if (rows[i - 1].position < m_shownBefore && CommHexSource::HasBytes (rows[i - 1]))
+        if (rows[i - 1].position < m_shownBefore && CommHexSource::HasBytes (rows[i - 1]) && m_model->IsLetThrough (m_model->GetListedRow (i - 1)))
         {
             chosen.push_back (m_model->GetListedRow (i - 1));
         }
@@ -646,6 +667,7 @@ void CommLogController::OnByteChosen (size_t row)
     m_markedCycle     = rows[row].event.cycle;
     m_isAtNewest      = !m_graphedSelected.has_value();
     m_isGraphDue      = true;
+    m_isZoomed        = false;
 
     if (*m_markedCycle >= m_graph->GetFirst() && *m_markedCycle < m_graph->GetLast())
     {

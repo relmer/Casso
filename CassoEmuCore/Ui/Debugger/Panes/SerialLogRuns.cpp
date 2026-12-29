@@ -83,20 +83,84 @@ void SerialLogRuns::Build (
     {
         if (rows[i].kind != DebugLogRowKind::Event)
         {
-            m_open.clear();
-            m_transfers.Clear();
+            CloseAll (rows);
         }
         else if (rows[i].event.kind == IoEventKind::SerialConnection)
         {
-            ClosePort (rows[i].event.chip);
+            ClosePort (rows, rows[i].event.chip);
         }
         else if (IsByte (rows[i].event))
         {
-            AddByte (rows[i], i);
+            AddByte (rows, i);
         }
     }
 
     CloseEnded (rows);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::GetKey
+//
+//  A lost byte arrived with the received ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialLogRuns::Key SerialLogRuns::GetKey (const IoEvent & event)
+{
+    return { event.chip, (event.kind == IoEventKind::SerialSent) ? IoEventKind::SerialSent : IoEventKind::SerialReceived };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::IsCommand
+//
+//  Whether a run is the start of a modem command with `next` after it. One typed
+//  a key at a time can have long pauses in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialLogRuns::IsCommand (
+    const Run  & run,
+    Byte         next)
+{
+    static constexpr std::string_view  kAttention = "AT";
+    static constexpr std::string_view  kRepeat    = "A/";
+    std::string                        text       = run.begin;
+
+
+
+    if (text.size() < kAttention.size())
+    {
+        text += (char) std::toupper (GetCharacter (next));
+    }
+
+    return !run.hasReturn && !run.isLineDone && (text == kAttention || text == kRepeat);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::IsPaused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialLogRuns::IsPaused (
+    const Run  & run,
+    uint64_t     cycle)
+{
+    return cycle < run.lastCycle || cycle - run.lastCycle > kMaxPauseCycles;
 }
 
 
@@ -117,13 +181,14 @@ bool SerialLogRuns::CanExtend (
     const Run       & run,
     const IoLogRow  & row) const
 {
-    bool  isLater    = row.cycle >= run.lastCycle && row.cycle - run.lastCycle <= kMaxPauseCycles;
-    bool  isSameLine = !run.isLineDone && (!run.hasReturn || GetCharacter (row.event.value) == s_kLineFeed);
-    bool  isNewFrame = run.turnCount > 0 && (XmodemFrame::IsStart (row.event.value) || KermitPacket::IsStart (row.event.value));
+    bool  isCommand   = IsCommand (run, row.event.value) && row.cycle >= run.lastCycle && row.cycle - run.lastCycle <= kMaxCommandPauseCycles;
+    bool  isSameLine  = !run.isLineDone && (!run.hasReturn || GetCharacter (row.event.value) == s_kLineFeed);
+    bool  isNewFrame  = run.turnCount > 0 && (XmodemFrame::IsStart (row.event.value) || KermitPacket::IsStart (row.event.value));
+    bool  isOtherwise = row.event.kind == IoEventKind::SerialReceived && run.errors.value_or (row.event.reg) != row.event.reg;
 
 
 
-    if (!isLater || row.event.reg != run.errors)
+    if (IsPaused (run, row.cycle) && (run.frame != nullptr || !isCommand))
     {
         return false;
     }
@@ -133,12 +198,50 @@ bool SerialLogRuns::CanExtend (
         return (run.status == ITransferFrame::Status::Whole) ? run.frame->IsTail (row.event.value) : !run.frame->IsRestart (row.event.value);
     }
 
-    if ((IsPadded (run) && row.event.value == ZmodemEscape::kZdle) || IsInReply (run, { row.event.chip, row.event.kind }))
+    if (isOtherwise)
+    {
+        return false;
+    }
+
+    if ((IsPadded (run) && row.event.value == ZmodemEscape::kZdle) || IsInReply (run, GetKey (row.event)))
     {
         return true;
     }
 
     return isSameLine && !isNewFrame && run.count < kMaxBytes && run.turnCount <= kMaxTurnBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::IsBlockStart
+//
+//  Whether a byte in the middle of a run may be a block's first, with no byte
+//  sent the other way before it. The log may be of a block that begins right
+//  after a prompt, or after the echo of the request for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialLogRuns::IsBlockStart (
+    const Run       & run,
+    const IoLogRow  & row) const
+{
+    Key                             key     = GetKey (row.event);
+    std::optional<TransferContext>  context;
+
+
+
+    if (run.frame != nullptr || run.count == 0 || !XmodemFrame::IsStart (row.event.value) || IsInReply (run, key))
+    {
+        return false;
+    }
+
+    context = m_transfers.Begin (key.first, key.second == IoEventKind::SerialSent, row.event.value);
+
+    return context.has_value() && context->kind == TransferContext::Kind::Xmodem;
 }
 
 
@@ -166,7 +269,7 @@ bool SerialLogRuns::IsInReply (
 
 
 
-    if (run.count == 0 || run.count >= size || run.turnCount > kMaxTurnBytes || key.second == IoEventKind::SerialOverrun)
+    if (run.count == 0 || run.count >= size || run.turnCount > kMaxTurnBytes)
     {
         return false;
     }
@@ -182,53 +285,33 @@ bool SerialLogRuns::IsInReply (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SerialLogRuns::AddByte
+//  SerialLogRuns::Append
 //
-//  The byte goes at the end of its port and direction's run, or starts one.
 //  Line ends before a run's text are part of it: a modem sends CR and LF on
 //  both sides of a result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SerialLogRuns::AddByte (
+void SerialLogRuns::Append (
+    Run             & run,
     const IoLogRow  & row,
     size_t            index)
 {
-    Key   key       = { row.event.chip, row.event.kind };
-    bool  isSent    = row.event.kind == IoEventKind::SerialSent;
-    bool  isLost    = row.event.kind == IoEventKind::SerialOverrun;
-    Byte  character = GetCharacter (row.event.value);
-    bool  isLineEnd = character == s_kCarriageReturn || character == s_kLineFeed;
-    auto  found     = m_open.find (key);
+    constexpr size_t  kBeginBytes = 2;
+    Byte              character   = GetCharacter (row.event.value);
+    bool              isLineEnd   = character == s_kCarriageReturn || character == s_kLineFeed;
 
 
 
-    if (found != m_open.end() && CanExtend (found->second, row))
+    if (!isLineEnd && run.begin.size() < kBeginBytes)
     {
-        m_next[found->second.last] = index;
-    }
-    else
-    {
-        found                = m_open.insert_or_assign (key, Run()).first;
-        found->second.first  = index;
-        found->second.errors = row.event.reg;
-
-        std::optional<TransferContext>  context = isLost ? std::nullopt : m_transfers.Begin (row.event.chip, isSent, row.event.value);
-
-        if (context.has_value())
-        {
-            StartFrame (found->second, *context);
-        }
+        run.begin += (char) std::toupper (character);
     }
 
-    Run  & run = found->second;
-
-    if (!isLost && IsHeaderStart (run, row.event.chip, isSent, row.event.value))
+    if (row.event.kind == IoEventKind::SerialReceived && !run.errors.has_value())
     {
-        StartHeader (run, row.event.chip);
+        run.errors = row.event.reg;
     }
-
-    m_first[index] = run.first;
 
     run.isLineDone = run.hasText && character == s_kLineFeed;
     run.hasReturn  = run.hasText && character == s_kCarriageReturn;
@@ -240,15 +323,78 @@ void SerialLogRuns::AddByte (
 
     std::shift_right (run.tail.begin(), run.tail.end(), 1);
     run.tail[0] = { index, row.event.value };
+}
 
-    if (!isLost)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::AddByte
+//
+//  The byte goes at the end of its port and direction's run, or starts one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::AddByte (
+    const Rows  & rows,
+    size_t        index)
+{
+    const IoLogRow  & row        = rows[index];
+    Key               key        = GetKey (row.event);
+    bool              isSent     = key.second == IoEventKind::SerialSent;
+    auto              found      = m_open.find (key);
+    bool              isExtended = false;
+    Run               added;
+
+
+
+    if (found != m_open.end() && found->second.before != nullptr && !CanExtend (found->second, row))
     {
-        AddToFrame (run, row.event.chip, isSent, row.event.value);
+        Rejoin (rows, found->second, key);
     }
+
+    isExtended = found != m_open.end() && CanExtend (found->second, row);
+
+    if (isExtended && IsBlockStart (found->second, row))
+    {
+        added.before = std::make_unique<Run> (std::move (found->second));
+        isExtended   = false;
+    }
+
+    if (isExtended)
+    {
+        m_next[found->second.last] = index;
+    }
+    else
+    {
+        added.first = index;
+        found       = m_open.insert_or_assign (key, std::move (added)).first;
+
+        std::optional<TransferContext>  context = m_transfers.Begin (key.first, isSent, row.event.value);
+
+        if (context.has_value())
+        {
+            StartFrame (found->second, *context);
+        }
+    }
+
+    Run  & run = found->second;
+
+    if (IsHeaderStart (run, key.first, isSent, row.event.value))
+    {
+        StartHeader (run, key.first);
+    }
+
+    m_first[index] = run.first;
+
+    Append     (run, row, index);
+    AddToFrame (rows, run, key, row.event.value);
 
     for (auto & [otherKey, other] : m_open)
     {
-        if (otherKey.first == key.first && (otherKey.second == IoEventKind::SerialSent) != isSent)
+        if (otherKey.first == key.first && otherKey.second != key.second)
         {
             other.turnCount++;
         }
@@ -369,11 +515,13 @@ void SerialLogRuns::StartFrame (
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialLogRuns::AddToFrame (
-    Run  & run,
-    Byte   port,
-    bool   isSent,
-    Byte   value)
+    const Rows  & rows,
+    Run         & run,
+    const Key   & key,
+    Byte          value)
 {
+    Byte  port     = key.first;
+    bool  isSent   = key.second == IoEventKind::SerialSent;
     bool  wasWhole = run.status == ITransferFrame::Status::Whole;
 
 
@@ -385,6 +533,17 @@ void SerialLogRuns::AddToFrame (
     }
 
     run.status = run.frame->Add (value);
+
+    if (run.before != nullptr && run.status == ITransferFrame::Status::None)
+    {
+        Rejoin (rows, run, key);
+        return;
+    }
+
+    if (run.before != nullptr && static_cast<const XmodemFrame &> (*run.frame).HasHead())
+    {
+        run.before.reset();
+    }
 
     if (run.context.kind == TransferContext::Kind::Xmodem && run.head.size() < kTailRows)
     {
@@ -408,6 +567,45 @@ void SerialLogRuns::AddToFrame (
         m_transfers.Finish (port, isSent, *run.frame, run.context);
         m_frames.insert_or_assign (run.first, run.context);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::Rejoin
+//
+//  A run that began in the middle of another isn't a block, so its bytes are the
+//  other's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::Rejoin (
+    const Rows  & rows,
+    Run         & run,
+    const Key   & key)
+{
+    Run   whole  = std::move (*run.before);
+    bool  isSent = key.second == IoEventKind::SerialSent;
+
+
+
+    m_next[whole.last] = run.first;
+    m_frames.erase   (run.first);
+    m_transfers.Fail (key.first, isSent);
+
+    for (size_t i = run.first; i != kNone; i = m_next[i])
+    {
+        m_first[i] = whole.first;
+
+        Append               (whole, rows[i], i);
+        m_transfers.AddOther (key.first, isSent, rows[i].event.value);
+    }
+
+    whole.turnCount = run.turnCount;
+    run             = std::move (whole);
 }
 
 
@@ -459,12 +657,46 @@ const TransferContext * SerialLogRuns::GetFrame (size_t first) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialLogRuns::CloseAll
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::CloseAll (const Rows & rows)
+{
+    for (auto & [key, run] : m_open)
+    {
+        if (run.before != nullptr)
+        {
+            Rejoin (rows, run, key);
+        }
+    }
+
+    m_open.clear();
+    m_transfers.Clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialLogRuns::ClosePort
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SerialLogRuns::ClosePort (Byte port)
+void SerialLogRuns::ClosePort (
+    const Rows  & rows,
+    Byte          port)
 {
+    for (auto & [key, run] : m_open)
+    {
+        if (key.first == port && run.before != nullptr)
+        {
+            Rejoin (rows, run, key);
+        }
+    }
+
     std::erase_if (m_open, [port] (const auto & entry) { return entry.first.first == port; });
 
     m_transfers.Clear (port);
@@ -489,10 +721,19 @@ void SerialLogRuns::CloseEnded (const Rows & rows)
 
 
 
+    for (auto & [key, run] : m_open)
+    {
+        if (run.before != nullptr && newest > run.lastCycle && IsPaused (run, newest))
+        {
+            Rejoin (rows, run, key);
+        }
+    }
+
     std::erase_if (m_open, [this, newest] (const auto & entry)
     {
         const Run  & run      = entry.second;
-        bool         isPaused = newest > run.lastCycle && newest - run.lastCycle > kMaxPauseCycles;
+        uint64_t     maxPause = (run.frame == nullptr && (IsCommand (run, 'T') || IsCommand (run, '/'))) ? kMaxCommandPauseCycles : kMaxPauseCycles;
+        bool         isPaused = newest > run.lastCycle && newest - run.lastCycle > maxPause;
 
         if (run.frame != nullptr)
         {
@@ -511,7 +752,7 @@ void SerialLogRuns::CloseEnded (const Rows & rows)
 
     for (const auto & [key, run] : m_open)
     {
-        m_settledCount = std::min (m_settledCount, run.first);
+        m_settledCount = std::min (m_settledCount, (run.before != nullptr) ? run.before->first : run.first);
     }
 }
 
@@ -571,4 +812,33 @@ void SerialLogRuns::GetRows (
         outRows.push_back (i);
         i = m_next[i];
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::CountArrivals
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialLogRuns::Arrivals SerialLogRuns::CountArrivals (
+    const Rows  & rows,
+    size_t        first,
+    uint64_t      before) const
+{
+    Arrivals  counts;
+
+
+
+    for (size_t i = first; i < rows.size() && i < m_next.size() && rows[i].position < before; i = m_next[i])
+    {
+        counts.lost     += (rows[i].event.kind == IoEventKind::SerialOverrun)  ? 1 : 0;
+        counts.received += (rows[i].event.kind == IoEventKind::SerialReceived) ? 1 : 0;
+        counts.errors   |= (rows[i].event.kind == IoEventKind::SerialReceived) ? rows[i].event.reg : 0;
+    }
+
+    return counts;
 }

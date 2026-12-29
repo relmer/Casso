@@ -51,6 +51,7 @@ struct CommTimeScale
 struct CommLane
 {
     std::wstring              name;
+    std::wstring              label;            // the text beside the lane when it isn't its name
     int                       restLevel = 1;
     int                       maxLevel  = 1;
     std::wstring              restNote;
@@ -77,8 +78,9 @@ struct CommLane
 //  are on (1) and off (0).
 //
 //  The network graph has a lane for each W5100 socket, its level the
-//  socket's status from each state change, and a mark for each send and
-//  receive with the socket's totals up to it.
+//  socket's status from each state change, with the host and port at its other
+//  end (SocketEndpoints), and a mark for each send and receive with the
+//  socket's totals up to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

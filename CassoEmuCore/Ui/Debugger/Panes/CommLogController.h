@@ -129,6 +129,7 @@ private:
     CommGraphNavigator              m_navigator;
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
+    bool                            m_isZoomed        = false;  // the user zoomed or panned the graph to the cycles it covers
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view
     std::optional<RowKey>           m_graphedSelected;          // the keyboard's row when the graph was last built
     std::optional<RowKey>           m_graphedNewest;            // the newest row then

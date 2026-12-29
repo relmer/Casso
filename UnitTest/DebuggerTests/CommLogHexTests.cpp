@@ -169,9 +169,9 @@ namespace CommLogHexTests
         }
 
 
-        //  Everything the port sent and received, without the bytes it lost,
-        //  and extended as more arrive.
-        TEST_METHOD (AllBytesHasTheWholeStreamWithoutLostBytes)
+        //  Everything the port sent, received, and lost, extended as more
+        //  arrive.
+        TEST_METHOD (AllBytesHasTheWholeStream)
         {
             SerialLogWindow  log;
 
@@ -181,10 +181,10 @@ namespace CommLogHexTests
             log.Add (IoEventKind::SerialOverrun,  "xyz");
             log.Add (IoEventKind::SerialReceived, "OK\r\n");
             log.serial->ShowWhole (true);
-            Assert::AreEqual (std::string ("ATDT\rOK\r\n"), log.GetHexText());
+            Assert::AreEqual (std::string ("ATDT\rxyzOK\r\n"), log.GetHexText());
 
             log.Add (IoEventKind::SerialReceived, "HI");
-            Assert::AreEqual (std::string ("ATDT\rOK\r\nHI"), log.GetHexText());
+            Assert::AreEqual (std::string ("ATDT\rxyzOK\r\nHI"), log.GetHexText());
 
             log.serial->ShowWhole (false);
             Assert::AreEqual (std::string ("HI"), log.GetHexText());
@@ -389,6 +389,83 @@ namespace CommLogHexTests
             Assert::IsTrue (text.find (L"ATE0")  == std::wstring::npos);
             Assert::IsTrue (text.find (L"HELLO") != std::wstring::npos);
             Assert::IsTrue (log.serial->GetOptionsText().find ("modemCommands=0") != std::string::npos);
+        }
+
+
+        //  A zoom scrolls the list to the first row in the graph's cycles and
+        //  marks the rows in them. A row selected in the list ends the zoom, and
+        //  the marks with it.
+        TEST_METHOD (AZoomScrollsTheListAndMarksItsRows)
+        {
+            SerialLogWindow     log;
+            std::vector<int>    marked;
+            int                 target = 0;
+            auto                getMarked = [&]
+            {
+                std::vector<DxuiListView::Cell>  cells;
+
+                marked.clear();
+
+                for (int row = 0; row < (int) log.serial->GetModel().GetView().size(); row++)
+                {
+                    log.serial->GetModel().ProvideRow (row, cells);
+
+                    if (cells[CommLogPane::kText].background != 0)
+                    {
+                        marked.push_back (row);
+                    }
+                }
+
+                return marked.size();
+            };
+
+
+
+            for (int i = 0; i < 200; i++)
+            {
+                log.Add (IoEventKind::SerialSent, "HELLO\r");
+            }
+
+            target = SerialLogWindow::kFirstRow + 49;
+            log.list->SetSelectedRow (target);
+            log.Apply();
+            Assert::AreEqual ((size_t) 0, getMarked(), L"no zoom yet");
+
+            log.list->SetTopRow (0);
+            (void) log.Send (DxuiMouseEventKind::Wheel, log.GetGraphPoint (0.5f), DxuiMouseButton::None, 1.0f);
+
+            Assert::AreEqual ((size_t) 1, getMarked());
+            Assert::AreEqual (target, marked.front());
+            Assert::AreEqual (target, log.list->GetTopRow());
+
+            log.list->SetSelectedRow (target + 5);
+            log.Apply();
+            Assert::AreEqual ((size_t) 0, getMarked(), L"the graph is at the row");
+        }
+
+
+        //  A block's bytes are in its parts, and text's in none.
+        TEST_METHOD (ABlocksBytesHaveItsParts)
+        {
+            SerialLogWindow  log;
+            std::string      block ("\x01\x01\xFE", 3);
+            std::wstring     tip;
+
+
+
+            block += std::string (128, 'A');
+            block += (char) 0x80;
+
+            log.Add (IoEventKind::SerialReceived, block);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (2)   == ITransferFrame::Part::Header);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (3)   == ITransferFrame::Part::Data);
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (131) == ITransferFrame::Part::Check);
+
+            Assert::IsTrue (log.serial->GetHexContent().GetSource().TryGetByteTip (0, tip));
+            Assert::IsTrue (tip.ends_with (L"\nHeader"), tip.c_str());
+
+            log.Add (IoEventKind::SerialReceived, "HELLO\r");
+            Assert::IsTrue (log.serial->GetHexContent().GetPart (0) == ITransferFrame::Part::None);
         }
 
 

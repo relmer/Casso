@@ -38,7 +38,11 @@ public:
 
     Status                 Add         (Byte value) override;
     bool                   IsRestart   (Byte value) const override { return m_isWxmodem && m_block.size() > 1 && value == kSyn; }
+    Part                   GetPart     () const override;
     std::string            Format      () const override;
+
+    //  Whether the block's number and its complement are there.
+    bool                   HasHead     () const { return m_block.size() >= kHeadBytes; }
 
     bool                   IsWxmodem   () const { return m_isWxmodem; }
     bool                   IsTelink    () const { return m_block.front() == kSyn; }

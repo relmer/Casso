@@ -39,6 +39,11 @@ public:
     //  or a send or a receive that had data.
     static bool  HasBytes (const IoLogRow & row);
 
+    //  The function that returns a line for a byte's tip, by its row, or an
+    //  empty string.
+    using NoteFn = std::function<std::wstring (size_t row)>;
+    void  SetNoteFn (NoteFn note) { m_note = std::move (note); }
+
     void  Clear   ();
     void  SetRows (const Rows * rows) { m_rows = rows; }
     void  AddRow  (size_t row);
@@ -73,4 +78,5 @@ private:
     const Rows            * m_rows  = nullptr;
     std::vector<Segment>    m_segments;
     uint64_t                m_count = 0;
+    NoteFn                  m_note;
 };

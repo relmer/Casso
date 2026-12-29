@@ -39,6 +39,7 @@ public:
     Status       Add         (Byte value) override;
     bool         IsTail      (Byte value) const override { return m_format == kHex && GetTail (value) > m_tail; }
     bool         IsEnded     () const override { return m_format != kHex || m_tail == kTailXon; }
+    Part         GetPart     () const override;
     std::string  Format      () const override;
 
     Byte         GetType     () const { return m_bytes[0]; }

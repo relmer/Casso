@@ -276,6 +276,26 @@ uint32_t CommSignalGraph::GetDimmedTipColor (const IDxuiTheme & theme)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::GetRowFill
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommSignalGraph::GetRowFill (const IDxuiTheme & theme)
+{
+    constexpr uint32_t  kColorMask = 0x00FFFFFF;
+    constexpr uint32_t  kAlpha     = 0x38000000;
+
+
+
+    return (theme.Accent() & kColorMask) | kAlpha;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::SetPointer
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -443,18 +463,34 @@ void CommSignalGraph::PaintLevels (
 //
 //  CommSignalGraph::PaintStates
 //
+//  A band is a tint of its state's color with a line of the color at its top
+//  and bottom, so its text and the ticks over it can be read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommSignalGraph::PaintStates (
-    IDxuiPainter    & painter,
-    const CommLane  & lane,
-    float             top,
-    float             bottom) const
+    IDxuiPainter       & painter,
+    IDxuiTextRenderer  & text,
+    const IDxuiTheme   & theme,
+    const CommLane     & lane,
+    float                top,
+    float                bottom) const
 {
-    float  inset = m_scaler.ToPxf (3.0f);
-    float  mid   = (top + bottom) / 2.0f;
-    float  x     = 0.0f;
-    float  width = 0.0f;
+    static constexpr float  kTintMix         = 0.30f;
+    static constexpr float  kMinTextContrast = 4.5f;
+    static constexpr float  kMinTickContrast = 3.0f;
+    DxuiFontHandle          font             = theme.BodyFont();
+    HRESULT                 hr               = S_OK;
+    std::wstring            shown;
+    float                   size             = m_scaler.ToPxf (font.sizeDip);
+    float                   pad              = m_scaler.ToPxf (4.0f);
+    float                   minTextW         = m_scaler.ToPxf (48.0f);
+    float                   line             = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
+    float                   inset            = m_scaler.ToPxf (1.0f);
+    float                   mid              = (top + bottom) / 2.0f;
+    float                   x                = 0.0f;
+    float                   width            = 0.0f;
+    uint32_t                tick             = 0;
 
 
 
@@ -469,7 +505,20 @@ void CommSignalGraph::PaintStates (
 
         x     = GetX (segment.first);
         width = std::max (1.0f, GetX (segment.last) - x);
-        painter.FillRect (x, top + inset, width, bottom - top - 2.0f * inset, color);
+        painter.FillRect (x, top + inset, width, bottom - top - 2.0f * inset, DxuiColor::Mix (theme.ContentBackground(), color, kTintMix));
+        painter.FillRect (x, top + inset, width, line, color);
+        painter.FillRect (x, bottom - inset - line, width, line, color);
+
+        if (width < minTextW)
+        {
+            continue;
+        }
+
+        shown = DxuiTextElide::ToWidth (text, segment.note, size, font.face, width - 2.0f * pad, DxuiElide::Tail);
+        hr    = text.DrawString (shown.c_str(), x + pad, top, width - 2.0f * pad, bottom - top,
+                                 DxuiColor::ComputeFillForContrast (theme.Foreground(), DxuiColor::Mix (theme.ContentBackground(), color, kTintMix), kMinTextContrast),
+                                 size, font.face, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     for (const CommMark & mark : lane.marks)
@@ -479,8 +528,9 @@ void CommSignalGraph::PaintStates (
             continue;
         }
 
-        x = GetX (mark.cycle);
-        painter.FillRect (x, mark.isReceived ? mid : top + 1.0f, m_scaler.ToPxf (2.0f), mid - top - 1.0f, mark.isReceived ? GetReceivedColor() : GetSentColor());
+        x    = GetX (mark.cycle);
+        tick = DxuiColor::ComputeFillForContrast (mark.isReceived ? GetReceivedColor() : GetSentColor(), theme.ContentBackground(), kMinTickContrast);
+        painter.FillRect (x, mark.isReceived ? mid : top + 1.0f, m_scaler.ToPxf (2.0f), mid - top - 1.0f, tick);
     }
 }
 
@@ -533,6 +583,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 {
     DxuiFontHandle  font   = theme.BodyFont();
     std::wstring    time   = CommGraph::FormatTime (m_first, m_scale);
+    std::wstring    label;
     float           size   = m_scaler.ToPxf (font.sizeDip);
     float           height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
     float           laneH  = std::max (1.0f, height / (float) std::max (1, GetShownCount()));
@@ -559,13 +610,15 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             continue;
         }
 
-        hr = text.DrawString (m_lanes[i].name.c_str(), left + m_scaler.ToPxf (4.0f), y, labelW, laneH, theme.ForegroundMuted(), size, font.face,
+        label = m_lanes[i].label.empty() ? m_lanes[i].name : DxuiTextElide::ToWidth (text, m_lanes[i].label, size, font.face, labelW - m_scaler.ToPxf (8.0f), DxuiElide::Tail);
+
+        hr = text.DrawString (label.c_str(), left + m_scaler.ToPxf (4.0f), y, labelW, laneH, theme.ForegroundMuted(), size, font.face,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         if (m_isNetwork)
         {
-            PaintStates (painter, m_lanes[i], y, y + laneH);
+            PaintStates (painter, text, theme, m_lanes[i], y, y + laneH);
         }
         else
         {

@@ -395,5 +395,42 @@ namespace DebuggerTests
             Assert::IsTrue   (LaneTip (lanes, 0, 45'000).ends_with (L"Socket 0: TCP, connected; 5 bytes sent, 0 received"));
             Assert::AreEqual ((size_t) 1, lanes[0].marks.size());
         }
+
+
+        //  A connection to an address from a DNS answer has the name the program
+        //  looked up, and one to another address has the address.
+        TEST_METHOD (ASocketsLaneHasTheHostAndPort)
+        {
+            using R = W5100Registers;
+
+            static constexpr Byte  kAnswer[] = { 10, 0, 2, 3, 0, 53, 0, 47,
+                                                 0, 1, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0,
+                                                 3, 'b', 'b', 's', 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1,
+                                                 0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 215, 14 };
+            std::vector<CommLane>  lanes;
+            std::vector<IoLogRow>  rows (7);
+
+
+
+            rows[0].event = { .cycle = 11'000, .kind = IoEventKind::SocketReceived, .chip = 3, .length = (uint16_t) std::size (kAnswer) };
+            rows[0].data  = std::make_shared<std::vector<Byte>> (std::begin (kAnswer), std::end (kAnswer));
+            rows[1].event = { .cycle = 20'000, .kind = IoEventKind::NetworkCommand, .chip = 0, .reg = R::kProtocolTcp, .value = R::kCmdConnect, .length = 80, .block = 0x5DB8D70E };
+            rows[2].event = { .cycle = 20'000, .kind = IoEventKind::SocketState,    .chip = 0, .reg = R::kSockInit,    .value = R::kSockEstablished };
+            rows[3].event = { .cycle = 21'000, .kind = IoEventKind::NetworkCommand, .chip = 1, .reg = R::kProtocolTcp, .value = R::kCmdConnect, .length = 23, .block = 0x0A000202 };
+            rows[4].event = { .cycle = 21'000, .kind = IoEventKind::SocketState,    .chip = 1, .reg = R::kSockInit,    .value = R::kSockSynSent };
+            rows[5].event = { .cycle = 22'000, .kind = IoEventKind::NetworkCommand, .chip = 2, .reg = R::kProtocolUdp, .value = R::kCmdOpen, .length = 68 };
+            rows[6].event = { .cycle = 22'000, .kind = IoEventKind::SocketState,    .chip = 2, .reg = R::kSockClosed,  .value = R::kSockUdp };
+
+            CommGraph::BuildNetwork (rows, kStart, kEnd, lanes);
+
+            Assert::AreEqual (std::wstring (L"Socket 0: bbs.example.com:80"), lanes[0].label);
+            Assert::AreEqual (std::wstring (L"Socket 1: 10.0.2.2:23"),        lanes[1].label);
+            Assert::AreEqual (std::wstring (L"Socket 2: port 68"),            lanes[2].label);
+            Assert::AreEqual (std::wstring(),                                 lanes[3].label);
+
+            Assert::IsTrue (LaneTip (lanes, 0, 15'000).ends_with (L"Socket 0: TCP, open"), L"before the connection");
+            Assert::IsTrue (LaneTip (lanes, 0, 25'000).ends_with (L"Socket 0: TCP, connected, bbs.example.com:80"));
+            Assert::IsTrue (LaneTip (lanes, 1, 25'000).ends_with (L"Socket 1: TCP, connecting, 10.0.2.2:23"));
+        }
     };
 }

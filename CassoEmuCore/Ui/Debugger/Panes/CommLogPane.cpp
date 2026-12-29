@@ -277,7 +277,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true        },
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
-             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 90, true },
+             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, m_isNetwork ? 90 : 165, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  true        },
              { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
 }
@@ -391,7 +391,7 @@ void CommLogPane::GetDataRows (
 std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
 {
     const std::vector<Row>  & rows  = GetRows().GetRows();
-    size_t                    index = static_cast<size_t> (&row - rows.data());
+    size_t                    index = GetIndex (row);
     std::vector<Byte>         bytes;
 
 
@@ -413,7 +413,120 @@ std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
 
 bool CommLogPane::IsModemLine (const Row & row) const
 {
-    return !m_isNetwork && m_modemLines.IsModemLine (static_cast<size_t> (&row - GetRows().GetRows().data()));
+    return !m_isNetwork && m_modemLines.IsModemLine (GetIndex (row));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetFrameParts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::GetFrameParts (
+    size_t                               row,
+    std::vector<size_t>                & outRows,
+    std::vector<ITransferFrame::Part>  & outParts) const
+{
+    const std::vector<Row>  & rows  = GetRows().GetRows();
+    size_t                    first = m_runs.GetFirst (row);
+    const TransferContext   * frame = m_isNetwork ? nullptr : m_runs.GetFrame (first);
+    std::vector<Byte>         bytes;
+
+
+
+    outRows.clear();
+    outParts.clear();
+
+    if (frame != nullptr)
+    {
+        m_runs.GetRows  (rows, first, GetShownBefore(), outRows);
+        m_runs.GetBytes (rows, first, GetShownBefore(), bytes);
+
+        outParts = TransferFrame::GetParts (*frame, bytes);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetLastEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CommLogPane::GetLastEntry (size_t index) const
+{
+    std::vector<size_t>  rows;
+
+
+
+    if (m_isNetwork)
+    {
+        return EventLogPane::GetLastEntry (index);
+    }
+
+    GetDataRows (index, rows);
+
+    return rows.empty() ? index : rows.back();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::SetDirectionCell
+//
+//  Bytes a program lost are in the row with the ones it received, so text and
+//  blocks are whole, and the tip has the count of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::SetDirectionCell (
+    const Row  & row,
+    Cells      & out) const
+{
+    const IoEvent            & event       = row.event;
+    bool                       isModemLine = IsModemLine (row);
+    SerialLogRuns::Arrivals    arrivals    = IsSerialArrival (event) ? m_runs.CountArrivals (GetRows().GetRows(), GetIndex (row), GetShownBefore()) : SerialLogRuns::Arrivals();
+    bool                       isAllLost   = arrivals.lost > 0 && arrivals.received == 0;
+    std::wstring             & text        = out[kDirection].text;
+
+
+
+    text = !isModemLine                             ? GetEventName (event)
+         : (event.kind == IoEventKind::SerialSent) ? L"To modem"
+                                                   : L"From modem";
+
+    if (isAllLost)
+    {
+        text                = isModemLine ? L"From modem, lost" : L"Lost";
+        out[kDirection].tip = L"Bytes lost because the program hadn't read the previous byte yet";
+    }
+    else if (IsSerialArrival (event))
+    {
+        text  = isModemLine ? L"From modem" : L"Received";
+        text += (arrivals.lost > 0) ? L", some lost" : L"";
+        text += TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (arrivals.errors));
+    }
+
+    if (arrivals.lost > 0 && !isAllLost)
+    {
+        out[kDirection].tip = std::format (L"{} of {} bytes were lost because the program hadn't read the previous byte yet", arrivals.lost, arrivals.lost + arrivals.received);
+    }
+
+    if (isModemLine && m_modemColor)
+    {
+        out[kDirection].argb = m_modemColor();
+        out[kText].argb      = out[kDirection].argb;
+    }
 }
 
 
@@ -424,9 +537,8 @@ bool CommLogPane::IsModemLine (const Row & row) const
 //
 //  CommLogPane::MakeCells
 //
-//  A serial connection's row has the far end's address as its text; a
-//  received byte's direction lists its receive errors. A modem's commands and
-//  replies have separate directions, and are dimmed.
+//  A serial connection's row has the far end's address as its text. The bytes
+//  of a serial row after its first aren't rows in the list, and have no cells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -436,11 +548,15 @@ void CommLogPane::MakeCells (
 {
     const IoEvent          & event        = row.event;
     bool                     isConnection = event.kind == IoEventKind::SerialConnection;
-    bool                     isModemLine  = IsModemLine (row);
     std::vector<Byte>        run;
     std::span<const Byte>    bytes;
 
 
+
+    if (!m_isNetwork && SerialLogRuns::IsByte (event) && !m_runs.IsFirst (GetIndex (row)))
+    {
+        return;
+    }
 
     if (m_isNetwork || isConnection)
     {
@@ -461,20 +577,7 @@ void CommLogPane::MakeCells (
         out[kPort].text = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName (event.chip));
     }
 
-    out[kDirection].text = !isModemLine                             ? GetEventName (event)
-                         : (event.kind == IoEventKind::SerialSent) ? L"To modem"
-                                                                   : L"From modem";
-    out[kDirection].dim  = isModemLine;
-    out[kText].dim       = isModemLine;
-
-    if (event.kind == IoEventKind::SerialReceived)
-    {
-        out[kDirection].text += TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (event.reg));
-    }
-    else if (event.kind == IoEventKind::SerialOverrun)
-    {
-        out[kDirection].tip = L"Bytes lost because the program hadn't read the previous byte yet";
-    }
+    SetDirectionCell (row, out);
 
     if (event.kind == IoEventKind::SocketState)
     {
@@ -490,7 +593,7 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatRun (bytes, m_runs.GetFrame (static_cast<size_t> (&row - GetRows().GetRows().data())));
+        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatRun (bytes, m_runs.GetFrame (GetIndex (row)));
         out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }
@@ -503,25 +606,48 @@ void CommLogPane::MakeCells (
 //
 //  CommLogPane::GetFilterKey
 //
-//  A direction's text also depends on a received byte's errors and on whether
-//  a connection opened or closed, and on whether a run is a modem's.
+//  A direction's text also depends on whether a connection opened or closed, on
+//  whether a run is a modem's, and on the errors and the lost bytes in it. The
+//  bytes after a run's first have one key, since they have no cells.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t column) const
 {
-    constexpr int  kDetailShift = 8;
-    constexpr int  kModemShift  = 16;
-    uint64_t       detail       = (row.event.kind == IoEventKind::SerialReceived)   ? row.event.reg
-                                : (row.event.kind == IoEventKind::SerialConnection) ? row.event.value
-                                                                                    : 0;
+    constexpr int            kDetailShift   = 8;
+    constexpr int            kModemShift    = 16;
+    constexpr int            kLostShift     = 17;
+    constexpr int            kReceivedShift = 18;
+    bool                     isByte         = !m_isNetwork && SerialLogRuns::IsByte (row.event);
+    IoEventKind              kind           = row.event.kind;
+    SerialLogRuns::Arrivals  arrivals;
+    uint64_t                 detail         = 0;
 
 
 
-    switch (column)
+    if (column != kPort && column != kDirection)
     {
-        case kPort:      return row.event.chip;
-        case kDirection: return (uint64_t) row.event.kind | (detail << kDetailShift) | ((uint64_t) IsModemLine (row) << kModemShift);
-        default:         return std::nullopt;
+        return std::nullopt;
     }
+
+    if (isByte && !m_runs.IsFirst (GetIndex (row)))
+    {
+        return UINT64_MAX;
+    }
+
+    if (column == kPort)
+    {
+        return row.event.chip;
+    }
+
+    if (isByte && IsSerialArrival (row.event))
+    {
+        kind     = IoEventKind::SerialReceived;
+        arrivals = m_runs.CountArrivals (GetRows().GetRows(), GetIndex (row), GetShownBefore());
+    }
+
+    detail = (kind == IoEventKind::SerialConnection) ? row.event.value : arrivals.errors;
+
+    return (uint64_t) kind | (detail << kDetailShift) | ((uint64_t) IsModemLine (row) << kModemShift) | ((uint64_t) (arrivals.lost > 0) << kLostShift) |
+           ((uint64_t) (arrivals.received > 0) << kReceivedShift);
 }

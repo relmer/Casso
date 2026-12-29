@@ -6,6 +6,7 @@
 #include "Devices/Network/W5100Registers.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/SocketEndpoints.h"
 
 
 
@@ -215,7 +216,7 @@ void CommGraph::AddLineLevels (
 //
 //  A socket's status before its first change is the old status that change
 //  has; the totals count every row, so a mark's are the socket's since the
-//  oldest row.
+//  oldest row. A lane's label has the last host and port in the span.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -229,6 +230,8 @@ void CommGraph::BuildNetwork (
     std::array<uint64_t, kSocketCount>             since    = {};
     std::array<uint64_t, kSocketCount>             sent     = {};
     std::array<uint64_t, kSocketCount>             received = {};
+    std::array<std::wstring, kSocketCount>         endpoint;
+    SocketEndpoints                                endpoints;
     size_t                                         socket   = 0;
     auto                                           close    = [&] (size_t s, uint64_t at)
     {
@@ -237,7 +240,10 @@ void CommGraph::BuildNetwork (
 
         if (status[s].has_value() && to > from)
         {
-            outLanes[s].segments.push_back ({ from, to, *status[s], GetSocketStateName (*status[s]) });
+            bool  hasEndpoint = *status[s] != W5100Registers::kSockClosed && !endpoint[s].empty();
+
+            outLanes[s].segments.push_back ({ from, to, *status[s], GetSocketStateName (*status[s]) + (hasEndpoint ? L", " + endpoint[s] : L"") });
+            outLanes[s].label = hasEndpoint ? std::format (L"{}: {}", outLanes[s].name, endpoint[s]) : outLanes[s].label;
         }
     };
 
@@ -258,6 +264,8 @@ void CommGraph::BuildNetwork (
 
         socket = event.chip;
 
+        endpoints.Add (row);
+
         if (row.kind != DebugLogRowKind::Event || IsSerial (event.kind) || socket >= kSocketCount)
         {
             continue;
@@ -273,8 +281,9 @@ void CommGraph::BuildNetwork (
 
             close (socket, event.cycle);
 
-            status[socket] = event.value;
-            since[socket]  = event.cycle;
+            status[socket]   = event.value;
+            since[socket]    = event.cycle;
+            endpoint[socket] = endpoints.Get (socket);
             continue;
         }
 

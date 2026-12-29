@@ -285,3 +285,26 @@ std::string XmodemFrame::Format() const
 
     return text + (m_context.isHeader ? FormatHeader() : std::string()) + ", " + TransferFrame::FormatCheck (HasCrc(), isGood);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XmodemFrame::GetPart
+//
+//  WXMODEM's DLE is part of the byte after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part XmodemFrame::GetPart() const
+{
+    size_t  count = m_block.size() + (m_isEscaped ? 1 : 0);
+
+
+
+    return (count <= kHeadBytes)                  ? Part::Header
+         : (count <= kHeadBytes + GetDataBytes()) ? Part::Data
+                                                  : Part::Check;
+}

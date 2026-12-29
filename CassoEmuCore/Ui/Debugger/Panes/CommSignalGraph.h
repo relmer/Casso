@@ -15,8 +15,8 @@
 //  The serial or network log's lanes over a span of cycles, a lane to a
 //  row under its name: for the serial log each line as a trace between its
 //  high and low levels, for the network log each socket's states as bands
-//  colored by state, with a tick up for each send and down for each
-//  receive. The time the span starts at and its length are along the bottom. A
+//  tinted by state with the state's text in them, and a tick up for each send
+//  and down for each receive. The time the span starts at and its length are along the bottom. A
 //  tip at the pointer lists every shown lane's state there, and a line at
 //  the pointer crosses every lane.
 //
@@ -31,6 +31,10 @@ public:
     static constexpr int  kMinLaneDip = 10;
     static constexpr int  kMaxLaneDip = 80;
     static constexpr int  kLabelDip   = 64;
+
+    //  The width for a socket's host and port.
+    static constexpr int  kSocketLabelDip = 190;
+
     static constexpr int  kAxisDip    = 16;
 
     void  SetLanes (std::vector<CommLane> lanes, std::vector<bool> shown, uint64_t first, uint64_t last, bool isNetwork);
@@ -73,6 +77,9 @@ public:
     //  The cycle at an x, the nearest on the graph for one off its lanes.
     uint64_t                 GetCycleAtX  (int x) const;
 
+    //  The fill behind the list's rows that are in a zoomed graph's cycles.
+    static uint32_t          GetRowFill   (const IDxuiTheme & theme);
+
     //  A line at a cycle, for the byte the hex view's caret is on; and the
     //  range being dragged over, in x, with the lanes outside it dimmed.
     void                     SetMarker    (std::optional<uint64_t> cycle)        { m_marker = cycle; }
@@ -82,6 +89,7 @@ public:
     //  The pointer's x while it is over the lanes, for the line drawn there,
     //  or none; true when the line moves, appears or goes.
     bool                     SetPointer  (std::optional<int> x);
+    std::optional<int>       GetPointer  () const { return m_pointerX; }
 
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -105,7 +113,7 @@ private:
     float  GetX          (uint64_t cycle) const;
     void   PaintDrag     (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
     void   PaintLevels   (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
-    void   PaintStates   (IDxuiPainter & painter, const CommLane & lane, float top, float bottom) const;
+    void   PaintStates   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const CommLane & lane, float top, float bottom) const;
 
     std::vector<CommLane>               m_lanes;
     std::vector<bool>                   m_shown;

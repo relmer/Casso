@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
+#include "Ui/Debugger/Panes/FlameGraphView.h"
 
 
 
@@ -64,7 +65,131 @@ void CommHexContent::Configure (HWND owner)
         }
     });
 
-    m_view.SetSource (&m_source);
+    m_source.SetNoteFn ([this] (size_t row) { return std::wstring (GetPartName (GetPartOfRow (row))); });
+    m_view.SetSource   (&m_source);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPartOfRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part CommHexContent::GetPartOfRow (size_t row) const
+{
+    size_t  listed = m_model.GetListedRow (row);
+    auto    found  = m_parts.find (listed);
+
+
+
+    if (m_model.IsNetwork())
+    {
+        return ITransferFrame::Part::None;
+    }
+
+    if (found == m_parts.end())
+    {
+        found = m_parts.emplace (listed, FrameParts()).first;
+        m_model.GetFrameParts (listed, found->second.rows, found->second.parts);
+    }
+
+    auto  at = std::ranges::lower_bound (found->second.rows, row);
+
+    return (at == found->second.rows.end() || *at != row) ? ITransferFrame::Part::None : found->second.parts[(size_t) std::distance (found->second.rows.begin(), at)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Part CommHexContent::GetPart (uint64_t offset) const
+{
+    std::optional<size_t>  row = m_source.GetRowAt (offset);
+
+
+
+    return row.has_value() ? GetPartOfRow (*row) : ITransferFrame::Part::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPartName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * CommHexContent::GetPartName (ITransferFrame::Part part)
+{
+    switch (part)
+    {
+    case ITransferFrame::Part::Header: return L"Header";
+    case ITransferFrame::Part::Data:   return L"Data";
+    case ITransferFrame::Part::Check:  return L"Checksum or CRC";
+    default:                           return L"";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetPartColor
+//
+//  Colors of the graph's lanes that aren't those of sent and received bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommHexContent::GetPartColor (ITransferFrame::Part part)
+{
+    constexpr size_t  kGreen  = 2;
+    constexpr size_t  kYellow = 4;
+    constexpr size_t  kPink   = 7;
+
+
+
+    switch (part)
+    {
+    case ITransferFrame::Part::Header: return FlameGraphView::GetRoutineColor (kYellow);
+    case ITransferFrame::Part::Data:   return FlameGraphView::GetRoutineColor (kGreen);
+    case ITransferFrame::Part::Check:  return FlameGraphView::GetRoutineColor (kPink);
+    default:                           return 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetModemColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommHexContent::GetModemColor() const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    static constexpr size_t  kPurple          = 3;
+    const DxuiTheme        * theme            = m_look.GetTheme();
+
+
+
+    return (theme == nullptr) ? 0 : DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (kPurple), theme->ContentBackground(), kMinTextContrast);
 }
 
 
@@ -111,24 +236,33 @@ uint32_t CommHexContent::GetMarkColor (uint8_t mark) const
 uint32_t CommHexContent::GetByteFill (uint64_t offset) const
 {
     static constexpr float   kFillMix = 0.35f;
+    static constexpr float   kPartMix = 0.25f;
     const DxuiTheme        * theme    = m_look.GetTheme();
-    std::optional<size_t>    row;
+    std::optional<size_t>    row      = m_source.GetRowAt (offset);
+    ITransferFrame::Part     part     = ITransferFrame::Part::None;
+    uint32_t                 fill     = 0;
 
 
 
-    if (theme == nullptr || !m_isWhole || m_lit.empty())
+    if (theme == nullptr || !row.has_value())
     {
         return 0;
     }
 
-    row = m_source.GetRowAt (offset);
+    part = GetPartOfRow (*row);
+    fill = theme->ContentBackground();
 
-    if (!row.has_value() || !std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
+    if (part != ITransferFrame::Part::None)
     {
-        return 0;
+        fill = DxuiColor::Mix (fill, GetPartColor (part), kPartMix);
     }
 
-    return DxuiColor::Mix (theme->ContentBackground(), DxuiHexView::GetSelectionFill (*theme), kFillMix);
+    if (m_isWhole && std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
+    {
+        return DxuiColor::Mix (fill, DxuiHexView::GetSelectionFill (*theme), kFillMix);
+    }
+
+    return (part == ITransferFrame::Part::None) ? 0 : fill;
 }
 
 
@@ -180,6 +314,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     }
 
     m_isMoving = true;
+    m_parts.clear();
     m_source.SetRows (&rows);
 
     if (m_isWhole)
@@ -262,7 +397,7 @@ void CommHexContent::BuildChosen (const std::vector<size_t> & chosen, bool isNew
 //  CommHexContent::BuildWhole
 //
 //  Every byte the port or socket sent and received up to the machine's
-//  position. Those a serial port lost are omitted.
+//  position, and those a serial port lost.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -280,7 +415,7 @@ void CommHexContent::BuildWhole (Byte channel, bool isNew)
 
     for (; i < rows.size() && rows[i].position < m_model.GetShownBefore(); i++)
     {
-        if (rows[i].event.chip == channel && rows[i].event.kind != IoEventKind::SerialOverrun)
+        if (rows[i].event.chip == channel)
         {
             m_source.AddRow (i);
         }

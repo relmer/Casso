@@ -21,8 +21,7 @@ static constexpr char  s_kpszEscape[]    = "+++";
 //  SerialModemLines::Build
 //
 //  The ports' states at the first run that isn't settled are kept, and the
-//  runs after it start from them each time. A lost run is part of the modem's
-//  exchange but is not marked, so its row is always listed as lost.
+//  runs after it start from them each time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,7 +68,7 @@ void SerialModemLines::Build (
         }
         else if (runs.IsFirst (i))
         {
-            m_isModemLine[i] = ReadReceived (ports[event.chip], GetLine (rows, runs, i)) && event.kind != IoEventKind::SerialOverrun;
+            m_isModemLine[i] = ReadReceived (ports[event.chip], GetLine (rows, runs, i));
         }
     }
 
@@ -175,6 +174,7 @@ bool SerialModemLines::ReadSent (
     }
 
     port.hasSentCommand = true;
+    port.command        = line;
     port.isCalling      = line.starts_with ("ATA") || line.find ('D') != std::string::npos || line.starts_with ("A/");
     return true;
 }
@@ -199,12 +199,13 @@ bool SerialModemLines::ReadReceived (
     bool  isConnect   = line.starts_with (s_kpszConnect);
     bool  isEscapeEnd = port.isInCall && port.isEscaping && line == s_kpszOk;
     bool  isCallEnd   = port.isInCall && line == s_kpszNoCarrier;
+    bool  isEcho      = IsCommand (line) || IsEcho (port, line);
 
 
 
     if (port.isInCall && port.isConnectDue)
     {
-        port.isConnectDue = !isConnect && IsCommand (line);
+        port.isConnectDue = !isConnect && (IsCommand (line) || IsEcho (port, line));
         return isConnect || port.isConnectDue;
     }
 
@@ -215,13 +216,13 @@ bool SerialModemLines::ReadReceived (
         return true;
     }
 
-    if (port.isInCall || (!IsCommand (line) && !IsResult (line)) || (!port.hasSentCommand && line != s_kpszRing))
+    if (port.isInCall || (!isEcho && !IsResult (line)) || (!port.hasSentCommand && line != s_kpszRing))
     {
         return false;
     }
 
     port.isInCall  = isConnect;
-    port.isCalling = line == s_kpszRing || (port.isCalling && IsCommand (line));
+    port.isCalling = line == s_kpszRing || (port.isCalling && isEcho);
     return true;
 }
 

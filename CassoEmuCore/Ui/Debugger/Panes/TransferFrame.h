@@ -79,9 +79,21 @@ public:
         Whole,
     };
 
+    //  Which part of a frame a byte is.
+    enum class Part : Byte
+    {
+        None,       // outside a frame, or after its last part
+        Header,
+        Data,
+        Check,      // a checksum or CRC
+    };
+
     virtual ~ITransferFrame() = default;
 
     virtual Status       Add       (Byte value) = 0;
+
+    //  The part the last byte added is in.
+    virtual Part         GetPart   () const = 0;
 
     //  A byte that may follow the frame's last one and is part of its row,
     //  such as a line end. IsEnded is whether there can be no more of them.
@@ -112,6 +124,9 @@ public:
 
     //  A frame's row, from its bytes so far.
     static std::string                      Format       (const TransferContext & context, std::span<const Byte> bytes);
+
+    //  The part each byte of a frame is in.
+    static std::vector<ITransferFrame::Part>  GetParts (const TransferContext & context, std::span<const Byte> bytes);
 
     //  The row of bytes between frames: an acknowledgment, a cancel, or
     //  MODEM7's file name. Empty for any others.
