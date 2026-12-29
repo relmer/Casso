@@ -1694,7 +1694,7 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 
     ShowPageTitle (L"Cross-check", first.label + L" and " + second.label);
 
-    m_crossPage.Open (link, (Byte) driveA->position.slot, first, second);
+    m_crossPage.Open (link, DriveTestConnections::GetSlotNumber (driveA->position), first, second);
 
     m_zone = Zone::Page;
 

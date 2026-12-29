@@ -35,7 +35,7 @@ bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const Drive
             outDrive.id               = drive.id;
             outDrive.link             = link;
             outDrive.drive.number     = DriveTestConnections::GetDriveNumber (drive.position);
-            outDrive.drive.slot       = drive.position.kind == DrivePositionKind::Slot ? drive.position.slot : DriveTestConnections::kDiskSlot;
+            outDrive.drive.slot       = DriveTestConnections::GetSlotNumber (drive.position);
             outDrive.drive.controller = drive.position.controller;
             outDrive.drive.label      = TextEncoding::Utf8ToWide (drive.label);
             outDrive.computer.clear();

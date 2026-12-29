@@ -436,12 +436,7 @@ std::wstring CrossCheck::GetStepName (const CrossCheckStep & step, const std::ws
 
 std::wstring CrossCheck::GetMoveText (const CrossCheckStep & step, const std::wstring & labelA, const std::wstring & labelB)
 {
-    const std::wstring  & from = (step.side == CrossCheckSide::A) ? labelB : labelA;
-    const std::wstring  & to   = (step.side == CrossCheckSide::A) ? labelA : labelB;
-
-
-
-    return std::format (L"Take the disk out of {} and put it in {}. Then choose Continue.", from, to);
+    return std::format (L"Move the disk to the \"{}\" drive, with the same side up, then choose Continue.", (step.side == CrossCheckSide::A) ? labelA : labelB);
 }
 
 

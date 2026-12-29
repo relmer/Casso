@@ -58,7 +58,7 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
         if (request.kind == DriveTestPrompt::Kind::Move)
         {
             answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
-                                                MB_OKCANCEL | MB_ICONINFORMATION, { L"Continue", L"Cancel" }, 0);
+                                                MB_OKCANCEL | MB_ICONINFORMATION, { L"Continue", L"Cancel" }, -1);
             prompt.Answer (answer == IDOK);
             continue;
         }

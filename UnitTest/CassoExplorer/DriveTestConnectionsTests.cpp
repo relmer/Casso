@@ -80,7 +80,7 @@ public:
 
 
 
-    TEST_METHOD (GetDriveNumber_IsTheNumberOnTheController)
+    TEST_METHOD (GetDriveNumber_AndSlot_AreTheControllers)
     {
         DrivePosition  builtIn;
         DrivePosition  external;
@@ -92,10 +92,15 @@ public:
         external.kind      = DrivePositionKind::External;
         slot.kind          = DrivePositionKind::Slot;
         slot.driveNumber   = 2;
+        slot.slot          = 5;
 
         Assert::AreEqual (1, DriveTestConnections::GetDriveNumber (builtIn));
         Assert::AreEqual (2, DriveTestConnections::GetDriveNumber (external));
         Assert::AreEqual (2, DriveTestConnections::GetDriveNumber (slot));
+
+        Assert::AreEqual (6, (int) DriveTestConnections::GetSlotNumber (builtIn),  L"a //c's drives are on the controller at slot 6");
+        Assert::AreEqual (6, (int) DriveTestConnections::GetSlotNumber (external), L"a //c's drives are on the controller at slot 6");
+        Assert::AreEqual (5, (int) DriveTestConnections::GetSlotNumber (slot));
     }
 
 

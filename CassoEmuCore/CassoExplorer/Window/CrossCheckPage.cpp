@@ -357,7 +357,7 @@ void CrossCheckPage::ApplyModel()
         m_outcome->SetText (m_run.GetOutcomeText());
     }
 
-    SetNote   (kErasesNote);
+    SetNote   (std::format (L"Erases the disk in the \"{}\" drive", m_run.GetDrive (CrossCheckSide::A).label));
     SetStatus (m_failure.empty() ? m_run.GetStateText() : m_failure, !m_failure.empty(), m_run.GetTimeText(), health);
 
     if (IsRunning())
@@ -391,6 +391,12 @@ void CrossCheckPage::PlaceControls (int left, int right, int top)
 
 
     top = PlaceText (*m_outcome, left, right, top, kSectionGapDip);
+
+    //  The gap between the status and the steps while there is no outcome.
+    if (m_run.GetState() != CrossCheckRun::State::Setup && m_outcome->GetText().empty())
+    {
+        top += ToPx (kSectionGapDip);
+    }
 
     m_panel->PlaceChild (*m_stepsHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip) + gap;

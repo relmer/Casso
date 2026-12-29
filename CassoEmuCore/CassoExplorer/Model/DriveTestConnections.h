@@ -100,6 +100,10 @@ public:
     //  for external, and the drive number of a slot position.
     static int  GetDriveNumber (const DrivePosition & position);
 
+    //  The slot of a position's controller: 6 for a built-in or external
+    //  drive, which has no slot in its position.
+    static Byte  GetSlotNumber (const DrivePosition & position);
+
 private:
     struct Active
     {

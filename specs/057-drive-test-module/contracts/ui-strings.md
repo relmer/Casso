@@ -236,3 +236,5 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `{counts} so far`, `No retries so far` | ReadTestRun.cpp | awaiting approval |
 | `Read again {} {time or times}`, `Track read for {} turns`, lines of a sector's tooltip | ReadTestView.cpp | awaiting approval |
 | `Each drive formats a scratch disk and the other drive reads it, which finds a drive that is off center when neither disk is a commercial one.` | CrossCheckPage.cpp | awaiting approval |
+| `Erases the disk in the "{}" drive`, on the cross-check page | CrossCheckPage.cpp | awaiting approval |
+| `Move the disk to the "{}" drive, with the same side up, then choose Continue.` | CrossCheck.cpp | awaiting approval |

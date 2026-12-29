@@ -537,7 +537,7 @@ public:
         Assert::AreEqual (std::wstring (L"Measure the speed of Dee"), CrossCheck::GetStepName (plan[kSpeedB], L"Doug", L"Dee"));
         Assert::AreEqual (std::wstring (L"Move the disk to Dee"), CrossCheck::GetStepName (plan[kMoveToB], L"Doug", L"Dee"));
         Assert::AreEqual (std::wstring (L"Read the disk in Doug"), CrossCheck::GetStepName (plan[kReadA], L"Doug", L"Dee"));
-        Assert::AreEqual (std::wstring (L"Take the disk out of Doug and put it in Dee. Then choose Continue."), CrossCheck::GetMoveText (plan[kMoveToB], L"Doug", L"Dee"));
-        Assert::AreEqual (std::wstring (L"Take the disk out of Dee and put it in Doug. Then choose Continue."), CrossCheck::GetMoveText (plan[kMoveToA], L"Doug", L"Dee"));
+        Assert::AreEqual (std::wstring (L"Move the disk to the \"Dee\" drive, with the same side up, then choose Continue."), CrossCheck::GetMoveText (plan[kMoveToB], L"Doug", L"Dee"));
+        Assert::AreEqual (std::wstring (L"Move the disk to the \"Doug\" drive, with the same side up, then choose Continue."), CrossCheck::GetMoveText (plan[kMoveToA], L"Doug", L"Dee"));
     }
 };
