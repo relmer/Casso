@@ -353,6 +353,35 @@ void ProfileTimeline::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileTimeline::GetCapacity
+//
+//  An instruction's cycles all count in the frame it began in, so a full frame
+//  can be short by the rest of one that began in the frame before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ProfileTimeline::GetCapacity (const ProfileFrameEntry & frame, uint64_t frameCycles)
+{
+    constexpr uint64_t  kLongestInstruction = 8;
+    uint64_t            cycles              = frameCycles * std::max<uint64_t> (frame.count, 1);
+    uint64_t            counted             = frame.other;
+
+
+
+    for (const auto & [routine, share] : frame.shares)
+    {
+        counted += share;
+    }
+
+    return (counted > 0 && counted < cycles && counted + kLongestInstruction > cycles) ? counted : cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileTimeline::Paint
 //
 //  A frame's routines are stacked from the bottom in their order in the
@@ -383,12 +412,13 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     for (size_t i = 0; i < m_frames.size(); i++)
     {
-        std::vector<std::pair<size_t, uint64_t>>  shares = m_frames[i].shares;
-        float                                     x      = std::max (left,  GetCycleX ((int64_t) m_frames[i].index * frame));
-        float                                     end    = std::min (right, GetCycleX ((int64_t) (m_frames[i].index + m_frames[i].count) * frame));
-        float                                     width  = std::max (1.0f, end - x);
-        float                                     y      = bottom;
-        uint64_t                                  rest   = m_frames[i].other;
+        std::vector<std::pair<size_t, uint64_t>>  shares   = m_frames[i].shares;
+        float                                     x        = std::max (left,  GetCycleX ((int64_t) m_frames[i].index * frame));
+        float                                     end      = std::min (right, GetCycleX ((int64_t) (m_frames[i].index + m_frames[i].count) * frame));
+        float                                     width    = std::max (1.0f, end - x);
+        float                                     y        = bottom;
+        uint64_t                                  rest     = m_frames[i].other;
+        uint64_t                                  capacity = 0;
 
         //  Outside the range, the frame is not drawn.
         if (end <= x)
@@ -404,10 +434,11 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         std::erase_if    (shares, [] (const auto & share) { return share.first >= kColoredRoutines; });
         std::stable_sort (shares.begin(), shares.end(), [] (const auto & a, const auto & b) { return a.first < b.first; });
         shares.push_back ({ SIZE_MAX, rest });
+        capacity = GetCapacity (m_frames[i], m_frameCycles);
 
         for (const auto & [routine, cycles] : shares)
         {
-            float  tall = height * (float) cycles / ((float) m_frameCycles * (float) std::max<uint64_t> (m_frames[i].count, 1));
+            float  tall = height * (float) cycles / (float) capacity;
 
             tall = std::min (tall, y - (float) m_boundsDip.top);
 

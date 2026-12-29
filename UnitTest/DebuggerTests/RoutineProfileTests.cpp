@@ -556,10 +556,12 @@ namespace DebuggerTests
             Assert::IsFalse  (symbols.TryFindNearestName (0xD900, 64, name), L"too far past it");
 
             //  A built-in name for a memory location is no routine.
-            symbols.Add (SymbolTableId::Main, "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Main,  "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Basic, "ROT",   0x00F9);
             Assert::IsTrue   (symbols.TryFindNearestName (0x07F8, 0x100, name));
             Assert::AreEqual (std::string ("MSLOT"), name);
             Assert::IsFalse  (symbols.TryFindNearestName (0x0820, 0x100, name), L"code past it is not labeled from it");
+            Assert::IsFalse  (symbols.TryFindNearestName (0x01D8, 0x100, name), L"nor code in the stack page from Applesoft BASIC's ROT");
 
             data.topAddresses = { { 0xD7D5, "NEWSTT+3", 12345 } };
 

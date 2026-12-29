@@ -85,7 +85,10 @@ public:
     static constexpr size_t  kTipRoutines = 6;
 
 private:
-    Range  GetDefaultView () const;
+    Range            GetDefaultView () const;
+
+    //  The cycles a frame drawn at full height has.
+    static uint64_t  GetCapacity    (const ProfileFrameEntry & frame, uint64_t frameCycles);
 
     std::vector<ProfileFrameEntry>    m_frames;
     uint64_t                          m_frameCycles = 17030;   // the cycles to a frame
