@@ -34,8 +34,9 @@ public:
     void                  SetText        (std::wstring text)        { m_text        = std::move (text); }
     const std::wstring  & GetText        () const                   { return m_text; }
 
-    //  Reads one key: the stroke has no modifiers, and a modifier pressed
-    //  alone is a stroke too.
+    //  Reads one key: the stroke has no modifiers, and Ctrl or a Windows key
+    //  pressed alone is a stroke too. Shift and Alt alone are not, since
+    //  Shift+Tab and Alt+Tab begin with them.
     void                  SetOneKey      (bool isOneKey)            { m_isOneKey    = isOneKey; }
 
     bool                  IsFocused      () const                   { return m_isFocused; }

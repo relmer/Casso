@@ -121,6 +121,22 @@ public:
     }
 
 
+    //  Shift+Tab and Alt+Tab begin with Shift or Alt.
+    TEST_METHOD (OneKey_ShiftOrAltAlone_IsNotAStroke)
+    {
+        Fixture  f;
+
+
+
+        f.field.SetOneKey (true);
+
+        Assert::IsTrue  (f.Press (VK_SHIFT, false, false, true));
+        Assert::IsTrue  (f.Press (VK_MENU, false, true));
+        Assert::IsFalse (f.Press (VK_TAB, false, false, true));
+        Assert::IsTrue  (f.strokes.empty());
+    }
+
+
     TEST_METHOD (WithoutTheFocus_NothingIsRead)
     {
         Fixture  f;
