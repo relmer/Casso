@@ -306,6 +306,7 @@
     <ClCompile Include="Ui\Debugger\Panes\LogLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogOverview.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SharedLogLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoGraphPart.cpp" />
@@ -2609,6 +2610,7 @@
     <ClInclude Include="Ui\Debugger\Panes\LogLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogOverview.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SharedLogLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoGraphPart.h" />
@@ -2834,6 +2836,7 @@
     <ClInclude Include="Ui\Debugger\Panes\ZmodemHeader.h" />
     <ClInclude Include="Ui\Debugger\Panes\GraphBuildPace.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogCycles.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ILogLaneSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogGroups.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\RepeatRuns.h" />

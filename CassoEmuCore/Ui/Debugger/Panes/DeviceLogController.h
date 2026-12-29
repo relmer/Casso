@@ -44,6 +44,7 @@ public:
     bool                          Tick                (int64_t nowMs) override;
     bool                          RouteContentMouse   (const DxuiMouseEvent & ev) override;
     void                          AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    void                          BuildLanes          (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
 
 protected:
     std::wstring       GetModelText     (bool isSelectedOnly) const override;
@@ -54,6 +55,7 @@ protected:
     size_t             GetTextColumn    () const override;
     void               SetMenus         () override {}
     IEventLogFilter  * GetColumnFilters () const override;
+    ILogCycles       * GetCycles        () const override;
 
 private:
     static const wchar_t *  GetPaneId    (DebugLogKind kind);

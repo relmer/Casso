@@ -251,7 +251,7 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
         m_model->Apply (delta);
     }
 
-    m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
+    m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
@@ -443,5 +443,21 @@ void DeviceLogController::SetOptionsText (const std::string & text)
 
 std::wstring      DeviceLogController::GetModelText     (bool isSelectedOnly) const { return m_model->GetText (isSelectedOnly); }
 void              DeviceLogController::SetModelShown    (bool isShown)              { m_model->SetShown (isShown); }
+ILogCycles      * DeviceLogController::GetCycles        () const                    { return (m_laneGraph != nullptr) ? m_model.get() : nullptr; }
 size_t            DeviceLogController::GetTextColumn() const                    { return DeviceLogPane::kEvent; }
 IEventLogFilter * DeviceLogController::GetColumnFilters() const                    { return m_model.get(); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::BuildLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_shownBefore, first, last, outLanes);
+}

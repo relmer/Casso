@@ -38,6 +38,7 @@ static constexpr int  s_kLogGraphZoomIn    = 15;
 static constexpr int  s_kLogGraphZoomOut   = 16;
 static constexpr int  s_kLogGraphRegion    = 17;    // and the next one
 static constexpr int  s_kLogGraphLanes     = 19;
+static constexpr int  s_kLogGraphProfile   = 60;
 
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
@@ -61,6 +62,7 @@ EventLogController::EventLogController (const DebuggerPaneParts & parts, std::ws
     m_paneDialogs (parts.dialogs),
     m_paneLayout  (parts.layout),
     m_paneRouting (parts.routing),
+    m_paneNavigator (parts.navigator),
     m_look        (parts.look),
     m_windowHost  (parts.windowHost),
     m_id          (id),
@@ -609,10 +611,27 @@ void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entr
 
     AddRegionEntries (entries, s_kLogGraphRegion, m_laneGraph->GetNavigator());
 
-    command            = AddEntry (entries, s_kLogGraphLanes, L"Lanes", L"Choose the lanes in the graph", DxuiToolbar::Kind::DropDown, 1);
-    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+    AddLaneEntry (entries, L"Choose the lanes in the graph");
+}
 
-    m_menuLanes.clear();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddLaneEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddLaneEntry (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip)
+{
+    std::shared_ptr<DxuiCommand>  command = AddEntry (entries, s_kLogGraphLanes, L"Lanes", tip, DxuiToolbar::Kind::DropDown, 1);
+
+
+
+    command->isEnabled = [this] { return IsGraphShown(); };
+    m_isLaneMenuDue    = true;
 }
 
 
@@ -623,44 +642,63 @@ void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entr
 //
 //  EventLogController::SetLaneMenu
 //
-//  A check box for each lane, which leaves the menu open, and Show all lanes.
+//  A check box for each lane, which doesn't close the menu, Show all lanes, and a
+//  check box for each other log, which adds its lanes to the graph.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EventLogController::SetLaneMenu()
 {
     std::vector<DxuiPopupMenuItem>  items;
-    std::shared_ptr<DxuiCommand>    all   = std::make_shared<DxuiCommand>();
+    std::shared_ptr<DxuiCommand>    all    = std::make_shared<DxuiCommand>();
+    std::vector<std::wstring>       names  = GetMenuLanes();
+    SharedLogLanes                * shared = GetSharedLanes();
+    auto                            add    = [&items] (std::wstring label, std::function<bool()> isChecked, std::function<void()> dispatch)
+    {
+        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+
+        command->label         = std::move (label);
+        command->keepsMenuOpen = true;
+        command->checkBox      = true;
+        command->isChecked     = std::move (isChecked);
+        command->dispatch      = std::move (dispatch);
+
+        items.push_back (DxuiPopupMenuItem::ForCommand (std::move (command)));
+    };
 
 
 
-    if (m_laneGraph == nullptr || m_menuLanes == m_laneGraph->GetLaneNames())
+    if (shared == nullptr || (!m_isLaneMenuDue && m_menuLanes == names))
     {
         return;
     }
 
-    m_menuLanes = m_laneGraph->GetLaneNames();
+    m_isLaneMenuDue = false;
+    m_menuLanes     = std::move (names);
 
     for (const std::wstring & name : m_menuLanes)
     {
-        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+        add (name, [this, name] { return IsMenuLaneShown (name); }, [this, name] { ShowMenuLane (name, !IsMenuLaneShown (name)); });
+    }
 
-        command->label         = name;
-        command->keepsMenuOpen = true;
-        command->checkBox      = true;
-        command->isChecked     = [this, name] { return m_laneGraph->IsLaneShown (name); };
-        command->dispatch      = [this, name] { m_laneGraph->ShowLane (name, !m_laneGraph->IsLaneShown (name)); };
-
-        items.push_back (DxuiPopupMenuItem::ForCommand (std::move (command)));
+    if (!items.empty())
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
     }
 
     all->label         = L"Show all lanes";
     all->keepsMenuOpen = true;
-    all->isEnabled     = [this] { return m_laneGraph->HasHiddenLanes(); };
-    all->dispatch      = [this] { m_laneGraph->ShowAllLanes(); };
+    all->isEnabled     = [this] { return HasHiddenLanes(); };
+    all->dispatch      = [this] { ShowAllLanes(); };
 
-    items.push_back (DxuiPopupMenuItem::ForSeparator());
     items.push_back (DxuiPopupMenuItem::ForCommand (std::move (all)));
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    for (const ILogLaneSource * source : shared->GetSources())
+    {
+        add (std::format (L"Lanes from the {} log", source->GetLaneLogTitle()), [shared, source] { return shared->IsAdded (*source); },
+             [this, shared, source] { AddLog (*source, !shared->IsAdded (*source)); });
+    }
 
     m_bar.GetBar()->SetDropDownItems (s_kLogGraphLanes, std::move (items));
 }
@@ -680,7 +718,147 @@ void EventLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & it
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->AddMenuItems (clientPx, items);
+        AddProfileItem            (m_laneGraph->GetNavigator(), items);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddProfileItem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddProfileItem (const CommGraphNavigator & navigator, PaneMenuItems & items)
+{
+    std::optional<CommGraphNavigator::Range>  region = navigator.GetRegion();
+
+
+
+    if (region.has_value() && IsGraphShown())
+    {
+        items.emplace_back (L"Show region in Profiler", [this, region] { m_paneNavigator.ShowProfile (region->first, region->second); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController lanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring>   EventLogController::GetMenuLanes() const                                          { return (m_laneGraph != nullptr) ? m_laneGraph->GetLaneNames() : std::vector<std::wstring>(); }
+bool                        EventLogController::IsMenuLaneShown (const std::wstring & name) const             { return m_laneGraph->IsLaneShown (name); }
+void                        EventLogController::ShowMenuLane    (const std::wstring & name, bool isShown)     { m_laneGraph->ShowLane (name, isShown); }
+bool                        EventLogController::HasHiddenLanes() const                                        { return m_laneGraph->HasHiddenLanes(); }
+void                        EventLogController::ShowAllLanes()                                                { m_laneGraph->ShowAllLanes(); }
+void                        EventLogController::AddLog          (const ILogLaneSource & source, bool isAdded) { m_laneGraph->AddLog (source, isAdded); }
+SharedLogLanes            * EventLogController::GetSharedLanes() const                                        { return (m_laneGraph != nullptr) ? &m_laneGraph->GetShared() : nullptr; }
+bool                        EventLogController::IsGraphShown() const                                          { return m_laneGraph != nullptr && m_laneGraph->IsShown(); }
+ILogLaneSource            * EventLogController::GetLaneSource()                                               { return (GetCycles() != nullptr) ? this : nullptr; }
+const char                * EventLogController::GetLaneLogName() const                                        { return GetDebugLogName (m_kind); }
+uint64_t                    EventLogController::GetLaneRevision() const                                       { return GetCycles()->GetRevision(); }
+std::optional<uint64_t>     EventLogController::GetFirstLaneCycle() const                                     { return GetCycles()->GetFirstCycle(); }
+void                        EventLogController::RequestLanes    (uint64_t first)                              { GetCycles()->RequestFrom (first); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetLaneLogTitle
+//
+//  The log's title in the middle of a sentence: "sound" for "Sound log", and
+//  "DOS" for "DOS log".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EventLogController::GetLaneLogTitle() const
+{
+    std::wstring  title = m_title.substr (0, m_title.rfind (L' '));
+
+
+
+    if (title.size() > 1 && iswlower (title[1]))
+    {
+        title[0] = (wchar_t) towlower (title[0]);
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::SetLaneSources
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::SetLaneSources (const std::vector<ILogLaneSource *> & sources)
+{
+    std::vector<ILogLaneSource *>  others = sources;
+
+
+
+    if (GetSharedLanes() != nullptr)
+    {
+        std::erase (others, static_cast<ILogLaneSource *> (this));
+        GetSharedLanes()->SetSources (std::move (others));
+        m_isLaneMenuDue = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::UseLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::UseLanes (const void * user, bool isUsed)
+{
+    if (isUsed)
+    {
+        m_laneUsers.insert (user);
+    }
+    else
+    {
+        m_laneUsers.erase (user);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::UpdateUse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EventLogController::UpdateUse (bool isWindowVisible, bool isPaneOpen)
+{
+    if (GetSharedLanes() != nullptr)
+    {
+        GetSharedLanes()->SetInUse (isWindowVisible && isPaneOpen && IsGraphShown());
+    }
+
+    return isWindowVisible && (isPaneOpen || !m_laneUsers.empty());
 }
 
 
@@ -709,6 +887,12 @@ void EventLogController::AddRegionEntries (std::vector<DxuiToolbar::Entry> & ent
     command->glyph     = s_kpszMdl2ClearSel;
     command->isEnabled = [&navigator] { return navigator.GetRegion().has_value(); };
     command->dispatch  = [&navigator] { (void) navigator.ClearRegion(); };
+    entries.back().iconOnly = true;
+
+    command            = AddEntry (entries, s_kLogGraphProfile, L"Show region in Profiler", L"Open the Profiler with the selected region's cycles", DxuiToolbar::Kind::Command, 1);
+    command->glyph     = s_kpszMdl2Stopwatch;
+    command->isEnabled = [&navigator] { return navigator.GetRegion().has_value(); };
+    command->dispatch  = [this, &navigator] { m_paneNavigator.ShowProfile (navigator.GetRegion()->first, navigator.GetRegion()->second); };
     entries.back().iconOnly = true;
 }
 
@@ -949,6 +1133,7 @@ void EventLogController::OnWindowClose()
 {
     SaveOptions();
     SetModelShown (false);
+    (void) UpdateUse (false, false);
 }
 
 
@@ -1907,7 +2092,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
         m_model->Apply (delta);
     }
 
-    m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
+    m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
@@ -2137,5 +2322,21 @@ void IoLogController::SetOptionsText (const std::string & text)
 
 std::wstring IoLogController::GetModelText (bool isSelectedOnly) const  { return m_model->GetText (isSelectedOnly); }
 void         IoLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
+ILogCycles * IoLogController::GetCycles() const                         { return m_model.get(); }
 size_t       IoLogController::GetTextColumn() const                     { return IoLogPane::kEvent; }
 IEventLogFilter * IoLogController::GetColumnFilters() const { return m_model.get(); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::BuildLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_shownBefore, first, last, outLanes);
+}

@@ -264,6 +264,7 @@ void CommGraph::BuildNetwork (
         outLanes[socket].name      = std::format (L"Socket {}", socket);
         outLanes[socket].restLevel = W5100Registers::kSockClosed;
         outLanes[socket].restNote  = GetSocketStateName (W5100Registers::kSockClosed);
+        outLanes[socket].isState   = true;
     }
 
     for (const IoLogRow & row : rows)

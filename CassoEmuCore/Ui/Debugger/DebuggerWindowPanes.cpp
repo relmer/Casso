@@ -65,6 +65,7 @@ void DebuggerWindow::CreatePanes()
     std::unique_ptr<BreakpointsPane>         bps      = std::make_unique<BreakpointsPane>        (parts);
     std::unique_ptr<TracePaneController>     trace    = std::make_unique<TracePaneController>    (parts);
     std::unique_ptr<BasicProgramController>  basic    = std::make_unique<BasicProgramController> (parts);
+    std::vector<ILogLaneSource *>            sources;
 
 
 
@@ -152,6 +153,19 @@ void DebuggerWindow::CreatePanes()
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
     {
         pane->CreateControls();
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (pane->GetLaneSource() != nullptr)
+        {
+            sources.push_back (pane->GetLaneSource());
+        }
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        pane->SetLaneSources (sources);
     }
 }
 
@@ -553,6 +567,24 @@ void DebuggerWindow::ShowMemoryAddress (Word address)
 void DebuggerWindow::ShowBasicLine (Word line)
 {
     m_basicProgram->ShowLine (line, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ShowProfile
+//
+//  Requested first, so opening the pane doesn't build the period in its menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ShowProfile (uint64_t first, uint64_t last)
+{
+    m_profilerPane->ShowCycles (first, last);
+    OpenPane (DebuggerLayout::kProfiler, true);
 }
 
 

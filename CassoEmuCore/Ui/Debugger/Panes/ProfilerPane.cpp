@@ -461,7 +461,7 @@ bool ProfilerPane::IsStale (const DebuggerViewSnapshot & snapshot)
     int64_t                             now      = (int64_t) GetTickCount64();
     const std::optional<ProfileData>  & profile  = GetProfile (snapshot);
     bool                                isLatest = profile.has_value() && profile->historyRange.has_value() && !m_navigator.IsTaken (*profile) &&
-                                                   IsOfPeriod (*profile->historyRange, m_period);
+                                                   (m_cycles.has_value() ? profile->historyRange == m_cycles : IsOfPeriod (*profile->historyRange, m_period));
 
 
 
@@ -731,7 +731,7 @@ void ProfilerPane::SetBarEntries()
     }
 
     command            = add (s_kProfilePeriod, L"Last 5 s", L"Build the profile of a period of history", DxuiToolbar::Kind::DropDown, 0, [] {});
-    command->labelText = [this] { return std::wstring (GetPeriods()[m_period].label); };
+    command->labelText = [this] { return m_cycles.has_value() ? std::wstring (L"Region from a log") : std::wstring (GetPeriods()[m_period].label); };
 
     add (s_kProfileReset, L"Reset",   L"Start the counts over",           DxuiToolbar::Kind::Command, 0, [this] { RunProfile ("RESET"); }, s_kpszMdl2Refresh);
     add (s_kProfileSave,  L"Save...", L"Save the profile to a text file", DxuiToolbar::Kind::Command, 0, [this] { Save(); },            s_kpszMdl2Save);
@@ -888,10 +888,33 @@ void ProfilerPane::ChoosePeriod (size_t period)
 
 void ProfilerPane::ShowPeriod (size_t period)
 {
+    m_cycles.reset();
     m_period     = std::min (period, GetPeriods().size() - 1);
     m_builtCycle = m_stopCycle;
     m_navigator.Reset();
     RunProfile (GetPeriods()[m_period].words);
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::ShowCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::ShowCycles (uint64_t first, uint64_t last)
+{
+    m_cycles         = CycleRange { first, last };
+    m_isPeriodDue    = m_stopCycle.has_value();
+    m_lastBuildingMs = (int64_t) GetTickCount64();
+    m_builtCycle     = m_stopCycle;
+
+    m_navigator.Reset();
+    RunProfile (std::format ("HISTORY CYCLES {} {}", first, last).c_str());
     m_paneLayout.Repaint();
 }
 

@@ -135,6 +135,7 @@ public:
     static constexpr size_t  kMaxRows      = 200000;
     static constexpr size_t  kRetainedRows = 150000;
     static constexpr size_t  kHardMaxRows  = 2 * kMaxRows;
+    static constexpr size_t  kMostForLanes = kRetainedRows / 2;
 
     EventLogPane (DxuiListView * list, RequestFn request) :
         m_list    (list),
@@ -204,6 +205,8 @@ public:
 
     bool  IsShown () const { return m_isShown; }
 
+    uint64_t  GetRevision () const override { return m_revision; }
+
     void  Apply (const DebugLogDelta<T> & delta)
     {
         bool                   isAtTail  = m_list->IsAtBottom();
@@ -218,6 +221,8 @@ public:
         };
 
 
+
+        m_revision++;
 
         TakeSelection();
 
@@ -277,6 +282,7 @@ public:
         {
             m_shownBefore    = position;
             m_isDirty        = true;
+            m_revision++;
             m_isFullBuildDue = true;
         }
     }
@@ -806,6 +812,46 @@ public:
             m_isEarlierPending = true;
             m_request ({ DebugLogRequest::Kind::Earlier });
         }
+    }
+
+    //  The machine's request for the rows before the oldest one, while that one is
+    //  after a cycle. Another log's graph makes it, up to kMostForLanes rows.
+    void  RequestFrom (uint64_t cycle) override
+    {
+        bool  isShort = m_rows.GetRows().size() < kMostForLanes && GetFirstCycle().value_or (0) > cycle;
+
+
+
+        if (isShort && m_isShown && !m_rows.IsRebuilding() && m_rows.GetHeldFrom() != m_requestedAt)
+        {
+            m_requestedAt      = m_rows.GetHeldFrom();
+            m_isEarlierPending = true;
+            m_request ({ DebugLogRequest::Kind::Earlier });
+        }
+    }
+
+    //  The cycle of the oldest row in a graph, 0 when no older one can be
+    //  requested, or none with no rows.
+    std::optional<uint64_t>  GetFirstCycle () const override
+    {
+        const std::vector<Row>  & rows = m_rows.GetRows();
+
+
+
+        if (m_rows.IsAtStart())
+        {
+            return 0;
+        }
+
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            if (rows[i].kind == DebugLogRowKind::Event)
+            {
+                return GetGraphCycle (i);
+            }
+        }
+
+        return std::nullopt;
     }
 
     //  A header press: sorts by the column, then the other way, then by the
@@ -1974,6 +2020,7 @@ private:
     int                                     m_sortColumn       = (int) kTimeColumn;
     bool                                    m_isSortDescending = false;
     bool                                    m_isShown          = false;
+    uint64_t                                m_revision         = 0;
     bool                                    m_isDirty          = true;
     bool                                    m_isSelectionTaken = false;
     bool                                    m_isFullBuildDue   = true;

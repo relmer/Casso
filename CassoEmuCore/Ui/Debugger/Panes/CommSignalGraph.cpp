@@ -286,7 +286,7 @@ std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiThe
 
         if (segment != nullptr)
         {
-            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : (segment->argb != 0) ? segment->argb : GetLaneColor (i);
+            color = m_lanes[i].isState ? GetStateColor ((Byte) segment->level) : (segment->argb != 0) ? segment->argb : GetLaneColor (i);
         }
 
         colors.push_back (color == 0 ? GetDimmedTipColor (theme) : DxuiColor::ComputeFillForContrast (color, theme.TooltipBackground(), kMinTextContrast));
@@ -919,7 +919,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        if (m_isNetwork)
+        if (m_lanes[i].isState)
         {
             PaintStates (painter, text, theme, m_lanes[i], y, y + laneH);
         }

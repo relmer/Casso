@@ -29,4 +29,12 @@ public:
     //  Scrolls the first row with an entry in the range to the top, or with
     //  none, the row after it.
     virtual void  ShowCycles      (Range cycles) = 0;
+
+    //  A number that is different after its rows change.
+    virtual uint64_t                 GetRevision   () const = 0;
+
+    //  The cycle of the oldest row, 0 when the log has no older one, or none
+    //  without rows; and a request for older rows, back to a cycle.
+    virtual std::optional<uint64_t>  GetFirstCycle () const = 0;
+    virtual void                     RequestFrom   (uint64_t cycle) = 0;
 };

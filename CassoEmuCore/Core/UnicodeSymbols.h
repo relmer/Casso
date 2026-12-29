@@ -135,6 +135,7 @@ static constexpr LPCWSTR s_kpszMdl2Export      = L"\xEDE1";   // U+EDE1 Segoe MD
 static constexpr LPCWSTR s_kpszMdl2Import      = L"\xE8B5";   // U+E8B5 Segoe MDL2 Import (arrow into a bar)
 static constexpr LPCWSTR s_kpszMdl2ZoomIn      = L"\xE8A3";   // U+E8A3 Segoe MDL2 ZoomIn (magnifier with a plus)
 static constexpr LPCWSTR s_kpszMdl2ZoomOut     = L"\xE71F";   // U+E71F Segoe MDL2 ZoomOut (magnifier with a minus)
+static constexpr LPCWSTR s_kpszMdl2Stopwatch   = L"\xE916";   // U+E916 Segoe MDL2 Stopwatch
 static constexpr LPCWSTR s_kpszMdl2FitPage     = L"\xE9A6";   // U+E9A6 Segoe MDL2 FitPage (arrows out to a frame)
 static constexpr LPCWSTR s_kpszMdl2ClearSel    = L"\xE8E6";   // U+E8E6 Segoe MDL2 ClearSelection (list with an X)
 

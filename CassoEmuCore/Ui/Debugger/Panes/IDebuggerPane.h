@@ -17,6 +17,7 @@
 #include "Ui/Debugger/TextDialog.h"
 
 class DebuggerPaneFrame;
+class ILogLaneSource;
 
 
 
@@ -221,6 +222,11 @@ public:
     //  and saves what it has to as the window closes.
     virtual void  OnProjectSwitched () {}
     virtual void  OnWindowClose     () {}
+
+    //  A log's lanes, for the other logs' graphs, or null; and the sources of all
+    //  the logs, once every pane is created.
+    virtual ILogLaneSource             * GetLaneSource  () { return nullptr; }
+    virtual void                         SetLaneSources (const std::vector<ILogLaneSource *> & sources) { (void) sources; }
 
     //  The machine's log events sent since the last frame, each frame.
     virtual void                         ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) { (void) deltas; (void) isWindowVisible; }

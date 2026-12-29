@@ -73,12 +73,12 @@ TEST_CLASS (InterruptTimelineTests)
     static IoEvent  Request (uint64_t cycle, Byte device = kTimer) { return { .cycle = cycle, .kind = IoEventKind::InterruptOn,  .chip = device }; }
     static IoEvent  End     (uint64_t cycle, Byte device = kTimer) { return { .cycle = cycle, .kind = IoEventKind::InterruptOff, .chip = device }; }
     static IoEvent  Mask    (uint64_t cycle, bool isDisabled)      { return { .cycle = cycle, .kind = IoEventKind::InterruptMask, .control = (Byte) (isDisabled ? 0 : 1), .lines = (Byte) (isDisabled ? 1 : 0) }; }
-    static IoEvent  Return  (uint64_t cycle, Byte sp, uint16_t stack = 0) { return { .cycle = cycle, .kind = IoEventKind::InterruptReturn, .reg = sp, .length = stack, .control = 1 }; }
+    static IoEvent  Return  (uint64_t cycle, Byte sp, uint16_t stack = 0) { return { .cycle = cycle, .kind = IoEventKind::InterruptReturn, .reg = sp, .control = 1, .length = stack }; }
 
 
     static IoEvent  Irq (uint64_t cycle, Byte sp, Byte count = 1)
     {
-        return { .cycle = cycle, .kind = IoEventKind::InterruptTaken, .chip = count, .reg = sp, .turnedOn = kVector, .lines = 1 };
+        return { .cycle = cycle, .kind = IoEventKind::InterruptTaken, .turnedOn = kVector, .chip = count, .reg = sp, .lines = 1 };
     }
 
 
@@ -325,7 +325,7 @@ public:
 
         Assert::IsFalse (std::ranges::contains (MakeLanes (rows, 900, 2000), std::wstring (L"BRK and reset"), &CommLane::name));
 
-        rows.push_back (Row (2, { .cycle = 1500, .kind = IoEventKind::InterruptBreak, .address = 0x0812, .reg = 0xF0, .turnedOn = kVector, .lines = 1 }));
+        rows.push_back (Row (2, { .cycle = 1500, .kind = IoEventKind::InterruptBreak, .address = 0x0812, .turnedOn = kVector, .reg = 0xF0, .lines = 1 }));
         rows.push_back (Row (3, { .cycle = 1800 }, DebugLogRowKind::Reset));
 
         Assert::AreEqual (std::wstring (L"BRK at $0812"), GetNoteAt (GetLane (MakeLanes (rows, 900, 2000), L"BRK and reset"), 1500));

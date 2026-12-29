@@ -76,6 +76,11 @@ public:
     //  with the progress bar up.
     void                                ShowPeriod (size_t period);
 
+    //  Builds the profile of the cycles in [first, last), for a region selected
+    //  on a log's graph, in place of the period's until one is chosen or the
+    //  machine stops somewhere else.
+    void  ShowCycles   (uint64_t first, uint64_t last);
+
     //  Builds the profile of the period the user chose, and saves the choice for the next session.
     void  ChoosePeriod (size_t period);
     bool  IsBuilding   () const override { return m_isBuilding; }
@@ -146,6 +151,7 @@ private:
     DxuiLabel                                  * m_totals          = nullptr;
     std::unique_ptr<ToolbarLabelEntry>           m_showLabel;
     size_t                                       m_period          = 0;
+    std::optional<CycleRange>                    m_cycles;                    // ShowCycles', in place of the period
     bool                                         m_isPeriodDue     = false;   // the profile on screen is of the period before the one chosen
     std::optional<int64_t>                       m_waitSinceMs;               // when the build the bar is for began
     bool                                         m_isBarShown      = false;

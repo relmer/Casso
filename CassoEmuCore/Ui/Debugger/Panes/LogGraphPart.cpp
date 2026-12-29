@@ -251,7 +251,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     selectedKey = GetKey (selected);
     newestKey   = GetKey (FindNewest());
 
-    isNewRows   = isNewRows || newestKey != m_newestKey;
+    isNewRows   = isNewRows || newestKey != m_newestKey || m_shared.IsChanged();
     isMoved     = m_isDue || selectedKey != m_selectedKey;
 
     if (!isMoved && (!isNewRows || !m_pace.IsDue (rows.size())))
@@ -329,8 +329,10 @@ void LogGraphPart::Rebuild()
     range = CommGraphZoom::GetRange (m_navigator.GetZoom().GetState(), extent, anchor.has_value() ? rows[*anchor].event.cycle : 0, m_isAtNewest);
 
     m_navigator.SetExtent (extent);
-    AddLanes  (rows, m_before, range.first, range.second, lanes, shown);
-    HideLanes (lanes, shown);
+    AddLanes           (rows, m_before, range.first, range.second, lanes, shown);
+    shown.resize       (lanes.size(), true);
+    m_shared.AddLanes  (range.first, range.second, lanes);
+    HideLanes          (lanes, shown);
 
     if (m_selected.has_value() && LogLanes::IsEntry (rows[*m_selected], m_kind))
     {
@@ -420,6 +422,54 @@ void LogGraphPart::ShowAllLanes()
 {
     m_hiddenLanes.clear();
     OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::AddLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::AddLog (const ILogLaneSource & source, bool isAdded)
+{
+    m_shared.Add (source, isAdded);
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::BuildLanes
+//
+//  Without the lanes that this log's graph doesn't have, such as a chip's that
+//  the program never used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::BuildLanes (const Rows & rows, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    std::vector<CommLane>  lanes;
+    std::vector<bool>      shown;
+
+
+
+    AddLanes     (rows, before, first, last, lanes, shown);
+    shown.resize (lanes.size(), true);
+
+    for (size_t i = 0; i < lanes.size(); i++)
+    {
+        if (shown[i])
+        {
+            outLanes.push_back (std::move (lanes[i]));
+        }
+    }
 }
 
 
@@ -785,16 +835,16 @@ bool LogGraphPart::RouteKey (const DxuiKeyEvent & ev, const IDxuiControl * focus
 
 std::string LogGraphPart::GetOptionsText() const
 {
-    std::string  hidden;
+    std::set<std::string>  hidden;
 
 
 
     for (const std::wstring & name : m_hiddenLanes)
     {
-        hidden += (hidden.empty() ? ";hiddenLanes=" : ",") + TextEncoding::WideToNarrow (name);
+        hidden.insert (TextEncoding::WideToNarrow (name));
     }
 
-    return std::format (";graph={};laneHeight={:.2f}{}", m_isShown ? 1 : 0, m_graph->GetLaneDip(), hidden);
+    return std::format (";graph={};laneHeight={:.2f}{}{}", m_isShown ? 1 : 0, m_graph->GetLaneDip(), SharedLogLanes::FormatNames (SharedLogLanes::kHiddenKey, hidden), m_shared.GetOptionsText());
 }
 
 
@@ -809,23 +859,14 @@ std::string LogGraphPart::GetOptionsText() const
 
 void LogGraphPart::SetOptionsText (const std::string & text)
 {
-    static constexpr std::string_view  s_kHidden = ";hiddenLanes=";
-    size_t                             lane      = text.find (";laneHeight=");
-    size_t                             hidden    = text.find (s_kHidden);
-    std::stringstream                  names;
-    std::string                        name;
+    size_t  lane = text.find (";laneHeight=");
 
 
 
     m_hiddenLanes.clear();
+    m_shared.SetOptionsText (text);
 
-    if (hidden != std::string::npos)
-    {
-        hidden += s_kHidden.size();
-        names.str (text.substr (hidden, text.find (';', hidden) - hidden));
-    }
-
-    while (std::getline (names, name, ','))
+    for (const std::string & name : SharedLogLanes::ParseNames (SharedLogLanes::kHiddenKey, text))
     {
         m_hiddenLanes.insert (TextEncoding::NarrowToWide (name));
     }

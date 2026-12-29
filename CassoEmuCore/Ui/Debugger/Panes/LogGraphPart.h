@@ -9,6 +9,7 @@
 #include "Ui/Debugger/Panes/GraphBuildPace.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/PaneHostInterfaces.h"
+#include "Ui/Debugger/Panes/SharedLogLanes.h"
 
 class CommGraphSplit;
 class CommSignalGraph;
@@ -85,11 +86,19 @@ public:
     void                               ShowLane       (const std::wstring & name, bool isShown);
     void                               ShowAllLanes   ();
 
+    //  The other logs' lanes; and the graph again after the user adds or removes
+    //  some.
+    SharedLogLanes             & GetShared      () { return m_shared; }
+    void                         AddLog         (const ILogLaneSource & source, bool isAdded);
+
+    //  This log's lanes over [first, last), for another log's graph.
+    void                         BuildLanes     (const Rows & rows, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes);
+
     //  For a right click on a lane: Hide, and Show all lanes with one hidden.
     void                         AddMenuItems   (POINT clientPx, PaneMenuItems & items);
 
-    //  ";graph=1;laneHeight=18.00;hiddenLanes=TEXT,MIXED", and back from a text
-    //  with it.
+    //  ";graph=1;laneHeight=18.00;hiddenLanes=TEXT,MIXED;addedLanes=soundlog", and
+    //  back from a text with it.
     std::string                  GetOptionsText () const;
     void                         SetOptionsText (const std::string & text);
 
@@ -164,6 +173,7 @@ private:
     bool                               m_isShown      = true;
     std::vector<std::wstring>          m_laneNames;
     std::set<std::wstring>             m_hiddenLanes;
+    SharedLogLanes                     m_shared;
 
     //  What the graph was last built from.
     const Rows                       * m_rows         = nullptr;

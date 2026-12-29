@@ -83,6 +83,10 @@ public:
     void                          ShowWhole      (bool isWhole);
     void                          ShowModemLines (bool isShown);
 
+    SharedLogLanes              * GetSharedLanes () const override { return m_shared.get(); }
+    void                          AddLog         (const ILogLaneSource & source, bool isAdded) override;
+    void                          BuildLanes     (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
+
     std::string                   GetOptionsText () const override;
     void                          SetOptionsText (const std::string & text) override;
 
@@ -92,6 +96,16 @@ protected:
     size_t             GetTextColumn    () const override;
     void               SetMenus         () override {}
     IEventLogFilter  * GetColumnFilters () const override;
+    ILogCycles       * GetCycles        () const override;
+
+    //  The Lanes menu has the other logs' lanes, since the bar has a toggle for
+    //  each of this log's.
+    std::vector<std::wstring>  GetMenuLanes    () const override { return m_addedNames; }
+    bool                       IsMenuLaneShown (const std::wstring & name) const override { return !m_hiddenAdded.contains (name); }
+    void                       ShowMenuLane    (const std::wstring & name, bool isShown) override;
+    bool                       HasHiddenLanes  () const override;
+    void                       ShowAllLanes    () override;
+    bool                       IsGraphShown    () const override { return true; }
 
 private:
     //  A row, however many rows go in front of it or are dropped.
@@ -108,6 +122,8 @@ private:
     void                   AddHexEntries        (std::vector<DxuiToolbar::Entry> & entries);
     void                   AddLaneMenuItems     (std::optional<size_t> lane, PaneMenuItems & items);
     void                   UpdateGraph          ();
+    void                   OnLanesChanged       ();
+    void                   AddSharedLanes       (const CommGraphZoom::Range & range, std::vector<CommLane> & lanes, std::vector<bool> & shown);
     void                   FollowRows           (const std::optional<RowKey> & selected, const std::optional<RowKey> & newest);
     void                   UpdateHex            (bool isByteChoice);
     void                   OnByteChosen         (size_t row);
@@ -139,6 +155,9 @@ private:
     std::unique_ptr<CommHexContent> m_hexContent;
     CommGraphNavigator              m_navigator;
     GraphBuildPace                  m_pace;
+    std::unique_ptr<SharedLogLanes> m_shared          = std::make_unique<SharedLogLanes>();
+    std::vector<std::wstring>       m_addedNames;               // the other logs' lanes in the graph
+    std::set<std::wstring>          m_hiddenAdded;              // and the ones the user has hidden
     bool                            m_isGraphDue      = true;   // the lanes, the span or what the graph covers changed
     bool                            m_isAtNewest      = true;   // the graph is at the newest row and not the keyboard's
     std::optional<uint64_t>         m_markedCycle;              // the cycle of the byte clicked in the hex view

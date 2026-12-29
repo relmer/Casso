@@ -226,6 +226,7 @@ void CommLogController::SetBarEntries()
     entries.back().iconOnly = true;
 
     AddRegionEntries (entries, kZoomToRegion, m_navigator);
+    AddLaneEntry     (entries, L"Add the other logs' lanes to the graph");
     AddHexEntries    (entries);
 
     if (IsNetwork())
@@ -392,6 +393,21 @@ bool CommLogController::ResetContentZoom()
 void CommLogController::ShowLane (size_t lane, bool isShown)
 {
     m_model->SetLaneShown (lane, isShown);
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::OnLanesChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::OnLanesChanged()
+{
     m_isGraphDue = true;
 
     UpdateGraph();
@@ -399,6 +415,171 @@ void CommLogController::ShowLane (size_t lane, bool isShown)
     SaveOptions();
     m_paneLayout.RelayoutDock();
     m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowMenuLane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowMenuLane (const std::wstring & name, bool isShown)
+{
+    if (isShown)
+    {
+        m_hiddenAdded.erase (name);
+    }
+    else
+    {
+        m_hiddenAdded.insert (name);
+    }
+
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::HasHiddenLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommLogController::HasHiddenLanes() const
+{
+    size_t  count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+    bool    isAny = !m_hiddenAdded.empty();
+
+
+
+    for (size_t lane = 0; lane < count; lane++)
+    {
+        isAny = isAny || !m_model->IsLaneShown (lane);
+    }
+
+    return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowAllLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowAllLanes()
+{
+    size_t  count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+
+
+
+    m_hiddenAdded.clear();
+
+    for (size_t lane = 0; lane < count; lane++)
+    {
+        m_model->SetLaneShown (lane, true);
+    }
+
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddLog (const ILogLaneSource & source, bool isAdded)
+{
+    m_shared->Add (source, isAdded);
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddSharedLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddSharedLanes (const CommGraphZoom::Range & range, std::vector<CommLane> & lanes, std::vector<bool> & shown)
+{
+    shown.resize (lanes.size(), true);
+    m_addedNames.clear();
+    m_shared->AddLanes (range.first, range.second, lanes);
+
+    for (size_t lane = shown.size(); lane < lanes.size(); lane++)
+    {
+        m_addedNames.push_back (lanes[lane].name);
+        shown.push_back        (IsMenuLaneShown (lanes[lane].name));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::BuildLanes
+//
+//  The serial log's are of the newest row's port, as its graph is while it
+//  follows new rows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    const std::vector<IoLogRow>  & all   = m_model->GetRows().GetRows();
+    size_t                         shown = all.size();
+    Byte                           port  = 0;
+    std::vector<IoLogRow>          before;
+
+
+
+    while (shown > 0 && all[shown - 1].position >= m_shownBefore)
+    {
+        shown--;
+    }
+
+    for (size_t i = shown; i > 0; i--)
+    {
+        if (all[i - 1].kind == DebugLogRowKind::Event)
+        {
+            port = all[i - 1].event.chip;
+            break;
+        }
+    }
+
+    if (shown < all.size())
+    {
+        before.assign (all.begin(), all.begin() + (ptrdiff_t) shown);
+    }
+
+    if (IsNetwork())
+    {
+        CommGraph::BuildNetwork ((shown < all.size()) ? before : all, first, last, outLanes);
+    }
+    else
+    {
+        CommGraph::BuildSerial ((shown < all.size()) ? before : all, port, first, last, outLanes);
+    }
 }
 
 
@@ -418,12 +599,13 @@ void CommLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
         m_model->Apply (delta);
     }
 
-    m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
+    m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
 
     UpdateGraph();
+    SetLaneMenu();
     UpdateHex (false);
 }
 
@@ -580,6 +762,8 @@ void CommLogController::UpdateGraph()
     uint64_t                       cycle    = 0;
     Byte                           port     = 0;
     size_t                         shown    = all.size();
+    std::vector<bool>              areShown = m_model->GetLanesShown();
+    size_t                         added    = m_addedNames.size();
 
 
 
@@ -594,7 +778,7 @@ void CommLogController::UpdateGraph()
     }
 
     if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && GetRowKey (newest) == m_graphedNewest &&
-        all.size() == m_graphedCount && m_shownBefore == m_graphedBefore)
+        all.size() == m_graphedCount && m_shownBefore == m_graphedBefore && !m_shared->IsChanged())
     {
         return;
     }
@@ -653,13 +837,22 @@ void CommLogController::UpdateGraph()
         CommGraph::BuildSerial (rows, port, range.first, range.second, lanes);
     }
 
-    m_graph->SetLanes       (std::move (lanes), m_model->GetLanesShown(), range.first, range.second, IsNetwork());
+    AddSharedLanes (range, lanes, areShown);
+
+    m_graph->SetLanes       (std::move (lanes), std::move (areShown), range.first, range.second, IsNetwork());
     m_graph->SetTimeScale   (CommGraph::FindTimeScale (rows, IsNetwork(), port, range.first, range.second));
     m_graph->SetMarker      (marked);
     m_overview->SetTimeline ({ extent.first, extent.last }, range, LogLanes::CountParts (rows, log, UINT64_MAX, extent.first, extent.last, LogOverview::kParts));
     m_pace.End              ();
 
     ShowRegion();
+
+    if (added != m_addedNames.size())
+    {
+        UpdateMinimum();
+        m_paneLayout.RelayoutDock();
+    }
+
     m_paneLayout.Repaint();
 }
 
@@ -953,6 +1146,7 @@ void CommLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & ite
     if (m_paneRouting.IsRoutable (m_graph))
     {
         AddLaneMenuItems (m_graph->GetLaneAt (clientPx), items);
+        AddProfileItem   (m_navigator, items);
     }
 }
 
@@ -970,8 +1164,8 @@ void CommLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & ite
 
 void CommLogController::AddLaneMenuItems (std::optional<size_t> lane, PaneMenuItems & items)
 {
-    size_t  count    = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
-    bool    isHidden = false;
+    size_t        count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+    std::wstring  name;
 
 
 
@@ -980,22 +1174,23 @@ void CommLogController::AddLaneMenuItems (std::optional<size_t> lane, PaneMenuIt
         return;
     }
 
-    items.emplace_back (L"Hide " + m_graph->GetLaneName (*lane), [this, lane = *lane] { ShowLane (lane, false); });
+    name = m_graph->GetLaneName (*lane);
 
-    for (size_t i = 0; i < count; i++)
+    items.emplace_back (L"Hide " + name, [this, lane = *lane, name, count]
     {
-        isHidden = isHidden || !m_model->IsLaneShown (i);
-    }
-
-    if (isHidden)
-    {
-        items.emplace_back (L"Show all lanes", [this, count]
+        if (lane < count)
         {
-            for (size_t i = 0; i < count; i++)
-            {
-                ShowLane (i, true);
-            }
-        });
+            ShowLane (lane, false);
+        }
+        else
+        {
+            ShowMenuLane (name, false);
+        }
+    });
+
+    if (HasHiddenLanes())
+    {
+        items.emplace_back (L"Show all lanes", [this] { ShowAllLanes(); });
     }
 }
 
@@ -1196,7 +1391,17 @@ void CommLogController::ShowWhole (bool isWhole)
 
 std::string CommLogController::GetOptionsText() const
 {
-    return std::format ("{};hex={};allBytes={};hexHeight={};laneHeight={:.2f}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip(), m_graph->GetLaneDip());
+    std::set<std::string>  hidden;
+
+
+
+    for (const std::wstring & name : m_hiddenAdded)
+    {
+        hidden.insert (TextEncoding::WideToNarrow (name));
+    }
+
+    return std::format ("{};hex={};allBytes={};hexHeight={};laneHeight={:.2f}{}{}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip(),
+                        m_graph->GetLaneDip(), SharedLogLanes::FormatNames (SharedLogLanes::kHiddenKey, hidden), m_shared->GetOptionsText());
 }
 
 
@@ -1219,7 +1424,14 @@ void CommLogController::SetOptionsText (const std::string & text)
 
 
 
-    m_model->SetOptionsText (text);
+    m_model->SetOptionsText  (text);
+    m_shared->SetOptionsText (text);
+    m_hiddenAdded.clear();
+
+    for (const std::string & name : SharedLogLanes::ParseNames (SharedLogLanes::kHiddenKey, text))
+    {
+        m_hiddenAdded.insert (TextEncoding::NarrowToWide (name));
+    }
 
     m_split->SetHexShown   (text.find (";hex=0") == std::string::npos);
     m_split->SetHexDip     ((height != std::string::npos) ? std::atoi (text.c_str() + height + std::size (";hexHeight=") - 1) : CommDataSplit::kDefaultHexDip);
@@ -1241,3 +1453,4 @@ std::wstring CommLogController::GetModelText (bool isSelectedOnly) const  { retu
 void         CommLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
 size_t       CommLogController::GetTextColumn() const                     { return CommLogPane::kText; }
 IEventLogFilter * CommLogController::GetColumnFilters() const { return m_model.get(); }
+ILogCycles      * CommLogController::GetCycles() const        { return m_model.get(); }

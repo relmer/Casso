@@ -65,6 +65,7 @@ struct CommLane
     int                       restLevel = 1;
     int                       maxLevel  = 1;
     std::wstring              restNote;
+    bool                      isState   = false;   // each level is a socket's status, drawn as a band
     std::vector<CommSegment>  segments;
     std::vector<CommMark>     marks;
 };
