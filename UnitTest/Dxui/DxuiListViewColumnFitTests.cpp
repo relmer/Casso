@@ -535,6 +535,70 @@ public:
     }
 
 
+    //  A list set to always have its filter buttons draws one on each
+    //  filterable heading without the pointer, and Alt+Down on a heading
+    //  opens its filter, as a press on the button does.
+    TEST_METHOD (AFilterButtonCanAlwaysBeThereAndOpensFromTheKeyboard)
+    {
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiListView          list;
+        DxuiDpiScaler         scaler;
+        DxuiKeyEvent          key;
+        int                   opened = -1;
+        RECT                  place  = {};
+        size_t                lines  = 0;
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetColumns            ({ DxuiListView::Column { L"Name", 200 }, DxuiListView::Column { L"Kind", 100 } });
+        list.SetShowHeader         (true);
+        list.SetHeaderHeightDip    (20);
+        list.SetRows               ({ { DxuiListView::Cell { L"a", false }, DxuiListView::Cell { L"Memory", false } } });
+        list.SetColumnFilter       (1, true, false);
+        list.SetFilterAlwaysShown  (true);
+        list.SetKeyboardColumnNav  (true);
+        list.SetOnHeaderFilter     ([&] (int column, RECT chevron) { opened = column; place = chevron; });
+        list.Layout                (RECT { 0, 0, 600, 400 }, scaler);
+        list.Paint                 (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            lines += (call.kind == RecordedPaintKind::DrawLine) ? 1 : 0;
+        }
+
+        Assert::AreEqual ((size_t) 2, lines, L"the button's two strokes");
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+        (void) list.OnKey (key);
+        (void) list.OnKey (key);
+        key.vk   = VK_RIGHT;
+        (void) list.OnKey (key);
+        key.vk   = VK_DOWN;
+        key.alt  = true;
+        Assert::IsTrue   (list.OnKey (key));
+        Assert::AreEqual (1, opened);
+        Assert::AreEqual (300L, place.right, L"under the button at the heading's right end");
+
+        //  Once the column is filtered, a funnel is there instead.
+        list.SetColumnFilter (1, true, true);
+        painter.Reset();
+        lines = 0;
+        list.Paint           (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            lines += (call.kind == RecordedPaintKind::DrawLine) ? 1 : 0;
+        }
+
+        Assert::AreEqual ((size_t) 5, lines, L"the funnel's strokes");
+    }
+
+
     //  A column fitted by counting characters makes room for an icon ahead
     //  of a cell's text, as the trace's "next" row has the PC's marker, when
     //  that row comes after the column was first fitted.

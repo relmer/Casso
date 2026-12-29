@@ -626,6 +626,10 @@ public:
     void  SetOnHeaderFilter     (std::function<void (int, RECT)>  cb)  { m_header.m_onFilter = std::move (cb); }
     void  SetColumnFilter       (size_t column, bool filterable, bool filtered);
 
+    //  Whether each filterable heading has its chevron at all times, and not
+    //  only under the pointer.
+    void  SetFilterAlwaysShown  (bool isShown)                   { m_header.m_isFilterShown = isShown; }
+
     //  The column whose filter menu is open, drawn as hovered until the menu
     //  closes; -1 for none.
     void  SetOpenFilterColumn   (int column)                     { m_header.m_openFilterCol = column; }

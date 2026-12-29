@@ -151,7 +151,32 @@ Error:
 
 int DxuiListHeader::HitTestFilterChevron (int xPx, int yPx, RECT & outChevron) const
 {
-    int               column  = HitTestHeaderColumn (xPx, yPx);
+    int  column = HitTestHeaderColumn (xPx, yPx);
+
+
+
+    if (column < 0 || !m_list.m_columns[(size_t) column].filterable)
+    {
+        return -1;
+    }
+
+    outChevron = GetFilterChevronRect ((size_t) column);
+
+    return (xPx >= outChevron.left && xPx < outChevron.right) ? column : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFilterChevronRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiListHeader::GetFilterChevronRect (size_t column) const
+{
     int               cap     = m_list.m_scrollbars.GetVisibleRowCapacity();
     bool              needBar = (m_list.m_grouping.GetLineCount() > cap) && (cap > 0);
     int               fullW   = (m_list.m_boundsDip.right - m_list.m_boundsDip.left) - (needBar ? m_list.GetScrollbarWidthPx() : 0);
@@ -162,17 +187,9 @@ int DxuiListHeader::HitTestFilterChevron (int xPx, int yPx, RECT & outChevron) c
 
 
 
-    if (column < 0 || !m_list.m_columns[(size_t) column].filterable)
-    {
-        return -1;
-    }
-
     m_list.m_columnSizing.ComputeColumnLayout ((float) fullW, colXPx, colWPx);
 
-    outChevron = RECT { colXPx[(size_t) column] + colWPx[(size_t) column] - width + shift, 0,
-                        colXPx[(size_t) column] + colWPx[(size_t) column] + shift, m_list.GetHeaderBarPx() };
-
-    return (xPx >= outChevron.left && xPx < outChevron.right) ? column : -1;
+    return RECT { colXPx[column] + colWPx[column] - width + shift, 0, colXPx[column] + colWPx[column] + shift, m_list.GetHeaderBarPx() };
 }
 
 
@@ -224,7 +241,7 @@ void DxuiListHeader::PaintHeader (
         float    sortW       = (hasSort && !sortAbove) ? m_list.m_scaler.ToPxf (s_kSortGlyphDip) : 0.0f;
         float    titlePad    = (float) m_list.m_columnSizing.GetHeaderTitlePadPx (c);
         //  A sort arrow at the right end is left of the filter button.
-        float    endPad      = (hasSort && !sortAbove && m_list.m_columns[c].filterable) ? (std::max) (cellPadR, m_list.m_scaler.ToPxf ((float) s_kChevronDip)) : cellPadR + filterW;
+        float    endPad      = (m_list.m_columns[c].filterable && (m_isFilterShown || (hasSort && !sortAbove))) ? (std::max) (cellPadR, m_list.m_scaler.ToPxf ((float) s_kChevronDip)) : cellPadR + filterW;
         float    titleW      = (float) colWPx[c] - titlePad - endPad - sortW;
         float    shift       = 0.0f;
 
@@ -292,7 +309,7 @@ void DxuiListHeader::PaintHeader (
         //  a small chevron.
         bool  isHot = (int) c == m_hoverCol || (int) c == m_openFilterCol;
 
-        if (m_list.m_columns[c].filterable && (isHot || m_list.m_columns[c].filtered) && !dragged)
+        if (m_list.m_columns[c].filterable && (isHot || m_isFilterShown || m_list.m_columns[c].filtered) && !dragged)
         {
             float     chevronW = (float) m_list.m_scaler.ToPxf ((float) s_kChevronDip);
             float     left     = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - chevronW;
@@ -308,8 +325,17 @@ void DxuiListHeader::PaintHeader (
                 painter.FillRect (std::floor (left), y, 1.0f, titleH, DxuiColor::ScaleAlpha (pal.hdrFg, 0.1f));
             }
 
-            painter.DrawLine (cx - halfW, cy - halfH, cx, cy + halfH, thick, ink);
-            painter.DrawLine (cx, cy + halfH, cx + halfW, cy - halfH, thick, ink);
+            //  Among chevrons that are always there, a funnel is the mark of a
+            //  filtered column.
+            if (m_isFilterShown && m_list.m_columns[c].filtered)
+            {
+                PaintFunnel (painter, cx, y + titleH / 2.0f, pal.hdrFg);
+            }
+            else
+            {
+                painter.DrawLine (cx - halfW, cy - halfH, cx, cy + halfH, thick, ink);
+                painter.DrawLine (cx, cy + halfH, cx + halfW, cy - halfH, thick, ink);
+            }
         }
 
         //  File Explorer's sort indicator: a small chevron centered over the
@@ -331,24 +357,12 @@ void DxuiListHeader::PaintHeader (
             painter.DrawLine (cx, tipY, cx + halfW, endY, thick, DxuiColor::ScaleAlpha (pal.hdrFg, 0.7f));
         }
 
-        //  A funnel at the right end of the heading, right of the title: a
-        //  wide top narrowing to a short stem.
+        //  A funnel at the right end of the heading, right of the title.
         if (HasFunnel (c))
         {
-            float  thick = m_list.m_scaler.ToPxf (1.0f);
-            float  halfW = m_list.m_scaler.ToPxf (4.0f);
-            float  stemW = m_list.m_scaler.ToPxf (1.0f);
             float  right = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - cellPadR;
-            float  cx    = right - halfW;
-            float  top   = y + titleH / 2.0f - m_list.m_scaler.ToPxf (4.0f);
-            float  mid   = top + m_list.m_scaler.ToPxf (4.0f);
-            float  foot  = top + m_list.m_scaler.ToPxf (8.0f);
 
-            painter.DrawLine (cx - halfW, top, cx + halfW, top, thick, pal.hdrFg);
-            painter.DrawLine (cx - halfW, top, cx - stemW, mid, thick, pal.hdrFg);
-            painter.DrawLine (cx + halfW, top, cx + stemW, mid, thick, pal.hdrFg);
-            painter.DrawLine (cx - stemW, mid, cx - stemW, foot, thick, pal.hdrFg);
-            painter.DrawLine (cx + stemW, mid, cx + stemW, foot, thick, pal.hdrFg);
+            PaintFunnel (painter, right - m_list.m_scaler.ToPxf (s_kFunnelHalfDip), y + titleH / 2.0f, pal.hdrFg);
         }
     }
 
@@ -1254,7 +1268,8 @@ bool DxuiListHeader::OnKeyColumnResizeNav (const DxuiKeyEvent & ev)
 //  Default model (File-Explorer details view). Two sub-stops: body then
 //  header. Tab: body -> header -> release; Shift+Tab reverses. Body: arrows /
 //  Home / End / Page move the selection, Space/Enter activate the selected row.
-//  Header: Left/Right cycle the focused column, Space/Enter sort it. No
+//  Header: Left/Right cycle the focused column, Space/Enter sort it, Alt+Down
+//  opens its filter. No
 //  column-resize sub-stops (see OnKeyColumnResizeNav).
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1324,6 +1339,11 @@ bool DxuiListHeader::OnKeyBodyHeaderNav (const DxuiKeyEvent & ev)
             //  On a heading, Space sorts as Enter does, as a header button's
             //  press does.
             m_onSortColumn (m_focusedHeaderCol);
+            handled = true;
+        }
+        else if (ev.vk == VK_DOWN && ev.alt && m_onFilter && m_focusedHeaderCol >= 0 && m_list.m_columns[(size_t) m_focusedHeaderCol].filterable)
+        {
+            m_onFilter (m_focusedHeaderCol, GetFilterChevronRect ((size_t) m_focusedHeaderCol));
             handled = true;
         }
     }
@@ -1414,6 +1434,35 @@ void DxuiListHeader::MoveHeaderFocus (int dir)
     }
 
     m_list.SetFocusedHeaderColumn (m_list.m_columnSizing.GetNthVisibleColumnIndex (next));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintFunnel
+//
+//  A wide top narrowing to a short stem, centered at a point.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListHeader::PaintFunnel (IDxuiPainter & painter, float cx, float cy, uint32_t ink) const
+{
+    float  thick = m_list.m_scaler.ToPxf (1.0f);
+    float  halfW = m_list.m_scaler.ToPxf (s_kFunnelHalfDip);
+    float  stemW = m_list.m_scaler.ToPxf (1.0f);
+    float  top   = cy - halfW;
+    float  foot  = cy + halfW;
+
+
+
+    painter.DrawLine (cx - halfW, top, cx + halfW, top, thick, ink);
+    painter.DrawLine (cx - halfW, top, cx - stemW, cy, thick, ink);
+    painter.DrawLine (cx + halfW, top, cx + stemW, cy, thick, ink);
+    painter.DrawLine (cx - stemW, cy, cx - stemW, foot, thick, ink);
+    painter.DrawLine (cx + stemW, cy, cx + stemW, foot, thick, ink);
 }
 
 
