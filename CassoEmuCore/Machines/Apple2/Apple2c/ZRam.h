@@ -31,11 +31,11 @@ class Oki6242;
 //  The clock's registers are the low four bits of $C060-$C06F. The other bits
 //  of a read are the //c's, with a button in bit 7 at some of the addresses.
 //
-//  The control page and the Z80's rate are not in either manual. Both were
-//  measured on a Z-RAM II in a //c. On that board NOP takes 2 Apple cycles,
-//  LD A,(HL) 3 and ADD HL,HL 5, which is a third of the Apple's 7 MHz signal,
-//  2.386 MHz, with each instruction starting on an Apple cycle. An Ultra 3
-//  hasn't been measured, so it has the same constants.
+//  The control page and the Z80's timing are not in either manual. Both were
+//  measured on a Z-RAM II in a //c, by the programs in Apple2/Demos/ZRam. On
+//  that board an instruction takes half as many Apple cycles as its T-states,
+//  rounded down: NOP (4) takes 2, LD A,(HL) (7) 3, and INC (IY+d) (23) 11. An
+//  Ultra 3 hasn't been measured, so it has the same constants.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,8 +52,7 @@ public:
         kZRam2  = 4,
     };
 
-    static constexpr int        kControlSlot = 7;    // $C700
-    static constexpr Z80Rate    kZ80Rate     = { 7, 3, true };
+    static constexpr int    kControlSlot = 7;    // $C700
 
     ZRam (Model model, int memoryKB, MemoryBus & bus, Apple2eMmu & mmu);
     ~ZRam() override;

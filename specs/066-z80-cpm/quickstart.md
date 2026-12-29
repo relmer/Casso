@@ -51,13 +51,13 @@ Z-RAM Z80 TEST
 TRYING PAGE $C7
 Z80 STARTS ON PAGE $C7
 A READ STARTS IT: NO
-LOOP A: 07DF
-LOOP B: 07E0
-LOOP C: 07BC
+LOOP A: 07E7
+LOOP B: 08A8
+LOOP C: 0900
 DONE
 ```
 
-The numbers above are the emulated board's. Each count is how many times the Z80 ran a loop of about 8,700 T-states in 512 video frames. Loop A is NOPs, loop B is `ADD HL,HL`, which has more T-states with no memory access, and loop C is `LD A,(HL)`, which has two memory accesses. The Z80's clock rate, and the wait added to an opcode fetch and to a data read, are calculated from the three counts.
+The numbers above are from a Z-RAM II in a real //c, and the emulated board prints the same ones. Each count is how many times the Z80 ran a loop of about 8,700 T-states in 512 video frames. Loop A is NOPs, loop B is `ADD HL,HL`, which has more T-states with no memory access, and loop C is `LD A,(HL)`, which has two memory accesses. `Apple2/Demos/zram-timing.dsk` times 32 more instructions and short sequences, and the real counts are in the scenario test `TimingDisk_MatchesARealBoard`.
 
 A run that stops is also a result. A last line of `TRYING PAGE $Cn` means the write to that page stopped the 6502 and it never ran again. A last line of `LOOP A:` means the Z80 ran but couldn't read the video-blank flag at its address E019H. `NO Z80 FOUND` means that the Z80 didn't start on any page from $C7 to $C1.
 

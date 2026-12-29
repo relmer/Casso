@@ -121,23 +121,37 @@ public:
     {
         struct Case
         {
-            Byte      opcode;
-            uint64_t  cycles;
+            std::vector<Byte>  code;
+            uint64_t           cycles;
+        };
+
+        const std::vector<Case>  cases =
+        {
+            { { 0x00 },              2 },     // NOP, 4 T-states
+            { { 0x7E },              3 },     // LD A,(HL), 7
+            { { 0x29 },              5 },     // ADD HL,HL, 11
+            { { 0xE3 },              9 },     // EX (SP),HL, 19
+            { { 0x2A, 0x10, 0x0E },  8 },     // LD HL,(0E10H), 16
+            { { 0xFD, 0x34, 0x00 }, 11 },     // INC (IY+0), 23
         };
 
         for (ZRam::Model model : { ZRam::Model::kUltra3, ZRam::Model::kZRam2 })
         {
-            for (const auto & [opcode, cycles] : { Case { 0x00, 2 },        // NOP
-                                                   Case { 0x7E, 3 },        // LD A,(HL)
-                                                   Case { 0x29, 5 } })      // ADD HL,HL
+            for (const Case & each : cases)
             {
-                TestMachine  machine ("Apple2c", WithZRam (model));
-                uint64_t     before = 0;
+                TestMachine        machine ("Apple2c", WithZRam (model));
+                std::vector<Byte>  program;
+                uint64_t           before = 0;
 
 
+
+                for (int i = 0; i < 4; i++)
+                {
+                    program.insert (program.end(), each.code.begin(), each.code.end());
+                }
 
                 Load (machine, kMain, { 0x8D, 0x00, 0xC7 });
-                Load (machine, kZ80,  { opcode, opcode, opcode, opcode });
+                Load (machine, kZ80,  program);
                 machine.GetCpu()->SetPC (kMain);
                 Step (machine, 1);
 
@@ -145,7 +159,7 @@ public:
                 {
                     before = machine.GetCpu()->GetTotalCycles();
                     Step (machine, 1);
-                    Assert::AreEqual (cycles, machine.GetCpu()->GetTotalCycles() - before);
+                    Assert::AreEqual (each.cycles, machine.GetCpu()->GetTotalCycles() - before);
                 }
             }
         }
@@ -706,7 +720,7 @@ private:
         return isFilled;
     }
 
-    static void Load (TestMachine & machine, Word address, std::initializer_list<Byte> bytes)
+    static void Load (TestMachine & machine, Word address, const std::vector<Byte> & bytes)
     {
         for (Byte value : bytes)
         {

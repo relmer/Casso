@@ -23,7 +23,7 @@ Reset: PC, I, R, IFF1, IFF2, and IM are 0. SP and AF are $FFFF. The other regist
 |---|---|
 | controlPage | $C1 to $C7. The slot for a SoftCard. A constant for the Z-RAM Ultra 3 |
 | isZ80Active | False after reset and power-on. Toggled by a write to the control page |
-| rate | T-states in a number of Apple cycles, and whether each instruction starts on an Apple cycle. 2 in 1 for a SoftCard. 7 in 3, starting on a cycle, for a Z-RAM |
+| odd T-state | The card runs 2 T-states in each Apple cycle. For an instruction with an odd number, the one left over counts toward the next instruction on a SoftCard, and is dropped on a Z-RAM |
 | remainder | The part of a cycle that is left over, for a rate whose instructions don't start on a cycle |
 | cpu | A `CpuZ80` |
 
