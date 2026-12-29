@@ -184,6 +184,7 @@
     <ClCompile Include="EmulationPerformanceTests.cpp" />
     <ClCompile Include="HardDiskStateTimingTests.cpp" />
     <ClCompile Include="CpmBootTests.cpp" />
+    <ClCompile Include="CpmProgramTests.cpp" />
     <ClCompile Include="Z80ExerciserTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />

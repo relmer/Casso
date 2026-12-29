@@ -7,6 +7,7 @@
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/Printer/PrinterByteRing.h"
+#include "Machines/Apple2/Common/PrinterCardRom.h"
 #include "Shell/HostInputGate.h"
 
 struct DeviceConfig;
@@ -128,6 +129,14 @@ public:
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'R', 'N', 'T');
     static constexpr uint16_t  kStateVersion = 2;
 
+    // The status as the guest reads it. PollStatus is a guest's read, and
+    // IsReady the debugger's.
+    Byte PollStatus ();
+    bool IsReady    () const { return ReadStatus() == kStatusReady; }
+
+    // The card's page at $Cn00-$CnFF.
+    PrinterCardRom & GetRom() { return m_rom; }
+
 private:
     Byte ReadStatus    () const;
     bool IsBehindLive  () const { return m_inputGate != nullptr && m_inputGate->IsHeld(); }
@@ -149,4 +158,5 @@ private:
     bool                   m_isLineEnded  = false;
     std::string            m_textPath;
     std::ofstream          m_text;
+    PrinterCardRom         m_rom;
 };

@@ -109,11 +109,11 @@
 
 **Independent Test**: `scripts\RunTests.ps1 -Build -Scenario -Filter CpmProgram`.
 
-- [ ] T036 [US3] Add `ScenarioTests/CpmProgramTests.cpp`: on each card, copy a file from A: to a blank CP/M disk in B: with `PIP`, and compare the copy with the original through `CpmVolume`
-- [ ] T037 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: start MBASIC from the CP/M 2.23 disk, run `PRINT 2+2`, and check the screen
-- [ ] T038 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: `PIP LST:=` a text file with a printer card in slot 1 and check the text Casso's printer received
+- [X] T036 [US3] Add `ScenarioTests/CpmProgramTests.cpp`: on each card, copy a file from A: to a blank CP/M disk in B: with `PIP`, and compare the copy with the original through `CpmVolume`
+- [X] T037 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: start MBASIC from the CP/M 2.23 disk, run `PRINT 2+2`, and check the screen
+- [X] T038 [US3] Add to `ScenarioTests/CpmProgramTests.cpp`: `PIP LST:=` a text file with a printer card in slot 1 and check the text Casso's printer received
 - [ ] T039 [US3] With the owner's go-ahead for a window and a disk the owner supplies, start WordStar, dBASE II, or Turbo Pascal on each card and write the result in `specs/066-z80-cpm/research.md` (SC-004)
-- [ ] T040 [US3] Fix what T036 to T039 find, each with a Z80 or card test that fails without the fix
+- [X] T040 [US3] Fix what T036 to T039 find, each with a Z80 or card test that fails without the fix
 
 **Checkpoint**: Commit.
 
