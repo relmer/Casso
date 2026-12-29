@@ -359,23 +359,20 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     hr = m_host->Create (params);
 
-    //  Created at the visible rect, which is short by the invisible border
-    //  this window turns out to carry. Now it exists, the border can be
-    //  measured and the window rect that lands the visible frame where the
-    //  user left it applied.
+    //  Create the window at the saved visible rect, which Create fits to the
+    //  work area, then add the invisible border around it. The window is
+    //  hidden here, so the border comes from its DPI. Fitting it again now
+    //  would count that border as visible and shrink a snapped window.
     if (hadSavedPlacement)
     {
-        RECT  visible = { windowX, windowY, windowX + windowW, windowY + windowH };
-        RECT  placed  = DxuiWindowFrame::ToWindowRect (m_host->GetHwnd(), visible);
+        RECT  visible = m_host->GetWindowRectPx();
+        RECT  placed  = DxuiWindowFrame::AddBorder (visible, DxuiWindowFrame::GetRestoredBorder (m_host->GetHwnd()));
 
 
 
         SetWindowPos (m_host->GetHwnd(), nullptr, placed.left, placed.top,
                       placed.right - placed.left, placed.bottom - placed.top,
                       SWP_NOZORDER | SWP_NOACTIVATE);
-
-        //  A rect saved on a larger or less scaled screen can exceed this one.
-        DxuiHwndSource::FitWindowToWorkArea (m_host->GetHwnd());
     }
 
     WindowTrace::LogWindow ("create.actual", "main", m_host->GetHwnd(), "after Create");

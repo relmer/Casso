@@ -1212,6 +1212,7 @@
     <ClCompile Include="Dxui\DxuiFramePacerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextRunsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourcePlacementTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWindowFrameTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceClientTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceTests.cpp" />
     <ClCompile Include="Dxui\DxuiPropertyPageTests.cpp" />
