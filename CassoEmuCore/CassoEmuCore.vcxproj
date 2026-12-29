@@ -733,6 +733,7 @@
     <ClCompile Include="CassoExplorer\CrtPictureRenderer.cpp" />
     <ClCompile Include="Seams\Win32InfoTips.cpp" />
     <ClCompile Include="Devices\RamDevice.cpp" />
+    <ClCompile Include="Devices\Oki6242.cpp" />
     <ClCompile Include="Devices\RomDevice.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleGamePort.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SiriusJoyport.cpp" />
@@ -3658,6 +3659,7 @@
     <ClInclude Include="Machines\Apple2\Common\VideoScanner.h" />
     <ClInclude Include="Machines\Apple2\Common\VideoTiming.h" />
     <ClInclude Include="Devices\RamDevice.h" />
+    <ClInclude Include="Devices\Oki6242.h" />
     <ClInclude Include="Devices\RomDevice.h" />
     <ClInclude Include="Devices\RomGeneration.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleGamePort.h" />

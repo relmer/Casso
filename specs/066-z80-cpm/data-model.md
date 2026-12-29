@@ -57,7 +57,8 @@ A bank number that the board doesn't have at its size doesn't select any memory.
 | Field | Notes |
 |---|---|
 | registers 0-C | Seconds, minutes, hours, day, month, year, and weekday, one BCD digit each, read from the time source |
-| registers D, E, F | Control. D has the count-stop, busy, and interrupt-flag bits |
+| registers D, E, F | Control. D has the count-stop, busy, and interrupt-flag bits. F has the 24-hour, STOP, and REST bits |
+| offset | Seconds between the clock's time and the time source's. 0 until a program sets the clock |
 | writeCount | 0 to 2. A read sets it to 0. The third write in a row to one register is stored |
 
 ## Settings

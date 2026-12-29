@@ -598,6 +598,11 @@ void MachineHost::PowerCycle()
         m_parts.refs.coprocessor->Reset();
     }
 
+    if (m_parts.zram != nullptr)
+    {
+        m_parts.zram->PowerCycle();
+    }
+
     if (m_parts.accelerator != nullptr)
     {
         m_parts.accelerator->Reset();

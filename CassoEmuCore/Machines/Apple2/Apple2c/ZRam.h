@@ -5,6 +5,7 @@
 #include "Core/MemoryBus.h"
 
 class Apple2eMmu;
+class Oki6242;
 class Z80Card;
 
 
@@ -26,6 +27,9 @@ class Z80Card;
 //  A write to $C073 selects the 64 KB bank that the //c's auxiliary memory
 //  switches use. The //c's paddle timers start on the same write, so the
 //  access also goes to its device.
+//
+//  The clock's registers are the low four bits of $C060-$C06F. The other bits
+//  of a read are the //c's, with a button in bit 7 at some of the addresses.
 //
 //  The control page and the Z80's rate are not in either manual. The page is
 //  the first one the CP/AM loader writes to, and the rate is the SoftCard's.
@@ -68,12 +72,22 @@ public:
     Model                          GetModel           () const { return m_model; }
     int                            GetMemoryKB        () const { return m_memoryKB; }
 
+    static bool                    HasClock           (Model model) { return model == Model::kUltra2 || model == Model::kUltra3; }
+
+    // Clears the clock's HOLD bit. The time isn't lost.
+    void                           PowerCycle         ();
+
+    // Null for a model with no clock.
+    Oki6242                      * GetClock           () { return m_clock.get(); }
+
     // Null for a model with no Z80.
     Z80Card                      * GetZ80Card         () { return m_z80.get(); }
 
 private:
     Model                          m_model    = Model::kNone;
     int                            m_memoryKB = 0;
+    MemoryBus                    & m_bus;
     Apple2eMmu                   & m_mmu;
+    std::unique_ptr<Oki6242>       m_clock;
     std::unique_ptr<Z80Card>       m_z80;
 };

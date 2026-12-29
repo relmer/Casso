@@ -223,6 +223,21 @@ __forceinline Byte MemoryBus::ReadUnobserved (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryBus::ReadDevice (Word address)
+{
+    return ReadUnobserved (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadFromDevice
 //
 //  A read of an address with no mapped page, with the report to the I/O
@@ -353,6 +368,39 @@ Byte MemoryBus::ReadWatchedPage (Word address)
     value = (page != nullptr) ? page[address & 0xFF] : ReadFromDevice (address);
 
     ReportAccess (address, value, BusAccess::Read, std::nullopt);
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryBus::ReadDevice (Word address)
+{
+    MemoryDevice *  device = FindDevice (address);
+    Byte            value  = 0;
+
+
+
+    if (device != nullptr)
+    {
+        value              = device->Read (address);
+        m_floatingBusValue = value;
+    }
+    else if (address >= 0xC000 && address <= 0xCFFF)
+    {
+        // Unmapped I/O: the video scanner's byte, or the last byte a device
+        // drove without a source. Outside that window an unmapped address
+        // reads as 0 instead -- there is no bus to float.
+        value = ReadFloatingBus();
+    }
 
     return value;
 }

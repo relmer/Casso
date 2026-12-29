@@ -147,6 +147,10 @@ public:
     // The last byte on the bus: what an address nothing drives reads as.
     Byte GetFloatingBusValue () const { return m_floatingBusValue; }
 
+    // What a read of an I/O address returns with no observer, for an observer
+    // that changes some of the bits.
+    Byte ReadDevice (Word address);
+
     // Page table for fast $0000-$BFFF access. Each page (256 bytes) maps to
     // a host buffer; null = read-only / writes ignored. Only used for RAM
     // pages -- the I/O range ($C000+) always goes through the device list.

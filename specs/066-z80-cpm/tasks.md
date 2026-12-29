@@ -142,10 +142,10 @@
 
 **Independent Test**: `scripts\RunTests.ps1 -Build -Filter Oki6242`.
 
-- [ ] T047 [P] [US5] Add `UnitTest/EmuTests/Oki6242Tests.cpp`: each time register for a fixed time from a fake time source, 12-hour and 24-hour modes, the third-write rule, and a read that restarts the count
-- [ ] T048 [US5] Add `CassoEmuCore/Devices/Oki6242.h` and `.cpp` with the registers in `contracts/hardware.md`, on the time-source interface the ThunderClock uses
-- [ ] T049 [US5] Merge the clock's nibble into $C060-$C06F reads and pass writes to it in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.cpp`, for models 2 and 3
-- [ ] T050 [US5] Add to `UnitTest/EmuTests/ZRamTests.cpp`: the manual's `HOLD_CLOCK` and `READ_TIME` routines as a 6502 program return the fake time on model 2; bit 7 of $C061 is the button with the clock present; model 1 reads as a //c with no board
+- [X] T047 [P] [US5] Add `UnitTest/EmuTests/Oki6242Tests.cpp`: each time register for a fixed time from a fake time source, 12-hour and 24-hour modes, the third-write rule, and a read that restarts the count
+- [X] T048 [US5] Add `CassoEmuCore/Devices/Oki6242.h` and `.cpp` with the registers in `contracts/hardware.md`, on the time-source interface the ThunderClock uses
+- [X] T049 [US5] Merge the clock's nibble into $C060-$C06F reads and pass writes to it in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.cpp`, for models 2 and 3
+- [X] T050 [US5] Add to `UnitTest/EmuTests/ZRamTests.cpp`: the manual's `HOLD_CLOCK` and `READ_TIME` routines as a 6502 program return the fake time on model 2; bit 7 of $C061 is the button with the clock present; model 1 reads as a //c with no board
 
 **Checkpoint**: Commit.
 

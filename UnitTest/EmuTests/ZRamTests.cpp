@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/ICoprocessor.h"
+#include "Devices/Oki6242.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
@@ -441,6 +442,146 @@ public:
         Assert::AreEqual (0x44, (int) bus.ReadByte (0x1000));
     }
 
+
+
+
+
+    //  The HOLD_CLOCK and READ_TIME programs in the Ultra's manual.
+    TEST_METHOD (TheManualsProgramReadsTheClock)
+    {
+        for (ZRam::Model model : { ZRam::Model::kUltra2, ZRam::Model::kUltra3 })
+        {
+            TestMachine  machine ("Apple2c", WithZRam (model));
+
+
+
+            machine.GetZRam()->GetClock()->SetTimeSource (&GetFixedTime);
+
+            machine.PowerCycle();
+            Load (machine, kMain, { 0xAD, 0x60, 0xC0,       // HOLD_CLOCK LDA $C060
+                                    0xA9, 0x05,             // LOOP       LDA #$05
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0xA0, 0x1E,             //            LDY #30
+                                    0xAD, 0x6D, 0xC0,       //            LDA $C06D
+                                    0x29, 0x02,             //            AND #$02
+                                    0xF0, 0x10,             //            BEQ READ_TIME
+                                    0x88,                   //            DEY
+                                    0xD0, 0xE9,             //            BNE LOOP
+                                    0xA9, 0x04,             //            LDA #$04
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0xD0, 0xD9,             //            BNE HOLD_CLOCK
+                                    0xAD, 0x61, 0xC0,       // READ_TIME  LDA $C061
+                                    0x0A, 0x0A, 0x0A, 0x0A, //            ASL (four times)
+                                    0x85, 0x10,             //            STA SECONDS
+                                    0xAD, 0x60, 0xC0,       //            LDA $C060
+                                    0x29, 0x0F,             //            AND #$0F
+                                    0x05, 0x10,             //            ORA SECONDS
+                                    0x85, 0x10,             //            STA SECONDS
+                                    0xAD, 0x63, 0xC0,       //            LDA $C063
+                                    0x0A, 0x0A, 0x0A, 0x0A, //            ASL (four times)
+                                    0x85, 0x11,             //            STA MINUTES
+                                    0xAD, 0x62, 0xC0,       //            LDA $C062
+                                    0x29, 0x0F,             //            AND #$0F
+                                    0x05, 0x11,             //            ORA MINUTES
+                                    0x85, 0x11,             //            STA MINUTES
+                                    0xA9, 0x04,             //            LDA #$04
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0,       //            STA $C06D
+                                    0x8D, 0x6D, 0xC0 });    //            STA $C06D
+            machine.GetCpu()->SetPC (kMain);
+
+            for (int i = 0; i < kMaxSteps && machine.GetCpu()->GetPC() != kReadTimeEnd; i++)
+            {
+                machine.StepOne();
+            }
+
+            Assert::AreEqual ((int) kReadTimeEnd, (int) machine.GetCpu()->GetPC());
+            Assert::AreEqual (0x37, (int) machine.GetMemoryBus().ReadByte (0x10));
+            Assert::AreEqual (0x45, (int) machine.GetMemoryBus().ReadByte (0x11));
+            Assert::AreEqual (0,    machine.GetMemoryBus().ReadByte (0xC06D) & 0x01, L"the program cleared HOLD");
+        }
+    }
+
+
+
+
+
+    //  Bits 4 to 7 are the //c's, with a button in bit 7.
+    TEST_METHOD (TheButtonsAreReadWithTheClock)
+    {
+        TestMachine  machine ("Apple2c", WithZRam (ZRam::Model::kUltra2));
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.GetZRam()->GetClock()->SetTimeSource (&GetFixedTime);
+        machine.PowerCycle();
+
+        Assert::AreEqual (0x03, (int) bus.ReadByte (0xC061));
+        machine.GetRefs().iieKeyboard->SetOpenApple (true);
+        Assert::AreEqual (0x83, (int) bus.ReadByte (0xC061));
+        machine.GetRefs().iieKeyboard->SetClosedApple (true);
+        Assert::AreEqual (0x85, (int) bus.ReadByte (0xC062));
+    }
+
+
+
+
+
+    //  A reset doesn't change the clock's registers. Power-off clears HOLD.
+    TEST_METHOD (APowerCycleClearsTheClocksHold)
+    {
+        TestMachine  machine ("Apple2c", WithZRam (ZRam::Model::kUltra2));
+        MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+        machine.PowerCycle();
+
+        for (int i = 0; i < Oki6242::kWritesToStore; i++)
+        {
+            bus.WriteByte (0xC06D, 0x05);
+        }
+
+        machine.SoftReset();
+        Assert::AreEqual (1, bus.ReadByte (0xC06D) & 0x0F);
+        machine.PowerCycle();
+        Assert::AreEqual (0, bus.ReadByte (0xC06D) & 0x0F);
+    }
+
+
+
+
+
+    //  With a model that has no clock, the //c's bits are read alone.
+    TEST_METHOD (ModelsWithNoClock)
+    {
+        TestMachine  plain ("Apple2c");
+
+
+
+        for (ZRam::Model model : { ZRam::Model::kUltra1, ZRam::Model::kZRam2 })
+        {
+            TestMachine  machine ("Apple2c", WithZRam (model));
+
+
+
+            Assert::IsNull (machine.GetZRam()->GetClock());
+
+            machine.PowerCycle();
+            plain.PowerCycle();
+
+            for (Word address = 0xC060; address <= 0xC06F; address++)
+            {
+                Assert::AreEqual ((int) plain.GetMemoryBus().ReadByte (address), (int) machine.GetMemoryBus().ReadByte (address));
+            }
+        }
+    }
+
 private:
 
     static constexpr Word  kMain = 0x0300;
@@ -449,6 +590,7 @@ private:
     static constexpr Word      kBankSelect    = 0xC073;
     static constexpr Word      kBankTable     = 0x0380;
     static constexpr Word      kFindBanksEnd  = 0x033E;
+    static constexpr Word      kReadTimeEnd   = 0x0356;
     static constexpr int       kMaxSteps      = 10000;
     static constexpr uint32_t  kPaddleTimeout = 5000;
     static constexpr int       kWidth         = 560;
@@ -457,6 +599,23 @@ private:
     static std::function<void (MachineConfig &)> WithZRam (ZRam::Model model, int memoryKB = 256)
     {
         return [model, memoryKB] (MachineConfig & config) { config.zramModel = (int) model; config.zramKB = memoryKB; };
+    }
+
+    //  2026-12-09 13:45:37.
+    static HostTime GetFixedTime()
+    {
+        HostTime  time;
+
+
+
+        time.year   = 2026;
+        time.month  = 12;
+        time.day    = 9;
+        time.hour   = 13;
+        time.minute = 45;
+        time.second = 37;
+
+        return time;
     }
 
     static void SelectLanguageCardRam (MemoryBus & bus, Word address)

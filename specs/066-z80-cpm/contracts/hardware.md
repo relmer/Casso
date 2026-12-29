@@ -56,4 +56,4 @@ Bank 0 is the //c's auxiliary 64 KB and is always the video's source. On a Z-RAM
 | A, B | Year, two digits |
 | C | Weekday |
 | D | Bit 0 stops the count for a read (the chip's HOLD bit), bit 1 busy (reads 0), bit 2 interrupt flag, bit 3 30-second adjust |
-| E, F | Control. Bit 2 of F selects 24-hour mode |
+| E, F | Control. In F, bit 0 is REST, bit 1 is STOP, and bit 2 selects 24-hour mode. Bit 2 changes only while REST is set |
