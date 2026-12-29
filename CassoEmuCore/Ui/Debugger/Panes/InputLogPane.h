@@ -142,7 +142,7 @@ private:
     static const wchar_t *  GetLineName   (uint16_t line);
     static bool             IsSwitchLine  (uint16_t line);
 
-    std::wstring  FormatInstruction (Word address) const;
+    std::wstring  FormatInstruction (const InputEvent & event) const;
 
     //  For each row, whether it is a PTRIG strobe whose next paddle row is a
     //  read.

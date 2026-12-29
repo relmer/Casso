@@ -27,6 +27,9 @@ public:
     virtual void  SetEveryRowShown (bool isShown) = 0;
     virtual bool  IsEveryRowShown  () const = 0;
 
+    //  Whether any row can be one for several entries.
+    virtual bool  HasGroups        () const = 0;
+
     //  The rows of the list again, after either of those.
     virtual void  Refresh          () = 0;
 

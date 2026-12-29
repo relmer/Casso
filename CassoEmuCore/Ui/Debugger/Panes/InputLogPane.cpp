@@ -2,10 +2,10 @@
 
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceValueText.h"
-#include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Ui/Debugger/Panes/InputLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 
 
 
@@ -20,7 +20,7 @@
 InputLogPane::InputLogPane (DxuiListView * list, RequestFn request) :
     EventLogPane (list, std::move (request))
 {
-    SetGrouper (std::make_unique<InputLogGrouper> ([this] (Word address) { return FormatInstruction (address); }));
+    SetGrouper (std::make_unique<InputLogGrouper> ([this] (const InputEvent & event) { return FormatInstruction (event); }));
 }
 
 
@@ -409,24 +409,6 @@ void InputLogPane::FormatEvent (
             out.meaning = L"HOST mouse button " + out.value;
             break;
 
-        case InputEventType::HostSerialByte:
-            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
-            out.value   = EventLogText::FormatByteChar (value);
-            out.meaning = L"HOST serial byte " + out.value + TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (flags));
-            break;
-
-        case InputEventType::HostSerialLines:
-            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
-            out.value   = TextEncoding::NarrowToWide (IoEventLog::FormatSerialLines (value));
-            out.meaning = L"HOST serial lines " + out.value;
-            break;
-
-        case InputEventType::HostSerialLink:
-            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
-            out.value   = (value != 0) ? L"OPENED" : L"CLOSED";
-            out.meaning = (value != 0) ? L"HOST serial connection opened" : L"HOST serial connection closed";
-            break;
-
         case InputEventType::KbdDataRead:
             out.address = std::format (L"${:04X}", address);
             out.input   = L"Keyboard";
@@ -548,13 +530,9 @@ std::wstring InputLogPane::FormatKey (uint8_t ascii)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InputLogPane::FormatInstruction (Word address) const
+std::wstring InputLogPane::FormatInstruction (const InputEvent & event) const
 {
-    std::wstring  symbol = m_symbol ? m_symbol (address) : std::wstring();
-
-
-
-    return std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
+    return LogInstructionText::Format (event.instruction, event.code, m_symbol);
 }
 
 
@@ -573,8 +551,8 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
-             { L"Instruction", DxuiTextHAlign::Left, 160, true, L"The instruction and symbol at the PC" },
-             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis, or port, for host and guest rows alike" },
+             { L"Instruction", DxuiTextHAlign::Left, 230, true, L"The instruction and symbol at the PC" },
+             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, or axis, for host and guest rows alike" },
              { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
              { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
 }
@@ -737,7 +715,7 @@ void InputLogPane::MakeCells (
 
     if (row.event.category == InputEventCategory::Guest)
     {
-        out[kInstruction].text = FormatInstruction (row.event.instruction);
+        out[kInstruction].text = FormatInstruction (row.event);
     }
 
     out[kAddress].text = std::move (text.address);

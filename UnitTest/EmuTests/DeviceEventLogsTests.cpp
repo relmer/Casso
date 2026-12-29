@@ -479,6 +479,8 @@ done:   CLC
             constexpr Word      kGraphic = 0x080A;
             constexpr Word      kText    = 0x0817;
             constexpr Word      kBus     = 0x081C;
+            constexpr Byte      kSta     = 0x8D;
+            constexpr Byte      kLda     = 0xAD;
             TestMachine         machine ("Apple2e");
             std::vector<Entry>  entries;
             size_t              vbl      = 0;
@@ -517,6 +519,7 @@ done:   CLC
                     graphic += event.block == kGraphic ? 1 : 0;
                     text    += event.block == kText    ? 1 : 0;
                     Assert::AreEqual ((int) (event.block == kGraphic ? 1 : 0), (int) event.control, L"STA wrote and LDA read");
+                    Assert::AreEqual (event.block == kGraphic ? kSta : kLda, event.code[0], L"the instruction's bytes");
                     Assert::AreEqual (event.block == kText, (event.length & IoEventLog::kText) != 0, L"the mode after it");
                     Assert::AreEqual (event.block == kGraphic, event.scanline >= 192, L"the change after the VBL loop is in the blanking");
                     break;

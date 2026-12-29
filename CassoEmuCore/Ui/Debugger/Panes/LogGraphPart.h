@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/ILogCycles.h"
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
@@ -26,6 +27,7 @@ struct DebuggerPaneParts;
 //
 //  The graph is centered on the selected row, or ends at the newest one, until
 //  a zoom or a pan fixes the cycles it covers, as the serial log's graph does.
+//  The list scrolls to those cycles, and the rows in them are marked.
 //
 //  UI thread only.
 //
@@ -50,6 +52,9 @@ public:
     //  before the dock is laid out again.
     void                         Create         (DxuiListView * list, int minListDip, ChangeFn onChanged);
 
+    //  The log, whose list follows a zoom.
+    void                         SetLog         (ILogCycles * log) { m_log = log; }
+
     IDxuiControl               * GetContent     () const;
     int                          GetMinimumDip  () const;
     std::vector<IDxuiControl *>  GetControls    () const;
@@ -57,6 +62,9 @@ public:
 
     bool                         IsShown        () const { return m_isShown; }
     void                         Show           (bool isShown);
+
+    //  The lanes again, after an option of them changed.
+    void                         Refresh        () { m_isDue = true; Rebuild(); }
 
     //  The rows, the one selected, the machine's position they are listed up
     //  to, and whether the list is at its newest row.
@@ -96,6 +104,10 @@ protected:
         (void) before;
     }
 
+    //  The cycle at the pointer on the graph, for the part beside it. It has the
+    //  content from UpdateBeside again once the pointer is off the graph.
+    virtual void                 PointBeside    (const Rows & rows, uint64_t cycle, uint64_t before) { (void) rows; (void) cycle; (void) before; }
+
     bool                         IsUsable       () const;
 
 private:
@@ -106,6 +118,7 @@ private:
     void                         OnSplitterMoved (int positionDip);
     void                         OnNavigated     ();
     void                         Rebuild         ();
+    void                         ShowBeside      ();
     std::optional<size_t>        FindNewest      () const;
     std::optional<RowKey>        GetKey          (std::optional<size_t> row) const;
 
@@ -117,6 +130,7 @@ private:
     ChangeFn                           m_onChanged;
     CommGraphNavigator                 m_navigator;
     DxuiListView                     * m_list         = nullptr;
+    ILogCycles                       * m_log          = nullptr;
     CommSignalGraph                  * m_graph        = nullptr;
     DxuiSplitter                     * m_splitter     = nullptr;
     std::unique_ptr<CommGraphSplit>    m_split;

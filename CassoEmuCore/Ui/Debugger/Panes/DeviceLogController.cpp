@@ -121,6 +121,7 @@ void DeviceLogController::CreateControls()
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
+        m_laneGraph->SetLog (m_model.get());
     }
 }
 

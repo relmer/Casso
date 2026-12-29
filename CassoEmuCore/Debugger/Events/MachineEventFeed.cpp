@@ -405,6 +405,7 @@ void MachineEventFeed::EmitInput (
     event.category           = InputEventCategory::Guest;
     event.type               = type;
     event.instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
+    event.code               = IoEventDecoder::ReadCode (*m_machine, event.instruction);
     event.cycle              = cycle;
     event.payload.io.address = address;
     event.payload.io.value   = value;
@@ -695,6 +696,7 @@ void MachineEventFeed::OnCommEvent (
     if (DeviceEventText::HasInstruction (event))
     {
         stamped.block = *m_machine->GetCpu()->GetInstructionStartPtr();
+        stamped.code  = IoEventDecoder::ReadCode (*m_machine, (Word) stamped.block);
     }
 
     EmitIo (stamped, bytes);
@@ -892,6 +894,7 @@ void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
 
     if (m_machine != nullptr)
     {
+        entry.code     = IoEventDecoder::ReadCode (*m_machine, pc);
         entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, isNmi ? kNmiVector : kIrqVector);
 
         if (isNmi && entry.turnedOn == kNmiJump && DosCallDecoder::Read (*m_machine, kNmiJump) == kJmp)

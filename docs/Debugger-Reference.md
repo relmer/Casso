@@ -1946,14 +1946,19 @@ panels: the Disk II, input, video, sound, serial and network logs, and the
 logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
-A chevron at the right of a heading opens the column's filter. A column of a
+A chevron at the right of a heading opens the column's filter, as does Alt+Down
+on a heading that has the keyboard focus. Tab moves the focus from the list to
+its headings, and the Left and Right arrow keys move along them. Click a heading,
+or press Enter on it, to sort by its column. A column of a
 few values, such as Source, Severity, Event or Track, lists each value its
 events show with a check box, and checking values lists only their rows. A
 column of numbers, such as Time, Cycle, Address or Since, filters by Less
 than, Greater than, Equal to or Between, typed as the column shows the value:
-a count with its commas, an address after a $, a time of day. A filtered
-column's heading shows a funnel, Clear filter on its chevron ends the filter,
-and the filters are saved with the log's settings.
+a count with its commas, an address after a $, a time of day. Any other column,
+such as Event, Text, or Instruction, filters by text it contains or doesn't
+contain. A filtered column's heading shows a funnel in place of the chevron,
+Clear filter on its menu ends the filter, and the filters are saved with the
+log's settings.
 
 ### Disk II
 
@@ -2050,7 +2055,9 @@ panels' menus. A row is an entry, with the text the command lists divided into
 columns that can be sorted, displayed, or hidden. The video log shows the
 scanline and the line cycle (the CPU cycle within the scanline), whether the
 beam was in the picture, in horizontal blanking, or in vertical blanking, the
-instruction that made the access, and the display mode after it. The sound log
+instruction that made the access, such as `$0803 SPLIT+3: STA $C057`, and the
+display mode after it. The instruction is as it was at the time, even if the
+program has changed that memory since. The sound log
 shows the cycles since the last entry of its kind, the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
@@ -2069,8 +2076,9 @@ these rows is in [one row for several entries](#one-row-for-several-entries).
 Many programs change the mode at the same place in every frame. The video log
 shows those changes as one row, and its Repeats column shows the number of
 frames. Click the arrow there, or press the Right arrow key, to show each one,
-and the Left arrow key to hide them again. **All repeats** on the bar shows
-every row, and **Timing reads** adds the reads described above.
+and the Left arrow key to hide them again. Turn off **Group entries** on the bar
+to show every row, and turn on **Timing reads** to add the reads described
+above, in the list and in a lane of the graph.
 
 Over the sound log's list is a graph with a lane for the speaker, one for
 each channel of each AY-3-8910 a program wrote to, and one for each SSI-263
@@ -2082,9 +2090,11 @@ noise, volume, or phoneme at the pointer. Zoom and pan the graph as you do the s
 off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
-of one frame. The picture shows a band for each mode, with the blanking dimmed,
-and a mark at the selected row's place in the frame. Point to it for the mode, the scanline,
-and the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
+of the display modes in one frame. The picture shows a band for each mode, with
+the blanking dimmed, and the frame's time under it. It is the frame at the
+pointer while you point to the graph, and otherwise the selected row's, with a
+mark at that row's place. Point to the picture for the mode, the scanline, and
+the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
 the bar hides both.
 
 Press Enter on a row, double-click it, or choose **Go to this point in history**
@@ -2109,8 +2119,10 @@ graph shows a lane for each of TxD, RxD, RTS, CTS, DTR, DSR, DCD and the
 interrupt line. TxD and RxD are drawn bit by bit: each byte's start bit, data
 bits low bit first, parity bit and stop bits, laid out from the word length,
 parity and stop bits in force and the baud rate, as the 6551 times them. A
-line rests at mark. The network log's graph shows a lane for each socket,
-colored by its state, with a tick up for each send and down for each receive.
+line rests at mark. The network log's graph shows a lane for each socket, with
+the host and port it is connected to, such as `Socket 0: bbs.example.com:80`.
+Each state is a band in its color with the state in it. A tick up is a send and
+a tick down is a receive.
 Sent bytes are orange and received bytes are blue in both logs.
 
 The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
@@ -2120,7 +2132,9 @@ how much time it is wide, with the number of bits that is at the port's baud
 rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
 horizontal wheel, or a drag with the middle button pans it. Drag across the
 graph to zoom to that part of it. The mouse's back and forward buttons, or
-Alt+Left and Alt+Right, move through the zooms. Rest the pointer on the graph for the state
+Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
+rows in that part of the graph and marks them. The graphs of the other logs do
+the same. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2132,8 +2146,9 @@ with its length and the start of its text. A row ends with a line of
 text, after a pause of half a second, at 64 bytes, or when the other end
 answers. An echo doesn't end a row, so a command and its echo are one row each.
 The text ignores the high bit, which Apple software sets in text. Bytes that
-arrived before the program read the last one are lost, as on the chip, and are
-in rows marked **Lost**. Bytes received with a framing, parity or overrun error
+arrived before the program read the last one are lost, as on the chip. They are
+in the row with the bytes around them, which is marked **Received, some lost**,
+or **Lost** if every byte was. Bytes received with a framing, parity or overrun error
 list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
@@ -2152,10 +2167,11 @@ the block's number, and whether the checksum or CRC is good:
 
 The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more `CAN`
 bytes are shown as `Transfer canceled`. A block that ends early is shown as
-`incomplete`. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+`incomplete`. In the hex view, a block's header, data, and checksum or CRC each
+have a background color. Rest the pointer on a byte to see which part it is in. When the log begins in the middle of a YMODEM, SEAlink, or Telink
 transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
-The AT commands a program sends to a modem and the modem's replies are dimmed,
+The AT commands a program sends to a modem and the modem's replies are purple,
 and are marked **To modem** and **From modem** in place of Sent and Received.
 Turn **Modem commands** off on the bar to list only what was sent and received
 in a call.
@@ -2172,17 +2188,16 @@ logs are, so they follow a rewind or a seek.
 Under the list, a hex view shows the bytes of the selected rows, or of the
 newest row when none is selected. Bytes sent and received are in the colors
 of their lanes, and bytes that were lost are dimmed. **All bytes** on the bar
-shows everything that port or socket sent and received, with the selected
+shows everything that port or socket sent and received, including lost bytes,
+with the selected
 rows' bytes highlighted. Click a byte to select its row and mark its cycle on
 the graph, or rest the pointer on it for its time and cycle. Drag the
 splitter to resize the hex view, and turn **Hex view** off on the bar to hide
 it. Right-click it to copy bytes.
 
-What a serial attachment brings in from the PC is input, as keys are, so the
-input log lists it too: each byte with its errors, each change of CTS, DSR
-and DCD, and each connection opening and closing. History replays it at the
-instruction it arrived at, and sends nothing to the PC while behind live. The
-attachments themselves are in [Serial ports](Serial.md).
+History replays what a serial attachment sends to the Apple at the instruction
+it arrived at, and sends nothing to the PC while behind live. The attachments
+themselves are in [Serial ports](Serial.md).
 
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
@@ -2234,9 +2249,9 @@ In the Disk II, sound, input, network, drive, DOS, memory, interrupt, and device
 logs, entries that are parts of one thing are one row. Click its arrow, or press
 the Right arrow key, to show each entry under it, and the Left arrow key to hide
 them again. The row's tip shows the number of entries and the first of them.
-**Every entry** on the bar shows every entry on a separate row. When a filter hides the
-row but not an entry under it, the log shows that entry on a row. In the DOS
-log, a call's row shows its result, so it has no arrow.
+Turn off **Group entries** on the bar to show every entry on a separate row.
+When a filter hides the row but not an entry under it, the log shows that entry
+on a row. In the DOS log, a call's row shows its result, so it has no arrow.
 
 Under the Disk II, drive, DOS, and device logs' lists, a hex view shows what the selected
 rows read, wrote, or printed, or the newest row's bytes when none is selected. They are

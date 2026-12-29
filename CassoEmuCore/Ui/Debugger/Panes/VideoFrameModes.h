@@ -37,6 +37,10 @@ public:
     //  used.
     static std::vector<Span>  Build     (const Rows & rows, size_t index, uint64_t before);
 
+    //  The spans of the frame that has a cycle, with a row in it or not, and the
+    //  cycle the frame starts at. None with no video row in the log.
+    static std::vector<Span>  BuildAt   (const Rows & rows, uint64_t cycle, uint64_t before, uint64_t & outStart);
+
     //  The span with a cycle of the frame, or null.
     static const Span *       Find      (const std::vector<Span> & spans, uint32_t cycleInFrame);
 

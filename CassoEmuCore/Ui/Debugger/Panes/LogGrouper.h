@@ -54,6 +54,7 @@ public:
             m_last.clear();
             m_counts.clear();
             m_changed.clear();
+            m_hasGroups = false;
             Restart();
         }
 
@@ -83,6 +84,7 @@ public:
             m_next[m_last[first]]  = i;
             m_last[first]          = i;
             m_counts[first]++;
+            m_hasGroups            = true;
 
             if (first < earlier && (m_changed.empty() || m_changed.back() != first))
             {
@@ -98,6 +100,9 @@ public:
     //  The rows in the group a row is the first of, and the last of them.
     size_t  GetCount (size_t first) const { return (first < m_counts.size()) ? m_counts[first] : 1; }
     size_t  GetLast  (size_t first) const { return (first < m_last.size()) ? m_last[first] : first; }
+
+    //  Whether any group has two rows or more.
+    bool    HasGroups () const { return m_hasGroups; }
 
     //  The first rows of the groups that rows were added to since the last
     //  call, apart from groups that began since then.
@@ -132,4 +137,5 @@ private:
     std::vector<size_t>  m_last;      // and at a first row, the group's last row
     std::vector<size_t>  m_counts;    // and the rows in the group
     std::vector<size_t>  m_changed;
+    bool                 m_hasGroups = false;
 };

@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/Panes/EventLogRows.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/ILogCycles.h"
 #include "Ui/Debugger/Panes/ILogGroups.h"
 #include "Ui/Debugger/Panes/ILogHexRows.h"
 #include "Ui/Debugger/Panes/LogGrouper.h"
@@ -26,7 +27,7 @@
 class IEventLogFilter
 {
 public:
-    enum class Kind { None, Values, Compare };
+    enum class Kind { None, Values, Compare, Text };
     enum class Op   { Less, Greater, Equal, Between };
 
     struct Comparison
@@ -36,6 +37,13 @@ public:
         uint64_t  last  = 0;    // Between's upper bound
     };
 
+    //  Text a cell has to contain, in either case, or with isExcluded can't.
+    struct TextMatch
+    {
+        std::wstring  text;
+        bool          isExcluded = false;
+    };
+
     virtual ~IEventLogFilter() = default;
 
     virtual Kind                       GetFilterKind     (size_t column) const = 0;
@@ -43,6 +51,7 @@ public:
     virtual bool                       IsValueChecked    (size_t column, const std::wstring & value) const = 0;
     virtual void                       ToggleValue       (size_t column, const std::wstring & value) = 0;
     virtual void                       SetComparison     (size_t column, const Comparison & comparison) = 0;
+    virtual void                       SetTextMatch      (size_t column, const TextMatch & match) = 0;
     virtual void                       ClearFilter       (size_t column) = 0;
     virtual bool                       IsFiltered        (size_t column) const = 0;
     virtual std::optional<uint64_t>    ParseFilterNumber (size_t column, const std::wstring & text) const = 0;
@@ -98,7 +107,7 @@ public:
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-class EventLogPane : public IEventLogFilter, public ILogHexRows, public ILogGroups
+class EventLogPane : public IEventLogFilter, public ILogHexRows, public ILogGroups, public ILogCycles
 {
 public:
     using Row       = DebugLogRow<T>;
@@ -303,7 +312,44 @@ public:
     }
 
     bool  IsEveryRowShown () const override { return m_isEveryRowShown; }
+    bool  HasGroups       () const override { return m_grouper != nullptr && m_grouper->HasGroups(); }
     bool  TakeGroupChange () override       { return std::exchange (m_isGroupChanged, false); }
+
+    void  SetMarkedCycles (std::optional<Range> cycles, uint32_t fill) override
+    {
+        m_markedCycles = cycles;
+        m_markFill     = fill;
+    }
+
+    void  ShowCycles (Range cycles) override
+    {
+        std::optional<size_t>  found;
+        std::optional<size_t>  after;
+
+
+
+        for (size_t i = 0; i < m_view.size() && !found.has_value(); i++)
+        {
+            if (m_view[i] == kTopRow || m_rows.GetRows()[(size_t) m_view[i]].kind != DebugLogRowKind::Event)
+            {
+                continue;
+            }
+
+            found = IsInCycles ((size_t) m_view[i], cycles) ? std::optional<size_t> (i) : std::nullopt;
+            after = (!after.has_value() && GetGraphCycle ((size_t) m_view[i]) >= cycles.second) ? std::optional<size_t> (i) : after;
+        }
+
+        found = found.has_value() ? found : after;
+
+        if (found.has_value())
+        {
+            m_list->SetTopRow ((int) *found);
+        }
+        else if (!m_view.empty())
+        {
+            m_list->EnsureVisible ((int) m_view.size() - 1);
+        }
+    }
 
     //  A filter or the sort changed.
     void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; ForgetVerdicts (0); }
@@ -311,7 +357,7 @@ public:
     //  The time and the cycle compare; a pane's other columns as it says.
     Kind  GetFilterKind (size_t column) const override
     {
-        return (column == kTimeColumn || column == kCycleColumn) ? Kind::Compare : Kind::None;
+        return (column == kTimeColumn || column == kCycleColumn) ? Kind::Compare : Kind::Text;
     }
 
     //  The values the column's events show, sorted, with any checked that no
@@ -396,8 +442,15 @@ public:
         MarkDirty();
     }
 
+    void  SetTextMatch (size_t column, const TextMatch & match) override
+    {
+        m_textFilters[column] = match;
+        MarkDirty();
+    }
+
     void  ClearFilter (size_t column) override
     {
+        m_textFilters.erase (column);
         m_valueFilters.erase (column);
         m_compareFilters.erase (column);
         MarkDirty();
@@ -405,7 +458,7 @@ public:
 
     bool  IsFiltered (size_t column) const override
     {
-        return m_valueFilters.contains (column) || m_compareFilters.contains (column);
+        return m_valueFilters.contains (column) || m_compareFilters.contains (column) || m_textFilters.contains (column);
     }
 
     //  The time of day in milliseconds, from the hours, minutes, seconds and
@@ -428,7 +481,8 @@ public:
     }
 
     //  Each column's filter, comma separated: `column:v:value|value` for its
-    //  values, `column:c:op:first:last` for its comparison. The characters
+    //  values, `column:c:op:first:last` for its comparison, `column:t:0:text`
+    //  or `column:t:1:text` for text it contains or doesn't. The characters
     //  the text separates on are escaped in a value as `%` and two hex digits.
     std::string  GetFilterText () const override
     {
@@ -451,6 +505,11 @@ public:
             text += std::format ("{}{}:c:{}:{}:{}", text.empty() ? "" : ",", column, (int) comparison.op, comparison.first, comparison.last);
         }
 
+        for (const auto & [column, match] : m_textFilters)
+        {
+            text += std::format ("{}{}:t:{}:{}", text.empty() ? "" : ",", column, match.isExcluded ? 1 : 0, EscapeFilterValue (TextEncoding::WideToUtf8 (match.text)));
+        }
+
         return "filters=" + text;
     }
 
@@ -464,6 +523,7 @@ public:
 
         m_valueFilters.clear();
         m_compareFilters.clear();
+        m_textFilters.clear();
         ForgetVerdicts (0);
 
         while (start < text.size())
@@ -482,6 +542,10 @@ public:
             {
                 m_compareFilters[(size_t) std::strtoull (fields[0].c_str(), nullptr, 10)] =
                     { (Op) std::atoi (fields[2].c_str()), std::strtoull (fields[3].c_str(), nullptr, 10), std::strtoull (fields[4].c_str(), nullptr, 10) };
+            }
+            else if (fields.size() >= 4 && fields[1] == "t")
+            {
+                m_textFilters[(size_t) std::strtoull (fields[0].c_str(), nullptr, 10)] = { TextEncoding::Utf8ToWide (UnescapeFilterValue (fields[3])), fields[2] == "1" };
             }
 
             start = end + 1;
@@ -883,7 +947,7 @@ public:
             return parts;
         }
 
-        if (m_grouper == nullptr || m_isEveryRowShown || !m_grouper->IsFirst (*index) || m_openGroups.contains (GetGroupKey (*index)))
+        if (!IsClosedGroup (*index))
         {
             return { FindHexBytes (*index) };
         }
@@ -896,7 +960,8 @@ public:
         return parts;
     }
 
-    //  Those of the newest row before the machine's position that has any.
+    //  Those of the newest row before the machine's position that has any and
+    //  that the filters let through.
     Bytes  GetNewestBytes() const override
     {
         const std::vector<Row>  & rows = m_rows.GetRows();
@@ -905,7 +970,7 @@ public:
 
         for (size_t i = rows.size(); i > 0; i--)
         {
-            if (rows[i - 1].position < m_shownBefore && rows[i - 1].data != nullptr && HasHexBytes (rows[i - 1]))
+            if (rows[i - 1].position < m_shownBefore && rows[i - 1].data != nullptr && HasHexBytes (rows[i - 1]) && IsLetThrough (GetListedIndex (i - 1)))
             {
                 return rows[i - 1].data;
             }
@@ -913,6 +978,9 @@ public:
 
         return nullptr;
     }
+
+    //  Whether the filters let the pane's row at `index` through.
+    bool  IsLetThrough (size_t index) const { return PassesFilters (m_rows.GetRows()[index], index); }
 
     //  The bytes the row in the list's order has, as a sector's; null for
     //  none.
@@ -941,6 +1009,14 @@ public:
         }
 
         MakeRowCells (m_view[(size_t) viewRow], out);
+
+        if (m_markedCycles.has_value() && m_view[(size_t) viewRow] != kTopRow && IsInCycles ((size_t) m_view[(size_t) viewRow], *m_markedCycles))
+        {
+            for (DxuiListView::Cell & cell : out)
+            {
+                cell.background = (cell.background != 0) ? cell.background : m_markFill;
+            }
+        }
     }
 
     //  The cells of the row at `index` in the pane's rows, or of the row
@@ -1068,6 +1144,7 @@ protected:
     {
         std::map<size_t, std::set<std::wstring>>  values;
         std::map<size_t, Comparison>              comparisons;
+        std::map<size_t, TextMatch>               matches;
 
 
 
@@ -1081,8 +1158,14 @@ protected:
             comparisons[(at >= column) ? at + 1 : at] = comparison;
         }
 
+        for (const auto & [at, match] : m_textFilters)
+        {
+            matches[(at >= column) ? at + 1 : at] = match;
+        }
+
         m_valueFilters   = std::move (values);
         m_compareFilters = std::move (comparisons);
+        m_textFilters    = std::move (matches);
         ForgetVerdicts (0);
         MarkDirty();
     }
@@ -1109,6 +1192,12 @@ protected:
 
     //  The machine's position while it is behind live, or UINT64_MAX.
     uint64_t        GetShownBefore  () const { return m_shownBefore; }
+
+    //  The last entry that a row in the list is for.
+    virtual size_t  GetLastEntry    (size_t index) const { return IsClosedGroup (index) ? m_grouper->GetLast (index) : index; }
+
+    //  Whether a row is one for several entries, and isn't open.
+    bool            IsClosedGroup   (size_t index) const { return m_grouper != nullptr && !m_isEveryRowShown && m_grouper->IsFirst (index) && !m_openGroups.contains (GetGroupKey (index)); }
 
     //  The first row of the group a row is in, whether that group is open, and
     //  whether any is. The grouper's, unless a pane has other groups.
@@ -1142,6 +1231,14 @@ protected:
 
 private:
     using GroupKey = std::pair<uint64_t, size_t>;
+
+    //  A row's cycle in a log's graph.
+    uint64_t  GetGraphCycle (size_t index) const { return m_rows.GetRows()[index].event.cycle; }
+
+    bool  IsInCycles (size_t index, const Range & cycles) const
+    {
+        return m_rows.GetRows()[index].kind == DebugLogRowKind::Event && GetGraphCycle (index) < cycles.second && GetGraphCycle (GetLastEntry (index)) >= cycles.first;
+    }
 
     const ColumnSpecs &  GetSpecs() const
     {
@@ -1324,7 +1421,7 @@ private:
     bool  PrepareRows (const std::vector<Row> & rows, size_t from)
     {
         std::vector<size_t>  changed;
-        bool                 isFiltered = !m_valueFilters.empty() || !m_compareFilters.empty();
+        bool                 isFiltered = HasColumnFilters();
 
 
 
@@ -1374,7 +1471,7 @@ private:
             return false;
         }
 
-        if (m_valueFilters.empty() && m_compareFilters.empty())
+        if (!HasColumnFilters())
         {
             return true;
         }
@@ -1413,6 +1510,16 @@ private:
             }
         }
 
+        for (const auto & [column, match] : m_textFilters)
+        {
+            bool  isFound = column < cells.size() && Contains (cells[column].text, match.text);
+
+            if (isFound == match.isExcluded)
+            {
+                return false;
+            }
+        }
+
         m_verdicts[index] = Verdict::Shown;
 
         return true;
@@ -1425,6 +1532,16 @@ private:
         {
             m_verdicts.resize (from);
         }
+    }
+
+    bool  HasColumnFilters() const
+    {
+        return !m_valueFilters.empty() || !m_compareFilters.empty() || !m_textFilters.empty();
+    }
+
+    static bool  Contains (const std::wstring & cell, const std::wstring & text)
+    {
+        return FindStringOrdinal (FIND_FROMSTART, cell.c_str(), (int) cell.size(), text.c_str(), (int) text.size(), TRUE) >= 0;
     }
 
     static bool  IsInside (const Comparison & comparison, uint64_t number)
@@ -1736,6 +1853,8 @@ private:
     std::vector<std::wstring>               m_sortKeys;   // the sort column's text of each row in a sorted view, by row index
     std::vector<std::optional<uint64_t>>    m_sortNumbers;   // the sort column's number of each row, where it has one
     size_t                                  m_buildCount  = 0;   // full builds of the view, for a test
+    uint32_t                                m_markFill    = 0;
+    std::optional<Range>                    m_markedCycles;
     mutable ColumnSpecs                     m_specs;
     std::vector<size_t>                     m_selected;
     std::optional<size_t>                   m_anchor;
@@ -1770,4 +1889,5 @@ private:
     //  The column filters: each column's checked values, and its comparison.
     std::map<size_t, std::set<std::wstring>>  m_valueFilters;
     std::map<size_t, Comparison>              m_compareFilters;
+    std::map<size_t, TextMatch>               m_textFilters;
 };

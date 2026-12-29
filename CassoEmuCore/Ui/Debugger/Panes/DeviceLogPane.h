@@ -71,7 +71,7 @@ private:
     static std::unique_ptr<Grouper>  MakeGrouper (IoLogKind kind, const SymbolFn & symbol);
 
     Bytes         GetPrintedBytes   (size_t index) const;
-    std::wstring  FormatInstruction (Word address) const;
+    std::wstring  FormatInstruction (const IoEvent & event) const;
 
     IoLogKind  m_kind = IoLogKind::Drive;
     SymbolFn   m_symbol;

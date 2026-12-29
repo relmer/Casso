@@ -226,8 +226,10 @@ namespace EventLogPaneTests
         {
             DxuiListView       list;
             DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
-            IEventLogFilter  & filter = pane;
+            IEventLogFilter  & filter  = pane;
             DiskLogDelta       delta;
+            size_t             matched = 0;
+            std::string        saved;
 
 
 
@@ -257,6 +259,22 @@ namespace EventLogPaneTests
             filter.SetComparison (DiskLogPane::kCycle, { IEventLogFilter::Op::Between, 150, 250 });
             pane.Refresh();
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
+
+            //  Text in either case, or rows without it, and both saved.
+            filter.ClearFilter  (DiskLogPane::kCycle);
+            filter.SetTextMatch (DiskLogPane::kDetail, { L"CHECKSUM", false });
+            pane.Refresh();
+            matched = pane.GetView().size();
+            saved   = filter.GetFilterText();
+
+            filter.SetTextMatch (DiskLogPane::kDetail, { L"checksum", true });
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 5, matched + pane.GetView().size(), L"the three events between them, each with the start row");
+            Assert::IsTrue   (matched > 1 && matched < 4);
+
+            filter.SetFilterText (saved);
+            pane.Refresh();
+            Assert::AreEqual (matched, pane.GetView().size());
         }
 
         //  Each value of a column over the event rows, made from the list's
@@ -1149,28 +1167,6 @@ namespace EventLogPaneTests
         }
 
 
-        TEST_METHOD (ASerialByteShowsThePortAndTheByte)
-        {
-            DxuiListView              list;
-            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                card    = MakeInputRow (10, InputEventType::HostSerialByte, 2, 'A').event;
-            InputEvent                builtIn = MakeInputRow (10, InputEventType::HostSerialByte, Acia6551::kCommPortBuiltIn | 2, 'A').event;
-
-
-
-            pane.FormatEvent (card, text);
-
-            Assert::AreEqual (std::wstring (L"Slot 2"), text.input);
-            Assert::IsTrue   (text.address.empty(), L"a host row has no address");
-            Assert::AreEqual (L"HOST serial byte " + text.value, text.meaning);
-
-            pane.FormatEvent (builtIn, text);
-
-            Assert::AreEqual (std::wstring (L"Port 2"), text.input);
-        }
-
-
         //  The Address column has only hex soft switches; the Input column has
         //  the key or line for host and guest rows alike, so Open Apple is the
         //  same value for the press and for the program's read of it.
@@ -1196,58 +1192,6 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L"Ctrl+C"), InputLogPane::GetKeyName (0x03));
         }
 
-
-        TEST_METHOD (ASerialByteWithErrorsListsThem)
-        {
-            DxuiListView              list;
-            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialByte, 0, 0).event;
-
-
-
-            event.payload.io.flags = Acia6551::kRxErrorFraming | Acia6551::kRxErrorParity;
-
-            pane.FormatEvent (event, text);
-
-            Assert::AreEqual (L"HOST serial byte " + text.value + L", parity and framing errors", text.meaning);
-        }
-
-
-        TEST_METHOD (SerialLinesListTheLinesOn)
-        {
-            DxuiListView              list;
-            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialLines, Acia6551::kCommPortBuiltIn | 1, IoEventLog::kLineCts | IoEventLog::kLineDcd).event;
-
-
-
-            pane.FormatEvent (event, text);
-
-            Assert::AreEqual (std::wstring (L"Port 1"), text.input);
-            Assert::AreEqual (std::wstring (L"CTS DCD"), text.value);
-            Assert::AreEqual (std::wstring (L"HOST serial lines CTS DCD"), text.meaning);
-        }
-
-
-        TEST_METHOD (ASerialConnectionListsOpenedOrClosed)
-        {
-            DxuiListView              list;
-            InputLogPane              pane   (&list, [] (const DebugLogRequest &) {});
-            InputLogPane::EventText   text;
-            InputEvent                opened = MakeInputRow (10, InputEventType::HostSerialLink, 2, 1).event;
-            InputEvent                closed = MakeInputRow (11, InputEventType::HostSerialLink, 2, 0).event;
-
-
-
-            pane.FormatEvent (opened, text);
-            Assert::AreEqual (std::wstring (L"Slot 2"), text.input);
-            Assert::AreEqual (std::wstring (L"HOST serial connection opened"), text.meaning);
-
-            pane.FormatEvent (closed, text);
-            Assert::AreEqual (std::wstring (L"HOST serial connection closed"), text.meaning);
-        }
 
         TEST_METHOD (ThePaddleStrobeShowsUnderEitherGamePortFilter)
         {

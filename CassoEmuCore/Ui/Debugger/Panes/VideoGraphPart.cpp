@@ -126,6 +126,7 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
     std::vector<VideoFrameModes::Span>  spans;
     std::optional<uint32_t>             mark;
     std::optional<size_t>               framed;
+    std::wstring                        time;
 
 
 
@@ -137,6 +138,7 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
     if (rows != nullptr && framed.has_value())
     {
         spans = VideoFrameModes::Build (*rows, *framed, before);
+        time  = spans.empty() ? L"" : FormatStart (*rows, *framed, VideoFrameModes::GetStart ((*rows)[*framed].event));
     }
 
     if (rows != nullptr && selected.has_value() && IsGraphRow ((*rows)[*selected]))
@@ -144,7 +146,115 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
         mark = (*rows)[*selected].event.cycleInFrame;
     }
 
-    m_picture->SetFrame (std::move (spans), mark);
+    m_picture->SetFrame (std::move (spans), mark, std::move (time));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoGraphPart::PointBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void VideoGraphPart::PointBeside (const Rows & rows, uint64_t cycle, uint64_t before)
+{
+    uint64_t                            start = 0;
+    std::vector<VideoFrameModes::Span>  spans = VideoFrameModes::BuildAt (rows, cycle, before, start);
+    std::wstring                        time;
+
+
+
+    if (!spans.empty())
+    {
+        time = FormatStart (rows, rows.size() - 1, start);
+    }
+
+    m_picture->SetFrame (std::move (spans), std::nullopt, std::move (time));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoGraphPart::FormatStart
+//
+//  The frame's time of day, from the row nearest it at or before `row` that has
+//  one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring VideoGraphPart::FormatStart (const Rows & rows, size_t row, uint64_t start)
+{
+    CommTimeScale  scale;
+
+
+
+    for (size_t i = row + 1; i > 0 && (scale.wallTime == 0 || rows[i - 1].event.cycle >= start); i--)
+    {
+        if (rows[i - 1].wallTime != 0 && rows[i - 1].kind == DebugLogRowKind::Event)
+        {
+            scale = { rows[i - 1].event.cycle, rows[i - 1].wallTime, 0.0 };
+        }
+    }
+
+    return CommGraph::FormatTime (start, scale);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoGraphPart::ShowReads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void VideoGraphPart::ShowReads (bool isShown)
+{
+    if (m_isReadsShown != isShown)
+    {
+        m_isReadsShown = isShown;
+        Refresh();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoGraphPart::BuildReads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommLane VideoGraphPart::BuildReads (const Rows & rows, uint64_t before, uint64_t first, uint64_t last)
+{
+    CommLane  lane;
+
+
+
+    lane.name      = L"Timing reads";
+    lane.restLevel = 0;
+    lane.restNote  = L"none";
+
+    for (const IoLogRow & row : rows)
+    {
+        bool  isRead = VideoFrameModes::IsVideo (row) && row.event.kind != IoEventKind::VideoMode;
+
+        if (isRead && row.position < before && row.event.cycle >= first && row.event.cycle < last)
+        {
+            lane.segments.push_back ({ row.event.cycle, row.event.cycle + 1, 1, (row.event.kind == IoEventKind::VblRead) ? L"VBL read" : L"floating bus read" });
+        }
+    }
+
+    return lane;
 }
 
 
@@ -184,6 +294,11 @@ void VideoGraphPart::AddLanes (
     (void) outShown;
 
     BuildLanes (rows, anchor, before, first, last, outLanes);
+
+    if (m_isReadsShown)
+    {
+        outLanes.push_back (BuildReads (rows, before, first, last));
+    }
 }
 
 

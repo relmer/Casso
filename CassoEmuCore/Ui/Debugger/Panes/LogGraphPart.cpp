@@ -307,7 +307,12 @@ void LogGraphPart::Rebuild()
     m_graph->SetLanes     (std::move (lanes), std::move (shown), first, last, false);
     m_graph->SetTimeScale (scale);
     m_graph->SetMarker    (marked);
-    UpdateBeside          (m_rows, m_selected, newest, m_before);
+    ShowBeside            ();
+
+    if (m_log != nullptr && m_look.GetTheme() != nullptr)
+    {
+        m_log->SetMarkedCycles (state.first.has_value() ? std::optional (ILogCycles::Range (first, last)) : std::nullopt, CommSignalGraph::GetRowFill (*m_look.GetTheme()));
+    }
 
     //  With no rows yet, the window is being created.
     if (m_rows != nullptr && m_graph->GetNaturalHeightDip() != height)
@@ -324,6 +329,31 @@ void LogGraphPart::Rebuild()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LogGraphPart::ShowBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::ShowBeside()
+{
+    std::optional<int>  x = m_graph->GetPointer();
+
+
+
+    if (m_rows != nullptr && x.has_value())
+    {
+        PointBeside (*m_rows, m_graph->GetCycleAtX (*x), m_before);
+        return;
+    }
+
+    UpdateBeside (m_rows, m_selected, FindNewest(), m_before);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LogGraphPart::OnNavigated
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -331,6 +361,12 @@ void LogGraphPart::Rebuild()
 void LogGraphPart::OnNavigated()
 {
     Rebuild();
+
+    if (m_log != nullptr && m_navigator.GetZoom().GetState().first.has_value())
+    {
+        m_log->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
+    }
+
     m_layout.Repaint();
 }
 
@@ -482,6 +518,7 @@ bool LogGraphPart::RouteMouse (const DxuiMouseEvent & ev)
 
     if (m_graph->SetPointer (isOver ? std::optional<int> (ev.positionDip.x) : std::nullopt))
     {
+        ShowBeside();
         m_layout.Repaint();
     }
 

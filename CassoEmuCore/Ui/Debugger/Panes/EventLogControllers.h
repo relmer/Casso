@@ -39,29 +39,30 @@ public:
 
     DxuiToolbar                * GetBar             () const { return m_bar.GetBar(); }
 
-    const std::wstring         & GetId              () const override { return m_id; }
-    std::wstring                 GetTitle           () const override { return m_title; }
-    bool                         TryGetOpened       (bool & isOpened) const override { isOpened = m_isOpened; return true; }
-    void                         Open               () override;
-    IDxuiControl               * GetContent         () const override;
-    std::vector<DxuiListView *>  GetLists           () const override { return { m_list }; }
-    std::vector<DxuiToolbar *>   GetBars            () const override { return { m_bar.GetBar() }; }
-    IDxuiFindTarget            * GetFindView        () const override { return m_list; }
-    DebuggerPaneFrame          * GetFindFrame       () const override { return m_frame.get(); }
-    bool                         HasOwnColumnWidths () const override { return true; }
-    void                         Apply              (const DebuggerViewSnapshot & snapshot) override;
-    void                         OnProjectSwitched  () override;
-    void                         OnWindowClose      () override;
-    void                         PlaceBar           () override { m_bar.Place(); }
-    bool                         RouteBarMouse      (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
-    bool                         RouteEditKey       (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                         RouteEarlyMouse    (const DxuiMouseEvent & ev) override;
-    bool                         RouteContentMouse  (const DxuiMouseEvent & ev) override;
-    bool                         RouteMiddleMouse   (const DxuiMouseEvent & ev) override;
-    bool                         ZoomContent        (float notches, std::optional<POINT> clientPx) override;
-    bool                         ResetContentZoom   () override;
-    bool                         AddMenuItems       (DxuiListView * list, int row, PaneMenuItems & items) override;
-    bool                         AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+    const std::wstring              & GetId                () const override { return m_id; }
+    std::wstring                      GetTitle             () const override { return m_title; }
+    bool                              TryGetOpened         (bool & isOpened) const override { isOpened = m_isOpened; return true; }
+    void                              Open                 () override;
+    IDxuiControl                    * GetContent           () const override;
+    std::vector<DxuiListView *>       GetLists             () const override { return { m_list }; }
+    std::vector<DxuiToolbar *>        GetBars              () const override { return { m_bar.GetBar() }; }
+    IDxuiFindTarget                 * GetFindView          () const override { return m_list; }
+    DebuggerPaneFrame               * GetFindFrame         () const override { return m_frame.get(); }
+    bool                              HasOwnColumnWidths   () const override { return true; }
+    void                              Apply                (const DebuggerViewSnapshot & snapshot) override;
+    void                              OnProjectSwitched    () override;
+    void                              OnWindowClose        () override;
+    void                              PlaceBar             () override { m_bar.Place(); }
+    bool                              RouteBarMouse        (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
+    bool                              RouteEditKey         (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+    bool                              RouteEarlyMouse      (const DxuiMouseEvent & ev) override;
+    bool                              RouteContentMouse    (const DxuiMouseEvent & ev) override;
+    bool                              RouteMiddleMouse     (const DxuiMouseEvent & ev) override;
+    bool                              ZoomContent          (float notches, std::optional<POINT> clientPx) override;
+    bool                              ResetContentZoom     () override;
+    bool                              AddMenuItems         (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool                              AddColumnMenuItems   (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+    std::vector<DxuiPopupMenuItem>    GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
     //  The graph over the list of a log with one LogGraphPart draws, or null.
     LogGraphPart               * GetLaneGraph       () const { return m_laneGraph.get(); }
@@ -86,6 +87,7 @@ protected:
     void                         ConfigureColumnFilters ();
     void                         ShowColumnFilter       (size_t column, RECT chevronPx);
     void                         AskComparison          (size_t column, IEventLogFilter::Op op);
+    void                         AskTextMatch           (size_t column, bool isExcluded);
     void                         ShowFilterState        ();
 
     //  Creates the list and then the bar, which paints over it; sets up the
@@ -313,6 +315,7 @@ private:
     void                   SetBarEntries   ();
     void                   AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries);
     void                   ShowModelRows   ();
+    void                   ShowReadsLane   ();
     void                   OpenRepeats     (int row, bool isOpen);
     std::optional<size_t>  GetRowIndex     (int row) const;
 

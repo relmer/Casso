@@ -47,6 +47,7 @@ private:
         std::optional<uint64_t>  ended;
         std::optional<uint64_t>  since;        // from the device's request before it
         Word                     address = 0;  // where the CPU was
+        std::array<Byte, 3>      code    = {}; // and the bytes there
         Word                     handler = 0;  // where it went, or 0 for unknown
         std::string              movement;     // the mouse's, or empty
     };

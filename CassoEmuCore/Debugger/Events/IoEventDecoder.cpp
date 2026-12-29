@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/IoEventDecoder.h"
+#include "Debugger/DebugMemoryView.h"
 #include "Devices/Ssi263.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
@@ -30,6 +31,8 @@ void IoEventDecoder::Seed (MachineHost & machine)
 
     m_cycles      = machine.GetCpu()->GetCycleCounterPtr();
     m_pc          = machine.GetCpu()->GetInstructionStartPtr();
+    m_pages       = machine.GetMemoryBus().GetShadowReadPageTable();
+    m_machine     = &machine;
     m_videoBits   = GetVideoModeBits (machine);
     m_mapBits     = GetMemoryMapBits (machine);
     m_hasBoard    = {};
@@ -189,6 +192,32 @@ void IoEventDecoder::ForgetReads()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IoEventDecoder::ReadCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::array<Byte, 3> IoEventDecoder::ReadCode (MachineHost & machine, Word address)
+{
+    DebugMemoryView      memory (machine);
+    std::array<Byte, 3>  code   = {};
+
+
+
+    for (Byte & each : code)
+    {
+        (void) memory.TryPeek (address, each);
+        address++;
+    }
+
+    return code;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IoEventDecoder::GetPc
 //
 //  The address of the instruction that made the access.
@@ -232,6 +261,7 @@ void IoEventDecoder::FillVideo (
     outEvent.value       = value;
     outEvent.control     = isWrite ? 1 : 0;
     outEvent.block       = GetPc (machine);
+    outEvent.code        = ReadCode (machine, GetPc (machine));
     outEvent.length      = m_videoBits;
     outEvent.scanline    = (timing != nullptr) ? timing->GetCurrentScanline() : 0;
     outEvent.cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
@@ -348,6 +378,7 @@ bool IoEventDecoder::DecodeMap (
     outEvent.turnedOff = (uint16_t) (m_mapBits & ~after);
     outEvent.length    = after;
     outEvent.block     = GetPc (machine);
+    outEvent.code      = ReadCode (machine, GetPc (machine));
 
     m_mapBits = after;
 
@@ -417,6 +448,7 @@ size_t IoEventDecoder::DecodeBoard (
     entry.reg     = reg;
     entry.value   = value;
     entry.block   = GetPc (machine);
+    entry.code    = ReadCode (machine, GetPc (machine));
 
     outEvents[0] = entry;
 

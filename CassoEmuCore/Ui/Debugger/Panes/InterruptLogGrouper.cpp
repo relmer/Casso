@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/InterruptLogGrouper.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceEventText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
@@ -99,6 +100,7 @@ size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
             {
                 request.taken   = event.cycle;
                 request.address = event.address;
+                request.code    = event.code;
                 request.handler = DeviceEventText::GetHandler (event);
                 first           = std::min (first, row);
             }
@@ -125,11 +127,7 @@ size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
 
 std::wstring InterruptLogGrouper::FormatAddress (Word address) const
 {
-    std::wstring  symbol = m_symbol ? m_symbol (address) : std::wstring();
-
-
-
-    return std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
+    return LogInstructionText::FormatAddress (address, m_symbol);
 }
 
 
@@ -192,7 +190,7 @@ void InterruptLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & 
     if (event.kind == IoEventKind::InterruptTaken)
     {
         out[DeviceLogPane::kEvent].text       = (event.value != 0) ? L"Took an NMI" : L"Took an IRQ";
-        out[DeviceLogPane::kInstruction].text = FormatAddress (event.address);
+        out[DeviceLogPane::kInstruction].text = LogInstructionText::Format (event.address, event.code, m_symbol);
 
         if (event.turnedOff != 0)
         {
@@ -231,7 +229,7 @@ void InterruptLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells 
 
     if (found != m_requests.end() && found->second.taken.has_value())
     {
-        out[DeviceLogPane::kInstruction].text = FormatAddress (found->second.address);
+        out[DeviceLogPane::kInstruction].text = LogInstructionText::Format (found->second.address, found->second.code, m_symbol);
     }
 
     if (found != m_requests.end() && found->second.handler != 0)

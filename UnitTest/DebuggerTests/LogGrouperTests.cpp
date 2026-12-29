@@ -377,13 +377,13 @@ namespace LogGrouperTests
 
             Show (pane, std::vector<IoLogRow> {
                 MakeIo (1, { .cycle = 1000,  .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }),
-                MakeIo (2, { .cycle = 1005,  .kind = IoEventKind::InterruptTaken, .address = 0x0C12 }),
+                MakeIo (2, { .cycle = 1005,  .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .code = { 0xD0, 0xFC, 0x60 } }),
                 MakeIo (3, { .cycle = 1417,  .kind = IoEventKind::InterruptOff,   .slot = 4, .reg = 1, .block = 0x0D00 }),
                 MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP: BNE $0C10"), GetColumn (pane, DeviceLogPane::kInstruction)[1]);
         }
 
 
@@ -562,6 +562,11 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 1, pane.GetHexParts (2).size());
             Assert::IsTrue   (*pane.GetHexParts (2).front() == Bytes { 'B', 'Y', 'E', '\r', '\n' });
             Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+
+            //  The newest row a filter lets through.
+            pane.SetTextMatch (DeviceLogPane::kEvent, { L"hello", false });
+            pane.Refresh();
+            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'H', 'E', 'L', 'L', 'O', '\r', '\n' });
         }
 
 
@@ -728,6 +733,7 @@ namespace LogGrouperTests
 
 
             read.event.instruction = 0x0812;
+            read.event.code        = { 0xAD, 0x00, 0xC0 };
 
             pane.SetSymbolFn ([] (Word) { return std::wstring (L"GETKEY"); });
             Show (pane, std::vector<InputLogRow> {
@@ -735,8 +741,8 @@ namespace LogGrouperTests
                 read,
                 MakeKey (3, 9'000'000, InputEventType::HostKeyDown, 'B') });
 
-            Assert::AreEqual (std::wstring (L"$0812 GETKEY"), GetColumn (pane, InputLogPane::kInstruction)[1]);
-            Assert::AreEqual (std::wstring(),                 GetColumn (pane, InputLogPane::kInstruction)[2], L"not read yet");
+            Assert::AreEqual (std::wstring (L"$0812 GETKEY: LDA $C000"), GetColumn (pane, InputLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring(),                            GetColumn (pane, InputLogPane::kInstruction)[2], L"not read yet");
         }
 
 

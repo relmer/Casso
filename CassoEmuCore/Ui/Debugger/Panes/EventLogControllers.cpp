@@ -112,6 +112,7 @@ void EventLogController::ConfigureColumnFilters()
         ShowColumnFilter ((size_t) column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom });
     });
 
+    m_list->SetFilterAlwaysShown (true);
     ShowFilterState();
 }
 
@@ -149,14 +150,45 @@ void EventLogController::ShowFilterState()
 //
 //  EventLogController::ShowColumnFilter
 //
-//  A column of values lists each value its events show, checked while the
-//  list shows it; a check filters at once and leaves the menu open, as File
-//  Explorer's does. A column of numbers offers the comparisons. Clear filter
-//  ends the column's filter.
+//  Opens the column's filter under its heading's chevron.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    m_filterCommands.clear();
+    items = GetColumnFilterItems (m_list, column, m_filterCommands);
+
+    if (!items.empty() && m_paneWindow.GetPopupHost() != nullptr)
+    {
+        DxuiContextMenu::ShowUnder (*m_paneWindow.GetPopupHost(), chevronPx, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetColumnFilterItems
+//
+//  A column of values lists each value its events show, checked while the
+//  list shows it; a check filters at once and leaves the menu open, as File
+//  Explorer's does. A column of numbers offers the comparisons, and one of
+//  text the text it contains or doesn't. Clear filter
+//  ends the column's filter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EventLogController::GetColumnFilterItems (
+    DxuiListView                               * list,
+    size_t                                       column,
+    std::vector<std::shared_ptr<DxuiCommand>>  & commands)
 {
     static constexpr std::pair<IEventLogFilter::Op, const wchar_t *>  s_kComparisons[] =
     {
@@ -170,12 +202,10 @@ void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
 
 
 
-    if (filters == nullptr || m_paneWindow.GetPopupHost() == nullptr)
+    if (filters == nullptr || list != m_list)
     {
-        return;
+        return items;
     }
-
-    m_filterCommands.clear();
 
     if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Values)
     {
@@ -195,34 +225,38 @@ void EventLogController::ShowColumnFilter (size_t column, RECT chevronPx)
             };
 
             items.push_back (DxuiPopupMenuItem::ForCommand (command));
-            m_filterCommands.push_back (std::move (command));
+            commands.push_back (std::move (command));
         }
     }
     else if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Compare)
     {
         for (const auto & [op, label] : s_kComparisons)
         {
-            m_filterCommands.push_back (DebuggerMenuCommand::Make (label, [this, column, op] { AskComparison (column, op); }));
-            items.push_back (DxuiPopupMenuItem::ForCommand (m_filterCommands.back()));
+            commands.push_back (DebuggerMenuCommand::Make (label, [this, column, op] { AskComparison (column, op); }));
+            items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
         }
+    }
+    else if (filters->GetFilterKind (column) == IEventLogFilter::Kind::Text)
+    {
+        commands.push_back (DebuggerMenuCommand::Make (L"Contains...", [this, column] { AskTextMatch (column, false); }));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
+        commands.push_back (DebuggerMenuCommand::Make (L"Doesn't contain...", [this, column] { AskTextMatch (column, true); }));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
     }
 
     if (filters->IsFiltered (column))
     {
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        m_filterCommands.push_back (DebuggerMenuCommand::Make (L"Clear filter", [this, filters, column]
+        commands.push_back (DebuggerMenuCommand::Make (L"Clear filter", [this, filters, column]
         {
             filters->ClearFilter (column);
             ShowFilterState();
             SaveOptions();
         }));
-        items.push_back (DxuiPopupMenuItem::ForCommand (m_filterCommands.back()));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.back()));
     }
 
-    if (!items.empty())
-    {
-        DxuiContextMenu::ShowUnder (*m_paneWindow.GetPopupHost(), chevronPx, std::move (items));
-    }
+    return items;
 }
 
 
@@ -297,6 +331,44 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
     filters->SetComparison (column, comparison);
     ShowFilterState();
     SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AskTextMatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AskTextMatch (size_t column, bool isExcluded)
+{
+    IEventLogFilter              * filters = GetColumnFilters();
+    std::wstring                   heading = (column < m_list->GetColumnCount()) ? m_list->GetColumnAt (column).title : std::wstring();
+    std::optional<std::wstring>    typed;
+
+
+
+    if (filters == nullptr)
+    {
+        return;
+    }
+
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
+                                         [] (const std::wstring & text, std::wstring & error)
+    {
+        error = text.empty() ? L"Type some of the text." : L"";
+        return !text.empty();
+    });
+
+    if (typed.has_value())
+    {
+        filters->SetTextMatch (column, { *typed, isExcluded });
+        ShowFilterState();
+        SaveOptions();
+    }
 }
 
 
@@ -475,12 +547,13 @@ void EventLogController::ConfigureGroups (ILogGroups & groups)
 void EventLogController::AddGroupEntry (std::vector<DxuiToolbar::Entry> & entries)
 {
     static constexpr int          kGroupEntry = 25;
-    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Every entry", L"Show every entry on a separate row",
+    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Group entries", L"Show entries that are parts of one thing on one row",
                                                           DxuiToolbar::Kind::Toggle, 0);
 
 
 
-    command->isChecked = [this] { return m_groups->IsEveryRowShown(); };
+    command->isChecked = [this] { return !m_groups->IsEveryRowShown(); };
+    command->isEnabled = [this] { return m_groups->HasGroups(); };
     command->dispatch  = [this]
     {
         m_groups->SetEveryRowShown (!m_groups->IsEveryRowShown());
@@ -1514,6 +1587,7 @@ void IoLogController::CreateControls()
     }, IsVideo());
 
     m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
+    m_laneGraph->SetLog (m_model.get());
 
     if (!IsVideo())
     {
@@ -1726,6 +1800,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
     m_model->Refresh();
     m_model->FollowScroll();
 
+    ShowReadsLane();
     m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
 
     if (m_model->TakeCountChange())
@@ -1752,13 +1827,32 @@ void IoLogController::AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries
 
 
 
-    command            = AddEntry (entries, s_kVideoRepeats, L"All repeats", L"Show changes that repeat in every frame on separate rows", DxuiToolbar::Kind::Toggle, 2);
-    command->isChecked = [this] { return m_model->IsRepeatsShown(); };
+    command            = AddEntry (entries, s_kVideoRepeats, L"Group entries", L"Show changes that repeat in every frame on one row", DxuiToolbar::Kind::Toggle, 2);
+    command->isChecked = [this] { return !m_model->IsRepeatsShown(); };
+    command->isEnabled = [this] { return m_model->HasRepeats(); };
     command->dispatch  = [this] { m_model->SetRepeatsShown (!m_model->IsRepeatsShown()); ShowModelRows(); };
 
     command            = AddEntry (entries, s_kVideoReads, L"Timing reads", L"Show reads of the vertical blanking switch and the floating bus, which programs use for timing", DxuiToolbar::Kind::Toggle, 2);
     command->isChecked = [this] { return m_model->IsReadsShown(); };
-    command->dispatch  = [this] { m_model->SetReadsShown (!m_model->IsReadsShown()); ShowModelRows(); };
+    command->dispatch  = [this] { m_model->SetReadsShown (!m_model->IsReadsShown()); ShowReadsLane(); ShowModelRows(); };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogController::ShowReadsLane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogController::ShowReadsLane()
+{
+    if (IsVideo())
+    {
+        m_videoGraph->ShowReads (m_model->IsReadsShown());
+    }
 }
 
 

@@ -91,9 +91,6 @@ enum class InputEventType : uint8_t
     HostPaste       = 11,   // a pasted character
     HostMouseMove   = 12,   // payload.motion
     HostMouseButton = 13,   // payload.io.value: 1 down, 0 up
-    HostSerialByte  = 14,   // payload.io.address: the serial chip's index, payload.io.value: the byte, payload.io.flags: its receive errors
-    HostSerialLines = 15,   // payload.io.address: the chip's index, payload.io.value: IoEventLog's kLine bits for CTS, DSR and DCD
-    HostSerialLink  = 16,   // payload.io.address: the chip's index, payload.io.value: 1 a connection opened, 0 it closed
 };
 
 
@@ -110,11 +107,10 @@ enum class InputEventType : uint8_t
 //
 //      offset 0  : InputEventCategory  category   (uint8_t)
 //      offset 1  : InputEventType       type       (uint8_t)
-//      offset 2  : uint8_t              reserved   (alignment padding)
-//      offset 3  : uint8_t              reserved2  (alignment padding)
-//      offset 4  : uint16_t             instruction  (the reading instruction's
+//      offset 2  : uint16_t             instruction  (the reading instruction's
 //                                       address, for a Guest event)
-//      offset 6  : uint16_t             reserved3  (alignment padding for cycle)
+//      offset 4  : uint8_t[3]           code       (the bytes at that address)
+//      offset 7  : uint8_t              reserved   (alignment padding for cycle)
 //      offset 8  : uint64_t             cycle      (CPU cycle snapshot)
 //      offset 16 : payload union                   (8 bytes max)
 //
@@ -169,10 +165,9 @@ struct InputEvent
 
     InputEventCategory      category;
     InputEventType          type;
-    uint8_t                 reserved;
-    uint8_t                 reserved2;
     uint16_t                instruction;
-    uint16_t                reserved3;
+    std::array<uint8_t, 3>  code;
+    uint8_t                 reserved;
     uint64_t                cycle;
     Payload                 payload;
 };

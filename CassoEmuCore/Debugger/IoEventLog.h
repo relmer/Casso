@@ -220,6 +220,11 @@ struct IoEvent
     Byte         control      = 0;
     Byte         command      = 0;
     Byte         lines        = 0;
+
+    //  The bytes at the address of the instruction the CPU was at, for the kinds
+    //  that have one; all 0 for the others.
+    std::array<Byte, 3>  code = {};
+
     uint16_t     length       = 0;
     uint32_t     block        = 0;
 

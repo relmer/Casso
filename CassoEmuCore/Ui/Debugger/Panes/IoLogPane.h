@@ -93,6 +93,7 @@ public:
     //  Opens or closes the row of a change that repeats, by its place in the
     //  view.
     void  OpenRepeats     (int viewRow, bool isOpen);
+    bool  HasRepeats      () const { return m_runs.HasRepeats(); }
 
     //  Whether the count of a row already in the list changed since the last
     //  call.
@@ -123,6 +124,7 @@ protected:
     void                     PrepareView    (const std::vector<Row> & rows, size_t from) override;
     size_t                   GetGroupFirst  (size_t index) const override;
     bool                     IsGroupOpen    (size_t first) const override;
+    size_t                   GetLastEntry   (size_t index) const override;
     bool                     HasOpenGroups  () const override { return m_isVideo ? !m_opened.empty() : EventLogPane::HasOpenGroups(); }
     bool                     Matches        (const Row & row, size_t index) const override;
     IEventLogFilter::Kind    GetFilterKind  (size_t column) const override;

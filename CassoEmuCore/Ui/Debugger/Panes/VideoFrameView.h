@@ -15,8 +15,9 @@
 //
 //  A picture of one video frame: its 262 scanlines from top to bottom and the
 //  65 cycles of each from left to right, with a band for each display mode and
-//  a mark at the video log's selected change. The blanking is dimmed. A tip at
-//  the pointer has the scanline, the cycle in it and the mode there.
+//  a mark at the video log's selected change. The blanking is dimmed. Under it
+//  is the time the frame started at. A tip at the pointer has the scanline, the
+//  cycle in it and the mode there.
 //
 //  Bounds are pixels, like every Dxui control.
 //
@@ -27,11 +28,14 @@ class VideoFrameView : public IDxuiControl
 public:
     using Spans = std::vector<VideoFrameModes::Span>;
 
-    //  The marked change's cycle in the frame, or none.
-    void  SetFrame (Spans spans, std::optional<uint32_t> mark);
+    static constexpr int  kCaptionDip = 16;
+
+    //  The marked change's cycle in the frame, or none, and the frame's time.
+    void  SetFrame (Spans spans, std::optional<uint32_t> mark, std::wstring time);
 
     const Spans              & GetSpans () const { return m_spans; }
     std::optional<uint32_t>    GetMark  () const { return m_mark; }
+    const std::wstring       & GetTime  () const { return m_time; }
 
     //  The cycle in the frame at a point; none off the picture.
     std::optional<uint32_t>    GetCycleAt  (POINT point) const;
@@ -50,6 +54,7 @@ public:
     std::wstring        GetAccessibleName () const override;
 
 private:
+    RECT   GetPicture () const;
     float  GetX       (uint32_t cycleInLine) const;
     float  GetY       (uint32_t scanline) const;
     void   PaintSpan  (IDxuiPainter & painter, const VideoFrameModes::Span & span) const;
@@ -57,5 +62,6 @@ private:
 
     Spans                    m_spans;
     std::optional<uint32_t>  m_mark;
+    std::wstring             m_time;
     DxuiDpiScaler            m_scaler;
 };

@@ -65,7 +65,12 @@ public:
         outEvent.kind    = IoEventKind::Speaker;
         outEvent.address = address;
         outEvent.block   = *m_pc;
+        outEvent.code    = ReadCode (*m_pc);
     }
+
+    //  The bytes at an instruction's address, read without side effects; 0 for
+    //  a byte that can't be.
+    static std::array<Byte, 3>  ReadCode (MachineHost & machine, Word address);
 
     uint64_t  GetCycle () const { return *m_cycles; }
 
@@ -90,6 +95,8 @@ private:
     static constexpr Byte  kRegMask     = 0x0F;
     static constexpr Byte  kRegOrb      = 0x0;
     static constexpr Word  kPageMask    = 0xFF;
+    static constexpr int   kIoShift     = 12;
+    static constexpr Word  kIoNibble    = 0xC;     // $C000-$CFFF, I/O and card ROM
     static constexpr Byte  kAyControl   = 0x03;
     static constexpr Byte  kAyWrite     = 0x02;
     static constexpr Byte  kAyResetLow  = 0x04;
@@ -102,6 +109,22 @@ private:
     bool    DecodeVblRead (MachineHost & machine, Word address, Byte value, IoEvent & outEvent);
     bool    DecodeBusRead (MachineHost & machine, Word address, Byte value, bool isChange, IoEvent & outEvent);
     Word    GetPc         (MachineHost & machine) const;
+
+    //  The bytes of an instruction in one page of RAM or the main ROM are read
+    //  here, since a sound can toggle the speaker every few cycles.
+    std::array<Byte, 3>  ReadCode (Word address) const
+    {
+        const Byte  * page   = (m_pages != nullptr) ? m_pages[address >> kPageShift] : nullptr;
+        size_t        offset = address & kPageMask;
+
+        if (page == nullptr || (address >> kIoShift) == kIoNibble || offset + 2 > kPageMask)
+        {
+            return (m_machine != nullptr) ? ReadCode (*m_machine, address) : std::array<Byte, 3> {};
+        }
+
+        return { page[offset], page[offset + 1], page[offset + 2] };
+    }
+
     size_t  DecodeOther   (MachineHost & machine, Word address, Byte value, bool isWrite, Events & outEvents);
     bool    DecodeMap     (MachineHost & machine, Word address, IoEvent & outEvent);
     int     GetBoardSlot  (Word address) const;
@@ -112,6 +135,8 @@ private:
     const uint64_t  * m_cycles    = &m_noCycles;
     const Word        m_noPc      = 0;
     const Word      * m_pc        = &m_noPc;     // the instruction the CPU is at
+    Byte * const    * m_pages     = nullptr;     // the bus's read pages
+    MachineHost     * m_machine   = nullptr;
     uint16_t          m_videoBits = 0;
     uint16_t          m_mapBits   = 0;
 

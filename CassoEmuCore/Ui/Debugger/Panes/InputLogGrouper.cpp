@@ -132,7 +132,7 @@ size_t InputLogGrouper::FindTyping (const InputEvent & event, uint64_t cycle, si
             if (typing->firstRead == 0)
             {
                 typing->firstRead = cycle;
-                typing->reader    = event.instruction;
+                typing->reader    = event;
             }
         }
 

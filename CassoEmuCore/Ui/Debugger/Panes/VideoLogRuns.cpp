@@ -105,12 +105,16 @@ bool VideoLogRuns::TryExtend (const IoEvent & event, size_t index)
 
         m_first.push_back  (run.first);
         m_counts.push_back (1);
+        m_last.push_back   (index);
+        m_last[run.first]   = index;
+        m_hasRepeats        = true;
         m_counts[run.first] = 1 + (size_t) ((event.cycle - run.firstCycle + kFrame / 2) / kFrame);
         return true;
     }
 
     m_first.push_back  (index);
     m_counts.push_back (1);
+    m_last.push_back   (index);
     AddRun (event, index, event.cycle);
     return false;
 }
@@ -160,6 +164,8 @@ bool VideoLogRuns::Build (const Rows & rows, uint64_t before, bool isRestart)
         m_runs.clear();
         m_first.clear();
         m_counts.clear();
+        m_last.clear();
+        m_hasRepeats = false;
     }
 
     earlier = m_first.size();
@@ -177,6 +183,7 @@ bool VideoLogRuns::Build (const Rows & rows, uint64_t before, bool isRestart)
         m_runs.clear();
         m_first.push_back  (i);
         m_counts.push_back (1);
+        m_last.push_back   (i);
     }
 
     return isChanged;

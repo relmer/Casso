@@ -857,6 +857,47 @@ uint64_t DebugEventLogs::GetCycleBase() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetCycleBase
+//
+//  The same for a journal entry: the cycles counted before the last power
+//  cycle ahead of it. With none in the journal, no power cycle has happened
+//  since the journal began. With only later ones, the count before the first
+//  isn't in the journal, and is taken as 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugEventLogs::GetCycleBase (size_t journalIndex) const
+{
+    const InputJournal  & journal = m_machine.GetHostInput().GetJournal();
+    size_t                index   = 0;
+
+
+
+    for (index = journalIndex; index > journal.GetBeginIndex(); index--)
+    {
+        if (journal.GetRecord (index - 1).kind == InputKind::PowerCycle)
+        {
+            return journal.GetRecord (index - 1).cycle;
+        }
+    }
+
+    for (index = journalIndex; index < journal.GetEndIndex(); index++)
+    {
+        if (journal.GetRecord (index).kind == InputKind::PowerCycle)
+        {
+            return 0;
+        }
+    }
+
+    return GetCycleBase();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetOldest
 //
 //  The oldest position history can rebuild from, or UINT64_MAX with no
@@ -1125,6 +1166,7 @@ void DebugEventLogs::MergeJournal (
 {
     InputJournal                 & journal = m_machine.GetHostInput().GetJournal();
     size_t                         index   = 0;
+    std::optional<uint64_t>        base;
     std::vector<DebugLogRow<T>>    records;
     std::vector<DebugLogRow<T>>    merged;
     DebugLogRow<T>                 row;
@@ -1137,7 +1179,16 @@ void DebugEventLogs::MergeJournal (
 
         if (record.position >= from && record.position < to && TryMakeRow (record, row))
         {
+            base         = base.has_value() ? base : GetCycleBase (index);
             row.wallTime = GetWallTime (row.position, row.cycle);
+            row.cycle   -= std::min (*base, row.cycle);
+
+            if constexpr (std::is_same_v<T, InputEvent>)
+            {
+                row.event.cycle = row.cycle;
+            }
+
+            base = (record.kind == InputKind::PowerCycle) ? record.cycle : *base;
             records.push_back (row);
         }
     }
@@ -1342,28 +1393,6 @@ bool DebugEventLogs::TryMakeRow (
         case InputKind::MouseButton:
             event.type             = InputEventType::HostMouseButton;
             event.payload.io.value = record.value;
-            break;
-
-        case InputKind::AciaByte:
-            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
-            event.type               = InputEventType::HostSerialByte;
-            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
-            event.payload.io.value   = record.value;
-            event.payload.io.flags   = static_cast<uint8_t> (record.data);
-            break;
-
-        case InputKind::SerialLines:
-            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
-            event.type               = InputEventType::HostSerialLines;
-            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
-            event.payload.io.value   = record.value;
-            break;
-
-        case InputKind::AciaConnection:
-            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
-            event.type               = InputEventType::HostSerialLink;
-            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
-            event.payload.io.value   = record.value;
             break;
 
         default:

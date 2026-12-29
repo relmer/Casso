@@ -469,7 +469,7 @@ bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::
     for (int back = 0; back <= (int) maxBack && back <= (int) address; back++)
     {
         bool  isFound = TryFindName ((Word) (address - back), found, table);
-        bool  isData  = back > 0 && table == SymbolTableId::Main && address - back < kFirstFirmware;
+        bool  isData  = back > 0 && (table == SymbolTableId::Main || table == SymbolTableId::Basic) && address - back < kFirstFirmware;
 
 
 

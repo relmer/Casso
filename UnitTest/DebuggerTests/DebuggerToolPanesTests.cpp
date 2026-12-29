@@ -1565,6 +1565,51 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  Zoomed in to frames of a few cycles, one short by part of an
+        //  instruction is as tall as the others.
+        TEST_METHOD (AFrameShortByPartOfAnInstructionIsFullHeight)
+        {
+            ProfileTimeline       timeline;
+            ProfileData           profile;
+            ProfileFrameEntry     frame;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+            DxuiDpiScaler         scaler;
+            std::vector<float>    heights;
+
+
+
+            profile.frameCycles = 17;
+
+            for (uint64_t cycles : { 17, 15, 6 })
+            {
+                frame.shares = { { 0, cycles } };
+                profile.frames.push_back (frame);
+                frame.index++;
+            }
+
+            scaler.SetDpi (96);
+            timeline.SetData (profile);
+            timeline.SetView (0, 3 * 17);
+            timeline.Layout  (RECT { 0, 0, 300, 40 }, scaler);
+            timeline.Paint   (painter, text, theme);
+
+            for (const RecordedPaintCall & call : painter.Calls())
+            {
+                if (call.argb == ProfileTimeline::GetShareColor (0, theme.Divider()))
+                {
+                    heights.push_back (call.height);
+                }
+            }
+
+            Assert::AreEqual ((size_t) 3, heights.size());
+            Assert::AreEqual (40.0f, heights[0]);
+            Assert::AreEqual (40.0f, heights[1], L"the instruction before it ran two cycles into it");
+            Assert::IsTrue   (heights[2] < 20.0f, L"a frame with less counted in it is shorter");
+        }
+
+
         //  With the pointer over the timeline, a line is drawn down it at the
         //  pointer, as the history timeline draws one; with the pointer
         //  gone, none is.
@@ -1849,7 +1894,7 @@ namespace DebuggerToolPanesTests
 
         //  The input log's columns of a few values filter by the values
         //  checked, the Source column among them, and its address by a
-        //  comparison; the meaning, free text, has no filter. Checking a
+        //  comparison; the meaning by the text in it. Checking a
         //  value filters the column until the filter is cleared.
         TEST_METHOD (TheInputLogsColumnsFilterByValueOrComparison)
         {
@@ -1857,7 +1902,8 @@ namespace DebuggerToolPanesTests
             QuietDebuggerHost   host;
             ToolWindow          window (theme, host);
             InputLogController  log    (window.GetPanePartsForTest());
-            IEventLogFilter   * model  = nullptr;
+            IEventLogFilter                            * model    = nullptr;
+            std::vector<std::shared_ptr<DxuiCommand>>    commands;
 
 
 
@@ -1869,7 +1915,7 @@ namespace DebuggerToolPanesTests
             Assert::IsTrue (model->GetFilterKind (InputLogPane::kSource)  == IEventLogFilter::Kind::Values);
             Assert::IsTrue (model->GetFilterKind (InputLogPane::kAddress) == IEventLogFilter::Kind::Compare);
             Assert::IsTrue (model->GetFilterKind (InputLogPane::kCycle)   == IEventLogFilter::Kind::Compare);
-            Assert::IsTrue (model->GetFilterKind (InputLogPane::kMeaning) == IEventLogFilter::Kind::None, L"free text has no filter");
+            Assert::IsTrue (model->GetFilterKind (InputLogPane::kMeaning) == IEventLogFilter::Kind::Text);
 
             model->ToggleValue (InputLogPane::kSource, L"Guest keyboard");
             Assert::IsTrue  (model->IsFiltered (InputLogPane::kSource));
@@ -1877,6 +1923,10 @@ namespace DebuggerToolPanesTests
 
             model->ClearFilter (InputLogPane::kSource);
             Assert::IsFalse (model->IsFiltered (InputLogPane::kSource));
+
+            //  The menu on the headings has the same filter.
+            Assert::IsFalse (log.GetColumnFilterItems (log.GetModel().GetList(), InputLogPane::kMeaning, commands).empty());
+            Assert::AreEqual (std::wstring (L"Contains..."), commands[0]->label);
         }
 
 
@@ -2124,7 +2174,7 @@ namespace DebuggerToolPanesTests
 
             add (IoEventKind::SerialOverrun, { 'O', 'K' });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tLost\t2\tOK\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tFrom modem, lost\t2\tOK\r\n") != std::wstring::npos, text.c_str());
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
 
             serial.GetModel().SortBy (CommLogPane::kCycle);
@@ -2209,14 +2259,18 @@ namespace DebuggerToolPanesTests
             add (IoEventKind::SerialConnection, 1,   0);
             add (IoEventKind::SerialReceived,   'A', 0);
             add (IoEventKind::SerialReceived,   'B', Acia6551::kRxErrorFraming);
+            add (IoEventKind::SerialReceived,   0x0D, Acia6551::kRxErrorFraming);
             add (IoEventKind::SerialOverrun,    'C', 0);
+            add (IoEventKind::SerialOverrun,    0x0D, 0);
+            add (IoEventKind::SerialReceived,   'D', 0);
+            add (IoEventKind::SerialOverrun,    'E', 0);
             add (IoEventKind::SerialConnection, 0,   0);
             deltas.GetIo (DebugLogKind::Serial).push_back (delta);
             serial.ApplyLogDeltas (deltas, false);
 
             values = static_cast<IEventLogFilter &> (serial.GetModel()).GetFilterValues (CommLogPane::kDirection);
 
-            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Lost", L"Received", L"Received, framing error" });
+            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Lost", L"Received", L"Received, framing error", L"Received, some lost" });
         }
 
 

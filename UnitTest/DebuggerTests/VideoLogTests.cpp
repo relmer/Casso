@@ -75,6 +75,7 @@ namespace VideoLogTests
         for (uint32_t frame = 1; frame <= frames; frame++)
         {
             rows.push_back (MakeRow (frame, 10 + frame % 5, 0x0800, IoEventLog::kText,  IoEventLog::kHires));
+            rows.back().event.code = { 0x8D, 0x57, 0xC0 };
             rows.push_back (MakeRow (frame, 160 * kLine,    0x0810, IoEventLog::kHires, IoEventLog::kText));
         }
 
@@ -272,6 +273,36 @@ namespace VideoLogTests
         }
 
 
+        //  A frame with no change in it has the mode after the last one, and
+        //  one before the log's first change has the mode before it.
+        TEST_METHOD (AnyCycleHasItsFramesModes)
+        {
+            std::vector<IoLogRow>               rows  = MakeSplit (3);
+            uint64_t                            start = 0;
+            std::vector<VideoFrameModes::Span>  spans = VideoFrameModes::BuildAt (rows, 2 * kFrame + 100, UINT64_MAX, start);
+
+
+
+            Assert::AreEqual ((size_t) 3,     spans.size());
+            Assert::AreEqual (2 * (uint64_t) kFrame, start);
+
+            spans = VideoFrameModes::BuildAt (rows, 2 * kFrame + 1, UINT64_MAX, start);
+            Assert::AreEqual ((size_t) 3,     spans.size(), L"before the frame's first change");
+
+            spans = VideoFrameModes::BuildAt (rows, 9 * kFrame + 100, UINT64_MAX, start);
+            Assert::AreEqual ((size_t) 1,     spans.size());
+            Assert::AreEqual (IoEventLog::kText, spans[0].modeBits);
+            Assert::AreEqual (9 * (uint64_t) kFrame, start);
+
+            spans = VideoFrameModes::BuildAt (rows, 100, UINT64_MAX, start);
+            Assert::AreEqual ((size_t) 1,     spans.size());
+            Assert::AreEqual (IoEventLog::kText, spans[0].modeBits);
+            Assert::AreEqual ((uint64_t) 0,   start);
+
+            Assert::IsTrue (VideoFrameModes::BuildAt ({}, 100, UINT64_MAX, start).empty());
+        }
+
+
         TEST_METHOD (TheListHasEachRepeatWhenItsRowIsOpened)
         {
             DxuiListView                     list;
@@ -294,8 +325,8 @@ namespace VideoLogTests
             Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"the start row and the two changes");
             Assert::AreEqual (std::wstring (L"5 frames"),            GetColumn (pane, IoLogPane::kRepeats)[1]);
             Assert::AreEqual (std::wstring (L"Hi-res"),              GetColumn (pane, IoLogPane::kMode)[1]);
-            Assert::AreEqual (std::wstring (L"$0800 SPLIT (write)"), GetColumn (pane, IoLogPane::kInstruction)[1]);
-            Assert::AreEqual (std::wstring (L"$0810 (write)"),       GetColumn (pane, IoLogPane::kInstruction)[2]);
+            Assert::AreEqual (std::wstring (L"$0800 SPLIT: STA $C057"), GetColumn (pane, IoLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring (L"$0810"),               GetColumn (pane, IoLogPane::kInstruction)[2]);
             Assert::AreEqual (std::wstring (L"Horizontal blanking"), GetColumn (pane, IoLogPane::kBeam)[1]);
 
             pane.ProvideRow (1, cells);
@@ -459,9 +490,16 @@ namespace VideoLogTests
             Assert::AreEqual (160 * kLine, log->GetGraphPart()->GetFrameView().GetMark().value_or (0));
             Assert::IsTrue   (log->GetGraphPart()->GetGraph().GetMarker() == std::optional<uint64_t> (kFrame + 160 * kLine));
 
+            //  The frame at the pointer while it is on the graph, whose rows
+            //  have no more in them than the frame's.
+            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { graph.right - 2, (graph.top + graph.bottom) / 2 } });
+            Assert::IsFalse (log->GetGraphPart()->GetFrameView().GetMark().has_value(), L"the pointer's frame and not the selected row's");
+            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Leave });
+            Assert::IsTrue  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
+
             middle = { (picture.left + picture.right) / 2, (picture.top + picture.bottom) / 2 };
             Assert::IsTrue (log->GetGraphPart()->GetFrameView().TryGetTipAt (middle, tip));
-            Assert::IsTrue (tip.starts_with (L"Hi-res\nScanline 131"), tip.c_str());
+            Assert::IsTrue (tip.contains (L"\nHi-res\nScanline 14"), tip.c_str());
 
             list->SetSelectedRow (1);
             Assert::IsTrue   (list->AsControl().OnKey ({ DxuiKeyEventKind::Down, VK_RIGHT }));

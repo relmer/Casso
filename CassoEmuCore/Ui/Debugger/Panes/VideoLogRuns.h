@@ -38,6 +38,12 @@ public:
     bool    IsFirst   (size_t index) const { return GetFirst (index) == index; }
     size_t  GetCount  (size_t index) const { return (index < m_counts.size()) ? m_counts[GetFirst (index)] : 1; }
 
+    //  The last row of the run a row is the first of.
+    size_t  GetLast   (size_t first) const { return (first < m_last.size()) ? m_last[first] : first; }
+
+    //  Whether any row is in a run with another.
+    bool    HasRepeats () const { return m_hasRepeats; }
+
 private:
     //  The change, the instruction and the scanline a run was last at.
     using Key = std::tuple<IoEventKind, Word, uint32_t, uint32_t, uint32_t>;
@@ -59,4 +65,6 @@ private:
     std::map<Key, std::vector<Run>>  m_runs;
     std::vector<size_t>              m_first;     // each row's run's first row
     std::vector<size_t>              m_counts;    // and at a first row, the frames in its run
+    std::vector<size_t>              m_last;      // and the run's last row
+    bool                             m_hasRepeats = false;
 };

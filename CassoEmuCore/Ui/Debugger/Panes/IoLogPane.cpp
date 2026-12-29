@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/IoLogPane.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/VideoLogText.h"
 
@@ -363,7 +364,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
              { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
              { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
-             { L"Instruction", DxuiTextHAlign::Left, 200,   true,       m_isVideo ? L"The instruction and symbol at the PC, and whether it read or wrote the switch" : L"The instruction and symbol at the PC" },
+             { L"Instruction", DxuiTextHAlign::Left, 230,   true,       L"The instruction and symbol at the PC" },
              { L"Repeats",    DxuiTextHAlign::Left,  100,   m_isVideo,  L"The number of frames in a row with this change at the same place. Click the arrow to show each one." },
              { L"Mode",       DxuiTextHAlign::Left,  180,   m_isVideo,  L"The display mode after the change" },
              { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
@@ -506,6 +507,26 @@ size_t IoLogPane::GetGroupFirst (size_t index) const
     }
 
     return m_isRepeatsShown ? index : m_runs.GetFirst (index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetLastEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IoLogPane::GetLastEntry (size_t index) const
+{
+    if (!m_isVideo)
+    {
+        return EventLogPane::GetLastEntry (index);
+    }
+
+    return (m_isRepeatsShown || IsGroupOpen (index)) ? index : m_runs.GetLast (index);
 }
 
 
@@ -665,14 +686,7 @@ void IoLogPane::MakeRepeatsCell (size_t index, Cells & out) const
 
 std::wstring IoLogPane::FormatInstruction (const IoEvent & event) const
 {
-    Word          address = (Word) event.block;
-    std::wstring  symbol  = m_symbol ? m_symbol (address) : std::wstring();
-
-
-
-    symbol = std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
-
-    return IsVideoEvent (event) ? symbol + ((event.control != 0) ? L" (write)" : L" (read)") : symbol;
+    return LogInstructionText::Format ((Word) event.block, event.code, m_symbol);
 }
 
 

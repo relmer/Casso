@@ -53,6 +53,7 @@ public:
     //  A W5100 register's name in the data sheet, with the number of the byte
     //  in one of several bytes: S0_DIPR2.
     static std::string  GetNetworkRegister (uint32_t address);
+    static std::string  FormatIp           (uint32_t address);
 
 private:
     static std::string  FormatBlockDrive (const IoEvent & entry);
@@ -64,7 +65,6 @@ private:
     static std::string  FormatMapBits    (uint16_t turnedOn, uint16_t turnedOff);
     static std::string  FormatCommand    (const IoEvent & entry);
     static std::string  FormatDhcp       (const IoEvent & entry);
-    static std::string  FormatIp         (uint32_t address);
     static std::string  FormatNumber     (const std::string & name, const char * kind, Byte number);
     static std::string  FormatFailure    (const std::string & call, Byte error, const std::string & meaning);
 };

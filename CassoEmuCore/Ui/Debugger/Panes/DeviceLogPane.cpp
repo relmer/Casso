@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/DeviceLogGrouper.h"
@@ -64,13 +65,9 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DeviceLogPane::FormatInstruction (Word address) const
+std::wstring DeviceLogPane::FormatInstruction (const IoEvent & event) const
 {
-    std::wstring  symbol = m_symbol ? m_symbol (address) : std::wstring();
-
-
-
-    return std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
+    return LogInstructionText::Format ((Word) event.block, event.code, m_symbol);
 }
 
 
@@ -190,7 +187,7 @@ DeviceLogPane::Bytes DeviceLogPane::GetNewestBytes() const
 
     for (size_t i = rows.size(); i > 0; i--)
     {
-        if (rows[i - 1].position < GetShownBefore() && rows[i - 1].event.kind == IoEventKind::PrinterByte)
+        if (rows[i - 1].position < GetShownBefore() && rows[i - 1].event.kind == IoEventKind::PrinterByte && IsLetThrough (GetListedIndex (i - 1)))
         {
             return GetPrintedBytes (GetGrouper()->GetFirst (i - 1));
         }
@@ -268,7 +265,7 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Address", DxuiTextHAlign::Left,   70,  hasAddress, L"The address the CPU accessed or called" },
              { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  140,  hasSource,  L"The device or program the entry is from" },
-             { L"Instruction", DxuiTextHAlign::Left, 160, hasInstruction, L"The instruction and symbol at the PC" },
+             { L"Instruction", DxuiTextHAlign::Left, 230, hasInstruction, L"The instruction and symbol at the PC" },
              { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
              { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
              { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file read or written. Blank until the program reads the directory." },
@@ -307,7 +304,7 @@ void DeviceLogPane::MakeCells (
 
     if (DeviceEventText::HasInstruction (event))
     {
-        out[kInstruction].text = FormatInstruction ((Word) event.block);
+        out[kInstruction].text = FormatInstruction (event);
     }
 
     if (event.slot > 0)

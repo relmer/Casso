@@ -102,3 +102,62 @@ const VideoFrameModes::Span * VideoFrameModes::Find (const std::vector<Span> & s
 
     return (found != spans.end()) ? &*found : nullptr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameModes::BuildAt
+//
+//  A frame with no row has one mode, the one after the last row before it, or
+//  before the log's first row, the one before that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<VideoFrameModes::Span> VideoFrameModes::BuildAt (const Rows & rows, uint64_t cycle, uint64_t before, uint64_t & outStart)
+{
+    constexpr uint64_t     kFrame = VideoTiming::kCyclesPerFrame;
+    std::optional<size_t>  last;
+    std::optional<size_t>  next;
+    uint64_t               start  = 0;
+
+
+
+    for (size_t i = rows.size(); i > 0; i--)
+    {
+        if (!IsVideo (rows[i - 1]) || rows[i - 1].position >= before)
+        {
+            continue;
+        }
+
+        if (rows[i - 1].event.cycle <= cycle)
+        {
+            last = i - 1;
+            break;
+        }
+
+        next = i - 1;
+    }
+
+    if (!last.has_value() && !next.has_value())
+    {
+        return {};
+    }
+
+    start    = GetStart (rows[last.has_value() ? *last : *next].event);
+    outStart = (cycle >= start) ? start + (cycle - start) / kFrame * kFrame : start - std::min (start, (start - cycle + kFrame - 1) / kFrame * kFrame);
+
+    if (last.has_value() && outStart == start)
+    {
+        return Build (rows, *last, before);
+    }
+
+    if (next.has_value() && outStart == GetStart (rows[*next].event))
+    {
+        return Build (rows, *next, before);
+    }
+
+    return { Span { 0, (uint32_t) kFrame, last.has_value() ? rows[*last].event.length : GetBefore (rows[*next].event) } };
+}
