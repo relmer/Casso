@@ -18,7 +18,7 @@ The owner wasn't in the session, so each answer was the recommended one. The own
 - Q: Does the SoftCard have a ROM, as in issue 65? → A: No. The manual's parts list has no ROM, so there is nothing to download.
 - Q: Is the Z-RAM Ultra's memory in scope? Issue 65 has it out of scope. → A: Yes. The owner's request is for the whole board, and CP/AM's RAM drive needs the memory.
 - Q: Is the Z-RAM Ultra's clock in scope? → A: Yes, as the lowest priority story. It is the only difference between models 1 and 2.
-- Q: What does the debugger do while the Z80 runs? → A: Pause, resume, step, and reset work. Z80 registers, disassembly, and breakpoints are a later spec.
+- Q: What does the debugger do while the Z80 runs? → A: Pause, resume, step, and reset work. Z80 registers, disassembly, and breakpoints are a later spec. The owner added a timeline and a log of the two processors on 2026-12-29 (FR-044).
 - Q: Which values are used for the Z-RAM Ultra 3's control page and Z80 rate, which aren't in any source found? → A: Slot 7's page and the SoftCard's rate, each as one constant, until a source or a real board settles them.
 
 The owner's decisions:
@@ -214,6 +214,10 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 #### Debugger, disk check, and settings
 
 - **FR-034**: While the Z80 runs, pause, resume, single-step, and reset MUST work, and a step MUST execute one Z80 instruction. The debugger's 6502 views MUST contain the stopped 6502's state. 6502 breakpoints MUST NOT fire on Z80 addresses. Z80 registers, disassembly, and breakpoints are a later spec.
+- **FR-044**: On a machine with a Z80 card, the debugger MUST have a timeline and a log of the two processors, once `Debugger` is on master (Phase 9):
+  - A band along the history timeline, colored by the processor that ran, with each processor's share of the visible range as a percentage.
+  - A log with one line for each switch: the time, how long the turn lasted, the address of the write that caused it, and the reason for a 6502 turn, such as a disk read or screen output, where it can be determined.
+  - A click on the band or on a line of the log moves the history to that moment.
 - **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z-80 card not available" for a disk it can now test.
 - **FR-036**: The card choices MUST be saved with the machine's other settings and MUST take effect at the restart that Casso offers for hardware changes.
 - **FR-037**: Every new control MUST be reachable and usable from the keyboard.
@@ -294,6 +298,6 @@ This is a clean-room implementation. No other emulator's source was read for it,
 - CP/M 2.23 on a ][+ needs a language card, which Casso's ][+ has.
 - The clock's interrupt output isn't connected. AE's driver polls the clock.
 - The Z-80 Plus, Z-80c, the original Z-RAM, Z-RAM II, the Premium SoftCard IIe, and the SoftCard II are out of scope. The loader evidence suggests the Z-80 Plus would work as the SoftCard does.
-- Z80 debugging (registers, disassembly, breakpoints, stepping views) is a later spec, because the debugger's current work is on the `Debugger` branch and is 6502-only.
+- Z80 debugging (registers, disassembly, breakpoints, stepping views), except for the processor timeline in FR-044, is a later spec, because the debugger's current work is on the `Debugger` branch and is 6502-only.
 - CP/M disks come from the stock disk downloads Casso already has, or from the user.
 - The per-instruction vectors are the SingleStepTests Z80 set, if its license allows keeping a subset in the repo as a subset of the 6502 set is. ZEXDOC and ZEXALL are GPL, so they are fetched for a run and never committed.
