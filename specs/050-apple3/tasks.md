@@ -49,7 +49,7 @@ machine definition and the debugger's address type.
 ### Implementation
 
 - [x] T014 Add an `isExtendedIndirect` flag to `CassoCore/Microcode.h` and, in `CassoCore/Cpu.cpp`, a call to the virtual `ResolveExtendedIndirect` for a flagged instruction once its pointer is read and to `EndExtendedAccess` once it completes; implement `Cpu6502Apple3` (derived from `MemoryBusCpu`; every `(zp,X)` and `(zp),Y` entry flagged) in `CassoEmuCore/Machines/Apple3/Cpu6502Apple3.h` and `.cpp`, created by the Apple /// builder since its constructor takes the memory map. With a flag, the addressing modes the disassembler, assembler and debugger switch on are untouched
-- [ ] T015 Run Dormann and full-depth Harte against `Cpu6502Apple3` with extended addressing inactive and against the existing cores (`scripts/RunDormannTest.ps1`, `scripts/RunHarteTests.ps1 -SkipGenerate`), and the per-instruction timing comparison from `docs/testing.md` for the existing cores before and after T014; store the results in `specs/050-apple3/research.md` under R4. Dormann and full-depth Harte on both cores are done; the timing comparison is not done yet
+- [x] T015 Run Dormann and full-depth Harte against `Cpu6502Apple3` with extended addressing inactive and against the existing cores (`scripts/RunDormannTest.ps1`, `scripts/RunHarteTests.ps1 -SkipGenerate`), and the per-instruction timing comparison from `docs/testing.md` for the existing cores before and after T014; store the results in `specs/050-apple3/research.md` under R4.
 - [x] T016 Implement `Apple3Mmu` (RAM for 128K and 256K, the three registers, page table mapping through `MemoryBus::SetReadPage` and `SetWritePage`, ROM, I/O, write protection, zero page and stack pages, `IMachineState`) in `CassoEmuCore/Machines/Apple3/Apple3Mmu.h` and `.cpp`
 - [x] T017 Implement extended access resolution in `Apple3Mmu` (extension byte lookup, the one-page remap from the bank pair for the rest of the instruction, the `$8F` case with the RAM under the VIAs, the restore, and the resolved `DebugAddress`) in `CassoEmuCore/Machines/Apple3/Apple3Mmu.cpp`
 - [x] T018 Implement the tick time base (cycle cost by environment bit 7 and the 1 MHz rule of `contracts/hardware-map.md`; the beam position in states and lines; device clocks derived from ticks) in `CassoEmuCore/Machines/Apple3/Apple3TimeBase.h` and `.cpp`, wired through `ICycleSink`. Each instruction is charged by its fetch region, with the VIA, 6551 and clock chip accesses at 1 MHz (Apple3System::OnInstruction)
@@ -248,7 +248,7 @@ reads the clock and both joystick ports.
 - [x] T097 [US8] Add the new graphic kinds to `CassoEmuCore/Ui/Debugger/Panes/DiagnosticsPane.h` and `.cpp`
 - [x] T098 [US8] Extend the disk event log, the drive filter, the disk head graphic and disk breakpoints to four drives (FR-051, FR-055) in `CassoEmuCore/Debugger/Events/` and `CassoEmuCore/Ui/Debugger/Panes/`
 - [x] T099 [P] [US8] Add the Apple /// keyboard and joystick reads to the input log (FR-052) and the Apple /// function labels to the I/O log (FR-054) in `CassoEmuCore/Debugger/Events/`
-- [ ] T100 [US8] Measure that every panel updates within one frame (SC-008)
+- [x] T100 [US8] Measure that every panel updates within one frame (SC-008)
 
 ---
 
@@ -365,7 +365,7 @@ Blocked until a merge from `035-debugger` includes 048.
 ## Phase 17: Polish and merge
 
 - [ ] T142 Run the quickstart's in-app checks with the owner's go-ahead for anything on screen, and fix what they find
-- [ ] T143 Confirm each Apple II machine's unlimited-speed throughput, the best of five runs, is within 1% of the same measurement before the feature (SC-011) and store the numbers in `specs/050-apple3/validation/performance.md`
+- [x] T143 Confirm each Apple II machine's unlimited-speed throughput, the best of five runs, is within 1% of the same measurement before the feature (SC-011) and store the numbers in `specs/050-apple3/validation/performance.md`
 - [ ] T144 [P] Document the Apple /// in `docs/` (machine, settings, debugger addresses) and update the agent doc for `CassoCli --attach` with the address text form
 - [ ] T145 Write the `CHANGELOG.md` and `README.md` entries last and get the owner's approval of the text
 - [ ] T146 Merge `035-debugger`, run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts/RunMergeGate.ps1`, Dormann and full-depth Harte

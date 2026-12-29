@@ -1,0 +1,113 @@
+# Validation: performance
+
+Run on 2026-12-28 on an AMD Ryzen 9 9950X3D, in Release.
+
+## Apple II machines (SC-011)
+
+`PerformanceTests.EachMachineThroughput_CostIsLogged` logs how many millions
+of cycles a second each machine emulates at unlimited speed, the best of five
+runs. It has three measurements:
+
+- **ROM**: the ROM after a cold boot with no disk in the drive.
+- **Guest loop**: a loop of indirect, absolute, and indexed instructions.
+- **With history**: the same loop with history recording, which is on by
+  default in Casso.
+
+"Before" is commit `c83ec18c2`, the last `Debugger` commit merged into this
+branch, with the same test added. The two builds ran in turn, at high priority
+on one CPU core, and each figure is the best of the rounds.
+
+### The first run missed the target
+
+The Apple II machines were slower than before by up to 24%. There were three
+causes, all in code that runs after every instruction:
+
+- The CPU's step had the tests for extended addressing on every machine. It is
+  now compiled twice, and an Apple II's step has one test.
+- `MachineRunner::FinishStep` had the Apple ///'s clock and device tests in
+  it. They are now in `MachineRunner::FinishApple3Step`.
+- The larger `Via6522` made each Mockingboard timer tick a function call. The
+  timer steps are inline again.
+
+`Acia6551::Tick` was also slow before this feature: an idle serial chip set up
+a stack frame after every instruction for work it seldom does. That work is now
+in separate functions.
+
+### Results
+
+Machine code runs at different speeds depending on where the linker places it.
+Adding an unrelated test to the build moved single figures by up to 8%, so the
+measurement was made with two layouts of the same code.
+
+Layout 1, the default link, best of five rounds:
+
+| Machine | Measurement | Before (MHz) | After (MHz) | Change |
+|---|---|---:|---:|---:|
+| ][ | ROM | 100.1 | 95.5 | -4.6% |
+| ][ | Guest loop | 153.9 | 156.4 | +1.6% |
+| ][ | With history | 147.3 | 148.5 | +0.8% |
+| ][+ | ROM | 46.5 | 47.2 | +1.6% |
+| ][+ | Guest loop | 156.3 | 158.8 | +1.6% |
+| ][+ | With history | 148.6 | 150.6 | +1.4% |
+| //e | ROM | 36.2 | 36.0 | -0.4% |
+| //e | Guest loop | 157.6 | 159.2 | +1.0% |
+| //e | With history | 147.9 | 149.5 | +1.1% |
+| Enhanced //e | ROM | 36.2 | 36.0 | -0.7% |
+| Enhanced //e | Guest loop | 157.2 | 159.0 | +1.2% |
+| Enhanced //e | With history | 148.2 | 140.1 | -5.5% |
+| //c | ROM | 124.8 | 134.1 | +7.5% |
+| //c | Guest loop | 149.5 | 158.8 | +6.3% |
+| //c | With history | 141.7 | 151.5 | +6.9% |
+| //c Plus | ROM | 22.2 | 23.1 | +3.9% |
+| //c Plus | Guest loop | 40.6 | 43.7 | +7.7% |
+| //c Plus | With history | 39.3 | 42.3 | +7.8% |
+
+Layout 2, with `/FUNCTIONPADMIN:24` on both builds, best of three rounds:
+
+| Machine | Measurement | Before (MHz) | After (MHz) | Change |
+|---|---|---:|---:|---:|
+| ][ | ROM | 99.2 | 100.2 | +1.0% |
+| ][ | Guest loop | 152.8 | 158.4 | +3.7% |
+| ][ | With history | 147.0 | 150.7 | +2.5% |
+| ][+ | ROM | 46.4 | 47.7 | +2.8% |
+| ][+ | Guest loop | 155.1 | 161.5 | +4.1% |
+| ][+ | With history | 148.8 | 152.4 | +2.5% |
+| //e | ROM | 36.2 | 35.9 | -0.9% |
+| //e | Guest loop | 156.7 | 161.6 | +3.2% |
+| //e | With history | 148.6 | 152.1 | +2.3% |
+| Enhanced //e | ROM | 36.4 | 36.1 | -1.0% |
+| Enhanced //e | Guest loop | 156.3 | 161.1 | +3.1% |
+| Enhanced //e | With history | 148.3 | 151.5 | +2.2% |
+| //c | ROM | 123.9 | 135.5 | +9.4% |
+| //c | Guest loop | 148.5 | 160.3 | +7.9% |
+| //c | With history | 141.4 | 153.2 | +8.3% |
+| //c Plus | ROM | 21.9 | 23.0 | +4.8% |
+| //c Plus | Guest loop | 40.3 | 43.9 | +8.9% |
+| //c Plus | With history | 39.2 | 42.9 | +9.4% |
+
+In layout 1 two figures are more than 1% slower: the ][ in ROM, and the
+Enhanced //e with history. Both are faster than before in layout 2, so the
+difference is the layout and not the work per instruction. Every other figure
+is faster or at most 1.0% slower. The largest gains are on the //c and
+//c Plus.
+
+**Result**: met, apart from the variation between layouts. The measurements
+are of the test build. The layout of `Casso.exe` was not measured.
+
+## The Apple ///
+
+`PerformanceTests.Apple3Throughput_KeepsUpWithTheRealMachine` runs the ROM
+after a power-on with no disk: 40.4 times the real machine's speed, and 39.0
+times with history recording.
+
+## Device panels (SC-008)
+
+`Apple3PanelTests.EachPanel_HasTheDevicesNewStateInTheNextBuild` changes the
+state of each Apple /// device and checks that the next build of the panels
+has it. The debugger builds its panels every 16 ms
+(`DebuggerViewState::kBuildIntervalMs`), and a frame is 16.7 ms.
+
+`Apple3PanelTests.BuildingEveryPanel_CostIsLogged` builds every panel at once:
+0.71 ms on average and 0.98 ms at worst in Debug, about 4% of a frame.
+
+**Result**: met. The time to draw the panels on the screen was not measured.

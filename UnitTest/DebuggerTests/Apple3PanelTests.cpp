@@ -2,9 +2,12 @@
 
 #include "Apple3Tests/Apple3TestFixture.h"
 #include "Core/TextEncoding.h"
+#include "DebuggerTests/HandlerTestRig.h"
+#include "Debugger/DebugSession.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/Events/Apple3IoLabels.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Debugger/MachineDebugTarget.h"
 #include "EmuTests/TestMachine.h"
 #include "Machines/Apple3/Apple3CharacterSet.h"
 #include "Machines/Apple3/Apple3DiskController.h"
@@ -12,6 +15,9 @@
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineClockPanel.h"
 #include "Ui/Debugger/ColorLegend.h"
+#include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "Ui/Debugger/DebuggerViewState.h"
+#include "Ui/Debugger/DevicePanelViews.h"
 #include "Ui/Debugger/Panes/MemoryMapBar.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -42,6 +48,140 @@ public:
 
         provider.GetDiagnostics (snapshot);
         return snapshot;
+    }
+
+
+    //  Every panel of the machine, open, by id and with its rows as text.
+    static std::map<std::string, std::string> BuildOpenPanels (DebugSession & session)
+    {
+        auto                                snapshot = std::make_unique<DebuggerViewSnapshot>();   // heap: a snapshot overflows the frame (C6262)
+        DevicePanelViews                    views;
+        std::map<std::string, std::string>  panels;
+
+
+
+        for (const IDiagnosticsProvider * provider : session.GetTarget().GetDiagnosticsProviders())
+        {
+            views.OpenPanel (provider->GetDiagnosticsId());
+        }
+
+        views.BuildPanels (session, *snapshot);
+
+        for (const DiagnosticsSnapshot & panel : snapshot->diagnostics)
+        {
+            std::string  & text = panels[panel.id];
+
+            for (const DiagnosticsGroup & group : panel.groups)
+            {
+                for (const DiagnosticsRow & row : group.rows)
+                {
+                    text += row.label + "=" + row.value + "\n";
+                }
+            }
+        }
+
+        return panels;
+    }
+
+
+    //  A running machine's panels are built once in every frame, so a panel
+    //  updates within one frame when its next build has the device's new state.
+    TEST_METHOD (EachPanel_HasTheDevicesNewStateInTheNextBuild)
+    {
+        static constexpr int64_t  kFixedTime     = 1000000000000;
+        static constexpr DWORD    kFrameMs       = 1000 / 60;
+        static constexpr Byte     kDdrValue      = 0x3C;
+        static constexpr Byte     kDacLevel      = 0x15;
+        static constexpr Byte     kMinute        = 0x42;
+        static constexpr Word     kAciaCommand   = 0xC0F2;
+        static constexpr Byte     kCommandValue  = 0x0B;
+        static constexpr Word     kInternalOn    = 0xC0D4;
+
+        TestMachine                         machine ("Apple3");
+        MachineDebugTarget                  target  (machine);
+        RecordingNotificationSink           sink;
+        auto                                session  = std::make_unique<DebugSession> (target, sink, RunState::Paused);   // heap: the session overflows the frame (C6262)
+        Apple3System                      & system   = *machine.GetApple3();
+        MemoryBus                         & bus      = machine.GetMemoryBus();
+        std::map<std::string, std::string>  before;
+        std::map<std::string, std::string>  after;
+
+        const std::map<std::string, std::function<void()>>  changes =
+        {
+            { "apple3.memory",   [&] { system.GetMmu().SetBank ((Byte) (system.GetMmu().GetBank() ^ 1)); } },
+            { "apple3.via.d",    [&] { system.GetVias().GetD().WriteRegister (Via6522::kRegDdrb, kDdrValue); } },
+            { "apple3.via.e",    [&] { system.GetVias().GetE().WriteRegister (Via6522::kRegDdrb, kDdrValue); } },
+            { "apple3.video",    [&] { system.GetVideo().SetInterlace (!system.GetVideo().IsInterlaced()); } },
+            { "apple3.charset",  [&] { system.GetCharacterSet().SetDownloadEnabled (!system.GetCharacterSet().IsDownloadEnabled()); } },
+            { "apple3.keyboard", [&] { system.GetKeyboard().PressStroke ({ 'A', false, false, true }); } },
+            { "apple3.disk",     [&] { bus.ReadByte ((Word) (kInternalOn + (system.GetDiskController().IsInternalSelected() ? 1 : 0))); } },
+            { "apple3.sound",    [&] { system.GetSound().SetDacPort (kDacLevel); } },
+            { "apple3.clock",    [&] { system.GetClock().Write (Mm58167::kFirstLatch + Mm58167::kMinutes, kMinute); } },
+            { "apple3.serial",   [&] { bus.WriteByte (kAciaCommand, kCommandValue); } },
+            { "apple3.joystick", [&] { system.GetAnalogInputs().SetButton (0, true); } },
+            { "apple3.slots",    [&] { system.GetSlots().SetInterrupt (1, true); } },
+        };
+
+
+
+        system.GetClock().SetTimeSource ([] { return kFixedTime; });
+        machine.PowerCycle();
+
+        Assert::IsTrue (DebuggerViewState::kBuildIntervalMs <= kFrameMs, L"a build is due within a frame");
+
+        for (const auto & [id, change] : changes)
+        {
+            before = BuildOpenPanels (*session);
+            Assert::IsTrue (before == BuildOpenPanels (*session), L"no change, no difference");
+
+            change();
+            after = BuildOpenPanels (*session);
+
+            Assert::IsTrue (after.contains (id),       TextEncoding::NarrowToWide (id).c_str());
+            Assert::IsTrue (before[id] != after[id],   TextEncoding::NarrowToWide (id).c_str());
+        }
+    }
+
+
+    //  The host time to build every panel for one frame, logged.
+    TEST_METHOD (BuildingEveryPanel_CostIsLogged)
+    {
+        static constexpr int       kBuilds      = 60;
+        static constexpr uint64_t  kFrameTicks  = 33333;
+        static constexpr double    kFrameMs     = 1000.0 / 60.0;
+
+        TestMachine                machine ("Apple3");
+        MachineDebugTarget         target  (machine);
+        RecordingNotificationSink  sink;
+        auto                       session = std::make_unique<DebugSession> (target, sink, RunState::Paused);   // heap: the session overflows the frame (C6262)
+        double                     total   = 0.0;
+        double                     worst   = 0.0;
+
+
+
+        machine.PowerCycle();
+
+        for (int i = 0; i < kBuilds; i++)
+        {
+            std::chrono::steady_clock::time_point  start;
+            double                                 elapsed = 0.0;
+
+
+
+            machine.GetRunner().RunCycles (kFrameTicks);
+
+            start = std::chrono::steady_clock::now();
+            (void) BuildOpenPanels (*session);
+            elapsed = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+
+            total += elapsed;
+            worst  = std::max (worst, elapsed);
+        }
+
+        Logger::WriteMessage (std::format ("every panel of an Apple ///: mean {:.3f} ms, worst {:.3f} ms, {:.2f}% of a frame\n",
+                                           total / kBuilds, worst, 100.0 * total / kBuilds / kFrameMs).c_str());
+
+        Assert::IsTrue (total / kBuilds < kFrameMs, L"the panels are built within a frame");
     }
 
 

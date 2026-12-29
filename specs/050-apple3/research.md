@@ -208,16 +208,26 @@ with two differences:
    pages, data breakpoints, the heat map and the trace observe it.
 
 The Apple /// builder creates it, since its constructor takes the memory
-map. The Apple II cores test the flag once per indirect instruction and a
-`bool` member once per instruction; both are always false for them.
+map. The step is compiled once for a core with extended addressing and once
+for one without. The Apple II cores test one `bool` member per instruction to
+select theirs.
 
 **Validation, 2026-11-17** (T015): with the flag and the hooks in place,
 the Dormann functional test and the Harte vectors pass. Both the NMOS core
 and the 65C02 ran full depth, 10,000 vectors per opcode, from
 `%LOCALAPPDATA%\Casso\HarteTests`. `scripts/GenerateHarteTests.py` writes to `UnitTest/<cpu>/`
 by default, which the test runner never reads, so a full set has to be
-moved to the cache folder before it runs. The per-instruction timing
-comparison has not been run yet.
+moved to the cache folder before it runs.
+
+**Timing, 2026-12-28** (T015): the guest loop in
+`PerformanceTests.EachMachineThroughput_CostIsLogged` averages four cycles an
+instruction. On the ][+ (NMOS core) an instruction took 25.6 ns before this
+feature and 25.2 ns after it, and on the Enhanced //e (65C02 core) 25.5 ns
+before and 25.2 ns after. These include the devices that run after each
+instruction. The first measurement was up to 24% slower, because the tests for
+extended addressing were in every machine's step. `Cpu::StepOne` now selects
+one of two compiled steps, so an Apple II has one test per instruction. All the
+figures are in `validation/performance.md`.
 
 **The plan's earlier choice, replaced before it was built**: two new
 `GlobalAddressingMode` values. They require a new case wherever code switches

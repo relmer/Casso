@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "TestMachine.h"
+#include "Debugger/Reverse/ReverseController.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
@@ -355,6 +356,201 @@ public:
         QueryPerformanceCounter (&endQpc);
 
         return ElapsedMs (startQpc.QuadPart, endQpc.QuadPart, freqHz) * 1'000'000.0 / (double) calls;
+    }
+
+
+    ////////////////////////////////////////////////////////////////////////
+    //
+    //  EachMachineThroughput_CostIsLogged
+    //
+    //  Emulated cycles per second of host time for each machine, the best of
+    //  five runs. Each machine is timed in its ROM after a cold boot with no
+    //  disk, in a guest loop of indirect, absolute, and indexed accesses, and
+    //  in the same loop with history recording, which is on by default in
+    //  Casso. There is no assertion on the speed, because a small change is
+    //  only measurable with the process pinned to one core.
+    //
+    //  Each run is on a new machine at different addresses, so the best of
+    //  them doesn't depend on where one machine was allocated. Where the
+    //  linker places the code can move a figure by several percent, so compare
+    //  two builds in more than one layout, such as with /FUNCTIONPADMIN.
+    //
+    ////////////////////////////////////////////////////////////////////////
+
+    static constexpr uint64_t      kThroughputCycles   = 5'000'000ULL;
+    static constexpr int           kThroughputRuns     = 5;
+    static constexpr Word          kGuestLoop          = 0x0300;
+    static constexpr Word          kGuestPointers      = 0x0006;
+    static constexpr const char  * kThroughputMachines[] =
+    {
+        "Apple2",
+        "Apple2Plus",
+        "Apple2e",
+        "Apple2eEnhanced",
+        "Apple2c",
+        "Apple2cPlus",
+    };
+
+
+    //  Puts the guest loop at $0300 and starts it:
+    //
+    //      0300  LDY #$00
+    //      0302  LDA ($06),Y
+    //      0304  STA $2000,Y
+    //      0307  ADC $10
+    //      0309  STA ($08),Y
+    //      030B  EOR $2100,Y
+    //      030E  INY
+    //      030F  BNE $0302
+    //      0311  LDA $C000
+    //      0314  JMP $0300
+    static void  StartGuestLoop (TestMachine & machine)
+    {
+        static constexpr Byte  kProgram[]  = { 0xA0, 0x00, 0xB1, 0x06, 0x99, 0x00, 0x20, 0x65, 0x10, 0x91, 0x08, 0x59,
+                                               0x00, 0x21, 0xC8, 0xD0, 0xF1, 0xAD, 0x00, 0xC0, 0x4C, 0x00, 0x03 };
+        static constexpr Byte  kPointers[] = { 0x00, 0xD0, 0x00, 0x40 };
+
+        size_t  i = 0;
+
+
+
+        for (i = 0; i < std::size (kProgram); i++)
+        {
+            machine.GetMemoryBus().WriteByte ((Word) (kGuestLoop + i), kProgram[i]);
+        }
+
+        for (i = 0; i < std::size (kPointers); i++)
+        {
+            machine.GetMemoryBus().WriteByte ((Word) (kGuestPointers + i), kPointers[i]);
+        }
+
+        machine.GetCpu()->SetPC (kGuestLoop);
+    }
+
+
+    struct Throughput
+    {
+        double  rom       = 0.0;
+        double  loop      = 0.0;
+        double  recording = 0.0;
+    };
+
+
+    //  The fastest of the runs, in millions of emulated cycles per second.
+    double  MeasureThroughput (TestMachine & machine, int64_t freqHz, int runs)
+    {
+        LARGE_INTEGER  startQpc = {};
+        LARGE_INTEGER  endQpc   = {};
+        uint64_t       cycles   = 0;
+        double         best     = 0.0;
+        int            run      = 0;
+
+
+
+        for (run = 0; run < runs; run++)
+        {
+            QueryPerformanceCounter (&startQpc);
+            cycles = machine.GetRunner().RunCycles (kThroughputCycles);
+            QueryPerformanceCounter (&endQpc);
+
+            best = std::max (best, (double) cycles / ElapsedMs (startQpc.QuadPart, endQpc.QuadPart, freqHz) / 1000.0);
+        }
+
+        return best;
+    }
+
+
+    Throughput  MeasureMachine (const char * machineId, int64_t freqHz)
+    {
+        std::vector<std::unique_ptr<TestMachine>>  machines;
+        Throughput                                 best;
+        int                                        run = 0;
+
+
+
+        for (run = 0; run < kThroughputRuns; run++)
+        {
+            machines.push_back (std::make_unique<TestMachine> (machineId, TestMachine::Video::Timed));
+
+            TestMachine       & machine = *machines.back();
+            ReverseController   history (machine);
+            HRESULT             hr      = S_OK;
+
+
+
+            machine.PowerCycle();
+            machine.GetRunner().RunCycles (kColdBootCycles);
+            best.rom = std::max (best.rom, MeasureThroughput (machine, freqHz, 1));
+
+            StartGuestLoop (machine);
+            best.loop = std::max (best.loop, MeasureThroughput (machine, freqHz, 1));
+
+            hr = history.Start (ReverseSettings());
+            AssertSucceeded (hr, L"history starts");
+            best.recording = std::max (best.recording, MeasureThroughput (machine, freqHz, 1));
+        }
+
+        return best;
+    }
+
+
+    TEST_METHOD (EachMachineThroughput_CostIsLogged)
+    {
+        int64_t     freqHz = QpcFrequencyHz();
+        Throughput  best;
+
+
+
+        Assert::IsTrue (freqHz > 0);
+
+        for (const char * machineId : kThroughputMachines)
+        {
+            best = MeasureMachine (machineId, freqHz);
+
+            Logger::WriteMessage (std::format ("throughput {}: ROM {:.2f} MHz, guest loop {:.2f} MHz, recording {:.2f} MHz\n", machineId, best.rom, best.loop, best.recording).c_str());
+
+            Assert::IsTrue (best.rom > 0.0 && best.loop > 0.0 && best.recording > 0.0);
+        }
+    }
+
+
+    ////////////////////////////////////////////////////////////////////////
+    //
+    //  Apple3Throughput_KeepsUpWithTheRealMachine
+    //
+    //  The Apple /// in its ROM after a power-on with no disk, with and
+    //  without history recording, as a multiple of the real machine's speed.
+    //  The bound is the real speed itself, many times under the measured
+    //  figure, so a shared host's load doesn't fail it.
+    //
+    ////////////////////////////////////////////////////////////////////////
+
+    TEST_METHOD (Apple3Throughput_KeepsUpWithTheRealMachine)
+    {
+        static constexpr double  kTicksPerMicrosecond = 2.0;
+
+        TestMachine        machine ("Apple3", TestMachine::Video::Timed);
+        ReverseController  history (machine);
+        int64_t            freqHz  = QpcFrequencyHz();
+        double             plain   = 0.0;
+        double             record  = 0.0;
+        HRESULT            hr      = S_OK;
+
+
+
+        Assert::IsTrue (freqHz > 0);
+
+        machine.PowerCycle();
+        machine.GetRunner().RunCycles (kColdBootCycles);
+        plain = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
+
+        hr = history.Start (ReverseSettings());
+        AssertSucceeded (hr, L"history starts");
+        record = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
+
+        Logger::WriteMessage (std::format ("Apple ///: {:.1f}x real speed, recording {:.1f}x\n", plain, record).c_str());
+
+        Assert::IsTrue (record > 1.0, L"faster than the real machine with history on");
     }
 };
 
