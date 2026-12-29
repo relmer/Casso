@@ -19,6 +19,9 @@ Entries before versioning was introduced use dates only.
   80/40 and keyboard switches.
 - GH #192: Fix paddle and joystick readings in programs that trigger the paddle
   timers again before all of them finish.
+- GH #173: Fix keyboard focus in the main window. Tab includes the Power
+  button and the cassette recorder, and a focused drive on the desk or the
+  fullscreen strip has an outline.
 
 #### Casso Explorer
 

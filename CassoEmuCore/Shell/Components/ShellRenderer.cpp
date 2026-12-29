@@ -924,7 +924,10 @@ bool ShellRenderer::TryPresentUiFrame()
                                          (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
         }
 
-        inputs.hotkey        = m_shell.m_scene->m_stripHotkeyPending;
+        // Keyboard focus on a drive raises the strip, or its outline would be
+        // on a drive that is off the screen.
+        inputs.hotkey        = m_shell.m_scene->m_stripHotkeyPending ||
+                               (m_shell.IsDriveRowFocused() && m_shell.m_scene->m_stripState.Mode() == StripMode::Hidden);
         m_shell.m_scene->m_stripHotkeyPending = false;
 
         // A drive's menu pins the strip too, or the drive it was opened on
@@ -933,6 +936,7 @@ bool ShellRenderer::TryPresentUiFrame()
         // The status bar doesn't pin the strip: a pointer on it is not on the
         // drives.
         inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
+                               m_shell.IsDriveRowFocused() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest

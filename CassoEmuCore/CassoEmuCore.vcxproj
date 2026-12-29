@@ -1748,6 +1748,7 @@
     <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
     <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
+    <ClInclude Include="Ui\Chrome\FocusOutline.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />
     <ClInclude Include="Devices\Tape\MfTapeAudioDecoder.h" />
@@ -3031,6 +3032,7 @@
     <ClInclude Include="Shell\AudioSampleBudget.h" />
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
+    <ClInclude Include="Shell\Input\ChromeFocusOrder.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\CapsLockTracker.h" />
     <ClInclude Include="Shell\Layout\DriveRowLayout.h" />

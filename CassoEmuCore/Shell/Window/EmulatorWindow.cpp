@@ -377,6 +377,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[0]);
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[1]);
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[2]);
+    m_host->GetRoot().Adopt (m_scene->m_focusOutline);
     m_host->GetRoot().Adopt (m_scene->m_sceneCompass);
     m_host->GetRoot().Adopt (m_scene->m_compassHint);
 
