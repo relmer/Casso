@@ -29,10 +29,10 @@ Result: control passes in both directions, the address table matches [contracts/
 
 ```powershell
 scripts\RunTests.ps1 -Build -Scenario -Filter CpmBoot
-scripts\RunTests.ps1 -Build -Scenario -Configuration Release -Filter Z80Exerciser
+scripts\RunZ80Exercisers.ps1
 ```
 
-Result: the CP/M 2.23 disk boots to `A>` on a //e and a ][+ with a SoftCard, and the CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3. Every exerciser group reports OK. The exerciser test fails, and doesn't pass, when its programs can't be fetched.
+Result: the CP/M 2.23 disk boots to `A>` on a //e and a ][+ with a SoftCard, and the CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3. Every exerciser group reports OK. `RunZ80Exercisers.ps1` fails when the programs can't be fetched.
 
 ## By hand
 

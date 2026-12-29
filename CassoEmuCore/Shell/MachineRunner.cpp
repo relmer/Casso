@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/MachineRunner.h"
+#include "Core/ICoprocessor.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
@@ -71,7 +72,7 @@ Byte MachineRunner::StepOne()
 
     cpu->StepOne();
 
-    return FinishStep();
+    return FinishStep (cpu->GetLastInstructionCycles());
 }
 
 
@@ -102,7 +103,7 @@ __declspec (noinline) Byte MachineRunner::StepOneInstrumented()
 
     m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
     cpu.StepOne();
-    cycles = FinishStep();
+    cycles = FinishStep (cpu.GetLastInstructionCycles());
 
     if (m_historyRecorder != nullptr)
     {
@@ -136,6 +137,11 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         StartBootSlot (cpu);
     }
 
+    if (IsCoprocessorActive())
+    {
+        return StepOneCoprocessor();
+    }
+
     if (m_debugHook != nullptr)
     {
         return StepOneWithHook();
@@ -146,9 +152,77 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
     }
 
+    return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsCoprocessorActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsCoprocessorActive() const
+{
+    return m_parts.refs.coprocessor != nullptr && m_parts.refs.coprocessor->IsActive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneCoprocessor
+//
+//  An instruction of the processor on a card, with the 6502 stopped. The
+//  debug hook's stops are for the 6502's program counter, so it isn't called.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::StepOneCoprocessor()
+{
+    EmuCpu  & cpu = *m_parts.cpu;
+
+
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+    }
+
+    return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::RunInstruction
+//
+//  An instruction of the processor that has the bus, and its cycles. Devices
+//  time their accesses by the 6502's bus cycle, which only a 6502 instruction
+//  updates, so it is synced before the other processor's. An interrupt is
+//  pending until the 6502 runs again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::RunInstruction (EmuCpu & cpu)
+{
+    if (IsCoprocessorActive())
+    {
+        cpu.SyncBusCycle();
+        return (Byte) m_parts.refs.coprocessor->Step();
+    }
+
     cpu.StepOne();
 
-    return FinishRecordedStep();
+    return cpu.GetLastInstructionCycles();
 }
 
 
@@ -188,9 +262,7 @@ Byte MachineRunner::StepOneWithHook()
         }
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -233,9 +305,7 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
         }
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -264,9 +334,7 @@ __declspec (noinline) Byte MachineRunner::StepOneMoved()
         return 0;
     }
 
-    cpu.StepOne();
-
-    return FinishRecordedStep();
+    return FinishRecordedStep (RunInstruction (cpu));
 }
 
 
@@ -284,11 +352,11 @@ __declspec (noinline) Byte MachineRunner::StepOneMoved()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-__forceinline Byte MachineRunner::FinishStep()
+__forceinline Byte MachineRunner::FinishStep (Byte cpuCycles)
 {
     EmuCpu         & cpu           = *m_parts.cpu;
     MachineRefs    & refs          = m_parts.refs;
-    Byte             cycles        = cpu.GetLastInstructionCycles();
+    Byte             cycles        = cpuCycles;
     uint64_t         historyCycles = 0;
 
 
@@ -350,9 +418,9 @@ __forceinline Byte MachineRunner::FinishStep()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineRunner::FinishRecordedStep()
+Byte MachineRunner::FinishRecordedStep (Byte cpuCycles)
 {
-    Byte  cycles = FinishStep();
+    Byte  cycles = FinishStep (cpuCycles);
 
 
 
@@ -497,13 +565,14 @@ bool MachineRunner::IsSliceOver (Byte cycles)
 //
 //  MachineRunner::UpdateInstrumented
 //
-//  Called wherever the hook, the recorder, the watch or the boot slot changes.
+//  Called wherever the hook, the recorder, the watch, the boot slot or the
+//  machine's cards change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineRunner::UpdateInstrumented()
 {
-    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding;
+    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding || m_parts.refs.coprocessor != nullptr;
     m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
 }
 

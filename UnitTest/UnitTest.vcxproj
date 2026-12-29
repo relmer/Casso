@@ -1470,6 +1470,7 @@
     <ClCompile Include="NetworkTests\W5100RegisterTests.cpp" />
     <ClCompile Include="NetworkTests\W5100BufferTests.cpp" />
     <ClCompile Include="EmuTests\UthernetCardTests.cpp" />
+    <ClCompile Include="EmuTests\Z80AddressMapTests.cpp" />
     <ClCompile Include="NetworkTests\UthernetRig.cpp" />
     <ClCompile Include="NetworkTests\DhcpTestPackets.cpp" />
     <ClCompile Include="NetworkTests\W5100SocketBridgeTests.cpp" />

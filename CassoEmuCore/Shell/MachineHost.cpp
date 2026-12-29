@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/MachineHost.h"
+#include "Core/ICoprocessor.h"
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Debugger/Reverse/DiskFileChange.h"
@@ -362,6 +363,7 @@ void MachineHost::AttachDevices()
 {
     m_hostInput.AttachJournal();
     m_observerWiring.AttachAgain();
+    m_runner.UpdateInstrumented();
 }
 
 
@@ -451,6 +453,11 @@ void MachineHost::SoftReset()
     }
 
     m_parts.memoryBus->SoftResetAll();
+
+    if (m_parts.refs.coprocessor != nullptr)
+    {
+        m_parts.refs.coprocessor->Reset();
+    }
 
     if (m_parts.accelerator != nullptr)
     {
@@ -560,6 +567,11 @@ void MachineHost::PowerCycle()
     // mounts persist: the drives go back to the disks in the bays, which a
     // replayed power cycle must do the same way.
     m_storage.BindDiskDrives();
+
+    if (m_parts.refs.coprocessor != nullptr)
+    {
+        m_parts.refs.coprocessor->Reset();
+    }
 
     if (m_parts.accelerator != nullptr)
     {

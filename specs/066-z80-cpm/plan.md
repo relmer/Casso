@@ -62,10 +62,10 @@ CassoCore/
 ├── IZ80Bus.h                         # memory, ports, interrupt acknowledge
 ├── IZ80DebugInfo.h                   # register access for tests and a later debugger
 └── Z80/
-    ├── CpuZ80.h / .cpp               # ICpu, reset, interrupts, HALT, unprefixed group
-    ├── CpuZ80Cb.cpp                  # CB group
+    ├── CpuZ80.h / .cpp               # ICpu, reset, interrupts, HALT, prefixes
+    ├── CpuZ80Main.cpp                # unprefixed group, and DD and FD, which replace HL in it
+    ├── CpuZ80Cb.cpp                  # CB, DDCB, and FDCB groups
     ├── CpuZ80Ed.cpp                  # ED group and block instructions
-    ├── CpuZ80Index.cpp               # DD, FD, DDCB, FDCB groups
     ├── Z80Registers.h                # plain data
     └── Z80Alu.h / .cpp               # flag arithmetic
 
@@ -89,7 +89,7 @@ UnitTest/
 └── UiTests/SlotCardsTests.cpp, HardwarePageTests.cpp
 
 ScenarioTests/CpmBootTests.cpp, Z80ExerciserTests.cpp
-scripts/GenerateHarteTests.py, ReduceHarteVectors.py, EmbedHarteVectors.py, RunHarteTests.ps1   # --cpu z80
+scripts/GenerateZ80Vectors.py, RunHarteTests.ps1 -Cpu z80, RunZ80Exercisers.ps1
 ```
 
 **Structure Decision**: The Z80 goes in `CassoCore` beside the 6502, because it is a CPU and depends on nothing in the Apple II. Everything Apple-specific goes in `CassoEmuCore`. The Z-RAM Ultra's files go under `Apple2c/` because only the //c has the board.

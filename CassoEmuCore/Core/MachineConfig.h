@@ -231,6 +231,9 @@ static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
 // The clock card ProDOS reads the date and time from.
 static constexpr const char *  kpszThunderClockDevice = "thunderclock";
 
+// The Microsoft SoftCard, a Z80 that runs CP/M. It has no ROM.
+static constexpr const char *  kpszSoftCardDevice = "softcard";
+
 
 //
 //  Where the machine's one ImageWriter II is connected: a parallel card's

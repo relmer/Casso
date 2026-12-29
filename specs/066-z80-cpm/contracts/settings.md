@@ -20,11 +20,12 @@ A Z-RAM Ultra is two keys on a //c machine:
 
 ## User interface
 
-The owner approved the strings below on 2026-12-28, apart from the three marked as proposed. Those came with the Z-RAM II and wait for approval.
+The owner approved the strings below on 2026-12-28, apart from the ones marked as proposed, which wait for approval.
 
 | Place | Control | Text |
 |---|---|---|
 | Slots tab, card list | Add-on card | "Microsoft SoftCard (Z-80)" |
+| Slots tab, card list | Tip on the SoftCard while another slot has one | "Casso runs one SoftCard, and it's in slot 4." (proposed) |
 | //c Machine tab | Drop-down label | "Z-RAM" (proposed; "Z-RAM Ultra" was approved before the Z-RAM II was a choice) |
 | //c Machine tab | Choices | "None", "Z-RAM II (memory, Z-80)" (proposed), "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z-80)" |
 | //c Machine tab | Drop-down label | "Z-RAM memory" (proposed; "Z-RAM Ultra memory" was approved before) |

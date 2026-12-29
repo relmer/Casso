@@ -278,6 +278,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\ThreadAllocationCounter.cpp" />
     <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Z80CardTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNameLookup.cpp" />
