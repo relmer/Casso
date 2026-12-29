@@ -39,18 +39,18 @@ either     -- reset or power cycle  -->  6502 runs, Z80 reset
 
 A pure function from a Z80 address to an Apple address: the table in FR-015. It is one-to-one over the whole 64 KB.
 
-## Z-RAM Ultra (`ZRamUltra`)
+## Z-RAM Ultra (`ZRam`)
 
 | Field | Notes |
 |---|---|
-| model | 1, 2, or 3 |
-| memoryKB | 256 or 512 for model 1. 256, 512, 768, or 960 for models 2 and 3 |
+| model | Z-RAM II, or Ultra 1, 2, or 3 |
+| memoryKB | 256 or 512 for Ultra 1. 256, 512, 768, or 960 for the others |
 | bankRegister | 8 bits, write-only, 0 at power-on, not changed by reset |
-| banks | memoryKB / 64 buffers of 64 KB, numbered from 1. Bank 0 is the //c's auxiliary memory |
-| clock | An `Oki6242`, on models 2 and 3 |
-| z80 | A `Z80Card`, on model 3 |
+| banks | memoryKB / 64 buffers of 64 KB (15 at 960 KB), with the bank numbers of FR-027 for the board. Bank 0 is the //c's auxiliary memory |
+| clock | An `Oki6242`, on Ultra 2 and 3 |
+| z80 | A `Z80Card`, on the Z-RAM II and Ultra 3 |
 
-A bank number above the installed count doesn't select any memory.
+A bank number that the board doesn't have at its size doesn't select any memory.
 
 ## Clock (`Oki6242`)
 
@@ -65,7 +65,7 @@ A bank number above the installed count doesn't select any memory.
 | Where | Key | Values | Default |
 |---|---|---|---|
 | A slot's device | `softcard` | present or absent | absent |
-| A //c machine | `zramUltraModel` | 0, 1, 2, 3 | 0 |
-| A //c machine | `zramUltraKB` | 256, 512, 768, 960 | 256 |
+| A //c machine | `zramModel` | 0 (none), 1, 2, 3 (Ultra 1 to 3), 4 (Z-RAM II) | 0 |
+| A //c machine | `zramKB` | 256, 512, 768, 960 | 256 |
 
-Validation: a size the model can't have becomes the nearest smaller size, or 256. A second `softcard` in a settings file is ignored. `zramUltraModel` on a machine that isn't a //c is ignored.
+Validation: a size the model can't have becomes the nearest smaller size, or 256. A second `softcard` in a settings file is ignored. `zramModel` on a machine that isn't a //c is ignored.

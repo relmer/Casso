@@ -92,10 +92,12 @@
 
 - [ ] T030 [US2] Decode the Z-RAM Ultra 2 GAL fuse maps from the Apple II Documentation Project (research R9) and write the equations and the control page they imply, or that they don't settle it, in `specs/066-z80-cpm/research.md`
 - [ ] T031 [US2] Read how a write to $C100-$CFFF is dispatched on a //c (`Apple2cRomBank`, `CxxxRomRouter`, `MemoryBus::WriteByte`) and write the chosen way to deliver control-page writes to a `Z80Card` in `specs/066-z80-cpm/research.md` (research R7)
-- [ ] T032 [US2] Add `zramUltraModel` and `zramUltraKB` to `CassoEmuCore/Core/MachineConfig.h` and `.cpp` with the validation in `data-model.md` ("a size the model can't have becomes the nearest smaller size, or 256"), and to `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, with tests in `UnitTest/EmuTests/MachineConfigTests.cpp`
-- [ ] T033 [US2] Add `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.h` and `.cpp` with the model and, for model 3, a `Z80Card` on the control page constant with the T-state rate constant (FR-019), built by `CassoEmuCore/Shell/MachineBuilder.cpp` for a //c only
-- [ ] T034 [US2] Add machine tests to `UnitTest/EmuTests/ZRamUltraTests.cpp` (in `MachineTests.vcxproj`): on a //c with model 3 a write to the control page starts the Z80 and the firmware ROM reads the same at that page; with model 1, 2, or none the write does nothing
-- [ ] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3 boots to `A>` in 80 columns within 30 seconds of emulated time, and on a //c with model 2 ends at the loader's message
+- [ ] T032 [US2] Add `zramModel` and `zramKB` to `CassoEmuCore/Core/MachineConfig.h` and `.cpp` with the validation in `data-model.md` ("a size the model can't have becomes the nearest smaller size, or 256"), and to `CassoEmuCore/Ui/Settings/SettingsJson.cpp`, with tests in `UnitTest/EmuTests/MachineConfigTests.cpp`
+- [ ] T033 [US2] Add `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.h` and `.cpp` with the model and, for the Z-RAM II and Ultra 3, a `Z80Card` on that board's control page constant with its T-state rate constant (FR-019, FR-032), built by `CassoEmuCore/Shell/MachineBuilder.cpp` for a //c only
+- [ ] T034 [US2] Add machine tests to `UnitTest/EmuTests/ZRamTests.cpp` (in `MachineTests.vcxproj`): on a //c with a Z-RAM II or an Ultra 3 a write to the control page starts the Z80 and the firmware ROM reads the same at that page; with Ultra 1, Ultra 2, or none the write does nothing
+- [ ] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3, and on one with a Z-RAM II, boots to `A>` in 80 columns within 30 seconds of emulated time, and on a //c with Ultra 2 ends at the loader's message
+- [ ] T059 [US2] Write a 6502 program for the owner's real //c and Z-RAM II. The program puts a short Z80 program at $1000, writes to one $Cn page at a time from 7 down to 1 and prints the page that starts the Z80, then times a Z80 loop of known T-states against a 6502 count and prints the result. Put it on a disk image and send the owner the steps
+- [ ] T060 [US2] Set the Z-RAM II's control page and T-state rate constants in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.h` from the owner's results, write the results in `specs/066-z80-cpm/research.md`, and check that the same program on the emulated //c prints the same page and a count within 2%
 
 **Checkpoint**: CP/AM boots on a //c. Commit.
 
@@ -121,12 +123,12 @@
 
 **Goal**: The Z-RAM Ultra's banks, selected at $C073.
 
-**Independent Test**: `scripts\RunTests.ps1 -Build -Filter ZRamUltra`.
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter ZRam`.
 
 - [ ] T041 [US4] Check whether `MemoryBus` accepts a null page that sends an access to the device list, choose how an unpopulated bank is mapped, and write it in `specs/066-z80-cpm/research.md` (research R8)
-- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks; a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write; a //c configuration with the board and the memory expansion card of spec 063 is built with the board alone (FR-033)
+- [ ] T042 [US4] Add to `UnitTest/EmuTests/ZRamTests.cpp`: the manual's bank-finding routine as a 6502 program at each size reports the manual's banks, for the Ultra and for the Z-RAM II (FR-027); a byte written in bank 5 isn't in bank 3; the register is 0 after a power cycle and the same after a reset; the 80-column and double hi-res screens come from bank 0 with another bank selected; memory survives a reset and not a power cycle; an unpopulated bank drops writes; a //c with no board ignores the write; a //c configuration with the board and the memory expansion card of spec 063 is built with the board alone (FR-033)
 - [ ] T043 [US4] Add the bank set and `SelectAuxBank` to `CassoEmuCore/Machines/Apple2/Apple2e/Apple2eMmu.h` and `.cpp`, with a separate accessor for the video's bank 0, and no change in behavior with one bank
-- [ ] T044 [US4] Handle the $C073 write in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, keeping the paddle strobe, and size the bank set from `zramUltraKB` ("256 or 512 for model 1. 256, 512, 768, or 960 for models 2 and 3")
+- [ ] T044 [US4] Handle the $C073 write in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.cpp`, keeping the paddle strobe, and size the bank set from `zramKB` ("256 or 512 for Ultra 1. 256, 512, 768, or 960 for the others") and the bank numbers of FR-027 for each board
 - [ ] T045 [US4] Add the model and size lists to the //c's Machine tab in `CassoEmuCore/Ui/Settings/HardwarePage.cpp` and `SettingsPanelState`, with the size list hidden and out of the tab order when no model is selected, neither list on a //c Plus (FR-025), the memory expansion card's list set to none and disabled while a model is selected (FR-033), the approved labels from `contracts/settings.md`, and tests in `UnitTest/UiTests/HardwarePageTests.cpp` and `SettingsPanelStateTests.cpp`
 - [ ] T046 [US4] Add to `ScenarioTests/CpmBootTests.cpp`: under CP/AM on a //c with model 3 and 512 KB, run `RAMDRIVE` and copy a file to the RAM drive and back
 
@@ -142,8 +144,8 @@
 
 - [ ] T047 [P] [US5] Add `UnitTest/EmuTests/Oki6242Tests.cpp`: each time register for a fixed time from a fake time source, 12-hour and 24-hour modes, the third-write rule, and a read that restarts the count
 - [ ] T048 [US5] Add `CassoEmuCore/Devices/Oki6242.h` and `.cpp` with the registers in `contracts/hardware.md`, on the time-source interface the ThunderClock uses
-- [ ] T049 [US5] Merge the clock's nibble into $C060-$C06F reads and pass writes to it in `CassoEmuCore/Machines/Apple2/Apple2c/ZRamUltra.cpp`, for models 2 and 3
-- [ ] T050 [US5] Add to `UnitTest/EmuTests/ZRamUltraTests.cpp`: the manual's `HOLD_CLOCK` and `READ_TIME` routines as a 6502 program return the fake time on model 2; bit 7 of $C061 is the button with the clock present; model 1 reads as a //c with no board
+- [ ] T049 [US5] Merge the clock's nibble into $C060-$C06F reads and pass writes to it in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.cpp`, for models 2 and 3
+- [ ] T050 [US5] Add to `UnitTest/EmuTests/ZRamTests.cpp`: the manual's `HOLD_CLOCK` and `READ_TIME` routines as a 6502 program return the fake time on model 2; bit 7 of $C061 is the button with the clock present; model 1 reads as a //c with no board
 
 **Checkpoint**: Commit.
 
@@ -176,7 +178,7 @@
 - T004, T005, T007, T008, T009, and T010 touch different files.
 - T012 and T013 are separate files once T011 has the class.
 - T020, T022, and T023 are separate files.
-- Phases 6 and 7 touch different parts of `ZRamUltra` and can be done in either order.
+- Phases 6 and 7 touch different parts of `ZRam` and can be done in either order.
 
 ## Order of delivery
 
