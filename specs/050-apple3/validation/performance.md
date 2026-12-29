@@ -96,9 +96,24 @@ are of the test build. The layout of `Casso.exe` was not measured.
 
 ## The Apple ///
 
-`PerformanceTests.Apple3Throughput_KeepsUpWithTheRealMachine` runs the ROM
-after a power-on with no disk: 40.4 times the real machine's speed, and 39.0
-times with history recording.
+`PerformanceTests.Apple3Throughput_KeepsUpWithTheRealMachine` logs the speed
+as a multiple of the real machine's:
+
+| Measurement | Speed |
+|---|---:|
+| ROM after a power-on, no disk | 41x |
+| Guest loop, screen on | 54x |
+| Guest loop, screen on, with history | 50x |
+| Guest loop, screen off | 44x |
+
+The guest loop is the one in the Apple II table, where a //e runs at about
+156 times its real speed. A real /// averages 1.4 MHz with the screen on and
+1.8 MHz with it off, so the figures are about 76 and 79 million CPU cycles a
+second, against about 160 million on a //e. An emulated /// instruction takes
+about twice as long as a //e's.
+
+The ROM figures aren't comparable between machines, because each ROM runs
+different code when there is no disk.
 
 ## Device panels (SC-008)
 

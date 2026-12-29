@@ -5,6 +5,7 @@
 #include "Devices/Disk/DriveStatus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/DriveStatusPublisher.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "FluxTestImages.h"
@@ -518,23 +519,27 @@ public:
     //
     //  Apple3Throughput_KeepsUpWithTheRealMachine
     //
-    //  The Apple /// in its ROM after a power-on with no disk, with and
-    //  without history recording, as a multiple of the real machine's speed.
-    //  The bound is the real speed itself, many times under the measured
-    //  figure, so a shared host's load doesn't fail it.
+    //  The Apple /// as a multiple of the real machine's speed: in its ROM
+    //  after a power-on with no disk, and in the guest loop of the Apple II
+    //  measurement with the screen on and off. The bound is the real speed
+    //  itself, many times under the measured figure, so a shared host's load
+    //  doesn't fail it.
     //
     ////////////////////////////////////////////////////////////////////////
 
     TEST_METHOD (Apple3Throughput_KeepsUpWithTheRealMachine)
     {
         static constexpr double  kTicksPerMicrosecond = 2.0;
+        static constexpr Byte    kLoopEnvironment     = Apple3Mmu::kEnvRomSelect | Apple3Mmu::kEnvPrimaryStack | Apple3Mmu::kEnvIoEnable;
 
-        TestMachine        machine ("Apple3", TestMachine::Video::Timed);
-        ReverseController  history (machine);
-        int64_t            freqHz  = QpcFrequencyHz();
-        double             plain   = 0.0;
-        double             record  = 0.0;
-        HRESULT            hr      = S_OK;
+        TestMachine        machine   ("Apple3", TestMachine::Video::Timed);
+        ReverseController  history   (machine);
+        int64_t            freqHz    = QpcFrequencyHz();
+        double             rom       = 0.0;
+        double             screenOn  = 0.0;
+        double             screenOff = 0.0;
+        double             record    = 0.0;
+        HRESULT            hr        = S_OK;
 
 
 
@@ -542,13 +547,21 @@ public:
 
         machine.PowerCycle();
         machine.GetRunner().RunCycles (kColdBootCycles);
-        plain = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
+        rom = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
+
+        machine.GetApple3()->GetMmu().SetZeroPage    (0);
+        machine.GetApple3()->GetMmu().SetEnvironment (kLoopEnvironment);
+        StartGuestLoop (machine);
+        screenOff = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
+
+        machine.GetApple3()->GetMmu().SetEnvironment (kLoopEnvironment | Apple3Mmu::kEnvScreen);
+        screenOn = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
 
         hr = history.Start (ReverseSettings());
         AssertSucceeded (hr, L"history starts");
         record = MeasureThroughput (machine, freqHz, kThroughputRuns) / kTicksPerMicrosecond;
 
-        Logger::WriteMessage (std::format ("Apple ///: {:.1f}x real speed, recording {:.1f}x\n", plain, record).c_str());
+        Logger::WriteMessage (std::format ("Apple ///: ROM {:.1f}x real speed, guest loop {:.1f}x, screen off {:.1f}x, recording {:.1f}x\n", rom, screenOn, screenOff, record).c_str());
 
         Assert::IsTrue (record > 1.0, L"faster than the real machine with history on");
     }
