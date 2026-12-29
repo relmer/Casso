@@ -29,7 +29,8 @@ public:
 
     static constexpr uint32_t  kReadArgb    = 0xFF4FA3E0;
     static constexpr uint32_t  kWriteArgb   = 0xFFE8833A;
-    static constexpr uint32_t  kMotorArgb   = 0xFF9098A0;
+    static constexpr uint32_t  kMotorArgb   = 0xFFB4BCC4;
+    static constexpr uint32_t  kIdleArgb    = 0xFF5C6670;
     static constexpr uint32_t  kDiskArgb    = 0xFF98C379;    // inserted or ejected
     static constexpr uint32_t  kChangedArgb = 0xFFC678DD;    // the disk's file
     static constexpr uint32_t  kWarningArgb = 0xFFF0C040;
@@ -53,9 +54,14 @@ private:
     static constexpr uint64_t  kMarksAcross  = 500;
     static constexpr uint64_t  kStepsAcross  = 4000;
 
+    //  The first track or block is this part of the lane's height over an idle
+    //  drive.
+    static constexpr int       kFloorPart    = 5;
+
     struct Drive
     {
         CommLane                  lane;
+        int                       floor    = 1;      // the level of the first track or block
         std::vector<CommSegment>  marks;
         bool                      hasMotor = false;
         bool                      isOn     = false;
@@ -72,6 +78,7 @@ private:
     static size_t              GetEnd       (const Rows & rows, uint64_t before);
     static Drives              FindDrives   (const Rows & rows, size_t end);
     static void                SetNames     (Drives & drives);
+    static int                 GetLevel     (const Drive & drive, int place) { return drive.floor + std::max (place, 0); }
     static void                AddEvent     (const DiskLogRow & row, Range range, Drives & drives, Drive & drive);
     static void                AddMotor     (uint64_t cycle, bool isOn, Range range, Drive & drive);
     static void                AddTransfer  (const Disk2Event & event, bool isWrite, Range range, Drive & drive);

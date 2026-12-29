@@ -237,7 +237,8 @@ void LogHexPart::Update (const ILogHexRows & rows)
         parts.append_range (rows.GetHexParts (row));
     }
 
-    if (selected.empty())
+    //  None is selected, or only the row over the log's first entry.
+    if (parts.empty())
     {
         parts.push_back (rows.GetNewestPart());
     }

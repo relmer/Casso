@@ -44,7 +44,7 @@ public:
     using ChangeFn = std::function<void ()>;
     using Rows     = std::vector<IoLogRow>;
 
-    static constexpr int  kLabelDip = 116;
+    static constexpr int  kLabelDip = 136;
 
     //  `log` is the log whose entries the graph is built from, and `name` the
     //  graph's accessible name.

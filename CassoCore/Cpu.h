@@ -286,8 +286,6 @@ protected:
     Word                  m_lastBranchFrom = 0;
     bool                  m_hasLastBranch  = false;
 
-    Byte                  m_lowestSp       = 0xFF;
-
     // The cycle of the slow-path access in progress; see ReadByte.
     Byte                  m_accessCycle = 0;
 
@@ -347,6 +345,9 @@ protected:
     // table can be unpublished page by page (a watched bus) points it at a
     // table that always has the mapped pages. Null means the read table.
     Byte * const *           m_tracePeekPages   = nullptr;
+
+    // Last, so the fields every instruction uses stay together.
+    Byte                     m_lowestSp         = 0xFF;
 
     // Forced inline: it runs once per instruction while a fetch is observed.
     __forceinline void ObserveFetch (Byte opcode)

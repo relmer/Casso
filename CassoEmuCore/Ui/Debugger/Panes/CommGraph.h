@@ -66,6 +66,7 @@ struct CommLane
     int                       maxLevel  = 1;
     std::wstring              restNote;
     bool                      isState   = false;   // each level is a socket's status, drawn as a band
+    uint32_t                  argb      = 0;       // 0 for a color by the lane's place in the graph
     std::vector<CommSegment>  segments;
     std::vector<CommMark>     marks;
 };

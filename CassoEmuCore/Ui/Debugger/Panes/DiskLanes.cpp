@@ -218,6 +218,7 @@ DiskLanes::Drives DiskLanes::FindDrives (const Rows & rows, size_t end)
             drive.start          = start;
             drive.lane.name      = DiskLogText::GetDrive (event);
             drive.lane.restLevel = 0;
+            drive.lane.argb      = kIdleArgb;
             drive.lane.restNote  = drive.hasMotor ? L"motor off" : L"idle";
             drive.lane.maxLevel  = !drive.hasMotor ? 1 : (event.type == Disk2EventType::Floppy35) ? kTracks35 : kQuarterTracks;
         }
@@ -229,6 +230,12 @@ DiskLanes::Drives DiskLanes::FindDrives (const Rows & rows, size_t end)
             drive.place         = (drive.place < 0) ? *place : drive.place;
             drive.lane.maxLevel = std::max (drive.lane.maxLevel, *place + 1);
         }
+    }
+
+    for (auto & [key, drive] : drives)
+    {
+        drive.floor         = std::max (1, drive.lane.maxLevel / kFloorPart);
+        drive.lane.maxLevel = drive.floor + drive.lane.maxLevel - 1;
     }
 
     SetNames (drives);
@@ -399,7 +406,7 @@ void DiskLanes::AddHead (uint64_t cycle, Range range, Drive & drive)
         return;
     }
 
-    AddSegment ({ .first = drive.reach, .last = cycle, .level = std::max (place, 0) + 1, .argb = kMotorArgb }, range, [&drive, place]
+    AddSegment ({ .first = drive.reach, .last = cycle, .level = GetLevel (drive, place), .argb = kMotorArgb }, range, [&drive, place]
     {
         bool  is35 = drive.lane.name.contains (L"3.5");
 
@@ -450,7 +457,7 @@ void DiskLanes::AddTransfer (const Disk2Event & event, bool isWrite, Range range
         drive.reach = std::max (drive.reach, to);
     }
 
-    segment     = { .first = from, .last = to, .level = std::max (place, 0) + 1, .argb = isWrite ? kWriteArgb : kReadArgb };
+    segment     = { .first = from, .last = to, .level = GetLevel (drive, place), .argb = isWrite ? kWriteArgb : kReadArgb };
     drive.place = place;
 
     AddSegment (segment, range, [&event, isWrite] { return (isWrite ? L"writing " : L"reading ") + GetPlaceText (event); }, drive.lane);

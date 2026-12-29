@@ -286,7 +286,7 @@ std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiThe
 
         if (segment != nullptr)
         {
-            color = m_lanes[i].isState ? GetStateColor ((Byte) segment->level) : (segment->argb != 0) ? segment->argb : GetLaneColor (i);
+            color = m_lanes[i].isState ? GetStateColor ((Byte) segment->level) : (segment->argb != 0) ? segment->argb : GetLineColor (i);
         }
 
         colors.push_back (color == 0 ? GetDimmedTipColor (theme) : DxuiColor::ComputeFillForContrast (color, theme.TooltipBackground(), kMinTextContrast));
@@ -433,6 +433,23 @@ uint32_t CommSignalGraph::GetLaneColor (size_t lane)
 
 
     return FlameGraphView::GetRoutineColor (color);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetLineColor
+//
+//  The color of a lane's line where a segment has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommSignalGraph::GetLineColor (size_t lane) const
+{
+    return (m_lanes[lane].argb != 0) ? m_lanes[lane].argb : GetLaneColor (lane);
 }
 
 
@@ -925,7 +942,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         }
         else
         {
-            PaintLevels (painter, m_lanes[i], y, y + laneH, GetLaneColor (i));
+            PaintLevels (painter, m_lanes[i], y, y + laneH, GetLineColor (i));
         }
 
         painter.FillRect (left, y + laneH - 1.0f, width, 1.0f, theme.Divider());

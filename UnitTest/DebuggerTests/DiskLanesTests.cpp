@@ -111,7 +111,7 @@ public:
         Assert::IsNotNull (read);
         Assert::AreEqual  (L"reading track 17, sector 3", read->note.c_str());
         Assert::IsTrue    (read->argb == DiskLanes::kReadArgb);
-        Assert::AreEqual  (17 * 4 + 1, read->level);
+        Assert::AreEqual  (28 + 17 * 4, read->level, L"the first track is a fifth of the way up");
 
         Assert::IsNotNull (write);
         Assert::AreEqual  (L"writing track 17, sector 4", write->note.c_str());
@@ -158,12 +158,13 @@ public:
 
 
 
-        Assert::AreEqual  (1000, lanes[0].maxLevel);
+        Assert::AreEqual  (1199, lanes[0].maxLevel);
+        Assert::AreEqual  (200 + 2, lanes[0].segments[0].level);
         Assert::AreEqual  (L"idle", lanes[0].restNote.c_str());
         Assert::AreEqual<size_t> (2, lanes[0].segments.size());
         Assert::AreEqual  (L"reading block 2",   lanes[0].segments[0].note.c_str());
         Assert::AreEqual  (L"writing block 999", lanes[0].segments[1].note.c_str());
-        Assert::AreEqual  (1000, lanes[0].segments[1].level);
+        Assert::AreEqual  (1199, lanes[0].segments[1].level);
     }
 
 

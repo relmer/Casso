@@ -128,6 +128,7 @@ public:
     //  A serial lane's color. Data sent has a warm color and data received a
     //  cool one, in both logs.
     static uint32_t     GetLaneColor     (size_t lane);
+    uint32_t            GetLineColor     (size_t lane) const;
     static uint32_t     GetSentColor     () { return GetLaneColor (CommGraph::kTxd); }
     static uint32_t     GetReceivedColor () { return GetLaneColor (CommGraph::kRxd); }
 
