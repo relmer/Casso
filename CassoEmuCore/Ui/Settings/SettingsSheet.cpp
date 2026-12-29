@@ -82,6 +82,7 @@ SettingsSheet::~SettingsSheet()
     if (GetPopupHost() != nullptr)
     {
         GetPopupHost()->SetComposeHook (nullptr);
+        GetPopupHost()->SetDeviceHooks (nullptr, nullptr);
     }
 
     m_compositor.Shutdown();
@@ -291,6 +292,19 @@ HRESULT SettingsSheet::OpenModeless (
                 // that composes never runs one. The finished 2D frame is on
                 // the back buffer now, which is what the scene draws over.
                 m_themeScene.Render (backBufferRtv, widthPx, heightPx);
+            });
+
+        GetPopupHost()->SetDeviceHooks (
+            [this] ()
+            {
+                m_compositor.Shutdown();
+                m_themeScene.ReleaseDevice();
+            },
+            [this] ()
+            {
+                HRESULT  hrCompositor = m_compositor.Initialize (GetPopupHost()->GetDevice(), GetPopupHost()->GetContext());
+
+                IGNORE_RETURN_VALUE (hrCompositor, S_OK);
             });
     }
 

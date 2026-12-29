@@ -363,6 +363,11 @@ EmulatorShell::~EmulatorShell()
     m_updater->CommitPendingUpdateAtExit();
 
     // Native-only ownership teardown.
+    if (m_host)
+    {
+        m_host->SetDeviceHooks (nullptr, nullptr);
+    }
+
     m_uiShell.Shutdown();
     m_window->ShutdownDragDrop();
     m_disks->GetDriveWidgets().UnloadDocument();
@@ -1410,6 +1415,17 @@ HRESULT EmulatorShell::InitializeUiShell()
 
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    m_host->SetDeviceHooks ([this] ()
+                            {
+                                m_renderer->OnDeviceLost();
+                                m_uiShell.OnDeviceLost();
+                            },
+                            [this] ()
+                            {
+                                m_renderer->OnDeviceRestored();
+                                m_uiShell.OnDeviceRestored();
+                            });
 
     //  Chrome text is measured in the face the window draws it in.
     m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);

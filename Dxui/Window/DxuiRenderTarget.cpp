@@ -237,6 +237,25 @@ void DxuiRenderTarget::ReleaseComposeTarget()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiRenderTarget::ReleaseFrameTextures
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiRenderTarget::ReleaseFrameTextures()
+{
+    ReleaseComposeTarget();
+
+    m_savedFrame.Reset();
+    m_isFrameSaved         = false;
+    m_textBoundToOffscreen = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiRenderTarget::EnsureComposeTarget
 //
 //  Lazily (re)creates the offscreen content texture + its RTV / SRV at the

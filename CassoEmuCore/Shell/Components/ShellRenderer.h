@@ -125,6 +125,10 @@ public:
 
     HRESULT InitializeRenderer              ();
 
+    // The host's Direct3D device is being replaced.
+    void    OnDeviceLost                    ();
+    void    OnDeviceRestored                ();
+
     // The monitor this machine ships with, from its config rather than from
     // its name. Both the desk scene's mesh and the screen's default color
     // come from the one answer, so they cannot disagree about what is

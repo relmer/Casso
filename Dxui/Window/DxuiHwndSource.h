@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "DxuiRenderTarget.h"
+#include "Window/DxuiDeviceWatch.h"
 #include "Core/DxuiPanel.h"
 #include "Core/DxuiFocusManager.h"
 #include "Core/DxuiDpiScaler.h"
@@ -723,6 +724,19 @@ public:
     //  Passing a null function clears any previously-installed hook.
     //
     void  SetAfterPaintHook  (std::function<void(ID3D11RenderTargetView *, int, int)> hook);
+
+    //
+    //  For a consumer that creates resources on GetDevice(). When the system
+    //  removes the device, as a driver update does, the host replaces it at
+    //  the next frame. `onLost` must release everything made from the old
+    //  device and swap chain: Windows doesn't create a second swap chain for
+    //  a window while anything refers to the first. `onRestored` makes it all
+    //  again from GetDevice(), GetContext() and GetSwapChain(). onLost can be
+    //  called more than once before onRestored, when a new device is lost too.
+    //  What draws only through the painter and text renderer needs neither.
+    //
+    void  SetDeviceHooks     (std::function<void()> onLost, std::function<void()> onRestored);
+
     const std::function<void(ID3D11RenderTargetView *, int, int)> &  AfterPaintHook  () const override { return m_afterPaintHook; }
 
     //  Set the composited-visual opacity (0..1). No-op unless the window was
@@ -917,12 +931,21 @@ private:
     // primary monitor with no anchor. False when the system will not say.
     static bool           TryGetAnchorWorkArea (HWND anchorHwnd, RECT & outWork);
 
-    HRESULT  CreateDeviceAndSwapChain  ();
+    HRESULT  CreateDevice              (ComPtr<ID3D11Device> & outDevice, ComPtr<ID3D11DeviceContext> & outContext);
+    HRESULT  CreateSwapChain           (SIZE sizePx);
     HRESULT  CreateFrameWait           ();
     void     WaitForFrameSlot          ();
     HRESULT  CreateRenderResources     ();
     void     ReleaseRenderResources    ();
     HRESULT  CreateBackBufferRtv       ();
+
+    //  Replacing a device the system removed; see DxuiHwndSourceDevice.cpp.
+    void     WatchDevice               ();
+    void     NoteDeviceResult          (HRESULT hrResult);
+    void     MarkDeviceLost            ();
+    bool     EnsureDevice              ();
+    HRESULT  RecoverDevice             ();
+    void     ReleaseLostDevice         ();
     void     ReleaseBackBufferRtv      ();
     void     ResizeSwapChain           (UINT widthPx, UINT heightPx);
     void     PaintPump                 ();
@@ -1006,6 +1029,11 @@ private:
     static constexpr UINT    s_kDefaultDpi           = 96;
     static constexpr LONG    s_kExtendFrameInsetPx   = 1;
     static constexpr size_t  s_kPopupPoolInitialSize = 3;
+
+    // Host-owned WM_TIMER id that runs while the Direct3D device is gone and a
+    // new one could not be created yet.
+    static constexpr UINT_PTR  s_kDeviceRetryTimerId = 0xDCE3;
+
     static constexpr DWORD   s_kFrameWaitMs          = 50;   // three frames at 60 Hz; see WaitForFrameSlot
     static constexpr int     s_kMaxShownWaits        = 4;    // compositions; see WaitForFrameShown
 
@@ -1049,6 +1077,11 @@ private:
     ComPtr<ID3D11RenderTargetView>    m_rtv;
     UINT                              m_swapChainFlags     = 0;         // what ResizeBuffers must pass back
     HANDLE                            m_frameWait          = nullptr;   // CreateParams::paceFrames' frame latency waitable
+    DxuiDeviceWatch                   m_deviceWatch;
+    bool                              m_isDeviceLost       = false;     // until RecoverDevice succeeds
+    bool                              m_isRecoveringDevice = false;
+    ULONGLONG                         m_nextDeviceTryMs    = 0;         // GetTickCount64
+    SIZE                              m_lostBufferPx       = {};        // the lost swap chain's
 
     // Composited-transparent mode (CreateParams::composited): the HWND
     // carries WS_EX_NOREDIRECTIONBITMAP and the swap chain is bound to
@@ -1095,6 +1128,8 @@ private:
     std::function<LRESULT (POINT)>                         m_hitTestDelegate;
     std::function<void()>                                  m_beforePresentHook;
     std::function<void(ID3D11RenderTargetView *, int, int)> m_afterPaintHook;
+    std::function<void()>                                  m_deviceLostHook;
+    std::function<void()>                                  m_deviceRestoredHook;
     std::function<bool()>                                                       m_overlayActiveHook;
     std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_overlayPaintHook;
     std::function<bool()>                                                       m_topLayerActiveHook;

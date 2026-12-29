@@ -356,7 +356,6 @@ HRESULT D3DRenderer::UploadAndComposite (ID3D11RenderTargetView * dstRtv, const 
 
 
     BAIL_OUT_IF (m_context == nullptr || dstRtv == nullptr, S_OK);
-    BAIL_OUT_IF (m_deviceRemoved,                           S_OK);
 
     // Minimized (or mid-resize to zero): nothing to composite, and the CRT
     // post-process rejects the empty target. Skip; resumes on restore.
@@ -457,7 +456,6 @@ HRESULT D3DRenderer::UploadAndCompositeOffscreen (const uint32_t * framebuffer, 
 
 
     BAIL_OUT_IF (m_context == nullptr,                     S_OK);
-    BAIL_OUT_IF (m_deviceRemoved,                          S_OK);
     BAIL_OUT_IF (m_backBufferW <= 0 || m_backBufferH <= 0, S_OK);
     BAIL_OUT_IF (pictureW <= 0 || pictureH <= 0,           S_OK);
 

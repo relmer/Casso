@@ -164,6 +164,24 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SettingsPreviewScene::ReleaseDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPreviewScene::ReleaseDevice()
+{
+    m_previewScene.ReleaseDevice();
+
+    m_previewSceneReady = false;
+    m_previewSceneTried = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LoadPreviewSceneModels
 //
 //  The same pairing rule the shell uses: the //c gets its platinum monitor

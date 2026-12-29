@@ -356,8 +356,9 @@ public:
     struct StaticMesh
     {
         ComPtr<ID3D11Buffer>  buffer;
-        size_t                vertexCount = 0;
-        uint32_t              revision    = 0;
+        size_t                vertexCount  = 0;
+        uint32_t              revision     = 0;
+        uint32_t              deviceSerial = 0;   // the device the buffer was made on
     };
 
     // DrawTriangles for geometry that does not change every frame, which in
@@ -453,6 +454,11 @@ private:
 
     ID3D11Device        *             m_device  = nullptr;   // non-owning
     ID3D11DeviceContext *             m_context = nullptr;   // non-owning
+
+    //  A new number for each Initialize, so a mesh's buffer from an earlier
+    //  device isn't drawn with this one.
+    static inline uint32_t            s_lastDeviceSerial = 0;
+    uint32_t                          m_deviceSerial     = 0;
 
     ComPtr<ID3D11VertexShader>        m_vs;
     ComPtr<ID3D11PixelShader>         m_ps;

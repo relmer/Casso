@@ -99,6 +99,9 @@ protected:
     //  subclass calls this on resize so RenderFrame reallocates at the new size.
     void     ReleaseComposeTarget ();
 
+    //  Drop every texture made from the device, before it is replaced.
+    void     ReleaseFrameTextures ();
+
     // Subclass surface contract
     //  The subclass owns the concrete output; RenderFrame drives these.
 

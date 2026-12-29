@@ -106,6 +106,8 @@ Entries before versioning was introduced use dates only.
   indexed and read-modify-write instructions.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+- Redraw the windows after a graphics driver update or reset. They used to stay
+  blank until Casso was restarted.
 
 #### Casso Explorer
 

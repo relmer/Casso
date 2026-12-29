@@ -32,7 +32,11 @@ class SettingsPreviewScene
 public:
     explicit SettingsPreviewScene (SettingsSheet & sheet) : m_sheet (sheet) {}
 
-    void  Render (ID3D11RenderTargetView * rtv, int widthPx, int heightPx);
+    void  Render        (ID3D11RenderTargetView * rtv, int widthPx, int heightPx);
+
+    //  The sheet's Direct3D device is being replaced. The next Render that
+    //  needs the scene sets it up again.
+    void  ReleaseDevice ();
 
 private:
     HRESULT  LoadModels ();

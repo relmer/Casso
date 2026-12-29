@@ -1811,15 +1811,11 @@ void DxuiPopupHost::ShowDrawn()
 
 HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx)
 {
-    HRESULT                hr            = S_OK;
-    DWORD                  style         = WS_POPUP;
-    DWORD                  exStyle       = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-    int                    widthPx       = placedRectScreenPx.right  - placedRectScreenPx.left;
-    int                    heightPx      = placedRectScreenPx.bottom - placedRectScreenPx.top;
-    ComPtr<IDXGIDevice>    dxgiDevice;
-    ComPtr<IDXGIAdapter>   dxgiAdapter;
-    ComPtr<IDXGIFactory2>  dxgiFactory;
-    DXGI_SWAP_CHAIN_DESC1  scd           = {};
+    HRESULT  hr       = S_OK;
+    DWORD    style    = WS_POPUP;
+    DWORD    exStyle  = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+    int      widthPx  = placedRectScreenPx.right  - placedRectScreenPx.left;
+    int      heightPx = placedRectScreenPx.bottom - placedRectScreenPx.top;
 
 
 
@@ -1865,32 +1861,7 @@ HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx
 
     if (m_swapChain == nullptr)
     {
-        hr = m_device->QueryInterface (IID_PPV_ARGS (dxgiDevice.GetAddressOf()));
-        CHRA (hr);
-
-        hr = dxgiDevice->GetAdapter (dxgiAdapter.GetAddressOf());
-        CHRA (hr);
-
-        hr = dxgiAdapter->GetParent (IID_PPV_ARGS (dxgiFactory.GetAddressOf()));
-        CHRA (hr);
-
-        scd.Width            = (UINT) (widthPx  > 0 ? widthPx  : 1);
-        scd.Height           = (UINT) (heightPx > 0 ? heightPx : 1);
-        scd.Format           = DXGI_FORMAT_B8G8R8A8_UNORM;
-        scd.SampleDesc.Count = 1;
-        scd.BufferUsage      = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        scd.BufferCount      = 2;
-        scd.Scaling          = DXGI_SCALING_STRETCH;
-        scd.SwapEffect       = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        scd.AlphaMode        = DXGI_ALPHA_MODE_PREMULTIPLIED;
-
-        hr = dxgiFactory->CreateSwapChainForComposition (m_device,
-                                                         &scd,
-                                                         nullptr,
-                                                         m_swapChain.GetAddressOf());
-        CHRA (hr);
-
-        hr = CreateComposition (widthPx, heightPx);
+        hr = CreateSwapChain (widthPx, heightPx);
         CHRA (hr);
     }
     else
@@ -1914,6 +1885,148 @@ HRESULT DxuiPopupHost::CreateHwndAndComposition (const RECT & placedRectScreenPx
 Error:
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CreateSwapChain
+//
+//  The popup's swap chain and its composition visual.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::CreateSwapChain (int widthPx, int heightPx)
+{
+    HRESULT                hr          = S_OK;
+    ComPtr<IDXGIDevice>    dxgiDevice;
+    ComPtr<IDXGIAdapter>   dxgiAdapter;
+    ComPtr<IDXGIFactory2>  dxgiFactory;
+    DXGI_SWAP_CHAIN_DESC1  scd         = {};
+
+
+
+    hr = m_device->QueryInterface (IID_PPV_ARGS (dxgiDevice.GetAddressOf()));
+    CHRA (hr);
+
+    hr = dxgiDevice->GetAdapter (dxgiAdapter.GetAddressOf());
+    CHRA (hr);
+
+    hr = dxgiAdapter->GetParent (IID_PPV_ARGS (dxgiFactory.GetAddressOf()));
+    CHRA (hr);
+
+    scd.Width            = (UINT) (widthPx  > 0 ? widthPx  : 1);
+    scd.Height           = (UINT) (heightPx > 0 ? heightPx : 1);
+    scd.Format           = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scd.SampleDesc.Count = 1;
+    scd.BufferUsage      = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scd.BufferCount      = 2;
+    scd.Scaling          = DXGI_SCALING_STRETCH;
+    scd.SwapEffect       = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    scd.AlphaMode        = DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+    hr = dxgiFactory->CreateSwapChainForComposition (m_device,
+                                                     &scd,
+                                                     nullptr,
+                                                     m_swapChain.GetAddressOf());
+    CHRA (hr);
+
+    hr = CreateComposition (widthPx, heightPx);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::OnDeviceLost
+//
+//  The window that owns the device is replacing it. A popup that is open stays
+//  open, with nothing drawn in it until OnDeviceRestored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::OnDeviceLost()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_renderReady)
+    {
+        ReleaseBackBufferRtv();
+        m_comp.reset();
+        m_swapChain.Reset();
+        m_backBufferSizePx = {};
+
+        m_painter.Shutdown();
+        m_textRenderer.Shutdown();
+
+        m_renderReady = false;
+        m_device      = nullptr;
+        m_context     = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::OnDeviceRestored
+//
+//  A closed popup gets its swap chain the next time it opens. An open one is
+//  drawn again, or closed if that fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::OnDeviceRestored (ID3D11Device * device, ID3D11DeviceContext * context)
+{
+    HRESULT  hr     = S_OK;
+    SIZE     sizePx = { m_windowRectScreenPx.right  - m_windowRectScreenPx.left,
+                        m_windowRectScreenPx.bottom - m_windowRectScreenPx.top };
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    BAIL_OUT_IF (!m_initialized || m_testMode, S_OK);
+
+    m_device  = device;
+    m_context = context;
+
+    hr = m_painter.Initialize (device, context);
+    CHRA (hr);
+
+    hr = m_textRenderer.Initialize (device);
+    CHRA (hr);
+
+    m_renderReady = true;
+
+    if (m_open && m_hwnd != nullptr)
+    {
+        hr = CreateSwapChain (sizePx.cx, sizePx.cy);
+        CHRA (hr);
+
+        hr = CreateBackBufferRtv();
+        CHRA (hr);
+
+        ApplyAcrylic();
+        RenderNow();
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        Close (0);
+    }
 }
 
 
