@@ -280,7 +280,7 @@ public:
         DriveTestWalkAsserts::AssertPageWalk (rig.page, L"Run on a disk");
         DriveTestWalkAsserts::WalkPage (rig.page, DriveTestWalkAsserts::kMaxStops, true, stops);
 
-        Assert::AreEqual<size_t> (5, stops.size(), L"the link, the label, the check box, the button, and the sectors");
+        Assert::AreEqual<size_t> (6, stops.size(), L"the link, the label, the check box, the choice of the disk, the button, and the sectors");
     }
 
 
@@ -345,6 +345,7 @@ public:
         rig.page.ClearFocus();
         rig.page.HandleFocusEntered (true);
         rig.page.HandleTabKey (DriveTestWalkAsserts::MakeTab (false));
+        rig.page.HandleTabKey (DriveTestWalkAsserts::MakeTab (false));
         rig.Press (VK_RETURN);
 
         Assert::IsTrue (rig.opened == std::vector<std::string> { rig.fixture.driveId }, L"the drive's test page");
@@ -354,7 +355,7 @@ public:
 
         DriveTestWalkAsserts::WalkPage (rig.page, DriveTestWalkAsserts::kMaxStops, true, stops);
 
-        Assert::AreEqual<size_t> (2, stops.size(), L"the link and the sectors, with the button disabled");
+        Assert::AreEqual<size_t> (3, stops.size(), L"the link, the choice of the disk, and the sectors, with the button disabled");
     }
 
 
