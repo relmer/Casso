@@ -384,6 +384,7 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
         }
 
         m_built.clear();
+        m_requestedRange.reset();
         m_wholeRange = range;
         m_isFlameDue = false;
         m_zoomDueMs.reset();
@@ -592,6 +593,13 @@ void ProfileTimelineNavigator::Request (const Range & range)
         return;
     }
 
+    //  A second request for the cycles being built would start the build over.
+    if (m_owner.IsBuilding() && m_requestedRange == range)
+    {
+        return;
+    }
+
+    m_requestedRange = range;
     m_owner.RunProfile (std::format ("HISTORY CYCLES {} {}", range.first, range.second).c_str());
 }
 

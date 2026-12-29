@@ -21,8 +21,9 @@ struct DxuiMouseEvent;
 //
 //  IProfileNavigatorOwner
 //
-//  The pane a ProfileTimelineNavigator calls: to build a profile, and to
-//  fill its list again once the lists' profile changes.
+//  The pane a ProfileTimelineNavigator calls: to build a profile, to test
+//  whether a build is under way, and to fill its list again once the lists'
+//  profile changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,6 +34,7 @@ public:
 
     virtual void  RunProfile (const char * words) = 0;
     virtual void  Refresh    () = 0;
+    virtual bool  IsBuilding () const = 0;
 };
 
 
@@ -189,6 +191,7 @@ private:
     std::optional<Range>         m_wholeRange;   // the cycles of the profile with no zoom
     std::optional<Range>         m_listsRange;      // the cycles of m_lists
     std::optional<Range>         m_timelineRange;   // the cycles of the timeline's profile
+    std::optional<Range>         m_requestedRange;  // the cycles of the build started last
     std::optional<Range>         m_region;
     bool                         m_isFlameDue     = false;   // the lists' next profile is drawn at the state's flame graph zoom
     int64_t                      m_lastWheelMs    = 0;

@@ -78,7 +78,7 @@ public:
 
     //  Builds the profile of the period the user chose, and saves the choice for the next session.
     void  ChoosePeriod (size_t period);
-    bool  IsBuilding   () const { return m_isBuilding; }
+    bool  IsBuilding   () const override { return m_isBuilding; }
     bool  IsPeriodDue  () const { return m_isPeriodDue; }
     bool  IsBarShown   () const { return m_isBarShown; }
 

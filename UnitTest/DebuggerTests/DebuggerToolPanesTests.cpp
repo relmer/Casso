@@ -826,6 +826,14 @@ namespace DebuggerToolPanesTests
             Assert::IsTrue (pane.GetNavigator().GetZoom().GetState().view == ProfileZoom::Range ((int64_t) from, (int64_t) to), L"the timeline didn't zoom");
             Assert::AreEqual ((size_t) 2, host.commands.size(), L"its profile is built");
 
+            //  A zoom to the region during that build doesn't start it over.
+            snapshot                  = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->profileProgress = 0.7;
+            window.TakeSnapshot (snapshot);
+            Assert::IsTrue   (pane.GetNavigator().ZoomToRegion());
+            Assert::IsTrue   (pane.GetNavigator().GoBack());
+            Assert::AreEqual ((size_t) 2, host.commands.size(), L"one build of the region");
+
             //  The next snapshots are a running machine's, with the profile
             //  built from history in place of the paused machine's.
             snapshot                         = std::make_shared<DebuggerViewSnapshot> (*snapshot);
@@ -835,6 +843,7 @@ namespace DebuggerToolPanesTests
             built->byAddress                 = built->byOpcode;
             snapshot->builtProfile           = built;
             snapshot->isPaused               = false;
+            snapshot->profileProgress.reset();
             snapshot->profile.reset();
             snapshot->profileByAddress.reset();
             window.TakeSnapshot (snapshot);
