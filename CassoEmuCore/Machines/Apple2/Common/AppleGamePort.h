@@ -4,6 +4,7 @@
 #include "Core/MemoryDevice.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Machines/Apple2/Common/PaddleTimers.h"
 
 class IInputEventSink;
 class CassettePort;
@@ -73,21 +74,17 @@ private:
     static constexpr int      s_knButtonCount           = 3;
     static constexpr int      s_knHostButtonCount       = 2;
     static constexpr Word     s_kwPaddle0Address        = 0xC064;
-    static constexpr int      s_knPaddleAxisCount       = 4;
+    static constexpr int      s_knPaddleAxisCount       = PaddleTimers::s_knAxisCount;
     static constexpr Word     s_kwPaddleTimerStrobe     = 0xC070;
 
-    // PREAD's poll loop advances its counter once per ~11 CPU cycles, so an
-    // axis holds bit 7 for position*11 cycles to yield a returned count equal
-    // to the position. Matches the //e game-port full-scale read (~2.82 ms).
-    static constexpr uint64_t s_knPaddleCyclesPerUnit = 11;
-
-    Byte ReadButton        (Word address) const;
-    Byte ReadPaddle        (Word address) const;
-    void EmitHostPaddle    (int axis, Byte value);
-    void EmitHostButton    (int index, bool pressed);
-    void EmitButtonRead    (Word address, Byte value);
-    void EmitPaddleTrigger ();
-    void EmitPaddleRead    (Word address, Byte value);
+    Byte ReadButton         (Word address) const;
+    Byte ReadPaddle         (Word address) const;
+    void StrobePaddleTimers ();
+    void EmitHostPaddle     (int axis, Byte value);
+    void EmitHostButton     (int index, bool pressed);
+    void EmitButtonRead     (Word address, Byte value);
+    void EmitPaddleTrigger  ();
+    void EmitPaddleRead     (Word address, Byte value);
 
     // Bit 7 of a paddle read whose one-shot is still timing: what an input
     // with no potentiometer connected reads forever.
@@ -97,7 +94,7 @@ private:
     const SiriusJoyport  * m_joyport                                    = nullptr;
     CassettePort         * m_cassettePort                               = nullptr;
     const uint64_t       * m_cpuCycleSource                             = nullptr;
-    uint64_t               m_paddleTriggerCycle                         = 0;
+    PaddleTimers           m_paddleTimers;
     atomic<bool>           m_buttonState[s_knButtonCount]               = {};
     atomic<Byte>           m_paddlePosition[s_knPaddleAxisCount];
     int                    m_lastEmittedButton[s_knButtonCount]         = { -1, -1, -1 };

@@ -17,6 +17,8 @@ Entries before versioning was introduced use dates only.
 - GH #96: Fix saved settings that a machine switch ignored until the next launch:
   drive sounds, tape settings, write protection, fast disk loading and the //c
   80/40 and keyboard switches.
+- GH #192: Fix paddle and joystick readings in programs that trigger the paddle
+  timers again before all of them finish.
 
 #### Casso Explorer
 
