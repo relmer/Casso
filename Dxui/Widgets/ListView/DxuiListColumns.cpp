@@ -348,7 +348,8 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
 //  title against the next column's separator. A heading too short for the
 //  chevron above has room for it at the right end, in every column, so a
 //  click that sorts doesn't resize the column; a funnel takes room there
-//  too.
+//  too. So does a filter button, which is there only under the pointer or with
+//  the keyboard. Explorer's button is over the end of a long title instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -363,7 +364,7 @@ int DxuiListColumns::GetTitleExtraPx (size_t column, int padPx) const
         extra += (int) std::ceil (m_list.m_scaler.ToPxf (DxuiListHeader::s_kFilterGlyphDip));
     }
 
-    if (m_list.m_header.IsSortAboveTitle() && m_list.m_header.IsFilterAlwaysShown() && column < m_list.m_columns.size() && m_list.m_columns[column].filterable)
+    if (m_list.m_header.IsSortAboveTitle() && (m_list.m_header.IsFilterAlwaysShown() || !m_list.m_explorerDetails) && column < m_list.m_columns.size() && m_list.m_columns[column].filterable)
     {
         extra += (std::max) (0, m_list.m_scaler.ToPx (DxuiListHeader::s_kChevronDip) - GetCellPadRightPx());
     }

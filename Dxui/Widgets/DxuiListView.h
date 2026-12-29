@@ -641,7 +641,7 @@ public:
     void  SetColumnFilter       (size_t column, bool filterable, bool filtered);
 
     //  Whether each filterable heading has its chevron at all times, and not
-    //  only under the pointer.
+    //  only under the pointer or with the keyboard.
     void  SetFilterAlwaysShown  (bool isShown)                   { m_header.m_isFilterShown = isShown; }
 
     //  The column whose filter menu is open, drawn as hovered until the menu

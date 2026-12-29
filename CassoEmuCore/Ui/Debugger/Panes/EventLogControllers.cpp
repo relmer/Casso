@@ -113,7 +113,6 @@ void EventLogController::ConfigureColumnFilters()
         ShowColumnFilter ((size_t) column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom });
     });
 
-    m_list->SetFilterAlwaysShown (true);
     ShowFilterState();
 }
 

@@ -240,8 +240,11 @@ void DxuiListHeader::PaintHeader (
         float    filterW     = HasFunnel (c) ? m_list.m_scaler.ToPxf (s_kFilterGlyphDip) : 0.0f;
         float    sortW       = (hasSort && !sortAbove) ? m_list.m_scaler.ToPxf (s_kSortGlyphDip) : 0.0f;
         float    titlePad    = (float) m_list.m_columnSizing.GetHeaderTitlePadPx (c);
-        //  A sort arrow at the right end is left of the filter button.
-        float    endPad      = (m_list.m_columns[c].filterable && (m_isFilterShown || (hasSort && !sortAbove))) ? (std::max) (cellPadR, m_list.m_scaler.ToPxf ((float) s_kChevronDip)) : cellPadR + filterW;
+        bool     isHot       = (int) c == m_hoverCol || (int) c == m_openFilterCol || (int) c == m_focusedHeaderCol;
+        bool     hasFilter   = m_list.m_columns[c].filterable && (isHot || m_isFilterShown || m_list.m_columns[c].filtered) && !dragged;
+        //  A title ends left of the filter button while the button is there,
+        //  and so does a sort arrow at the right end.
+        float    endPad      = (hasFilter || (m_list.m_columns[c].filterable && hasSort && !sortAbove)) ? (std::max) (cellPadR, m_list.m_scaler.ToPxf ((float) s_kChevronDip)) : cellPadR + filterW;
         float    titleW      = (float) colWPx[c] - titlePad - endPad - sortW;
         float    shift       = 0.0f;
 
@@ -304,12 +307,10 @@ void DxuiListHeader::PaintHeader (
         }
 
         //  File Explorer's filter button, at the cell's right end while the
-        //  header is hovered or its menu is open, and always while the column
-        //  is filtered: a hairline at its left edge while hovered or open, and
-        //  a small chevron.
-        bool  isHot = (int) c == m_hoverCol || (int) c == m_openFilterCol;
-
-        if (m_list.m_columns[c].filterable && (isHot || m_isFilterShown || m_list.m_columns[c].filtered) && !dragged)
+        //  header is hovered, has the keyboard, or has its menu open, and
+        //  always while the column is filtered: a hairline at its left edge
+        //  except when only filtered, and a small chevron.
+        if (hasFilter)
         {
             float     chevronW = (float) m_list.m_scaler.ToPxf ((float) s_kChevronDip);
             float     left     = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - chevronW;
@@ -1490,7 +1491,8 @@ bool DxuiListHeader::HasFunnel (size_t column) const
 //
 //  A header of the default height, or taller, has the chevron above the
 //  titles, as File Explorer's does. A shorter one has it there only while
-//  the space above a centered title is enough for it.
+//  the space above a centered line is enough for it, with the space a line
+//  has above its capitals.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
