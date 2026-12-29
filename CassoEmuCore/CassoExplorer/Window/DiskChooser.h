@@ -16,7 +16,7 @@ struct ExplorerContext;
 //
 //  DiskChooser
 //
-//  Changes the disk a saved run is on, with the dialog or with a disk that is
+//  Changes the disk saved runs are on, with the dialog or with a disk that is
 //  already picked. The runs and the tree are loaded again after a change, and a
 //  change that can't be saved has a message box.
 //
@@ -29,8 +29,8 @@ public:
 
     DiskChooser (ExplorerContext & context, IDriveTestHost & host, DriveTestServices & services, ReloadFn reload);
 
-    bool  Choose (const std::string & runId);
-    bool  Apply  (const std::string & runId, const DiskChoice & choice);
+    bool  Choose (const std::vector<std::string> & runIds);
+    bool  Apply  (const std::vector<std::string> & runIds, const DiskChoice & choice);
 
 private:
     ExplorerContext    & m_context;

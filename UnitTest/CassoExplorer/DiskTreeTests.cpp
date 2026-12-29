@@ -7,6 +7,7 @@
 #include "CassoExplorer/Model/DiskPageModel.h"
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
+#include "CassoExplorer/Model/RunDrop.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/SurfaceTest.h"
@@ -33,6 +34,10 @@ public:
     static constexpr const char  * kA = DiskRunFixtures::kDiskA;
     static constexpr const char  * kB = DiskRunFixtures::kDiskB;
     static constexpr const char  * kC = DiskRunFixtures::kDiskC;
+
+    static constexpr const char  * kWork9  = "99999999999999999999999999999999";
+    static constexpr const char  * kWork10 = "10101010101010101010101010101010";
+    static constexpr const char  * kOtherC = "C2C2C2C2C2C2C2C2C2C2C2C2C2C2C2C2";
 
     using Places = std::vector<std::pair<int, int>>;
 
@@ -590,7 +595,7 @@ public:
 
     //  The menu
 
-    TEST_METHOD (Menu_OfADisk_HasRenameAndDelete)
+    TEST_METHOD (Menu_OfADisk_HasRenameSwapSidesAndDelete)
     {
         World                            world;
         std::wstring                     selectId;
@@ -600,9 +605,10 @@ public:
 
 
 
-        Assert::AreEqual<size_t> (2, entries.size());
+        Assert::AreEqual<size_t> (3, entries.size());
         Assert::IsTrue (entries[0].action == DriveTestTreeAction::Rename);
-        Assert::IsTrue (entries[1].action == DriveTestTreeAction::Delete && entries[1].isEnabled);
+        Assert::IsTrue (entries[1].action == DriveTestTreeAction::SwapSides && entries[1].label == L"&Swap sides");
+        Assert::IsTrue (entries[2].action == DriveTestTreeAction::Delete && entries[2].isEnabled);
 
         AssertSucceeded (DriveTestTreeActions::Rename (world.store, disk, L" Old boot disk ", selectId));
         Assert::AreEqual (std::string ("Old boot disk"), world.store.FindDisk (kB)->label);
@@ -628,8 +634,9 @@ public:
 
 
 
-        Assert::AreEqual<size_t> (1, entries.size());
+        Assert::AreEqual<size_t> (2, entries.size());
         Assert::IsTrue (entries[0].action == DriveTestTreeAction::Rename && entries[0].isEnabled);
+        Assert::IsTrue (entries[1].action == DriveTestTreeAction::SwapSides);
         Assert::AreEqual (std::wstring (L"Boot disk"), DriveTestTreeActions::GetLabel (world.store.GetCatalog(), side));
 
         AssertSucceeded (DriveTestTreeActions::Rename (world.store, side, L"Games", selectId));
@@ -651,5 +658,267 @@ public:
 
         Assert::IsFalse (DriveTestTreeActions::CanRename (world.store.GetCatalog(), disk), L"a disk with two labels has no single one to change");
         Assert::IsFalse (DriveTestTreeActions::GetMenu (world.store.GetCatalog(), disk, {})[0].isEnabled);
+    }
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  The order of the disks, and their sides
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    static std::wstring  GetDiskLabels (const World & world)
+    {
+        std::vector<DxuiTreeNode>  roots;
+        std::wstring               text;
+
+
+
+        DiskTreeNodes::Append (world.store.GetCatalog(), world.runs, roots);
+
+        for (const DxuiTreeNode & disk : roots[0].children)
+        {
+            text += text.empty() ? disk.label : L", " + disk.label;
+        }
+
+        return text;
+    }
+
+
+
+
+
+    TEST_METHOD (Order_IsByLatestTestUntilByNameIsChosen)
+    {
+        World                            world;
+        DiagnosticStore                  loaded  (world.fs, L"C:/Profile");
+        DriveTestSelection               group   = Select (DriveTestNodeKind::Disks, "");
+        std::vector<DriveTestMenuEntry>  entries;
+
+
+
+        AssertSucceeded (world.store.AddDiskByName (kC, "Archive", DiskSide::A));
+        AssertSucceeded (world.store.AddDiskByName (kWork10, "Work 10", DiskSide::A));
+        AssertSucceeded (world.store.AddDiskByName (kWork9, "Work 9",  DiskSide::A));
+
+        world.Read (world.d1, kC,   "10:00");
+        world.Read (world.d1, kWork9, "11:00");
+        world.Read (world.d2, kB,   "12:00");
+
+        Assert::AreEqual (std::wstring (L"Boot disk, Work 9, Archive, Work 10"), GetDiskLabels (world), L"side B's test counts, and a disk with none is last");
+
+        entries = DriveTestTreeActions::GetMenu (world.store.GetCatalog(), group, {});
+        Assert::AreEqual<size_t> (2, entries.size());
+        Assert::IsTrue (entries[0].action == DriveTestTreeAction::SortByLatest && *entries[0].isChosen && !*entries[1].isChosen);
+
+        AssertSucceeded (DriveTestTreeActions::SetDiskOrder (world.store, DiskOrder::Name));
+        Assert::AreEqual (std::wstring (L"Archive, Boot disk, Work 9, Work 10"), GetDiskLabels (world));
+
+        AssertSucceeded (loaded.Load());
+        Assert::IsTrue (loaded.GetCatalog().diskOrder == DiskOrder::Name, L"the order is saved");
+    }
+
+
+
+
+
+    TEST_METHOD (SwapSides_MovesTheRunsToTheOtherSide)
+    {
+        World               world;
+        std::wstring        selectId;
+        std::string         run  = world.Read (world.d1, kA, "10:00");
+        DriveTestSelection  disk = Select (DriveTestNodeKind::Disk, kA);
+        DriveTestSelection  one  = Select (DriveTestNodeKind::Disk, kC);
+
+
+
+        AssertSucceeded  (DriveTestTreeActions::SwapSides (world.store, disk, selectId));
+        Assert::IsTrue   (world.store.FindDisk (world.GetDiskOf (run))->side == DiskSide::B);
+        Assert::IsTrue   (world.store.FindDisk (kB)->side == DiskSide::A);
+        Assert::AreEqual (DiskTreeNodes::MakeDiskId (kB), selectId, L"the disk's row has its side A's ID");
+
+        AssertSucceeded  (world.store.AddDiskByName (kC, "One side", DiskSide::A));
+        Assert::AreEqual (std::wstring (L"Change to &side B"), DriveTestTreeActions::GetMenu (world.store.GetCatalog(), one, {})[1].label);
+        AssertSucceeded  (DriveTestTreeActions::SwapSides (world.store, one, selectId));
+        Assert::IsTrue   (world.store.FindDisk (kC)->side == DiskSide::B);
+        Assert::AreEqual (DiskTreeNodes::MakeDiskId (kC), selectId);
+    }
+
+
+
+
+
+    TEST_METHOD (Running_TestForADisk_IsAboveTheRunsOfItsDrive)
+    {
+        World                      world;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<RunningTest>   running = { { world.d1, kB, L"read test" }, { world.d2, "", L"speed" } };
+
+
+
+        DiskTreeNodes::Append (world.store.GetCatalog(), world.runs, roots, running);
+
+        const DxuiTreeNode  & side = roots[0].children[0].children[1];
+
+        Assert::IsTrue   (roots[0].children[0].children[0].children.empty(), L"side A isn't being read");
+        Assert::AreEqual<size_t> (1, side.children[0].children.size(), L"only the drive that reads this side");
+        Assert::AreEqual (DiskTreeNodes::MakeRunningId (kB, world.d1), side.children[0].children[0].children[0].id);
+        Assert::AreEqual (std::wstring (L"Running: read test"),        side.children[0].children[0].children[0].label);
+
+        world.Read (world.d1, kB, "10:00");
+        roots.clear();
+        DiskTreeNodes::Append (world.store.GetCatalog(), world.runs, roots, running);
+        Assert::AreEqual<size_t> (2, roots[0].children[0].children[1].children[0].children[0].children.size());
+        Assert::IsTrue (roots[0].children[0].children[1].children[0].children[0].children[0].iconActivity, L"above the saved run");
+    }
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  Runs that are dropped
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    static DriveTestSelection  SelectRun (const std::string & driveId, const std::string & runId)
+    {
+        DriveTestSelection  selection = Select (DriveTestNodeKind::Run, "", driveId);
+
+
+
+        selection.runId = runId;
+
+        return selection;
+    }
+
+
+
+
+
+    TEST_METHOD (Assign_ARunToTheOtherSideOfItsDisk_ChangesOnlyThatRun)
+    {
+        World        world;
+        std::string  first  = world.Read (world.d1, kA, "10:00");
+        std::string  second = world.Read (world.d1, kA, "11:00");
+        std::string  diskId;
+
+
+
+        AssertSucceeded (DiskAssignment::ApplyAll (world.store, world.runs, { first }, DiskChoice { kA, "", DiskSide::B }, diskId));
+        world.Reload();
+
+        Assert::AreEqual (std::string (kB), world.GetDiskOf (first));
+        Assert::AreEqual (std::string (kA), world.GetDiskOf (second));
+        Assert::IsNotNull (world.store.FindDisk (kA), L"both sides are in the catalog");
+    }
+
+
+
+
+
+    TEST_METHOD (Assign_SeveralRuns_AddsANewDiskOnceAndMergesADiskOnce)
+    {
+        World        world;
+        std::string  loose  = world.Read (world.d1, "", "09:00");
+        std::string  first  = world.Read (world.d1, kC, "10:00");
+        std::string  second = world.Read (world.d2, kC, "11:00");
+        std::string  diskId;
+
+
+
+        AssertSucceeded (world.store.AddDisk (kC, "Scratch disk 1", false));
+        AssertSucceeded (DiskAssignment::ApplyAll (world.store, world.runs, { loose, first, second }, DiskChoice { "", "Games", DiskSide::B }, diskId));
+        world.Reload();
+
+        Assert::AreEqual (std::string ("Games"), world.store.FindDisk (diskId)->label);
+        Assert::AreEqual<size_t> (3, world.store.GetCatalog().disks.size(), L"the boot disk's two sides, and Games");
+        Assert::AreEqual (diskId, world.GetDiskOf (loose));
+        Assert::AreEqual (diskId, world.GetDiskOf (first));
+        Assert::AreEqual (diskId, world.GetDiskOf (second));
+        Assert::IsFalse  (DiskAssignment::FindRun (world.runs, second)->isDiskPicked, L"the ID on the disk is known to be this disk's");
+    }
+
+
+
+
+
+    TEST_METHOD (Drop_OnADisk_IsForTheSideTheRunsAreOnNow)
+    {
+        World                            world;
+        RunDropTarget                    target;
+        std::string                      a     = world.Read (world.d1, kA, "10:00");
+        std::string                      b     = world.Read (world.d1, kB, "11:00");
+        std::vector<DriveTestSelection>  runA  = { SelectRun (world.d1, a) };
+        std::vector<DriveTestSelection>  runB  = { SelectRun (world.d1, b) };
+        const DiagnosticCatalogData    & all   = world.store.GetCatalog();
+
+
+
+        AssertSucceeded (world.store.AddDiskByName (kC, "Games", DiskSide::A));
+        AssertSucceeded (world.store.AddOtherSide  (kC, kOtherC));
+
+        Assert::IsTrue   (RunDrop::TryGetTarget (all, world.runs, runB, Select (DriveTestNodeKind::Disk, kC), target));
+        Assert::AreEqual (std::string (kOtherC), target.disk.diskId);
+        Assert::AreEqual (DiskTreeNodes::MakeDiskId (kC), target.nodeId);
+
+        Assert::IsTrue   (RunDrop::TryGetTarget (all, world.runs, runA, Select (DriveTestNodeKind::DiskSide, kB), target));
+        Assert::AreEqual (std::string (kB), target.disk.diskId);
+        Assert::AreEqual (DiskTreeNodes::MakeSideId (kB), target.nodeId);
+
+        Assert::IsTrue   (RunDrop::TryGetTarget (all, world.runs, runA, Select (DriveTestNodeKind::DiskDrive, kB, world.d2), target), L"a row under a side is the side");
+        Assert::IsFalse  (RunDrop::TryGetTarget (all, world.runs, runA, Select (DriveTestNodeKind::DiskSide, kA), target), L"it is on that side");
+        Assert::IsFalse  (RunDrop::TryGetTarget (all, world.runs, runA, Select (DriveTestNodeKind::Disks, ""), target));
+        Assert::IsFalse  (RunDrop::TryGetTarget (all, world.runs, { Select (DriveTestNodeKind::Drive, "", world.d2) }, Select (DriveTestNodeKind::Disk, kC), target), L"a drive isn't on a disk");
+    }
+
+
+
+
+
+    TEST_METHOD (Drop_OnADrive_NeedsEveryRunToFit)
+    {
+        World                            world;
+        RunDropTarget                    target;
+        std::string                      onBuiltIn = world.Read (world.d1,    kA, "10:00");
+        std::string                      onSecond  = world.Read (world.d2,    kA, "11:00");
+        std::string                      onSpare   = world.Read (world.spare, kA, "12:00");
+        DriveTestSelection               spare     = Select (DriveTestNodeKind::Drive, "", world.spare);
+        const DiagnosticCatalogData    & all       = world.store.GetCatalog();
+
+
+
+        Assert::IsTrue   (RunDrop::TryGetTarget (all, world.runs, { SelectRun (world.d2, onSecond), SelectRun (world.spare, onSpare) }, spare, target));
+        Assert::AreEqual (world.spare, target.driveId);
+        Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (world.spare), target.nodeId);
+        Assert::IsTrue   (RunDrop::GetPrompt (all, world.runs, { SelectRun (world.d2, onSecond) }, target).empty());
+
+        Assert::IsFalse  (RunDrop::TryGetTarget (all, world.runs, { SelectRun (world.spare, onSpare) }, spare, target), L"it is there");
+        Assert::IsFalse  (RunDrop::TryGetTarget (all, world.runs, { SelectRun (world.d2, onSecond), SelectRun (world.d1, onBuiltIn) }, spare, target), L"a built-in drive's run can't move to it");
+    }
+
+
+
+
+
+    TEST_METHOD (Drop_OfARunWithTheDisksId_PromptsForTheOtherRuns)
+    {
+        World                            world;
+        RunDropTarget                    target;
+        std::string                      first  = world.Read (world.d1, kC, "10:00");
+        std::string                      second = world.Read (world.d2, kC, "11:00");
+        std::vector<DriveTestSelection>  one    = { SelectRun (world.d1, first) };
+        std::vector<DriveTestSelection>  both   = { SelectRun (world.d1, first), SelectRun (world.d2, second) };
+
+
+
+        AssertSucceeded (world.store.AddDisk (kC, "Scratch", false));
+
+        Assert::IsTrue   (RunDrop::TryGetTarget (world.store.GetCatalog(), world.runs, one, Select (DriveTestNodeKind::DiskSide, kA), target));
+        Assert::AreEqual (std::wstring (L"\"Scratch\" has an ID on it, so its other run also moves to \"Boot disk\"."), RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, one, target));
+        Assert::IsTrue   (RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, both, target).empty(), L"no other run moves");
     }
 };

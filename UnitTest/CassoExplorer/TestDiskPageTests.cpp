@@ -45,10 +45,10 @@ public:
 
         Rig()
         {
-            fixture.services.setDisk = [this] (const std::string & runId, const DiskChoice & choice)
+            fixture.services.setDisk = [this] (const std::vector<std::string> & runIds, const DiskChoice & choice)
             {
                 std::string  diskId;
-                HRESULT      hr = DiskAssignment::Apply (fixture.store, fixture.runs, runId, choice, diskId);
+                HRESULT      hr = DiskAssignment::ApplyAll (fixture.store, fixture.runs, runIds, choice, diskId);
 
 
 
@@ -57,7 +57,7 @@ public:
                 return SUCCEEDED (hr);
             };
 
-            fixture.services.chooseDisk   = [this] (const std::string & runId) { return fixture.services.setDisk (runId, DiskChoice { "", "Boot disk", DiskSide::B }); };
+            fixture.services.chooseDisk   = [this] (const std::vector<std::string> & runIds) { return fixture.services.setDisk (runIds, DiskChoice { "", "Boot disk", DiskSide::B }); };
             fixture.services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { opened.push_back ({ driveId, diskId }); };
         }
 
@@ -308,7 +308,7 @@ public:
         Assert::IsTrue (page.GetDiskView().IsShown());
         Assert::AreEqual (std::wstring (L"No name"), page.GetDiskView().GetDisk()->GetText());
 
-        Assert::IsTrue (rig.fixture.services.chooseDisk (saved.id));
+        Assert::IsTrue (rig.fixture.services.chooseDisk ({ saved.id }));
 
         page.ClearFocus();
         page.HandleFocusEntered (true);

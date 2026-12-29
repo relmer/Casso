@@ -5,6 +5,8 @@
 #include "../Dxui/MockDxuiTheme.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -227,6 +229,60 @@ public:
         Assert::AreEqual (DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp ("2026-12-11T08:00:00Z")) + L", test", roots[0].children[0].children[1].label);
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r1"), roots[0].children[0].children[2].id);
     }
+
+
+
+    TEST_METHOD (Build_DiskTests_AreInAGroupBelowTheDrivesTests)
+    {
+        InMemoryFileSystem         fs;
+        DiagnosticStore            store (fs, kRoot);
+        std::string                den   = store.AddComputer ("Den", "Apple //e");
+        std::string                drive = AddDriveOn (store, "One", den, DrivePositionKind::Slot, 6, 1, true);
+        DriveRunsByDrive           runs;
+        DriveTestSelection         selection;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<std::wstring>  ancestors;
+
+
+
+        runs[drive] = { MakeRun ("r1", drive, "2026-12-10T08:00:00Z"),
+                        MakeRun ("r2", drive, "2026-12-11T08:00:00Z"),
+                        MakeRun ("r3", drive, "2026-12-12T08:00:00Z") };
+
+        runs[drive][1].reports.resize (1);
+        runs[drive][2].reports.resize (1);
+        runs[drive][1].reports[0].testId = ReadTestData::kTestId;
+        runs[drive][2].reports[0].testId = SurfaceTest::kTestId;
+
+        roots = DriveTestTreeModel::Build (store.GetCatalog(), { { den, "COM3" } }, runs, { { drive, "", L"speed" } });
+
+        const std::vector<DxuiTreeNode>  & rows = roots[0].children[0].children;
+
+        Assert::AreEqual<size_t> (3, rows.size());
+        Assert::AreEqual (DriveTestTreeModel::MakeRunningId (drive), rows[0].id, L"the running test is first");
+        Assert::AreEqual (std::wstring (L"Running: speed"), rows[0].label);
+        Assert::IsTrue   (rows[0].iconActivity);
+        Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r1"), rows[1].id);
+        Assert::AreEqual (DriveTestTreeModel::MakeDriveDisksId (drive), rows[2].id);
+        Assert::AreEqual (std::wstring (L"Disk tests"), rows[2].label);
+        Assert::AreEqual<size_t> (2, rows[2].children.size());
+        Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r3"), rows[2].children[0].id, L"newest first");
+
+        Assert::IsTrue (DriveTestTreeModel::TryParseNodeId (rows[2].children[0].id, selection));
+        ancestors = DriveTestTreeModel::ListAncestors (store.GetCatalog(), selection, runs);
+        Assert::AreEqual<size_t> (3, ancestors.size());
+        Assert::AreEqual (rows[2].id, ancestors[2]);
+
+        Assert::IsTrue (DriveTestTreeModel::TryParseNodeId (rows[1].id, selection));
+        Assert::AreEqual<size_t> (2, DriveTestTreeModel::ListAncestors (store.GetCatalog(), selection, runs).size(), L"a test of the drive isn't in the group");
+
+        Assert::IsTrue (DriveTestTreeModel::TryParseNodeId (rows[0].id, selection));
+        Assert::IsTrue (selection.kind == DriveTestNodeKind::Running && selection.driveId == drive);
+        Assert::IsTrue (DriveTestTreeModel::TryParseNodeId (rows[2].id, selection));
+        Assert::IsTrue (selection.kind == DriveTestNodeKind::DriveDisks && selection.driveId == drive);
+    }
+
+
 
 
 

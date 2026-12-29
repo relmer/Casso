@@ -66,6 +66,9 @@ public:
     //  Whether a test runs on the link, shown or not.
     bool  IsRunning (const std::string & link) const;
 
+    //  The test that runs on the link, or the last one that did.
+    DriveTestKind  GetRunKind (const std::string & link) const;
+
     //  Whether the page is shown with a test running, whose time counts up.
     bool  IsTiming    () { return m_isVisible && GetRun().model.IsActive(); }
     void  UpdateTimes ();

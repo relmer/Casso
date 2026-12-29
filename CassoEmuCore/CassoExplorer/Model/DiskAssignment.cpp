@@ -58,6 +58,55 @@ bool DiskAssignment::IsForWholeDisk (const DiagnosticCatalogData & catalog, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskAssignment::IsOtherSide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskAssignment::IsOtherSide (const DiagnosticCatalogData & catalog, const std::string & diskId, const std::string & otherId)
+{
+    return !otherId.empty() && std::any_of (catalog.disks.begin(), catalog.disks.end(), [&] (const TestDisk & disk) { return disk.id == diskId && disk.otherSideId == otherId; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskAssignment::ListWholeDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<const TestDisk *> DiskAssignment::ListWholeDisks (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds)
+{
+    std::vector<const TestDisk *>  disks;
+
+
+
+    for (const TestDisk & disk : catalog.disks)
+    {
+        bool  isWhole = std::any_of (runIds.begin(), runIds.end(), [&] (const std::string & runId)
+        {
+            const DiagnosticRun  * run = FindRun (runs, runId);
+
+            return run != nullptr && run->diskId == disk.id && IsForWholeDisk (catalog, *run);
+        });
+
+        if (isWhole)
+        {
+            disks.push_back (&disk);
+        }
+    }
+
+    return disks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskAssignment::GetComparedRunId
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -153,7 +202,7 @@ HRESULT DiskAssignment::Assign (DiagnosticStore & store, const DiagnosticRun & r
 
     BAIL_OUT_IF (run.diskId == diskId, S_OK);
 
-    if (IsForWholeDisk (store.GetCatalog(), run))
+    if (IsForWholeDisk (store.GetCatalog(), run) && !IsOtherSide (store.GetCatalog(), run.diskId, diskId))
     {
         hr = store.MergeDisk (run.diskId, diskId);
         CHR (hr);
@@ -217,6 +266,59 @@ HRESULT DiskAssignment::Apply (DiagnosticStore & store, const DriveRunsByDrive &
     CHR (hr);
 
     outDiskId = diskId;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskAssignment::ApplyAll
+//
+//
+//  A disk that is merged into another has every one of its runs changed, so its
+//  other runs in the list are done.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskAssignment::ApplyAll (DiagnosticStore & store, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds, const DiskChoice & choice, std::string & outDiskId)
+{
+    HRESULT                hr     = S_OK;
+    DiskChoice             next   = choice;
+    std::set<std::string>  merged;
+
+
+
+    for (const std::string & runId : runIds)
+    {
+        const DiagnosticRun  * run     = FindRun (runs, runId);
+        const TestDisk       * now     = nullptr;
+        bool                   isFound = run != nullptr;
+
+        CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+        if (merged.contains (run->diskId))
+        {
+            continue;
+        }
+
+        hr = Apply (store, runs, runId, next, outDiskId);
+        CHR (hr);
+
+        next.diskId = outDiskId;
+
+        //  The ID of a disk that was merged finds the disk it was merged into.
+        now = store.FindDisk (run->diskId);
+
+        if (now != nullptr && now->id != run->diskId)
+        {
+            merged.insert (run->diskId);
+        }
+    }
 
 Error:
     return hr;

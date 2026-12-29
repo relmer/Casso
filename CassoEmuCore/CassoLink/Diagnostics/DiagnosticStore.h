@@ -67,6 +67,13 @@ public:
     HRESULT      RenameDisk     (const std::string & id, const std::string & label);
     HRESULT      DeleteDisk     (const std::string & id);
 
+    //  Side A of the disk is side B afterward and the reverse. The runs stay with
+    //  their entries. A disk with one entry has its side changed.
+    HRESULT      SwapSides      (const std::string & id);
+
+    //  The order of the list of disks, which is saved with the catalog.
+    void         SetDiskOrder   (DiskOrder order) { m_catalog.diskOrder = order; }
+
     //  The disk marked as the reference disk, or not. Only one disk has the
     //  mark, so marking one removes it from any other.
     HRESULT      SetReferenceDisk (const std::string & id, bool isReference);
@@ -92,7 +99,8 @@ private:
     static constexpr HRESULT  kNotFound = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
     static constexpr HRESULT  kNotValid = HRESULT_FROM_WIN32 (ERROR_INVALID_OPERATION);
 
-    static constexpr const char  * kSideB = "B";
+    static constexpr const char  * kSideB       = "B";
+    static constexpr const char  * kOrderByName = "name";
 
     static bool  TryParseDriveKind    (const std::string & name, DriveKind & outKind);
     static bool  TryParsePositionKind (const std::string & name, DrivePositionKind & outKind);

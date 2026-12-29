@@ -414,7 +414,7 @@ bool DxuiTreeView::OnLButtonDown (int x, int y)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl)
+bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl, bool shift)
 {
     int   row      = HitTestRow (x, y);
     int   pressed  = m_pressedRow;
@@ -441,6 +441,21 @@ bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl)
         {
             ToggleRow (row);
             consumed = true;
+        }
+        else if ((ctrl || shift) && CanMark (row))
+        {
+            m_lastClickRow = -1;
+            m_highlight    = m_preClickRow;
+            consumed       = true;
+
+            if (shift)
+            {
+                MarkTo (row);
+            }
+            else
+            {
+                ToggleMark (row);
+            }
         }
         else if (ctrl && m_onCtrlClick && GetNodeAt (row) != nullptr)
         {
@@ -670,6 +685,8 @@ void DxuiTreeView::ReplaceRoots (std::vector<DxuiTreeNode> roots)
 
     RebuildFlatRows();
     RestoreRowIds (ids);
+
+    std::erase_if (m_marked, [this] (const std::wstring & id) { return FindRowById (id) < 0; });
 }
 
 
@@ -793,6 +810,8 @@ void DxuiTreeView::SelectRow (int flatRow)
     {
         return;
     }
+
+    ClearMarks (flatRow);
 
     m_highlight = flatRow;
     EnsureRowVisible (flatRow);
@@ -1045,7 +1064,7 @@ void DxuiTreeView::ToggleRow (int flatRow)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTreeView::OnKey (WPARAM vk)
+bool DxuiTreeView::OnKey (WPARAM vk, bool shift)
 {
     const DxuiTreeNode *  n        = nullptr;
     bool                  isActive = false;
@@ -1053,6 +1072,7 @@ bool DxuiTreeView::OnKey (WPARAM vk)
     int                   parent   = -1;
     int                   last     = (int) m_flatRows.size() - 1;
     int                   page     = (std::max) (GetRowCap() - 1, 1);
+    int                   next     = -1;
 
 
 
@@ -1063,7 +1083,17 @@ bool DxuiTreeView::OnKey (WPARAM vk)
         m_highlight = 0;
     }
 
-    if (isActive)
+    if (isActive && shift && (vk == VK_UP || vk == VK_DOWN))
+    {
+        next = SkipDividers (std::clamp (m_highlight + (vk == VK_DOWN ? 1 : -1), 0, last), (vk == VK_DOWN) ? 1 : -1);
+    }
+
+    if (next >= 0 && next != m_highlight && CanMark (m_highlight) && CanMark (next))
+    {
+        MarkTo (next);
+        handled = true;
+    }
+    else if (isActive)
     {
         handled = true;   // cleared by the default arm below
 
@@ -1360,7 +1390,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         uint32_t              glyphCol    = 0;
         uint32_t              textCol     = 0;
         float                 outlinePx   = DxuiRowLook::GetOutlinePx (m_scaler.ToPxf (1.0f));
-        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, row == m_highlight, row == m_highlight, row == m_hoverRow, m_focused);
+        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, row == m_highlight || IsMarked (row), row == m_highlight, row == m_hoverRow, m_focused);
 
         if (row == m_dropRow)
         {
@@ -1496,6 +1526,11 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
                                   L"Segoe Fluent Icons", DxuiTextHAlign::Center, DxuiTextVAlign::Center);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
+            if (node->iconActivity)
+            {
+                DxuiListIcons::PaintActivityDot (text, textX, rowY + (rowHeight - glyphPx) * 0.5f, glyphPx, theme.Accent(), theme.Background(), m_activityPulse);
+            }
+
             textX += glyphPx + m_scaler.ToPxf (m_iconGapDip);
         }
 
@@ -1536,9 +1571,12 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
             labelRight = pinX;
         }
 
-        if (node != nullptr && node->countBadge > 0)
+        //  The copy of several dragged rows has their count.
+        int  badge = (isCopy && IsMarked (row)) ? (int) GetMarkedWith (node->id).size() : (node != nullptr) ? node->countBadge : 0;
+
+        if (badge > 0)
         {
-            labelRight = DxuiListIcons::PaintCountBadge (text, labelRight - m_scaler.ToPxf (s_kPinRightDip), rowY, rowHeight, node->countBadge, m_scaler.ToPxf (m_fontDip) * 0.85f, theme.Accent(), theme.Background());
+            labelRight = DxuiListIcons::PaintCountBadge (text, labelRight - m_scaler.ToPxf (s_kPinRightDip), rowY, rowHeight, badge, m_scaler.ToPxf (m_fontDip) * 0.85f, theme.Accent(), theme.Background());
         }
 
         //  A tree that doesn't scroll sideways cuts a long label with an
@@ -2138,7 +2176,12 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
 
             if (row >= 0 && !m_flatRows[(size_t) row].divider)
             {
-                SelectRow (row);
+                //  Several selected rows stay selected for their menu.
+                if (!IsMarked (row))
+                {
+                    SelectRow (row);
+                }
+
                 handled = true;
             }
         }
@@ -2155,7 +2198,7 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
         }
         else if (ev.button == DxuiMouseButton::Left)
         {
-            handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y, ev.ctrl);
+            handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y, ev.ctrl, ev.shift);
         }
 
         break;
@@ -2212,7 +2255,7 @@ bool DxuiTreeView::OnKey (const DxuiKeyEvent & ev)
     }
     else if (ev.kind == DxuiKeyEventKind::Down)
     {
-        handled = OnKey (ev.vk);
+        handled = OnKey (ev.vk, ev.shift);
     }
 
     return handled;
@@ -2397,7 +2440,16 @@ bool DxuiTreeView::HandleDragMouse (const DxuiMouseEvent & ev)
             m_drag.isDragging = true;
             m_pressedRow      = -1;
 
-            SelectRow (row);
+            //  Several rows stay selected, and the highlight goes back to where
+            //  it was before the press.
+            if (IsMarked (row))
+            {
+                m_highlight = m_preClickRow;
+            }
+            else
+            {
+                SelectRow (row);
+            }
         }
 
         if (m_drag.isDragging)
@@ -2590,28 +2642,233 @@ POINT DxuiTreeView::GetRowOrigin (int flatRow) const
 //
 //  DxuiTreeView::IsLifted
 //
-//  The dragged row and the rows under it.
+//
+//  The dragged row and the rows under it, or each of several that are
+//  dragged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiTreeView::IsLifted (int flatRow) const
 {
-    int   dragRow = m_drag.isDragging ? FindRowById (m_drag.id) : -1;
-    bool  lifted  = dragRow >= 0 && flatRow == dragRow;
+    bool  lifted = false;
 
 
 
-    for (int row = dragRow + 1; dragRow >= 0 && !lifted && row <= flatRow && row < (int) m_flatRows.size(); row++)
+    if (!m_drag.isDragging)
     {
-        if (m_flatRows[(size_t) row].depth <= m_flatRows[(size_t) dragRow].depth)
+        return false;
+    }
+
+    for (const std::wstring & id : GetMarkedWith (m_drag.id))
+    {
+        lifted = lifted || IsUnder (flatRow, id);
+    }
+
+    return lifted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::IsUnder
+//
+//
+//  Whether the row is the node's or one under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::IsUnder (int flatRow, const std::wstring & id) const
+{
+    int   top     = FindRowById (id);
+    bool  isUnder = top >= 0 && flatRow == top;
+
+
+
+    for (int row = top + 1; top >= 0 && !isUnder && row <= flatRow && row < (int) m_flatRows.size(); row++)
+    {
+        if (m_flatRows[(size_t) row].depth <= m_flatRows[(size_t) top].depth)
         {
             break;
         }
 
-        lifted = row == flatRow;
+        isUnder = row == flatRow;
     }
 
-    return lifted;
+    return isUnder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::CanMark
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::CanMark (int flatRow) const
+{
+    const DxuiTreeNode  * node = GetNodeAt (flatRow);
+
+
+
+    return node != nullptr && m_canMark && m_canMark (node->id);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::IsMarked
+//
+//
+//  One of several selected rows. One row alone is the highlight.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::IsMarked (int flatRow) const
+{
+    const DxuiTreeNode  * node = GetNodeAt (flatRow);
+
+
+
+    return node != nullptr && m_marked.size() > 1 && m_marked.contains (node->id);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::ClearMarks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::ClearMarks (int anchorRow)
+{
+    m_marked.clear();
+    m_markAnchor = GetRowId (anchorRow);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::ToggleMark
+//
+//
+//  The first row added to the highlighted one makes both selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::ToggleMark (int flatRow)
+{
+    std::wstring  id = GetRowId (flatRow);
+
+
+
+    if (m_marked.empty() && CanMark (m_highlight))
+    {
+        m_marked.insert (GetRowId (m_highlight));
+    }
+
+    if (m_marked.contains (id))
+    {
+        m_marked.erase (id);
+    }
+    else
+    {
+        m_marked.insert (id);
+    }
+
+    //  The last one left is selected as a click on it would.
+    if (m_marked.size() == 1)
+    {
+        SelectRow (FindRowById (*m_marked.begin()));
+    }
+
+    m_markAnchor = id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::MarkTo
+//
+//
+//  The rows from the anchor to this one that can be selected, and the
+//  highlight moves here. With no anchor that can be, only this row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::MarkTo (int flatRow)
+{
+    int           anchor = FindRowById (m_markAnchor);
+    std::wstring  id     = GetRowId (flatRow);
+
+
+
+    anchor = CanMark (anchor) ? anchor : flatRow;
+    id     = GetRowId (anchor);
+
+    SelectRow (flatRow);
+
+    m_markAnchor = id;
+
+    for (int row = (std::min) (anchor, flatRow); row <= (std::max) (anchor, flatRow); row++)
+    {
+        if (CanMark (row))
+        {
+            m_marked.insert (GetRowId (row));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetMarkedWith
+//
+//
+//  A row that isn't in the tree anymore is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DxuiTreeView::GetMarkedWith (const std::wstring & id) const
+{
+    std::vector<std::wstring>  ids;
+
+
+
+    if (!IsMarked (FindRowById (id)))
+    {
+        return { id };
+    }
+
+    for (int row = 0; row < (int) m_flatRows.size(); row++)
+    {
+        if (IsMarked (row))
+        {
+            ids.push_back (GetRowId (row));
+        }
+    }
+
+    return ids;
 }
 
 

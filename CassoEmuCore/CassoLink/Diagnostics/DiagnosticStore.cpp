@@ -621,6 +621,11 @@ HRESULT DiagnosticStore::ToCatalogText (const DiagnosticCatalogData & catalog, s
     fields.emplace_back ("drives",    JsonValue (std::move (drives)));
     fields.emplace_back ("disks",     JsonValue (std::move (disks)));
 
+    if (catalog.diskOrder == DiskOrder::Name)
+    {
+        fields.emplace_back ("diskOrder", JsonValue (std::string (kOrderByName)));
+    }
+
     hr = JsonWriter::Write (JsonValue (std::move (fields)), options, text);
     CHR (hr);
 
@@ -650,6 +655,7 @@ HRESULT DiagnosticStore::FromCatalogText (const std::string & text, DiagnosticCa
     JsonValue                root;
     JsonParseError           parseError;
     DiagnosticCatalogData    parsed;
+    std::string              order;
     const JsonValue        * computersJson  = nullptr;
     const JsonValue        * drivesJson     = nullptr;
     const JsonValue        * disksJson      = nullptr;
@@ -724,6 +730,11 @@ HRESULT DiagnosticStore::FromCatalogText (const std::string & text, DiagnosticCa
     }
 
     RepairSides (parsed);
+
+    if (root.HasString ("diskOrder", order) && order == kOrderByName)
+    {
+        parsed.diskOrder = DiskOrder::Name;
+    }
 
     outCatalog = std::move (parsed);
 
@@ -1665,6 +1676,40 @@ HRESULT DiagnosticStore::SetReferenceDisk (const std::string & id, bool isRefere
     }
 
     disk->isReference = isReference;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::SwapSides
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::SwapSides (const std::string & id)
+{
+    HRESULT     hr      = S_OK;
+    TestDisk  * disk    = FindDisk (id);
+    TestDisk  * other   = nullptr;
+    bool        isFound = disk != nullptr;
+
+
+
+    CBREx (isFound, kNotFound);
+
+    other = disk->otherSideId.empty() ? nullptr : FindDisk (disk->otherSideId);
+
+    disk->side = (disk->side == DiskSide::A) ? DiskSide::B : DiskSide::A;
+
+    if (other != nullptr)
+    {
+        other->side = (disk->side == DiskSide::A) ? DiskSide::B : DiskSide::A;
+    }
 
 Error:
     return hr;

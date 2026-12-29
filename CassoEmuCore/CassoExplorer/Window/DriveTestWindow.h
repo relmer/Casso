@@ -45,6 +45,10 @@ struct ExplorerContext;
 //  of the selected drive, or of the drive of the selected run, and is enabled
 //  for those nodes only. Ctrl+Shift+E presses it.
 //
+//  A running test has a row under its drive, which opens its page again, and
+//  under the disk it is for. While a test's page is open, the tree has the
+//  test's row selected, and the saved run's row after the test ends.
+//
 //  A test that ends, fails, or is canceled is saved under the drive it ran
 //  on, and the tree lists it at once. The drive page's Run full suite opens
 //  the suite's page under a Back button, and the suite is saved as one run
@@ -85,6 +89,8 @@ public:
     static constexpr UINT  kFrameMs         = 16;
     static constexpr int   kAnimateMs       = 500;
     static constexpr UINT  kClockMs         = 1000;
+    static constexpr UINT  kPulseFrameMs    = 100;
+    static constexpr int   kPulseFrames     = 10;
 
     DriveTestWindow (ExplorerContext & context, IFileSystem & fs, const std::wstring & root);
     ~DriveTestWindow() override;
@@ -125,6 +131,7 @@ protected:
 private:
     static constexpr UINT_PTR  kTickTimerId  = 1;
     static constexpr UINT_PTR  kClockTimerId = 2;
+    static constexpr UINT_PTR  kPulseTimerId = 3;
     static constexpr WPARAM    kExportKey    = 'E';
 
     using       Zone = DriveTestZone;
@@ -184,6 +191,19 @@ private:
 
     static void CALLBACK  OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
 
+    //  The dot of a running test's row fades in and out.
+    static void CALLBACK  OnPulseTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
+
+    //  The tests that run on any connection, and the tree's rows for them.
+    std::vector<RunningTest>  ListRunning    ();
+    void                      UpdateRunning  ();
+
+    //  Selects a row without a change of page. HighlightSaved is for the run
+    //  of a test whose page is open.
+    void  HighlightNode  (const std::wstring & nodeId);
+    void  HighlightSaved (const std::string & driveId, const std::string & runId);
+    bool  IsTestView     () const { return HasBack() && m_view != View::History; }
+
     IDriveTestPane  * GetCurrentPane();
 
     class Host : public IDriveTestHost
@@ -237,6 +257,8 @@ private:
 
     //  The drive whose single test was opened last, by link.
     std::map<std::string, std::string>  m_testDrives;
+
+    std::vector<RunningTest>  m_running;
 
     RECT                   m_boundsPx       = {};
     RECT                   m_pageRect       = {};

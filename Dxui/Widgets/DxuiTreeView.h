@@ -144,6 +144,17 @@ public:
     bool  IsDragging      () const { return m_drag.isDragging; }
     void  CancelDrag      ();
 
+    //  Several rows can be selected at a time, of the ones `canMark` returns
+    //  true for. Ctrl+click adds or removes a row without moving the
+    //  highlight, and Shift+click, Shift+Up, and Shift+Down select from the
+    //  last row clicked to the new one. A click on a row selects only that
+    //  one. A drag of one of the rows is a drag of all of them.
+    void  SetCanMark (CanDragFn canMark) { m_canMark = std::move (canMark); }
+
+    //  The rows an action on the node applies to: every selected row, top to
+    //  bottom, when the node is one of several, and otherwise the node.
+    std::vector<std::wstring>  GetMarkedWith (const std::wstring & id) const;
+
     //  The rows slide from where they are drawn now to the places the next
     //  change of the nodes puts them, as they do after a drop. Call it just
     //  before a change that moves rows. Slides run only while animations are
@@ -187,7 +198,7 @@ public:
     void  SelectRow (int flatRow);
 
     //  Moves the highlight and scrolls to it without reporting a selection.
-    void  HighlightRow (int flatRow) { m_highlight = flatRow; EnsureRowVisible (flatRow); }
+    void  HighlightRow (int flatRow) { ClearMarks (flatRow); m_highlight = flatRow; EnsureRowVisible (flatRow); }
 
     //  Merge fresh nodes into those already there, keeping what is open, the
     //  highlight and what is on screen. ReplaceChildren returns false when no
@@ -302,8 +313,8 @@ public:
     //  the origin; and the fill behind them, opaque.
     void      PaintLabel   (int flatRow, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
     uint32_t  GetLabelFill (int flatRow, const IDxuiTheme & theme) const;    bool  OnLButtonDown   (int x, int y);
-    bool      OnLButtonUp  (int x, int y, bool ctrl = false);
-    bool      OnKey        (WPARAM vk);
+    bool      OnLButtonUp  (int x, int y, bool ctrl = false, bool shift = false);
+    bool      OnKey        (WPARAM vk, bool shift = false);
 
     //  Scrolling. The tree scrolls by whole rows, so the first row drawn is
     //  the unit the scrollbar and the wheel both move.
@@ -381,8 +392,16 @@ private:
     void     EndDrag         (bool isDropped);
     POINT    GetRowOrigin    (int flatRow) const;
     bool     IsLifted        (int flatRow) const;
+    bool     IsUnder         (int flatRow, const std::wstring & id) const;
     int64_t  GetNowMs        () const;
     void     StartSlideTimer ();
+
+    //  The selection of several rows. The anchor is the row a range starts at.
+    bool  CanMark    (int flatRow) const;
+    bool  IsMarked   (int flatRow) const;
+    void  ToggleMark (int flatRow);
+    void  MarkTo     (int flatRow);
+    void  ClearMarks (int anchorRow);
 
     struct FlatRow
     {
@@ -496,6 +515,10 @@ private:
     float                      m_labelFontDip   = 0.0f;   // the font size m_labelWidths was measured at
     mutable DxuiScrollbar      m_vertScroll;
     mutable DxuiScrollbar      m_horzScroll;
+
+    CanDragFn                         m_canMark;
+    std::unordered_set<std::wstring>  m_marked;   // the ids of the selected rows, when several are
+    std::wstring                      m_markAnchor;
 
     CanDragFn                  m_canDrag;
     DropOnFn                   m_dropOn;

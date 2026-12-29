@@ -224,7 +224,7 @@ int DiskChoiceView::Place (DxuiScrollPanel & panel, int left, int right, int top
 
 void DiskChoiceView::Choose()
 {
-    if (m_services->chooseDisk && m_services->chooseDisk (m_runId))
+    if (m_services->chooseDisk && m_services->chooseDisk (std::vector<std::string> { m_runId }))
     {
         m_onChanged();
     }
@@ -246,7 +246,7 @@ void DiskChoiceView::Accept()
 
 
 
-    if (disk != nullptr && m_services->setDisk && m_services->setDisk (m_runId, DiskChoice { disk->id, disk->label, disk->side }))
+    if (disk != nullptr && m_services->setDisk && m_services->setDisk (std::vector<std::string> { m_runId }, DiskChoice { disk->id, disk->label, disk->side }))
     {
         m_onChanged();
     }

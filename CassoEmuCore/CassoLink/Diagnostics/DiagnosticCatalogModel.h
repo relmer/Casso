@@ -223,6 +223,25 @@ struct DiagnosticRun
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskOrder
+//
+//
+//  The order of a list of disks: the one tested last first, or by label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DiskOrder : Byte
+{
+    LatestTest,
+    Name
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiagnosticCatalogData
 //
 //  The contents of Catalog.json. nextId is the counter that makes computer,
@@ -232,8 +251,9 @@ struct DiagnosticRun
 
 struct DiagnosticCatalogData
 {
-    int                   nextId = 1;
-    std::vector<Computer> computers;
-    std::vector<Drive>    drives;
-    std::vector<TestDisk> disks;
+    int                    nextId    = 1;
+    std::vector<Computer>  computers;
+    std::vector<Drive>     drives;
+    std::vector<TestDisk>  disks;
+    DiskOrder              diskOrder = DiskOrder::LatestTest;
 };

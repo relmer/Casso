@@ -1209,6 +1209,134 @@ public:
     }
 
 
+    static std::wstring  Join (const std::vector<std::wstring> & ids)
+    {
+        std::wstring  text;
+
+
+
+        for (const std::wstring & id : ids)
+        {
+            text += text.empty() ? id : L" " + id;
+        }
+
+        return text;
+    }
+
+
+    static void  Click (DxuiTreeView & tv, int row, bool ctrl = false, bool shift = false, DxuiMouseButton button = DxuiMouseButton::Left)
+    {
+        DxuiMouseEvent  ev = MakePress (DxuiMouseEventKind::Down, button, 50, row * 20 + 5);
+
+
+
+        ev.ctrl  = ctrl;
+        ev.shift = shift;
+        tv.OnMouse (ev);
+
+        ev.kind = DxuiMouseEventKind::Up;
+        tv.OnMouse (ev);
+    }
+
+
+    //  Rows c1, d1, d2, c2, d3, where only the d rows can be selected with
+    //  others.
+    static void  MakeMarkTree (DxuiTreeView & tv, int64_t & nowMs, std::vector<std::wstring> & drops)
+    {
+        MakeDragTree (tv, nowMs, drops);
+
+        tv.SetCanMark ([] (const std::wstring & id) { return id[0] == L'd'; });
+    }
+
+
+    TEST_METHOD (Mark_CtrlClick_AddsAndRemovesRowsAndLeavesTheHighlight)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+        std::vector<std::wstring>  selected;
+
+
+
+        MakeMarkTree (tv, nowMs, drops);
+        tv.SetOnSelect ([&selected] (const std::wstring & id) { selected.push_back (id); });
+
+        Click (tv, 1);
+        Click (tv, 4, true);
+        Assert::AreEqual (std::wstring (L"d1 d3"), Join (tv.GetMarkedWith (L"d1")));
+        Assert::AreEqual (std::wstring (L"d1 d3"), Join (tv.GetMarkedWith (L"d3")));
+        Assert::AreEqual (std::wstring (L"d2"),    Join (tv.GetMarkedWith (L"d2")), L"a row that isn't selected is alone");
+        Assert::AreEqual (std::wstring (L"d1"),    tv.GetHighlightedId());
+        Assert::AreEqual (std::wstring (L"d1"),    Join (selected), L"the page doesn't change");
+
+        Click (tv, 0, true);
+        Assert::AreEqual (std::wstring (L"c1"), tv.GetHighlightedId(), L"a row that can't be selected with others is selected alone");
+        Assert::AreEqual (std::wstring (L"d1"), Join (tv.GetMarkedWith (L"d1")));
+
+        Click (tv, 1);
+        Assert::AreEqual (std::wstring (L"d1"), Join (tv.GetMarkedWith (L"d1")), L"a click selects one row");
+
+        Click (tv, 4, true);
+        Click (tv, 1, true);
+        Assert::AreEqual (std::wstring (L"d3"), Join (tv.GetMarkedWith (L"d3")));
+        Assert::AreEqual (std::wstring (L"d3"), tv.GetHighlightedId(), L"the last one left");
+    }
+
+
+    TEST_METHOD (Mark_ShiftClickAndShiftArrows_SelectFromTheLastRowClicked)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+
+
+
+        MakeMarkTree (tv, nowMs, drops);
+
+        Click (tv, 1);
+        Click (tv, 4, false, true);
+        Assert::AreEqual (std::wstring (L"d1 d2 d3"), Join (tv.GetMarkedWith (L"d1")), L"c2, between them, is left out");
+
+        Click (tv, 2, false, true);
+        Assert::AreEqual (std::wstring (L"d1 d2"), Join (tv.GetMarkedWith (L"d1")), L"from the same row again");
+
+        Click (tv, 2);
+        tv.SetFocused (true);
+        Assert::IsTrue   (tv.OnKey (VK_UP, true));
+        Assert::AreEqual (std::wstring (L"d1 d2"), Join (tv.GetMarkedWith (L"d1")));
+        Assert::AreEqual (std::wstring (L"d1"), tv.GetHighlightedId());
+
+        Assert::IsTrue   (tv.OnKey (VK_DOWN));
+        Assert::AreEqual (std::wstring (L"d2"), Join (tv.GetMarkedWith (L"d2")), L"an arrow alone selects one row");
+    }
+
+
+    TEST_METHOD (Mark_RightClickAndDrag_AreForEverySelectedRow)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+
+
+
+        MakeMarkTree (tv, nowMs, drops);
+
+        Click (tv, 1);
+        Click (tv, 2, true);
+        Click (tv, 2, false, false, DxuiMouseButton::Right);
+        Assert::AreEqual (std::wstring (L"d1 d2"), Join (tv.GetMarkedWith (L"d2")), L"the menu is for both");
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 45));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90));
+        Assert::IsTrue   (tv.IsDragging());
+        Assert::AreEqual (std::wstring (L"d1 d2"), Join (tv.GetMarkedWith (L"d2")));
+        tv.CancelDrag();
+
+        Click (tv, 4, false, false, DxuiMouseButton::Right);
+        Assert::AreEqual (std::wstring (L"d3"), Join (tv.GetMarkedWith (L"d3")), L"a right-click on another row selects it alone");
+    }
+
+
     //  Escape puts the row back: nothing is dropped.
     TEST_METHOD (Drag_Escape_DropsNothing)
     {

@@ -155,7 +155,8 @@ void DriveTestTreeActions::AddEntry (
 //  is built in, Replace with... when it is also attached, Export report...,
 //  and Delete. A run has Choose disk..., Move to..., Export report..., and
 //  Delete, and under its drive a row that moves it and the later runs when
-//  there are any. A disk has Rename and Delete.
+//  there are any. A disk has Rename, Swap sides, and Delete, and its sides have
+//  the first two. The Disks group has the order of its disks.
 //  Delete is disabled for a node CanDelete returns false for, and Move to...
 //  when the drive or run has nowhere to go. The Not
 //  attached group and a node that is not in the catalog have no menu.
@@ -229,6 +230,7 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
             if (FindDisk (catalog, selection.diskId) != nullptr)
             {
                 AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", CanRename (catalog, selection));
+                AddEntry (entries, DriveTestTreeAction::SwapSides, GetSwapText (catalog, selection.diskId), L"", true);
                 AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
             }
 
@@ -238,8 +240,17 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
             if (FindDisk (catalog, selection.diskId) != nullptr)
             {
                 AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", true);
+                AddEntry (entries, DriveTestTreeAction::SwapSides, GetSwapText (catalog, selection.diskId), L"", true);
             }
 
+            break;
+
+        case DriveTestNodeKind::Disks:
+            AddEntry (entries, DriveTestTreeAction::SortByLatest, L"Sort by &latest test", L"", true);
+            AddEntry (entries, DriveTestTreeAction::SortByName,   L"Sort by &name",        L"", true);
+
+            entries[0].isChosen = catalog.diskOrder == DiskOrder::LatestTest;
+            entries[1].isChosen = catalog.diskOrder == DiskOrder::Name;
             break;
 
         default:
@@ -603,7 +614,7 @@ bool DriveTestTreeActions::TryGetDropTarget (
 
 
 
-    if (node.kind == DriveTestNodeKind::Drive || node.kind == DriveTestNodeKind::Run)
+    if (!node.driveId.empty())
     {
         under = FindDrive (catalog, node.driveId);
 
@@ -1003,7 +1014,7 @@ bool DriveTestTreeActions::TryGetRunDropTarget (
 {
     const Drive  * from    = FindDrive (catalog, driveId);
     const Drive  * under   = FindDrive (catalog, node.driveId);
-    bool           isDrive = node.diskId.empty() && (node.kind == DriveTestNodeKind::Drive || node.kind == DriveTestNodeKind::Run);
+    bool           isDrive = node.diskId.empty() && !node.driveId.empty();
     bool           isFound = isDrive && from != nullptr && under != nullptr && CanTakeRunsOf (*under, *from);
 
 
@@ -1130,6 +1141,131 @@ HRESULT DriveTestTreeActions::Delete (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::DeleteRuns
+//
+//
+//  The first run's drive is selected afterward, or its disk's side when it was
+//  selected under the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestTreeActions::DeleteRuns (DiagnosticStore & store, const std::vector<DriveTestSelection> & selected, std::wstring & outSelectId)
+{
+    HRESULT                hr      = S_OK;
+    std::set<std::string>  deleted;
+    bool                   hasRuns = !selected.empty();
+
+
+
+    CBREx (hasRuns, kNotFound);
+
+    for (const DriveTestSelection & each : selected)
+    {
+        if (deleted.insert (each.runId).second)
+        {
+            hr = store.DeleteRun (each.driveId, each.runId);
+            CHR (hr);
+        }
+    }
+
+    outSelectId = selected.front().diskId.empty() ? DriveTestTreeModel::MakeDriveNodeId (selected.front().driveId) : DiskTreeNodes::MakeSideId (selected.front().diskId);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::GetDeleteRunsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeActions::GetDeleteRunsText (size_t count)
+{
+    return std::format (L"Delete these {} runs? This can't be undone.", count);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::GetSwapText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DriveTestTreeActions::GetSwapText (const DiagnosticCatalogData & catalog, const std::string & diskId)
+{
+    const TestDisk  * disk = FindDisk (catalog, diskId);
+
+
+
+    return (disk == nullptr || !disk->otherSideId.empty()) ? L"&Swap sides"
+         : (disk->side == DiskSide::A)                     ? L"Change to &side B"
+                                                           : L"Change to &side A";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::SwapSides
+//
+//
+//  A disk's row has the ID of its side A, so the row's ID changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestTreeActions::SwapSides (DiagnosticStore & store, const DriveTestSelection & selection, std::wstring & outSelectId)
+{
+    HRESULT                        hr = S_OK;
+    std::vector<const TestDisk *>  sides;
+
+
+
+    hr = store.SwapSides (selection.diskId);
+    CHR (hr);
+
+    hr = store.Save();
+    CHR (hr);
+
+    sides       = DiskTreeNodes::ListSides (store.GetCatalog(), selection.diskId);
+    outSelectId = (selection.kind == DriveTestNodeKind::Disk && !sides.empty()) ? DiskTreeNodes::MakeDiskId (sides.front()->id) : DiskTreeNodes::MakeSideId (selection.diskId);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::SetDiskOrder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestTreeActions::SetDiskOrder (DiagnosticStore & store, DiskOrder order)
+{
+    store.SetDiskOrder (order);
+
+    return store.Save();
 }
 
 

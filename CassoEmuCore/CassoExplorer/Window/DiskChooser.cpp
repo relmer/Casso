@@ -37,30 +37,35 @@ DiskChooser::DiskChooser (ExplorerContext & context, IDriveTestHost & host, Driv
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskChooser::Choose (const std::string & runId)
+bool DiskChooser::Choose (const std::vector<std::string> & runIds)
 {
-    const DiagnosticCatalogData  & catalog  = m_services.store->GetCatalog();
-    const DiagnosticRun          * run      = DiskAssignment::FindRun (m_services.getRuns(), runId);
-    const TestDisk               * disk     = (run != nullptr) ? m_services.store->FindDisk (run->diskId) : nullptr;
-    std::wstring                   note;
-    DiskChoice                     choice;
-    bool                           isChosen = false;
+    const DiagnosticCatalogData    & catalog  = m_services.store->GetCatalog();
+    std::vector<const TestDisk *>    whole    = DiskAssignment::ListWholeDisks (catalog, m_services.getRuns(), runIds);
+    std::wstring                     labels;
+    std::wstring                     note;
+    DiskChoice                       choice;
+    bool                             isChosen = false;
 
 
 
-    if (run == nullptr)
+    if (runIds.empty())
     {
         return false;
     }
 
-    if (DiskAssignment::IsForWholeDisk (catalog, *run))
+    for (const TestDisk * disk : whole)
     {
-        note = std::format (L"Every run of \"{}\" moves to the disk you choose.", TextEncoding::Utf8ToWide (disk->label));
+        labels += std::format (L"{}\"{}\"", labels.empty() ? L"" : L" and ", TextEncoding::Utf8ToWide (disk->label));
+    }
+
+    if (!whole.empty())
+    {
+        note = std::format (L"Every run of {} moves to the disk you choose. {} when you choose the other side of the same disk.", labels, (runIds.size() == 1) ? L"Only this run moves" : L"Only the selected runs move");
     }
 
     isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, note, choice);
 
-    return isChosen && Apply (runId, choice);
+    return isChosen && Apply (runIds, choice);
 }
 
 
@@ -73,14 +78,14 @@ bool DiskChooser::Choose (const std::string & runId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskChooser::Apply (const std::string & runId, const DiskChoice & choice)
+bool DiskChooser::Apply (const std::vector<std::string> & runIds, const DiskChoice & choice)
 {
     HRESULT      hr = S_OK;
     std::string  diskId;
 
 
 
-    hr = DiskAssignment::Apply (*m_services.store, m_services.getRuns(), runId, choice, diskId);
+    hr = DiskAssignment::ApplyAll (*m_services.store, m_services.getRuns(), runIds, choice, diskId);
 
     if (FAILED (hr))
     {

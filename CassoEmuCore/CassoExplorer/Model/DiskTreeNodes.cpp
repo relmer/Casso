@@ -18,7 +18,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, std::vector<DxuiTreeNode> & roots)
+void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, std::vector<DxuiTreeNode> & roots, const std::vector<RunningTest> & running)
 {
     DxuiTreeNode  group;
 
@@ -28,24 +28,19 @@ void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRu
     group.label     = L"Disks";
     group.secondary = true;
 
-    for (const TestDisk & disk : catalog.disks)
+    for (const TestDisk * disk : ListInOrder (catalog, runs))
     {
         DxuiTreeNode              node;
         std::vector<DriveHealth>  healths;
 
-        if (!disk.IsFirstSide())
-        {
-            continue;
-        }
-
-        node.id        = MakeDiskId (disk.id);
-        node.label     = GetDiskText (catalog, disk.id);
+        node.id        = MakeDiskId (disk->id);
+        node.label     = GetDiskText (catalog, disk->id);
         node.iconGlyph = s_kpszMdl2Save;
         node.expanded  = false;
 
-        for (const TestDisk * side : ListSides (catalog, disk.id))
+        for (const TestDisk * side : ListSides (catalog, disk->id))
         {
-            node.children.push_back (BuildSide (catalog, runs, *side));
+            node.children.push_back (BuildSide (catalog, runs, *side, running));
             healths.push_back       (DriveTestTreeModel::GetDotHealth (node.children.back().statusDot));
         }
 
@@ -66,6 +61,57 @@ void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRu
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskTreeNodes::ListInOrder
+//
+//
+//  By label in File Explorer's order, or the disk tested last first. A disk
+//  with no runs is after the others, and disks that tie are in the catalog's
+//  order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<const TestDisk *> DiskTreeNodes::ListInOrder (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs)
+{
+    std::vector<const TestDisk *>                       disks;
+    std::unordered_map<std::string, std::string>        latestBySide;
+    std::unordered_map<const TestDisk *, std::string>   latest;
+    std::unordered_map<const TestDisk *, std::wstring>  labels;
+
+
+
+    for (const auto & [driveId, driveRuns] : runs)
+    {
+        for (const DiagnosticRun & run : driveRuns)
+        {
+            latestBySide[run.diskId] = (std::max) (latestBySide[run.diskId], run.timestamp);
+        }
+    }
+
+    for (const TestDisk & disk : catalog.disks)
+    {
+        if (disk.IsFirstSide())
+        {
+            disks.push_back (&disk);
+
+            labels[&disk] = GetDiskText (catalog, disk.id);
+            latest[&disk] = (std::max) (latestBySide[disk.id], disk.otherSideId.empty() ? std::string() : latestBySide[disk.otherSideId]);
+        }
+    }
+
+    std::stable_sort (disks.begin(), disks.end(), [&] (const TestDisk * a, const TestDisk * b)
+    {
+        return (catalog.diskOrder == DiskOrder::Name) ? StrCmpLogicalW (labels[a].c_str(), labels[b].c_str()) < 0 : latest[a] > latest[b];
+    });
+
+    return disks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskTreeNodes::BuildSide
 //
 //  The computers are in the catalog's order, then Not attached. Only the ones
@@ -73,7 +119,7 @@ void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiTreeNode DiskTreeNodes::BuildSide (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const TestDisk & disk)
+DxuiTreeNode DiskTreeNodes::BuildSide (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const TestDisk & disk, const std::vector<RunningTest> & running)
 {
     DxuiTreeNode                                       node;
     std::vector<std::pair<std::string, std::wstring>>  computers;
@@ -103,7 +149,7 @@ DxuiTreeNode DiskTreeNodes::BuildSide (const DiagnosticCatalogData & catalog, co
         for (const Drive * drive : DriveTestTreeModel::GetDrivesOf (catalog, computerId))
         {
             auto          found = runs.find (drive->id);
-            DxuiTreeNode  child = (found != runs.end()) ? BuildDrive (*drive, found->second, disk.id) : DxuiTreeNode();
+            DxuiTreeNode  child = BuildDrive (*drive, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), disk.id, running);
 
             if (!child.children.empty())
             {
@@ -132,9 +178,10 @@ DxuiTreeNode DiskTreeNodes::BuildSide (const DiagnosticCatalogData & catalog, co
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiTreeNode DiskTreeNodes::BuildDrive (const Drive & drive, const std::vector<DiagnosticRun> & runs, const std::string & diskId)
+DxuiTreeNode DiskTreeNodes::BuildDrive (const Drive & drive, const std::vector<DiagnosticRun> & runs, const std::string & diskId, const std::vector<RunningTest> & running)
 {
     DxuiTreeNode                        node;
+    DriveHealth                         latest  = DriveHealth::Untested;
     std::vector<const DiagnosticRun *>  ordered;
 
 
@@ -154,6 +201,14 @@ DxuiTreeNode DiskTreeNodes::BuildDrive (const Drive & drive, const std::vector<D
     node.iconGlyph = s_kpszMdl2Save;
     node.expanded  = false;
 
+    for (const RunningTest & test : running)
+    {
+        if (test.driveId == drive.id && test.diskId == diskId)
+        {
+            node.children.push_back (DriveTestTreeModel::MakeRunningNode (MakeRunningId (diskId, drive.id), test));
+        }
+    }
+
     for (const DiagnosticRun * run : ordered)
     {
         DxuiTreeNode  child;
@@ -166,7 +221,12 @@ DxuiTreeNode DiskTreeNodes::BuildDrive (const Drive & drive, const std::vector<D
         node.children.push_back (std::move (child));
     }
 
-    node.statusDot = node.children.empty() ? DriveTestTreeModel::kNoStatusDot : node.children.front().statusDot;
+    if (!ordered.empty())
+    {
+        latest = DriveTestTreeModel::GetRunHealth (*ordered.front());
+    }
+
+    node.statusDot = DriveTestTreeModel::GetStatusDot (latest);
 
     return node;
 }
@@ -325,6 +385,7 @@ std::vector<std::wstring> DiskTreeNodes::ListAncestors (const DiagnosticCatalogD
         case DriveTestNodeKind::DiskComputer:  depth = 3; break;
         case DriveTestNodeKind::DiskDrive:     depth = 4; break;
         case DriveTestNodeKind::Run:           depth = 5; break;
+        case DriveTestNodeKind::Running:       depth = 5; break;
         default:                               break;
     }
 
@@ -472,6 +533,21 @@ std::wstring DiskTreeNodes::MakeDriveId (const std::string & diskId, const std::
 std::wstring DiskTreeNodes::MakeRunId (const std::string & diskId, const std::string & driveId, const std::string & runId)
 {
     return MakeId (DriveTestNodeKind::Run, { diskId, driveId, runId });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskTreeNodes::MakeRunningId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskTreeNodes::MakeRunningId (const std::string & diskId, const std::string & driveId)
+{
+    return MakeId (DriveTestNodeKind::Running, { diskId, driveId });
 }
 
 

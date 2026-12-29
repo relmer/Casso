@@ -55,7 +55,9 @@ enum class DriveTestNodeKind : Byte
     Disk,
     DiskSide,
     DiskComputer,
-    DiskDrive
+    DiskDrive,
+    DriveDisks,
+    Running
 };
 
 
@@ -67,8 +69,8 @@ enum class DriveTestNodeKind : Byte
 //  DriveTestSelection
 //
 //  What a tree node id refers to. computerId is set for a computer, driveId
-//  for a drive and a run, and runId for a run. diskId is set for every row
-//  under the Disks group, a run's included.
+//  for a drive and the rows under it, and runId for a run. diskId is set for
+//  every row under the Disks group, a run's included.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,6 +108,28 @@ struct DriveRunSummary
 
 using DriveRunsByDrive = std::map<std::string, std::vector<DiagnosticRun>>;
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunningTest
+//
+//  A test that runs on a drive, and the disk it is for when it was started for
+//  one. The name is the one a saved run has, such as "read test".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct RunningTest
+{
+    std::string   driveId;
+    std::string   diskId;
+    std::wstring  name;
+
+    bool  operator== (const RunningTest &) const = default;
+};
+
 //  The connection of each connected computer, by the computer's id.
 using ComputerLinks = std::map<std::string, std::string>;
 
@@ -118,7 +142,9 @@ using ComputerLinks = std::map<std::string, std::string>;
 //  DriveTestTreeModel
 //
 //  The drive test window's tree as data: each computer with its drives and
-//  each drive with its saved runs, newest first, then a Not attached group
+//  each drive with its running test and its saved runs, newest first. The runs
+//  of the tests of a disk are in a separate group below the others, since
+//  their results are the disk's. Then comes a Not attached group
 //  of the drives on no computer, which is left out when there are none, then
 //  the Disks group, which DiskTreeNodes has. A
 //  computer that is not connected and a drive that is not detected are
@@ -136,15 +162,26 @@ public:
 
     static std::vector<DxuiTreeNode>  Build (const DiagnosticCatalogData  & catalog,
                                              const ComputerLinks          & links,
-                                             const DriveRunsByDrive       & runs);
+                                             const DriveRunsByDrive       & runs,
+                                             const std::vector<RunningTest> & running = {});
 
     static std::wstring  MakeComputerNodeId (const std::string & computerId);
     static std::wstring  MakeDriveNodeId    (const std::string & driveId);
     static std::wstring  MakeRunNodeId      (const std::string & driveId, const std::string & runId);
+    static std::wstring  MakeDriveDisksId   (const std::string & driveId);
+    static std::wstring  MakeRunningId      (const std::string & driveId);
     static bool          TryParseNodeId     (const std::wstring & nodeId, DriveTestSelection & outSelection);
 
-    //  The rows above a node, from the top.
-    static std::vector<std::wstring>  ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
+    //  The rows above a node, from the top. The group of a disk test's run is
+    //  found in `runs`.
+    static std::vector<std::wstring>  ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const DriveRunsByDrive & runs = {});
+
+    //  True for a run of a test of a disk: a read test, a recovery scan, or a
+    //  surface test.
+    static bool  IsDiskTest (const DiagnosticRun & run);
+
+    //  The row of a test that runs: "Running: read test".
+    static DxuiTreeNode  MakeRunningNode (const std::wstring & nodeId, const RunningTest & test);
 
     //  The drives on a computer by position, or on no computer for an empty id.
     static std::vector<const Drive *>  GetDrivesOf (const DiagnosticCatalogData & catalog, const std::string & computerId);
@@ -154,11 +191,13 @@ public:
     static std::wstring  GetComputerText  (const Computer & computer, const std::string & link);
     static std::wstring  GetDriveText     (const Drive & drive);
     static std::wstring  GetRunText       (const DiagnosticRun & run);
+    static std::wstring  GetTestName      (Byte testId);
     static std::wstring  GetKindName      (DriveKind kind);
     static std::wstring  GetHealthText    (DriveHealth health);
 
     //  The short date of the newest run; empty for no run.
     static std::wstring  GetLastTestText  (const std::vector<DiagnosticRun> & runs);
+    static std::string   GetNewestRunId   (const std::vector<DiagnosticRun> & runs);
 
     //  "2026-12-13T10:20:30Z" as "2026-12-13 10:20", and as "Dec 13". Text
     //  that is not an ISO 8601 timestamp is returned as it is.
@@ -247,6 +286,8 @@ private:
     static constexpr const wchar_t  * kComputerPrefix = L"computer:";
     static constexpr const wchar_t  * kDrivePrefix    = L"drive:";
     static constexpr const wchar_t  * kRunPrefix      = L"run:";
+    static constexpr const wchar_t  * kDisksPrefix    = L"drivedisks:";
+    static constexpr const wchar_t  * kRunningPrefix  = L"running:";
     static constexpr wchar_t          kRunSeparator   = L'/';
     static constexpr size_t           kDateTimeChars  = 16;
     static constexpr size_t           kDateChars      = 10;
@@ -259,8 +300,6 @@ private:
     static constexpr uint32_t  kWriteArgb = 0xFF3E7EBF;
     static constexpr uint32_t  kReadArgb  = 0xFF2EA043;
 
-    static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis);
-    static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis);
-
-    static std::wstring  GetTestName (Byte testId);
+    static DxuiTreeNode  BuildDriveNode    (const Drive & drive, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis, const std::vector<RunningTest> & running);
+    static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis, const std::vector<RunningTest> & running);
 };

@@ -770,7 +770,12 @@ under the same disk.
   the saved runs of each drive by date, plus a "Not attached" group of drives
   that are on no computer. Every computer in the catalog MUST be in the tree,
   connected or not, and its reports MUST open and its drives MUST move as a
-  connected computer's do.
+  connected computer's do. A drive's read tests, recovery scans, and surface
+  tests MUST be in a "Disk tests" group below its other runs, because they test
+  the disk and not the drive. A test that runs MUST have a row at the top of its
+  drive's runs, and one under its disk when the test was started for a disk. The
+  row MUST open the test's page again. While a test's page is open, the tree MUST
+  have the test's row selected, and the saved run's row after the test ends.
 - **FR-020**: A computer MUST have a label the user can edit, and its detected
   model. A connection MUST be matched to the computer that last connected with
   that model, and the computer's page MUST offer a choice of another known
@@ -1079,15 +1084,24 @@ under the same disk.
   and run. A disk's side MUST be in the tree when only one side was tested. The
   tree MUST start with only the computers, their drives, and the list of disks in
   view. A disk that is opened MUST be open down to its drives. Each run MUST
-  also be listed under its drive. A run is saved once.
+  also be listed under its drive. A run is saved once. The disks MUST be in order
+  of their latest test, or by name when the user chooses that on the group's
+  menu, and the choice MUST be saved. The user MUST be able to select several
+  runs with Ctrl+click, Shift+click, or Shift with the arrow keys, and drag them
+  to a disk, to a side, or to a drive that every one of them fits. The menu for
+  several runs MUST have "Choose disk...", "Move to...", and "Delete".
 - **FR-068**: A disk in the catalog MUST have up to two sides. Each side MUST have
   a label, since each side of a floppy has one, and an ID. A disk's row MUST have
   both labels when they aren't the same. A disk chosen by name has nothing on it to recognize, so its
-  ID is made when it is added to the list, and a format writes it on the disk.
+  ID is made when it is added to the list, and a format writes it on the disk. A
+  disk's menu MUST have "Swap sides", or "Change to side B" when only one side was
+  tested.
 - **FR-069**: When a read test ends on a disk with no ID, the results page MUST
   have a Disk line and a way to choose the disk: a new name, a disk in the
   list, or the other side of a disk in the list. The same choice MUST be on a
-  saved run's context menu.
+  saved run's context menu. When a disk has an ID on it, another disk chosen for
+  one of its runs applies to all of them, with a prompt first when the run is
+  dragged. Choosing the other side of the same disk applies only to that run.
 - **FR-070**: A read test's run MUST be saved with a short checksum of each
   sector that read without a retry, and with the disk's volume name. The page MUST
   suggest a disk when at least 75 percent of the sectors match its latest read and

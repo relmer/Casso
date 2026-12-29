@@ -33,8 +33,10 @@ class DriveRunBuilder
 public:
     static HRESULT  Build (const DriveTestPageModel & model, DriveTestKind kind, const std::string & timestamp, DiagnosticRun & outRun);
 
+    //  The id a test's report has.
+    static Byte  GetTestId (DriveTestKind kind);
+
 private:
     static std::string  GetSummary (const DriveTestPageModel & model, DriveTestKind kind);
     static void         BuildArea  (const DriveTestPageModel & model, DriveTestKind kind, Byte status, Byte slot, Byte drive, DiagnosticReport & outReport);
-    static Byte         GetTestId  (DriveTestKind kind);
 };

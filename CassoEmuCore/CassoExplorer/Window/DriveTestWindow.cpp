@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveTestWindow.h"
+#include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveReportExport.h"
+#include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
@@ -57,8 +59,8 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
     m_services.isTesting   = [this] (const std::string & driveId) { return IsTesting (driveId); };
     m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); };
-    m_services.chooseDisk  = [this] (const std::string & runId) { return m_chooser.Choose (runId); };
-    m_services.setDisk     = [this] (const std::string & runId, const DiskChoice & choice) { return m_chooser.Apply (runId, choice); };
+    m_services.chooseDisk  = [this] (const std::vector<std::string> & runIds) { return m_chooser.Choose (runIds); };
+    m_services.setDisk     = [this] (const std::vector<std::string> & runIds, const DiskChoice & choice) { return m_chooser.Apply (runIds, choice); };
     m_services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { OpenReadTest (driveId, diskId); };
     m_services.getNow      = []()
     {
@@ -247,7 +249,7 @@ void DriveTestWindow::OnCreate()
     m_crossPage.SetGetLastDisk (getLastDisk);
 
     LoadRuns();
-    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
+    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs, m_running));
 
     if (!m_tree->GetNodes().empty())
     {
@@ -426,6 +428,8 @@ void DriveTestWindow::Refresh()
     m_readPage.Refresh();
     m_recoveryPage.Refresh();
 
+    UpdateRunning();
+
     if (!m_isClockOn && IsTiming() && GetHwnd() != nullptr)
     {
         m_isClockOn = ::SetTimer (GetHwnd(), kClockTimerId, kClockMs, &DriveTestWindow::OnClockTimer) != 0;
@@ -491,7 +495,7 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
 
     m_connections.UpdateDetected();
 
-    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs));
+    m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs, m_running));
 
     Invalidate();
 }
@@ -539,12 +543,19 @@ void DriveTestWindow::OnChanged (const std::wstring & selectNodeId)
 
 void DriveTestWindow::OnTreeChanged (const std::wstring & selectNodeId)
 {
-    std::wstring  nodeId   = selectNodeId;
-    bool          isInTree = false;
+    std::wstring        nodeId   = selectNodeId;
+    DriveTestSelection  selection;
+    bool                isInTree = false;
 
 
 
     RefreshTree (true);
+
+    //  A row under a closed one isn't found.
+    if (DriveTestTreeModel::TryParseNodeId (nodeId, selection))
+    {
+        ExpandAncestors (selection);
+    }
 
     isInTree = !nodeId.empty() && m_tree->FindRowById (nodeId) >= 0;
 
@@ -599,7 +610,8 @@ void DriveTestWindow::RecordRun (const std::string & link, DriveTestKind kind, c
 
     if (m_tree != nullptr)
     {
-        RefreshTree (true);
+        RefreshTree    (true);
+        HighlightSaved (driveId, DriveTestTreeModel::GetNewestRunId (m_runs[driveId]));
     }
 
     RefreshPages();
@@ -799,6 +811,218 @@ void DriveTestWindow::RefreshPages()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::ListRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<RunningTest> DriveTestWindow::ListRunning()
+{
+    std::vector<RunningTest>    running;
+    DiskReadPage              * read     = GetRunningRead();
+    CrossCheckSide              sides[]  = { CrossCheckSide::A, CrossCheckSide::B };
+    std::string                 computer = m_connections.FindComputerOfLink (m_crossPage.GetLink());
+
+
+
+    if (m_suitePage.IsRunning())
+    {
+        DriveSuiteKind  kind = m_suitePage.GetRun().GetKind();
+
+        running.push_back ({ m_suiteDriveId, "", (kind == DriveSuiteKind::Surface) ? DriveTestTreeModel::GetTestName (SurfaceTest::kTestId)
+                                               : (kind == DriveSuiteKind::Quick)   ? L"quick suite"
+                                                                                   : L"full suite" });
+    }
+
+    if (read != nullptr)
+    {
+        running.push_back ({ read->GetDriveId(), read->GetDiskId(), DriveTestTreeModel::GetTestName ((read == &m_readPage) ? ReadTestData::kTestId : DiskRecoveryScan::kTestId) });
+    }
+
+    for (const Drive & drive : m_store.GetCatalog().drives)
+    {
+        for (CrossCheckSide side : sides)
+        {
+            bool  isIt = m_crossPage.IsRunning() && !computer.empty() && drive.computerId == computer && drive.isDetected
+                         && DriveTestConnections::GetDriveNumber (drive.position) == m_crossPage.GetRun().GetDrive (side).number;
+
+            if (isIt)
+            {
+                running.push_back ({ drive.id, "", DriveTestTreeModel::GetTestName (CrossCheck::kTestId) });
+            }
+        }
+    }
+
+    for (const auto & [link, driveId] : m_testDrives)
+    {
+        if (m_testPage.IsRunning (link))
+        {
+            running.push_back ({ driveId, "", DriveTestTreeModel::GetTestName (DriveRunBuilder::GetTestId (m_testPage.GetRunKind (link))) });
+        }
+    }
+
+    return running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::UpdateRunning
+//
+//
+//  The row of a test that starts on its page is selected. A row that was
+//  selected and is gone is replaced with the one Back returns to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::UpdateRunning()
+{
+    std::vector<RunningTest>    running = ListRunning();
+    std::wstring                selected;
+    const RunningTest         * started = nullptr;
+
+
+
+    if (m_tree == nullptr || running == m_running)
+    {
+        return;
+    }
+
+    for (const RunningTest & test : running)
+    {
+        if (started == nullptr && std::find (m_running.begin(), m_running.end(), test) == m_running.end())
+        {
+            started = &test;
+        }
+    }
+
+    selected  = m_tree->GetHighlightedId();
+    m_running = running;
+
+    RefreshTree (false);
+
+    if (started != nullptr && IsTestView())
+    {
+        HighlightNode (started->diskId.empty() ? DriveTestTreeModel::MakeRunningId (started->driveId) : DiskTreeNodes::MakeRunningId (started->diskId, started->driveId));
+    }
+    else if (m_tree->FindRowById (selected) < 0)
+    {
+        HighlightNode (m_selectedId);
+    }
+
+    if (!m_running.empty() && GetHwnd() != nullptr)
+    {
+        ::SetTimer (GetHwnd(), kPulseTimerId, kPulseFrameMs, &DriveTestWindow::OnPulseTimer);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnPulseTimer
+//
+//
+//  Runs while a test does. The dot is at full brightness when animations are off
+//  in Windows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CALLBACK DriveTestWindow::OnPulseTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD)
+{
+    DriveTestWindow  * window     = s_windows.contains (hwnd) ? s_windows[hwnd] : nullptr;
+    bool               isAnimated = DxuiSystemSettings::Instance().AreAnimationsEnabled();
+    int                frame      = (int) ((GetTickCount64() / kPulseFrameMs) % (kPulseFrames * 2));
+    int                fromPeak   = std::abs (frame - kPulseFrames);
+
+
+
+    if (window != nullptr)
+    {
+        window->UpdateRunning();
+    }
+
+    if (window == nullptr || window->m_running.empty())
+    {
+        ::KillTimer (hwnd, timerId);
+        return;
+    }
+
+    window->m_tree->SetActivityPulse (isAnimated ? (float) fromPeak / kPulseFrames : 1.0f);
+    window->Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HighlightNode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::HighlightNode (const std::wstring & nodeId)
+{
+    DriveTestSelection  selection;
+    int                 row       = -1;
+    bool                isParsed  = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+
+
+
+    if (isParsed)
+    {
+        ExpandAncestors (selection);
+    }
+
+    row = m_tree->FindRowById (nodeId);
+
+    if (row >= 0)
+    {
+        m_tree->HighlightRow (row);
+        Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::HighlightSaved
+//
+//
+//  The run's row is under the drive, or under the disk when the test's row was
+//  there. Nothing is done when another drive's page or row is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::HighlightSaved (const std::string & driveId, const std::string & runId)
+{
+    const DiagnosticRun  * run      = DiskAssignment::FindRun (m_runs, runId);
+    DriveTestSelection     selected;
+    bool                   isParsed = DriveTestTreeModel::TryParseNodeId (m_tree->GetHighlightedId(), selected);
+    bool                   isDisk   = run != nullptr && !selected.diskId.empty() && selected.diskId == run->diskId;
+
+
+
+    if (IsTestView() && isParsed && run != nullptr && selected.driveId == driveId)
+    {
+        HighlightNode (isDisk ? DiskTreeNodes::MakeRunId (run->diskId, driveId, runId) : DriveTestTreeModel::MakeRunNodeId (driveId, runId));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::ExpandAncestors
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -809,7 +1033,7 @@ void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
 
 
 
-    for (const std::wstring & id : DriveTestTreeModel::ListAncestors (m_store.GetCatalog(), selection))
+    for (const std::wstring & id : DriveTestTreeModel::ListAncestors (m_store.GetCatalog(), selection, m_runs))
     {
         row = m_tree->FindRowById (id);
 
@@ -844,7 +1068,14 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 
     m_selectedId = nodeId;
 
-    if (isParsed && selection.kind == DriveTestNodeKind::Drive && ShowRunningTest (selection.driveId))
+    //  Back from a running test's page is to its drive or its disk, whose row
+    //  is there after the test ends.
+    if (isParsed && (selection.kind == DriveTestNodeKind::Running || selection.kind == DriveTestNodeKind::DriveDisks))
+    {
+        m_selectedId = selection.diskId.empty() ? DriveTestTreeModel::MakeDriveNodeId (selection.driveId) : DiskTreeNodes::MakeSideId (selection.diskId);
+    }
+
+    if (isParsed && (selection.kind == DriveTestNodeKind::Drive || selection.kind == DriveTestNodeKind::Running) && ShowRunningTest (selection.driveId))
     {
         SetZone (inPage ? Zone::Page : Zone::Tree);
         UpdateExport();
@@ -863,6 +1094,8 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
                 break;
 
             case DriveTestNodeKind::Drive:
+            case DriveTestNodeKind::DriveDisks:
+            case DriveTestNodeKind::Running:
                 m_drivePage.Open (selection.driveId);
                 m_view = View::Drive;
                 break;
@@ -1253,7 +1486,12 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
         return false;
     }
 
-    if (state == DriveRunState::SuiteHere || state == DriveRunState::QuickHere || state == DriveRunState::SurfaceHere)
+    if (m_crossPage.IsRunning() && m_crossPage.GetLink() == m_connections.FindLinkOfComputer (drive->computerId))
+    {
+        StartCrossCheck (drive->computerId);
+        isShown = true;
+    }
+    else if (state == DriveRunState::SuiteHere || state == DriveRunState::QuickHere || state == DriveRunState::SurfaceHere)
     {
         isShown = OpenSuite (driveId);
     }
@@ -1607,7 +1845,8 @@ std::string DriveTestWindow::RecordDiskRun (const std::string & link, const Disk
     hr = m_recorder.RecordRun (link, drive, run, driveId);
     CHR (hr);
 
-    RefreshTree (true);
+    RefreshTree    (true);
+    HighlightSaved (driveId, run.id);
     RefreshPages();
     Animate();
 
@@ -1699,10 +1938,11 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
 
 void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun & run)
 {
-    HRESULT         hr      = S_OK;
-    std::string     driveId;
-    DiagnosticRun   saved;
-    CrossCheckSide  sides[] = { CrossCheckSide::A, CrossCheckSide::B };
+    HRESULT                                           hr      = S_OK;
+    std::string                                       driveId;
+    DiagnosticRun                                     saved;
+    CrossCheckSide                                    sides[] = { CrossCheckSide::A, CrossCheckSide::B };
+    std::vector<std::pair<std::string, std::string>>  added;
 
 
 
@@ -1716,9 +1956,16 @@ void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun 
         }
 
         CHR (hr);
+
+        added.push_back ({ driveId, saved.id });
     }
 
     RefreshTree (true);
+
+    for (const auto & [id, runId] : added)
+    {
+        HighlightSaved (id, runId);
+    }
 
     RefreshPages();
 
@@ -1759,6 +2006,7 @@ void DriveTestWindow::GoBack()
     m_zone = Zone::Page;
 
     HideAllPages();
+    HighlightNode (m_selectedId);
 
     if (isDrive)
     {
@@ -2297,6 +2545,7 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
     }
 
     window->ApplyPending();
+    window->UpdateRunning();
     window->Invalidate();
 
     if (now >= window->m_animateUntilMs)

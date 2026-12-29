@@ -26,6 +26,9 @@ enum class DriveTestTreeAction : Byte
     ReplaceWith,
     ChooseDisk,
     ExportReport,
+    SwapSides,
+    SortByName,
+    SortByLatest,
     Delete
 };
 
@@ -48,6 +51,9 @@ struct DriveTestMenuEntry
     std::wstring         label;
     std::wstring         accelerator;
     bool                 isEnabled   = true;
+
+    //  Set for one of a group where one is chosen.
+    std::optional<bool>  isChosen;
 };
 
 
@@ -166,6 +172,13 @@ public:
     static HRESULT  Replace   (DiagnosticStore & store, const std::string & driveId, const ComputerDriveOption & option, std::wstring & outSelectId);
     static HRESULT  Delete    (DiagnosticStore & store, const DriveTestSelection & selection, const ComputerLinks & links, std::wstring & outSelectId);
 
+    static HRESULT  SwapSides    (DiagnosticStore & store, const DriveTestSelection & selection, std::wstring & outSelectId);
+    static HRESULT  SetDiskOrder (DiagnosticStore & store, DiskOrder order);
+
+    //  Several runs, and the confirmation before they are deleted.
+    static HRESULT       DeleteRuns        (DiagnosticStore & store, const std::vector<DriveTestSelection> & selected, std::wstring & outSelectId);
+    static std::wstring  GetDeleteRunsText (size_t count);
+
     //  The text of the confirmation before a node is deleted, including
     //  what the deletion removes.
     static std::wstring  GetDeleteText (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const DriveTestSelection & selection);
@@ -190,6 +203,7 @@ private:
     static bool              DoesFit               (const DiagnosticCatalogData & catalog, const Drive & drive, const Computer & computer, const DrivePosition & position);
     static std::wstring      GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
     static bool              CanTakeRunsOf         (const Drive & drive, const Drive & from);
+    static const wchar_t   * GetSwapText           (const DiagnosticCatalogData & catalog, const std::string & diskId);
     static size_t            CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
     static size_t            CountRuns             (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::string & diskId);
     static std::wstring      Quote                 (const std::string & label);

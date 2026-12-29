@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
 #include "CassoExplorer/Model/DiskAssignment.h"
+#include "CassoExplorer/Model/RunDrop.h"
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Window/ComputerPage.h"
@@ -71,16 +72,23 @@ void DriveTestTreeEditor::Create (DxuiTreeView & tree)
 
     m_tree->SetOnContextMenu ([this] (const std::wstring & nodeId) { return GetMenuRows (nodeId); });
 
+    m_tree->SetCanMark ([] (const std::wstring & nodeId)
+    {
+        DriveTestSelection  selection;
+
+        return DriveTestTreeModel::TryParseNodeId (nodeId, selection) && selection.kind == DriveTestNodeKind::Run;
+    });
+
     m_tree->SetDragHandlers ([this] (const std::wstring & nodeId) { return CanDrag (nodeId); },
                              [this] (const std::wstring & draggedId, const std::wstring & overId)
                              {
                                  DriveMoveTarget  target;
-                                 std::string      driveId;
+                                 RunDropTarget    runTarget;
                                  std::wstring     nodeId;
 
-                                 if (TryGetRunTarget (draggedId, overId, driveId))
+                                 if (TryGetRunTarget (draggedId, overId, runTarget))
                                  {
-                                     nodeId = DriveTestTreeModel::MakeDriveNodeId (driveId);
+                                     nodeId = runTarget.nodeId;
                                  }
                                  else if (!TryGetDropTarget (draggedId, overId, target, nodeId))
                                  {
@@ -447,7 +455,7 @@ bool DriveTestTreeEditor::HandleKey (const DxuiKeyEvent & ev)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestTreeEditor::AddMenuCommand (
+DxuiCommand & DriveTestTreeEditor::AddMenuCommand (
     std::vector<DxuiPopupMenuItem> & items,
     const std::wstring             & label,
     const std::wstring             & accelerator,
@@ -469,6 +477,8 @@ void DriveTestTreeEditor::AddMenuCommand (
 
     items.push_back (DxuiPopupMenuItem::ForCommand (command));
     m_menuCommands.push_back (command);
+
+    return *command;
 }
 
 
@@ -655,6 +665,26 @@ void DriveTestTreeEditor::AddEntryRow (
             AddReplaceRows (rows, selection.driveId);
             AddSubmenu     (items, entry, std::move (rows));
             break;
+
+        case DriveTestTreeAction::SwapSides:
+            AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, nodeId, selection]() { SwapSides (nodeId, selection); });
+            break;
+
+        case DriveTestTreeAction::SortByName:
+        case DriveTestTreeAction::SortByLatest:
+        {
+            DiskOrder      order   = (entry.action == DriveTestTreeAction::SortByName) ? DiskOrder::Name : DiskOrder::LatestTest;
+            DxuiCommand  & command = AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, nodeId, order]()
+            {
+                m_tree->BeginRowSlides();
+
+                Apply (DriveTestTreeActions::SetDiskOrder (*m_services.store, order), nodeId);
+            });
+
+            command.radio     = true;
+            command.isChecked = [isChosen = entry.isChosen.value_or (false)]() { return isChosen; };
+            break;
+        }
     }
 }
 
@@ -676,6 +706,7 @@ std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstr
     DriveTestSelection               selection;
     std::vector<DriveTestMenuEntry>  entries;
     std::vector<DxuiPopupMenuItem>   items;
+    std::vector<DriveTestSelection>  selected = GetSelectedRuns (nodeId);
     bool                             isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
     bool                             hasLater = false;
 
@@ -683,6 +714,14 @@ std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstr
 
     if (!isParsed || IsRenaming() || IsDragging())
     {
+        return items;
+    }
+
+    if (selected.size() > 1)
+    {
+        m_menuCommands.clear();
+        AddSelectedRows (items, nodeId, selected);
+
         return items;
     }
 
@@ -800,7 +839,7 @@ void DriveTestTreeEditor::ChooseDisk (const std::wstring & nodeId, const DriveTe
 
 
 
-    if (!m_services.chooseDisk || !m_services.chooseDisk (selection.runId))
+    if (!m_services.chooseDisk || !m_services.chooseDisk (std::vector<std::string> { selection.runId }))
     {
         return;
     }
@@ -846,6 +885,11 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
         return false;
     }
 
+    if (GetSelectedRuns (nodeId).size() > 1)
+    {
+        return DeleteSelected (GetSelectedRuns (nodeId));
+    }
+
     text = DriveTestTreeActions::GetDeleteText (m_services.store->GetCatalog(), m_services.getRuns(), selection);
 
     answer = m_context.messageBoxes.Show (m_window.GetHwnd(),
@@ -876,8 +920,7 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
 //
 //  DriveTestTreeEditor::CanDrag
 //
-//  A drive that is not built in, and a run under its drive, while nothing is
-//  being renamed.
+//  A drive that is not built in, and a run, while nothing is being renamed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -886,7 +929,7 @@ bool DriveTestTreeEditor::CanDrag (const std::wstring & nodeId) const
     DriveTestSelection  selection;
     const Drive       * drive    = nullptr;
     bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
-    bool                isRun    = isParsed && selection.kind == DriveTestNodeKind::Run && selection.diskId.empty();
+    bool                isRun    = isParsed && selection.kind == DriveTestNodeKind::Run;
 
 
 
@@ -912,15 +955,15 @@ void DriveTestTreeEditor::Drop (const std::wstring & draggedId, const std::wstri
 {
     DriveTestSelection  dragged;
     DriveMoveTarget     target;
-    std::string         driveId;
+    RunDropTarget       runTarget;
     std::wstring        nodeId;
     bool                isParsed = DriveTestTreeModel::TryParseNodeId (draggedId, dragged);
 
 
 
-    if (isParsed && TryGetRunTarget (draggedId, targetId, driveId))
+    if (isParsed && TryGetRunTarget (draggedId, targetId, runTarget))
     {
-        MoveRuns (dragged, { dragged.runId }, driveId);
+        DropRuns (GetSelectedRuns (draggedId), runTarget);
     }
     else if (isParsed && TryGetDropTarget (draggedId, targetId, target, nodeId))
     {
@@ -934,22 +977,268 @@ void DriveTestTreeEditor::Drop (const std::wstring & draggedId, const std::wstri
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestTreeEditor::TryGetRunTarget
+//  DriveTestTreeEditor::DropRuns
 //
-//  The drive a dragged run moves to if it is dropped on the row. False when a
-//  run isn't being dragged or the row is not on a drive it can move to.
+//
+//  The side of the disk the runs move to is selected. Cancel is the default of
+//  the prompt for the other runs that move with them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestTreeEditor::TryGetRunTarget (const std::wstring & draggedId, const std::wstring & overId, std::string & outDriveId) const
+void DriveTestTreeEditor::DropRuns (const std::vector<DriveTestSelection> & selected, const RunDropTarget & target)
 {
-    DriveTestSelection  dragged;
+    std::wstring  prompt = RunDrop::GetPrompt (m_services.store->GetCatalog(), m_services.getRuns(), selected, target);
+    int           answer = IDOK;
+
+
+
+    if (!target.driveId.empty())
+    {
+        MoveSelected (selected, target.driveId);
+        return;
+    }
+
+    if (!prompt.empty())
+    {
+        answer = m_context.messageBoxes.Show (m_window.GetHwnd(), m_context.theme, prompt, kCaption, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Move", L"Cancel" }, -1);
+    }
+
+    if (answer != IDOK || !m_services.setDisk)
+    {
+        return;
+    }
+
+    m_tree->BeginRowSlides();
+
+    if (m_services.setDisk (RunDrop::ListRunIds (selected), target.disk))
+    {
+        m_onChanged (DiskTreeNodes::MakeSideId (target.disk.diskId));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::GetSelectedRuns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DriveTestSelection> DriveTestTreeEditor::GetSelectedRuns (const std::wstring & nodeId) const
+{
+    std::vector<DriveTestSelection>  selected;
+
+
+
+    for (const std::wstring & id : (m_tree != nullptr) ? m_tree->GetMarkedWith (nodeId) : std::vector<std::wstring>())
+    {
+        DriveTestSelection  selection;
+
+        if (DriveTestTreeModel::TryParseNodeId (id, selection) && selection.kind == DriveTestNodeKind::Run)
+        {
+            selected.push_back (std::move (selection));
+        }
+    }
+
+    return selected;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::MoveSelected
+//
+//
+//  The runs that aren't the drive's move to it, and it is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::MoveSelected (const std::vector<DriveTestSelection> & selected, const std::string & toDriveId)
+{
+    HRESULT                                          hr       = S_OK;
+    std::map<std::string, std::vector<std::string>>  byDrive;
+    std::wstring                                     selectId;
+
+
+
+    for (const std::string & runId : RunDrop::ListRunIds (selected))
+    {
+        auto  found = std::find_if (selected.begin(), selected.end(), [&runId] (const DriveTestSelection & each) { return each.runId == runId; });
+
+        if (found->driveId != toDriveId)
+        {
+            byDrive[found->driveId].push_back (runId);
+        }
+    }
+
+    m_tree->BeginRowSlides();
+
+    for (const auto & [driveId, runIds] : byDrive)
+    {
+        hr = DriveTestTreeActions::MoveRuns (*m_services.store, driveId, runIds, toDriveId, selectId);
+        CHR (hr);
+    }
+
+Error:
+    Apply (hr, selectId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::DeleteSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeEditor::DeleteSelected (const std::vector<DriveTestSelection> & selected)
+{
+    HRESULT       hr       = S_OK;
+    std::wstring  selectId;
+    int           answer   = IDCANCEL;
+
+
+
+    answer = m_context.messageBoxes.Show (m_window.GetHwnd(),
+                                          m_context.theme,
+                                          DriveTestTreeActions::GetDeleteRunsText (RunDrop::ListRunIds (selected).size()),
+                                          kCaption,
+                                          MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                                          { L"Delete", L"Cancel" },
+                                          0);
+
+    if (answer == IDOK)
+    {
+        hr = DriveTestTreeActions::DeleteRuns (*m_services.store, selected, selectId);
+        Apply (hr, selectId);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::SwapSides
+//
+//
+//  The disk's row has another ID afterward, so it is opened again when it was
+//  open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::SwapSides (const std::wstring & nodeId, const DriveTestSelection & selection)
+{
+    HRESULT               hr       = S_OK;
+    const DxuiTreeNode  * node     = m_tree->GetNodeAt (m_tree->FindRowById (nodeId));
+    bool                  wasOpen  = node != nullptr && node->expanded;
+    std::wstring          selectId;
+    int                   row      = -1;
+
+
+
+    hr = DriveTestTreeActions::SwapSides (*m_services.store, selection, selectId);
+
+    Apply (hr, selectId);
+
+    row = m_tree->FindRowById (selectId);
+
+    if (wasOpen && row >= 0)
+    {
+        m_tree->SetRowExpanded (row, true);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::AddSelectedRows
+//
+//
+//  What can be done with all of the selected runs: another disk, a drive that
+//  every one of them can move to, and Delete.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::AddSelectedRows (std::vector<DxuiPopupMenuItem> & items, const std::wstring & nodeId, const std::vector<DriveTestSelection> & selected)
+{
+    std::vector<DxuiPopupMenuItem>  rows;
+    DriveTestMenuEntry              move;
+
+
+
+    AddMenuCommand (items, L"&Choose disk...", L"", true, [this, nodeId, selected]()
+    {
+        if (m_services.chooseDisk && m_services.chooseDisk (RunDrop::ListRunIds (selected)))
+        {
+            m_onChanged (nodeId);
+        }
+    });
+
+    for (const Drive & drive : m_services.store->GetCatalog().drives)
+    {
+        DriveTestSelection  over;
+        RunDropTarget       target;
+        DriveChoice         choice { drive.id, drive.label, drive.computerId, drive.position };
+
+        over.kind    = DriveTestNodeKind::Drive;
+        over.driveId = drive.id;
+
+        if (RunDrop::TryGetTarget (m_services.store->GetCatalog(), m_services.getRuns(), selected, over, target))
+        {
+            AddMenuCommand (rows, ComputerPage::EscapeAmpersands (ComputerPageModel::GetDriveOptionText (m_services.store->GetCatalog(), choice)), L"", true, [this, selected, toDriveId = drive.id]()
+            {
+                MoveSelected (selected, toDriveId);
+            });
+        }
+    }
+
+    move.action    = DriveTestTreeAction::MoveTo;
+    move.label     = L"&Move to...";
+    move.isEnabled = !rows.empty();
+
+    AddSubmenu (items, move, std::move (rows));
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+    AddMenuCommand  (items, L"&Delete", L"Del", true, [this, selected]() { DeleteSelected (selected); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::TryGetRunTarget
+//
+//
+//  Where the dragged run, or the selected runs it is one of, go if they are
+//  dropped on the row. False when a run isn't being dragged or they can't move
+//  there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeEditor::TryGetRunTarget (const std::wstring & draggedId, const std::wstring & overId, RunDropTarget & outTarget) const
+{
     DriveTestSelection  over;
-    bool                isParsed = DriveTestTreeModel::TryParseNodeId (draggedId, dragged) && DriveTestTreeModel::TryParseNodeId (overId, over);
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (overId, over);
 
 
 
-    return isParsed && dragged.kind == DriveTestNodeKind::Run && DriveTestTreeActions::TryGetRunDropTarget (m_services.store->GetCatalog(), dragged.driveId, over, outDriveId);
+    return isParsed && RunDrop::TryGetTarget (m_services.store->GetCatalog(), m_services.getRuns(), GetSelectedRuns (draggedId), over, outTarget);
 }
 
 

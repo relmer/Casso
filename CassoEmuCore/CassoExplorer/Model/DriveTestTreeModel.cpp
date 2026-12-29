@@ -43,9 +43,10 @@ static constexpr const wchar_t  * s_kMonthNames[] =
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
-    const DiagnosticCatalogData & catalog,
-    const ComputerLinks         & links,
-    const DriveRunsByDrive      & runs)
+    const DiagnosticCatalogData    & catalog,
+    const ComputerLinks            & links,
+    const DriveRunsByDrive         & runs,
+    const std::vector<RunningTest> & running)
 {
     std::vector<DxuiTreeNode>   roots;
     DxuiTreeNode                notAttached;
@@ -60,7 +61,7 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 
 
 
-        roots.push_back (BuildComputerNode (catalog, computer, (found != links.end()) ? found->second : std::string(), runs, diagnosis));
+        roots.push_back (BuildComputerNode (catalog, computer, (found != links.end()) ? found->second : std::string(), runs, diagnosis, running));
     }
 
     if (!unattached.empty())
@@ -71,13 +72,13 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 
         for (const Drive * drive : unattached)
         {
-            notAttached.children.push_back (BuildDriveNode (*drive, runs, diagnosis));
+            notAttached.children.push_back (BuildDriveNode (*drive, runs, diagnosis, running));
         }
 
         roots.push_back (std::move (notAttached));
     }
 
-    DiskTreeNodes::Append (catalog, runs, roots);
+    DiskTreeNodes::Append (catalog, runs, roots, running);
 
     return roots;
 }
@@ -96,11 +97,12 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
-    const DiagnosticCatalogData & catalog,
-    const Computer              & computer,
-    const std::string           & link,
-    const DriveRunsByDrive      & runs,
-    const DiskDiagnosis         & diagnosis)
+    const DiagnosticCatalogData    & catalog,
+    const Computer                 & computer,
+    const std::string              & link,
+    const DriveRunsByDrive         & runs,
+    const DiskDiagnosis            & diagnosis,
+    const std::vector<RunningTest> & running)
 {
     DxuiTreeNode              node;
     std::vector<DriveHealth>  healths;
@@ -119,7 +121,7 @@ DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
 
 
 
-        node.children.push_back (BuildDriveNode (*drive, runs, diagnosis));
+        node.children.push_back (BuildDriveNode (*drive, runs, diagnosis, running));
         healths.push_back (GetDriveHealth (*drive, (found != runs.end()) ? found->second : std::vector<DiagnosticRun>(), diagnosis));
     }
 
@@ -137,17 +139,24 @@ DxuiTreeNode DriveTestTreeModel::BuildComputerNode (
 //
 //  DriveTestTreeModel::BuildDriveNode
 //
-//  A drive's row and its runs, newest first. A drive that is not detected is
+//
+//  A drive's row, its running test, and its runs, newest first. The runs of
+//  disk tests are in a group at the end. A drive that is not detected is
 //  dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis)
+DxuiTreeNode DriveTestTreeModel::BuildDriveNode (
+    const Drive                    & drive,
+    const DriveRunsByDrive         & runs,
+    const DiskDiagnosis            & diagnosis,
+    const std::vector<RunningTest> & running)
 {
-    DxuiTreeNode                              node;
-    auto                                      found     = runs.find (drive.id);
-    const std::vector<DiagnosticRun>        * driveRuns = (found != runs.end()) ? &found->second : nullptr;
-    std::vector<const DiagnosticRun *>        ordered;
+    DxuiTreeNode                        node;
+    DxuiTreeNode                        disks;
+    auto                                found     = runs.find (drive.id);
+    const std::vector<DiagnosticRun>  * driveRuns = (found != runs.end()) ? &found->second : nullptr;
+    std::vector<const DiagnosticRun *>  ordered;
 
 
 
@@ -163,6 +172,18 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const Driv
     node.expanded   = false;
     node.iconGlyph  = s_kpszMdl2Save;
     node.statusDot  = GetStatusDot (GetDriveHealth (drive, driveRuns != nullptr ? *driveRuns : std::vector<DiagnosticRun>(), diagnosis));
+
+    disks.id        = MakeDriveDisksId (drive.id);
+    disks.label     = L"Disk tests";
+    disks.secondary = true;
+
+    for (const RunningTest & test : running)
+    {
+        if (test.driveId == drive.id)
+        {
+            node.children.push_back (MakeRunningNode (MakeRunningId (drive.id), test));
+        }
+    }
 
     if (driveRuns != nullptr)
     {
@@ -181,17 +202,63 @@ DxuiTreeNode DriveTestTreeModel::BuildDriveNode (const Drive & drive, const Driv
     {
         DxuiTreeNode  child;
 
-
-
         child.id        = MakeRunNodeId (drive.id, run->id);
         child.label     = GetRunText (*run);
         child.iconGlyph = s_kpszMdl2Document;
         child.statusDot = GetStatusDot (GetRunHealth (*run));
 
-        node.children.push_back (std::move (child));
+        (IsDiskTest (*run) ? disks : node).children.push_back (std::move (child));
+    }
+
+    if (!disks.children.empty())
+    {
+        node.children.push_back (std::move (disks));
     }
 
     return node;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::MakeRunningNode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTreeNode DriveTestTreeModel::MakeRunningNode (const std::wstring & nodeId, const RunningTest & test)
+{
+    DxuiTreeNode  node;
+
+
+
+    node.id           = nodeId;
+    node.label        = L"Running: " + test.name;
+    node.iconGlyph    = s_kpszMdl2Document;
+    node.iconActivity = true;
+
+    return node;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::IsDiskTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeModel::IsDiskTest (const DiagnosticRun & run)
+{
+    Byte  testId = run.reports.empty() ? (Byte) 0 : run.reports.front().testId;
+
+
+
+    return run.kind == DiagnosticRunKind::Test && (testId == ReadTestData::kTestId || testId == DiskRecoveryScan::kTestId || testId == SurfaceTest::kTestId);
 }
 
 
@@ -299,6 +366,36 @@ std::wstring DriveTestTreeModel::MakeRunNodeId (const std::string & driveId, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeModel::MakeDriveDisksId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeModel::MakeDriveDisksId (const std::string & driveId)
+{
+    return std::wstring (kDisksPrefix) + TextEncoding::Utf8ToWide (driveId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::MakeRunningId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestTreeModel::MakeRunningId (const std::string & driveId)
+{
+    return std::wstring (kRunningPrefix) + TextEncoding::Utf8ToWide (driveId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeModel::TryParseNodeId
 //
 //  False for an id the tree does not make. outSelection is set only when the
@@ -312,6 +409,8 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
     std::wstring        computerPrefix = kComputerPrefix;
     std::wstring        drivePrefix    = kDrivePrefix;
     std::wstring        runPrefix      = kRunPrefix;
+    std::wstring        disksPrefix    = kDisksPrefix;
+    std::wstring        runningPrefix  = kRunningPrefix;
     std::wstring        rest;
     size_t              separator      = std::wstring::npos;
     bool                isParsed       = false;
@@ -333,6 +432,18 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
     {
         selection.kind    = DriveTestNodeKind::Drive;
         selection.driveId = TextEncoding::WideToUtf8 (nodeId.substr (drivePrefix.size()));
+        isParsed          = true;
+    }
+    else if (nodeId.starts_with (disksPrefix) && nodeId.size() > disksPrefix.size())
+    {
+        selection.kind    = DriveTestNodeKind::DriveDisks;
+        selection.driveId = TextEncoding::WideToUtf8 (nodeId.substr (disksPrefix.size()));
+        isParsed          = true;
+    }
+    else if (nodeId.starts_with (runningPrefix) && nodeId.size() > runningPrefix.size())
+    {
+        selection.kind    = DriveTestNodeKind::Running;
+        selection.driveId = TextEncoding::WideToUtf8 (nodeId.substr (runningPrefix.size()));
         isParsed          = true;
     }
     else if (nodeId.starts_with (runPrefix))
@@ -369,15 +480,17 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
 //
 //  DriveTestTreeModel::ListAncestors
 //
+//
 //  A drive is under its computer or the Not attached group, and a run under its
-//  drive.
+//  drive, or under the drive's group of disk tests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::wstring> DriveTestTreeModel::ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection)
+std::vector<std::wstring> DriveTestTreeModel::ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const DriveRunsByDrive & runs)
 {
     std::vector<std::wstring>  ancestors;
     auto                       drive = std::find_if (catalog.drives.begin(), catalog.drives.end(), [&selection] (const Drive & each) { return each.id == selection.driveId; });
+    auto                       found = runs.find (selection.driveId);
 
 
 
@@ -391,9 +504,17 @@ std::vector<std::wstring> DriveTestTreeModel::ListAncestors (const DiagnosticCat
         ancestors.push_back (drive->computerId.empty() ? std::wstring (kNotAttachedId) : MakeComputerNodeId (drive->computerId));
     }
 
-    if (selection.kind == DriveTestNodeKind::Run)
+    if (selection.kind == DriveTestNodeKind::Run || selection.kind == DriveTestNodeKind::DriveDisks || selection.kind == DriveTestNodeKind::Running)
     {
         ancestors.push_back (MakeDriveNodeId (selection.driveId));
+    }
+
+    if (selection.kind == DriveTestNodeKind::Run && found != runs.end())
+    {
+        if (std::any_of (found->second.begin(), found->second.end(), [&selection] (const DiagnosticRun & run) { return run.id == selection.runId && IsDiskTest (run); }))
+        {
+            ancestors.push_back (MakeDriveDisksId (selection.driveId));
+        }
     }
 
     return ancestors;
@@ -562,6 +683,25 @@ std::wstring DriveTestTreeModel::GetHealthText (DriveHealth health)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetNewestRunId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestTreeModel::GetNewestRunId (const std::vector<DiagnosticRun> & runs)
+{
+    auto  newest = std::max_element (runs.begin(), runs.end(), [] (const DiagnosticRun & a, const DiagnosticRun & b) { return a.timestamp < b.timestamp; });
+
+
+
+    return (newest != runs.end()) ? newest->id : std::string();
 }
 
 

@@ -675,6 +675,7 @@
     <ClCompile Include="CassoExplorer\Model\DiskHistory.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskTreeNodes.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RunDrop.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveRunRecorder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckRun.cpp" />
@@ -2240,6 +2241,7 @@
     <ClInclude Include="CassoExplorer\Model\DiskHistory.h" />
     <ClInclude Include="CassoExplorer\Model\DiskPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DiskTreeNodes.h" />
+    <ClInclude Include="CassoExplorer\Model\RunDrop.h" />
     <ClInclude Include="CassoExplorer\Model\DriveRunRecorder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteRun.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckRun.h" />

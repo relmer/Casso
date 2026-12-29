@@ -42,7 +42,7 @@ struct DriveTestServices
     std::function<DriveRunState (const std::string & driveId)>  getRunState;
     std::function<bool (const std::string & driveId)>           isTesting;
     std::function<void (const std::string & driveId)>           openVerify;
-    std::function<bool (const std::string & runId)>             chooseDisk;
-    std::function<bool (const std::string & runId, const DiskChoice & choice)>          setDisk;
+    std::function<bool (const std::vector<std::string> & runIds)>                       chooseDisk;
+    std::function<bool (const std::vector<std::string> & runIds, const DiskChoice & choice)>  setDisk;
     std::function<void (const std::string & driveId, const std::string & diskId)>       openReadTest;
 };
