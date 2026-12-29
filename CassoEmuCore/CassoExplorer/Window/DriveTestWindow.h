@@ -274,4 +274,5 @@ private:
     uint64_t               m_animateUntilMs = 0;
     bool                   m_isTicking      = false;
     bool                   m_isMoving       = false;
+    bool                   m_isPressed      = false;
 };

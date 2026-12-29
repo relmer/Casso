@@ -330,6 +330,38 @@ public:
 
 
 
+    TEST_METHOD (ComputerPage_RefreshDuringARename_WaitsForItsEnd)
+    {
+        DriveTestPagesFixture  fixture;
+        FakeDriveTestHost      host;
+        ComputerPage           page (host, fixture.services);
+        DxuiKeyEvent           escape;
+
+
+
+        escape.kind = DxuiKeyEventKind::Down;
+        escape.vk   = VK_ESCAPE;
+
+        page.Create();
+        page.Open (fixture.computerId);
+        page.Layout (kContent);
+
+        Assert::IsTrue (page.BeginRename());
+
+        page.Refresh();
+        page.ApplyPending();
+        Assert::IsTrue (page.IsEditing(), L"the name being typed isn't lost");
+
+        page.HandleKey (escape);
+        host.invalidates = 0;
+        page.ApplyPending();
+
+        Assert::IsFalse (page.IsEditing());
+        Assert::AreNotEqual (0, host.invalidates, L"the rebuild is made after the rename");
+    }
+
+
+
     TEST_METHOD (ComputerPage_PositionWithNoDrive_HasNothingSelected)
     {
         DriveTestPagesFixture  fixture;

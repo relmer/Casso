@@ -230,7 +230,7 @@ void DriveTestFormPane::RequestRebuild()
 //  DriveTestFormPane::ApplyPending
 //
 //  The control with the focus is deleted in the rebuild, so the focus moves
-//  to a new one.
+//  to a new one. A rename or an open list delays the rebuild to its end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -242,6 +242,11 @@ void DriveTestFormPane::ApplyPending()
     std::string     kind;
 
 
+
+    if (IsEditing())
+    {
+        return;
+    }
 
     if (hasFocus)
     {

@@ -666,18 +666,24 @@ void DriveTestWindow::ShowDiagnosis (const std::string & link, const std::string
 //  DriveTestWindow::ApplyPending
 //
 //  The visible page rebuilds what was requested, and a node that a page
-//  requested is selected.
+//  requested is selected. Both wait while the mouse button is down, since a
+//  rebuild deletes the pressed button and its click is lost.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::ApplyPending()
 {
     IDriveTestPane  * pane = GetCurrentPane();
-    std::wstring      id   = std::move (m_pendingId);
+    std::wstring      id;
 
 
 
-    m_pendingId.clear();
+    if (m_isPressed)
+    {
+        return;
+    }
+
+    id.swap (m_pendingId);
 
     if (pane != nullptr)
     {
@@ -2399,6 +2405,11 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 
     Animate();
 
+    if (ev.button == DxuiMouseButton::Left && (isPress || ev.kind == DxuiMouseEventKind::Up))
+    {
+        m_isPressed = isPress;
+    }
+
     //  A dragged row has every event, wherever the pointer is, so a page
     //  under it cannot take the release.
     if (m_tree != nullptr && m_tree->IsDragging())
@@ -2474,14 +2485,19 @@ IDxuiControl * DriveTestWindow::GetKeyboardControl() const
 //
 //  DriveTestWindow::OnCaptureChanged
 //
-//  A drag ends when another window takes the mouse, as the release would
-//  never arrive. A release of the mouse is not one: the window releases it
+//  A drag or a press ends when another window takes the mouse, as the release
+//  would never arrive. A release of the mouse is not one: the window releases it
 //  just before it routes the button's release.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DriveTestWindow::OnCaptureChanged (HWND newCapture)
 {
+    if (newCapture != nullptr && newCapture != GetHwnd())
+    {
+        m_isPressed = false;
+    }
+
     if (newCapture != nullptr && newCapture != GetHwnd() && m_tree != nullptr && m_tree->IsDragging())
     {
         m_tree->CancelDrag();
