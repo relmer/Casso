@@ -138,6 +138,7 @@ bool ShortcutCaptureField::OnKey (const DxuiKeyEvent & ev)
 {
     bool           isPassed     = !ev.ctrl && !ev.alt && (ev.vk == VK_TAB || ev.vk == VK_RETURN || ev.vk == VK_ESCAPE);
     bool           isModifier   = ShortcutText::IsModifierKey (ev.vk);
+    bool           isShiftOrAlt = ev.vk == VK_SHIFT || ev.vk == VK_MENU;
     bool           isWindowsKey = DxuiInputState::IsKeyDown (VK_LWIN) || DxuiInputState::IsKeyDown (VK_RWIN);
     DxuiKeyStroke  stroke       = { ev.vk, ev.ctrl, ev.alt, ev.shift };
 
@@ -153,7 +154,7 @@ bool ShortcutCaptureField::OnKey (const DxuiKeyEvent & ev)
         stroke = { ev.vk };
     }
 
-    if (m_onStroke && (m_isOneKey || !isModifier))
+    if (m_onStroke && (m_isOneKey ? !isShiftOrAlt : !isModifier))
     {
         m_onStroke (stroke, isWindowsKey);
     }
