@@ -192,12 +192,9 @@ void MachineEventFeed::AttachCpu()
         return;
     }
 
-    observers->SetCallSink (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
-
-    if (m_starts != nullptr)
-    {
-        observers->SetJumpPages (ProgramStartMonitor::GetJumpPages());
-    }
+    observers->SetCallSink  (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
+    m_interrupts.Attach     (*m_machine, (m_starts != nullptr) ? ProgramStartMonitor::GetJumpPages() : nullptr);
+    observers->SetJumpPages (m_interrupts.GetJumpPages());
 
     OnKeyframe();
 }
@@ -301,6 +298,11 @@ void MachineEventFeed::OnKeyframe()
 
 
     m_decoder.ForgetReads();
+
+    if (observers != nullptr && HasOutput (IoLogKind::Interrupt))
+    {
+        m_interrupts.Seed();
+    }
 
     if (observers == nullptr || !HasOutput (IoLogKind::Dos))
     {
@@ -838,7 +840,16 @@ void MachineEventFeed::OnReturn (Word pc)
 
 void MachineEventFeed::OnJump (Word from, Word target)
 {
-    if (m_starts != nullptr)
+    IoEvent  entry;
+
+
+
+    if (HasOutput (IoLogKind::Interrupt) && m_interrupts.TryTakeJump (from, target, entry))
+    {
+        OnCommEvent (entry, {});
+    }
+
+    if (m_starts != nullptr && m_interrupts.IsStartJump (from, target))
     {
         m_starts->OnJump (from, target);
     }
@@ -869,43 +880,71 @@ void MachineEventFeed::UpdateReturnWatch()
 //
 //  MachineEventFeed::OnInterrupt
 //
-//  The CPU has not read its vector yet, so the entry has the one mapped now.
-//  Apple's ROM jumps through $03FE for an IRQ its firmware does not finish,
-//  and its NMI vector is the JMP a program puts at $03FB.
+//  With only a DOS log, the feed has the CPU's calls and no use for its
+//  interrupts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
 {
-    constexpr Word  kIrqVector  = 0xFFFE;
-    constexpr Word  kNmiVector  = 0xFFFA;
-    constexpr Word  kIrqAddress = 0x03FE;
-    constexpr Word  kNmiJump    = 0x03FB;
-    constexpr Byte  kJmp        = 0x4C;
-    IoEvent         entry;
-
-
-
-    entry.kind    = IoEventKind::InterruptTaken;
-    entry.address = pc;
-    entry.value   = isNmi ? 1 : 0;
-
-    if (m_machine != nullptr)
+    if (HasOutput (IoLogKind::Interrupt))
     {
-        entry.code     = IoEventDecoder::ReadCode (*m_machine, pc);
-        entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, isNmi ? kNmiVector : kIrqVector);
-
-        if (isNmi && entry.turnedOn == kNmiJump && DosCallDecoder::Read (*m_machine, kNmiJump) == kJmp)
-        {
-            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kNmiJump + 1);
-        }
-        else if (!isNmi && (IoEventDecoder::GetMemoryMapBits (*m_machine) & IoEventLog::kMapLcRead) == 0)
-        {
-            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kIrqAddress);
-        }
+        OnCommEvent (m_interrupts.Take (pc, isNmi), {});
     }
+}
 
-    OnCommEvent (entry, {});
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnBreak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnBreak (bool wasDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (m_interrupts.Break (wasDisabled), {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnInterruptReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnInterruptReturn (bool wasDisabled, bool isDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (m_interrupts.Return (wasDisabled, isDisabled), {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnIrqMask
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnIrqMask (bool isDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (InterruptFeed::MakeMask (isDisabled), {});
+    }
 }
 
 

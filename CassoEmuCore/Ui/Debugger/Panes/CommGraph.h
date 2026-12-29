@@ -26,6 +26,7 @@ struct CommSegment
     uint64_t      last  = 0;
     int           level = 0;
     std::wstring  note;
+    uint32_t      argb  = 0;    // 0 for the lane's color
 };
 
 struct CommMark

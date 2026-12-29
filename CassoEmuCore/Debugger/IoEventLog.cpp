@@ -142,6 +142,11 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptMissed:
+    case IoEventKind::InterruptBreak:
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
         return IoLogKind::Interrupt;
 
     case IoEventKind::PrinterByte:

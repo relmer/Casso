@@ -312,7 +312,20 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
         return "Ended the request";
 
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptBreak:
         return FormatTaken (entry);
+
+    case IoEventKind::InterruptMissed:
+        return "Missed a timer tick";
+
+    case IoEventKind::InterruptHandler:
+        return std::format ("Handler at ${:04X}", entry.address);
+
+    case IoEventKind::InterruptReturn:
+        return std::format ("RTI to ${:04X}", entry.address);
+
+    case IoEventKind::InterruptMask:
+        return (entry.value != 0) ? "Interrupts disabled" : "Interrupts enabled";
 
     case IoEventKind::PrinterByte:
         return (ascii >= kFirstPrintable && ascii <= kLastPrintable) ? std::format ("Wrote ${:02X}, {}", entry.value, static_cast<char> (ascii))
@@ -410,11 +423,26 @@ Word DeviceEventText::GetHandler (const IoEvent & entry)
 
 std::string DeviceEventText::FormatTaken (const IoEvent & entry)
 {
-    std::string  text = std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+    std::string  text = std::format ("{} at ${:04X}", GetInterruptName (entry), entry.address);
 
 
 
     return (GetHandler (entry) != 0) ? text + std::format (", handler ${:04X}", GetHandler (entry)) : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::GetInterruptName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * DeviceEventText::GetInterruptName (const IoEvent & entry)
+{
+    return (entry.kind == IoEventKind::InterruptBreak) ? "BRK" : (entry.value != 0) ? "NMI" : "IRQ";
 }
 
 
@@ -456,6 +484,7 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
 
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
+    case IoEventKind::InterruptMissed:
         switch (static_cast<IrqDevice> (entry.chip))
         {
         case IrqDevice::Serial:        return (entry.slot > 0) ? std::string ("Serial card") : std::format ("Serial port {}", entry.reg);
@@ -467,6 +496,10 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
         }
 
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptBreak:
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
         return "CPU";
 
     case IoEventKind::PrinterByte:
@@ -526,6 +559,8 @@ bool DeviceEventText::HasInstruction (const IoEvent & entry)
     {
     case IoEventKind::MemorySwitch:
     case IoEventKind::InterruptOff:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
     case IoEventKind::PrinterByte:
     case IoEventKind::MouseInterrupts:
     case IoEventKind::TapeOut:

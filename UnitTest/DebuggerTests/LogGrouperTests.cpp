@@ -400,7 +400,7 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Serviced"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kPc)[1]);
             Assert::AreEqual (std::wstring (L"BNE $0C10"),      GetColumn (pane, DeviceLogPane::kInstruction)[1]);
         }
@@ -422,10 +422,10 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 2000, .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .turnedOn = 0x7000, .value = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Serviced, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$6000 TICK"),     GetColumn (pane, DeviceLogPane::kHandler)[1]);
             Assert::AreEqual (std::wstring (L"Mouse movement"), GetColumn (pane, DeviceLogPane::kSource)[1]);
-            Assert::AreEqual (std::wstring (L"Took an NMI"),    GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"NMI"),            GetColumn (pane, DeviceLogPane::kEvent)[2]);
             Assert::AreEqual (std::wstring (L"$7000"),          GetColumn (pane, DeviceLogPane::kHandler)[2]);
         }
 

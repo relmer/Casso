@@ -133,6 +133,9 @@ protected:
     //  can't be rebuilt may not be so after it.
     virtual void    EndGroups (bool isUnknown) { (void) isUnknown; Restart(); }
 
+    //  The text of a first row changed with no row added to its group.
+    void            NoteChanged (size_t first) { m_changed.push_back (first); }
+
     //  The first row of the group the row is in, or `index` to begin one.
     virtual size_t  FindGroup (const Rows & rows, size_t index) = 0;
 

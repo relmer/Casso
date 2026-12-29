@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/InterruptTimeline.h"
 #include "Ui/Debugger/Panes/LogGrouper.h"
 
 
@@ -12,11 +13,11 @@
 //
 //  InterruptLogGrouper
 //
-//  An interrupt's request, the CPU taking it and the end of the request as one
-//  row, with the time between them, and how often the device requests one.
+//  An interrupt's request, the CPU's part of it, and the end of the request as
+//  one row, with the cycles between them, and how often the device requests one.
 //
-//  An IRQ the CPU takes is for each request that isn't taken yet, and its row
-//  is under the oldest of them.
+//  An IRQ is for each request that hasn't been serviced, and its row is under
+//  the oldest of them.
 //
 //  UI thread only.
 //
@@ -29,36 +30,26 @@ public:
 
     explicit InterruptLogGrouper (SymbolFn symbol) : m_symbol (std::move (symbol)) {}
 
+    const InterruptTimeline  & GetTimeline () const { return m_timeline; }
+
     void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const override;
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
 
+    //  The number a row sorts by in a column of cycles or hertz, or none.
+    std::optional<uint64_t>  GetSortNumber (size_t index, size_t column) const;
+
 protected:
-    void    Restart   () override;
-    void    EndGroups (bool isUnknown) override;
+    void    Restart   () override { m_timeline.Clear(); }
+    void    EndGroups (bool isUnknown) override { (void) isUnknown; m_timeline.Break(); }
     size_t  FindGroup (const Rows & rows, size_t index) override;
 
 private:
-    using DeviceKey = std::tuple<Byte, Byte, Byte>;     // the slot, the device and its number
+    void  SetServiceCells (const InterruptService & service, Cells & out) const;
+    void  SetRequestCells (const InterruptRequest & request, Cells & out) const;
+    void  SetCycles       (std::optional<uint64_t> cycles, DxuiListView::Cell & out) const;
 
-    struct Request
-    {
-        uint64_t                 cycle   = 0;
-        std::optional<uint64_t>  taken;
-        std::optional<uint64_t>  ended;
-        std::optional<uint64_t>  since;        // from the device's request before it
-        Word                     address = 0;  // where the CPU was
-        std::array<Byte, 3>      code    = {}; // and the bytes there
-        Word                     handler = 0;  // where it went, or 0 for unknown
-        std::string              movement;     // the mouse's, or empty
-    };
+    std::wstring  GetLatencyTip (const InterruptRequest & request, const InterruptService & service) const;
 
-    static DeviceKey  GetKey (const IoEvent & event) { return { event.slot, event.chip, event.reg }; }
-
-    std::wstring  FormatAddress (Word address) const;
-    std::wstring  Format        (const Request & request) const;
-
-    SymbolFn                       m_symbol;
-    std::map<size_t, Request>      m_requests;     // by first row
-    std::map<DeviceKey, size_t>    m_open;
-    std::map<DeviceKey, uint64_t>  m_lastCycles;
+    SymbolFn           m_symbol;
+    InterruptTimeline  m_timeline;
 };

@@ -43,6 +43,7 @@ public:
     bool                            IsAnyAsserted  () const override { return m_aggregate != 0; }
     void                            AssertAt       (IrqSourceId source, uint64_t cycle) override;
     void                            ClearAt        (IrqSourceId source, uint64_t cycle) override;
+    void                            NoteMissed     (IrqSourceId source, uint32_t count) override;
 
     // Setter for late-binding the CPU after construction.
     void                            SetCpu (ICpu * cpu) { m_cpu = cpu; }
@@ -83,6 +84,10 @@ public:
     // panel.
     std::vector<IoEvent>            GetRequests () const;
 
+    // The counts of missed ticks go, since a replay from a keyframe starts
+    // without them.
+    void                            ForgetMissed () { m_missed = {}; }
+
     static constexpr uint32_t       kStateTag     = IMachineState::MakeTag ('I', 'R', 'Q', ' ');
     static constexpr uint16_t       kStateVersion = 1;
 
@@ -95,6 +100,7 @@ private:
         Byte       cause  = 0;
     };
 
+    IoEvent                         MakeEvent  (IrqSourceId source, IoEventKind kind) const;
     void                            UpdateLine ();
     void                            SetSources (uint32_t aggregate);
 
@@ -104,4 +110,5 @@ private:
 
     ICommEventSink                        * m_commSink = nullptr;
     std::array<SourceLabel, kMaxSources>    m_labels   = {};
+    std::array<uint16_t, kMaxSources>       m_missed   = {};     // since each request began
 };

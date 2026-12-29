@@ -203,6 +203,8 @@ private:
     void    TickTimer2  (uint32_t cycles);
     void    SetFlag     (Byte flag);
     void    SetFlagAt   (Byte flag, uint32_t cyclesAhead);
+    bool    IsFlagSet   (Byte flag) const { return (m_ifr & flag) != 0; }
+    void    NoteMissed  (Byte flag, uint32_t count);
     void    ClearFlag   (Byte flag);
     void    UpdateIrq   ();
     void    UpdateIrqAt (uint32_t cyclesAhead);

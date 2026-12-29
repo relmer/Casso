@@ -10,6 +10,7 @@
 #include "Debugger/Events/DosCallDecoder.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/IIoEventSource.h"
+#include "Debugger/Events/InterruptFeed.h"
 #include "Debugger/Events/IoEventDecoder.h"
 #include "Debugger/IoEventLog.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -115,10 +116,13 @@ public:
     void  OnFloppy35Event    (const Floppy35Event & event)    override;
 
     // ICpuCallSink
-    void  OnCall           (Word target)         override;
-    void  OnReturn         (Word pc)             override;
-    void  OnInterrupt      (Word pc, bool isNmi) override;
-    void  OnJump           (Word from, Word target) override;
+    void  OnCall            (Word target) override;
+    void  OnReturn          (Word pc) override;
+    void  OnInterrupt       (Word pc, bool isNmi) override;
+    void  OnJump            (Word from, Word target) override;
+    void  OnIrqMask         (bool isDisabled) override;
+    void  OnBreak           (bool wasDisabled) override;
+    void  OnInterruptReturn (bool wasDisabled, bool isDisabled) override;
 
 private:
     void                 Attach            (MachineHost & machine);
@@ -149,6 +153,8 @@ private:
     IoAccessFilter                 m_ioFilter;
     DosCallDecoder                 m_dosDecoder;
     DosCallDecoder::Decoded        m_dosCall;
+
+    InterruptFeed                  m_interrupts;
 
     std::array<DebugEventCache<IoEvent> *, kIoLogCount>  m_ioCaches = {};
     std::array<std::vector<IoEntry> *, kIoLogCount>      m_ioOuts   = {};

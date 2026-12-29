@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 class DeviceLogPane;
+class InterruptGraphPart;
 class LogHexPart;
 
 
@@ -18,7 +19,7 @@ class LogHexPart;
 //  The DOS, memory, interrupt or device log. Its bar has Find; its
 //  columns' chevrons filter its rows. The DOS and device logs also have
 //  a hex view of the bytes their selected rows read, wrote or printed, and the
-//  memory log has a graph of the map's switches.
+//  memory and interrupt logs have a graph.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -65,4 +66,5 @@ private:
     IPanePlaces                     & m_panePlaces;
     std::unique_ptr<DeviceLogPane>    m_model;
     std::unique_ptr<LogHexPart>       m_hex;
+    InterruptGraphPart              * m_interruptGraph = nullptr;     // m_laneGraph, in the interrupt log
 };

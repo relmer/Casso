@@ -79,6 +79,77 @@ std::optional<uint64_t> DeviceLogPane::GetFilterKey (const Row & row, size_t col
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeviceLogPane::GetInterrupts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const InterruptTimeline * DeviceLogPane::GetInterrupts() const
+{
+    const InterruptLogGrouper  * interrupts = dynamic_cast<const InterruptLogGrouper *> (GetGrouper());
+
+
+
+    return (interrupts != nullptr) ? &interrupts->GetTimeline() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::GetSortNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> DeviceLogPane::GetSortNumber (const Row & row, size_t index, size_t column) const
+{
+    const InterruptLogGrouper  * interrupts = dynamic_cast<const InterruptLogGrouper *> (GetGrouper());
+
+
+
+    return (interrupts != nullptr && row.kind == DebugLogRowKind::Event) ? interrupts->GetSortNumber (index, column) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::Matches
+//
+//  The entries that only add to another row aren't in the list. An
+//  interrupt's jump to its handler, its RTI, and its missed tick are under its
+//  row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceLogPane::Matches (const Row & row, size_t index) const
+{
+    switch (row.event.kind)
+    {
+    case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
+    case IoEventKind::InterruptMask:
+        return false;
+
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMissed:
+        return GetGrouper() != nullptr && !GetGrouper()->IsFirst (index);
+
+    default:
+        return true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeviceLogPane::GetPrintedBytes
 //
 //  The bytes of the printed line a row begins, or of its byte alone.
@@ -229,6 +300,7 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
     bool  hasSlot        = m_kind != IoLogKind::Dos && m_kind != IoLogKind::Memory;
     bool  hasSource      = m_kind != IoLogKind::Memory;
     bool  hasFile        = m_kind == IoLogKind::Dos;
+    bool  isInterrupt    = m_kind == IoLogKind::Interrupt;
     bool  hasInstruction = m_kind == IoLogKind::Memory || m_kind == IoLogKind::Interrupt || m_kind == IoLogKind::Device;
 
 
@@ -240,7 +312,12 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Source",  DxuiTextHAlign::Left,  kFit, hasSource,  L"The device or program the entry is from" },
              { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The address of the instruction, and the symbol there" },
              { L"Instruction", DxuiTextHAlign::Left,  kFit, hasInstruction, L"The instruction at the PC" },
-             { L"Handler", DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
+             { L"Vector",  DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address the CPU's interrupt vector points to" },
+             { L"Handler", DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
+             { L"Latency", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the request to the first instruction of the program's handler" },
+             { L"Acknowledged", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction until the device ends its request" },
+             { L"Handler time", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction to the end of its RTI" },
+             { L"Rate",    DxuiTextHAlign::Right, kFit, isInterrupt, L"How often the device requests an interrupt, from the time since its last request" },
              { L"Memory",  DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
              { L"File",    DxuiTextHAlign::Left,  kFit, hasFile,    L"The file read or written. Blank until the program reads the directory." },
              { L"Event",   DxuiTextHAlign::Left,  0,    true,       L"What happened" } };

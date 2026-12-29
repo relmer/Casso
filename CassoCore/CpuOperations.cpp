@@ -213,6 +213,8 @@ void CpuOperations::Branch (Cpu & cpu, Instruction instruction, Word operand)
 
 void CpuOperations::Break (Cpu & cpu)
 {
+    cpu.m_fetchObservers.ObserveBreak (cpu.status.flags.interruptDisable != 0);
+
     cpu.status.flags.brk = 1;
 
     // BRK is a two-byte instruction though it ignores the second 
@@ -979,6 +981,7 @@ void CpuOperations::Pull (Cpu & cpu, Byte * pDestinationRegister)
 
         cpu.LatchIrqMask();
         cpu.status.status = (value & ~0x30) | preserved;
+        cpu.m_fetchObservers.ObserveIrqMask (cpu.m_latchedIrqMask, cpu.status.flags.interruptDisable != 0);
     }
     else
     {
@@ -1002,6 +1005,7 @@ void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
 {
     Byte pulled      = cpu.PopByte (Cpu::kPullCycle);
     Byte preserved   = cpu.status.status & 0x30;
+    bool wasDisabled = cpu.status.flags.interruptDisable != 0;
 
 
 
@@ -1009,7 +1013,8 @@ void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
 
     cpu.PC = cpu.PopWord (Cpu::kPullCycle + 1);
 
-    cpu.m_fetchObservers.ObserveReturn (cpu.PC);
+    cpu.m_fetchObservers.ObserveReturn          (cpu.PC);
+    cpu.m_fetchObservers.ObserveInterruptReturn (wasDisabled, cpu.status.flags.interruptDisable != 0);
 }
 
 
@@ -1035,6 +1040,23 @@ void CpuOperations::ReturnFromSubroutine (Cpu & cpu)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetIrqMask
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::SetIrqMask (Cpu & cpu, bool isDisabled)
+{
+    cpu.LatchIrqMask();
+    cpu.status.flags.interruptDisable = isDisabled ? 1 : 0;
+    cpu.m_fetchObservers.ObserveIrqMask (cpu.m_latchedIrqMask, isDisabled);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetFlag
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1045,8 +1067,8 @@ void CpuOperations::SetFlag (Cpu & cpu, Instruction instruction)
     {
     case 0x18: cpu.status.flags.carry            = 0; break;  // CLC
     case 0x38: cpu.status.flags.carry            = 1; break;  // SEC
-    case 0x58: cpu.LatchIrqMask(); cpu.status.flags.interruptDisable = 0; break;  // CLI
-    case 0x78: cpu.LatchIrqMask(); cpu.status.flags.interruptDisable = 1; break;  // SEI
+    case 0x58: SetIrqMask (cpu, false);                    break;  // CLI
+    case 0x78: SetIrqMask (cpu, true);                     break;  // SEI
     case 0xB8: cpu.status.flags.overflow         = 0; break;  // CLV
     case 0xD8: cpu.status.flags.decimal          = 0; break;  // CLD
     case 0xF8: cpu.status.flags.decimal          = 1; break;  // SED
@@ -1644,6 +1666,8 @@ void CpuOperations::SubtractWithCarryCmos (Cpu & cpu, const Microcode & microcod
 
 void CpuOperations::BreakCmos (Cpu & cpu)
 {
+    cpu.m_fetchObservers.ObserveBreak (cpu.status.flags.interruptDisable != 0);
+
     cpu.status.flags.brk = 1;
 
     cpu.PushWord (cpu.PC + 1, Cpu::kPushCycle);

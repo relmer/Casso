@@ -1,46 +1,13 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/InterruptLogGrouper.h"
-#include "Ui/Debugger/Panes/LogInstructionText.h"
+
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceEventText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Ui/Debugger/Panes/ToggleRuns.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InterruptLogGrouper::Restart
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InterruptLogGrouper::Restart()
-{
-    m_requests.clear();
-    EndGroups (true);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InterruptLogGrouper::EndGroups
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void InterruptLogGrouper::EndGroups (bool isUnknown)
-{
-    (void) isUnknown;
-
-    m_open.clear();
-    m_lastCycles.clear();
-}
 
 
 
@@ -54,65 +21,16 @@ void InterruptLogGrouper::EndGroups (bool isUnknown)
 
 size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
 {
-    const IoEvent                          & event = rows[index].event;
-    std::map<DeviceKey, size_t>::iterator    open;
-    size_t                                   first = index;
+    InterruptTimeline::Added  added = m_timeline.Add (rows, index);
 
 
 
-    switch (event.kind)
+    for (size_t other : added.others)
     {
-    case IoEventKind::InterruptOn:
-        m_requests[index] = { .cycle = event.cycle, .movement = DeviceEventText::GetMovement (event) };
-
-        if (m_lastCycles.contains (GetKey (event)))
-        {
-            m_requests[index].since = event.cycle - m_lastCycles[GetKey (event)];
-        }
-
-        m_lastCycles[GetKey (event)] = event.cycle;
-        m_open[GetKey (event)]       = index;
-        break;
-
-    case IoEventKind::InterruptOff:
-        open = m_open.find (GetKey (event));
-
-        if (open != m_open.end())
-        {
-            first                   = open->second;
-            m_requests[first].ended = event.cycle;
-            m_open.erase (open);
-        }
-
-        break;
-
-    case IoEventKind::InterruptTaken:
-        if (event.value != 0)
-        {
-            break;
-        }
-
-        for (const auto & [key, row] : m_open)
-        {
-            Request  & request = m_requests[row];
-
-            if (!request.taken.has_value())
-            {
-                request.taken   = event.cycle;
-                request.address = event.address;
-                request.code    = event.code;
-                request.handler = DeviceEventText::GetHandler (event);
-                first           = std::min (first, row);
-            }
-        }
-
-        break;
-
-    default:
-        break;
+        NoteChanged (other);
     }
 
-    return first;
+    return added.first;
 }
 
 
@@ -121,13 +39,19 @@ size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InterruptLogGrouper::FormatAddress
+//  InterruptLogGrouper::SetCycles
+//
+//  A count of cycles, with its microseconds in the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InterruptLogGrouper::FormatAddress (Word address) const
+void InterruptLogGrouper::SetCycles (std::optional<uint64_t> cycles, DxuiListView::Cell & out) const
 {
-    return LogInstructionText::FormatAddress (address, m_symbol);
+    if (cycles.has_value())
+    {
+        out.text = DebuggerStatusText::FormatCount (*cycles);
+        out.tip  = InterruptTimeline::FormatCycles (*cycles);
+    }
 }
 
 
@@ -136,39 +60,95 @@ std::wstring InterruptLogGrouper::FormatAddress (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InterruptLogGrouper::Format
+//  InterruptLogGrouper::GetLatencyTip
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InterruptLogGrouper::Format (const Request & request) const
+std::wstring InterruptLogGrouper::GetLatencyTip (const InterruptRequest & request, const InterruptService & service) const
 {
-    uint64_t      taken = request.taken.value_or (request.cycle);
-    std::wstring  text;
+    uint64_t      waited   = service.entered - std::min (service.entered, request.cycle);
+    uint64_t      disabled = std::min (waited, m_timeline.GetDisabledCycles (request.cycle, service.entered));
+    uint64_t      entry    = service.handler.value_or (service.entered) - service.entered;
+    uint64_t      rom      = entry - std::min (entry, InterruptTimeline::kEntryCycles);
+    std::wstring  text     = InterruptTimeline::FormatCycles (waited + entry);
 
 
 
-    if (!request.taken.has_value())
+    if (disabled > 0)
     {
-        text = request.ended.has_value() ? std::format (L"Requested for {} cycles and not taken", DebuggerStatusText::FormatCount (*request.ended - request.cycle)) : L"Requested, not taken yet";
-    }
-    else
-    {
-        text = std::format (L"Taken after {} cycles, ", DebuggerStatusText::FormatCount (taken - request.cycle));
-
-        text += request.ended.has_value() ? std::format (L"cleared {} cycles later", DebuggerStatusText::FormatCount (*request.ended - taken)) : L"not cleared yet";
+        text += std::format (L"\n{} with interrupts disabled", DebuggerStatusText::FormatCount (disabled));
     }
 
-    if (request.since.has_value() && *request.since > 0)
-    {
-        text += std::format (L", {:.1f} a second", ToggleRuns::kClockHz / (double) *request.since);
-    }
+    text += std::format (L"\n{} to finish the instruction", DebuggerStatusText::FormatCount (waited - disabled));
+    text += std::format (L"\n{} for the CPU to start the interrupt", InterruptTimeline::kEntryCycles);
 
-    if (!request.movement.empty())
+    if (rom > 0)
     {
-        text += L", " + TextEncoding::NarrowToWide (request.movement);
+        text += std::format (L"\n{} in the ROM", DebuggerStatusText::FormatCount (rom));
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLogGrouper::SetServiceCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptLogGrouper::SetServiceCells (const InterruptService & service, Cells & out) const
+{
+    LogInstructionText::SetCells (service.pc, service.code, m_symbol, out[DeviceLogPane::kPc], out[DeviceLogPane::kInstruction]);
+
+    if (service.vector != 0)
+    {
+        out[DeviceLogPane::kVector].text = std::format (L"${:04X}", service.vector);
+    }
+
+    if (service.target != 0)
+    {
+        out[DeviceLogPane::kHandler].text = LogInstructionText::FormatAddress (service.target, m_symbol);
+    }
+
+    SetCycles (InterruptTimeline::GetHandlerTime (service), out[DeviceLogPane::kHandlerTime]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLogGrouper::SetRequestCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptLogGrouper::SetRequestCells (const InterruptRequest & request, Cells & out) const
+{
+    const InterruptService  * service  = m_timeline.GetService (request);
+    std::string               movement = DeviceEventText::GetMovement (request.event);
+    std::wstring            & text     = out[DeviceLogPane::kEvent].text;
+
+
+
+    text = (service != nullptr) ? L"Serviced" : request.ended.has_value() ? L"Not serviced" : L"Pending";
+
+    if (!movement.empty())
+    {
+        text += L", " + TextEncoding::NarrowToWide (movement);
+    }
+
+    SetCycles (m_timeline.GetLatency      (request), out[DeviceLogPane::kLatency]);
+    SetCycles (m_timeline.GetAcknowledged (request), out[DeviceLogPane::kAcknowledged]);
+
+    if (service != nullptr && !out[DeviceLogPane::kLatency].text.empty())
+    {
+        out[DeviceLogPane::kLatency].tip = GetLatencyTip (request, *service);
+    }
 }
 
 
@@ -183,25 +163,31 @@ std::wstring InterruptLogGrouper::Format (const Request & request) const
 
 void InterruptLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & out) const
 {
-    const IoEvent  & event = rows[index].event;
+    const InterruptService  * service = m_timeline.FindService (index);
+    const InterruptRequest  * request = m_timeline.FindRequest (index);
 
 
 
-    if (event.kind == IoEventKind::InterruptTaken)
+    if (service != nullptr)
     {
-        out[DeviceLogPane::kEvent].text = (event.value != 0) ? L"Took an NMI" : L"Took an IRQ";
+        out[DeviceLogPane::kEvent].text = TextEncoding::NarrowToWide (DeviceEventText::GetInterruptName (rows[index].event));
+        SetServiceCells (*service, out);
+    }
 
-        LogInstructionText::SetCells (event.address, event.code, m_symbol, out[DeviceLogPane::kPc], out[DeviceLogPane::kInstruction]);
+    if (request == nullptr)
+    {
+        return;
+    }
 
-        if (event.turnedOff != 0)
-        {
-            out[DeviceLogPane::kEvent].text += std::format (L" through ${:04X}", event.turnedOn);
-        }
+    if (request->since.value_or (0) > 0)
+    {
+        out[DeviceLogPane::kRate].text = std::format (L"{:.1f} Hz", ToggleRuns::kClockHz / (double) *request->since);
+        out[DeviceLogPane::kRate].tip  = std::format (L"{} since the request before it", InterruptTimeline::FormatCycles (*request->since));
+    }
 
-        if (DeviceEventText::GetHandler (event) != 0)
-        {
-            out[DeviceLogPane::kHandler].text = FormatAddress (DeviceEventText::GetHandler (event));
-        }
+    if (GetCount (index) == 1)
+    {
+        SetRequestCells (*request, out);
     }
 }
 
@@ -217,24 +203,57 @@ void InterruptLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & 
 
 void InterruptLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & out) const
 {
-    std::map<size_t, Request>::const_iterator  found = m_requests.find (first);
+    const InterruptRequest  * request = m_timeline.FindRequest (first);
+    const InterruptService  * service = (request != nullptr) ? m_timeline.GetService (*request) : nullptr;
 
 
 
     (void) rows;
 
-    if (found != m_requests.end())
+    if (service != nullptr)
     {
-        out[DeviceLogPane::kEvent].text = Format (found->second);
+        SetServiceCells (*service, out);
     }
 
-    if (found != m_requests.end() && found->second.taken.has_value())
+    if (request != nullptr)
     {
-        LogInstructionText::SetCells (found->second.address, found->second.code, m_symbol, out[DeviceLogPane::kPc], out[DeviceLogPane::kInstruction]);
+        SetRequestCells (*request, out);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLogGrouper::GetSortNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> InterruptLogGrouper::GetSortNumber (size_t index, size_t column) const
+{
+    constexpr double          kMillihertz = 1000.0;
+    const InterruptRequest  * request     = m_timeline.FindRequest (index);
+    const InterruptService  * service     = (request != nullptr) ? m_timeline.GetService (*request) : m_timeline.FindService (index);
+
+
+
+    if (column == DeviceLogPane::kHandlerTime)
+    {
+        return (service != nullptr) ? InterruptTimeline::GetHandlerTime (*service) : std::nullopt;
     }
 
-    if (found != m_requests.end() && found->second.handler != 0)
+    if (request == nullptr)
     {
-        out[DeviceLogPane::kHandler].text = FormatAddress (found->second.handler);
+        return std::nullopt;
+    }
+
+    switch (column)
+    {
+    case DeviceLogPane::kLatency:      return m_timeline.GetLatency      (*request);
+    case DeviceLogPane::kAcknowledged: return m_timeline.GetAcknowledged (*request);
+    case DeviceLogPane::kRate:         return (request->since.value_or (0) > 0) ? std::optional<uint64_t> (std::llround (kMillihertz * ToggleRuns::kClockHz / (double) *request->since)) : std::nullopt;
+    default:                           return std::nullopt;
     }
 }

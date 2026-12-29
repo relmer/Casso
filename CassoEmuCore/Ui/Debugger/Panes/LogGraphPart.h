@@ -106,6 +106,9 @@ protected:
     virtual void                 AddLanes       (const Rows & rows, uint64_t before, uint64_t first, uint64_t last,
                                                  std::vector<CommLane> & outLanes, std::vector<bool> & outShown) = 0;
 
+    //  Whether the lanes depend on the selected region.
+    virtual bool                 HasRegionLanes () const { return false; }
+
     //  A part at the right end of the graph, for a log with one.
     virtual void                 CreateBeside   (DxuiWindow & window, CommGraphSplit & split) { (void) window; (void) split; }
     virtual IDxuiControl       * GetBeside      () const { return nullptr; }

@@ -41,6 +41,9 @@ public:
     //  address in its vector unless the ROM jumps to another; 0 for unknown.
     static Word         GetHandler     (const IoEvent & entry);
 
+    //  "IRQ", "NMI", or "BRK" for an interrupt the CPU serviced.
+    static const char * GetInterruptName (const IoEvent & entry);
+
     //  A ProDOS call's name and a ProDOS error's meaning; the same for
     //  DOS 3.3's file manager. Empty for an unknown number.
     static std::string  GetProDosCall  (Byte call);

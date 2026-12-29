@@ -7,6 +7,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "Assembler.h"
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Panes/InterruptTimeline.h"
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/MachineEventFeed.h"
@@ -593,6 +594,45 @@ done:   CLC
         }
 
 
+        //  Each interrupt goes through the ROM to the program's handler, which
+        //  ends the request and returns to where it was called.
+        static void  AssertInterruptsAreWhole (const std::vector<Entry> & entries)
+        {
+            constexpr uint64_t     kMostInRom = 200;
+            std::vector<IoLogRow>  rows;
+            InterruptTimeline      timeline;
+            size_t                 whole      = 0;
+
+
+
+            for (const Entry & entry : entries)
+            {
+                rows.push_back ({ .position = rows.size() + 1, .cycle = entry.event.cycle, .event = entry.event });
+                (void) timeline.Add (rows, rows.size() - 1);
+            }
+
+            for (const InterruptRequest & request : timeline.GetRequests())
+            {
+                const InterruptService  * service = timeline.GetService (request);
+
+                if (service == nullptr || !service->returned.has_value())
+                {
+                    continue;
+                }
+
+                whole++;
+                Assert::IsTrue (*service->handler > service->entered + InterruptTimeline::kEntryCycles, L"the ROM has a part");
+                Assert::IsTrue (*service->handler < service->entered + kMostInRom,                      L"and a short one");
+                Assert::IsTrue (timeline.GetAcknowledged (request).has_value(),                         L"the handler ends the request");
+                Assert::IsTrue (*service->returned > *request.ended);
+                Assert::IsTrue (service->stackBytes >= 3,                                               L"the CPU pushes three bytes");
+                Assert::AreEqual ((int) 0, (int) service->warnings);
+            }
+
+            Assert::IsTrue (whole > 1, L"the program's interrupts return");
+        }
+
+
         TEST_METHOD (TheLogsOfOneProgramMatchARebuild)
         {
             constexpr uint32_t  kLoop    = 0x0800;
@@ -640,6 +680,8 @@ done:   CLC
                 Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || entry.event.turnedOn >= kRom,                                           L"the vector is to the ROM");
                 Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || (entry.event.turnedOff >= kLoop && entry.event.turnedOff < kLoopEnd), L"the program's handler");
             }
+
+            AssertInterruptsAreWhole (entries);
 
             entries = session.GetRebuilt (IoLogKind::Device);
             AssertHas (entries, "Printer",  "Wrote $C1, A");

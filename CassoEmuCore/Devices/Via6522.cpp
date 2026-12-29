@@ -444,6 +444,7 @@ void Via6522::TickTimer1 (uint32_t cycles)
     int64_t   remaining      = cycles;
     int64_t   sinceUnderflow = 0;
     int64_t   into           = 0;
+    int64_t   missed         = 0;
 
 
 
@@ -464,7 +465,10 @@ void Via6522::TickTimer1 (uint32_t cycles)
 
         if (m_t1Armed)
         {
-            SetFlagAt (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
+            missed = (IsFlagSet (kIrqTimer1) ? 1 : 0) + (freeRun ? sinceUnderflow / period : 0);
+
+            NoteMissed (kIrqTimer1, static_cast<uint32_t> (missed));
+            SetFlagAt  (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
 
             if (!freeRun)
             {
@@ -625,6 +629,27 @@ void Via6522::SetFlagAt (Byte flag, uint32_t cyclesAhead)
     if ((m_ier & flag) != 0)
     {
         UpdateIrqAt (cyclesAhead);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteMissed
+//
+//  For the debugger: a timer ran out `count` times with its flag set, so the
+//  program gets no interrupt for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::NoteMissed (Byte flag, uint32_t count)
+{
+    if (count > 0 && m_irqBound && m_ic != nullptr && (m_ier & flag) != 0)
+    {
+        m_ic->NoteMissed (m_irqSource, count);
     }
 }
 

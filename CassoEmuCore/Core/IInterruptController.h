@@ -20,7 +20,8 @@
 //  one that can compute the first cycle on which it no longer does.
 //
 //  SetCause is what a source's next Assert is for, in the device's bits, for
-//  the debugger's interrupt log.
+//  the debugger's interrupt log. NoteMissed is a source's timer running out
+//  while its request from the time before is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,5 +53,11 @@ public:
     {
         UNREFERENCED_PARAMETER (cycle);
         Clear (source);
+    }
+
+    virtual void          NoteMissed     (IrqSourceId source, uint32_t count)
+    {
+        UNREFERENCED_PARAMETER (source);
+        UNREFERENCED_PARAMETER (count);
     }
 };

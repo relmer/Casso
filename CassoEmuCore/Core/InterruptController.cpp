@@ -246,6 +246,63 @@ std::vector<IoEvent> InterruptController::GetRequests() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MakeEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IoEvent InterruptController::MakeEvent (IrqSourceId source, IoEventKind kind) const
+{
+    IoEvent  event;
+
+
+
+    event.kind = kind;
+    event.slot = m_labels[source].slot;
+    event.chip = (Byte) m_labels[source].device;
+    event.reg  = m_labels[source].number;
+
+    return event;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteMissed
+//
+//  A timer with a short period can run out thousands of times during one
+//  request, so only the first is an entry, and the end of the request has the
+//  count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::NoteMissed (IrqSourceId source, uint32_t count)
+{
+    constexpr uint32_t  kMostCounted = 0xFFFF;
+
+
+
+    if (source >= m_nextSource || m_commSink == nullptr || count == 0)
+    {
+        return;
+    }
+
+    if (m_missed[source] == 0)
+    {
+        m_commSink->OnCommEvent (MakeEvent (source, IoEventKind::InterruptMissed), {});
+    }
+
+    m_missed[source] = (uint16_t) std::min (m_missed[source] + count, kMostCounted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetSources
 //
 //  The sources requesting an interrupt now, with an interrupt log entry for each
@@ -272,17 +329,18 @@ void InterruptController::SetSources (uint32_t aggregate)
     {
         if (((changed >> source) & 1) != 0)
         {
-            event      = IoEvent();
-            event.kind = (((aggregate >> source) & 1) != 0) ? IoEventKind::InterruptOn : IoEventKind::InterruptOff;
-            event.slot = m_labels[source].slot;
-            event.chip = (Byte) m_labels[source].device;
-            event.reg  = m_labels[source].number;
+            event = MakeEvent (source, (((aggregate >> source) & 1) != 0) ? IoEventKind::InterruptOn : IoEventKind::InterruptOff);
 
             if (event.kind == IoEventKind::InterruptOn)
             {
                 event.value = m_labels[source].cause;
             }
+            else
+            {
+                event.length = m_missed[source];
+            }
 
+            m_missed[source] = 0;
             m_commSink->OnCommEvent (event, {});
         }
     }

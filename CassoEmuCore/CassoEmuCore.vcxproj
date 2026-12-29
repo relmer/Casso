@@ -290,6 +290,7 @@
     <ClCompile Include="Debugger\Events\DebugEventHistory.cpp" />
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
     <ClCompile Include="Debugger\Events\DosCallDecoder.cpp" />
+    <ClCompile Include="Debugger\Events\InterruptFeed.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
     <ClCompile Include="Debugger\Events\DiskCardEvents.cpp" />
     <ClCompile Include="Debugger\Events\MachineEventFeed.cpp" />
@@ -613,7 +614,10 @@
     <ClCompile Include="Ui\Debugger\Panes\DoublePress.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DriveRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InterruptLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\NetworkLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ProDosFileMap.cpp" />
@@ -2482,6 +2486,7 @@
     <ClInclude Include="Debugger\Events\ICommEventSink.h" />
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
     <ClInclude Include="Debugger\Events\DosCallDecoder.h" />
+    <ClInclude Include="Debugger\Events\InterruptFeed.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
     <ClInclude Include="Debugger\Events\DiskCardEvents.h" />
     <ClInclude Include="Debugger\Events\MachineEventFeed.h" />
@@ -2810,7 +2815,10 @@
     <ClInclude Include="Ui\Debugger\Panes\DoublePress.h" />
     <ClInclude Include="Ui\Debugger\Panes\DriveRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\InterruptLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptTimeline.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\NetworkLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\ProDosFileMap.h" />

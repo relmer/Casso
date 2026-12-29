@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Ui/Debugger/Panes/InterruptGraphPart.h"
 #include "Ui/Debugger/Panes/LogHexPart.h"
 #include "Ui/Debugger/Panes/MemoryGraphPart.h"
 
@@ -73,6 +74,11 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     {
         m_laneGraph = std::make_unique<MemoryGraphPart> (parts);
     }
+
+    if (kind == DebugLogKind::Interrupt)
+    {
+        m_interruptGraph = static_cast<InterruptGraphPart *> ((m_laneGraph = std::make_unique<InterruptGraphPart> (parts)).get());
+    }
 }
 
 
@@ -118,6 +124,11 @@ void DeviceLogController::CreateControls()
         m_hex->Create (m_list, kMinListDip, [this] { OnHexChanged(); });
     }
 
+    if (m_interruptGraph != nullptr)
+    {
+        m_interruptGraph->SetTimeline (m_model->GetInterrupts());
+    }
+
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
@@ -161,7 +172,7 @@ void DeviceLogController::Configure()
 
     if (m_laneGraph != nullptr)
     {
-        AddGraphEntries (entries, L"Show a graph of the memory map switches");
+        AddGraphEntries (entries, (m_interruptGraph != nullptr) ? L"Show a graph of the interrupts" : L"Show a graph of the memory map switches");
     }
 
     AddGroupEntry (entries);

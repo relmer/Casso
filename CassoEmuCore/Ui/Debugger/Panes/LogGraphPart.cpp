@@ -551,7 +551,14 @@ void LogGraphPart::ShowRegion()
 
 void LogGraphPart::OnRegionChanged()
 {
-    ShowRegion();
+    if (HasRegionLanes())
+    {
+        Rebuild();
+    }
+    else
+    {
+        ShowRegion();
+    }
 
     if (m_log != nullptr && m_navigator.GetRegion().has_value())
     {

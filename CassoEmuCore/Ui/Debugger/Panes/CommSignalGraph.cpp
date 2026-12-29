@@ -286,7 +286,7 @@ std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiThe
 
         if (segment != nullptr)
         {
-            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : GetLaneColor (i);
+            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : (segment->argb != 0) ? segment->argb : GetLaneColor (i);
         }
 
         colors.push_back (color == 0 ? GetDimmedTipColor (theme) : DxuiColor::ComputeFillForContrast (color, theme.TooltipBackground(), kMinTextContrast));
@@ -449,7 +449,8 @@ uint32_t CommSignalGraph::GetLaneColor (size_t lane)
 //  plot's end, where the level does not change.
 //
 //  On a graph of a long time many segments are in one pixel. Their edges there
-//  are drawn as one, from the lowest level to the highest.
+//  are drawn as one, from the lowest level to the highest, in the color of a
+//  segment that has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -471,23 +472,26 @@ void CommSignalGraph::PaintLevels (
     int       least  = 0;
     int       most   = 0;
     uint64_t  reach  = m_first;
+    uint32_t  now    = color;               // the color of the line at this level
+    uint32_t  edge   = color;
     auto      levelY = [&] (int value) { return low - (low - high) * (float) std::clamp (value, 0, lane.maxLevel) / (float) lane.maxLevel; };
     auto      flush  = [&]
     {
         if (edgeX >= 0.0f)
         {
-            painter.DrawLine (edgeX, levelY (most), edgeX, levelY (least), thick, color);
+            painter.DrawLine (edgeX, levelY (most), edgeX, levelY (least), thick, edge);
         }
 
         edgeX = -1.0f;
+        edge  = color;
     };
-    auto      run    = [&] (float to, int value)
+    auto      run    = [&] (float to, int value, uint32_t argb)
     {
-        if (value != level)
+        if (value != level || argb != now)
         {
             if (x > from + 0.5f)
             {
-                painter.DrawLine (from, levelY (level), x, levelY (level), thick, color);
+                painter.DrawLine (from, levelY (level), x, levelY (level), thick, now);
             }
 
             if (edgeX < 0.0f || std::floor (edgeX) != std::floor (x))
@@ -500,7 +504,9 @@ void CommSignalGraph::PaintLevels (
 
             least = std::min ({ least, level, value });
             most  = std::max ({ most, level, value });
+            edge  = (argb != color) ? argb : (now != color) ? now : edge;
             level = value;
+            now   = argb;
             from  = x;
         }
 
@@ -519,24 +525,25 @@ void CommSignalGraph::PaintLevels (
         if (segment.first < m_first)
         {
             level = segment.level;
+            now   = (segment.argb != 0) ? segment.argb : color;
         }
         else if (segment.first > reach)
         {
-            run (GetX (segment.first), lane.restLevel);
+            run (GetX (segment.first), lane.restLevel, color);
         }
 
-        run (GetX (std::min (segment.last, m_last)), segment.level);
+        run (GetX (std::min (segment.last, m_last)), segment.level, (segment.argb != 0) ? segment.argb : color);
         reach = std::max (reach, segment.last);
     }
 
     if (reach < m_last)
     {
-        run (GetX (m_last), lane.restLevel);
+        run (GetX (m_last), lane.restLevel, color);
     }
 
     if (x > from)
     {
-        painter.DrawLine (from, levelY (level), x, levelY (level), thick, color);
+        painter.DrawLine (from, levelY (level), x, levelY (level), thick, now);
     }
 
     flush();

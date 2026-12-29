@@ -54,11 +54,17 @@ public:
     Byte                GetY              () const            { return Y; }
     Byte                GetSP             () const            { return SP; }
     Byte                GetP              () const            { return status.status; }
+
+    // The lowest the stack pointer has been since it was set here.
+    Byte                GetLowestSp       () const            { return m_lowestSp; }
+    void                SetLowestSp       (Byte sp)           { m_lowestSp = sp; }
+
     const Microcode &   GetMicrocode      (Byte opcode) const { return instructionSet[opcode]; }
     const Microcode *   GetInstructionSet () const            { return instructionSet.data (); }
 
     void StepOne                  ();
     bool IsJammed                 () const                   { return m_isJammed; }
+    bool IsCmos                   () const                   { return m_isCmos; }
     Byte GetLastInstructionCycles () const                   { return m_lastCycles; }
     Byte GetLastPenalties         () const                   { return m_lastPenalties; }
     bool TryGetLastBranch         (Word & from) const        { from = m_lastBranchFrom; return m_hasLastBranch; }
@@ -279,6 +285,8 @@ protected:
     // the next instruction: a taken branch, a jump, a call, a return or BRK.
     Word                  m_lastBranchFrom = 0;
     bool                  m_hasLastBranch  = false;
+
+    Byte                  m_lowestSp       = 0xFF;
 
     // The cycle of the slow-path access in progress; see ReadByte.
     Byte                  m_accessCycle = 0;

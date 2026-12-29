@@ -83,11 +83,31 @@ struct SoftSwitch;
 //                        slot or a port, in `reg`; for the end of a request,
 //                        the instruction's address in `block`; for a mouse
 //                        movement's request, a bit for each direction in
-//                        `value`, 1 << kMouse*
+//                        `value`, 1 << kMouse*. The end has in `length` how
+//                        many times the timer ran out during the request
+//      InterruptMissed   the timer of a request ran out again before the
+//                        request ended, the first time only; the rest as
+//                        InterruptOn
 //      InterruptTaken    the address the CPU was at in `address`; `value` is
 //                        1 for an NMI; the CPU's vector in `turnedOn`, and in
 //                        `turnedOff` the program's handler that the ROM jumps
-//                        to, or 0
+//                        to, or 0; the stack pointer before it in `reg`, the
+//                        count of devices with a request in `chip`, the memory
+//                        map's bits in `length`, and the beam's place
+//      InterruptBreak    a BRK, with its address in `address` and the vector,
+//                        handler, and stack pointer as in InterruptTaken
+//      InterruptHandler  the ROM's jump to the program's handler: the
+//                        handler's address in `address`, the jump's cycles in
+//                        `length`, and the beam's place
+//      InterruptReturn   an RTI: the address returned to in `address`, the
+//                        RTI's in `block`, the stack pointer after it in
+//                        `reg`, and in `length` the most bytes the handler had
+//                        on the stack, or 0 for unknown
+//      InterruptMask     an instruction other than an RTI turned interrupts on
+//                        or off; its address in `block`
+//                        Each kind from InterruptTaken to this one has 1 in
+//                        `control` if interrupts were disabled before it, and 1
+//                        in `lines` if they are after it
 //      PrinterByte       the byte in `value`, and the instruction's address
 //                        in `block`
 //      MouseMoved        the direction in `value` (kMouse*)
@@ -149,6 +169,11 @@ enum class IoEventKind : uint8_t
     VblRead,
     BusRead,
     DosReturn,
+    InterruptMissed,
+    InterruptBreak,
+    InterruptHandler,
+    InterruptReturn,
+    InterruptMask,
 };
 
 

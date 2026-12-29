@@ -4,6 +4,8 @@
 
 #include "Ui/Debugger/Panes/EventLogPane.h"
 
+class InterruptTimeline;
+
 
 
 
@@ -37,7 +39,12 @@ public:
         kSource,
         kPc,
         kInstruction,
+        kVector,
         kHandler,
+        kLatency,
+        kAcknowledged,
+        kHandlerTime,
+        kRate,
         kMemory,
         kFile,
         kEvent,
@@ -53,14 +60,17 @@ public:
     std::vector<Part>  GetHexParts   (int viewRow) const override;
     Part               GetNewestPart () const override;
 
+    //  The interrupt log's interrupts, or null in another log.
+    const InterruptTimeline  * GetInterrupts () const;
+
     //  The columns as text for the preferences, and back.
     std::string  GetOptionsText () const;
     void         SetOptionsText (const std::string & text);
 
 protected:
     ColumnSpecs                               GetColumnSpecs        () const override;
-    bool                                      Matches               (const Row & row, size_t index) const override { (void) index; return row.event.kind != IoEventKind::DosData && row.event.kind != IoEventKind::DosReturn; }
-    IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override { return (column == kSlot || column == kSource || column == kMemory || column == kFile) ? IEventLogFilter::Kind::Values : (column == kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
+    bool                                      Matches               (const Row & row, size_t index) const override;
+    IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override { return (column == kSlot || column == kSource || column == kMemory || column == kFile) ? IEventLogFilter::Kind::Values : (column == kAddress || column == kLatency || column == kAcknowledged || column == kHandlerTime) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
     void                                      MakeCells             (const Row & row, Cells & out) const override;
     bool                                      HasHexBytes           (const Row & row) const override { return m_kind != IoLogKind::Dos || row.event.kind == IoEventKind::DosData; }
     Bytes                                     FindHexBytes          (size_t index) const override;
@@ -68,6 +78,7 @@ protected:
     size_t                                    GetTextColumn         () const override { return kEvent; }
     std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const override { return std::pair<size_t, size_t> (kPc, kInstruction); }
     std::optional<uint64_t>                   GetFilterKey          (const Row & row, size_t column) const override;
+    std::optional<uint64_t>                   GetSortNumber         (const Row & row, size_t index, size_t column) const override;
 
 private:
     static std::unique_ptr<Grouper>  MakeGrouper (IoLogKind kind, const SymbolFn & symbol);
