@@ -1,0 +1,207 @@
+#include "Pch.h"
+
+#include "Machines/Apple2/Common/Z80Card.h"
+#include "Core/MachineConfig.h"
+#include "Core/MemoryBus.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
+
+
+
+
+
+static constexpr Word  s_kSlotRomBase = 0xC000;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Z80Card
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Z80Card::Z80Card (int slot, MemoryBus & bus, uint32_t tStatesPerCycle)
+    : m_bus (bus),
+      m_cpu (*this)
+{
+    m_slot            = slot;
+    m_start           = (Word) (s_kSlotRomBase + slot * kPageSize);
+    m_tStatesPerCycle = tStatesPerCycle;
+
+    Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Create
+//
+//  ComponentRegistry factory for the SoftCard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+unique_ptr<MemoryDevice> Z80Card::Create (const DeviceConfig & config, MemoryBus & bus)
+{
+    int  slot = config.hasSlot ? config.slot : kDefaultSlot;
+
+
+
+    return make_unique<Z80Card> (slot, bus, kSoftCardTStatesPerCycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Read
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Z80Card::Read (Word address)
+{
+    (void) address;
+
+    return m_bus.ReadFloatingBus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Write
+//
+//  The other processor has the bus from the next instruction. The value
+//  written has no meaning to the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::Write (Word address, Byte value)
+{
+    (void) address;
+    (void) value;
+
+    m_isActive = !m_isActive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Reset
+//
+//  The Apple's RESET line stops the Z80 and resets it, so the next time it runs
+//  it starts at address 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::Reset()
+{
+    HRESULT  hr = m_cpu.Reset();
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_isActive        = false;
+    m_tStateRemainder = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::Step
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Z80Card::Step()
+{
+    uint32_t  tStates = 0;
+    HRESULT   hr      = m_cpu.Step (tStates);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    tStates           += m_tStateRemainder;
+    m_tStateRemainder  = tStates % m_tStatesPerCycle;
+
+    return tStates / m_tStatesPerCycle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::ReadMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Z80Card::ReadMemory (Word address)
+{
+    return m_bus.ReadByte (Z80AddressMap::ToApple (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::WriteMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::WriteMemory (Word address, Byte value)
+{
+    m_bus.WriteByte (Z80AddressMap::ToApple (address), value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::ReadPort
+//
+//  Neither card has anything on the Z80's I/O ports.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Z80Card::ReadPort (Word port)
+{
+    (void) port;
+
+    return kUndrivenByte;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::WritePort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Z80Card::WritePort (Word port, Byte value)
+{
+    (void) port;
+    (void) value;
+}

@@ -175,6 +175,7 @@
     <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="CpmBootTests.cpp" />
     <ClCompile Include="Z80ExerciserTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />

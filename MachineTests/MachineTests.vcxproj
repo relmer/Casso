@@ -255,6 +255,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\Machines\MachineModelTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Z80CardTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\DhcpTestPackets.cpp" />

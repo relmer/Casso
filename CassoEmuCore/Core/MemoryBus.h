@@ -106,6 +106,9 @@ public:
     // no floating-bus source is set.
     Byte GetFloatingBusValue () const { return m_floatingBusValue; }
 
+    // What an I/O address that nothing drives reads as.
+    Byte ReadFloatingBus () const { return m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue; }
+
     // What an I/O address nothing drives reads as on an Apple II: the byte the
     // video scanner fetched in that cycle. The machine sets it; without one,
     // such a read returns the last byte on the bus.

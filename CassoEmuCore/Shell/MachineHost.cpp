@@ -9,6 +9,7 @@
 #include "Devices/Floppy35/LironCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
 
+#include "Core/ICoprocessor.h"
 #include "Core/Prng.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -402,18 +403,30 @@ Byte MachineHost::StepOne()
         return (0);
     }
 
-    if (m_isBootPending)
+    if (m_refs.coprocessor != nullptr && m_refs.coprocessor->IsActive())
     {
-        StartBootSlot();
+        // The 6502 is stopped, and an interrupt is pending until it runs again.
+        // Devices time their accesses by the 6502's bus cycle, which only a
+        // 6502 instruction updates.
+        *m_cpu->GetBusCyclePtr() = m_cpu->GetTotalCycles();
+
+        cycles = (Byte) m_refs.coprocessor->Step();
     }
+    else
+    {
+        if (m_isBootPending)
+        {
+            StartBootSlot();
+        }
 
-    // StepOne polls the interrupt lines itself and dispatches a pending
-    // NMI/IRQ vector in place of the opcode fetch, reporting the cost through
-    // GetLastInstructionCycles either way -- so a bare StepOne is the whole
-    // step, and a separate interrupt poll would be a second, redundant one.
-    m_cpu->StepOne();
+        // StepOne polls the interrupt lines itself and dispatches a pending
+        // NMI/IRQ vector in place of the opcode fetch, reporting the cost through
+        // GetLastInstructionCycles either way -- so a bare StepOne is the whole
+        // step, and a separate interrupt poll would be a second, redundant one.
+        m_cpu->StepOne();
 
-    cycles = m_cpu->GetLastInstructionCycles();
+        cycles = m_cpu->GetLastInstructionCycles();
+    }
 
     //  The //c Plus's accelerator runs the CPU faster than the machine's
     //  clock, so the instruction takes fewer of the machine's cycles.
@@ -1097,6 +1110,11 @@ void MachineHost::SoftReset()
 
     m_memoryBus->SoftResetAll();
 
+    if (m_refs.coprocessor != nullptr)
+    {
+        m_refs.coprocessor->Reset();
+    }
+
     if (m_accelerator != nullptr)
     {
         m_accelerator->Reset();
@@ -1207,6 +1225,11 @@ void MachineHost::PowerCycle()
     IGNORE_RETURN_VALUE (hrFlush, S_OK);
 
     m_memoryBus->PowerCycleAll (*m_prng);
+
+    if (m_refs.coprocessor != nullptr)
+    {
+        m_refs.coprocessor->Reset();
+    }
 
     if (m_accelerator != nullptr)
     {

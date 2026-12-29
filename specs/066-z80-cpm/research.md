@@ -10,7 +10,7 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 ## R2. Per-instruction vectors
 
-- **Decision**: The SingleStepTests Z80 set (`github.com/SingleStepTests/z80`, MIT license, checked 2026-12-28). `GenerateHarteTests.py`, `ReduceHarteVectors.py`, and `EmbedHarteVectors.py` gain a `z80` CPU. A reduced set per opcode is committed under `UnitTest/HarteVectors/z80/`, and `RunHarteTests.ps1 -Cpu z80` runs the full set.
+- **Decision**: The SingleStepTests Z80 set (`github.com/SingleStepTests/z80`, MIT license, checked 2026-12-28). `scripts/GenerateZ80Vectors.py` writes the vectors of every opcode to one packed file. A reduced file with 10 vectors per opcode is committed as `UnitTest/HarteVectors/z80/z80.bin` and embedded in the test DLL, and `RunHarteTests.ps1 -Cpu z80` runs the full set. The 6502 scripts write one file per opcode byte, which has no equivalent for a prefixed opcode.
 - **Rationale**: The 6502 cores are tested the same way, from the same project, and the runner and scripts exist. Each vector has the registers, the memory, and the port values before and after one instruction, and the T-states.
 - **Alternatives considered**: Vectors written for Casso alone, which would have the author's misreadings of the manual in both the code and the test.
 
@@ -31,17 +31,20 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 - **Decision**: ZEXDOC and ZEXALL run as scenario tests on the bare Z80 with a stub for BDOS calls 2 and 9. The usual downloads are `zexdoc.com` and `zexall.com`. The owner allowed the download on 2026-12-28: a CP/M `.com` file isn't executable on 64-bit Windows, so the rule against fetching executables isn't a concern. They are GPL, so they are fetched for a run and never committed.
 - **Rationale**: The exercisers run long instruction sequences and compare a CRC, which catches errors in how instructions interact. The per-instruction vectors don't cover that.
 - **Alternatives considered**: Building them from source, which needs a Z80 assembler Casso doesn't have. Leaving them out, which loses the check on how instructions interact.
-- **Run time**: The full exercisers execute several billion instructions. The scenario test runs in Release, one test method per exerciser group, so that no single test is near the 15-minute limit.
+- **Run time**: The full exercisers execute several billion instructions. The scenario test runs in Release with one test method per exerciser. Each of the exerciser's 67 groups runs on a Z80 and memory for that group alone, on several threads.
+- **Download**: `scripts/RunZ80Exercisers.ps1` downloads the programs, checks their SHA-256, runs the tests, and deletes the programs. In a scenario run without the script the tests log that they didn't run, because the repo's rules allow GPL programs only for a run on demand.
 
 ## R6. T-state rate
 
 - **Decision**: An integer count of T-states per machine cycle on each card. The SoftCard's is 2. The Z-RAM Ultra 3's is 2 until a source has the real rate.
 - **Rationale**: In the SoftCard manual the clock has two rising edges in each Apple cycle, and its 2.041 MHz is twice the Apple's 1.0205 MHz. An integer ratio with a remainder doesn't need floating point and never drifts.
+- **Evidence for a faster Z-RAM**: Applied Engineering's brochure for the Z-80c, its Z80-only board for the //c, has "Fast clock: 4MHZ (Z-80B)". The Z-RAM brochures have only "high speed Z-80", and the Ultra 3's part is also a Z-80B. A 4 MHz Z80 on the //c's bus can access memory once in each Apple cycle at most, so its instructions would have wait states, and one count of T-states per cycle couldn't match all of them. The rate stays 2 until the owner's Z-RAM II is measured (T059). The measuring program times two loops, one with mostly memory accesses and one with mostly internal T-states, because their ratio separates the clock rate from the wait states.
 
 ## R7. Control page on a //c
 
 - **Decision**: Find how `MemoryBus` dispatches a write to $C100-$CFFF on a //c, and add the Z-RAM Ultra's `Z80Card` so that it receives writes to its page while the firmware ROM serves the reads. This is the first task of the Z-RAM Ultra story.
 - **Rationale**: On a //e, `CxxxRomRouter` is the device for $C100-$CFFF and has a `Write`. The //c's arrangement wasn't read for this plan.
+- **Result (2026-12-28)**: A //c has the same `CxxxRomRouter` with `SetNoExternalSlots`. Most of its ROM pages are read through the page table, and every write goes to `CxxxRomRouter::Write`. A device registered with `SetSlotIoDevice` would also receive the reads and would depend on INTCXROM, neither of which is right for a board that watches the CPU's address lines. The router gets a separate list of write watchers by page: a write to a watched page goes to the board, and the firmware reads don't change.
 
 ## R8. Auxiliary banks
 
@@ -53,6 +56,7 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 - **Decision**: Read the JEDEC fuse maps for the Z-RAM Ultra 2's GALs from the Apple II Documentation Project and write out their equations. If an equation decodes a $Cn page, use it for model 3. The Ultra 2 has no Z80, so the files may not have it.
 - **Rationale**: The fuse maps are the board's logic, which makes them a primary source. They aren't another emulator's code.
+- **Result (2026-12-28)**: The files don't settle it. The two fuse maps, a GAL16V8 and a GAL20V8, were decoded to equations. One makes the DRAM timing and write signals, and the other selects a DRAM row from a latched bank number. Neither has the address lines that a $Cn page decode needs. Both boards use slot 7's page, $C700, until the owner's Z-RAM II is measured.
 
 ## R10. Debugger
 
@@ -62,3 +66,12 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 ## R11. Clean room
 
 No other emulator's source was opened. The CP/AM and CP/M loaders were disassembled from the stock disks with cc65's `da65`. They are the software the cards run, and reading them is the same as reading a ROM listing.
+
+## Results
+
+- **Baseline (T001, 2026-12-28)**: Every test in `UnitTest` and `MachineTests` passed in Debug before the first Z80 code.
+- **Vectors (T016, 2026-12-28)**: The full set, 1,000 vectors for each opcode of every prefix group, passed in Debug, with every register, WZ, Q, memory, port values, and T-states compared.
+- **Exercisers (T019, 2026-12-28)**: Every group of ZEXDOC and ZEXALL reported OK in Release, in about 18 seconds each.
+- **Mutation check (T017, 2026-12-28)**: Each of these made its tests fail: an `Add` that returns a constant, no bus-cycle update while the Z80 runs, a SoftCard on the bus ahead of the //e's slot router, no Z80 reset on a soft reset, and no T-state remainder.
+- **CP/M on a SoftCard (T028, 2026-12-28)**: The stock CP/M 2.23 disk boots to `A>` and lists its directory on a //e in 80 columns and on a ][+ in 40.
+- **6502 speed (T003, 2026-12-28)**: A //e with no Z80 card takes 10.777 ms of host time per million cycles, and 10.760 ms with the coprocessor check compiled out, a difference of 0.15%. Each is the best of five Release runs, alternating the two builds, and each run is the best of ten timings of 50 million cycles on one core.

@@ -45,6 +45,7 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -459,6 +460,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             continue;
         }
 
+        // The machine steps one coprocessor, so a second SoftCard isn't
+        // installed.
+        if (slot.device == kpszSoftCardDevice && m_host.GetRefs().coprocessor != nullptr)
+        {
+            continue;
+        }
+
         // Slot device (e.g., disk-ii)
         if (!slot.device.empty())
         {
@@ -493,6 +501,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 else if (slot.device == kpszMemoryExpansionDevice)
                 {
                     WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
+                }
+                else if (slot.device == kpszSoftCardDevice)
+                {
+                    WireSoftCard (*static_cast<Z80Card *> (raw));
                 }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
@@ -985,6 +997,35 @@ HRESULT MachineBuilder::WireMockingboards()
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireSoftCard
+//
+//  On a //e the MMU's router is the device for $C100-$CFFF, and it sends a
+//  slot's page to the card only when INTCXROM and SLOTC3ROM select the slot. A
+//  card on the bus as well would take slot 1's page ahead of the router.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireSoftCard (Z80Card & card)
+{
+    Apple2eMmu  * mmu = m_host.GetMmu();
+
+
+
+    if (mmu != nullptr)
+    {
+        m_host.GetMemoryBus().RemoveDevice (&card);
+        mmu->GetCxxxRouter()->SetSlotIoDevice (card.GetSlot(), &card);
+    }
+
+    m_host.GetRefs().coprocessor = &card;
 }
 
 

@@ -121,7 +121,7 @@ Byte MemoryBus::ReadByte (Word address)
                 // Unmapped I/O: the video scanner's byte, or the last byte a
                 // device drove without a source. Outside that window an unmapped
                 // address reads as 0 instead -- there is no bus to float.
-                value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+                value = ReadFloatingBus();
             }
         }
     }
