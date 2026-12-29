@@ -174,13 +174,14 @@ LRESULT CALLBACK Win32Apple3KeyHook::KeyboardProc (int code, WPARAM wp, LPARAM l
 
 bool Win32Apple3KeyHook::OnEvent (const KBDLLHOOKSTRUCT & key)
 {
-    bool                     isUp    = (key.flags & LLKHF_UP) != 0;
-    bool                     isAlt   = (key.flags & LLKHF_ALTDOWN) != 0;
-    bool                     isCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
-    bool                     isFront = GetForegroundWindow() == m_window;
-    Apple3KeyFilter::Action  action  = m_filter.OnKey (key.vkCode, !isUp, isAlt, isCtrl, isFront);
-    LPARAM                   lParam  = 1 | ((LPARAM) key.scanCode << s_kScanCodeShift) | (isAlt ? s_kAltContextBit : 0);
-    UINT                     message = 0;
+    bool                      isUp    = (key.flags & LLKHF_UP) != 0;
+    bool                      isAlt   = (key.flags & LLKHF_ALTDOWN) != 0;
+    bool                      isCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
+    bool                      isFront = GetForegroundWindow() == m_window;
+    Apple3KeyFilter::AltKeys  alts    = { (GetAsyncKeyState (VK_LMENU) & 0x8000) != 0, (GetAsyncKeyState (VK_RMENU) & 0x8000) != 0 };
+    Apple3KeyFilter::Action   action  = m_filter.OnKey (key.vkCode, !isUp, alts, isCtrl, isFront);
+    LPARAM                    lParam  = 1 | ((LPARAM) key.scanCode << s_kScanCodeShift) | (isAlt ? s_kAltContextBit : 0);
+    UINT                      message = 0;
 
 
 

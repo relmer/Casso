@@ -15,8 +15,8 @@
 //  Which key events of the whole keyboard are for the emulated machine, among
 //  those Windows acts on before any window has them. A Windows key opens Start,
 //  so it is taken on any machine whose Apple key it is. Alt+Escape switches
-//  windows, so it is taken on an Apple /// while an Alt key is an Apple key.
-//  Ctrl+Alt+Escape and Escape alone go to Windows as usual.
+//  windows, so it is taken on an Apple /// when the Alt key that is down is an
+//  Apple key. Ctrl+Alt+Escape and Escape alone go to Windows as usual.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,13 +34,21 @@ public:
     // The keys that go to the machine in place of Windows.
     struct TakenKeys
     {
-        bool  hasAltEscape    = false;
-        bool  hasLeftWindows  = false;
-        bool  hasRightWindows = false;
+        bool  hasLeftAltEscape  = false;
+        bool  hasRightAltEscape = false;
+        bool  hasLeftWindows    = false;
+        bool  hasRightWindows   = false;
 
         bool  IsEmpty () const { return *this == TakenKeys(); }
 
         bool  operator== (const TakenKeys &) const = default;
+    };
+
+    // The Alt keys that are down.
+    struct AltKeys
+    {
+        bool  isLeftDown  = false;
+        bool  isRightDown = false;
     };
 
     Apple3KeyFilter () = default;
@@ -51,7 +59,7 @@ public:
 
     // `isFront` is whether the window for the keys is in front. A press with
     // another in front goes to Windows.
-    Action  OnKey (WPARAM vk, bool isDown, bool isAltDown, bool isCtrlDown, bool isFront = true);
+    Action  OnKey (WPARAM vk, bool isDown, const AltKeys & alts, bool isCtrlDown, bool isFront = true);
 
 private:
     static Action  Track (bool isDown, bool canStart, bool & isTracked);

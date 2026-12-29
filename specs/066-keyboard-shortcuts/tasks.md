@@ -122,7 +122,7 @@
 - [x] T064 [US5] Read `apple3KeysAtLeft` in `GlobalUserPrefs`: when it is true and `machineKeys.apple3` is not saved, the pair is the Apple /// positions. Never write it. Remove the check box, its callback, and its fields from `WindowCommandManager.cpp` and from 050's `KeyboardMapText`. Add tests for the flag with and without a saved pair
 - [x] T065 [US5] Add the Apple /// rows that 050's `KeyboardMapText` has to `MachineKeyRows`, with its tests moved
 - [x] T066 [US5] Build, run `MachineKeys`, `MachineKeyRows`, `KeyboardPageState`, `GlobalUserPrefs`, and the `Apple3KeyFilter` class, and commit `feat(settings): Add Apple /// key layouts to the Keyboard tab`
-- [x] T067 [US5] Walk quickstart section 5 in the Debug build, and repeat T053 for the new controls. Walked 2026-12-29 with real key presses. The walk found that Shift+Tab out of a joystick button field put up the message for a key that can't be used, which is fixed
+- [x] T067 [US5] Walk quickstart section 5 in the Debug build, and repeat T053 for the new controls. Walked 2026-12-29 with real key presses. The walk found that Shift+Tab out of a joystick button field put up the message for a key that can't be used, which is fixed. Switching between an Apple /// and a //e in a running Casso was tested the same day, also with real key presses: the Apple keys, the Start menu, the page, and Ctrl+F12 with an Alt key down are right on each machine. Right Alt+Escape went to the machine with "Apple /// positions" selected. It now goes to Windows, since right Alt is not an Apple key there
 
 ## Dependencies
 

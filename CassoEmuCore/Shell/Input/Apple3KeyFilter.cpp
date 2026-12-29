@@ -14,13 +14,15 @@
 
 Apple3KeyFilter::TakenKeys Apple3KeyFilter::GetTakenKeys (const AppleKeyPair & appleKeys, AppleKeyFamily family)
 {
+    bool       isApple3 = family == AppleKeyFamily::Apple3;
     TakenKeys  taken;
 
 
 
-    taken.hasAltEscape    = family == AppleKeyFamily::Apple3 && appleKeys.HasAlt();
-    taken.hasLeftWindows  = appleKeys.Has (AppleKeyChoice::LeftWindows);
-    taken.hasRightWindows = appleKeys.Has (AppleKeyChoice::RightWindows);
+    taken.hasLeftAltEscape  = isApple3 && appleKeys.Has (AppleKeyChoice::LeftAlt);
+    taken.hasRightAltEscape = isApple3 && appleKeys.Has (AppleKeyChoice::RightAlt);
+    taken.hasLeftWindows    = appleKeys.Has (AppleKeyChoice::LeftWindows);
+    taken.hasRightWindows   = appleKeys.Has (AppleKeyChoice::RightWindows);
 
     return taken;
 }
@@ -35,15 +37,16 @@ Apple3KeyFilter::TakenKeys Apple3KeyFilter::GetTakenKeys (const AppleKeyPair & a
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Apple3KeyFilter::Action Apple3KeyFilter::OnKey (WPARAM vk, bool isDown, bool isAltDown, bool isCtrlDown, bool isFront)
+Apple3KeyFilter::Action Apple3KeyFilter::OnKey (WPARAM vk, bool isDown, const AltKeys & alts, bool isCtrlDown, bool isFront)
 {
-    Action  action = Action::Pass;
+    bool    isAppleAlt = (alts.isLeftDown && m_taken.hasLeftAltEscape) || (alts.isRightDown && m_taken.hasRightAltEscape);
+    Action  action     = Action::Pass;
 
 
 
     if (vk == VK_ESCAPE)
     {
-        action = Track (isDown, isFront && m_taken.hasAltEscape && isAltDown && !isCtrlDown, m_isEscapeDown);
+        action = Track (isDown, isFront && isAppleAlt && !isCtrlDown, m_isEscapeDown);
     }
     else if (vk == VK_LWIN)
     {

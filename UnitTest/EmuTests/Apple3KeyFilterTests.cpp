@@ -19,9 +19,15 @@ TEST_CLASS (Apple3KeyFilterTests)
 public:
 
     using Action    = Apple3KeyFilter::Action;
+    using AltKeys   = Apple3KeyFilter::AltKeys;
     using TakenKeys = Apple3KeyFilter::TakenKeys;
 
-    static constexpr TakenKeys  kAltEscape = { .hasAltEscape = true };
+    static constexpr TakenKeys  kAltEscape = { .hasLeftAltEscape = true, .hasRightAltEscape = true };
+
+    static constexpr AltKeys    kNoAlt     = {};
+    static constexpr AltKeys    kLeftAlt   = { .isLeftDown = true };
+    static constexpr AltKeys    kRightAlt  = { .isRightDown = true };
+    static constexpr AltKeys    kBothAlts  = { .isLeftDown = true, .isRightDown = true };
 
 
     TEST_METHOD (AltEscapeIsTakenFromPressToRelease)
@@ -30,10 +36,10 @@ public:
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true, false) == Action::Press);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true, false) == Action::Repeat);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, true, false) == Action::Release);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, true, false) == Action::Pass, L"a second release isn't a pair with anything");
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, false) == Action::Press);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, false) == Action::Repeat);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, kLeftAlt, false) == Action::Release);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, kLeftAlt, false) == Action::Pass, L"a second release isn't a pair with anything");
     }
 
 
@@ -44,8 +50,36 @@ public:
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true,  false) == Action::Press);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, false, false) == Action::Release);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, false) == Action::Press);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, kNoAlt,   false) == Action::Release);
+    }
+
+
+    TEST_METHOD (AltEscapeIsTakenOnlyWithAnAltKeyThatIsAnAppleKey)
+    {
+        AppleKeyPair  atLeft  = { AppleKeyChoice::LeftWindows, AppleKeyChoice::LeftAlt };
+        AppleKeyPair  atRight = { AppleKeyChoice::RightAlt,    AppleKeyChoice::Menu };
+
+
+
+        AssertAltEscape (atLeft,         kLeftAlt,  true);
+        AssertAltEscape (atLeft,         kRightAlt, false);
+        AssertAltEscape (atLeft,         kBothAlts, true);
+        AssertAltEscape (atRight,        kLeftAlt,  false);
+        AssertAltEscape (atRight,        kRightAlt, true);
+        AssertAltEscape (AppleKeyPair(), kLeftAlt,  true);
+        AssertAltEscape (AppleKeyPair(), kRightAlt, true);
+    }
+
+
+    static void AssertAltEscape (const AppleKeyPair & appleKeys, const AltKeys & alts, bool isTaken)
+    {
+        Apple3KeyFilter  filter (Apple3KeyFilter::GetTakenKeys (appleKeys, AppleKeyFamily::Apple3));
+
+
+
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  alts, false) == (isTaken ? Action::Press   : Action::Pass));
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, alts, false) == (isTaken ? Action::Release : Action::Pass));
     }
 
 
@@ -55,11 +89,11 @@ public:
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  false, false) == Action::Pass, L"Escape alone");
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, false, false) == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true,  true)  == Action::Pass, L"Ctrl+Alt+Escape");
-        Assert::IsTrue (filter.OnKey (VK_TAB,    true,  true,  false) == Action::Pass, L"Alt+Tab");
-        Assert::IsTrue (filter.OnKey (VK_SPACE,  true,  true,  false) == Action::Pass, L"Alt+Space");
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kNoAlt,   false) == Action::Pass, L"Escape alone");
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, kNoAlt,   false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, true)  == Action::Pass, L"Ctrl+Alt+Escape");
+        Assert::IsTrue (filter.OnKey (VK_TAB,    true,  kLeftAlt, false) == Action::Pass, L"Alt+Tab");
+        Assert::IsTrue (filter.OnKey (VK_SPACE,  true,  kLeftAlt, false) == Action::Pass, L"Alt+Space");
     }
 
 
@@ -79,10 +113,10 @@ public:
 
     static void AssertWindowsKey (Apple3KeyFilter & filter, WPARAM vk, bool isTaken)
     {
-        Assert::IsTrue (filter.OnKey (vk,  true,  false, false) == (isTaken ? Action::Press   : Action::Pass));
-        Assert::IsTrue (filter.OnKey (vk,  true,  false, false) == (isTaken ? Action::Repeat  : Action::Pass));
-        Assert::IsTrue (filter.OnKey ('S', true,  false, false) == Action::Pass, L"the key pressed with it is an ordinary key");
-        Assert::IsTrue (filter.OnKey (vk,  false, false, false) == (isTaken ? Action::Release : Action::Pass));
+        Assert::IsTrue (filter.OnKey (vk,  true,  kNoAlt, false) == (isTaken ? Action::Press   : Action::Pass));
+        Assert::IsTrue (filter.OnKey (vk,  true,  kNoAlt, false) == (isTaken ? Action::Repeat  : Action::Pass));
+        Assert::IsTrue (filter.OnKey ('S', true,  kNoAlt, false) == Action::Pass, L"the key pressed with it is an ordinary key");
+        Assert::IsTrue (filter.OnKey (vk,  false, kNoAlt, false) == (isTaken ? Action::Release : Action::Pass));
     }
 
 
@@ -92,16 +126,16 @@ public:
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_LWIN, true,  false, false) == Action::Press);
-        Assert::IsTrue (filter.OnKey (VK_RWIN, true,  false, false) == Action::Press);
-        Assert::IsTrue (filter.OnKey (VK_LWIN, false, false, false) == Action::Release);
-        Assert::IsTrue (filter.OnKey (VK_RWIN, true,  false, false) == Action::Repeat);
-        Assert::IsTrue (filter.OnKey (VK_RWIN, false, false, false) == Action::Release);
+        Assert::IsTrue (filter.OnKey (VK_LWIN, true,  kNoAlt, false) == Action::Press);
+        Assert::IsTrue (filter.OnKey (VK_RWIN, true,  kNoAlt, false) == Action::Press);
+        Assert::IsTrue (filter.OnKey (VK_LWIN, false, kNoAlt, false) == Action::Release);
+        Assert::IsTrue (filter.OnKey (VK_RWIN, true,  kNoAlt, false) == Action::Repeat);
+        Assert::IsTrue (filter.OnKey (VK_RWIN, false, kNoAlt, false) == Action::Release);
     }
 
 
-    //  Alt+Escape is an Apple ///'s only while an Alt key is an Apple key. The
-    //  Apple II line's goes to Windows.
+    //  Alt+Escape is an Apple ///'s only with an Alt key that is an Apple key.
+    //  The Apple II line's goes to Windows.
     TEST_METHOD (TheTakenKeysAreFromTheAppleKeys)
     {
         AppleKeyPair  alts    = {};
@@ -113,7 +147,7 @@ public:
         Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (alts,    AppleKeyFamily::AppleII).IsEmpty());
         Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (alts,    AppleKeyFamily::Apple3)  == kAltEscape);
         Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (atLeft,  AppleKeyFamily::AppleII) == TakenKeys { .hasLeftWindows = true });
-        Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (atLeft,  AppleKeyFamily::Apple3)  == TakenKeys { .hasAltEscape = true, .hasLeftWindows = true });
+        Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (atLeft,  AppleKeyFamily::Apple3)  == TakenKeys { .hasLeftAltEscape = true, .hasLeftWindows = true });
         Assert::IsTrue (Apple3KeyFilter::GetTakenKeys (windows, AppleKeyFamily::Apple3)  == TakenKeys { .hasLeftWindows = true, .hasRightWindows = true });
     }
 
@@ -124,8 +158,8 @@ public:
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true, false) == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, true, false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, false, kLeftAlt, false) == Action::Pass);
     }
 
 
@@ -133,15 +167,15 @@ public:
     //  release, and one pressed here is released here.
     TEST_METHOD (OnlyAPressWithTheWindowInFrontCounts)
     {
-        Apple3KeyFilter  filter (TakenKeys { .hasAltEscape = true, .hasLeftWindows = true, .hasRightWindows = true });
+        Apple3KeyFilter  filter (TakenKeys { .hasLeftAltEscape = true, .hasLeftWindows = true, .hasRightWindows = true });
 
 
 
-        Assert::IsTrue (filter.OnKey (VK_LWIN,   true,  false, false, false) == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_LWIN,   false, false, false, true)  == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_RWIN,   true,  false, false, false) == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  true,  false, false) == Action::Pass);
-        Assert::IsTrue (filter.OnKey (VK_LWIN,   true,  false, false, true)  == Action::Press);
-        Assert::IsTrue (filter.OnKey (VK_LWIN,   false, false, false, false) == Action::Release);
+        Assert::IsTrue (filter.OnKey (VK_LWIN,   true,  kNoAlt,   false, false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_LWIN,   false, kNoAlt,   false, true)  == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_RWIN,   true,  kNoAlt,   false, false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_ESCAPE, true,  kLeftAlt, false, false) == Action::Pass);
+        Assert::IsTrue (filter.OnKey (VK_LWIN,   true,  kNoAlt,   false, true)  == Action::Press);
+        Assert::IsTrue (filter.OnKey (VK_LWIN,   false, kNoAlt,   false, false) == Action::Release);
     }
 };
