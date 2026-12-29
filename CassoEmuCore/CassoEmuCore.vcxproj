@@ -614,7 +614,13 @@
     <ClCompile Include="Ui\Debugger\Panes\SectorFileMap.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ToggleRuns.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\KermitPacket.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\TransferFrame.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\TransferTracker.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\XmodemFrame.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\ZmodemData.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\ZmodemEscape.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\ZmodemHeader.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommSignalGraph.cpp" />
     <ClCompile Include="Ui\Debugger\TrackSectorPredicate.cpp" />
     <ClCompile Include="Ui\Debugger\ToolbarBoxEntry.cpp" />
@@ -2780,7 +2786,13 @@
     <ClInclude Include="Ui\Debugger\Panes\SectorFileMap.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\ToggleRuns.h" />
+    <ClInclude Include="Ui\Debugger\Panes\KermitPacket.h" />
+    <ClInclude Include="Ui\Debugger\Panes\TransferFrame.h" />
+    <ClInclude Include="Ui\Debugger\Panes\TransferTracker.h" />
     <ClInclude Include="Ui\Debugger\Panes\XmodemFrame.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ZmodemData.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ZmodemEscape.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ZmodemHeader.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogGroups.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\RepeatRuns.h" />

@@ -70,7 +70,9 @@ public:
     //  row's text ignores the high bit, which Apple firmware sets in text.
     static std::wstring  FormatText       (std::span<const Byte> bytes);
     static std::wstring  FormatSerialText (std::span<const Byte> bytes);
-    static std::wstring  FormatRun        (std::span<const Byte> bytes);
+
+    //  A serial run's text. `frame` is what it is in a file transfer, or null.
+    static std::wstring  FormatRun        (std::span<const Byte> bytes, const TransferContext * frame);
 
     static bool  IsDataRow (const IoEvent & event);
 

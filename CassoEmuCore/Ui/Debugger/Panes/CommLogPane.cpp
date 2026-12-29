@@ -6,7 +6,6 @@
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/NetworkLogGrouper.h"
-#include "Ui/Debugger/Panes/XmodemFrame.h"
 
 
 
@@ -247,24 +246,20 @@ std::wstring CommLogPane::FormatSerialText (std::span<const Byte> bytes)
 //
 //  CommLogPane::FormatRun
 //
-//  An XMODEM block by its number, a control byte of that protocol by its
-//  name, and anything else as text.
+//  A file transfer's blocks, headers, packets and replies in words, and
+//  anything else as text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring CommLogPane::FormatRun (std::span<const Byte> bytes)
+std::wstring CommLogPane::FormatRun (
+    std::span<const Byte>    bytes,
+    const TransferContext  * frame)
 {
-    std::string   block = XmodemFrame::Format (bytes);
-    const char  * name  = (bytes.size() == 1) ? XmodemFrame::GetControlName (bytes.front()) : nullptr;
+    std::string  text = (frame != nullptr) ? TransferFrame::Format (*frame, bytes) : TransferFrame::FormatReply (bytes);
 
 
 
-    if (!block.empty())
-    {
-        return TextEncoding::NarrowToWide (block);
-    }
-
-    return (name != nullptr) ? TextEncoding::NarrowToWide (name) : FormatSerialText (bytes);
+    return text.empty() ? FormatSerialText (bytes) : TextEncoding::NarrowToWide (text);
 }
 
 
@@ -495,7 +490,7 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatRun (bytes);
+        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatRun (bytes, m_runs.GetFrame (static_cast<size_t> (&row - GetRows().GetRows().data())));
         out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }

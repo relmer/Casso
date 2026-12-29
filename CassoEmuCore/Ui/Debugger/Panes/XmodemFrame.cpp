@@ -55,45 +55,199 @@ Word XmodemFrame::GetCrc (std::span<const Byte> data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  XmodemFrame::IsFrame
+//  XmodemFrame::GetName
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool XmodemFrame::IsFrame (std::span<const Byte> bytes, bool isCrc, bool & outIsWhole)
+const char * XmodemFrame::GetName (TransferContext::Modem modem)
+{
+    switch (modem)
+    {
+    case TransferContext::Modem::Ymodem:  return "YMODEM";
+    case TransferContext::Modem::YmodemG: return "YMODEM-G";
+    case TransferContext::Modem::Sealink: return "SEAlink";
+    case TransferContext::Modem::Telink:  return "Telink";
+    case TransferContext::Modem::Wxmodem: return "WXMODEM";
+    default:                              return "XMODEM";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XmodemFrame::Add
+//
+//  A SYN at the start is Telink's block 0 when the block's number follows it,
+//  and WXMODEM's when an SOH or another SYN does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Status XmodemFrame::Add (Byte value)
+{
+    constexpr Byte  kDle     = 0x10;
+    constexpr Byte  kXon     = 0x11;
+    constexpr Byte  kXoff    = 0x13;
+    constexpr Byte  kEscape  = 0x40;
+
+
+
+    if (m_block.empty() && value == kSyn)
+    {
+        m_synCount++;
+        return m_status;
+    }
+
+    if (m_synCount > 0 && m_block.empty())
+    {
+        m_isWxmodem = value == kSoh;
+
+        if (!m_isWxmodem && (m_synCount > 1 || value != 0))
+        {
+            m_status = Status::None;
+            return m_status;
+        }
+
+        if (!m_isWxmodem)
+        {
+            m_block.push_back (kSyn);
+        }
+    }
+    else if (m_isWxmodem && !m_isEscaped && (value == kDle || value == kXon || value == kXoff))
+    {
+        m_isEscaped = value == kDle;
+        return m_status;
+    }
+    else if (m_isEscaped)
+    {
+        value       = (Byte) (value ^ kEscape);
+        m_isEscaped = false;
+    }
+
+    m_block.push_back (value);
+    m_status = GetStatus();
+
+    return m_status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XmodemFrame::GetStatus
+//
+//  A checksum and a CRC differ in the first byte after the data. When
+//  that doesn't settle it, the block has what the ones before it had. Telink's
+//  block 0 always has a checksum.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ITransferFrame::Status XmodemFrame::GetStatus() const
 {
     constexpr int  kByteBits = 8;
-    size_t         size      = 0;
-    Byte           last      = 0;
+    size_t         size      = kHeadBytes + GetDataBytes();
+    Byte           last      = m_block.back();
 
 
 
-    outIsWhole = false;
+    if (!IsStart (m_block.front()) || (m_block.size() >= kHeadBytes && (Byte) (m_block[1] ^ m_block[2]) != 0xFF))
+    {
+        return Status::None;
+    }
 
-    if (bytes.empty() || !IsStart (bytes.front()) || (bytes.size() >= kHeadBytes && (Byte) (bytes[1] ^ bytes[2]) != 0xFF))
+    if (m_block.size() <= size)
+    {
+        return Status::Partial;
+    }
+
+    //  The byte after the data is all of a checksum, or the first half of a CRC.
+    if (m_block.size() == size + 1 && !m_isWxmodem)
+    {
+        bool  isCrcByte  = (Byte) (GetCrc (GetData()) >> kByteBits) == last;
+        bool  isSum      = GetChecksum (GetData()) == last;
+        bool  isExpected = m_context.isChecksum || IsTelink();
+
+        return ((isSum && isExpected) || (!isCrcByte && (isSum || !m_context.isCrc))) ? Status::Whole : Status::Partial;
+    }
+
+    return (m_block.size() == size + kCrcBytes) ? Status::Whole : Status::Partial;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XmodemFrame::TryParseLinkFile
+//
+//  The size in four bytes, the time and date in four, and the name in up to 17,
+//  padded with zeros. Telink pads it with spaces.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool XmodemFrame::TryParseLinkFile (
+    std::span<const Byte>    data,
+    std::string            & outFile)
+{
+    constexpr size_t  kSizeBytes      = 4;
+    constexpr size_t  kNameAt         = 8;
+    constexpr size_t  kNameBytes      = 16;
+    constexpr Byte    kFirstPrintable = 0x20;
+    constexpr Byte    kLastPrintable  = 0x7E;
+    uint32_t          size            = 0;
+    std::string       name;
+
+
+
+    outFile.clear();
+
+    //  A file has less than 16 MB, and YMODEM's name begins here.
+    if (data.size() < kNameAt + kNameBytes || data[kSizeBytes - 1] != 0)
     {
         return false;
     }
 
-    size = kHeadBytes + GetDataBytes (bytes);
+    std::span<const Byte>  field = data.subspan (kNameAt, kNameBytes);
+    auto                   end   = std::ranges::find (field, (Byte) 0);
 
-    if (bytes.size() <= size)
+    if (!std::all_of (field.begin(), end, [] (Byte value) { return value >= kFirstPrintable && value <= kLastPrintable; })
+        || !std::all_of (end, field.end(), [] (Byte value) { return value == 0; }))
     {
-        return true;
+        return false;
     }
 
-    //  The byte after the data is all of a checksum, or the first half of a CRC.
-    if (bytes.size() == size + 1)
-    {
-        std::span<const Byte>  data = bytes.subspan (kHeadBytes, size - kHeadBytes);
+    name.assign (field.begin(), end);
+    name.erase  (name.find_last_not_of (' ') + 1);
+    std::memcpy (&size, data.data(), kSizeBytes);
 
-        last       = bytes[size];
-        outIsWhole = (Byte) (GetCrc (data) >> kByteBits) != last && (last == GetChecksum (data) || !isCrc);
-        return true;
-    }
+    outFile = TransferFrame::FormatFile (name, size);
+    return !name.empty();
+}
 
-    outIsWhole = bytes.size() == size + kCrcBytes;
 
-    return outIsWhole;
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XmodemFrame::FormatHeader
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string XmodemFrame::FormatHeader() const
+{
+    std::string  file;
+    bool         isLink = m_context.modem == TransferContext::Modem::Sealink || m_context.modem == TransferContext::Modem::Telink;
+    bool         isFile = isLink ? TryParseLinkFile (GetData(), file) : TransferFrame::TryParseFile (GetData(), file);
+
+
+
+    return isFile ? ", " + file : ", end of batch";
 }
 
 
@@ -106,53 +260,28 @@ bool XmodemFrame::IsFrame (std::span<const Byte> bytes, bool isCrc, bool & outIs
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string XmodemFrame::Format (std::span<const Byte> bytes)
+std::string XmodemFrame::Format() const
 {
-    bool    isWhole = false;
-    bool    isGood  = false;
-    bool    isCrc   = false;
-    size_t  size    = 0;
+    std::string  text;
+    bool         isGood = false;
+    size_t       at     = kHeadBytes;
 
 
 
-    if (bytes.size() < kHeadBytes || !IsFrame (bytes, false, isWhole))
+    if (m_block.size() < kHeadBytes)
     {
         return std::string();
     }
 
-    size  = kHeadBytes + GetDataBytes (bytes);
-    isCrc = HasCrc (bytes);
+    text = std::format ("{} block {}", GetName (m_context.modem), GetNumber());
 
-    if (bytes.size() <= size)
+    if (m_status != Status::Whole)
     {
-        return std::format ("XMODEM block {}, incomplete", bytes[1]);
+        return text + ", incomplete";
     }
 
-    std::span<const Byte>  data = bytes.subspan (kHeadBytes, size - kHeadBytes);
+    at     += GetDataBytes();
+    isGood  = HasCrc() ? GetCrc (GetData()) == (Word) ((m_block[at] << 8) | m_block[at + 1]) : GetChecksum (GetData()) == m_block[at];
 
-    isGood = isCrc ? GetCrc (data) == (Word) ((bytes[size] << 8) | bytes[size + 1]) : GetChecksum (data) == bytes[size];
-
-    return std::format ("XMODEM block {}, {} {}", bytes[1], isCrc ? "CRC" : "checksum", isGood ? "good" : "bad");
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  XmodemFrame::GetControlName
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const char * XmodemFrame::GetControlName (Byte value)
-{
-    switch (value)
-    {
-    case 0x04: return "EOT";
-    case 0x06: return "ACK";
-    case 0x15: return "NAK";
-    case 0x18: return "CAN";
-    default:   return nullptr;
-    }
+    return text + (m_context.isHeader ? FormatHeader() : std::string()) + ", " + TransferFrame::FormatCheck (HasCrc(), isGood);
 }

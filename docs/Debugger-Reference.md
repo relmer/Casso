@@ -2135,9 +2135,22 @@ list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
 
-A block of an XMODEM transfer is one row. It shows the block's number, and whether
-the checksum or CRC is good. The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are
-shown by name.
+Each block, header, or packet of a file transfer is one row. It shows the protocol,
+the block's number, and whether the checksum or CRC is good:
+
+| Protocol | Examples |
+|---|---|
+| XMODEM, with a checksum or a CRC, and with blocks of 128 bytes or 1K | `XMODEM block 3, checksum good` |
+| YMODEM and YMODEM-G | `YMODEM block 0, HELLO.BAS, 1234 bytes, CRC good` |
+| ZMODEM, with a CRC of 16 or 32 bits, and with up to 8K of data in a row | `ZMODEM ZRPOS, offset 1024, CRC good`, `ZMODEM data at offset 1024, 1024 bytes, CRC good` |
+| Kermit, with all three check types and long packets | `Kermit packet 1, file HELLO.BAS, checksum good` |
+| MODEM7 | `MODEM7 file HELLO.BAS`, and then XMODEM blocks |
+| SEAlink, Telink, and WXMODEM | `SEAlink block 3, CRC good` |
+
+The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more `CAN`
+bytes are shown as `Transfer canceled`. A block that ends early is shown as
+`incomplete`. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
 The AT commands a program sends to a modem and the modem's replies are dimmed,
 and are marked **To modem** and **From modem** in place of Sent and Received.
