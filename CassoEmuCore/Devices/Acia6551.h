@@ -199,6 +199,17 @@ public:
     // link's clock.
     uint64_t  GetElapsedCycles () const { return m_elapsedCycles; }
 
+    // Whether a tick does more than count the cycles: a byte or a modem line
+    // is moving or pending, or a host link is polled. Otherwise the cycles of
+    // many ticks can be added with SkipIdle. Emulation thread.
+    bool      IsActive         () const
+    {
+        return m_isHostLink || m_tsrBusy || m_tdrFull || m_rxActive || m_rxQueue.GetCount() != 0 || m_rxInbox.GetCount() != 0 ||
+               m_modemInputDirty.load (memory_order_relaxed) || m_replayedLines.has_value() || m_closedPeer.has_value();
+    }
+
+    void      SkipIdle         (uint32_t cycles) { m_elapsedCycles += cycles; }
+
     // A resume from the past, on the emulation thread: the bytes the chip
     // took from its attachment after the point go to the receiver again,
     // behind the ones restored with the point.

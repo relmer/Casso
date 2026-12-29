@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Apple3Mmu.h"
+#include "IApple3AccessListener.h"
 #include "Core/DramPowerOnPattern.h"
 #include "Core/MemoryBus.h"
 #include "Core/StateReader.h"
@@ -824,6 +825,8 @@ Byte Apple3Mmu::Read (Word address)
 
     if (IsIoPage (page))
     {
+        NoteDeviceAccess();
+
         return (m_io != nullptr) ? m_io->Read (address) : ReadFloatingBus();
     }
 
@@ -834,6 +837,8 @@ Byte Apple3Mmu::Read (Word address)
 
     if (IsViaAddress (address) && m_vias != nullptr)
     {
+        NoteDeviceAccess();
+
         return m_vias->Read (address);
     }
 
@@ -874,6 +879,8 @@ void Apple3Mmu::Write (Word address, Byte value)
 
     if (IsIoPage (page))
     {
+        NoteDeviceAccess();
+
         if (m_io != nullptr)
         {
             m_io->Write (address, value);
@@ -884,11 +891,31 @@ void Apple3Mmu::Write (Word address, Byte value)
 
     if (IsViaAddress (address) && m_vias != nullptr)
     {
+        NoteDeviceAccess();
+
         m_vias->Write (address, value);
         return;
     }
 
     WriteRam (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteDeviceAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Mmu::NoteDeviceAccess()
+{
+    if (m_accessListener != nullptr)
+    {
+        m_accessListener->OnDeviceAccess();
+    }
 }
 
 

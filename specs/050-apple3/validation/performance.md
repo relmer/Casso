@@ -97,30 +97,42 @@ are of the test build. The layout of `Casso.exe` was not measured.
 ## The Apple ///
 
 `PerformanceTests.Apple3Throughput_KeepsUpWithTheRealMachine` logs the speed
-as a multiple of the real machine's. "Before" is commit `91aba502c`. After it,
-the work that follows each instruction was reduced: the cost of a run of cycles
-comes from a table, and a device's input lines are driven only when they
-change. The figures are the best of three rounds in layout 1 and two in
-layout 2, pinned as above:
+as a multiple of the real machine's. "Before" is commit `91aba502c`. The work
+that follows each instruction was then reduced in two steps:
+
+- The cost of a run of cycles comes from a table, and a device's input lines are
+  driven only when they change.
+- The devices are no longer synced after every instruction. A sync runs when a
+  timer interrupt, vertical blank, or a stop of the floppy motor is due, when
+  a key or a serial byte arrives, and before each access to a device.
+
+The figures are the best of three rounds in layout 1 and two in layout 2,
+pinned as above:
 
 | Measurement | Before | Layout 1 | Change | Layout 2 | Change |
 |---|---:|---:|---:|---:|---:|
-| ROM after a power-on, no disk | 40x | 50x | +25% | 50x | +24% |
-| Guest loop, screen on | 54x | 82x | +52% | 82x | +52% |
-| Guest loop, screen on, with history | 50x | 70x | +39% | 74x | +47% |
-| Guest loop, screen off | 44x | 68x | +55% | 68x | +54% |
+| ROM after a power-on, no disk | 40x | 63x | +57% | 64x | +58% |
+| Guest loop, screen on | 54x | 128x | +137% | 129x | +138% |
+| Guest loop, screen on, with history | 50x | 118x | +135% | 118x | +135% |
+| Guest loop, screen off | 44x | 105x | +138% | 105x | +140% |
 
 The guest loop is the one in the Apple II table, where a //e now runs at about
 177 times its real speed. A real /// averages 1.4 MHz with the screen on and
-1.8 MHz with it off, so the figures are about 115 and 122 million CPU cycles a
-second, against about 181 million on a //e. An emulated /// instruction takes
-about one and a half times as long as a //e's.
+1.8 MHz with it off, so the figures are about 180 and 190 million CPU cycles a
+second, against about 181 million on a //e. An emulated /// instruction now
+takes about as long as a //e's.
 
-The same change made the ][, ][+, and //e 12 to 13% faster in the guest loop in
+`Apple3DeferredSyncTests` and `Apple3SosTests.DeferredSyncs_BootThroughTheSameStates`
+run a machine both ways, with syncs only when due and with one after each
+instruction, and compare the CPU, the RAM, and every device. With the debugger
+attached, the devices are synced after each instruction.
+
+The first step made the ][, ][+, and //e 12 to 13% faster in the guest loop in
 both layouts, because the check for a device on a serial connector ran after
 every instruction with nothing connected. The //c and //c Plus were within 1.5%
 of before in ROM and the guest loop. With history they were 9% slower in layout 1
-and within 0.3% in layout 2, so that difference is the layout.
+and within 0.3% in layout 2, so that difference is the layout. The second step
+changed the guest loop of the Apple IIs by less than 1% in both layouts.
 
 The ROM figures aren't comparable between machines, because each ROM runs
 different code when there is no disk.

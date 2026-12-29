@@ -16,6 +16,7 @@
 #include "Apple3Video.h"
 #include "Devices/Acia6551.h"
 #include "Devices/Mm58167.h"
+#include "IApple3AccessListener.h"
 
 class Apple3ProFileCard;
 class IDiagnosticsProvider;
@@ -45,9 +46,16 @@ class ProFileDrive;
 //  line for vertical blanking, the keyboard's interrupt line, and the IRQ
 //  line, which E VIA port A bit 7 reads back.
 //
+//  With syncs deferred, instructions that do not access a device only add time
+//  until one of these is due: a VIA timer's interrupt, vertical blank, a stop
+//  of the floppy motor, a new key, or a byte at the serial port. The devices
+//  are brought to the current time before each access to them and before the
+//  machine's state is saved, so the result is the same as with a sync after
+//  each instruction.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3System : public IMachineState
+class Apple3System : public IMachineState, public IApple3AccessListener
 {
 public:
     static constexpr uint32_t  kMasterPerViaCycle = 14;
@@ -71,6 +79,14 @@ public:
     //  The instruction just run at `pc` took `cycles` CPU cycles. Returns
     //  their cost in ticks and brings the devices to the new time.
     uint32_t  OnInstruction      (uint32_t cycles, Word pc);
+
+    //  Whether syncs may be deferred until one is due. Either call brings the
+    //  devices to the current time. Off, the default, syncs after each
+    //  instruction.
+    void      SetSyncDeferred    (bool isDeferred);
+
+    // IApple3AccessListener
+    void      OnDeviceAccess     () override;
 
     void      PowerOn            (Prng & prng);
     void      Reset              ();
@@ -110,8 +126,12 @@ public:
     Apple3IoSpace         & GetIoSpace        () { return m_io; }
 
 private:
-    void          SyncDevices    ();
-    Apple3Access  GetFetchAccess (Word pc) const;
+    void          SyncDevices     (bool isAciaActive);
+    void          SyncTime        (bool isAciaActive);
+    void          CatchUp         ();
+    void          ApplyClocks     ();
+    uint64_t      GetNextDueTicks () const;
+    Apple3Access  GetFetchAccess  (Word pc) const;
 
     MemoryBus             & m_bus;
     Apple3Mmu               m_mmu;
@@ -130,6 +150,11 @@ private:
     Apple3IoSpace           m_io;
     InterruptController   * m_interrupts      = nullptr;
     uint64_t                m_viaMasterClocks = 0;
+
+    uint64_t                m_dueTicks        = 0;       // the tick count of the next sync, or 0 for one after each instruction
+    bool                    m_isSyncDeferred  = false;
+    bool                    m_isSyncPending   = false;   // instructions have run since the devices were synced
+    bool                    m_isAccessed      = false;   // the instruction being run accessed a device
 
     std::array<std::unique_ptr<Apple3ProFileCard>, Apple3Slots::kSlotCount>  m_proFileCards;
 };

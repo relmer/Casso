@@ -487,20 +487,27 @@ void MachineRunner::CountResetHold()
 //  returns a short slice: StepOne declined to execute, or the instruction it
 //  just ran raised a stop for the next boundary. An instruction that read a
 //  line the input behind live would change ends it too: the caller puts the
-//  machine back before it.
+//  machine back before it. An Apple /// joins the syncs of its devices during
+//  the slice, except while a hook, the watch, or a boot slot is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 {
-    uint64_t  spent  = 0;
-    Byte      cycles = 0;
+    Apple3System  * apple3 = m_parts.apple3.get();
+    uint64_t        spent  = 0;
+    Byte            cycles = 0;
 
 
 
     if (m_parts.cpu == nullptr)
     {
         return 0;
+    }
+
+    if (apple3 != nullptr)
+    {
+        apple3->SetSyncDeferred (!m_isControlled);
     }
 
     while (spent < cycleBudget)
@@ -517,6 +524,11 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         {
             break;
         }
+    }
+
+    if (apple3 != nullptr)
+    {
+        apple3->SetSyncDeferred (false);
     }
 
     return spent;

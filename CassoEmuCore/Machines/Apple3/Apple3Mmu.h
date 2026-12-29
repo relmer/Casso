@@ -12,6 +12,7 @@
 #include "IExtendedAddressing.h"
 
 class DebugAddress;
+class IApple3AccessListener;
 class ICommEventSink;
 class IRegisterChangeSink;
 class MemoryBus;
@@ -70,6 +71,10 @@ public:
 
     void     AttachIo    (MemoryDevice * io)   { m_io   = io;   }
     void     AttachVias  (MemoryDevice * vias) { m_vias = vias; }
+
+    //  Called before each access to the I/O space or the VIAs; null, the
+    //  default, for none.
+    void     SetAccessListener (IApple3AccessListener * listener) { m_accessListener = listener; }
 
     void     SetEnvironment (Byte value);
     void     SetZeroPage    (Byte value);
@@ -157,6 +162,7 @@ private:
     void     BuildWriteMap       ();
     void     PublishPage         (int page);
     void     NoteRegisterChange  (ChangedRegister reg, Byte previous, Byte value);
+    void     NoteDeviceAccess    ();
     void     WriteRam            (Word address, Byte value);
 
     DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
@@ -179,8 +185,9 @@ private:
     Byte               m_bank          = 0;
     bool               m_isLockedOut   = false;
 
-    IRegisterChangeSink  * m_registerSink = nullptr;
-    ICommEventSink       * m_commSink     = nullptr;
+    IRegisterChangeSink    * m_registerSink   = nullptr;
+    ICommEventSink         * m_commSink       = nullptr;
+    IApple3AccessListener  * m_accessListener = nullptr;
 
     std::array<Byte *, kPageCount>  m_readMap  = {};
     std::array<Byte *, kPageCount>  m_writeMap = {};

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Apple3Guest.h"
+#include "Apple3Tests/Apple3SyncPair.h"
 
 #include "EmuTests/GuestSession.h"
 #include "EmuTests/TestMachine.h"
@@ -173,6 +174,35 @@ public:
     {
         Guest::Type          (machine, "CATALOG .D4\r");
         Guest::RequireScreen (machine, "?FILE NOT FOUND ERROR", 10);
+    }
+
+
+    //  SOS uses the timers, the keyboard and vertical blank interrupts and
+    //  reads the disk, so a boot that syncs its devices only when one is due
+    //  goes through the same states as one that syncs them after each
+    //  instruction.
+    TEST_METHOD (DeferredSyncs_BootThroughTheSameStates)
+    {
+        static constexpr int  kSeconds = 45;
+        TestMachine           deferred ("Apple3", TestMachine::Video::Timed, Configure128K);
+        TestMachine           stepped  ("Apple3", TestMachine::Video::Timed, Configure128K);
+        Apple3SyncPair        pair     { deferred, stepped };
+
+
+
+        pair.PinClocks();
+        pair.ForEach ([] (TestMachine & machine)
+        {
+            Guest::MountBytes (machine, Guest::kDrive1, "boot.dsk", DiskFormat::Dsk, GuestSession::RequireRepoImage (Guest::kpszBusinessBasic));
+        });
+
+        for (int i = 0; i < kSeconds; i++)
+        {
+            pair.RunSlice (kTicksPerSecond + (uint64_t) i);
+            pair.CheckStates (std::format (L"second {}", i + 1));
+        }
+
+        CheckScreenHas (deferred, "BLOCKS FREE");
     }
 
 

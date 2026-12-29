@@ -763,6 +763,46 @@ uint32_t Via6522::GetShiftPeriod() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetCyclesToInterrupt
+//
+//  A timer whose flag is set or disabled cannot change IRQ. Timer 1 on its
+//  underflow cycle takes one more to reload.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Via6522::GetCyclesToInterrupt() const
+{
+    Byte      pending   = static_cast<Byte> (m_ier & ~m_ifr);
+    uint32_t  latch     = (static_cast<uint32_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
+    bool      isShifted = GetShiftPeriod() != 0 && GetShiftMode() != kSrOutFreeT2 && m_srCount < kSrBits;
+    uint32_t  cycles    = kNoInterrupt;
+
+
+
+    if (isShifted)
+    {
+        return 0;
+    }
+
+    if (m_t1Armed && (pending & kIrqTimer1) != 0)
+    {
+        cycles = (m_t1Counter == kT1Underflowed) ? latch + 2 : static_cast<uint32_t> (m_t1Counter) + 1;
+    }
+
+    if (m_t2Armed && (pending & kIrqTimer2) != 0)
+    {
+        cycles = std::min (cycles, static_cast<uint32_t> (m_t2Counter) + 1);
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartShift
 //
 //  A read or write of SR starts eight bits. The caller clears the shift flag.

@@ -4260,6 +4260,7 @@
     <ClInclude Include="Machines\Apple3\Apple3Palette.h" />
     <ClInclude Include="Machines\Apple3\Apple3VideoOutput.h" />
     <ClInclude Include="Machines\Apple3\Apple3System.h" />
+    <ClInclude Include="Machines\Apple3\IApple3AccessListener.h" />
     <ClInclude Include="Machines\Apple3\Apple3IoSpace.h" />
     <ClInclude Include="Machines\Apple3\Apple3AnalogInputs.h" />
     <ClInclude Include="Machines\Apple3\Apple3GraphicsRows.h" />

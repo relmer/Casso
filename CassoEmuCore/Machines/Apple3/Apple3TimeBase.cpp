@@ -195,21 +195,41 @@ uint64_t Apple3TimeBase::GetMasterClocks() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Advance
+//  GetTicksAtMaster
+//
+//  The line's last tick ends with the line, so the last two master clocks of a
+//  line are in no tick of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3TimeBase::Advance (uint32_t ticks)
+uint64_t Apple3TimeBase::GetTicksAtMaster (uint64_t master) const
 {
-    m_ticks      += ticks;
-    m_tickInLine += ticks;
+    uint64_t  lineMaster = m_lines * kMasterPerLine;
+    uint64_t  ahead      = (master > lineMaster) ? master - lineMaster : 0;
+    uint64_t  inLine     = (ahead % kMasterPerLine + kMasterPerTick - 1) / kMasterPerTick;
 
-    while (m_tickInLine >= kTicksPerLine)
-    {
-        m_tickInLine -= kTicksPerLine;
-        m_lines++;
-        m_line = (m_line + 1) % kLinesPerFrame;
-    }
+
+
+    return m_ticks - m_tickInLine + (ahead / kMasterPerLine) * kTicksPerLine + std::min<uint64_t> (inLine, kTicksPerLine);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTicksAtBlankChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple3TimeBase::GetTicksAtBlankChange() const
+{
+    uint32_t  changeLine = (m_line < kDisplayedLines) ? kDisplayedLines : kLinesPerFrame;
+
+
+
+    return m_ticks - m_tickInLine + (uint64_t) (changeLine - m_line) * kTicksPerLine;
 }
 
 

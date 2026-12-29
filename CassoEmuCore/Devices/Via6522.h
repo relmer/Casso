@@ -90,6 +90,9 @@ public:
     // has pull-ups on both ports.
     static constexpr Byte  kUndrivenPort = 0xFF;
 
+    // GetCyclesToInterrupt when no timer will interrupt.
+    static constexpr uint32_t  kNoInterrupt = UINT32_MAX;
+
     // IFR / IER bit assignments (datasheet Table).
     static constexpr Byte    kIrqCa2    = 0x01;
     static constexpr Byte    kIrqCa1    = 0x02;
@@ -156,6 +159,12 @@ public:
     // Advance both timers by `cycles` phi2 clocks, firing interrupts on
     // underflow.
     void    Tick          (uint32_t cycles);
+
+    // The cycles until a timer or the shift register can assert IRQ, with no
+    // register access and no change of an input first: 0 while a timed shift
+    // runs, and kNoInterrupt for none. Ticks up to that count can be applied
+    // in one call.
+    uint32_t  GetCyclesToInterrupt () const;
 
     void    Reset         ();
     void    PowerCycle    ();

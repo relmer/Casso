@@ -360,6 +360,7 @@
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3ResetKeyTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SerialTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SoundTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3DeferredSyncTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3StateTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3TimingTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderWareTests.cpp" />

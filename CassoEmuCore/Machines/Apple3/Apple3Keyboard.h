@@ -84,6 +84,10 @@ public:
     //  CPU thread: drives the E VIA's CA2 line from the data ready flag.
     void     UpdateInterruptLine ();
 
+    //  Whether the key latch differs from the one the line was last driven
+    //  from.
+    bool     HasNewLatch         () const { return m_latchedKey.load (memory_order_acquire) != m_lineLatch; }
+
     Byte     GetKbPort      () const;
     Byte     MapSpecialKey  (AppleSpecialKey key) const override;
 
@@ -114,6 +118,7 @@ protected:
 
 private:
     Apple3SystemVias  * m_vias           = nullptr;
+    Byte                m_lineLatch      = 0;
     atomic<bool>        m_shift          {false};
     atomic<bool>        m_control        {false};
     atomic<bool>        m_alphaLock      {false};

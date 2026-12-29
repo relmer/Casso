@@ -62,6 +62,9 @@ public:
     //  Advances both VIAs' timers by ticks of their 1 MHz clock.
     void     Tick      (uint32_t cycles);
 
+    //  The first of the two VIAs' timer interrupts (Via6522).
+    uint32_t GetCyclesToInterrupt () const { return std::min (m_d.GetCyclesToInterrupt(), m_e.GetCyclesToInterrupt()); }
+
     //  The CPU's accesses since the last call, each a cycle at 1 MHz.
     uint32_t TakeAccessCount () { uint32_t count = m_accesses; m_accesses = 0; return count; }
 

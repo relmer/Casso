@@ -433,6 +433,8 @@ void Apple3Keyboard::UpdateInterruptLine()
 
 
 
+    m_lineLatch = latch;
+
     //  The CPU first reads a new key here, so the journal entry for the key
     //  is made here.
     if (m_inputJournal != nullptr)

@@ -130,6 +130,7 @@ HRESULT Apple3System::Initialize (InterruptController & interrupts, size_t ramBy
 
     m_mmu.AttachIo   (&m_io);
     m_mmu.AttachVias (&m_vias);
+    m_mmu.SetAccessListener (this);
     m_bus.AddDevice  (&m_mmu);
 
     hr = m_vias.AttachInterruptController (&interrupts);
@@ -201,17 +202,27 @@ Apple3Access Apple3System::GetFetchAccess (Word pc) const
 
 uint32_t Apple3System::OnInstruction (uint32_t cycles, Word pc)
 {
-    Byte      environment = m_mmu.GetEnvironment();
-    uint32_t  slow        = std::min (cycles, m_vias.TakeAccessCount() + m_io.TakeSlowAccessCount());
-    uint32_t  ticks       = 0;
+    uint32_t  slow         = std::min (cycles, m_vias.TakeAccessCount() + m_io.TakeSlowAccessCount());
+    bool      isAciaActive = m_acia.IsActive();
+    uint32_t  ticks        = 0;
 
 
 
-    m_pseudoDma.OnInstruction (pc, cycles);
+    if (Apple3PseudoDma::IsTransferPage (pc))
+    {
+        OnDeviceAccess();
+        m_pseudoDma.OnInstruction (pc, cycles);
+    }
 
-    m_timeBase.SetOneMhz   ((environment & Apple3Mmu::kEnvSlowClock) != 0);
-    m_disk.SetOneMhz       ((environment & Apple3Mmu::kEnvSlowClock) != 0);
-    m_timeBase.SetScreenOn ((environment & Apple3Mmu::kEnvScreen) != 0);
+    if (isAciaActive)
+    {
+        CatchUp();
+    }
+
+    if (m_isAccessed || m_dueTicks == 0)
+    {
+        ApplyClocks();
+    }
 
     ticks = m_timeBase.ChargeCycles (cycles - slow, GetFetchAccess (pc));
 
@@ -220,7 +231,14 @@ uint32_t Apple3System::OnInstruction (uint32_t cycles, Word pc)
         ticks += m_timeBase.ChargeCycles (slow, Apple3Access::Fspace);
     }
 
-    SyncDevices();
+    if (m_isAccessed || isAciaActive || m_timeBase.GetTicks() >= m_dueTicks || m_keyboard.HasNewLatch())
+    {
+        SyncDevices (isAciaActive);
+    }
+    else
+    {
+        m_isSyncPending = true;
+    }
 
     return ticks;
 }
@@ -231,29 +249,102 @@ uint32_t Apple3System::OnInstruction (uint32_t cycles, Word pc)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SyncDevices
+//  ApplyClocks
+//
+//  The CPU speed and the screen switch, which only a write to the D VIA or the
+//  debugger changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple3System::SyncDevices()
+void Apple3System::ApplyClocks()
 {
-    uint64_t  master    = m_timeBase.GetMasterClocks();
-    uint64_t  viaCycles = (master - m_viaMasterClocks) / kMasterPerViaCycle;
+    Byte  environment = m_mmu.GetEnvironment();
 
 
 
-    m_viaMasterClocks += viaCycles * kMasterPerViaCycle;
+    m_timeBase.SetOneMhz   ((environment & Apple3Mmu::kEnvSlowClock) != 0);
+    m_disk.SetOneMhz       ((environment & Apple3Mmu::kEnvSlowClock) != 0);
+    m_timeBase.SetScreenOn ((environment & Apple3Mmu::kEnvScreen) != 0);
+}
 
-    if (viaCycles > 0)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSyncDeferred
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::SetSyncDeferred (bool isDeferred)
+{
+    CatchUp();
+
+    m_isSyncDeferred = isDeferred;
+    m_dueTicks       = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDeviceAccess
+//
+//  During an instruction, before each of its accesses to a device: the devices
+//  are brought to the instruction's start, and synced again after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::OnDeviceAccess()
+{
+    m_isAccessed = true;
+    CatchUp();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CatchUp
+//
+//  Runs the devices over the instructions since the last sync. Nothing was due
+//  in them, and the 6551 was idle. A new key is not taken here: its journal
+//  entry is at the end of an instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::CatchUp()
+{
+    if (m_isSyncPending)
     {
-        m_vias.Tick ((uint32_t) viaCycles);
-        m_acia.Tick ((uint32_t) viaCycles);
+        m_isSyncPending = false;
+        SyncTime (false);
     }
+}
 
-    m_disk.SyncToTicks (m_timeBase.GetTicks());
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncDevices
+//
+//  Brings the devices to the current time after an instruction, then the lines
+//  between them. An idle 6551 only counts the time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::SyncDevices (bool isAciaActive)
+{
     m_video.SetScreenOn ((m_mmu.GetEnvironment() & Apple3Mmu::kEnvScreen) != 0);
-    m_video.OnBeamLine  (m_timeBase.GetLine());
+
+    SyncTime (isAciaActive);
 
     m_keyboard.UpdateInterruptLine();
 
@@ -266,6 +357,75 @@ void Apple3System::SyncDevices()
     {
         m_vias.SetInterruptLine (m_interrupts->IsAnyAsserted());
     }
+
+    m_isAccessed    = false;
+    m_isSyncPending = false;
+    m_dueTicks      = m_isSyncDeferred ? GetNextDueTicks() : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3System::SyncTime (bool isAciaActive)
+{
+    uint64_t  master    = m_timeBase.GetMasterClocks();
+    uint32_t  viaCycles = (uint32_t) ((master - m_viaMasterClocks) / kMasterPerViaCycle);
+
+
+
+    m_viaMasterClocks += (uint64_t) viaCycles * kMasterPerViaCycle;
+
+    if (viaCycles > 0)
+    {
+        m_vias.Tick (viaCycles);
+
+        if (isAciaActive)
+        {
+            m_acia.Tick (viaCycles);
+        }
+        else
+        {
+            m_acia.SkipIdle (viaCycles);
+        }
+    }
+
+    m_disk.SyncToTicks (m_timeBase.GetTicks());
+    m_video.OnBeamLine (m_timeBase.GetLine());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetNextDueTicks
+//
+//  The tick count of the first event that is not an access: vertical blank, the
+//  floppy controller's timers, or a VIA timer's interrupt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple3System::GetNextDueTicks() const
+{
+    uint32_t  viaCycles = m_vias.GetCyclesToInterrupt();
+    uint64_t  due       = std::min (m_timeBase.GetTicksAtBlankChange(), m_disk.GetNextEventTicks());
+
+
+
+    if (viaCycles != Via6522::kNoInterrupt)
+    {
+        due = std::min (due, m_timeBase.GetTicksAtMaster (m_viaMasterClocks + (uint64_t) viaCycles * kMasterPerViaCycle));
+    }
+
+    return std::max<uint64_t> (due, 1);
 }
 
 
@@ -354,10 +514,15 @@ bool Apple3System::PressResetKey()
 //
 //  GetStateParts
 //
+//  A save or a load of the parts starts here, so they are brought to the
+//  current time first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple3System::GetStateParts (std::vector<IMachineState *> & outParts)
 {
+    CatchUp();
+
     outParts.push_back (this);
     outParts.push_back (&m_mmu);
     outParts.push_back (&m_vias);
@@ -420,6 +585,10 @@ HRESULT Apple3System::LoadState (StateReader & reader)
     CHR (hr);
 
     reader.ReadUInt64 (m_viaMasterClocks);
+
+    m_isSyncPending = false;
+    m_isAccessed    = false;
+    m_dueTicks      = 0;
 
     hr = reader.EndSection();
     CHR (hr);

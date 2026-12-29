@@ -67,6 +67,10 @@ public:
     //  Brings the Disk II logic to a time base's tick count.
     void     SyncToTicks          (uint64_t ticks);
 
+    //  The tick count of the Disk II logic's next event (Disk2Controller), up
+    //  to which syncs can be joined in one.
+    uint64_t GetNextEventTicks    () const { return m_lastTicks + (m_diskCycles - m_syncedDiskCycles + m_diskII->GetCyclesToEvent()) * kTicksPerCycle; }
+
     //  The CPU's bus cycle and the cycle its instruction started on, so an
     //  access to the disk register brings the Disk II logic to the cycle of
     //  the access rather than to the end of the instruction before it: a

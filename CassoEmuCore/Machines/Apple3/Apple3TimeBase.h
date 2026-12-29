@@ -80,6 +80,12 @@ public:
     uint32_t   GetStateInLine  () const        { return m_tickInLine / kTicksPerState; }
     bool       IsDisplayActive () const;
 
+    //  The first tick count at which GetMasterClocks is at least `master`,
+    //  which is not before the current line, and the tick count at which
+    //  vertical blank next starts or ends.
+    uint64_t   GetTicksAtMaster      (uint64_t master) const;
+    uint64_t   GetTicksAtBlankChange () const;
+
     //  Whether a state of the line is a RAM refresh state. The decode ROM that
     //  places them is not documented, so the refresh states are spread evenly
     //  through the line, and their count is calibrated to Apple's averages of
@@ -101,3 +107,26 @@ private:
     bool       m_isOneMhz   = false;
     bool       m_isScreenOn = false;
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Advance
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void Apple3TimeBase::Advance (uint32_t ticks)
+{
+    m_ticks      += ticks;
+    m_tickInLine += ticks;
+
+    while (m_tickInLine >= kTicksPerLine)
+    {
+        m_tickInLine -= kTicksPerLine;
+        m_lines++;
+        m_line = (m_line + 1) % kLinesPerFrame;
+    }
+}

@@ -36,10 +36,13 @@ class Apple3PseudoDma
 public:
     Apple3PseudoDma (MemoryBus & bus, Apple3Mmu & mmu, Apple3Slots & slots);
 
+    //  Whether an instruction at `pc` can move bytes.
+    static bool  IsTransferPage (Word pc) { return (pc >> kPageShift) == kTransferPage; }
+
     //  The instruction just run at `pc` took `cycles` CPU cycles.
     void  OnInstruction (Word pc, uint32_t cycles)
     {
-        if ((pc >> kPageShift) == kTransferPage)
+        if (IsTransferPage (pc))
         {
             OnTransferPage (pc, cycles);
         }
