@@ -670,6 +670,14 @@ namespace DebuggerToolPanesTests
             snapshot->history.cycle = 100;
             window.TakeSnapshot (snapshot);
             Assert::AreEqual ((size_t) 3, host.commands.size(), L"and after a frame's step back");
+
+            window.GetProfilerPane().ShowCycles (1000, 5000);
+            Assert::AreEqual (std::string ("PROFILE HISTORY CYCLES 1000 5000"), host.commands.back());
+
+            snapshot                = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->history.cycle = 100 + 3 * ProfilerPane::kRebuildCycles;
+            window.TakeSnapshot (snapshot);
+            Assert::AreEqual ((size_t) 4, host.commands.size(), L"a stop doesn't replace the profile of a log's region");
         }
 
 

@@ -530,7 +530,7 @@ void ProfilerPane::UpdateBar()
 //  stopped machine with history, so the profile appears without the period
 //  being chosen again. A stop less than kRebuildCycles from the last build,
 //  as a step is, doesn't rebuild the profile. Nothing is built while a
-//  walkthrough's sample is on screen.
+//  walkthrough's sample or the profile of a log's region is on screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -541,7 +541,7 @@ void ProfilerPane::BuildIfDue()
 
 
 
-    if (!isOpen || !m_isPaused || m_isBuilding || m_isSample || !m_stopCycle.has_value())
+    if (!isOpen || !m_isPaused || m_isBuilding || m_isSample || m_cycles.has_value() || !m_stopCycle.has_value())
     {
         return;
     }
