@@ -1499,8 +1499,9 @@ void PlatterView::ZoomAboutCenter (double factor)
 //
 //  PlatterView::Draw
 //
-//  The renderer is made on the device the window draws with, the first time
-//  it draws, and takes the palette each time so a theme change shows at once.
+//  The renderer is made on the window's device at the first draw, and again
+//  after that device is replaced. The palette is set at every draw, so a
+//  theme change applies at once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1510,12 +1511,10 @@ void PlatterView::Draw (const DxuiCustomDrawArgs & args)
 
 
 
-    if (!m_isRendererReady)
+    if (!m_renderer.IsReadyFor (args.device))
     {
         hr = m_renderer.Initialize (args.device);
         CHR (hr);
-
-        m_isRendererReady = true;
     }
 
     m_renderer.SetPalette (m_context.palette);

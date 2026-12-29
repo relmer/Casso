@@ -38,6 +38,10 @@ public:
     // lives on that device, not the emulator renderer's).
     HRESULT  Initialize (ID3D11Device * device, ID3D11DeviceContext * context);
 
+    //  Releases everything made from the device, but not the model. Call
+    //  Initialize with the new device next, and SetContent for the paper.
+    void     ReleaseDevice ();
+
     bool     IsInitialized () const { return m_renderer.IsInitialized(); }
 
     // Install the printer's baked model. Fails when the model is missing a

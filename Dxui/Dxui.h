@@ -25,7 +25,7 @@
 #define NOMINMAX
 #include <windows.h>
 
-#include <d3d11.h>
+#include <d3d11_4.h>
 #include <d2d1_3.h>
 #include <d2d1helper.h>
 #include <dwrite_3.h>

@@ -257,9 +257,8 @@ HRESULT ShellRenderer::InitializeRenderer()
         }
 
         // Per-frame present hook with no return channel to propagate to.
-        // A transient composite failure self-corrects next frame; a
-        // persistent one (device lost) shows on screen and is handled by
-        // the renderer's own device-reset path, not from here.
+        // A transient composite failure self-corrects next frame. After a
+        // lost device, the host makes a new one and calls OnDeviceRestored.
         IGNORE_RETURN_VALUE (hrComposite, S_OK);
 
         //  A Crt capture belongs HERE, at the end of the composite and
@@ -309,6 +308,71 @@ HRESULT ShellRenderer::InitializeRenderer()
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::OnDeviceLost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::OnDeviceLost()
+{
+    m_d3dRenderer.Shutdown();
+    m_shell.m_scene->OnDeviceLost();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::OnDeviceRestored
+//
+//  The last frame is staged again. A paused machine doesn't draw another one, so
+//  its picture would be black.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::OnDeviceRestored()
+{
+    HRESULT  hr       = S_OK;
+    int      widthPx  = m_d3dRenderer.GetBackBufferWidth();
+    int      heightPx = m_d3dRenderer.GetBackBufferHeight();
+
+
+
+    hr = m_d3dRenderer.Initialize (m_shell.m_host->GetDevice(),
+                                   m_shell.m_host->GetContext(),
+                                   m_shell.m_host->GetSwapChain(),
+                                   kFramebufferWidth,
+                                   kFramebufferHeight,
+                                   m_d3dRenderer.GetTargetBounds());
+    CHRA (hr);
+
+    //  Initialize uses the swap chain's size, which can be larger than the
+    //  window's.
+    m_d3dRenderer.SetBackBufferSize (widthPx, heightPx);
+
+    StageFramebufferForResize();
+
+    if (m_shell.m_scene->GetScene().HasModels())
+    {
+        hr = m_shell.m_scene->OnDeviceRestored();
+
+        if (FAILED (hr))
+        {
+            m_shell.m_scene->FallBackFromDeskScene();
+        }
+    }
+
+Error:
+    return;
 }
 
 

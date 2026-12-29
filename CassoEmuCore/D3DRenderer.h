@@ -275,7 +275,6 @@ private:
     int     m_texWidth         = 0;
     int     m_texHeight        = 0;
     bool    m_fullscreen       = false;
-    bool    m_deviceRemoved    = false;
 
     // Windowed state captured on fullscreen entry. Full WINDOWPLACEMENT (not
     // just a rect) so a maximized window round-trips back to maximized with

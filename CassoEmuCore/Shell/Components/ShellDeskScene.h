@@ -238,6 +238,10 @@ public:
     // to FallBackFromDeskScene.
     HRESULT InitializeDeskScene  ();
 
+    // The host's Direct3D device is being replaced.
+    void    OnDeviceLost         ();
+    HRESULT OnDeviceRestored     ();
+
     // Records that the desk scene failed and swaps a skeuomorphic chrome
     // theme for a compact one, which has drives that do not need the scene.
     void    FallBackFromDeskScene ();
