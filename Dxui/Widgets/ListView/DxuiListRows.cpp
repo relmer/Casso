@@ -1199,6 +1199,12 @@ void DxuiListRows::Paint (
         boxTop    = ry + (isJoinedUp ? 0.0f : rowInsetY);
         boxBottom = ry + thisH - (isJoinedDn ? 0.0f : rowInsetY);
 
+        //  Under the row's fill, so a selected row has the selection's.
+        if (m_list.IsRowMarked (r))
+        {
+            painter.FillRect (x, ry, layoutW, thisH, (m_list.m_markedRowsArgb & 0x00FFFFFFu) | s_kRowMarkTintAlpha);
+        }
+
         if (look.fill != 0)
         {
             if (m_list.m_rowCornerDip > 0.0f)
@@ -1287,8 +1293,8 @@ void DxuiListRows::Paint (
 //  PaintRowMark
 //
 //  The bar at the left edge of a marked row, and the line where its range
-//  begins or ends. Drawn over the row's fill and outline, so a selected row
-//  has its mark too.
+//  begins or ends, or the line where a range with no rows is. Drawn over the
+//  row's fill and outline, so a selected row has its mark too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1301,9 +1307,21 @@ void DxuiListRows::PaintRowMark (
     float           height) const
 {
     float  bar  = m_list.m_scaler.ToPxf (s_kRowMarkBarDip);
-    float  line = (std::max) (m_list.m_scaler.ToPxf (s_kRowMarkLineDip), 1.0f);
+    float  line = (std::max) (std::round (m_list.m_scaler.ToPxf (s_kRowMarkLineDip)), 1.0f);
 
 
+
+    if (IsEmptyRangeAt (row))
+    {
+        painter.FillRect (left, top, width, line, m_list.m_markedRowsArgb);
+        painter.FillRect (left, top, bar, height / 2.0f, m_list.m_markedRowsArgb);
+    }
+
+    if (row + 1 == m_list.GetRowCount() && IsEmptyRangeAt (row + 1))
+    {
+        painter.FillRect (left, top + height - line, width, line, m_list.m_markedRowsArgb);
+        painter.FillRect (left, top + height / 2.0f, bar, height / 2.0f, m_list.m_markedRowsArgb);
+    }
 
     if (!m_list.IsRowMarked (row))
     {
@@ -1321,6 +1339,23 @@ void DxuiListRows::PaintRowMark (
     {
         painter.FillRect (left, top + height - line, width, line, m_list.m_markedRowsArgb);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsEmptyRangeAt
+//
+//  Whether a marked range with no rows is above a row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::IsEmptyRangeAt (int row) const
+{
+    return std::ranges::binary_search (m_list.m_markedRows, std::pair<int, int> (row, row));
 }
 
 

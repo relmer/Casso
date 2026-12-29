@@ -827,10 +827,11 @@ public:
     const std::vector<DxuiScrollbar::Mark> &  GetScrollMarks () const { return m_scrollbars.m_vertScroll.GetMarks(); }
 
     //  Rows marked apart from the selection, as half-open ranges in order: a
-    //  bar beside them at the list's left edge, a line above the first row and
-    //  below the last of each range, and a strip where they are along the
-    //  scrollbar. Selecting a row doesn't change them. An empty list of ranges
-    //  removes the marks.
+    //  tint, a bar beside them at the list's left edge, a line above the first
+    //  row and below the last of each range, and a strip where they are along
+    //  the scrollbar. An empty range is a line above its row, or below the last
+    //  row for one past the end. Selecting a row doesn't change the marks. An
+    //  empty list of ranges removes them.
     using RowRanges = std::vector<std::pair<int, int>>;
 
     void               SetMarkedRows (RowRanges ranges, uint32_t argb);

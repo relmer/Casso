@@ -14,8 +14,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  DxuiListViewMarkedRowsTests
 //
-//  Ranges of rows marked apart from the selection: a bar beside each row, a
-//  line at each end of a range, and a strip along the scrollbar.
+//  Ranges of rows marked apart from the selection: a tint and a bar on each
+//  row, a line at each end of a range, and a strip along the scrollbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -88,6 +88,27 @@ public:
 
         list.SetMarkedRows ({}, 0);
         Assert::IsTrue (PaintMarks (list).empty());
+    }
+
+
+    //  A range between two rows is a line and a short bar there.
+    TEST_METHOD (ARangeWithNoRowsIsALineWhereItIs)
+    {
+        for (int row : { 0, 3, 6 })
+        {
+            DxuiListView                    list;
+            std::vector<RecordedPaintCall>  marks;
+
+
+
+            ConfigureList (list, 6);
+            list.SetMarkedRows ({ { row, row } }, kMark);
+            marks = PaintMarks (list);
+
+            Assert::AreEqual ((size_t) 2, marks.size());
+            Assert::IsTrue   (marks[0].width > 100.0f, L"the line");
+            Assert::IsFalse  (list.IsRowMarked (row), L"no row is in it");
+        }
     }
 
 

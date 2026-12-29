@@ -29,8 +29,9 @@ public:
     //  Explorer's are against its full white.
     static constexpr int       s_kRowBoxEndInsetDip    = 4;
     static constexpr int       s_kCheckBoxRowMarginDip = 1;
-    static constexpr float     s_kRowMarkBarDip        = 3.0f;
-    static constexpr float     s_kRowMarkLineDip       = 1.0f;
+    static constexpr float     s_kRowMarkBarDip        = 5.0f;
+    static constexpr float     s_kRowMarkLineDip       = 1.5f;
+    static constexpr uint32_t  s_kRowMarkTintAlpha     = 0x24000000u;
     static constexpr uint32_t  s_kSecondaryColumnAlpha = 0xCC000000u;
 
     //  A wrapped column's narrowest width before the list scrolls sideways.
@@ -136,6 +137,7 @@ private:
     void      PaintCell           (IDxuiPainter & painter, IDxuiTextRenderer & text, const DxuiListViewTypes::Palette & pal, const DxuiListViewTypes::Cell & cell, int row, size_t c, const CellSpot & place) const;
     void      PaintJoinedOutline  (IDxuiPainter & painter, float left, float top, float width, float height, bool isJoinedUp, bool isJoinedDown, uint32_t argb) const;
     void      PaintRowMark        (IDxuiPainter & painter, int row, float left, float top, float width, float height) const;
+    bool      IsEmptyRangeAt      (int row) const;
     void      FillTextRange       (IDxuiPainter & painter, IDxuiTextRenderer & text, const std::wstring & cellText, const wchar_t * face, float textX, float textW, int first, int last, float top, float height, float insetY, uint32_t fill, uint32_t edge) const;
     void      PaintHeadingChevron (IDxuiPainter & painter, bool isOpen, float textX, float midY, float fontPx, uint32_t argb) const;
     void      PaintTextRuns       (IDxuiTextRenderer & text, const DxuiListViewTypes::Palette & pal, const DxuiListViewTypes::Cell & cell, const wchar_t * face, uint32_t argb, uint32_t under, const std::vector<std::tuple<int, int, uint32_t>> & bands, float textX, float textW, float top, float height) const;
