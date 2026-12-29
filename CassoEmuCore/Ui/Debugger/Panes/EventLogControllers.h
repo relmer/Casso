@@ -63,6 +63,7 @@ public:
     bool                              ZoomContent          (float notches, std::optional<POINT> clientPx) override;
     bool                              ResetContentZoom     () override;
     bool                              AddMenuItems         (DxuiListView * list, int row, PaneMenuItems & items) override;
+    void                              AddContentMenuItems  (POINT clientPx, PaneMenuItems & items) override;
     bool                              AddColumnMenuItems   (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
     std::vector<DxuiPopupMenuItem>    GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
@@ -119,6 +120,9 @@ protected:
     void                         AddGraphEntries    (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
     void                         OnGraphChanged     ();
 
+    //  The rows of the Lanes menu, again when the graph has other lanes.
+    void                         SetLaneMenu        ();
+
     //  The buttons for the region selected on a graph, the first with the id
     //  `firstId`.
     void                         AddRegionEntries   (std::vector<DxuiToolbar::Entry> & entries, int firstId, CommGraphNavigator & navigator);
@@ -152,6 +156,7 @@ protected:
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
     ILogGroups                                 * m_groups         = nullptr;
     std::unique_ptr<LogGraphPart>                m_laneGraph;
+    std::vector<std::wstring>                    m_menuLanes;        // the lanes in the Lanes menu
     std::shared_ptr<const SymbolTable>           m_symbols;
     std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
     bool                                         m_isOpened       = false;

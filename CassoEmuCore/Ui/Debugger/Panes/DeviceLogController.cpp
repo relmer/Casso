@@ -255,6 +255,7 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+        SetLaneMenu();
     }
 
     RepaintGroups();
@@ -380,6 +381,8 @@ void DeviceLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & i
     {
         m_hex->AddMenuItems (clientPx, items);
     }
+
+    EventLogController::AddContentMenuItems (clientPx, items);
 }
 
 

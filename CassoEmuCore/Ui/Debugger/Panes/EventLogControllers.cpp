@@ -36,6 +36,7 @@ static constexpr int  s_kLogGraph          = 14;
 static constexpr int  s_kLogGraphZoomIn    = 15;
 static constexpr int  s_kLogGraphZoomOut   = 16;
 static constexpr int  s_kLogGraphRegion    = 17;    // and the next one
+static constexpr int  s_kLogGraphLanes     = 19;
 
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
@@ -603,6 +604,79 @@ void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entr
     entries.back().iconOnly = true;
 
     AddRegionEntries (entries, s_kLogGraphRegion, m_laneGraph->GetNavigator());
+
+    command            = AddEntry (entries, s_kLogGraphLanes, L"Lanes", L"Choose the lanes in the graph", DxuiToolbar::Kind::DropDown, 1);
+    command->isEnabled = [this] { return m_laneGraph->IsShown(); };
+
+    m_menuLanes.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::SetLaneMenu
+//
+//  A check box for each lane, which leaves the menu open, and Show all lanes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::SetLaneMenu()
+{
+    std::vector<DxuiPopupMenuItem>  items;
+    std::shared_ptr<DxuiCommand>    all   = std::make_shared<DxuiCommand>();
+
+
+
+    if (m_laneGraph == nullptr || m_menuLanes == m_laneGraph->GetLaneNames())
+    {
+        return;
+    }
+
+    m_menuLanes = m_laneGraph->GetLaneNames();
+
+    for (const std::wstring & name : m_menuLanes)
+    {
+        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+
+        command->label         = name;
+        command->keepsMenuOpen = true;
+        command->checkBox      = true;
+        command->isChecked     = [this, name] { return m_laneGraph->IsLaneShown (name); };
+        command->dispatch      = [this, name] { m_laneGraph->ShowLane (name, !m_laneGraph->IsLaneShown (name)); };
+
+        items.push_back (DxuiPopupMenuItem::ForCommand (std::move (command)));
+    }
+
+    all->label         = L"Show all lanes";
+    all->keepsMenuOpen = true;
+    all->isEnabled     = [this] { return m_laneGraph->HasHiddenLanes(); };
+    all->dispatch      = [this] { m_laneGraph->ShowAllLanes(); };
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+    items.push_back (DxuiPopupMenuItem::ForCommand (std::move (all)));
+
+    m_bar.GetBar()->SetDropDownItems (s_kLogGraphLanes, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::AddContentMenuItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EventLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
+{
+    if (m_laneGraph != nullptr)
+    {
+        m_laneGraph->AddMenuItems (clientPx, items);
+    }
 }
 
 
@@ -1836,6 +1910,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
 
     ShowReadsLane();
     m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+    SetLaneMenu();
 
     if (m_model->TakeCountChange())
     {

@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/LogGraphPart.h"
 
+#include "Core/TextEncoding.h"
 #include "Ui/Debugger/Panes/CommGraphSplit.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
@@ -328,7 +329,8 @@ void LogGraphPart::Rebuild()
     range = CommGraphZoom::GetRange (m_navigator.GetZoom().GetState(), extent, anchor.has_value() ? rows[*anchor].event.cycle : 0, m_isAtNewest);
 
     m_navigator.SetExtent (extent);
-    AddLanes (rows, m_before, range.first, range.second, lanes, shown);
+    AddLanes  (rows, m_before, range.first, range.second, lanes, shown);
+    HideLanes (lanes, shown);
 
     if (m_selected.has_value() && LogLanes::IsEntry (rows[*m_selected], m_kind))
     {
@@ -349,6 +351,122 @@ void LogGraphPart::Rebuild()
         m_onChanged();
         m_layout.RelayoutDock();
         m_layout.Repaint();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::HideLanes
+//
+//  The names of the log's lanes, and the ones the user has hidden taken out of
+//  the graph.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::HideLanes (const std::vector<CommLane> & lanes, std::vector<bool> & shown)
+{
+    shown.resize (lanes.size(), true);
+    m_laneNames.clear();
+
+    for (size_t i = 0; i < lanes.size(); i++)
+    {
+        if (shown[i])
+        {
+            m_laneNames.push_back (lanes[i].name);
+            shown[i] = IsLaneShown (lanes[i].name);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::ShowLane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::ShowLane (const std::wstring & name, bool isShown)
+{
+    if (isShown)
+    {
+        m_hiddenLanes.erase (name);
+    }
+    else
+    {
+        m_hiddenLanes.insert (name);
+    }
+
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::ShowAllLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::ShowAllLanes()
+{
+    m_hiddenLanes.clear();
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::OnLanesChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::OnLanesChanged()
+{
+    Refresh();
+    m_onChanged();
+    m_layout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LogGraphPart::AddMenuItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LogGraphPart::AddMenuItems (POINT clientPx, PaneMenuItems & items)
+{
+    std::optional<size_t>  lane = IsUsable() ? m_graph->GetLaneAt (clientPx) : std::nullopt;
+    std::wstring           name;
+
+
+
+    if (!lane.has_value())
+    {
+        return;
+    }
+
+    name = m_graph->GetLaneName (*lane);
+    items.emplace_back (L"Hide " + name, [this, name] { ShowLane (name, false); });
+
+    if (HasHiddenLanes())
+    {
+        items.emplace_back (L"Show all lanes", [this] { ShowAllLanes(); });
     }
 }
 
@@ -660,7 +778,16 @@ bool LogGraphPart::RouteKey (const DxuiKeyEvent & ev, const IDxuiControl * focus
 
 std::string LogGraphPart::GetOptionsText() const
 {
-    return std::format (";graph={};laneHeight={:.2f}", m_isShown ? 1 : 0, m_graph->GetLaneDip());
+    std::string  hidden;
+
+
+
+    for (const std::wstring & name : m_hiddenLanes)
+    {
+        hidden += (hidden.empty() ? ";hiddenLanes=" : ",") + TextEncoding::WideToNarrow (name);
+    }
+
+    return std::format (";graph={};laneHeight={:.2f}{}", m_isShown ? 1 : 0, m_graph->GetLaneDip(), hidden);
 }
 
 
@@ -675,10 +802,28 @@ std::string LogGraphPart::GetOptionsText() const
 
 void LogGraphPart::SetOptionsText (const std::string & text)
 {
-    size_t  lane = text.find (";laneHeight=");
+    static constexpr std::string_view  s_kHidden = ";hiddenLanes=";
+    size_t                             lane      = text.find (";laneHeight=");
+    size_t                             hidden    = text.find (s_kHidden);
+    std::stringstream                  names;
+    std::string                        name;
 
 
+
+    m_hiddenLanes.clear();
+
+    if (hidden != std::string::npos)
+    {
+        hidden += s_kHidden.size();
+        names.str (text.substr (hidden, text.find (';', hidden) - hidden));
+    }
+
+    while (std::getline (names, name, ','))
+    {
+        m_hiddenLanes.insert (TextEncoding::NarrowToWide (name));
+    }
 
     m_graph->SetLaneDip ((lane != std::string::npos) ? (float) std::atof (text.c_str() + lane + std::size (";laneHeight=") - 1) : (float) CommSignalGraph::kLaneDip);
     Show                (text.find (";graph=0") == std::string::npos);
+    Refresh();
 }

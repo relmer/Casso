@@ -106,6 +106,7 @@ private:
     bool                   IsNetwork            () const { return m_kind == DebugLogKind::Network; }
     void                   SetBarEntries        ();
     void                   AddHexEntries        (std::vector<DxuiToolbar::Entry> & entries);
+    void                   AddLaneMenuItems     (std::optional<size_t> lane, PaneMenuItems & items);
     void                   UpdateGraph          ();
     void                   FollowRows           (const std::optional<RowKey> & selected, const std::optional<RowKey> & newest);
     void                   UpdateHex            (bool isByteChoice);

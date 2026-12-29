@@ -8,6 +8,7 @@
 #include "Ui/Debugger/Panes/CommGraphNavigator.h"
 #include "Ui/Debugger/Panes/GraphBuildPace.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/Panes/PaneHostInterfaces.h"
 
 class CommGraphSplit;
 class CommSignalGraph;
@@ -76,7 +77,19 @@ public:
     //  to, and whether the list is at its newest row.
     void                         Update         (const Rows & rows, std::optional<size_t> selected, uint64_t before, bool isAtBottom);
 
-    //  ";graph=1;laneHeight=18.00", and back from a text with it.
+    //  The lanes in the log, with the ones the user has hidden, by name. A lane
+    //  that is hidden stays hidden when the log is without it for a time.
+    const std::vector<std::wstring>  & GetLaneNames   () const { return m_laneNames; }
+    bool                               IsLaneShown    (const std::wstring & name) const { return !m_hiddenLanes.contains (name); }
+    bool                               HasHiddenLanes () const { return !m_hiddenLanes.empty(); }
+    void                               ShowLane       (const std::wstring & name, bool isShown);
+    void                               ShowAllLanes   ();
+
+    //  For a right click on a lane: Hide, and Show all lanes with one hidden.
+    void                         AddMenuItems   (POINT clientPx, PaneMenuItems & items);
+
+    //  ";graph=1;laneHeight=18.00;hiddenLanes=TEXT,MIXED", and back from a text
+    //  with it.
     std::string                  GetOptionsText () const;
     void                         SetOptionsText (const std::string & text);
 
@@ -124,6 +137,8 @@ private:
     void                         ShowRegion      ();
     void                         Rebuild         ();
     void                         ShowBeside      ();
+    void                         OnLanesChanged  ();
+    void                         HideLanes       (const std::vector<CommLane> & lanes, std::vector<bool> & shown);
     std::optional<size_t>        FindOldest      () const;
     std::optional<size_t>        FindNewest      () const;
     std::optional<RowKey>        GetKey          (std::optional<size_t> row) const;
@@ -144,6 +159,8 @@ private:
     DxuiSplitter                     * m_splitter     = nullptr;
     std::unique_ptr<CommGraphSplit>    m_split;
     bool                               m_isShown      = true;
+    std::vector<std::wstring>          m_laneNames;
+    std::set<std::wstring>             m_hiddenLanes;
 
     //  What the graph was last built from.
     const Rows                       * m_rows         = nullptr;

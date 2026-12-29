@@ -949,6 +949,54 @@ void CommLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & ite
     {
         m_split->AddMenuItems (clientPx, m_paneLayout, items);
     }
+
+    if (m_paneRouting.IsRoutable (m_graph))
+    {
+        AddLaneMenuItems (m_graph->GetLaneAt (clientPx), items);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddLaneMenuItems
+//
+//  Hide, and Show all lanes with one hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddLaneMenuItems (std::optional<size_t> lane, PaneMenuItems & items)
+{
+    size_t  count    = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+    bool    isHidden = false;
+
+
+
+    if (!lane.has_value())
+    {
+        return;
+    }
+
+    items.emplace_back (L"Hide " + m_graph->GetLaneName (*lane), [this, lane = *lane] { ShowLane (lane, false); });
+
+    for (size_t i = 0; i < count; i++)
+    {
+        isHidden = isHidden || !m_model->IsLaneShown (i);
+    }
+
+    if (isHidden)
+    {
+        items.emplace_back (L"Show all lanes", [this, count]
+        {
+            for (size_t i = 0; i < count; i++)
+            {
+                ShowLane (i, true);
+            }
+        });
+    }
 }
 
 

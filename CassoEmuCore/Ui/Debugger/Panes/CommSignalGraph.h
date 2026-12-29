@@ -69,6 +69,9 @@ public:
     uint64_t  GetFirst () const { return m_first; }
     uint64_t  GetLast  () const { return m_last; }
 
+    //  The index of the lane at a point, its label included; none off the lanes.
+    std::optional<size_t>    GetLaneAt   (POINT point) const;
+    const std::wstring     & GetLaneName (size_t lane) const { return m_lanes[lane].name; }
     std::optional<uint64_t>  GetCycleAt  (POINT point) const;
     bool                     TryGetTipAt (POINT point, std::wstring & text) const;
 
@@ -136,6 +139,8 @@ private:
 
     int                  GetHeightDip     (float laneDip) const;
     int                  GetShownCount    () const;
+    bool                 IsLaneShown      (size_t lane) const { return lane >= m_shown.size() || m_shown[lane]; }
+    float                GetLaneHeight    () const;
     float                GetX             (uint64_t cycle) const;
     std::optional<Span>  GetRegionSpan    () const;
     bool                 IsOnGraph        (std::optional<uint64_t> cycle) const { return cycle.has_value() && *cycle >= m_first && *cycle < m_last; }

@@ -35,6 +35,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogGraphPart.h"
 
 #include "CppUnitTest.h"
 
@@ -2337,6 +2338,79 @@ namespace DebuggerToolPanesTests
 
             Assert::IsTrue (serial.GetGraph().GetLast() > 50'000,  L"just after the last row before the position");
             Assert::IsTrue (serial.GetGraph().GetLast() < 60'000,  L"and not at the newest row");
+        }
+
+
+        //  A lane hidden from its right-click menu or the bar's Lanes menu goes
+        //  out of the graph and its height, and stays hidden in the options.
+        TEST_METHOD (ALogsGraphHidesLanes)
+        {
+            CassoTheme             theme  = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost      host;
+            ToolWindow             window (theme, host);
+            DxuiDpiScaler          scaler;
+            IoLogController      * log    = nullptr;
+            LogGraphPart         * graph  = nullptr;
+            DebugLogDeltas         deltas;
+            IoLogDelta             delta;
+            IoLogRow               row;
+            PaneMenuItems          items;
+            RECT                   bounds = {};
+            POINT                  second = {};
+            int                    height = 0;
+            std::string            saved;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ShowPane (DebuggerLayout::kVideoLog);
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+
+            log   = dynamic_cast<IoLogController *> (window.FindPaneForTest (DebuggerLayout::kVideoLog));
+            graph = log->GetLaneGraph();
+
+            row.position    = 10;
+            row.cycle       = 1'000;
+            row.event.cycle = 1'000;
+            row.event.kind  = IoEventKind::VideoMode;
+            delta.newer.push_back (row);
+            deltas.GetIo (DebugLogKind::Video).push_back (delta);
+            log->ApplyLogDeltas (deltas, true);
+
+            bounds = graph->GetGraph().GetBounds();
+            height = graph->GetGraph().GetHeightDip();
+            second = { bounds.left + 5, bounds.top + CommSignalGraph::kLaneDip + 2 };
+
+            Assert::AreEqual (std::wstring (L"MIXED"), graph->GetLaneNames()[1]);
+            Assert::IsTrue   (graph->GetGraph().GetLaneAt (second) == std::optional<size_t> (1));
+
+            log->AddContentMenuItems (second, items);
+            Assert::AreEqual ((size_t) 1, items.size());
+            Assert::AreEqual (std::wstring (L"Hide MIXED"), items.front().first);
+
+            items.front().second();
+            window.Layout    (RECT { 0, 0, 1400, 900 }, scaler);
+            Assert::AreEqual (height - CommSignalGraph::kLaneDip, graph->GetGraph().GetHeightDip());
+
+            second.y = graph->GetGraph().GetBounds().top + CommSignalGraph::kLaneDip + 2;
+            Assert::IsTrue   (graph->GetGraph().GetLaneAt (second) == std::optional<size_t> (2), L"PAGE2 is in its place");
+
+            graph->ShowLane (L"Aux text", false);
+            saved = graph->GetOptionsText();
+            Assert::IsTrue (saved.ends_with (";hiddenLanes=Aux text,MIXED"));
+
+            items.clear();
+            log->AddContentMenuItems (second, items);
+            Assert::AreEqual (std::wstring (L"Show all lanes"), items.back().first);
+            items.back().second();
+            Assert::AreEqual (height, graph->GetGraph().GetHeightDip());
+
+            graph->SetOptionsText (saved);
+            Assert::IsFalse (graph->IsLaneShown (L"MIXED"));
+            Assert::IsFalse (graph->IsLaneShown (L"Aux text"));
+            Assert::IsTrue  (graph->IsLaneShown (L"TEXT"));
         }
 
 

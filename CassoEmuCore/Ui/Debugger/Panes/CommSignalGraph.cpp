@@ -47,10 +47,58 @@ int CommSignalGraph::GetShownCount() const
 
     for (size_t i = 0; i < m_lanes.size(); i++)
     {
-        count += (i >= m_shown.size() || m_shown[i]) ? 1 : 0;
+        count += IsLaneShown (i) ? 1 : 0;
     }
 
     return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetLaneHeight
+//
+//  A shown lane's height in pixels, of the graph's height without the axis.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float CommSignalGraph::GetLaneHeight() const
+{
+    float  height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
+
+
+
+    return std::max (1.0f, height / (float) std::max (1, GetShownCount()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetLaneAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> CommSignalGraph::GetLaneAt (POINT point) const
+{
+    int  above = m_visible && DxuiDockSite::Contains (m_boundsDip, point) ? (int) ((float) (point.y - m_boundsDip.top) / GetLaneHeight()) : -1;
+
+
+
+    for (size_t i = 0; above >= 0 && i < m_lanes.size(); i++)
+    {
+        if (IsLaneShown (i) && above-- == 0)
+        {
+            return i;
+        }
+    }
+
+    return std::nullopt;
 }
 
 
@@ -231,7 +279,7 @@ std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiThe
         const CommSegment  * segment = CommGraph::FindSegment (m_lanes[i], *cycle);
         uint32_t             color   = 0;
 
-        if (i < m_shown.size() && !m_shown[i])
+        if (!IsLaneShown (i))
         {
             continue;
         }
@@ -829,7 +877,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     std::wstring    label;
     float           size   = m_scaler.ToPxf (font.sizeDip);
     float           height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
-    float           laneH  = std::max (1.0f, height / (float) std::max (1, GetShownCount()));
+    float           laneH  = GetLaneHeight();
     float           labelW = m_scaler.ToPxf ((float) m_labelDip);
     float           left   = (float) m_boundsDip.left;
     float           width  = (float) (m_boundsDip.right - m_boundsDip.left);
@@ -853,7 +901,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     for (size_t i = 0; i < m_lanes.size(); i++)
     {
-        if (i < m_shown.size() && !m_shown[i])
+        if (!IsLaneShown (i))
         {
             continue;
         }
