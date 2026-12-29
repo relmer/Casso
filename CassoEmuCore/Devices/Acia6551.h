@@ -303,6 +303,7 @@ private:
     void     AdvanceTransmitter      (int64_t fixedCycles);
     void     TakeHostBytes           (uint32_t cycles);
     void     AdvanceReceiver         (int64_t fixedCycles);
+    void     AdvanceTransfers        (uint32_t cycles, bool modemDirty, bool hasArrivals);
     void     LandReceivedByte        (Byte value, Byte errors);
     void     LoadWaitingBytes        (StateReader & reader, uint16_t version, uint32_t count);
     void     ApplyPendingModemInputs (uint32_t cycles);
