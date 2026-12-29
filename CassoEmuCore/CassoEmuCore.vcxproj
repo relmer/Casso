@@ -1810,6 +1810,7 @@
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SuperSerialCard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2c\Apple2cRomBank.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2c\ZRam.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleTextMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CharacterRomData.cpp" />
@@ -3833,6 +3834,7 @@
     <ClInclude Include="Machines\Apple2\Common\SscSwitches.h" />
     <ClInclude Include="Machines\Apple2\Common\SuperSerialCard.h" />
     <ClInclude Include="Machines\Apple2\Apple2c\Apple2cRomBank.h" />
+    <ClInclude Include="Machines\Apple2\Apple2c\ZRam.h" />
     <ClInclude Include="Devices\IRomBankSwitch.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.h" />
     <ClInclude Include="Video\VideoOutput.h" />

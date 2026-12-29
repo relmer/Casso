@@ -558,6 +558,47 @@ public:
     }
 
 
+    //  A size the model wasn't sold in becomes the next smaller one, and a //c
+    //  with a Z-RAM has no memory expansion.
+    TEST_METHOD (ZRam_LoadsAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  plus;
+        std::string         json  = kFixtureJson;
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        json.insert (json.find ('{') + 1, "\"zramModel\": 3, \"zramKB\": 800, \"memoryExpansionKB\": 512,");
+
+        saved = ParseOrFail (json);
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::AreEqual (3,   st.GetPrefs().zramModel);
+        Assert::AreEqual (768, st.GetPrefs().zramKB);
+        Assert::AreEqual (0,   st.GetPrefs().memoryExpansionKB);
+
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+        Assert::IsTrue (text.find ("\"zramModel\":3") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find ("\"zramKB\":768")  != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::AreEqual (text.find ("zramKB"), text.rfind ("zramKB"), L"the key is written once");
+        Assert::IsTrue (text.find ("memoryExpansionKB") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded  (reloaded.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::AreEqual (3,   reloaded.GetPrefs().zramModel);
+        Assert::AreEqual (768, reloaded.GetPrefs().zramKB);
+
+        //  A //c Plus has no sockets for the board, and has its memory expansion.
+        saved = ParseOrFail (json);
+        AssertSucceeded  (plus.LoadFromMachine ("Apple2cPlus", saved, saved));
+        Assert::IsFalse  (plus.IsZRamAvailable());
+        Assert::AreEqual (0,   plus.GetPrefs().zramModel);
+        Assert::AreEqual (512, plus.GetPrefs().memoryExpansionKB);
+    }
+
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;

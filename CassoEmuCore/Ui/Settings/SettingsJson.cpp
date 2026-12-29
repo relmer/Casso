@@ -9,6 +9,7 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
@@ -517,6 +518,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
     int                 memoryKB       = 0;
+    ZRam::Model         zramModel      = ZRam::Model::kNone;
 
 
 
@@ -535,6 +537,14 @@ HRESULT SettingsJson::ExtractUiPrefs (
     if (memoryKB > 0)
     {
         outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
+    }
+
+    zramModel = ZRam::GetModelFromNumber (GetIntOpt (mergedJson, kpszZRamModelKey, 0));
+
+    if (zramModel != ZRam::Model::kNone)
+    {
+        outPrefs.zramModel = (int) zramModel;
+        outPrefs.zramKB    = ZRam::GetNearestSizeKB (zramModel, GetIntOpt (mergedJson, kpszZRamKBKey, 0));
     }
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
@@ -1394,7 +1404,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey)
         {
             continue;
         }
@@ -1726,6 +1736,12 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszMemoryExpansionKBKey, JsonValue ((double) prefs.memoryExpansionKB));
     }
 
+    if (prefs.zramModel > 0)
+    {
+        root.emplace_back (kpszZRamModelKey, JsonValue ((double) prefs.zramModel));
+        root.emplace_back (kpszZRamKBKey,    JsonValue ((double) prefs.zramKB));
+    }
+
     if (!prefs.accelerator)
     {
         root.emplace_back (kpszAcceleratorKey, JsonValue (false));
@@ -1827,6 +1843,8 @@ bool SettingsJson::ArePrefsEqual (
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
         && a.memoryExpansionKB      == b.memoryExpansionKB
+        && a.zramModel              == b.zramModel
+        && a.zramKB                 == b.zramKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

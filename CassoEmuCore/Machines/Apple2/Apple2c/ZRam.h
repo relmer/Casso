@@ -1,0 +1,68 @@
+#pragma once
+
+#include "Pch.h"
+
+class CxxxRomRouter;
+class MemoryBus;
+class Z80Card;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZRam
+//
+//  An Applied Engineering Z-RAM, a board that fits between the //c's logic board
+//  and its processor and MMU. Every model has memory, and some also have a Z80
+//  for CP/M or a clock.
+//
+//  The board is connected to the processor's address lines, so a write to an
+//  address where the //c has ROM also goes to the board. A write to the control
+//  page starts or stops its Z80, and a read there returns the firmware.
+//
+//  The control page and the Z80's rate are not in either manual. The page is
+//  the first one the CP/AM loader writes to, and the rate is the SoftCard's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ZRam
+{
+public:
+    // Saved in the machine document as these numbers.
+    enum class Model
+    {
+        kNone   = 0,
+        kUltra1 = 1,
+        kUltra2 = 2,
+        kUltra3 = 3,
+        kZRam2  = 4,
+    };
+
+    static constexpr int         kControlSlot     = 7;    // $C700
+    static constexpr uint32_t    kTStatesPerCycle = 2;
+
+    ZRam (Model model, int memoryKB, MemoryBus & bus, CxxxRomRouter & router);
+    ~ZRam();
+
+    // kNone for a number that isn't a model.
+    static Model                   GetModelFromNumber (int number);
+
+    // The sizes the board was sold in, smallest first.
+    static std::span<const int>    GetMemorySizes     (Model model);
+    static int                     GetNearestSizeKB   (Model model, int memoryKB);
+
+    static bool                    HasZ80             (Model model) { return model == Model::kUltra3 || model == Model::kZRam2; }
+
+    Model                          GetModel           () const { return m_model; }
+    int                            GetMemoryKB        () const { return m_memoryKB; }
+
+    // Null for a model with no Z80.
+    Z80Card                      * GetZ80Card         () { return m_z80.get(); }
+
+private:
+    Model                          m_model    = Model::kNone;
+    int                            m_memoryKB = 0;
+    std::unique_ptr<Z80Card>       m_z80;
+};

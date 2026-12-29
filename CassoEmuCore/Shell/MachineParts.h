@@ -19,6 +19,7 @@ class AppleMouse;
 class CharacterRomData;
 class Prng;
 class SiriusJoyport;
+class ZRam;
 
 
 
@@ -70,6 +71,7 @@ struct MachineParts
     std::unique_ptr<AppleMouse>                  mouse;
     std::unique_ptr<ICpuClockScaler>             accelerator;
     std::unique_ptr<SiriusJoyport>               joyport;
+    std::unique_ptr<ZRam>                        zram;
     std::unique_ptr<VideoTiming>                 videoTiming;
 
     // Owns nothing; the builder points it at each new machine's parts.

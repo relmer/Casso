@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/MachineHost.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Core/ICoprocessor.h"
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
@@ -262,6 +263,21 @@ void MachineHost::SetAccelerator (std::unique_ptr<ICpuClockScaler> accelerator)
 {
     m_parts.memoryBus->SetIoObserver (accelerator.get());
     m_parts.accelerator = std::move (accelerator);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::SetZRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
+{
+    m_parts.zram = std::move (zram);
 }
 
 

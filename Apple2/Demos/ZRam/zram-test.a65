@@ -1,0 +1,271 @@
+; Measures the Z80 on an Applied Engineering Z-RAM in a real Apple //c.
+;
+; Two facts about the board are not in its manual: the $Cn page that starts and
+; stops the Z80, and how fast the Z80 runs. This program finds the page, checks
+; whether a read of the page also starts the Z80, and then has the Z80 count how
+; many times it can run each of three loops in 512 video frames (about 8.5
+; seconds). The loops differ in how much of their time is memory accesses, so
+; the three counts separate the Z80's clock from any wait states the board adds.
+;
+; If the screen stops at a TRYING PAGE line, a write to that page stopped the
+; 6502 and it never ran again. If it stops at a LOOP line, the Z80 ran but
+; couldn't read the video-blank flag at its address E019H.
+;
+; Build: Build.ps1 in this folder. The disk boots by itself.
+    .org $6000
+
+; Firmware
+HOME    = $FC58
+INIT    = $FB2F
+SETVID  = $FE93
+PRBYTE  = $FDDA
+COUT    = $FDED
+
+; Soft switches of the //c. Apple //c Technical Note #9 has this way to poll
+; the video-blank flag: write CLRIOUDIS, access ENVBL, read bit 7 of $C019, and
+; clear it with an access to $C070.
+SETIOUDIS = $C07E               ; write: $C058-$C05F are the annunciators
+CLRIOUDIS = $C07F               ; write: $C058-$C05F are the mouse's switches
+DISVBL    = $C05A
+ENVBL     = $C05B
+
+; The Z80's address 0 is $1000
+Z80CODE  = $1000
+Z80PAGE  = Z80CODE+$08          ; the page it writes to, in its first store
+Z80REPS  = Z80CODE+$21          ; LD B's operand
+Z80OPS   = Z80CODE+$22          ; the loop's instructions
+COUNT    = $1F00                ; Z80 address $0F00
+MARK     = $1F02
+OPCOUNT  = 64
+IMAGELEN = $7D
+
+PTR     = $06
+LOOP    = $08
+
+    sei                         ; the VBL flag is polled, never taken
+    cld
+    jsr INIT
+    jsr SETVID
+    jsr HOME
+
+    lda #<msgTitle
+    ldy #>msgTitle
+    jsr Print
+
+    ldx #IMAGELEN-1
+copy
+    lda z80image,x
+    sta Z80CODE,x
+    dex
+    cpx #$FF
+    bne copy
+
+    lda #$00
+    sta MARK
+    sta STORE+1
+
+; Write to one page at a time, highest first. The Z80 writes MARK and then
+; writes to the same page, which starts the 6502 again.
+    lda #$C7
+    sta STORE+2
+nextpage
+    lda #<msgTrying
+    ldy #>msgTrying
+    jsr Print
+    lda STORE+2
+    jsr PRBYTE
+
+    lda STORE+2
+    clc
+    adc #$20                    ; $C7 is the Z80's $E7
+    sta Z80PAGE
+
+STORE
+    sta $C700                   ; the page is changed above and below
+    nop
+    nop
+
+    lda MARK
+    cmp #$5A
+    beq found
+    dec STORE+2
+    lda STORE+2
+    cmp #$C0
+    bne nextpage
+
+    lda #<msgNone
+    ldy #>msgNone
+    jsr Print
+    jmp stop
+
+found
+    lda #<msgOnPage
+    ldy #>msgOnPage
+    jsr Print
+    lda STORE+2
+    jsr PRBYTE
+
+    lda STORE+2                 ; the same page starts it for each loop
+    sta READ+2
+    sta AGAIN+2
+
+    sta CLRIOUDIS               ; the flag is set only while ENVBL is on
+    sta ENVBL
+
+; The Z80 is stopped ahead of its timing loop. If a read starts it, it runs the
+; loop with the NOPs already there and writes a count.
+    lda #$FF
+    sta COUNT+1
+READ
+    lda $C700
+    nop
+    nop
+    lda #<msgRead
+    ldy #>msgRead
+    jsr Print
+    lda COUNT+1
+    cmp #$FF
+    beq readno
+    lda #<msgYes
+    ldy #>msgYes
+    jsr Print
+    jmp loops
+readno
+    lda #<msgNo
+    ldy #>msgNo
+    jsr Print
+
+loops
+    lda #$00
+    sta LOOP
+nextloop
+    lda #<msgLoop
+    ldy #>msgLoop
+    jsr Print
+    ldx LOOP
+    lda letters,x
+    jsr COUT
+    lda #<msgColon
+    ldy #>msgColon
+    jsr Print
+
+    ldx LOOP
+    lda reps,x
+    sta Z80REPS
+    lda opcodes,x
+    ldy #OPCOUNT-1
+fill
+    sta Z80OPS,y
+    dey
+    bpl fill
+
+AGAIN
+    sta $C700
+    nop
+    nop
+
+    lda COUNT+1
+    jsr PRBYTE
+    lda COUNT
+    jsr PRBYTE
+
+    inc LOOP
+    lda LOOP
+    cmp #$03
+    bne nextloop
+
+    sta DISVBL
+    sta SETIOUDIS
+
+    lda #<msgDone
+    ldy #>msgDone
+    jsr Print
+stop
+    jmp stop
+
+; Prints the zero-terminated text at A (low) and Y (high).
+Print
+    sta PTR
+    sty PTR+1
+    ldy #$00
+p_next
+    lda (PTR),y
+    beq p_done
+    ora #$80
+    sty p_index
+    jsr COUT
+    ldy p_index
+    iny
+    bne p_next
+p_done
+    rts
+p_index
+    .byte 0
+
+msgTitle
+    .byte "Z-RAM Z80 TEST",13,0
+msgTrying
+    .byte 13,"TRYING PAGE $",0
+msgOnPage
+    .byte 13,13,"Z80 STARTS ON PAGE $",0
+msgNone
+    .byte 13,13,"NO Z80 FOUND",0
+msgRead
+    .byte 13,13,"A READ STARTS IT: ",0
+msgYes
+    .byte "YES",0
+msgNo
+    .byte "NO",0
+msgLoop
+    .byte 13,13,"LOOP ",0
+msgColon
+    .byte ": ",0
+msgDone
+    .byte 13,13,"DONE",0
+
+letters
+    .byte $C1,$C2,$C3           ; A, B, C
+; A: NOP, 4 T-states, one memory access
+; B: ADD HL,HL, 11 T-states, one memory access
+; C: LD A,(HL), 7 T-states, two memory accesses
+opcodes
+    .byte $00,$29,$7E
+; Passes through the 64 instructions between looks at the VBL flag, so that a
+; look comes about every 8,600 T-states in each loop
+reps
+    .byte 32,12,19
+
+; The Z80 program. Its addresses are its offsets from here.
+z80image
+    .byte $F3                   ; 0000  DI
+    .byte $3E,$5A               ; 0001  LD A,5AH
+    .byte $32,$02,$0F           ; 0003  LD (0F02H),A        MARK
+; 0006: stop, and start the 6502. The Z80 continues from 0009 the next time it
+; is started.
+    .byte $32,$00               ; 0006  LD (E700H),A
+    .byte $E7
+    .byte $21,$00,$00           ; 0009  LD HL,0
+    .byte $11,$00,$02           ; 000C  LD DE,512           frames to run
+    .byte $DD,$21,$00,$00       ; 000F  LD IX,0             chunks run
+    .byte $3A,$70,$E0           ; 0013  LD A,(E070H)        clears the VBL flag
+; 0016: wait for a frame to start
+    .byte $3A,$19,$E0           ; 0016  LD A,(E019H)
+    .byte $B7                   ; 0019  OR A
+    .byte $F2,$16,$00           ; 001A  JP P,0016H
+    .byte $3A,$70,$E0           ; 001D  LD A,(E070H)
+; 0020: one chunk
+    .byte $06                   ; 0020  LD B,reps
+    .byte 32
+    .ds   OPCOUNT               ; 0022  64 copies of the loop's instruction
+    .byte $10,$BE               ; 0062  DJNZ 0022H
+    .byte $DD,$23               ; 0064  INC IX
+    .byte $3A,$19,$E0           ; 0066  LD A,(E019H)
+    .byte $B7                   ; 0069  OR A
+    .byte $F2,$20,$00           ; 006A  JP P,0020H
+    .byte $3A,$70,$E0           ; 006D  LD A,(E070H)
+    .byte $1B                   ; 0070  DEC DE
+    .byte $7A                   ; 0071  LD A,D
+    .byte $B3                   ; 0072  OR E
+    .byte $C2,$20,$00           ; 0073  JP NZ,0020H
+    .byte $DD,$22,$00,$0F       ; 0076  LD (0F00H),IX       COUNT
+    .byte $C3,$06,$00           ; 007A  JP 0006H

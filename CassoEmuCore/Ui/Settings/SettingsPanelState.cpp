@@ -135,6 +135,18 @@ HRESULT SettingsPanelState::LoadFromMachine (
     hr = SettingsJson::ExtractUiPrefs (m_mergedJson, m_original.prefs);
     CHR (hr);
 
+    //  Only a //c has the sockets for a Z-RAM, and one with a Z-RAM has no
+    //  room for the memory expansion.
+    if (!IsZRamAvailable())
+    {
+        m_original.prefs.zramModel = 0;
+        m_original.prefs.zramKB    = 0;
+    }
+    else if (m_original.prefs.zramModel != 0)
+    {
+        m_original.prefs.memoryExpansionKB = 0;
+    }
+
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
 
@@ -390,6 +402,8 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
     changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
+    changed = changed || m_original.prefs.zramModel         != m_current.prefs.zramModel;
+    changed = changed || m_original.prefs.zramKB            != m_current.prefs.zramKB;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
