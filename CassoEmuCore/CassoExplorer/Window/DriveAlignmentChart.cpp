@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Window/DriveSpeedGauge.h"
 
 
 
@@ -297,10 +298,42 @@ void DriveAlignmentChart::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveAlignmentChart::GetLitBand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveAlignmentChart::GetLitBand() const
+{
+    constexpr int    kCenterBand = 2;
+    AlignmentResult  result;
+    int              steps       = 0;
+
+
+
+    AlignmentTest::Evaluate (m_run, result);
+
+    const AlignFinding  & centering = result.findings[(size_t) AlignFindingKind::Centering];
+
+    if (!result.isUsable || !centering.isMeasured)
+    {
+        return kNoBand;
+    }
+
+    steps = centering.level == AlignLevel::Green ? 0 : centering.level == AlignLevel::Yellow ? 1 : 2;
+
+    return centering.quarterSteps < 0.0 ? kCenterBand - steps : kCenterBand + steps;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveAlignmentChart::PaintBands
 //
-//  The red band over the whole plot, the yellow one inside it, and the green
-//  one in the middle.
+//  Green in the middle, yellow at each side of it, and red outside. The light of
+//  the band with the result is over the edges of the ones beside it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -308,30 +341,52 @@ void DriveAlignmentChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme &
 {
     struct Band
     {
-        double       limit;
+        double       low;
+        double       high;
         DriveHealth  health;
     };
 
     constexpr Band  kBands[] =
     {
-        { (double) kRangeQuarters,           DriveHealth::Bad     },
-        { AlignmentTest::kOffCenterRedLimit, DriveHealth::Warning },
-        { AlignmentTest::kCenteredLimit,     DriveHealth::Good    },
+        { (double) -kRangeQuarters,           -AlignmentTest::kOffCenterRedLimit, DriveHealth::Bad     },
+        { -AlignmentTest::kOffCenterRedLimit, -AlignmentTest::kCenteredLimit,     DriveHealth::Warning },
+        { -AlignmentTest::kCenteredLimit,     AlignmentTest::kCenteredLimit,      DriveHealth::Good    },
+        { AlignmentTest::kCenteredLimit,      AlignmentTest::kOffCenterRedLimit,  DriveHealth::Warning },
+        { AlignmentTest::kOffCenterRedLimit,  (double) kRangeQuarters,            DriveHealth::Bad     },
     };
-    float           left  = 0.0f;
-    float           right = 0.0f;
-    uint32_t        color = 0;
+    int             lit    = GetLitBand();
+    float           top    = (float) plot.top;
+    float           height = (float) (plot.bottom - plot.top);
+    float           left   = 0.0f;
+    float           width  = 0.0f;
+    uint32_t        color  = 0;
 
 
 
     for (const Band & band : kBands)
     {
-        left  = GetErrorX (plot, -band.limit);
-        right = GetErrorX (plot, band.limit);
-        color = DriveTestTreeModel::Fade (DriveTestTreeModel::GetHealthColor (band.health, theme), theme.ControlBackground(), kBandPercent);
+        left  = GetErrorX (plot, band.low);
+        width = GetErrorX (plot, band.high) - left;
+        color = DriveTestTreeModel::Fade (DriveTestTreeModel::GetHealthColor (band.health, theme), theme.ControlBackground(), kDimPercent);
 
-        painter.FillRect (left, (float) plot.top, right - left, (float) (plot.bottom - plot.top), color);
+        painter.FillRect (left, top, width, height, color);
     }
+
+    if (lit == kNoBand)
+    {
+        return;
+    }
+
+    left  = GetErrorX (plot, kBands[lit].low);
+    width = GetErrorX (plot, kBands[lit].high) - left;
+    color = DriveSpeedGauge::GetGlowColor (kBands[lit].health, theme);
+
+    painter.PushClipRect ((float) plot.left, top, (float) (plot.right - plot.left), height);
+
+    DxuiGlow::DrawHalo (painter, left, top, width, height, 0.0f, m_scaler.ToPxf (kGlowSpreadDip), color, kGlowStrength);
+    painter.FillRect   (left, top, width, height, DriveTestTreeModel::Fade (color, theme.ControlBackground(), kLitPercent));
+
+    painter.PopClipRect();
 }
 
 

@@ -296,7 +296,7 @@ This phase is after T139 and before Phase 19.
 Findings from the owner's walk through the drive test. They are fixed together
 after the walk. New text needs the owner's approval.
 
-- [ ] T171 [US7] Make the band of the alignment chart that the result is in glow, and dim the others, as on the speed gauge (FR-029, FR-045)
+- [x] T171 [US7] Make the band of the alignment chart that the result is in glow, and dim the others, as on the speed gauge (FR-029, FR-045)
 - [x] T172 [US7] Replace "toward the hub" and "toward the edge" with inward and outward in the alignment test's result, chart, and health report
 - [x] T173 [US7] Remove the alignment test's first "Warning" line, which has no text beside it
 - [x] T174 [US13] Don't draw the dashed outline and its "Tracks 1 to 33" label on a disk that may be copy-protected, and make the outline's meaning clear on other disks (FR-063)

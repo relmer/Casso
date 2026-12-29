@@ -58,6 +58,29 @@ public:
     }
 
 
+    TEST_METHOD (LitBand_IsTheOneTheAverageErrorIsIn)
+    {
+        struct Case { double quarters; int band; };
+
+        constexpr Case       kCases[] = { { -1.5, 0 }, { -0.7, 1 }, { 0.0, 2 }, { 0.7, 3 }, { 1.5, 4 } };
+        DriveAlignmentChart  chart;
+
+        for (const Case & each : kCases)
+        {
+            chart.SetRun (AlignmentFixtures::MakeRun (each.quarters, each.quarters));
+
+            Assert::AreEqual (each.band, chart.GetLitBand(), std::format (L"{}", each.quarters).c_str());
+        }
+
+        chart.SetRun (AlignmentFixtures::MakeUnusableRun());
+
+        Assert::AreEqual (DriveAlignmentChart::kNoBand, chart.GetLitBand());
+    }
+
+
+
+
+
     TEST_METHOD (EachTestTrack_HasATooltipInsideTheChart)
     {
         DriveAlignmentChart  chart;

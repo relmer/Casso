@@ -958,7 +958,9 @@ under the same disk.
   from both directions, and MUST estimate centering from which of two
   neighboring tracks is read halfway between them.
 - **FR-045**: The alignment test MUST report head centering, stepper
-  repeatability, and track 0 consistency, each as green, yellow, or red.
+  repeatability, and track 0 consistency, each as green, yellow, or red. The
+  band of its chart that the centering result is in MUST glow, and the other
+  bands MUST be dimmed.
 - **FR-046**: The cross-check MUST have each of two drives format a disk and
   the other read it with the reads of the alignment test, and MUST compare
   their speeds.

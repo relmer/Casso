@@ -17,7 +17,8 @@
 //  row is a test track, and the x axis is the head's position error there in
 //  quarter tracks, from -kRangeQuarters to +kRangeQuarters, with 0 centered
 //  and positive toward the hub. The bands behind the rows are the limits of
-//  the centering finding. A row has a dot for the error after the arm moved
+//  the centering finding. The band with the result glows, and the others are
+//  dimmed. A row has a dot for the error after the arm moved
 //  in, toward the hub, and a ring for the error after it moved out, so the
 //  dot is inside the ring where the head lands the same both ways. Each row
 //  has a tooltip with its two errors.
@@ -39,7 +40,11 @@ public:
     static constexpr float  kRingLineDip      = 1.5f;
     static constexpr float  kKeyWidthDip      = 160.0f;
     static constexpr float  kGridDip          = 1.0f;
-    static constexpr int    kBandPercent      = 30;
+    static constexpr int    kDimPercent       = 10;
+    static constexpr int    kLitPercent       = 38;
+    static constexpr float  kGlowSpreadDip    = 14.0f;
+    static constexpr float  kGlowStrength     = 0.45f;
+    static constexpr int    kNoBand           = -1;
 
     DriveAlignmentChart();
 
@@ -47,6 +52,11 @@ public:
 
     //  The height the chart, its legend, and its axis need, in DIPs.
     static float  GetHeightDip();
+
+    //  The band the head's average error is in, from 0 for the red one at the
+    //  left to 4 for the red one at the right. kNoBand for a disk that the test
+    //  can't use.
+    int  GetLitBand() const;
 
     //  "-2" to "+2", and "0" with no sign.
     static std::wstring  GetAxisLabel (int quarters);
