@@ -419,6 +419,10 @@ struct ProfileRoutineEntry
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 
+    //  The routine's place in the profile it is colored by, when that is not the
+    //  profile it is in.
+    std::optional<size_t>  colorIndex;
+
     //  Top level, the symbol or the address, with BRK or Interrupt ahead of
     //  a routine entered that way.
     std::string  GetName () const;

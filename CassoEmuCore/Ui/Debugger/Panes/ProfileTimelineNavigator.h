@@ -3,11 +3,14 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
+#include "Ui/Debugger/Panes/DoublePress.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 #include "Ui/Debugger/Panes/ProfileZoom.h"
 
 class FlameGraphView;
 class ProfileTimeline;
 class SymbolTable;
+struct DxuiKeyEvent;
 struct DxuiMouseEvent;
 
 
@@ -40,13 +43,17 @@ public:
 //
 //  ProfileTimelineNavigator
 //
-//  The Profiler's timeline and flame graph zoom. The wheel over the timeline
-//  zooms it around the pointer, a drag on it zooms to the cycles dragged
-//  over, and the lists and the flame graph are of the cycles it spans. A drag
+//  The Profiler's timeline and flame graph zoom, and a region of the
+//  timeline, which is apart from the zoom, as on a log's graph. The wheel over
+//  the timeline zooms it around the pointer. A drag on it selects the cycles
+//  it crosses, a drag of an end of the region moves that end, and a
+//  double-click in the region zooms to it. The lists and the flame graph are of
+//  the region, or with none, of the cycles the timeline spans. A drag
 //  with the middle button pans the timeline or the flame graph, and so does
 //  one with the left button on the flame graph. Each zoom and pan is a state
 //  that back and forward move through. Each range's profile is stored, so a
-//  move back or forward doesn't start a build.
+//  move back or forward doesn't start a build. A strip over the timeline has
+//  the whole profile's cycles, with a window over those on the timeline.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -64,7 +71,7 @@ public:
 
     ProfileTimelineNavigator (const DebuggerPaneParts & parts, IProfileNavigatorOwner & owner);
 
-    void  SetControls (ProfileTimeline * timeline, FlameGraphView * flameGraph);
+    void  SetControls (LogOverview * overview, ProfileTimeline * timeline, FlameGraphView * flameGraph);
 
     //  The profile the lists and the flame graph are drawn from, and the
     //  zoom's states.
@@ -96,11 +103,21 @@ public:
     bool                 RouteDrag           (const DxuiMouseEvent & ev);
     bool                 RoutePan            (const DxuiMouseEvent & ev);
     bool                 IsOverTimeline      (POINT positionDip) const;
+    bool                 IsOverOverview      (POINT positionDip) const;
 
-    //  Left and Right while the timeline or the flame graph has the focus, and
-    //  Shift+Left and Shift+Right for the flame graph from anywhere in the
+    const std::optional<Range>  & GetRegion  () const { return m_region; }
+
+    //  False with no region.
+    bool                 ClearRegion         ();
+    bool                 ZoomToRegion        ();
+
+    //  A key while `focused`, a control of the pane, has the focus. Alt+Left
+    //  and Alt+Right move back and forward, and Escape clears the region. On the
+    //  timeline, Left and Right move the cursor, Shift selects from it, Ctrl
+    //  takes bigger steps, and Enter zooms to the region. Left and Right pan the
+    //  flame graph while it has the focus, and with Shift, from the rest of the
     //  pane.
-    bool                 PanFocused          (float notches);
+    bool                 RouteKey            (const DxuiKeyEvent & ev, const IDxuiControl * focused);
     bool                 PanFlame            (float notches);
     bool                 IsOverFlameGraph    (POINT positionDip) const;
 
@@ -111,6 +128,8 @@ private:
     static constexpr double   kZoomPerNotch   = 0.8;
     static constexpr double   kPanPerNotch    = 0.1;    // of the view
     static constexpr size_t   kMaxBuilt       = 16;     // the most ranges whose profiles are stored
+    static constexpr int64_t  kCursorSteps    = 100;    // of the cursor, across the view
+    static constexpr int64_t  kCursorBigSteps = 10;
 
     //  A drag that pans: where it began, and the view there.
     struct PanDrag
@@ -119,14 +138,31 @@ private:
         DxuiMouseButton            button    = DxuiMouseButton::None;
         int                        fromX     = 0;
         Range                      view;
-        ProfileZoom::State         state;
         std::pair<double, double>  flameView;
         bool                       isMoved   = false;
         bool                       isStored  = false;   // the drag's state is on the stack
     };
 
     void  Take           (const Profiles & profiles, ProfileZoom::Target target);
-    void  SetProfiles    (const Profiles & profiles, const std::optional<Range> & range);
+    void  SetLists       (const Profiles & profiles, const std::optional<Range> & range);
+    void  SetTimeline    (const std::optional<ProfileData> & profile, const std::optional<Range> & range);
+    void  SetColors      ();
+    void  RequestDue     ();
+    void  UpdateOverview ();
+
+    //  The cycles on the timeline, and those of the region or, with none, of the
+    //  timeline.
+    Range GetViewRange   () const { return m_zoom.GetState().view.value_or (*m_wholeRange); }
+    Range GetListsRange  () const { return m_region.value_or (GetViewRange()); }
+
+    //  The profile the timeline is drawn from.
+    const std::optional<ProfileData>  & GetTimelineProfile () const;
+
+    void  SetRegion      (int64_t from, int64_t to);
+    void  PressTimeline  (const DxuiMouseEvent & ev);
+    void  MoveCursor     (int steps, bool isBig, bool isSelecting);
+    void  ChangeView     (const std::optional<Range> & view, bool isNew);
+    void  ShowWhole      ();
     void  Request        (const Range & range);
     void  ApplyState     (bool isFlameZoomSet);
     void  PushState      (const ProfileZoom::State & state);
@@ -144,17 +180,24 @@ private:
     IPaneRouting               & m_paneRouting;
     IPaneFocus                 & m_paneFocus;
     IProfileNavigatorOwner     & m_owner;
+    LogOverview                * m_overview       = nullptr;
     ProfileTimeline            * m_timeline       = nullptr;
     FlameGraphView             * m_flameGraph     = nullptr;
-    Profiles                     m_lists;   // the lists', the flame graph's and the timeline's
+    Profiles                     m_lists;   // the lists' and the flame graph's, and the timeline's with no region
     ProfileZoom                  m_zoom;
     std::map<Range, Profiles>    m_built;   // the ranges' profiles since the stack was emptied, kMaxBuilt at most
     std::optional<Range>         m_wholeRange;   // the cycles of the profile with no zoom
-    std::optional<Range>         m_listsRange;   // the cycles of m_lists
+    std::optional<Range>         m_listsRange;      // the cycles of m_lists
+    std::optional<Range>         m_timelineRange;   // the cycles of the timeline's profile
+    std::optional<Range>         m_region;
     bool                         m_isFlameDue     = false;   // the lists' next profile is drawn at the state's flame graph zoom
     int64_t                      m_lastWheelMs    = 0;
     std::optional<int64_t>       m_zoomDueMs;
-    std::optional<int>           m_dragFromX;
-    std::optional<Range>         m_dragRange;
+    DoublePress                  m_double;
+    std::optional<int>           m_dragFromX;             // the left button's press on the timeline
+    int64_t                      m_dragAnchor     = 0;    // the end of the region that a drag doesn't move
+    int                          m_dragOffset     = 0;    // from the pointer to the end being dragged
+    bool                         m_isDragMoved    = false;
+    std::optional<int64_t>       m_keyAnchor;             // the end of the region that Shift+Left and Shift+Right don't move
     std::optional<PanDrag>       m_pan;
 };

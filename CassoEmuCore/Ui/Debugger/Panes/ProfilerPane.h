@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/ToolPanes.h"
 
 class FlameGraphView;
+class LogOverview;
 class ProfileProgress;
 class ToolbarLabelEntry;
 
@@ -26,8 +27,8 @@ class ToolbarLabelEntry;
 //  built.
 //
 //  The wheel over the timeline zooms it around the pointer, as Ctrl+wheel
-//  anywhere over the pane does, and a drag on it zooms to the cycles
-//  dragged over; the list and the flame graph are of the cycles it spans.
+//  anywhere over the pane does, and a drag on it selects a region. The list and
+//  the flame graph are of the region, or with none, of the cycles it spans.
 //  Each zoom and pan is a state that the mouse's
 //  back and forward buttons and Alt+Left and Alt+Right move through.
 //
@@ -63,6 +64,7 @@ public:
     //  the timeline is drawn.
     static constexpr int  kViewCommand   = 4;
     static constexpr int  kPeriodCommand = 5;
+    static constexpr int  kRegionCommand = 6;     // Zoom to region, and Clear region after it
     RECT                  GetTimelineRect () const;
 
     ProfileRows::View  GetView () const { return m_view; }
@@ -138,6 +140,7 @@ private:
     SymbolComments                             & m_symbolComments;
     const LatestSnapshot                       & m_latest;
     PaneBarSlot                                  m_bar;
+    LogOverview                                * m_overview        = nullptr;
     ProfileTimeline                            * m_timeline        = nullptr;
     ProfileProgress                            * m_progress        = nullptr;
     DxuiLabel                                  * m_totals          = nullptr;

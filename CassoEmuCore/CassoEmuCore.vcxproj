@@ -610,6 +610,7 @@
     <ClCompile Include="Ui\Debugger\Panes\DiskLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskLogText.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DosLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DoublePress.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DriveRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InterruptLogGrouper.cpp" />
@@ -2806,6 +2807,7 @@
     <ClInclude Include="Ui\Debugger\Panes\DiskLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskLogText.h" />
     <ClInclude Include="Ui\Debugger\Panes\DosLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DoublePress.h" />
     <ClInclude Include="Ui\Debugger\Panes\DriveRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\InterruptLogGrouper.h" />

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/CommGraphZoom.h"
+#include "Ui/Debugger/Panes/DoublePress.h"
 #include "Ui/Debugger/Panes/ILogCycles.h"
 
 class CommSignalGraph;
@@ -106,18 +107,10 @@ private:
     static constexpr int      kCursorSteps    = 100;    // of the cursor, across the graph
     static constexpr int      kCursorBigSteps = 10;
 
-    //  A press on the graph, for the second of a double-click.
-    struct Press
-    {
-        ULONGLONG  time = 0;
-        POINT      at   = {};
-    };
-
     Range  GetRange      () const;
     void   SetState      (const State & state, bool isNewState);
     void   SetRegion     (uint64_t from, uint64_t to);
     void   PressGraph    (const DxuiMouseEvent & ev);
-    bool   IsDoubleClick (const DxuiMouseEvent & ev);
     bool   IsInRegion    (int x) const;
     void   MoveCursor    (int steps, bool isBig, bool isSelecting);
 
@@ -129,7 +122,7 @@ private:
     Extent                   m_extent;
     int64_t                  m_lastWheelMs = 0;
     std::optional<Range>     m_region;
-    std::optional<Press>     m_lastPress;
+    DoublePress              m_double;
     std::optional<int>       m_dragFromX;           // the left button's press
     std::optional<uint64_t>  m_dragAnchor;          // the end of the region that a drag doesn't move
     int                      m_dragOffset  = 0;     // from the pointer to the end being dragged

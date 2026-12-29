@@ -732,8 +732,9 @@ namespace DebuggerToolPanesTests
 
 
         //  The wheel over the timeline zooms it, and once the wheel stops the
-        //  view's profile is built from history; a drag zooms to the cycles
-        //  it crosses. Back and forward move through the states with no
+        //  view's profile is built from history. A drag selects the cycles it
+        //  crosses, which the lists are then of, and a double-click zooms to
+        //  them. Back and forward move through the zooms with no
         //  build, and a profile already taken is passed over.
         TEST_METHOD (TheProfilerZoomsWithinAProfileFromHistory)
         {
@@ -747,6 +748,7 @@ namespace DebuggerToolPanesTests
             IDxuiControl      * timeline = nullptr;
             DxuiMouseEvent      ev;
             DxuiKeyEvent        left     = { DxuiKeyEventKind::Down, VK_LEFT, false, false, false, false };
+            DxuiKeyEvent        escape   = { DxuiKeyEventKind::Down, VK_ESCAPE, false, false, false, false };
             RECT                bounds   = {};
             std::string         command;
             uint64_t            from     = 0;
@@ -805,7 +807,8 @@ namespace DebuggerToolPanesTests
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == CycleRange (from, to), L"the zoomed view's profile is the list's");
 
-            //  A drag zooms to the cycles it crosses.
+            //  A drag selects the cycles it crosses, and the timeline stays
+            //  where it is.
             ev             = DxuiMouseEvent();
             ev.kind        = DxuiMouseEventKind::Down;
             ev.button      = DxuiMouseButton::Left;
@@ -818,8 +821,9 @@ namespace DebuggerToolPanesTests
             ev.kind = DxuiMouseEventKind::Up;
             Assert::IsTrue (pane.RouteContentMouse (ev));
 
-            dragged = *pane.GetNavigator().GetZoom().GetState().view;
-            Assert::IsTrue (dragged.first > (int64_t) from && dragged.second < (int64_t) to, L"the timeline is zoomed to the drag");
+            dragged = pane.GetNavigator().GetRegion().value();
+            Assert::IsTrue (dragged.first > (int64_t) from && dragged.second < (int64_t) to, L"the region is what the drag crossed");
+            Assert::IsTrue (pane.GetNavigator().GetZoom().GetState().view == ProfileZoom::Range ((int64_t) from, (int64_t) to), L"the timeline didn't zoom");
             Assert::AreEqual ((size_t) 2, host.commands.size(), L"its profile is built");
 
             //  The next snapshots are a running machine's, with the profile
@@ -835,6 +839,26 @@ namespace DebuggerToolPanesTests
             snapshot->profileByAddress.reset();
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == built->byOpcode->historyRange, L"the drag's profile is the list's while the machine runs");
+            Assert::AreEqual ((size_t) 2, host.commands.size(), L"and nothing else is built");
+
+            //  A double-click in the region zooms to it, with the profile that
+            //  is built already. The region stays, and Escape clears it.
+            ev.positionDip.x = bounds.left + 70;
+
+            for (int press = 0; press < 2; press++)
+            {
+                ev.kind = DxuiMouseEventKind::Down;
+                Assert::IsTrue (pane.RouteContentMouse (ev));
+                ev.kind = DxuiMouseEventKind::Up;
+                (void) pane.RouteContentMouse (ev);
+            }
+
+            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == dragged, L"the timeline is zoomed to the region");
+            Assert::IsTrue   (pane.GetNavigator().GetRegion() == dragged);
+            window.FocusControl (timeline);
+            Assert::IsTrue   (window.OnKey (escape));
+            Assert::IsFalse  (pane.GetNavigator().GetRegion().has_value(), L"Escape clears the region");
+            Assert::AreEqual ((size_t) 2, host.commands.size(), L"with no build");
 
             //  A move back or forward doesn't start a build.
             Assert::IsTrue (pane.GetNavigator().GoBack());
@@ -846,7 +870,7 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual ((size_t) 2, host.commands.size(), L"no build to move back and forward");
 
             //  A middle-button drag pans the zoomed timeline, one state for
-            //  all of it, and Left pans it while it has the focus.
+            //  all of it.
             ev.kind          = DxuiMouseEventKind::Down;
             ev.button        = DxuiMouseButton::Middle;
             ev.positionDip.x = bounds.left + 20;
@@ -864,14 +888,108 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (dragged.second - dragged.first, panned.second - panned.first);
             Assert::IsTrue   (window.GetFocused() == timeline, L"the press on the timeline focused it");
             Assert::IsTrue   (window.OnKey (left));
-            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view->first < panned.first, L"Left pans it");
-            Assert::IsTrue   (pane.GetNavigator().GoBack() && pane.GetNavigator().GoBack());
+            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == panned, L"Left moves the cursor");
+            Assert::IsTrue   (pane.GetNavigator().GoBack());
             Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == dragged, L"the drag's pan is one step back");
 
             //  The build in the next snapshot, already taken, is passed over.
             snapshot = std::make_shared<DebuggerViewSnapshot> (*snapshot);
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetZoom().CanGoBack(), L"the stack is the same after the same build again");
+        }
+
+
+        //  Shift+Right on the timeline selects a region from the cursor, whose
+        //  profile is built once the key rests; the lists' routines have the
+        //  colors they have on the timeline. The timeline's profile and the
+        //  region's are built one after the other.
+        TEST_METHOD (TheProfilersRegionIsSelectedFromTheKeyboard)
+        {
+            constexpr int64_t                 kFrame   = (int64_t) RoutineProfile::kCyclesPerFrame;
+            constexpr int64_t                 kSettled = 1000;
+            CassoTheme                        theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                 host;
+            ToolWindow                        window   (theme, host);
+            DxuiDpiScaler                     scaler;
+            auto                              snapshot = std::make_shared<DebuggerViewSnapshot>();
+            ProfileTimeline                 * timeline = nullptr;
+            DxuiKeyEvent                      right    = { DxuiKeyEventKind::Down, VK_RIGHT, false, true, false, false };
+            DxuiKeyEvent                      enter    = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+            std::optional<ProfileZoom::Range> region;
+            int                               i        = 0;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            for (IDxuiControl * control : pane.GetControls())
+            {
+                timeline = (timeline != nullptr) ? timeline : dynamic_cast<ProfileTimeline *> (control);
+            }
+
+            Assert::IsNotNull (timeline);
+
+            snapshot->isPaused              = true;
+            snapshot->history.hasHistory    = true;
+            snapshot->history.cycle         = 600 * kFrame;
+            snapshot->profile               = MakeRoutineProfile();
+            snapshot->profile->historyRange = CycleRange (0, 600 * kFrame);
+            snapshot->profile->frames       = { { 0, { { 2, 1000 }, { 0, 3000 } }, 30, 600 } };
+            snapshot->profile->historyBuild = 1;
+            window.TakeSnapshot (snapshot);
+            host.commands.clear();
+
+            window.FocusControl (timeline);
+
+            for (i = 0; i < 10; i++)
+            {
+                Assert::IsTrue (window.OnKey (right));
+            }
+
+            region = pane.GetNavigator().GetRegion();
+            Assert::IsTrue   (region == ProfileZoom::Range (300 * kFrame, 360 * kFrame), L"ten steps of a hundredth, from the middle");
+            Assert::IsTrue   (host.commands.empty(), L"no build while the key is down");
+            Assert::IsFalse  (pane.Tick ((int64_t) GetTickCount64() + kSettled));
+            Assert::AreEqual ((size_t) 1, host.commands.size());
+            Assert::AreEqual (std::format ("PROFILE HISTORY CYCLES {} {}", region->first, region->second), host.commands[0]);
+
+            //  In the region FILL is the hottest, and it is in the color of the
+            //  timeline's second routine.
+            snapshot                        = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            snapshot->profile->historyRange = CycleRange (region->first, region->second);
+            snapshot->profile->historyBuild = 2;
+            snapshot->profile->routines     = { { 0x6100, RoutineKind::Call, "FILL", 70, 70, 2 }, { 0, RoutineKind::Top, "", 30, 100, 0 } };
+            snapshot->profile->tree         = { { 1, 0, 30, 100, 0 }, { 0, 1, 70, 70, 2 } };
+            snapshot->profile->frames.clear();
+            window.TakeSnapshot (snapshot);
+
+            const std::vector<ProfileRoutineEntry>  & routines = pane.GetNavigator().GetLists().byOpcode->routines;
+
+            Assert::AreEqual ((size_t) 2, routines.size(), L"the lists are of the region");
+            Assert::AreEqual ((size_t) 1, routines[0].colorIndex.value());
+            Assert::AreEqual ((size_t) 2, routines[1].colorIndex.value());
+
+            //  The zoom's profile is the region's, which is built already.
+            Assert::IsTrue   (window.OnKey (enter));
+            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == region, L"Enter zooms to it");
+            Assert::AreEqual ((size_t) 1, host.commands.size());
+            Assert::IsFalse  (pane.GetNavigator().GetLists().byOpcode->routines[0].colorIndex.has_value(), L"one profile again, so one set of colors");
+
+            //  Back at the whole period, with the region the lists are of.
+            Assert::IsTrue   (pane.GetNavigator().GoBack());
+            Assert::IsTrue   (pane.GetNavigator().GetRegion() == region);
+            Assert::AreEqual ((size_t) 2, pane.GetNavigator().GetLists().byOpcode->routines.size());
+            Assert::AreEqual ((size_t) 1, host.commands.size());
+
+            Assert::IsTrue   (pane.GetNavigator().ClearRegion());
+            Assert::AreEqual ((size_t) 4, pane.GetNavigator().GetLists().byOpcode->routines.size(), L"the lists are of the timeline's cycles again");
         }
 
 

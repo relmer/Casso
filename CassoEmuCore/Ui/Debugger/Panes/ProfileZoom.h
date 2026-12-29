@@ -87,6 +87,13 @@ public:
     static std::optional<Range>  ZoomAround (const Range & view, int64_t anchor, double factor, const Range & limit);
     static std::optional<Range>  Pan        (const Range & view, int64_t by, const Range & limit);
 
+    //  A new profile's cycles: its period, cut to the cycles its frames cover,
+    //  as a period since the start of history is from cycle 0.
+    static Range                 GetExtent  (const CycleRange & period, const std::vector<ProfileFrameEntry> & frames, uint64_t frameCycles);
+
+    //  A range within limit, at least kMinCycles of it; none for all of limit.
+    static std::optional<Range>  Fit        (const Range & range, const Range & limit);
+
     //  The cycles from one to another, either way round, at least
     //  kMinCycles of them, within limit.
     static Range                 GetCyclesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit);

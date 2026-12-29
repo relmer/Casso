@@ -192,32 +192,6 @@ LPCWSTR LogOverview::GetCursorForPoint (POINT clientPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LogOverview::IsDoubleClick
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool LogOverview::IsDoubleClick (const DxuiMouseEvent & ev)
-{
-    const DxuiSystemSettings  & settings = DxuiSystemSettings::Instance();
-    ULONGLONG                   now      = GetTickCount64();
-    bool                        isDouble = m_lastPress != 0 && now - m_lastPress <= (ULONGLONG) settings.GetDoubleClickMs() &&
-                                           std::abs (ev.positionDip.x - m_lastAt.x) <= settings.GetDoubleClickSizePx().cx &&
-                                           std::abs (ev.positionDip.y - m_lastAt.y) <= settings.GetDoubleClickSizePx().cy;
-
-
-
-    m_lastPress = isDouble ? 0 : now;
-    m_lastAt    = ev.positionDip;
-
-    return isDouble;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  LogOverview::SendWindow
 //
 //  The window goes to the graph's new cycles when the graph has them, through
@@ -368,7 +342,7 @@ bool LogOverview::OnMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
-    if (IsDoubleClick (ev))
+    if (m_double.Press (ev))
     {
         if (m_onWhole != nullptr)
         {

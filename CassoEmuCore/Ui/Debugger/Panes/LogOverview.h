@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/DoublePress.h"
+
 
 
 
@@ -79,7 +81,6 @@ private:
     float  GetLeft       () const { return (float) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip); }
     double GetCyclesPerPx() const;
     Grip   GetGripAt     (POINT point) const;
-    bool   IsDoubleClick (const DxuiMouseEvent & ev);
     void   Press         (const DxuiMouseEvent & ev);
     void   Drag          (int x);
     void   MoveWindow    (double first, bool isNewState);
@@ -100,7 +101,6 @@ private:
     int                   m_pressX    = 0;
     Range                 m_pressed   = { 0, 1 };       // the window at the press
     bool                  m_isMoved   = false;
-    ULONGLONG             m_lastPress = 0;              // the time of a press that can be a double-click's first
-    POINT                 m_lastAt    = {};
+    DoublePress           m_double;
     DxuiDpiScaler         m_scaler;
 };

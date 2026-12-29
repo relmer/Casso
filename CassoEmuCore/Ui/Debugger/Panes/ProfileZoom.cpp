@@ -294,6 +294,51 @@ std::optional<ProfileZoom::Range> ProfileZoom::Pan (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileZoom::Fit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<ProfileZoom::Range> ProfileZoom::Fit (const Range & range, const Range & limit)
+{
+    Range  fitted = GetCyclesBetween (range.first, range.second, limit);
+
+
+
+    return (fitted != limit) ? std::optional<Range> (fitted) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::GetExtent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProfileZoom::Range ProfileZoom::GetExtent (const CycleRange & period, const std::vector<ProfileFrameEntry> & frames, uint64_t frameCycles)
+{
+    uint64_t  first = period.first;
+    uint64_t  last  = period.second;
+
+
+
+    if (!frames.empty())
+    {
+        first = std::max (first, frames.front().index * frameCycles);
+        last  = std::max (first, std::min (last, (frames.back().index + frames.back().count) * frameCycles));
+    }
+
+    return Range { (int64_t) first, (int64_t) last };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileZoom::GetCyclesBetween
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -268,36 +268,6 @@ bool CommGraphNavigator::ZoomToRegion()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommGraphNavigator::IsDoubleClick
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CommGraphNavigator::IsDoubleClick (const DxuiMouseEvent & ev)
-{
-    const DxuiSystemSettings  & settings = DxuiSystemSettings::Instance();
-    ULONGLONG                   now      = GetTickCount64();
-    bool                        isDouble = m_lastPress.has_value() && now - m_lastPress->time <= (ULONGLONG) settings.GetDoubleClickMs() &&
-                                           std::abs (ev.positionDip.x - m_lastPress->at.x) <= settings.GetDoubleClickSizePx().cx &&
-                                           std::abs (ev.positionDip.y - m_lastPress->at.y) <= settings.GetDoubleClickSizePx().cy;
-
-
-
-    m_lastPress.reset();
-
-    if (!isDouble)
-    {
-        m_lastPress = Press { now, ev.positionDip };
-    }
-
-    return isDouble;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CommGraphNavigator::PressGraph
 //
 //  A press near an end of the region is on that end. A press anywhere else
@@ -353,7 +323,7 @@ bool CommGraphNavigator::RouteDrag (const DxuiMouseEvent & ev)
             return false;
         }
 
-        if (IsDoubleClick (ev) && m_region.has_value() && IsInRegion (ev.positionDip.x))
+        if (m_double.Press (ev) && m_region.has_value() && IsInRegion (ev.positionDip.x))
         {
             return ZoomToRegion();
         }
@@ -378,7 +348,7 @@ bool CommGraphNavigator::RouteDrag (const DxuiMouseEvent & ev)
 
     if (m_isDragMoved)
     {
-        m_lastPress.reset();
+        m_double.Reset();
         SetRegion (*m_dragAnchor, m_graph->GetCycleAtX (ev.positionDip.x + m_dragOffset));
     }
 

@@ -146,6 +146,78 @@ int64_t ProfileTimeline::GetCycleAt (int x) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileTimeline::GetSelectionEdgeAt
+//
+//  The nearer end, and in a region too narrow for both, the one on the
+//  pointer's side of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<ProfileTimeline::Edge> ProfileTimeline::GetSelectionEdgeAt (POINT point) const
+{
+    constexpr float  kReachDip = 5.0f;
+    float            reach     = m_scaler.ToPxf (kReachDip);
+    float            toFirst   = 0.0f;
+    float            toLast    = 0.0f;
+
+
+
+    if (!m_selection.has_value() || !DxuiDockSite::Contains (m_boundsDip, point))
+    {
+        return std::nullopt;
+    }
+
+    toFirst = std::abs ((float) point.x - GetCycleX (m_selection->first));
+    toLast  = std::abs ((float) point.x - GetCycleX (m_selection->second));
+
+    if (std::min (toFirst, toLast) > reach)
+    {
+        return std::nullopt;
+    }
+
+    return (toFirst < toLast) ? Edge::First : Edge::Last;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimeline::GetCursorForPoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR ProfileTimeline::GetCursorForPoint (POINT clientPx) const
+{
+    return GetSelectionEdgeAt (clientPx).has_value() ? IDC_SIZEWE : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimeline::GetCursorOrDefault
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t ProfileTimeline::GetCursorOrDefault() const
+{
+    Range  view = GetView();
+
+
+
+    return (m_cursor.has_value() && *m_cursor >= view.first && *m_cursor <= view.second) ? *m_cursor : view.first + (view.second - view.first) / 2;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileTimeline::FindFrameAt
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -486,6 +558,12 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     {
         painter.FillRect ((float) *m_pointerX, (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), height,
                           theme.PlayheadHoverLine());
+    }
+
+    if (m_isFocused && m_cursor.has_value())
+    {
+        painter.FillRect (std::clamp (GetCycleX (GetCursorOrDefault()), left, right - 1.0f), (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), height,
+                          theme.Foreground());
     }
 
     if (m_isFocused && IsFocusCueVisible())
