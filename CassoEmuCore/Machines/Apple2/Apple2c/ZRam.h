@@ -3,10 +3,10 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 
 class Apple2eMmu;
 class Oki6242;
-class Z80Card;
 
 
 
@@ -31,8 +31,11 @@ class Z80Card;
 //  The clock's registers are the low four bits of $C060-$C06F. The other bits
 //  of a read are the //c's, with a button in bit 7 at some of the addresses.
 //
-//  The control page and the Z80's rate are not in either manual. The page is
-//  the first one the CP/AM loader writes to, and the rate is the SoftCard's.
+//  The control page and the Z80's rate are not in either manual. Both were
+//  measured on a Z-RAM II in a //c. On that board NOP takes 2 Apple cycles,
+//  LD A,(HL) 3 and ADD HL,HL 5, which is a third of the Apple's 7 MHz signal,
+//  2.386 MHz, with each instruction starting on an Apple cycle. An Ultra 3
+//  hasn't been measured, so it has the same constants.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,8 +52,8 @@ public:
         kZRam2  = 4,
     };
 
-    static constexpr int         kControlSlot     = 7;    // $C700
-    static constexpr uint32_t    kTStatesPerCycle = 2;
+    static constexpr int        kControlSlot = 7;    // $C700
+    static constexpr Z80Rate    kZ80Rate     = { 7, 3, true };
 
     ZRam (Model model, int memoryKB, MemoryBus & bus, Apple2eMmu & mmu);
     ~ZRam() override;

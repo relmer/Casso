@@ -17,6 +17,28 @@ struct DeviceConfig;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Z80Rate
+//
+//  A Z80's speed against the Apple's: tStates of its clock in cycles of the
+//  Apple's. With isAligned, each instruction starts at the start of an Apple
+//  cycle, so its time is rounded up to whole cycles. Otherwise the part of a
+//  cycle that's left over counts toward the next instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct Z80Rate
+{
+    uint32_t    tStates   = 1;
+    uint32_t    cycles    = 1;
+    bool        isAligned = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Z80Card
 //
 //  A Z80 on the Apple's bus: the Microsoft SoftCard, and the Z80 of the Applied
@@ -35,11 +57,11 @@ struct DeviceConfig;
 class Z80Card : public MemoryDevice, public ICoprocessor, public IZ80Bus
 {
 public:
-    static constexpr Word        kPageSize                = 0x100;
-    static constexpr int         kDefaultSlot             = 4;
-    static constexpr uint32_t    kSoftCardTStatesPerCycle = 2;    // 2.041 MHz
+    static constexpr Word       kPageSize     = 0x100;
+    static constexpr int        kDefaultSlot  = 4;
+    static constexpr Z80Rate    kSoftCardRate = { 2, 1, false };    // 2.041 MHz
 
-    Z80Card (int slot, MemoryBus & bus, uint32_t tStatesPerCycle);
+    Z80Card (int slot, MemoryBus & bus, const Z80Rate & rate);
 
     static unique_ptr<MemoryDevice>  Create (const DeviceConfig & config, MemoryBus & bus);
 
@@ -70,10 +92,10 @@ private:
     static constexpr Byte    kUndrivenByte = 0xFF;
 
     MemoryBus  & m_bus;
-    int          m_slot            = 0;
-    Word         m_start           = 0;
-    uint32_t     m_tStatesPerCycle = 1;
-    uint32_t     m_tStateRemainder = 0;    // T-states that don't fill a machine cycle yet
-    bool         m_isActive        = false;
+    int          m_slot      = 0;
+    Word         m_start     = 0;
+    Z80Rate      m_rate;
+    uint32_t     m_remainder = 0;   // time that doesn't fill a machine cycle yet, in units of 1/tStates of one
+    bool         m_isActive  = false;
     CpuZ80       m_cpu;
 };

@@ -189,7 +189,7 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 
 - **FR-017**: While the Z80 runs, the machine's clock MUST advance with it, so that video, the speaker, disk drives, and every other device run at the right rate.
 - **FR-018**: On the SoftCard, two Z80 T-states MUST take one Apple cycle, which is the card's 2.041 MHz. A T-state left over after an instruction MUST count toward the next one.
-- **FR-019**: On the Z-RAM Ultra 3, the Z80's rate MUST be one constant in the code. Until the real rate is found in a source, it is the SoftCard's (see Sources and Unknowns).
+- **FR-019**: On the Z-RAM Ultra 3, the Z80's rate MUST be one constant in the code. Until the real rate is found, it is the one measured on the owner's Z-RAM II (see Sources and Unknowns).
 - **FR-020**: Casso's speed settings MUST apply while the Z80 runs as they do while the 6502 runs.
 
 #### SoftCard
@@ -280,8 +280,8 @@ This is a clean-room implementation. No other emulator's source was read for it,
 ### What is unknown
 
 - **Which page is the Z-RAM Ultra 3's control page.** The loader writes to all seven, so any one boots CP/AM. The plan's first step is to decode the board's GAL equations, which the Apple II Documentation Project has as JEDEC files for the Ultra 2. If they don't settle it, the page is slot 7's, the first one the loader writes to.
-- **The Z-RAM Ultra 3's Z80 rate.** The part is rated for 6 MHz and AE calls it high speed. The rate on the board isn't in any source found. The manual and brochure don't mention an oscillator for the Z80, so its clock most likely comes from the //c's, as the SoftCard's does from the Apple's. FR-019 uses the SoftCard's rate until then. Disk timing doesn't depend on it, because the 6502 does all disk I/O.
-- **The Z-RAM II's control page and Z80 rate.** Neither is in its manual. The owner's //c has a board of this family, so both are measured there with a short program (tasks T059 and T060). Until then they are the Ultra 3's constants.
+- **The Z-RAM Ultra 3's Z80 rate.** The part is rated for 6 MHz and AE calls it high speed. The rate on the board isn't in any source found. The manual and brochure don't mention an oscillator for the Z80, so its clock most likely comes from the //c's, as the SoftCard's does from the Apple's. FR-019 uses the rate measured on the owner's Z-RAM II until then. Disk timing doesn't depend on it, because the 6502 does all disk I/O.
+- **The Z-RAM II's control page and Z80 rate.** Neither is in its manual. Both were measured on the owner's //c with a short program (tasks T059 and T060): page $C7, and 7 T-states in 3 Apple cycles with each instruction starting on an Apple cycle. The instructions the program didn't time are calculated from that rule.
 - **What the Z80's I/O port instructions do on either card.** Neither manual mentions ports. FR-016 is an assumption.
 - **What an unpopulated Z-RAM Ultra bank returns.** The manual's routine works whether such a bank is empty or repeats another bank. The edge case above is an assumption.
 - **Whether a Z-RAM Ultra and Apple's //c memory expansion card fit in one //c.** The Z-RAM Ultra plugs into the CPU and MMU sockets and lies under the keyboard, where Apple's card also goes. No source has the two together, so FR-033 allows one or the other.
