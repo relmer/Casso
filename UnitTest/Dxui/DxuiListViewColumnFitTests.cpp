@@ -413,6 +413,42 @@ public:
     }
 
 
+    //  A monospaced cell too narrow for its text is cut at the edge, unless
+    //  its column has another cut chosen.
+    TEST_METHOD (AMonospacedColumnCanEndCutTextInAnEllipsis)
+    {
+        const std::wstring  kText = L"Received, 10 dropped (overrun)";
+
+
+
+        for (DxuiElide elide : { DxuiElide::None, DxuiElide::Tail })
+        {
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+            DxuiListView          list;
+            DxuiDpiScaler         scaler;
+            DxuiListView::Column  column { L"Direction", 60 };
+            bool                  isWhole = false;
+
+
+
+            scaler.SetDpi (96);
+            column.elide = elide;
+
+            list.SetColumns   ({ column });
+            list.SetMonospace (true);
+            list.SetRows      (MakeRows (kText.c_str()));
+            list.Layout       (RECT { 0, 0, 600, 400 }, scaler);
+            list.Paint        (painter, text, theme);
+
+            isWhole = std::ranges::any_of (text.Calls(), [&] (const auto & call) { return call.text == kText; });
+
+            Assert::AreEqual (elide == DxuiElide::None, isWhole);
+        }
+    }
+
+
     //  A list whose rows come from a provider never measures them; the text
     //  noted for a fitted column is measured at the next paint, once, and
     //  the column is as wide as the widest of it. A reset, as a text zoom

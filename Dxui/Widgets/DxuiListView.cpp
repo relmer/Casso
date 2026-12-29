@@ -289,6 +289,56 @@ void DxuiListView::KeepRowClearOfFind (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::SetMarkedRows
+//
+//  The scrollbar has the ranges as fractions of the rows, so the host sets them
+//  again after the number of rows changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetMarkedRows (RowRanges ranges, uint32_t argb)
+{
+    float                                 count = (float) (std::max) (GetRowCount(), 1);
+    std::vector<std::pair<float, float>>  strips;
+
+
+
+    m_markedRows     = std::move (ranges);
+    m_markedRowsArgb = argb;
+
+    for (const auto & [first, end] : m_markedRows)
+    {
+        strips.push_back ({ (float) first / count, (float) end / count });
+    }
+
+    m_scrollbars.m_vertScroll.SetStrips (std::move (strips), argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::IsRowMarked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListView::IsRowMarked (int row) const
+{
+    RowRanges::const_iterator  after = std::ranges::upper_bound (m_markedRows, row, {}, &std::pair<int, int>::first);
+
+
+
+    return after != m_markedRows.begin() && row < std::prev (after)->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListView::ClearFindHighlights
 //
 ////////////////////////////////////////////////////////////////////////////////

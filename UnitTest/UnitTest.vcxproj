@@ -1324,6 +1324,7 @@
     <ClCompile Include="Dxui\DxuiListViewScrollKeepTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrollModelTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewBackgroundRangeTests.cpp" />
+    <ClCompile Include="Dxui\DxuiListViewMarkedRowsTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewBrowserShapeTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewFocusScrollTests.cpp" />
     <ClCompile Include="Dxui\DxuiListHeaderSortGlyphTests.cpp" />

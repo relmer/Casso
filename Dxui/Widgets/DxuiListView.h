@@ -826,6 +826,17 @@ public:
 
     const std::vector<DxuiScrollbar::Mark> &  GetScrollMarks () const { return m_scrollbars.m_vertScroll.GetMarks(); }
 
+    //  Rows marked apart from the selection, as half-open ranges in order: a
+    //  bar beside them at the list's left edge, a line above the first row and
+    //  below the last of each range, and a strip where they are along the
+    //  scrollbar. Selecting a row doesn't change them. An empty list of ranges
+    //  removes the marks.
+    using RowRanges = std::vector<std::pair<int, int>>;
+
+    void               SetMarkedRows (RowRanges ranges, uint32_t argb);
+    const RowRanges  & GetMarkedRows () const { return m_markedRows; }
+    bool               IsRowMarked   (int row) const;
+
     //  Every match of the last search, in row, column and character order.
     std::vector<FindSpot>            GetFindSpots   () const { return m_find.GetSpots(); }
     const std::optional<FindSpot>  & GetFindCurrent () const { return m_find.GetCurrent(); }
@@ -1003,6 +1014,9 @@ private:
     bool   m_kbMoveNotify       = false;
     int    m_highlightRow       = -1;
     size_t m_highlightColumn    = 0;
+
+    RowRanges  m_markedRows;
+    uint32_t   m_markedRowsArgb = 0;
 
     //  The keys ShowNewRow was last given, sorted.
     std::optional<std::vector<std::wstring>>  m_rowKeys;

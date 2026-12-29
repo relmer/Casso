@@ -1266,6 +1266,8 @@ void DxuiListRows::Paint (
                 break;
             }
         }
+
+        PaintRowMark (painter, r, x, ry, layoutW, thisH);
     }
 
     if (clipped)
@@ -1273,6 +1275,51 @@ void DxuiListRows::Paint (
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
         painter.PopClip();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintRowMark
+//
+//  The bar at the left edge of a marked row, and the line where its range
+//  begins or ends. Drawn over the row's fill and outline, so a selected row
+//  has its mark too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintRowMark (
+    IDxuiPainter  & painter,
+    int             row,
+    float           left,
+    float           top,
+    float           width,
+    float           height) const
+{
+    float  bar  = m_list.m_scaler.ToPxf (s_kRowMarkBarDip);
+    float  line = (std::max) (m_list.m_scaler.ToPxf (s_kRowMarkLineDip), 1.0f);
+
+
+
+    if (!m_list.IsRowMarked (row))
+    {
+        return;
+    }
+
+    painter.FillRect (left, top, bar, height, m_list.m_markedRowsArgb);
+
+    if (!m_list.IsRowMarked (row - 1))
+    {
+        painter.FillRect (left, top, width, line, m_list.m_markedRowsArgb);
+    }
+
+    if (!m_list.IsRowMarked (row + 1))
+    {
+        painter.FillRect (left, top + height - line, width, line, m_list.m_markedRowsArgb);
     }
 }
 
@@ -1544,10 +1591,11 @@ void DxuiListRows::PaintCell (
     // Muted ranges, colored ranges and matches: the text is drawn a run at a
     // time, each run placed by measuring the text before it. Text with muted
     // ranges that is wider than its column ends in an ellipsis and is noted for
-    // a tip, as below, except in a fixed-width list.
+    // a tip, as below, except in a fixed-width list. In a column with its cut
+    // chosen, any text does, in either face.
     if ((!cell.dimRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
     {
-        if (!cell.dimRanges.empty() && !m_list.m_monospace)
+        if (m_list.m_columns[c].elide != DxuiElide::None || (!cell.dimRanges.empty() && !m_list.m_monospace))
         {
             std::wstring  shown = DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, DxuiElide::Tail);
 
@@ -1574,15 +1622,16 @@ void DxuiListRows::PaintCell (
     //  rather than being cut through a letter, unless the column or cell cuts
     //  it another way or the list wraps it. A fixed-width list, a hex dump or
     //  a disassembly, is cut at the column's edge as a text editor's is, and
-    //  its cells are not measured on every paint. A cell cut short is noted,
-    //  for a tip with its full text.
+    //  its cells are not measured on every paint, unless the column has its cut
+    //  chosen. A cell cut short is noted, for a tip with its full text.
     {
         DxuiElide     mode    = (cell.elide != DxuiElide::None) ? cell.elide
                               : (m_list.m_columns[c].elide != DxuiElide::None) ? m_list.m_columns[c].elide : DxuiElide::Tail;
         bool          isWrap  = IsWrappedCell (c, cell);
         bool          isTall  = place.height > place.lineH;
         float         linePad = (place.lineH - m_wrapLinePx) / 2.0f;
-        std::wstring  shown   = (isWrap || m_list.m_monospace) ? cell.text : DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, mode);
+        bool          isCut   = isWrap || (m_list.m_monospace && m_list.m_columns[c].elide == DxuiElide::None);
+        std::wstring  shown   = isCut ? cell.text : DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, mode);
 
 
 
