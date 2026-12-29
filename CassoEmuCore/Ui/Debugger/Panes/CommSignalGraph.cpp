@@ -278,19 +278,21 @@ uint32_t CommSignalGraph::GetDimmedTipColor (const IDxuiTheme & theme)
 //
 //  CommSignalGraph::GetRowMarkArgb
 //
-//  Amber, moved until it can be seen on the list, since the selection and the
-//  graph's marker are the accent.
+//  Amber, since the selection and the graph's marker are the accent. It is
+//  blended with the background, so a region doesn't outshine the signals, and
+//  then moved until it can be seen on the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t CommSignalGraph::GetRowMarkArgb (const IDxuiTheme & theme)
 {
     constexpr float     kMinContrast = 3.0f;
+    constexpr float     kFade        = 0.42f;
     constexpr uint32_t  kAmber       = 0xFFFFB300;
 
 
 
-    return DxuiColor::ComputeFillForContrast (kAmber, theme.ContentBackground(), kMinContrast);
+    return DxuiColor::ComputeFillForContrast (DxuiColor::Mix (kAmber, theme.ContentBackground(), kFade), theme.ContentBackground(), kMinContrast);
 }
 
 
