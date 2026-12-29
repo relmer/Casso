@@ -71,7 +71,7 @@ CassoCore/
 
 CassoEmuCore/
 ├── Core/ICoprocessor.h                               # what MachineHost steps in place of the 6502
-├── Machines/Apple2/Common/Z80Card.h / .cpp           # control page, IZ80Bus over MemoryBus, T-state rate
+├── Machines/Apple2/Common/Z80Card.h / .cpp           # control page, IZ80Bus over MemoryBus, timing
 ├── Machines/Apple2/Common/Z80AddressMap.h / .cpp     # the translation table
 ├── Machines/Apple2/Apple2c/ZRam.h / .cpp        # model, bank register, clock placement
 ├── Devices/Oki6242.h / .cpp                          # clock registers and the three-write rule
@@ -109,7 +109,7 @@ scripts/GenerateZ80Vectors.py, RunHarteTests.ps1 -Cpu z80, RunZ80Exercisers.ps1
 - `Z80Card` implements `ICoprocessor`: `IsActive`, `Step` (returns machine cycles), and `Reset`.
 - `MachineHost::StepOne` calls the coprocessor's `Step` when one is installed and active, and the 6502's otherwise. The rest of `StepOne` (the accelerator scale, `AddCycles`, and the device ticks) runs on the returned cycles in both cases.
 - The write that passes control is the last bus access of the instruction on both processors (`STA abs` on the 6502, `LD (HL),A` on the Z80), so finishing the instruction and switching at the next `StepOne` matches the hardware.
-- `Step` converts the instruction's T-states to Apple cycles. For a SoftCard the part of a cycle left over counts toward the next instruction. For a Z-RAM each instruction's time is rounded up to whole cycles.
+- `Step` converts the instruction's T-states to Apple cycles. For a SoftCard the part of a cycle left over counts toward the next instruction. For a Z-RAM it's dropped.
 - The 6502's interrupt lines are not touched while the Z80 runs. They stay asserted in `InterruptController`, and the 6502 takes them on its first step.
 
 ### Memory

@@ -111,36 +111,24 @@ public:
 
 
 
-    //  The disk that times single Z80 instructions. A block's time is the video
-    //  frames' cycles divided by its count, less the time of the empty block
-    //  in test 00.
-    TEST_METHOD (TimingDisk_TimesEachInstruction)
+    //  The disk that times single Z80 instructions prints the counts that a
+    //  Z-RAM II in a real //c did. A count can differ by one, because where a
+    //  video frame starts within a block depends on when the disk finished
+    //  loading.
+    TEST_METHOD (TimingDisk_MatchesARealBoard)
     {
-        struct Case
+        static constexpr int  kRealCounts[] =
         {
-            int               test;
-            int               repeats;
-            std::vector<int>  tStates;    // of each instruction in one repeat
-        };
-
-        static constexpr double  kFrameCycles = 64.0 * 17030.0;
-
-        const std::vector<Case>  cases =
-        {
-            { 0x01, 48, { 4 } },         { 0x02, 48, { 7 } },         { 0x03, 48, { 11 } },   { 0x04, 48, { 6 } },
-            { 0x05, 48, { 7 } },         { 0x06, 48, { 7 } },         { 0x07, 48, { 10 } },   { 0x08, 48, { 13 } },
-            { 0x09, 48, { 13 } },        { 0x0A, 48, { 16 } },        { 0x0B, 48, { 20 } },   { 0x0C, 48, { 11 } },
-            { 0x0D, 48, { 10 } },        { 0x0E, 48, { 11, 10 } },    { 0x0F, 48, { 10 } },   { 0x10, 48, { 12 } },
-            { 0x11, 48, { 13 } },        { 0x12, 48, { 17, 10 } },    { 0x13, 48, { 19 } },   { 0x14, 48, { 8 } },
-            { 0x15, 48, { 12 } },        { 0x16, 48, { 15 } },        { 0x17, 48, { 15 } },   { 0x18, 48, { 10 } },
-            { 0x19, 48, { 19 } },        { 0x1A, 48, { 23 } },        { 0x1C, 24, { 10, 10, 16 } },
-            { 0x1D, 48, { 13 } },        { 0x1E, 48, { 7, 4 } },      { 0x1F, 48, { 6, 4 } }, { 0x20, 24, { 10, 7 } },
+            0xB8ED, 0x23BE, 0x1978, 0x102D, 0x1978, 0x1978, 0x1978, 0x102D,
+            0x0DAE, 0x0DAE, 0x0A74, 0x0875, 0x102D, 0x102D, 0x0875, 0x102D,
+            0x0DAE, 0x0DB2, 0x0693, 0x095A, 0x13C9, 0x0DAE, 0x0BD9, 0x0BD9,
+            0x102D, 0x095A, 0x07B9, 0x064B, 0x095A, 0x0DAE, 0x102D, 0x102D,
+            0x13C9,
         };
 
         TestMachine         machine ("Apple2c", TestMachine::Video::Timed, [] (MachineConfig & config) { config.zramModel = (int) ZRam::Model::kZRam2; });
         std::map<int, int>  counts;
-        double              empty = 0.0;
-        int                 sum   = 0;
+        int                 sum = 0;
 
 
 
@@ -149,30 +137,15 @@ public:
 
         counts = ReadTests (machine);
 
-        for (const auto & [test, count] : counts)
+        Assert::AreEqual (std::size (kRealCounts), counts.size());
+
+        for (int test = 0; test < (int) std::size (kRealCounts); test++)
         {
-            sum += count;
+            Assert::IsTrue (std::abs (counts[test] - kRealCounts[test]) <= 1, std::format (L"test {:02X}: {}, and {} on the board", test, counts[test], kRealCounts[test]).c_str());
+            sum += counts[test];
         }
 
-        Assert::AreEqual ((size_t) 0x21, counts.size());
         Assert::AreEqual (ReadCount (machine, "SUM "), sum & 0xFFFF);
-
-        empty = kFrameCycles / counts[0];
-
-        for (const Case & each : cases)
-        {
-            double  cycles   = (kFrameCycles / counts[each.test] - empty) / each.repeats;
-            int     expected = 0;
-
-
-
-            for (int tStates : each.tStates)
-            {
-                expected += ((int) ZRam::kZ80Rate.cycles * tStates + (int) ZRam::kZ80Rate.tStates - 1) / (int) ZRam::kZ80Rate.tStates;
-            }
-
-            Assert::AreEqual ((double) expected, cycles, 0.1, std::format (L"test {:02X}", each.test).c_str());
-        }
     }
 
 

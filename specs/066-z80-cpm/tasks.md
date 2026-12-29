@@ -98,7 +98,7 @@
 - [X] T035 [US2] Add to `ScenarioTests/CpmBootTests.cpp`: the stock CP/AM 5.1 disk on a //c with a Z-RAM Ultra 3, and on one with a Z-RAM II, boots to `A>` in 80 columns within 30 seconds of emulated time, and on a //c with Ultra 2 ends at the loader's message
 - [X] T059 [US2] Write a 6502 program for the owner's real //c and Z-RAM II. The program puts a short Z80 program at $1000, writes to one $Cn page at a time from 7 down to 1 and prints the page that starts the Z80, then times two Z80 loops of known T-states, one with mostly memory accesses and one with mostly internal T-states, and prints both. Put it on a disk image and send the owner the steps
 - [X] T060 [US2] Set the Z-RAM II's control page and T-state rate constants in `CassoEmuCore/Machines/Apple2/Apple2c/ZRam.h` from the owner's results, write the results in `specs/066-z80-cpm/research.md`, and check that the same program on the emulated //c prints the same page and a count within 2%
-- [ ] T065 [US2] Run `Apple2/Demos/zram-timing.dsk` on the owner's //c, compare each instruction's cycles with the rule in `ZRam::kZ80Rate`, change the rule where they differ, and compare against the real board's counts in the scenario test in `ScenarioTests/CpmBootTests.cpp`
+- [X] T065 [US2] Run `Apple2/Demos/zram-timing.dsk` on the owner's //c, compare each instruction's cycles with the rule in `Z80Card::Step`, change the rule where they differ, and compare against the real board's counts in the scenario test in `ScenarioTests/CpmBootTests.cpp`
 
 **Checkpoint**: CP/AM boots on a //c. Commit.
 
