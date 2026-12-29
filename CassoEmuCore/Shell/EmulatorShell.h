@@ -1000,6 +1000,12 @@ protected:
     // needs to see it.
     DxuiViewport             * m_viewport        = nullptr;
 
+    // Applies the saved settings that the running machine's devices and sounds
+    // use: the drive sounds, the tape settings and the //c case switches. The
+    // one path for startup and for a machine switch. Null for a machine with
+    // no saved $cassoUiPrefs block, which gets the defaults.
+    void  ApplyMachineDevicePrefs    (const JsonValue * uiPrefs);
+
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back
     // where the drives and the recorder landed.

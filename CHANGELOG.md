@@ -14,6 +14,9 @@ Entries before versioning was introduced use dates only.
 
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.
+- GH #96: Fix saved settings that a machine switch ignored until the next launch:
+  drive sounds, tape settings, write protection, fast disk loading and the //c
+  80/40 and keyboard switches.
 
 #### Casso Explorer
 

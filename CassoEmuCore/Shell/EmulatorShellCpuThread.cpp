@@ -91,7 +91,6 @@
 
 void EmulatorShell::ApplyPersistedMachinePrefs()
 {
-    HRESULT            hr      = S_OK;
     JsonValue          doc;
     const JsonValue  * uiPrefs = nullptr;
 
@@ -99,12 +98,6 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
 
     m_settings->LoadMachineUiPrefs (doc, uiPrefs);
 
-    // The input mapping and the //c pointer default are settled whether or
-    // not this machine has a prefs block, so they come BEFORE the bail. A
-    // machine with no block is exactly the one that needs the fallback to
-    // the pre-1.23 global mapping, and skipping it would leave the mapping
-    // wherever the previously-booted machine had left it.
-    //
     // Here rather than with the chrome prefs because both read state that is
     // seeded earlier: the mouse device exists by now, and
     // ApplyPersistedChromePrefs has already applied mouseConnected.
@@ -112,38 +105,50 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
     ApplyDefaultPointerForMachine();
     SyncSelectorState();
 
-    BAIL_OUT_IF (uiPrefs == nullptr, S_OK);
+    ApplyMachineDevicePrefs (uiPrefs);
+}
 
-    m_audio->ApplyMachinePrefs (*uiPrefs);
-    m_tapeDeck->ApplyMachinePrefs (*uiPrefs);
 
-    // //c case-switch latches: restore the 80/40 and keyboard (Dvorak) switch
-    // positions onto the keyboard device. Absent keys leave the hardware
-    // default (both out), and only //c configs carry them, so this is a no-op
-    // elsewhere. The switch strip re-reads the device on its next
-    // SyncSwitchBarState.
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyMachineDevicePrefs
+//
+//  A key that is absent gets its default. On a machine switch the settings of
+//  the machine switched from are in effect until this runs.
+//
+//  The //c case switches are only in the //c's saved settings, so on every
+//  other machine they get the hardware default, which is out. The switch strip
+//  reads the keyboard on its next SyncSwitchBarState.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ApplyMachineDevicePrefs (const JsonValue * uiPrefs)
+{
+    HRESULT            hrOpt    = S_OK;
+    JsonValue          none (std::vector<std::pair<std::string, JsonValue>> {});
+    const JsonValue  & prefs    = (uiPrefs != nullptr) ? *uiPrefs : none;
+    Apple2eKeyboard  * iieKbd   = m_machine.GetRefs().iieKeyboard;
+    bool               eightyIn = false;
+    bool               dvorak   = false;
+
+
+
+    m_audio->ApplyMachinePrefs (prefs);
+    m_tapeDeck->ApplyMachinePrefs (prefs);
+
+    if (iieKbd != nullptr)
     {
-        Apple2eKeyboard *  iieKbd = m_machine.GetRefs().iieKeyboard;
+        hrOpt = prefs.GetBool ("eightyColumnSwitch", eightyIn);
+        IGNORE_RETURN_VALUE (hrOpt, S_OK);
+        hrOpt = prefs.GetBool ("keyboardDvorak", dvorak);
+        IGNORE_RETURN_VALUE (hrOpt, S_OK);
 
-        if (iieKbd != nullptr)
-        {
-            bool  eightyIn = false;
-            bool  dvorak   = false;
-
-            if (uiPrefs->HasBool ("eightyColumnSwitch", eightyIn))
-            {
-                iieKbd->SetEightyColumnSwitchIn (eightyIn);
-            }
-
-            if (uiPrefs->HasBool ("keyboardDvorak", dvorak))
-            {
-                iieKbd->SetKeyboardSwitchDvorak (dvorak);
-            }
-        }
+        iieKbd->SetEightyColumnSwitchIn (eightyIn);
+        iieKbd->SetKeyboardSwitchDvorak (dvorak);
     }
-
-Error:
-    return;
 }
 
 
