@@ -123,7 +123,7 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
   - On a //c with a Z-RAM Ultra 3 and CP/AM 5.1 in drive 1, WordStar also wrote, saved, and listed a document. Its start screen has "VIDEOTERM with Shift Mod".
   - dBASE II wasn't run, because no disk has it.
 - **Boots of every CP/M disk captured so far (2026-12-29)**: Each distinct image was booted on a //e, an enhanced //e, and a ][+ with a SoftCard, and on a //c with a Z-RAM II.
-  - Every CP/AM 5.1 disk boots to `A>` on both //e models and on the //c. On the ][+ it stops with a blank screen. Whether it does on a real ][+ is not known.
+  - Every CP/AM 5.1 disk boots to `A>` on both //e models and on the //c. On the ][+ it stops before the prompt. Whether it does on a real ][+ is not known.
   - Every CP/AM 4.0B disk boots to `A>` on all four.
   - CP/M 2.23 boots to `A>` on the three SoftCard machines and not on the //c.
   - The WordStar and FORTRAN-80 system disks are for the Premium SoftCard //e and boot on none of the four.
