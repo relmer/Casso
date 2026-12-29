@@ -51,7 +51,6 @@ public:
     static constexpr int    kFieldLabelDip     = 112;
     static constexpr int    kFieldWidthDip     = 160;
     static constexpr int    kCheckboxWidthDip  = 320;
-    static constexpr int    kPassesWidthDip    = 200;
     static constexpr int    kProgressHeightDip = 8;
     static constexpr int    kGridHeightDip     = 280;
     static constexpr int    kMapHeightDip      = 160;

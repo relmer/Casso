@@ -55,6 +55,8 @@ public:
         std::wstring  value;
     };
 
+    static constexpr const wchar_t  * kSavedText = L"Nothing was written to the disk. The recovered data is saved only with Save disk image.";
+
     static std::wstring      GetHeading    (const RecoveryScanData & data);
     static std::wstring      GetDetail     (const RecoveryScanData & data);
     static std::vector<Row>  GetRows       (const RecoveryScanData & data);

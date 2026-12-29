@@ -131,7 +131,7 @@ public:
 
         Assert::AreEqual (1.0, centering.quarterSteps, kTolerance, L"the estimate");
         Assert::IsTrue (centering.level == AlignLevel::Red, L"red");
-        Assert::AreEqual (std::string ("Head is off center by about +1.0 quarter tracks, toward the hub"), AlignmentTest::GetFindingText (centering));
+        Assert::AreEqual (std::string ("Head is off center by about +1.0 quarter tracks, inward"), AlignmentTest::GetFindingText (centering));
     }
 
 
@@ -148,7 +148,7 @@ public:
 
         Assert::AreEqual (-0.6, centering.quarterSteps, 0.05, L"the estimate");
         Assert::IsTrue (centering.level == AlignLevel::Yellow, L"yellow");
-        Assert::IsTrue (AlignmentTest::GetFindingText (centering).ends_with ("toward the edge"), L"the direction");
+        Assert::IsTrue (AlignmentTest::GetFindingText (centering).ends_with ("outward"), L"the direction");
     }
 
 

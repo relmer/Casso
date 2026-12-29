@@ -372,7 +372,8 @@ void RunPage::UpdateDisk()
 //  RunPage::CreateSection
 //
 //  The section's heading and, for a test that judges health, a dot and the
-//  health in words. The controls of the test follow, then the outcome of a
+//  health in words. An alignment test has a dot for each finding instead.
+//  The controls of the test follow, then the outcome of a
 //  test that did not complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -380,12 +381,13 @@ void RunPage::UpdateDisk()
 void RunPage::CreateSection (const RunSection & section)
 {
     SectionView  view;
+    bool         hasLines = std::any_of (section.alignmentLines.begin(), section.alignmentLines.end(), [] (const DriveTestPageModel::AlignmentLine & each) { return each.isShown; });
 
 
 
     view.heading = CreateHeading (section.heading);
 
-    if (section.hasHealth)
+    if (section.hasHealth && !hasLines)
     {
         view.dot        = CreateHealthDot (section.health);
         view.healthText = CreateLabel (section.healthText);
@@ -722,8 +724,6 @@ void RunPage::AddViewStops()
     {
         AddStop (*stop);
     }
-
-    AddStop (*m_readTest->GetGridButton());
 }
 
 
@@ -904,12 +904,7 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
     if (view.readTest != nullptr)
     {
-        ReadTestView::Placed  placed = view.readTest->Place (*m_panel, left, right, top);
-
-        rowH = ToPx (kRowHeightDip);
-        m_panel->PlaceChild (*view.readTest->GetGridButton(), RECT { placed.columnLeft, placed.columnBottom + gap,
-                                                                     placed.columnLeft + ToPx (ReadTestView::kButtonWidDip), placed.columnBottom + gap + rowH });
-        top = (std::max) (placed.bottom, placed.columnBottom + gap + rowH);
+        top = view.readTest->Place (*m_panel, left, right, top).bottom + gap;
     }
 
     if (view.rpm != nullptr)

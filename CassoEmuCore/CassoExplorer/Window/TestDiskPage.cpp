@@ -111,7 +111,7 @@ void TestDiskPage::CreateControls()
 
     m_legend     = nullptr;
     m_files      = nullptr;
-    m_grid       = nullptr;
+    m_picker     = nullptr;
     m_read       = nullptr;
     m_driveBox   = nullptr;
     m_driveLabel = nullptr;
@@ -163,10 +163,19 @@ void TestDiskPage::CreatePictures()
 
 
 
+    if (!reads.empty())
+    {
+        m_picker = ReadTestView::CreatePicker (*m_panel, m_isGrid, [this] (bool isGrid) { ShowGrid (isGrid); });
+
+        AddStop (*m_picker);
+    }
+
     for (size_t index = 0; index < reads.size(); index++)
     {
         m_captions.push_back (CreateLabel (m_model.GetCaptions()[index]));
         m_pictures.push_back (ReadTestView::CreatePicture (m_host, *m_panel, reads[index].data, m_model.GetHistory().GetCommonErrors (index)));
+
+        m_pictures.back()->SetGridShown (m_isGrid);
 
         AddStop (*m_pictures.back());
     }
@@ -268,14 +277,6 @@ void TestDiskPage::CreateActions()
 
     AddStop (*m_read);
 
-    if (!m_pictures.empty())
-    {
-        m_grid = m_panel->CreateChild<DxuiButton> (L"Show as grid");
-        m_grid->SetOnClick ([this]() { ToggleGrid(); });
-
-        AddStop (*m_grid);
-    }
-
     if (m_drives.empty())
     {
         m_noDrive = CreateLabel (DiskPageModel::kNoDriveText, DxuiTextRole::Muted);
@@ -314,25 +315,21 @@ void TestDiskPage::CreateWrites()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TestDiskPage::ToggleGrid
+//  TestDiskPage::ShowGrid
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TestDiskPage::ToggleGrid()
+void TestDiskPage::ShowGrid (bool isGrid)
 {
-    bool  isGrid = !m_pictures.front()->IsGridShown();
-
-
+    m_isGrid = isGrid;
 
     for (DiskPicture * picture : m_pictures)
     {
         picture->SetGridShown (isGrid);
     }
 
-    m_grid->SetLabel (isGrid ? L"Show as disk" : L"Show as grid");
     m_host.Invalidate();
 }
-
 
 
 
@@ -385,6 +382,11 @@ int TestDiskPage::PlacePictures (int left, int right, int top)
 
 
 
+    if (m_picker != nullptr)
+    {
+        top = ReadTestView::PlacePicker (*m_panel, *m_picker, m_host.GetScaler(), left, top);
+    }
+
     for (size_t index = 0; index < m_pictures.size(); index++)
     {
         int  x = left + ((int) index % kColumns) * (side + gap);
@@ -436,14 +438,14 @@ int TestDiskPage::PlaceActions (int left, int right, int top)
         x += width + gap;
     }
 
-    for (DxuiButton * button : { m_read, m_grid })
+    for (DxuiButton * button : { m_read })
     {
         if (button == nullptr)
         {
             continue;
         }
 
-        width = (button == m_grid) ? ToPx (ReadTestView::kButtonWidDip) : GetButtonWidthPx (button->GetAccessibleName());
+        width = GetButtonWidthPx (button->GetAccessibleName());
 
         if (x > left && x + width > right)
         {

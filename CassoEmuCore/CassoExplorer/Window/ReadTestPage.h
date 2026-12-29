@@ -14,7 +14,7 @@
 //
 //  The page of a read test. Before the test starts, the page has what it does
 //  and Start. While it runs, the page has the picture of the disk and Stop.
-//  After it ends, the page has the verdict, Save image, a button for each other
+//  After it ends, the page has the verdict, Save disk image, a button for each other
 //  drive that can read the disk, and with unreadable sectors a button for the
 //  recovery scan. The window saves the run.
 //

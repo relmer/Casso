@@ -43,7 +43,7 @@ void ReadTestView::Clear()
     m_pictures = {};
     m_captions = {};
     m_legend   = nullptr;
-    m_grid     = nullptr;
+    m_picker   = nullptr;
     m_heading  = nullptr;
     m_detail   = nullptr;
     m_next     = nullptr;
@@ -144,11 +144,12 @@ DiskPicture * ReadTestView::CreatePicture (IDriveTestHost & host, DxuiScrollPane
             tracks.push_back (track);
         }
 
-        areas.push_back (DiskPictureArea { each.firstTrack, each.lastTrack, each.startTurn, each.sweep, ReadTestVerdict::GetTracksText (tracks) });
+        areas.push_back (DiskPictureArea { each.firstTrack, each.lastTrack, each.startTurn, each.sweep, ReadTestVerdict::GetErrorAreaText (tracks) });
     }
 
-    //  Scattered errors have no place to outline.
-    if (pattern.GetKind() == ErrorKind::Scattered || pattern.IsWeak())
+    //  Scattered errors have no place to outline, and the tracks of a disk that
+    //  may be copy-protected may not be errors.
+    if (pattern.GetKind() == ErrorKind::Scattered || pattern.IsWeak() || !data.GetProtectedTracks().empty())
     {
         areas.clear();
     }
@@ -195,8 +196,8 @@ DiskPictureLegend * ReadTestView::CreateLegend (DxuiScrollPanel & panel)
 //
 //  ReadTestView::CreateBelow
 //
-//  The legend, and the button that changes the pictures to grids. Grids
-//  chosen for a run in progress are also used for its results.
+//  The legend, and Disk | Grid. Grids chosen for a run in progress are also
+//  used for its results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,8 +205,13 @@ void ReadTestView::CreateBelow (DxuiScrollPanel & panel, DiskPictureLegend * leg
 {
     m_legend = legend;
 
-    m_grid = panel.CreateChild<DxuiButton> (L"Show as grid");
-    m_grid->SetOnClick ([this]() { ToggleGrid(); });
+    m_picker = CreatePicker (panel, m_isGrid, [this] (bool isGrid)
+    {
+        m_isGrid = isGrid;
+
+        ApplyGrid();
+        m_host.Invalidate();
+    });
 
     ApplyGrid();
 }
@@ -333,7 +339,7 @@ void ReadTestView::CreateComparison (DxuiScrollPanel & panel, const Side & first
         data.pitch  = timed.pitch;
 
         m_captions[index] = panel.CreateChild<DxuiLabel>();
-        m_captions[index]->SetText (std::format (L"{}: {} unreadable", side->label, counts.unreadable) + (counts.weak > 0 ? std::format (L", {} weak", counts.weak) : L""));
+        m_captions[index]->SetText (side->label + L": " + (counts.HasError() ? ReadTestVerdict::GetCountsText (counts) : std::wstring (L"no errors")));
 
         m_pictures[index] = CreatePicture (m_host, panel, data, common);
         index++;
@@ -551,17 +557,42 @@ void ReadTestView::Highlight (int file)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReadTestView::ToggleGrid
+//  ReadTestView::CreatePicker
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ReadTestView::ToggleGrid()
+DxuiSegmentedControl * ReadTestView::CreatePicker (DxuiScrollPanel & panel, bool isGrid, std::function<void (bool isGrid)> onChange)
 {
-    m_isGrid = !m_isGrid;
+    DxuiSegmentedControl  * picker = panel.CreateChild<DxuiSegmentedControl>();
 
-    ApplyGrid();
 
-    m_host.Invalidate();
+
+    picker->SetSegments ({ L"Disk", L"Grid" });
+    picker->SetSelected (isGrid ? 1 : 0);
+    picker->SetOnChange ([onChange = std::move (onChange)] (int index) { onChange (index == 1); });
+
+    return picker;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::PlacePicker
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ReadTestView::PlacePicker (DxuiScrollPanel & panel, DxuiSegmentedControl & picker, const DxuiDpiScaler & scaler, int left, int top)
+{
+    int  bottom = top + scaler.ToPx (kPickerDip);
+
+
+
+    panel.PlaceChild (picker, RECT { left, top, left + picker.GetMinWidthPx (scaler), bottom });
+
+    return bottom + scaler.ToPx (kRowGapDip);
 }
 
 
@@ -583,8 +614,6 @@ void ReadTestView::ApplyGrid()
             picture->SetGridShown (m_isGrid);
         }
     }
-
-    m_grid->SetLabel (m_isGrid ? L"Show as disk" : L"Show as grid");
 }
 
 
@@ -602,6 +631,11 @@ std::vector<IDxuiControl *> ReadTestView::GetStops() const
     std::vector<IDxuiControl *>  stops;
 
 
+
+    if (m_picker != nullptr)
+    {
+        stops.push_back (m_picker);
+    }
 
     for (DiskPicture * picture : m_pictures)
     {
@@ -668,7 +702,8 @@ ReadTestView::Placed ReadTestView::Place (DxuiScrollPanel & panel, int left, int
     int                    legend  = scaler.ToPx (DiskPictureLegend::kHeightDip);
     bool                   isPair  = m_pictures[1] != nullptr;
     int                    side    = (std::max) (0, isPair ? (right - left - gap) / 2 : (std::min) (scaler.ToPx (kPictureDip), (right - left - gap) * 3 / 5));
-    int                    below   = top + side + rowGap + (isPair ? caption : 0);
+    int                    first   = top;
+    int                    below   = 0;
     Placed                 placed;
 
 
@@ -677,6 +712,9 @@ ReadTestView::Placed ReadTestView::Place (DxuiScrollPanel & panel, int left, int
     {
         return Placed { left, top, top };
     }
+
+    top   = PlacePicker (panel, *m_picker, scaler, left, top);
+    below = top + side + rowGap + (isPair ? caption : 0);
 
     for (size_t index = 0; index < m_pictures.size(); index++)
     {
@@ -697,7 +735,7 @@ ReadTestView::Placed ReadTestView::Place (DxuiScrollPanel & panel, int left, int
 
     placed.bottom       = below + legend;
     placed.columnLeft   = isPair ? left : left + side + gap;
-    placed.columnBottom = isPair ? placed.bottom + gap : top;
+    placed.columnBottom = isPair ? placed.bottom + gap : first;
 
     placed.columnBottom = PlaceLabel (panel, m_heading, placed.columnLeft, right, placed.columnBottom);
     placed.columnBottom = PlaceLabel (panel, m_detail,  placed.columnLeft, right, placed.columnBottom);

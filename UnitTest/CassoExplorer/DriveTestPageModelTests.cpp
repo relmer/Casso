@@ -1736,7 +1736,7 @@ public:
         Assert::IsTrue (model.GetState() == DriveTestState::LoadingModule);
         Assert::IsTrue (model.CanStopAlignment());
         Assert::IsFalse (model.CanStartAlignment());
-        Assert::AreEqual (std::wstring (L"Loading the drive test on the Apple..."), model.GetAlignmentStateText());
+        Assert::AreEqual (std::wstring (L"Loading the test..."), model.GetAlignmentStateText());
 
         model.AddStepReplies ({ replies[0] });
 

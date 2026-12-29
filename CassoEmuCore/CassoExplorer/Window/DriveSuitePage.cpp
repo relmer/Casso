@@ -908,7 +908,7 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
         m_panel->PlaceChild (*m_passesLabel, RECT { left, top, right, top + rowH });
         top += rowH;
 
-        m_panel->PlaceChild (*m_passes, RECT { left, top, (std::min) (right, left + ToPx (kPassesWidthDip)), top + rowH });
+        m_panel->PlaceChild (*m_passes, RECT { left, top, (std::min) (right, left + m_passes->GetMinWidthPx (m_host.GetScaler())), top + rowH });
         top += rowH + gap;
     }
 

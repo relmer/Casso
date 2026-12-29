@@ -75,12 +75,9 @@ public:
     static constexpr int    kChartHeightDip      = 120;
     static constexpr int    kButtonHeightDip     = 28;
     static constexpr int    kButtonWidthDip      = 96;
-    static constexpr int    kPickerWidthDip      = 200;
     static constexpr int    kDriveLabelWidthDip  = 48;
     static constexpr int    kPageWidthDip        = 640;
     static constexpr int    kOptionLabelWidthDip = 72;
-    static constexpr int    kPassPickerWidthDip  = 200;
-    static constexpr int    kPatternWidthDip     = 400;
     static constexpr int    kCheckboxWidthDip    = 320;
     static constexpr int    kGridHeightDip       = 240;
     static constexpr int    kHeatMapHeightDip    = 88;
@@ -89,7 +86,6 @@ public:
     static constexpr int    kWordWidthDip        = 64;
     static constexpr size_t kLongLineChars       = 70;
     static constexpr int    kTrackPickerWidthDip = 140;
-    static constexpr int    kQuarterWidthDip     = 320;
     static constexpr float  kRpmFontDip          = 28.0f;
     static constexpr float  kHeadingFontDip      = 15.0f;
     static constexpr float  kFieldFontDip        = 12.0f;
@@ -150,7 +146,7 @@ public:
     void  ShowSection (Section section);
 
     //  Each picker's selection moved toward its choice.
-    void  Tick (int64_t nowMs);
+    void  Tick (int64_t nowMs) override;
 
     //  The runs' readings and ends taken from the link's thread, and the
     //  controls set from the shown Apple's model.

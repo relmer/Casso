@@ -63,6 +63,7 @@ public:
     void            ClearFocus         () override;
     void            FocusAtPoint       (POINT point) override;
     void            ApplyPending       () override;
+    void            Tick               (int64_t nowMs) override;
     bool            BeginRename        () override;
     bool            IsEditing          () const override;
 

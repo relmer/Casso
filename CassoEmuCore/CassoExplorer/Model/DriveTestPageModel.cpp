@@ -234,7 +234,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (FAILED (hr))
     {
-        Fail (L"The drive test stopped because the link to the Apple failed.");
+        Fail (L"The test stopped because the connection was lost.");
     }
     else if (status.error == CassoLinkHost::kErrorNone)
     {
@@ -465,18 +465,18 @@ std::wstring DriveTestPageModel::GetStateText() const
 
     if (m_kind != DriveTestKind::Speed && m_state != DriveTestState::Idle)
     {
-        return m_drives.empty() ? L"The Apple has no 5.25-inch drive to test." : L"Put a formatted disk in the drive, then press Start.";
+        return m_drives.empty() ? GetNoDriveText() : std::wstring (L"Put a formatted disk in the drive, then press Start.");
     }
 
     switch (m_state)
     {
         case DriveTestState::Idle:
-            text = m_drives.empty() ? L"The Apple has no 5.25-inch drive to test."
-                                    : L"Put a formatted disk in the drive, then press Start.";
+            text = m_drives.empty() ? GetNoDriveText()
+                                    : std::wstring (L"Put a formatted disk in the drive, then press Start.");
             break;
 
         case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
             break;
 
         case DriveTestState::Running:
@@ -497,6 +497,27 @@ std::wstring DriveTestPageModel::GetStateText() const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetNoDriveText
+//
+//  The model without its ROM's version. An unknown model is "this computer".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetNoDriveText() const
+{
+    std::wstring  model = m_computerModel.substr (0, m_computerModel.find (L" ("));
+
+
+
+    return std::format (L"This {} has no 5.25-inch drive to test.", model.empty() ? L"computer" : model);
 }
 
 
@@ -1658,7 +1679,7 @@ std::wstring DriveTestPageModel::GetVerifyStateText() const
             break;
 
         case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
             break;
 
         case DriveTestState::Running:
@@ -2035,7 +2056,7 @@ std::wstring DriveTestPageModel::GetScanStateText() const
             break;
 
         case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
             break;
 
         case DriveTestState::Running:
@@ -2237,7 +2258,7 @@ std::wstring DriveTestPageModel::GetStepperStateText() const
             break;
 
         case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
             break;
 
         case DriveTestState::Running:
@@ -2442,7 +2463,7 @@ std::wstring DriveTestPageModel::GetAlignmentStateText() const
             break;
 
         case DriveTestState::LoadingModule:
-            text = m_isStopping ? L"Stopping..." : L"Loading the drive test on the Apple...";
+            text = m_isStopping ? L"Stopping..." : L"Loading the test...";
             break;
 
         case DriveTestState::Running:

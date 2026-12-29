@@ -2165,7 +2165,11 @@ void CALLBACK DriveTestWindow::OnTickTimer (HWND hwnd, UINT, UINT_PTR timerId, D
         return;
     }
 
-    window->m_testPage.Tick ((int64_t) now);
+    if (window->GetCurrentPane() != nullptr)
+    {
+        window->GetCurrentPane()->Tick ((int64_t) now);
+    }
+
     window->ApplyPending();
     window->Invalidate();
 

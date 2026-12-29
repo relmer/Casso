@@ -411,6 +411,11 @@ public:
     void                    SetController     (DriveController controller) { m_controller = controller; }
     DriveController         GetController     () const { return m_controller; }
 
+    //  The computer's model, for the text of a computer with no drive to test:
+    //  "Apple //c (ROM 3)" is "This Apple //c" there.
+    void                    SetComputerModel  (const std::wstring & model) { m_computerModel = model; }
+    std::wstring            GetNoDriveText    () const;
+
     //  The slot of the drive's controller, for a saved run.
     void                    SetSlot           (Byte slot) { m_slot = slot; }
     Byte                    GetSlot           () const { return m_slot; }
@@ -469,6 +474,7 @@ private:
     std::vector<Byte>                m_alignArea;
     std::vector<Byte>                m_lastStored;
     DriveController                  m_controller       = DriveController::DiskII;
+    std::wstring                     m_computerModel;
     DiagnosticStatus                 m_endStatus        = DiagnosticStatus::Running;
     Byte                             m_slot             = kDefaultSlot;
     DriveSpeedRun                    m_run;

@@ -76,7 +76,6 @@ protected:
     //  the test does.
     void  CreateSetup    (const std::wstring & text, std::function<void()> onStart);
     void  AddButton      (const std::wstring & label, bool isPrimary, std::function<void()> onClick);
-    void  AddGridButton  ();
     void  AddViewStops   ();
     void  CreateDiskView ();
 

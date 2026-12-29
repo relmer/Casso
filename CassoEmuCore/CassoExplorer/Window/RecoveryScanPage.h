@@ -16,7 +16,7 @@
 //  The page of a recovery scan. Before the scan starts, the page has what it
 //  does and Start. While it runs, the page has the picture of the disk and Stop.
 //  After it ends or is stopped, the page has what was recovered, the sectors that
-//  weren't, and Save image. The window saves the run.
+//  weren't, and Save disk image. The window saves the run.
 //
 //  For a drive that isn't verified, a scan with errors has a note that the drive
 //  may be at fault.

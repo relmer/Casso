@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/ReadTestRun.h"
 
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "Core/TextEncoding.h"
 
 
@@ -247,7 +248,7 @@ std::wstring ReadTestRun::GetErrorsText (const ReadTestData & data)
 
 
 
-    return counts.HasError() ? std::format (L"{} weak, {} unreadable so far", counts.weak, counts.unreadable) : L"No retries so far";
+    return counts.HasError() ? ReadTestVerdict::GetCountsText (counts) + L" so far" : L"No retries so far";
 }
 
 

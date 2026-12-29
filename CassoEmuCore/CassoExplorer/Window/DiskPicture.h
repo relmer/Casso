@@ -180,8 +180,8 @@ private:
     //  Shares of the disk's radius.
     static constexpr float    kEdgeShare        = 0.987f;
     static constexpr float    kOuterShare       = 0.953f;
-    static constexpr float    kPitchShare       = 0.0187f;
-    static constexpr float    kThickShare       = 0.0153f;
+    static constexpr float    kPitchShare       = 0.0212f;
+    static constexpr float    kThickShare       = 0.0160f;
     static constexpr float    kHubShare         = 0.193f;
 
     static constexpr double   kTwoPi            = 6.283185307179586;

@@ -521,7 +521,7 @@ std::wstring CrossCheck::GetEndText (DriveSuiteEnd end)
         case DriveSuiteEnd::SpeedRed:    text = L"Stopped after the speed measurement.";                                         break;
         case DriveSuiteEnd::DiskStopped: text = L"Stopped at the disk check, so the disk wasn't formatted. Use a scratch disk that isn't write-protected."; break;
         case DriveSuiteEnd::DriveError:  text = L"Stopped: no disk or no drive was found.";                                      break;
-        case DriveSuiteEnd::LinkFailed:  text = L"Stopped because the link to the Apple failed.";                                break;
+        case DriveSuiteEnd::LinkFailed:  text = L"Stopped because the connection was lost.";                                break;
     }
 
     return text;

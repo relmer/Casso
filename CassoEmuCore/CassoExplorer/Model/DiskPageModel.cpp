@@ -129,9 +129,8 @@ void DiskPageModel::Set (const DiagnosticCatalogData & catalog, const DriveRunsB
     for (const DiskRead & read : m_history.GetReads())
     {
         ReadCounts    counts = read.data.GetCounts();
-        std::wstring  text   = counts.unreadable == 0 && counts.weak == 0 ? std::wstring (L"no errors") : std::format (L"{} unreadable", counts.unreadable);
+        std::wstring  text   = counts.HasError() ? ReadTestVerdict::GetCountsText (counts) : std::wstring (L"no errors");
 
-        text += counts.weak > 0    ? std::format (L", {} weak", counts.weak)        : L"";
         text += counts.notRead > 0 ? std::format (L", {} not read", counts.notRead) : L"";
 
         m_captions.push_back (GetDriveLabel (catalog, read.driveId) + L": " + text);

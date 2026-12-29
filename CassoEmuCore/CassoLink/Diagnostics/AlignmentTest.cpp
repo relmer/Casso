@@ -695,7 +695,7 @@ AlignLevel AlignmentTest::GetWorstLevel (const AlignmentResult & result)
 
 std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
 {
-    const char  * direction = (finding.quarterSteps > 0) ? "hub" : "edge";
+    const char  * direction = (finding.quarterSteps > 0) ? "inward" : "outward";
 
 
 
@@ -707,7 +707,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
                 return "Head centering can't be measured on this disk";
             }
 
-            return (finding.level == AlignLevel::Green) ? std::string ("Head is centered") : std::format ("Head is off center by about {:+.1f} quarter tracks, toward the {}", finding.quarterSteps, direction);
+            return (finding.level == AlignLevel::Green) ? std::string ("Head is centered") : std::format ("Head is off center by about {:+.1f} quarter tracks, {}", finding.quarterSteps, direction);
 
         case AlignFindingKind::Repeatability:
             if (!finding.isMeasured)
@@ -715,7 +715,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
                 return "Stepper repeatability can't be measured on this disk";
             }
 
-            return (finding.level == AlignLevel::Green) ? std::string ("Stepper lands the same from both directions") : std::format ("Stepper lands about {:.1f} quarter tracks differently moving in than moving out", finding.quarterSteps);
+            return (finding.level == AlignLevel::Green) ? std::string ("Stepper lands the same from both directions") : std::format ("Stepper lands about {:.1f} quarter tracks differently moving inward than moving outward", finding.quarterSteps);
 
         case AlignFindingKind::TrackZero:
             switch (finding.level)

@@ -315,7 +315,7 @@ std::wstring RecoveryScanVerdict::GetErrorsText (const RecoveryScanData & data)
 
 
 
-    return counts.unreadable + saved > 0 ? std::format (L"{} recovered, {} unreadable so far", saved, counts.unreadable) : L"No unreadable sectors so far";
+    return counts.unreadable + saved > 0 ? std::format (L"{} recovered, {} so far", GetCount (saved, L"sector", L"sectors"), GetCount (counts.unreadable, L"unreadable sector", L"unreadable sectors")) : L"No unreadable sectors so far";
 }
 
 

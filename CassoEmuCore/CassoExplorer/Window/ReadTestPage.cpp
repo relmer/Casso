@@ -229,7 +229,6 @@ void ReadTestPage::CreateControls()
 
         AddViewStops();
         AddButton (L"Stop", false, [this]() { Stop(); });
-        AddGridButton();
     }
     else
     {
@@ -275,7 +274,7 @@ void ReadTestPage::CreateEnded()
 
     if (m_run.CanSave())
     {
-        AddButton (L"Save image", hasDamage, [this]() { SaveImage(); });
+        AddButton (L"Save disk image...", hasDamage, [this]() { SaveImage(); });
     }
 
     if (hasDamage && m_onRecover)
@@ -299,7 +298,6 @@ void ReadTestPage::CreateEnded()
     }
 
     AddButton (L"Run again", !counts.HasError(), [this]() { Reset(); });
-    AddGridButton();
 }
 
 

@@ -71,12 +71,23 @@ public:
     static std::wstring      GetCompareDetail   (ReadComparison comparison);
     static std::wstring      GetCompareNextStep (ReadComparison comparison);
 
+    //  "3 unreadable sectors, 1 weak sector", without the kind that there are
+    //  none of. Empty for no errors.
+    static std::wstring      GetCountsText      (const ReadCounts & counts);
+
     //  A sector with an error in both tests, or beside one in the other.
     static std::vector<Byte> GetCommonErrors    (const ReadTestData & first, const ReadTestData & second);
 
     //  "Track 3", "Tracks 28 to 34", or "Tracks 3, 17, and 28 to 30", and a
     //  count of the tracks for more than kMaxRanges of them.
     static std::wstring      GetTracksText      (const std::vector<int> & tracks);
+
+    //  The label of an outlined area: "Errors on tracks 28 to 34".
+    static std::wstring      GetErrorAreaText   (const std::vector<int> & tracks);
+
+    //  Every track: "tracks 1, 4, and 9 to 12", or "every other track from 1 to
+    //  33".
+    static std::wstring      GetTrackListText   (const std::vector<int> & tracks);
 
     //  "0 to 3", "5", and "9", and the list of them in one line.
     static std::vector<std::wstring>  GetRanges  (const std::vector<int> & numbers);
@@ -90,6 +101,7 @@ public:
 private:
     static constexpr double           kSameShare     = 0.5;
     static constexpr const wchar_t  * kProtected     = L"This disk may be copy-protected";
+    static constexpr const wchar_t  * kMayBeInvalid  = L"These results may not be valid, because copy protection is often designed to cause read errors.";
     static constexpr const wchar_t  * kProtectedNext = L"These tracks aren't a sign of a bad disk or drive. To test the drive, read a disk that isn't copy-protected.";
 
     static bool          IsError      (ReadClass readClass) { return readClass == ReadClass::Weak || readClass == ReadClass::Unreadable; }

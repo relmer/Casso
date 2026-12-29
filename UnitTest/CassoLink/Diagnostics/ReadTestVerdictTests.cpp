@@ -114,12 +114,12 @@ public:
 
         Assert::IsTrue (data.IsOnlyProtected());
         Assert::AreEqual<std::wstring> (L"This disk may be copy-protected", ReadTestVerdict::GetHeading (data));
-        Assert::AreEqual<std::wstring> (L"Tracks 3 to 4 and 6 have no standard data, which is common on copy-protected disks. The other tracks have no errors.", ReadTestVerdict::GetDetail (data));
+        Assert::AreEqual<std::wstring> (L"These results may not be valid, because copy protection is often designed to cause read errors. Tracks 3 to 4 and 6 have no standard data. The other tracks have no errors.", ReadTestVerdict::GetDetail (data));
         Assert::IsTrue (ReadTestVerdict::GetNextStep (data).starts_with (L"These tracks aren't a sign of a bad disk or drive."));
 
         Assert::IsFalse (mixed.IsOnlyProtected());
         Assert::AreEqual<std::wstring> (L"This disk may be copy-protected", ReadTestVerdict::GetHeading (mixed));
-        Assert::AreEqual<std::wstring> (L"Track 3 has no standard data, which is common on copy-protected disks. On the other tracks, 1 sector is unreadable.", ReadTestVerdict::GetDetail (mixed));
+        Assert::AreEqual<std::wstring> (L"These results may not be valid, because copy protection is often designed to cause read errors. Track 3 has no standard data. On the other tracks, 1 sector is unreadable.", ReadTestVerdict::GetDetail (mixed));
         Assert::IsTrue (ReadTestVerdict::GetNextStep (mixed).starts_with (L"Next, read this disk in another drive"));
 
         //  One sector of the track reads
@@ -134,6 +134,34 @@ public:
         AssertCompare (ReadComparison::Protected,  data, mixed);
         AssertCompare (ReadComparison::FirstDrive, data, MakeData());
     }
+
+
+    TEST_METHOD (GetCountsText_HasUnitsForEachKind)
+    {
+        Assert::AreEqual<std::wstring> (L"3 unreadable sectors, 1 weak sector", ReadTestVerdict::GetCountsText (MakeData ({ { 28, 1 }, { 29, 4 }, { 30, 9 } }, { { 12, 3 } }).GetCounts()));
+        Assert::AreEqual<std::wstring> (L"2 weak sectors",                      ReadTestVerdict::GetCountsText (MakeData ({}, { { 1, 1 }, { 2, 2 } }).GetCounts()));
+        Assert::AreEqual<std::wstring> (L"1 unreadable sector",                 ReadTestVerdict::GetCountsText (MakeData ({ { 1, 1 } }).GetCounts()));
+        Assert::IsTrue                 (ReadTestVerdict::GetCountsText (MakeData().GetCounts()).empty());
+    }
+
+
+
+
+
+    //  The heading has the number of tracks, so the detail has the list.
+    TEST_METHOD (ManyTracks_AreListedInTheDetail)
+    {
+        ReadTestData  errors = MakeData ({ { 1, 0 }, { 5, 9 }, { 12, 3 }, { 20, 7 }, { 31, 2 } });
+
+
+
+        Assert::AreEqual<std::wstring> (L"5 tracks don't read fully", ReadTestVerdict::GetHeading (errors));
+        Assert::IsTrue (ReadTestVerdict::GetDetail (errors).find (L"The errors are on tracks 1, 5, 12, 20, and 31.") != std::wstring::npos);
+        Assert::IsTrue (ReadTestVerdict::GetDetail (MakeProtected ({ 1, 3, 5, 7, 9 })).find (L"5 tracks have no standard data: every other track from 1 to 9.") != std::wstring::npos);
+    }
+
+
+
 
 
     //  The errors have no cause in any text.
@@ -224,6 +252,10 @@ public:
         Assert::AreEqual<std::wstring> (L"Tracks 3 and 9",             ReadTestVerdict::GetTracksText ({ 3, 9 }));
         Assert::AreEqual<std::wstring> (L"Tracks 3, 17, and 28 to 30", ReadTestVerdict::GetTracksText ({ 3, 17, 28, 29, 30 }));
         Assert::AreEqual<std::wstring> (L"5 tracks",                   ReadTestVerdict::GetTracksText ({ 1, 3, 5, 7, 9 }));
+
+        Assert::AreEqual<std::wstring> (L"every other track from 1 to 9", ReadTestVerdict::GetTrackListText ({ 1, 3, 5, 7, 9 }));
+        Assert::AreEqual<std::wstring> (L"tracks 1, 3, 5, 7, and 10",     ReadTestVerdict::GetTrackListText ({ 1, 3, 5, 7, 10 }));
+        Assert::AreEqual<std::wstring> (L"Errors on track 7",             ReadTestVerdict::GetErrorAreaText ({ 7 }));
     }
 
 

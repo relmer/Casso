@@ -23,7 +23,7 @@ struct RecoveryScanData;
 //  ReadTestView
 //
 //  The controls of a read test, for the page of a test and the page of a saved
-//  run: the picture of the disk with its legend at the left, and the text and
+//  run: Disk | Grid, and under it the picture of the disk with its legend, at the left, and the text and
 //  the list of files at the right. With two tests to compare, the two pictures
 //  are side by side and the text is under them. A recovery scan's page has the
 //  same controls, with the classes of the scan.
@@ -41,7 +41,7 @@ public:
     static constexpr int  kGapDip       = 24;
     static constexpr int  kRowGapDip    = 8;
     static constexpr int  kCaptionDip   = 24;
-    static constexpr int  kButtonWidDip = 116;
+    static constexpr int  kPickerDip    = 28;
 
     using MeasureFn = std::function<int (const DxuiLabel & label, int widthPx)>;
 
@@ -51,8 +51,8 @@ public:
         std::wstring  label;
     };
 
-    //  Where the page puts its buttons and the grid button: under the text, at
-    //  columnLeft. bottom is the end of the rest of the view.
+    //  Where the page puts its buttons: under the text, at columnLeft. bottom is
+    //  the end of the rest of the view.
     struct Placed
     {
         int  columnLeft   = 0;
@@ -79,9 +79,8 @@ public:
 
     void  Update (const ReadTestData & data, const ReadTestProgress & progress);
 
-    //  Every stop but the grid button, which comes after them.
-    std::vector<IDxuiControl *>  GetStops      () const;
-    DxuiButton                 * GetGridButton () const { return m_grid; }
+    std::vector<IDxuiControl *>  GetStops  () const;
+    DxuiSegmentedControl       * GetPicker () const { return m_picker; }
 
     Placed  Place (DxuiScrollPanel & panel, int left, int right, int top);
 
@@ -101,12 +100,16 @@ public:
     static DiskPicture        * CreatePicture (IDriveTestHost & host, DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common);
     static DiskPictureLegend  * CreateLegend  (DxuiScrollPanel & panel);
 
+    //  Disk | Grid, for the pictures under it, and its place at the left of
+    //  `top`. PlacePicker returns the top of what follows it.
+    static DxuiSegmentedControl  * CreatePicker (DxuiScrollPanel & panel, bool isGrid, std::function<void (bool isGrid)> onChange);
+    static int                     PlacePicker  (DxuiScrollPanel & panel, DxuiSegmentedControl & picker, const DxuiDpiScaler & scaler, int left, int top);
+
 private:
     void  CreateBelow       (DxuiScrollPanel & panel, DiskPictureLegend * legend);
     void  CreateScanPicture (DxuiScrollPanel & panel, const RecoveryScanData & data);
     void  CreateText        (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next);
     void  Highlight         (int file);
-    void  ToggleGrid        ();
     void  ApplyGrid         ();
     int   PlaceLabel        (DxuiScrollPanel & panel, DxuiLabel * label, int left, int right, int top) const;
 
@@ -116,7 +119,7 @@ private:
     std::array<DiskPicture *, 2>                 m_pictures = {};
     std::array<DxuiLabel *, 2>                   m_captions = {};
     DiskPictureLegend                          * m_legend   = nullptr;
-    DxuiButton                                 * m_grid     = nullptr;
+    DxuiSegmentedControl                       * m_picker   = nullptr;
     DxuiLabel                                  * m_heading  = nullptr;
     DxuiLabel                                  * m_detail   = nullptr;
     DxuiLabel                                  * m_next     = nullptr;

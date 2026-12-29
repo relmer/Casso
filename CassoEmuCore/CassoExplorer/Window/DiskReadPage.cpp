@@ -178,24 +178,6 @@ void DiskReadPage::AddButton (const std::wstring & label, bool isPrimary, std::f
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskReadPage::AddGridButton
-//
-//  The view's button, last in the row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskReadPage::AddGridButton()
-{
-    AddStop (*m_view.GetGridButton());
-    m_buttons.push_back (Button { m_view.GetGridButton(), ToPx (ReadTestView::kButtonWidDip) });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DiskReadPage::AddViewStops
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -280,7 +262,7 @@ void DiskReadPage::SaveImage (const BuildFn & build, const ReadCounts & counts)
                               FileDialogFilter { L"ProDOS-order images (*.po)", L"*.po" } };
     spec.defaultExtension = L"dsk";
     spec.defaultFileName  = L"Disk.dsk";
-    spec.title            = L"Save image";
+    spec.title            = L"Save disk image";
     spec.content          = FileDialogContent::Images;
 
     hr = m_context.dialogs.PickFileToSave (m_host.GetHwnd(), spec, picked, isChosen);
@@ -297,13 +279,13 @@ void DiskReadPage::SaveImage (const BuildFn & build, const ReadCounts & counts)
 
     if (counts.unreadable + counts.notRead > 0)
     {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, GetMissingText (counts), L"Save image", MB_OK | MB_ICONINFORMATION, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, GetMissingText (counts), L"Save disk image", MB_OK | MB_ICONINFORMATION, {}, -1);
     }
 
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The image couldn't be saved.", L"Save image", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The image couldn't be saved.", L"Save disk image", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return;

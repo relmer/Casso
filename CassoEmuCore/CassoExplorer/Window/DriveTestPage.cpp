@@ -574,7 +574,7 @@ void DriveTestPage::Layout (const RECT & content)
     if (m_isPickerShown)
     {
         m_panel->PlaceChild (*m_driveLabel, RECT { left, top, left + labelW, top + pickerH });
-        m_panel->PlaceChild (*m_drives,     RECT { left + labelW, top, left + labelW + scaler.ToPx (kPickerWidthDip), top + pickerH });
+        m_panel->PlaceChild (*m_drives,     RECT { left + labelW, top, left + labelW + m_drives->GetMinWidthPx (scaler), top + pickerH });
         top += pickerH + scaler.ToPx (kSectionGapDip);
     }
 
@@ -676,11 +676,11 @@ int DriveTestPage::LayoutVerify (int left, int right, int top)
     top += scaler.ToPx (kHeadingHeightDip) + gap;
 
     m_panel->PlaceChild (*m_passesLabel, RECT { left, top, left + labelW, top + buttonH });
-    m_panel->PlaceChild (*m_passes,      RECT { left + labelW, top, left + labelW + scaler.ToPx (kPassPickerWidthDip), top + buttonH });
+    m_panel->PlaceChild (*m_passes,      RECT { left + labelW, top, left + labelW + m_passes->GetMinWidthPx (scaler), top + buttonH });
     top += buttonH + gap;
 
     m_panel->PlaceChild (*m_patternLabel, RECT { left, top, left + labelW, top + buttonH });
-    m_panel->PlaceChild (*m_pattern,      RECT { left + labelW, top, left + labelW + scaler.ToPx (kPatternWidthDip), top + buttonH });
+    m_panel->PlaceChild (*m_pattern,      RECT { left + labelW, top, left + labelW + m_pattern->GetMinWidthPx (scaler), top + buttonH });
     top += buttonH + gap;
 
     m_panel->PlaceChild (*m_neighbor, RECT { left, top, left + scaler.ToPx (kCheckboxWidthDip), top + buttonH });
@@ -849,7 +849,7 @@ int DriveTestPage::LayoutCapture (int left, int right, int top)
 
     m_panel->PlaceChild (*m_trackLabel,     RECT { left, top, left + labelW, top + buttonH });
     m_panel->PlaceChild (*m_captureTrack,   RECT { left + labelW, top, left + labelW + trackW, top + buttonH });
-    m_panel->PlaceChild (*m_captureQuarter, RECT { left + labelW + trackW + gap, top, left + labelW + trackW + gap + scaler.ToPx (kQuarterWidthDip), top + buttonH });
+    m_panel->PlaceChild (*m_captureQuarter, RECT { left + labelW + trackW + gap, top, left + labelW + trackW + gap + m_captureQuarter->GetMinWidthPx (scaler), top + buttonH });
     top += buttonH + gap;
 
     m_panel->PlaceChild (*m_capture,     RECT { left, top, left + buttonW, top + buttonH });
@@ -945,7 +945,8 @@ void DriveTestPage::Update (const std::wstring & linkId, bool visible)
 
         if (session != nullptr)
         {
-            GetRun().model.SetController (DriveTestPageModel::GetControllerType (session->GetClient(), (Byte) slot));
+            GetRun().model.SetController    (DriveTestPageModel::GetControllerType (session->GetClient(), (Byte) slot));
+            GetRun().model.SetComputerModel (session->GetClient().GetModelName());
         }
     }
 

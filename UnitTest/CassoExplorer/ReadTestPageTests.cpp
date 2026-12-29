@@ -102,6 +102,31 @@ public:
     }
 
 
+
+
+
+    static void  PressKeyOnPicker (ReadTestPage & page, WPARAM vk)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+
+        while (page.GetFocusedControl() != page.GetView().GetPicker())
+        {
+            Assert::IsTrue (page.HandleTabKey (key), L"Tab visits Disk | Grid");
+        }
+
+        key.vk = vk;
+        Assert::IsTrue (page.HandleKey (key));
+    }
+
+
     TEST_METHOD (Walk_EachState_VisitsEveryControl)
     {
         ExplorerWindowPartsRig           rig;
@@ -190,7 +215,7 @@ public:
     }
 
 
-    TEST_METHOD (ShowAsGrid_ChangesThePicture_AndBack)
+    TEST_METHOD (DiskOrGrid_ChangesThePicture_ByTheArrowKeys)
     {
         ExplorerWindowPartsRig           rig;
         FakeDriveTestHost                host;
@@ -203,13 +228,14 @@ public:
         page.Open (MakeDrive ("d1", 1, L"Built-in"));
         RunTest (page, false);
 
-        Press (page, L"Show as grid");
+        PressKeyOnPicker (page, VK_RIGHT);
         Assert::IsTrue (page.GetView().GetPicture (0)->IsGridShown());
 
         RunTest (page, false);
         Assert::IsTrue (page.GetView().GetPicture (0)->IsGridShown(), L"the next run's results are a grid too");
 
-        Press (page, L"Show as disk");
+        Assert::AreEqual (1, page.GetView().GetPicker()->GetSelected());
+        PressKeyOnPicker (page, VK_LEFT);
         Assert::IsFalse (page.GetView().GetPicture (0)->IsGridShown());
     }
 

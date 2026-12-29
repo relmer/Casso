@@ -60,6 +60,29 @@ std::wstring ReadTestVerdict::GetHeading (const ReadTestData & data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestVerdict::GetCountsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::GetCountsText (const ReadCounts & counts)
+{
+    std::wstring  text;
+
+
+
+    text += counts.unreadable > 0 ? GetCount (counts.unreadable, L"unreadable sector", L"unreadable sectors") : L"";
+    text += counts.unreadable > 0 && counts.weak > 0 ? L", " : L"";
+    text += counts.weak > 0 ? GetCount (counts.weak, L"weak sector", L"weak sectors") : L"";
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestVerdict::GetErrorText
 //
 //  Empty for no errors.
@@ -97,7 +120,8 @@ std::wstring ReadTestVerdict::GetErrorText (int unreadable, int weak)
 //  ReadTestVerdict::GetDetail
 //
 //  The pattern of the errors isn't in the text of a disk with protected tracks,
-//  since those tracks are most of it.
+//  since those tracks are most of it. Tracks that GetTracksText only counts
+//  are listed here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -109,6 +133,7 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
     std::vector<int>  tracks   = data.GetProtectedTracks();
     std::wstring      others   = GetErrorText (counts.unreadable - (int) tracks.size() * ReadTestData::kSectorsPerTrack, counts.weak);
     bool              isClean  = data.IsOnlyProtected() && counts.good > 0 && counts.notRead == 0;
+    bool              isLong   = false;
 
 
 
@@ -119,13 +144,17 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
 
     if (!tracks.empty())
     {
-        text     = GetTracksText (tracks) + (tracks.size() == 1 ? L" has" : L" have") + L" no standard data, which is common on copy-protected disks.";
+        isLong   = GetRanges (tracks).size() > kMaxRanges;
+        text     = std::wstring (kMayBeInvalid) + L" " + GetTracksText (tracks) + (tracks.size() == 1 ? L" has" : L" have") + L" no standard data";
+        text    += isLong  ? L": " + GetTrackListText (tracks) + L"." : L".";
         text    += isClean ? L" The other tracks have no errors." : !others.empty() ? L" On the other tracks, " + others : L"";
         pattern  = L"";
     }
     else if (counts.HasError())
     {
-        text = GetErrorText (counts.unreadable, counts.weak);
+        tracks = ErrorPattern::Find (data).GetTracks();
+        text   = GetErrorText (counts.unreadable, counts.weak);
+        text  += GetRanges (tracks).size() > kMaxRanges ? L" The errors are on " + GetTrackListText (tracks) + L"." : L"";
     }
     else if (counts.notRead == 0 && data.status == DiagnosticStatus::Complete)
     {
@@ -189,7 +218,7 @@ std::wstring ReadTestVerdict::GetPatternText (const ErrorPattern & pattern)
 
     switch (pattern.GetKind())
     {
-        case ErrorKind::Line:       text = L"The errors are in a line toward the hub.";  break;
+        case ErrorKind::Line:       text = L"The errors are in a line across the tracks."; break;
         case ErrorKind::Spot:       text = L"The errors are in one spot.";               break;
         case ErrorKind::Ring:       text = L"The errors cover whole tracks.";            break;
         case ErrorKind::Scattered:  text = L"The errors are scattered.";                 break;
@@ -490,7 +519,7 @@ std::wstring ReadTestVerdict::GetCompareDetail (ReadComparison comparison)
             break;
 
         case ReadComparison::Protected:
-            text = L"In both drives, whole tracks have no standard data, which is common on copy-protected disks.";
+            text = std::wstring (kMayBeInvalid) + L" In both drives, whole tracks have no standard data.";
             break;
 
         case ReadComparison::Undetermined:
@@ -523,7 +552,7 @@ std::wstring ReadTestVerdict::GetCompareNextStep (ReadComparison comparison)
     switch (comparison)
     {
         case ReadComparison::Disk:
-            text = L"Save an image first. Then run format and verify, which erases the disk, to find out whether it can be used again.";
+            text = L"Save a disk image first. Then run format and verify, which erases the disk, to find out whether it can be used again.";
             break;
 
         case ReadComparison::FirstDrive:
@@ -568,6 +597,54 @@ std::wstring ReadTestVerdict::GetTracksText (const std::vector<int> & tracks)
     }
 
     return (tracks.size() == 1 ? L"Track " : L"Tracks ") + JoinRanges (ranges);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestVerdict::GetErrorAreaText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::GetErrorAreaText (const std::vector<int> & tracks)
+{
+    return L"Errors on " + GetTrackListText (tracks);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestVerdict::GetTrackListText
+//
+//  A disk protected on every other track has too many numbers to read as a
+//  list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::GetTrackListText (const std::vector<int> & tracks)
+{
+    constexpr int  kEveryOther  = 2;
+    bool           isEveryOther = tracks.size() > kMaxRanges;
+
+
+
+    for (size_t at = 1; at < tracks.size(); at++)
+    {
+        isEveryOther = isEveryOther && tracks[at] == tracks[at - 1] + kEveryOther;
+    }
+
+    if (isEveryOther)
+    {
+        return std::format (L"every other track from {} to {}", tracks.front(), tracks.back());
+    }
+
+    return (tracks.size() == 1 ? L"track " : L"tracks ") + JoinRanges (GetRanges (tracks));
 }
 
 

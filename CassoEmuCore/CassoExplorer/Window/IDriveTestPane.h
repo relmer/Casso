@@ -41,6 +41,9 @@ public:
     //  text box. False for a page that has no label to rename.
     virtual bool            BeginRename        ()                             { return false; }
 
+    //  Moves the animations of the page's controls to `nowMs`.
+    virtual void            Tick               (int64_t nowMs)                { (void) nowMs; }
+
     //  Whether a rename is under way or a drop-down's list is open, so Escape
     //  cancels it instead of closing the window.
     virtual bool            IsEditing          () const                       { return false; }

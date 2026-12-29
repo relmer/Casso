@@ -431,7 +431,7 @@ public:
         Assert::AreEqual (std::wstring (L"Boot disk"), model.GetHeader().title);
         Assert::AreEqual (std::wstring (L"Side B"), model.GetHeader().parts[0]);
         Assert::AreEqual (std::wstring (L"Read in 2 drives"), model.GetHeader().parts[1]);
-        Assert::AreEqual (std::wstring (L"External: 2 unreadable"), model.GetCaptions()[0]);
+        Assert::AreEqual (std::wstring (L"External: 2 unreadable sectors"), model.GetCaptions()[0]);
         Assert::IsTrue (model.GetOtherSideText().starts_with (L"Side A: Good."), model.GetOtherSideText().c_str());
 
         model.Set (world.store.GetCatalog(), world.runs, Select (DriveTestNodeKind::DiskDrive, kB, world.d1));

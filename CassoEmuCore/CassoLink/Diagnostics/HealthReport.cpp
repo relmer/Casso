@@ -1141,8 +1141,8 @@ void HealthReport::AppendAlignment (std::string & out, const Latest & latest)
 
     AppendAlignmentChart (out, run);
 
-    out += "<p class=\"note\">Each row is a track. A mark is the head's position error there, in quarter tracks: 0 is centered, negative is toward the edge of the disk, "
-           "and positive is toward the hub. A dot is after the arm moved toward the hub, and a ring is after it moved toward the edge.</p>\n";
+    out += "<p class=\"note\">Each row is a track. A mark is the head's position error there, in quarter tracks: 0 is centered, negative is outward, "
+           "and positive is inward. A dot is after the head moved inward, and a ring is after it moved outward.</p>\n";
 
 Error:
     return;

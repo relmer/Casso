@@ -3,6 +3,7 @@
 #include "CassoExplorer/Window/RecoveryScanPage.h"
 
 #include "CassoLink/Diagnostics/ReadTestData.h"
+#include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "Core/TextEncoding.h"
 
 
@@ -191,7 +192,6 @@ void RecoveryScanPage::CreateControls()
 
         AddViewStops();
         AddButton (L"Stop", false, [this]() { Stop(); });
-        AddGridButton();
     }
     else
     {
@@ -227,11 +227,10 @@ void RecoveryScanPage::CreateEnded()
 
     if (canSave)
     {
-        AddButton (L"Save image", true, [this]() { SaveImage(); });
+        AddButton (L"Save disk image...", true, [this]() { SaveImage(); });
     }
 
     AddButton (L"Run again", !canSave, [this]() { Reset(); });
-    AddGridButton();
 }
 
 
@@ -247,12 +246,23 @@ void RecoveryScanPage::CreateEnded()
 std::wstring RecoveryScanPage::GetNote() const
 {
     RecoveryCounts  counts     = m_run.GetData().GetCounts();
+    std::wstring    text;
     bool            hasErrors  = counts.recovered + counts.reconstructed + counts.unreadable > 0;
     bool            isVerified = m_isVerified && m_isVerified (m_drive.id);
 
 
 
-    return hasErrors && !isVerified ? TextEncoding::Utf8ToWide (DiskRecoveryScan::GetUnverifiedDriveText()) : L"";
+    if (m_run.CanSave())
+    {
+        text = RecoveryScanVerdict::kSavedText;
+    }
+
+    if (hasErrors && !isVerified)
+    {
+        text += (text.empty() ? L"" : L"\n\n") + TextEncoding::Utf8ToWide (DiskRecoveryScan::GetUnverifiedDriveText());
+    }
+
+    return text;
 }
 
 

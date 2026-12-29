@@ -63,7 +63,7 @@ private:
     int   PlacePictures  (int left, int right, int top);
     int   PlaceActions   (int left, int right, int top);
     int   PlaceText      (DxuiLabel * label, int left, int right, int top);
-    void  ToggleGrid     ();
+    void  ShowGrid       (bool isGrid);
     void  Rename         (const std::wstring & label);
     bool  CanRead        (const std::string & driveId) const;
 
@@ -72,13 +72,14 @@ private:
     DriveTestSelection                       m_selection;
     std::vector<ReadTestDrives::DriveRef>    m_drives;
     size_t                                   m_drive      = 0;
+    bool                                     m_isGrid     = false;
     std::string                              m_pendingId;
     std::vector<DiskPicture *>               m_pictures;
     std::vector<DxuiLabel *>                 m_captions;
     std::vector<WriteRow>                    m_writes;
     DiskPictureLegend                      * m_legend     = nullptr;
     DiskFileList                           * m_files      = nullptr;
-    DxuiButton                             * m_grid       = nullptr;
+    DxuiSegmentedControl                   * m_picker     = nullptr;
     DxuiButton                             * m_read       = nullptr;
     DxuiComboBox                           * m_driveBox   = nullptr;
     DxuiLabel                              * m_driveLabel = nullptr;

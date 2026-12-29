@@ -185,7 +185,7 @@ std::wstring DriveAlignmentChart::GetTipText (int col, int row) const
 
     for (bool isMovingIn : { true, false })
     {
-        text += isMovingIn ? L"\nAfter moving in: " : L"\nAfter moving out: ";
+        text += isMovingIn ? L"\nAfter moving inward: " : L"\nAfter moving outward: ";
 
         if (!TryGetError ((size_t) row, isMovingIn, quarters))
         {
@@ -284,7 +284,7 @@ void DriveAlignmentChart::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer
     {
         PaintMark (x + ring, (float) bounds.top + height / 2.0f, isMovingIn, painter, theme);
 
-        text.DrawString (isMovingIn ? L"After moving toward the hub" : L"After moving toward the edge", x + ring * 3.0f, (float) bounds.top, keyW, height,
+        text.DrawString (isMovingIn ? L"After moving inward" : L"After moving outward", x + ring * 3.0f, (float) bounds.top, keyW, height,
                          theme.Foreground(), font, DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
         x += keyW + ring * 3.0f;
@@ -373,11 +373,11 @@ void DriveAlignmentChart::PaintAxis (IDxuiPainter & painter, IDxuiTextRenderer &
                          DxuiTheme::GetUiFace(), align, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     }
 
-    text.DrawString (L"Toward the edge", (float) plot.left, bottom + height, width, height, theme.ForegroundMuted(), font,
+    text.DrawString (L"Outward", (float) plot.left, bottom + height, width, height, theme.ForegroundMuted(), font,
                      DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     text.DrawString (L"Head position error, in quarter tracks", (float) plot.left, bottom + height, width, height, theme.Foreground(), font,
                      DxuiTheme::GetUiFace(), DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    text.DrawString (L"Toward the hub", (float) plot.left, bottom + height, width, height, theme.ForegroundMuted(), font,
+    text.DrawString (L"Inward", (float) plot.left, bottom + height, width, height, theme.ForegroundMuted(), font,
                      DxuiTheme::GetUiFace(), DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 }
 
