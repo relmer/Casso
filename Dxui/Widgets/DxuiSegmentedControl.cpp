@@ -38,37 +38,50 @@ DxuiSegmentedControl::DxuiSegmentedControl()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiSegmentedControl::GetMinWidthPx
+//  DxuiSegmentedControl::MeasureSegments
 //
-//  Each segment is as wide as the widest label, its badge and gap included,
-//  plus a pad on both sides between the text and the pill's rounded
-//  ends; then the inset on both sides.
+//  Each segment's width at its label: the label, its badge and gap, and a pad
+//  on both sides between the text and the pill's rounded ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DxuiSegmentedControl::GetMinWidthPx (const DxuiDpiScaler & scaler) const
+void DxuiSegmentedControl::MeasureSegments()
 {
-    float   widest = 0.0f;
-    size_t  i      = 0;
+    m_naturalDip.assign (m_labels.size(), 0.0f);
+    m_totalDip = 0.0f;
 
-
-
-    for (i = 0; i < m_labels.size(); i++)
+    for (size_t i = 0; i < m_labels.size(); i++)
     {
         float    widthDip = 0.0f;
         HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (m_labels[i].c_str(), kLabelFontDip, DxuiTheme::kBodyFace, DxuiFontWeight::Normal, widthDip);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        if (i < m_badges.size() && !m_badges[i].empty())
+        if (!m_badges[i].empty())
         {
             widthDip += s_kBadgeGapDip + s_kBadgeDip;
         }
 
-        widest = (std::max) (widest, widthDip);
+        m_naturalDip[i] = widthDip + 2.0f * s_kSegmentPadDip;
+        m_totalDip     += m_naturalDip[i];
     }
+}
 
-    return (int) std::ceil (scaler.ToPxf ((widest + 2.0f * s_kSegmentPadDip) * (float) m_labels.size() + 2.0f * s_kPillInsetDip));
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiSegmentedControl::GetMinWidthPx
+//
+//  Every segment at its label's width, and the inset on both sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiSegmentedControl::GetMinWidthPx (const DxuiDpiScaler & scaler) const
+{
+    return (int) std::ceil (scaler.ToPxf (m_totalDip + 2.0f * s_kPillInsetDip));
 }
 
 
@@ -92,6 +105,8 @@ void DxuiSegmentedControl::SetSegments (std::vector<std::wstring> labels)
     m_pressed   = -1;
     m_pillPos   = 0.0f;
     m_isSliding = false;
+
+    MeasureSegments();
 }
 
 
@@ -270,17 +285,81 @@ void DxuiSegmentedControl::Tick (int64_t nowMs)
 //
 //  DxuiSegmentedControl::GetSegmentWidth
 //
-//  The segments split the capsule inside the pill's inset evenly.
+//  In pixels. The segments split the capsule inside the pill's inset evenly
+//  when the widest label fits in its share. Otherwise each has its label's
+//  width and an even share of what is left, or less than its label's width in
+//  a control narrower than GetMinWidthPx.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float DxuiSegmentedControl::GetSegmentWidth() const
+float DxuiSegmentedControl::GetSegmentWidth (size_t index) const
 {
-    float  inner = static_cast<float> (m_boundsDip.right - m_boundsDip.left) - 2.0f * m_scaler.ToPxf (s_kPillInsetDip);
+    float  count  = static_cast<float> (m_naturalDip.size());
+    float  inner  = (std::max) (0.0f, static_cast<float> (m_boundsDip.right - m_boundsDip.left) - 2.0f * m_scaler.ToPxf (s_kPillInsetDip));
+    float  total  = m_scaler.ToPxf (m_totalDip);
+    float  widest = 0.0f;
+    float  width  = 0.0f;
 
 
 
-    return m_labels.empty() ? 0.0f : std::max (inner, 0.0f) / static_cast<float> (m_labels.size());
+    if (index >= m_naturalDip.size())
+    {
+        return 0.0f;
+    }
+
+    widest = m_scaler.ToPxf (*std::max_element (m_naturalDip.begin(), m_naturalDip.end()));
+    width  = m_scaler.ToPxf (m_naturalDip[index]);
+
+    if (widest <= inner / count)
+    {
+        width = inner / count;
+    }
+    else if (total <= inner)
+    {
+        width += (inner - total) / count;
+    }
+    else
+    {
+        width *= inner / total;
+    }
+
+    return width;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiSegmentedControl::GetSegmentSpan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiSegmentedControl::Span DxuiSegmentedControl::GetSegmentSpan (float position) const
+{
+    size_t  first    = static_cast<size_t> ((std::max) (0.0f, std::floor (position)));
+    float   fraction = (std::max) (0.0f, position - static_cast<float> (first));
+    float   next     = GetSegmentWidth (first + 1);
+    Span    span;
+
+
+
+    span.left  = static_cast<float> (m_boundsDip.left) + m_scaler.ToPxf (s_kPillInsetDip);
+    span.width = GetSegmentWidth (first);
+
+    for (size_t i = 0; i < first; i++)
+    {
+        span.left += GetSegmentWidth (i);
+    }
+
+    if (fraction > 0.0f)
+    {
+        span.left  += span.width * fraction;
+        span.width += (next - span.width) * fraction;
+    }
+
+    return span;
 }
 
 
@@ -298,16 +377,20 @@ float DxuiSegmentedControl::GetSegmentWidth() const
 
 int DxuiSegmentedControl::HitTest (int x, int y) const
 {
-    float  segment = GetSegmentWidth();
-    float  left    = static_cast<float> (m_boundsDip.left) + m_scaler.ToPxf (s_kPillInsetDip);
-    int    hit     = -1;
+    int  hit = -1;
 
 
 
-    if (m_enabled && segment > 0.0f &&
+    if (m_enabled && GetSegmentWidth (0) > 0.0f &&
         x >= m_boundsDip.left && x < m_boundsDip.right && y >= m_boundsDip.top && y < m_boundsDip.bottom)
     {
-        hit = std::clamp (static_cast<int> ((static_cast<float> (x) - left) / segment), 0, static_cast<int> (m_labels.size()) - 1);
+        for (hit = 0; hit + 1 < static_cast<int> (m_labels.size()); hit++)
+        {
+            if (static_cast<float> (x) < GetSegmentSpan (static_cast<float> (hit + 1)).left)
+            {
+                break;
+            }
+        }
     }
 
     return hit;
@@ -492,7 +575,7 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     float    width   = static_cast<float> (m_boundsDip.right  - m_boundsDip.left);
     float    height  = static_cast<float> (m_boundsDip.bottom - m_boundsDip.top);
     float    inset   = m_scaler.ToPxf (s_kPillInsetDip);
-    float    segment = GetSegmentWidth();
+    Span     span;
     float    inner   = height - 2.0f * inset;
     float    ringGap = m_scaler.ToPxf (s_kRingGapDip);
     float    fontPx  = m_scaler.ToPxf (kLabelFontDip);
@@ -500,20 +583,22 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
 
 
 
-    if (width > 0.0f && height > 0.0f && segment > 0.0f)
+    if (width > 0.0f && height > 0.0f && GetSegmentWidth (0) > 0.0f)
     {
         painter.FillRoundedRect    (left, top, width, height, height / 2.0f, theme.BackgroundElevated());
         painter.OutlineRoundedRect (left, top, width, height, height / 2.0f, m_scaler.ToPxf (s_kRingDip), theme.ButtonBorder());
 
         if (m_hover >= 0 && m_hover != m_selected && m_enabled && IsSegmentEnabled (m_hover))
         {
-            painter.FillRoundedRect (left + inset + segment * static_cast<float> (m_hover), top + inset, segment, inner, inner / 2.0f,
+            span = GetSegmentSpan (static_cast<float> (m_hover));
+            painter.FillRoundedRect (span.left, top + inset, span.width, inner, inner / 2.0f,
                                      m_pressed == m_hover ? DxuiColor::Darken (theme.HoverBackground(), s_kPressedScale) : theme.HoverBackground());
         }
 
         if (m_selected >= 0)
         {
-            painter.FillRoundedRect (left + inset + segment * m_pillPos, top + inset, segment, inner, inner / 2.0f,
+            span = GetSegmentSpan (m_pillPos);
+            painter.FillRoundedRect (span.left, top + inset, span.width, inner, inner / 2.0f,
                                      m_enabled ? theme.SelectionBackground() : theme.ButtonIdle());
         }
 
@@ -523,15 +608,17 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
                             : (i == m_selected || i == m_hover) ? theme.Foreground()
                             : theme.ForegroundMuted();
 
+            span = GetSegmentSpan (static_cast<float> (i));
+
             if (i < static_cast<int> (m_badges.size()) && !m_badges[static_cast<size_t> (i)].empty())
             {
-                PaintBadgedLabel (painter, text, theme, i, left + inset + segment * static_cast<float> (i), top, segment, height, color, fontPx);
+                PaintBadgedLabel (painter, text, theme, i, span.left, top, span.width, height, color, fontPx);
                 continue;
             }
 
             hr = text.DrawString (m_labels[static_cast<size_t> (i)].c_str(),
-                                  left + inset + segment * static_cast<float> (i), top,
-                                  segment, height,
+                                  span.left, top,
+                                  span.width, height,
                                   color, fontPx, DxuiTheme::kBodyFace,
                                   DxuiTextHAlign::Center, DxuiTextVAlign::Center);
             IGNORE_RETURN_VALUE (hr, S_OK);
@@ -607,6 +694,8 @@ void DxuiSegmentedControl::SetBadge (int index, const std::wstring & count, Dxui
         m_badges[static_cast<size_t> (index)]          = count;
         m_badgeSeverities[static_cast<size_t> (index)] = severity;
         m_badgeErrorArgb                               = errorArgb;
+
+        MeasureSegments();
     }
 }
 

@@ -12,8 +12,9 @@
 //
 //  DxuiSegmentedControl
 //
-//  A capsule divided into equal segments, one of them selected, as iOS's
-//  segmented control. The selected segment sits under a raised pill, and a
+//  A capsule divided into segments, one of them selected, as iOS's
+//  segmented control. The segments are equal widths when every label fits
+//  in one, and otherwise each is sized to its label. The selected segment sits under a raised pill, and a
 //  new selection slides the pill from where it is to the new segment; with
 //  the system's animations off it jumps. A click selects the segment under
 //  it, and Left, Right, Home and End move the selection while the control
@@ -56,7 +57,8 @@ public:
     void  SetAnimationsEnabled (bool on) { m_animationsEnabled = on; }
 
     // The narrowest width, in pixels, at which every segment's label fits on
-    // one line, measured without a renderer; segments are equal widths.
+    // one line, measured without a renderer. At that width each segment is
+    // as wide as its label, its badge, and a pad at each end.
     int   GetMinWidthPx (const DxuiDpiScaler & scaler) const;
 
     const std::vector<std::wstring> & GetSegments   () const { return m_labels;   }
@@ -68,6 +70,16 @@ public:
     // between two while it slides.
     float  GetPillPosition () const { return m_pillPos; }
     bool   WantsTick       () const { return m_isSliding; }
+
+    // A segment's left edge and width in pixels, by index, with a fraction
+    // for a place between two segments.
+    struct Span
+    {
+        float  left  = 0.0f;
+        float  width = 0.0f;
+    };
+
+    Span   GetSegmentSpan (float position) const;
 
     int    HitTest       (int x, int y) const;
     void   SetMouseHover (int x, int y);
@@ -90,7 +102,8 @@ public:
 private:
     void   Commit          (int newIndex);
     void   StartSlide      ();
-    float  GetSegmentWidth () const;
+    void   MeasureSegments ();
+    float  GetSegmentWidth (size_t index) const;
     int    FindEnabled     (int from, int step) const;
     void   PaintBadgedLabel (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int index, float left, float top, float width, float height,
                              uint32_t color, float fontPx);
@@ -100,6 +113,8 @@ private:
 
     std::vector<std::wstring>  m_labels;
     std::vector<bool>          m_isSegmentEnabled;
+    std::vector<float>         m_naturalDip;
+    float                      m_totalDip          = 0.0f;
     std::vector<std::wstring>  m_badges;
     std::vector<DxuiSeverity>  m_badgeSeverities;
     uint32_t                   m_badgeErrorArgb    = 0;
