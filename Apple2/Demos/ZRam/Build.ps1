@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     zram-test measures the Z80 on an Applied Engineering Z-RAM in a //c: the
-    $Cn page that starts it, and how fast it runs.
+    $Cn page that starts it, and how fast it runs. zram-timing times single Z80
+    instructions on the same board.
 
     The finished .dsk image goes up to Apple2\Demos, beside the other demo
     disks.
@@ -33,7 +34,8 @@ $demoDir  = Join-Path $repoRoot 'Apple2\Demos'
 $rel      = 'ZRam'
 
 $disks = @(
-    @{ Src = 'zram-test.a65'; Script = 'BuildDirectBootDisk.ps1' }
+    @{ Src = 'zram-test.a65';   Script = 'BuildDirectBootDisk.ps1' }
+    @{ Src = 'zram-timing.a65'; Script = 'BuildDirectBootDisk.ps1' }
 )
 
 foreach ($d in $disks)

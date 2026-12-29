@@ -1,0 +1,388 @@
+; Times single Z80 instructions on an Applied Engineering Z-RAM in a real
+; Apple //c. zram-test.a65 found the page that starts the Z80 and its speed in
+; three loops. This program times many more instructions, so that a rule for the
+; board's wait states can be checked against each of them.
+;
+; Each test is one short run of Z80 instructions, repeated to fill a block. The
+; Z80 counts how many times it can run the block in 64 video frames, about 1.1
+; seconds. Test 00 is an empty block, so the time of a block is the difference
+; between its test and test 00.
+;
+; The screen has each test's number and its count in hexadecimal, and at the end
+; the 16-bit sum of the counts, to check a copy of the numbers against.
+;
+; Build: Build.ps1 in this folder. The disk boots by itself.
+    .org $6000
+
+; Firmware
+HOME    = $FC58
+INIT    = $FB2F
+SETVID  = $FE93
+PRBYTE  = $FDDA
+COUT    = $FDED
+
+; Soft switches of the //c, as in zram-test.a65
+SETIOUDIS = $C07E
+CLRIOUDIS = $C07F
+DISVBL    = $C05A
+ENVBL     = $C05B
+
+; The Z80's address 0 is $1000
+Z80CODE  = $1000
+Z80PAGE1 = Z80CODE+$0B          ; the page it writes to when it starts
+Z80PAGE2 = Z80CODE+$5E          ; and after each test
+BLOCK    = $1100                ; Z80 address $0100
+RETURN   = $1D00                ; Z80 address $0D00: RET
+DATA     = $1E00                ; Z80 address $0E00
+POINTER  = $1E10                ; Z80 address $0E10: $0E00
+COUNT    = $1F00                ; Z80 address $0F00
+MARK     = $1F02
+IMAGELEN = $62
+TESTS    = $21                  ; and test 00
+
+PTR     = $06
+ENTRY   = $08                   ; the test's entry in the table
+OUT     = $EB                   ; the next byte of the block
+TEST    = $ED
+UNITS   = $EE
+SUM     = $FA
+
+    sei                         ; the VBL flag is polled, never taken
+    cld
+    jsr INIT
+    jsr SETVID
+    jsr HOME
+
+    lda #<msgTitle
+    ldy #>msgTitle
+    jsr Print
+
+    ldx #IMAGELEN-1
+copy
+    lda z80image,x
+    sta Z80CODE,x
+    dex
+    bpl copy
+
+    lda #$C9
+    sta RETURN
+    lda #$00
+    sta MARK
+    sta DATA
+    sta POINTER
+    sta TEST
+    sta SUM
+    sta SUM+1
+    sta STORE+1
+    lda #$0E
+    sta POINTER+1
+
+; Find the page, highest first, as zram-test.a65 does
+    lda #$C7
+    sta STORE+2
+nextpage
+    lda STORE+2
+    clc
+    adc #$20                    ; $C7 is the Z80's $E7
+    sta Z80PAGE1
+    sta Z80PAGE2
+STORE
+    sta $C700                   ; the page is changed above and below
+    nop
+    nop
+    lda MARK
+    cmp #$5A
+    beq found
+    dec STORE+2
+    lda STORE+2
+    cmp #$C0
+    bne nextpage
+
+    lda #<msgNone
+    ldy #>msgNone
+    jsr Print
+    jmp stop
+
+found
+    lda #<msgPage
+    ldy #>msgPage
+    jsr Print
+    lda STORE+2
+    sta AGAIN+2
+    jsr PRBYTE
+    lda #<msgStart
+    ldy #>msgStart
+    jsr Print
+
+    sta CLRIOUDIS               ; the flag is set only while ENVBL is on
+    sta ENVBL
+
+    lda #<table
+    sta ENTRY
+    lda #>table
+    sta ENTRY+1
+
+nexttest
+    jsr Build
+
+    lda TEST
+    jsr PRBYTE
+    lda #$A0
+    jsr COUT
+
+AGAIN
+    sta $C700
+    nop
+    nop
+
+    lda COUNT+1
+    jsr PRBYTE
+    lda COUNT
+    jsr PRBYTE
+
+    clc
+    lda SUM
+    adc COUNT
+    sta SUM
+    lda SUM+1
+    adc COUNT+1
+    sta SUM+1
+
+    lda #$A0                    ; four tests on a line
+    ldx TEST
+    inx
+    stx TEST
+    pha
+    txa
+    and #$03
+    bne between
+    pla
+    lda #$8D
+    jsr COUT
+    jmp counted
+between
+    pla
+    jsr COUT
+    jsr COUT
+counted
+    lda TEST
+    cmp #TESTS
+    bne nexttest
+
+    sta DISVBL
+    sta SETIOUDIS
+
+    lda #<msgSum
+    ldy #>msgSum
+    jsr Print
+    lda SUM+1
+    jsr PRBYTE
+    lda SUM
+    jsr PRBYTE
+    lda #<msgDone
+    ldy #>msgDone
+    jsr Print
+stop
+    jmp stop
+
+; Writes the block for the entry at ENTRY and moves ENTRY to the next one. An
+; entry is the number of repeats, the length, and the bytes. Bit 7 of the length
+; is set for a jump, whose last two bytes become the address that follows it.
+Build
+    lda #<BLOCK
+    sta OUT
+    lda #>BLOCK
+    sta OUT+1
+
+    ldy #$00
+    lda (ENTRY),y
+    sta UNITS
+    iny
+    lda (ENTRY),y
+    sta b_flag
+    and #$7F
+    sta b_length
+
+    clc                         ; past the two counts, to the bytes
+    lda ENTRY
+    adc #$02
+    sta ENTRY
+    bcc b_check
+    inc ENTRY+1
+
+b_check
+    lda UNITS
+    beq b_end
+b_unit
+    ldy #$00
+b_byte
+    lda (ENTRY),y
+    sta (OUT),y
+    iny
+    cpy b_length
+    bne b_byte
+
+    clc
+    lda OUT
+    adc b_length
+    sta OUT
+    bcc b_fix
+    inc OUT+1
+b_fix
+    lda b_flag
+    bpl b_next
+
+    sec                         ; the jump's address is at OUT-2
+    lda OUT
+    sbc #$02
+    sta PTR
+    lda OUT+1
+    sbc #$00
+    sta PTR+1
+    ldy #$00
+    lda OUT
+    sta (PTR),y
+    iny
+    sec
+    lda OUT+1
+    sbc #$10                    ; $1100 is the Z80's $0100
+    sta (PTR),y
+
+b_next
+    dec UNITS
+    bne b_unit
+
+b_end
+    ldy #$00                    ; JP 003AH, the count at the end of a block
+    lda #$C3
+    sta (OUT),y
+    iny
+    lda #$3A
+    sta (OUT),y
+    iny
+    lda #$00
+    sta (OUT),y
+
+    clc
+    lda ENTRY
+    adc b_length
+    sta ENTRY
+    bcc b_done
+    inc ENTRY+1
+b_done
+    rts
+b_flag
+    .byte 0
+b_length
+    .byte 0
+
+; Prints the zero-terminated text at A (low) and Y (high).
+Print
+    sta PTR
+    sty PTR+1
+    ldy #$00
+p_next
+    lda (PTR),y
+    beq p_done
+    ora #$80
+    sty p_index
+    jsr COUT
+    ldy p_index
+    iny
+    bne p_next
+p_done
+    rts
+p_index
+    .byte 0
+
+msgTitle
+    .byte "Z-RAM Z80 INSTRUCTION TIMES",13,0
+msgPage
+    .byte "PAGE $",0
+msgStart
+    .byte 13,13,0
+msgNone
+    .byte 13,"NO Z80 FOUND",0
+msgSum
+    .byte 13,13,"SUM ",0
+msgDone
+    .byte 13,"DONE",0
+
+; Repeats, length, bytes. T is the Z80's T-states for one repeat.
+table
+    .byte 0,0                                       ; 00
+    .byte 48,1,$00                                  ; 01 NOP                 T4
+    .byte 48,1,$7E                                  ; 02 LD A,(HL)           T7
+    .byte 48,1,$29                                  ; 03 ADD HL,HL           T11
+    .byte 48,1,$13                                  ; 04 INC DE              T6
+    .byte 48,2,$3E,$00                              ; 05 LD A,0              T7
+    .byte 48,1,$77                                  ; 06 LD (HL),A           T7
+    .byte 48,3,$01,$00,$00                          ; 07 LD BC,0             T10
+    .byte 48,3,$3A,$00,$0E                          ; 08 LD A,(0E00H)        T13
+    .byte 48,3,$32,$00,$0E                          ; 09 LD (0E00H),A        T13
+    .byte 48,3,$2A,$10,$0E                          ; 0A LD HL,(0E10H)       T16
+    .byte 48,4,$ED,$4B,$10,$0E                      ; 0B LD BC,(0E10H)       T20
+    .byte 48,1,$34                                  ; 0C INC (HL)            T11
+    .byte 48,2,$36,$00                              ; 0D LD (HL),0           T10
+    .byte 48,2,$C5,$C1                              ; 0E PUSH BC, POP BC     T21
+    .byte 48,$83,$C3,$00,$00                        ; 0F JP to the next      T10
+    .byte 48,2,$18,$00                              ; 10 JR to the next      T12
+    .byte 48,2,$10,$00                              ; 11 DJNZ to the next    T13
+    .byte 48,3,$CD,$00,$0D                          ; 12 CALL 0D00H, RET     T27
+    .byte 48,1,$E3                                  ; 13 EX (SP),HL          T19
+    .byte 48,2,$CB,$07                              ; 14 RLC A               T8
+    .byte 48,2,$CB,$46                              ; 15 BIT 0,(HL)          T12
+    .byte 48,2,$CB,$C6                              ; 16 SET 0,(HL)          T15
+    .byte 48,2,$ED,$52                              ; 17 SBC HL,DE           T15
+    .byte 48,2,$FD,$23                              ; 18 INC IY              T10
+    .byte 48,3,$FD,$7E,$00                          ; 19 LD A,(IY+0)         T19
+    .byte 48,3,$FD,$34,$00                          ; 1A INC (IY+0)          T23
+    .byte 1,11,$21,$00,$0E,$11,$00,$0E              ; 1B LDIR of 64 bytes    T1369
+    .byte $01,$40,$00,$ED,$B0
+    .byte 24,8,$21,$00,$0E,$11,$00,$0E,$ED,$A0      ; 1C LDI, with HL and DE T36
+    .byte 48,3,$3A,$00,$E0                          ; 1D LD A,(E000H), $C000 T13
+    .byte 48,2,$7E,$00                              ; 1E LD A,(HL), NOP      T11
+    .byte 48,2,$13,$00                              ; 1F INC DE, NOP         T10
+    .byte 24,4,$01,$00,$00,$7E                      ; 20 LD BC,0, LD A,(HL)  T17
+
+; The Z80 program. Its addresses are its offsets from here.
+z80image
+    .byte $F3                   ; 0000  DI
+    .byte $31,$80,$0F           ; 0001  LD SP,0F80H
+    .byte $3E,$5A               ; 0004  LD A,5AH
+    .byte $32,$02,$0F           ; 0006  LD (0F02H),A        MARK
+; 0009: stop, and start the 6502. The Z80 continues from 000C.
+    .byte $32,$00,$E7           ; 0009  LD (E700H),A
+; 000C: one test
+    .byte $21,$00,$0E           ; 000C  LD HL,0E00H
+    .byte $11,$00,$0E           ; 000F  LD DE,0E00H
+    .byte $01,$00,$00           ; 0012  LD BC,0
+    .byte $FD,$21,$00,$0E       ; 0015  LD IY,0E00H
+    .byte $DD,$21,$00,$00       ; 0019  LD IX,0             blocks run
+    .byte $D9                   ; 001D  EXX
+    .byte $06,$40               ; 001E  LD B,64             frames to run
+    .byte $D9                   ; 0020  EXX
+    .byte $3A,$70,$E0           ; 0021  LD A,(E070H)        clears the VBL flag
+; 0024: wait for a frame to start
+    .byte $3A,$19,$E0           ; 0024  LD A,(E019H)
+    .byte $B7                   ; 0027  OR A
+    .byte $F2,$24,$00           ; 0028  JP P,0024H
+    .byte $3A,$70,$E0           ; 002B  LD A,(E070H)
+    .byte $C3,$00,$01           ; 002E  JP 0100H
+    .ds   $3A-$31
+; 003A: the end of a block
+    .byte $DD,$23               ; 003A  INC IX
+    .byte $3A,$19,$E0           ; 003C  LD A,(E019H)
+    .byte $B7                   ; 003F  OR A
+    .byte $F2,$00,$01           ; 0040  JP P,0100H
+    .byte $3A,$70,$E0           ; 0043  LD A,(E070H)
+    .byte $D9                   ; 0046  EXX
+    .byte $05                   ; 0047  DEC B
+    .byte $D9                   ; 0048  EXX
+    .byte $C2,$00,$01           ; 0049  JP NZ,0100H
+    .byte $DD,$22,$00,$0F       ; 004C  LD (0F00H),IX       COUNT
+    .byte $C3,$5C,$00           ; 0050  JP 005CH
+    .ds   $5C-$53
+; 005C: stop, and start the 6502
+    .byte $32,$00,$E7           ; 005C  LD (E700H),A
+    .byte $C3,$0C,$00           ; 005F  JP 000CH

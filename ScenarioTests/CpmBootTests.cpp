@@ -111,6 +111,74 @@ public:
 
 
 
+    //  The disk that times single Z80 instructions. A block's time is the video
+    //  frames' cycles divided by its count, less the time of the empty block
+    //  in test 00.
+    TEST_METHOD (TimingDisk_TimesEachInstruction)
+    {
+        struct Case
+        {
+            int               test;
+            int               repeats;
+            std::vector<int>  tStates;    // of each instruction in one repeat
+        };
+
+        static constexpr double  kFrameCycles = 64.0 * 17030.0;
+
+        const std::vector<Case>  cases =
+        {
+            { 0x01, 48, { 4 } },         { 0x02, 48, { 7 } },         { 0x03, 48, { 11 } },   { 0x04, 48, { 6 } },
+            { 0x05, 48, { 7 } },         { 0x06, 48, { 7 } },         { 0x07, 48, { 10 } },   { 0x08, 48, { 13 } },
+            { 0x09, 48, { 13 } },        { 0x0A, 48, { 16 } },        { 0x0B, 48, { 20 } },   { 0x0C, 48, { 11 } },
+            { 0x0D, 48, { 10 } },        { 0x0E, 48, { 11, 10 } },    { 0x0F, 48, { 10 } },   { 0x10, 48, { 12 } },
+            { 0x11, 48, { 13 } },        { 0x12, 48, { 17, 10 } },    { 0x13, 48, { 19 } },   { 0x14, 48, { 8 } },
+            { 0x15, 48, { 12 } },        { 0x16, 48, { 15 } },        { 0x17, 48, { 15 } },   { 0x18, 48, { 10 } },
+            { 0x19, 48, { 19 } },        { 0x1A, 48, { 23 } },        { 0x1C, 24, { 10, 10, 16 } },
+            { 0x1D, 48, { 13 } },        { 0x1E, 48, { 7, 4 } },      { 0x1F, 48, { 6, 4 } }, { 0x20, 24, { 10, 7 } },
+        };
+
+        TestMachine         machine ("Apple2c", TestMachine::Video::Timed, [] (MachineConfig & config) { config.zramModel = (int) ZRam::Model::kZRam2; });
+        std::map<int, int>  counts;
+        double              empty = 0.0;
+        int                 sum   = 0;
+
+
+
+        GuestSession::Mount (machine, GuestSession::RequireRepoImage (kTimingDisk));
+        GuestWait::RunUntilText (machine, "DONE", kMeasuringCycles, L"the program ends");
+
+        counts = ReadTests (machine);
+
+        for (const auto & [test, count] : counts)
+        {
+            sum += count;
+        }
+
+        Assert::AreEqual ((size_t) 0x21, counts.size());
+        Assert::AreEqual (ReadCount (machine, "SUM "), sum & 0xFFFF);
+
+        empty = kFrameCycles / counts[0];
+
+        for (const Case & each : cases)
+        {
+            double  cycles   = (kFrameCycles / counts[each.test] - empty) / each.repeats;
+            int     expected = 0;
+
+
+
+            for (int tStates : each.tStates)
+            {
+                expected += ((int) ZRam::kZ80Rate.cycles * tStates + (int) ZRam::kZ80Rate.tStates - 1) / (int) ZRam::kZ80Rate.tStates;
+            }
+
+            Assert::AreEqual ((double) expected, cycles, 0.1, std::format (L"test {:02X}", each.test).c_str());
+        }
+    }
+
+
+
+
+
     //  An enhanced //e with a SoftCard boots both disks. The Z-RAM's disk,
     //  captured from a //c, boots on a //c with a Z-RAM.
     TEST_METHOD (TheBootCheckBootsBothDisks)
@@ -191,6 +259,35 @@ public:
 private:
 
     //  The hexadecimal number after a label on the text screen, or 0.
+    //  The timing disk's counts by test number, from the rows of a two-digit
+    //  number and a four-digit count for each of up to four tests.
+    static std::map<int, int> ReadTests (TestMachine & machine)
+    {
+        std::map<int, int>  counts;
+
+
+
+        for (const std::string & row : TextScreenScraper::Scrape (machine))
+        {
+            std::istringstream  words (row);
+            std::string         number;
+            std::string         count;
+
+
+
+            while (words >> number >> count && number.size() == 2 && count.size() == 4)
+            {
+                counts[std::stoi (number, nullptr, 16)] = std::stoi (count, nullptr, 16);
+            }
+        }
+
+        return counts;
+    }
+
+
+
+
+
     static int ReadCount (TestMachine & machine, const std::string & label)
     {
         int  count = 0;
@@ -213,6 +310,7 @@ private:
     }
 
     static constexpr const char  * kMeasuringDisk   = "Apple2/Demos/zram-test.dsk";
+    static constexpr const char  * kTimingDisk      = "Apple2/Demos/zram-timing.dsk";
     static constexpr uint64_t      kMeasuringCycles = 60'000'000;
     static constexpr const char  * kZRamDisk        = "cpam-5.1.dsk";
     static constexpr const char  * kSoftCardDisk    = "cpm-2.23-softcard.dsk";
