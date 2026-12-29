@@ -177,6 +177,10 @@
     <ClCompile Include="EmuTests\AciaHostLinkTests.cpp" />
     <ClCompile Include="SerialTests\SerialLineFormatTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
+    <ClCompile Include="Z80\Z80AluTests.cpp" />
+    <ClCompile Include="Z80\Z80InterruptTests.cpp" />
+    <ClCompile Include="Z80\Z80VectorFile.cpp" />
+    <ClCompile Include="Z80\Z80VectorTests.cpp" />
     <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkWizardChecklistTests.cpp" />
@@ -1651,6 +1655,8 @@
     <ClInclude Include="NetworkTests\UthernetRig.h" />
     <ClInclude Include="NetworkTests\DhcpTestPackets.h" />
     <ClInclude Include="NetworkTests\RecordingPacketSink.h" />
+    <ClInclude Include="Z80\TestZ80Bus.h" />
+    <ClInclude Include="Z80\Z80VectorFile.h" />
     <ClInclude Include="UiTests\SettingsRecordingSink.h" />
     <ClInclude Include="UiTests\SettingsApplyFakes.h" />
     <ClInclude Include="UiTests\FakeMachineSettingsSource.h" />
