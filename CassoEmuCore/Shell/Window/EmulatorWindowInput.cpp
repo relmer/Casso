@@ -398,54 +398,24 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
 //
 //  EmulatorShell::TryGetDriveTip
 //
-//  The drives' tip at a point. On the desk and the fullscreen strip the scene
-//  finds it. The flat row has the info icon's, and a tip for a protected drive
-//  only, since the name is on the widget's marquee label.
+//  The drives' tip at a point. A drive on the desk or the fullscreen strip is
+//  in the scene. The flat row and the drive bar under the desk have widgets,
+//  so a point with no tip in the scene is looked up there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::TryGetDriveTip (POINT clientPx, DxuiTip & tip)
 {
-    DriveWidget  * wpDrive   = nullptr;
-    DriveWidget  * infoDrive = nullptr;
-
-
-
     tip = DxuiTip();
 
     if (DeskSceneActive())
     {
         m_scene->GetDriveTooltip (clientPx.x, clientPx.y, tip.text, tip.anchor);
-        return !tip.text.empty();
     }
 
-    for (DriveWidget & drive : m_disks->GetDriveChrome())
+    if (tip.text.empty())
     {
-        RECT  outer    = drive.GetOuterRect();
-        RECT  iconRect = drive.GetInfoIconRect();
-
-        if (drive.HasWozConflict() && PtInRect (&iconRect, clientPx))
-        {
-            infoDrive = &drive;
-        }
-        else if (PtInRect (&outer, clientPx) && drive.IsWriteProtected())
-        {
-            wpDrive = &drive;
-        }
-    }
-
-    if (infoDrive != nullptr)
-    {
-        tip.anchor = infoDrive->GetInfoIconRect();
-        tip.text   = m_disks->ComposeDriveInfoTooltip (infoDrive->GetDrive());
-    }
-    else if (wpDrive != nullptr)
-    {
-        std::wstring  imageName = std::filesystem::path (
-            GetShownDriveStatus().GetBay (6, wpDrive->GetDrive()).path).filename().wstring();
-
-        tip.anchor = wpDrive->GetOuterRect();
-        tip.text   = ComposeWriteProtectTooltip (wpDrive->GetDrive() + 1, imageName, wpDrive->WriteProtect());
+        m_disks->GetWidgetTooltip (clientPx, tip.text, tip.anchor);
     }
 
     return !tip.text.empty();

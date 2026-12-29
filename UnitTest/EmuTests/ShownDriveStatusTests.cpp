@@ -413,6 +413,46 @@ public:
     }
 
 
+    //  A Disk II widget has the write-protect tooltip on the flat row and on
+    //  the drive bar. There isn't one for a hidden widget.
+    TEST_METHOD (TheDriveWidgetHasTheWriteProtectTooltip)
+    {
+        Rig             rig     (Drive::HardDisk);
+        ShellDisks    & disks   = rig.shell->GetDisks();
+        DriveWidget   & widget  = disks.GetDriveChrome()[0];
+        std::wstring    tip;
+        std::wstring    hidden;
+        RECT            anchor  = {};
+        RECT            outer   = {};
+        POINT           middle  = {};
+        POINT           outside = {};
+
+
+
+        InitializeDisks (rig);
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 0, "good.woz", DiskFormat::Woz, MakeWoz()), L"MountFromBytes");
+        disks.SetDriveUserWriteProtect (0, true);
+        Show (rig);
+
+        widget.Layout (RECT { 100, 200, 100, 200 }, DxuiDpiScaler());
+
+        outer   = widget.GetOuterRect();
+        middle  = { (outer.left + outer.right) / 2, (outer.top + outer.bottom) / 2 };
+        outside = { outer.left - 1, outer.top };
+
+        disks.GetWidgetTooltip (outside, tip, anchor);
+        Assert::AreEqual (std::wstring(), tip, L"outside the widget");
+
+        disks.GetWidgetTooltip (middle, tip, anchor);
+        Assert::AreEqual (std::wstring (L"Drive 1 is write-protected in the Storage menu."), tip);
+        Assert::IsTrue   (EqualRect (&outer, &anchor) != FALSE, L"the anchor is the widget");
+
+        widget.Hide();
+        disks.GetWidgetTooltip (middle, hidden, anchor);
+        Assert::AreEqual (std::wstring(), hidden, L"a hidden widget");
+    }
+
+
 private:
 
     static ScsiHardDisk & GetTarget (Rig & rig)

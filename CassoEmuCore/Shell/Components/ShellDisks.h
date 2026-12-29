@@ -81,8 +81,8 @@ public:
     std::array<DriveWidgetState, 2>  & GetDriveWidgetState ()       { return m_driveWidgetState; }
     DriveWidgetController            & GetDriveWidgets     ()       { return m_driveWidgets; }
 
-    // Live per-drive user write-protect preference (Machine configuration > Storage
-    // checkbox / write-protect menu). Seeded from $cassoUiPrefs at
+    // Live per-drive user write-protect preference (the Storage
+    // menu's Write-protect items). Seeded from $cassoUiPrefs at
     // startup and re-applied to each freshly mounted image so the guest
     // sees the disk as protected and dirty writes never flush. Distinct
     // from the image's own embedded flag and from the backing file's
@@ -295,6 +295,10 @@ public:
     // the machine, and what conflicts with the one running. Empty when nothing
     // does.
     std::wstring  ComposeDriveInfoTooltip (int drive) const;
+
+    // The tooltip of the Disk II widget at a point in the client area, or
+    // empty: the info icon's, or the write-protect one.
+    void          GetWidgetTooltip        (POINT clientPx, std::wstring & outTip, RECT & outAnchor) const;
 
     // For the Settings > Theme preview: each drive's mounted image, its
     // write-protect breakdown, and its head position and activity, read from

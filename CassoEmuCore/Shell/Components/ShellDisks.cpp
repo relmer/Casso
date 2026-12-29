@@ -2051,6 +2051,61 @@ std::wstring ShellDisks::ComposeDriveInfoTooltip (int drive) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::GetWidgetTooltip
+//
+//  The Disk II widgets' tooltip at a point, or empty: the info icon's, and
+//  one for a write-protected drive. The disk's name is on the widget's label,
+//  so there is no tooltip for it. A hidden widget has empty rectangles, so no
+//  point is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::GetWidgetTooltip (POINT clientPx, std::wstring & outTip, RECT & outAnchor) const
+{
+    const DriveWidget  * wpDrive   = nullptr;
+    const DriveWidget  * infoDrive = nullptr;
+
+
+
+    outTip.clear();
+    outAnchor = {};
+
+    for (const DriveWidget & drive : m_driveChrome)
+    {
+        RECT  outer    = drive.GetOuterRect();
+        RECT  iconRect = drive.GetInfoIconRect();
+
+        if (drive.HasWozConflict() && PtInRect (&iconRect, clientPx))
+        {
+            infoDrive = &drive;
+        }
+        else if (PtInRect (&outer, clientPx) && drive.IsWriteProtected())
+        {
+            wpDrive = &drive;
+        }
+    }
+
+    if (infoDrive != nullptr)
+    {
+        outAnchor = infoDrive->GetInfoIconRect();
+        outTip    = ComposeDriveInfoTooltip (infoDrive->GetDrive());
+    }
+    else if (wpDrive != nullptr)
+    {
+        std::wstring  imageName = std::filesystem::path (
+            m_shell.GetShownDriveStatus().GetBay (6, wpDrive->GetDrive()).path).filename().wstring();
+
+        outAnchor = wpDrive->GetOuterRect();
+        outTip    = ComposeWriteProtectTooltip (wpDrive->GetDrive() + 1, imageName, wpDrive->WriteProtect());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RemountDisks
 //
 //  A shell that was not initialized, as a test's is, has no disk manager
