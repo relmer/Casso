@@ -81,6 +81,8 @@ Entries before versioning was introduced use dates only.
   (Ctrl+Shift+1, 2, and 3), which did nothing.
 - Fix a shortcut running when AltGr types a character, such as AltGr+P on a
   Slovak keyboard, which power cycled the machine.
+- Fix the write-protect tooltip, which pointed to a Settings tab without that
+  option. It is on the Storage menu.
 - Make the picture visible through the window while you drag a CRT effects
   slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen

@@ -156,7 +156,7 @@ A user picks Controller settings... from the Machine menu, and Machine configura
 - **FR-009**: Settings MUST open from its existing View menu command, the toolbar's gear button, and Ctrl+comma.
 - **FR-010**: Opening a window that is already open MUST bring it to the front and MUST NOT reload it or change its tab, unless the command is for a particular tab.
 - **FR-011**: Controller settings..., the CRT settings command, and the new controller profile prompt MUST open Machine configuration on the matching tab, whether it was open or not.
-- **FR-012**: Every message, tooltip, and document that directs a user to a moved setting MUST refer to Machine configuration and to the tab's current title. This includes the drive write-protect tooltip, which refers to a "Disk" tab that is now called Storage.
+- **FR-012**: Every message, tooltip, and document that directs a user to a moved setting MUST refer to Machine configuration and to the tab's current title. The drive write-protect tooltip refers to a "Disk" tab, but write protection is set on the Storage menu, so the tooltip MUST refer to that menu.
 
 **OK and Cancel**
 

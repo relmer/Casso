@@ -107,7 +107,7 @@
 - [X] T052 [P] [US4] Search the tree for other text that directs a user to Settings for a moved setting: `rg -n "Settings" -g "*.cpp" -g "*.h" -g "*.rc" -g "*.md"` limited to string literals and current documents, and fix each hit. Update `README.md` and `docs/Serial.md` (FR-012, SC-006). Historical `CHANGELOG.md` entries are left as written
 - [X] T053 [P] [US4] Create `UnitTest/UiTests/SettingsWindowOpenerTests.cpp`: each of the two commands opens Machine configuration with its tab, with the window closed and with it open on another tab; `IDM_MACHINE_CONFIGURATION` and the Settings command with their window open raise it without a reload or a tab change
 - [X] T054 [US4] Build, run `ChromeCommandRouting` and the classes touched by T050 and T051, and commit `feat(settings): Open Machine configuration from its links`
-- [X] T055 [US4] Walk quickstart section 3 in the Debug build, apart from its controller step, which the owner does at handoff. The port conflict message and the write-protect tooltip were checked by their unit tests, not on screen
+- [X] T055 [US4] Walk quickstart section 3 in the Debug build, apart from its controller step, which the owner does at handoff. The port conflict message and the write-protect tooltip were checked by their unit tests in this walk, and on screen later
 
 ## Phase 7: Polish
 

@@ -148,7 +148,7 @@ Each window has about half of today's tabs or fewer, and the titles are the same
 Found by search for "Settings" in user-visible strings and current documents:
 
 - `W5100SocketBridge.cpp`: two messages that direct the user to Settings for the Network and Serial card tabs.
-- `DriveWidgetState.h`: the write-protect tooltip, "Settings > Disk". The tab has been "Storage" for some time.
+- `DriveWidgetState.h`: the write-protect tooltip, "Settings > Disk". No tab has that option. It is on the Storage menu.
 - `README.md` and `docs/Serial.md`: references to Settings for cards, ports, drives, CRT effects, controllers, and printing.
 - Comments beside moved code are corrected.
 

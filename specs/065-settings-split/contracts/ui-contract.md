@@ -60,7 +60,7 @@ The General page's check boxes and the Theme page's anti-aliasing setting take e
 |---|---|---|
 | Port conflict message, Super Serial Card | "...Change the card's serial connector on the Serial card tab in Settings." | "...Change the card's serial connector on the Slots tab in Machine configuration." |
 | Port conflict message, built-in port | "...Change that port's connector in Settings." | "...Change that port's connector on the Ports tab in Machine configuration." |
-| Drive write-protect tooltip | "Settings > Disk" | "Machine configuration > Storage" |
+| Drive write-protect tooltip | "...write-protected in Settings > Disk." | "...write-protected in the Storage menu." |
 | `README.md`, `docs/Serial.md` | "Settings" for cards, ports, drives, CRT effects, controllers, and printing | "Machine configuration", with the tab's current title |
 
 All four are **approved**. The first row's tab is to be confirmed against the Slots page during implementation: the serial card's page is inside the Slots tab on this branch.
