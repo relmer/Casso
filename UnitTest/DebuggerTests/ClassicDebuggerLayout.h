@@ -77,7 +77,6 @@ namespace ClassicDebuggerLayout
         layout.Add (DebuggerLayout::kSoundLog, DebuggerLayout::kConsole);
         layout.Add (DebuggerLayout::kSerialLog, DebuggerLayout::kConsole);
         layout.Add (DebuggerLayout::kNetworkLog, DebuggerLayout::kConsole);
-        layout.Add (DebuggerLayout::kDriveLog, DebuggerLayout::kConsole);
         layout.Add (DebuggerLayout::kDosLog, DebuggerLayout::kConsole);
         layout.Add (DebuggerLayout::kMemoryLog, DebuggerLayout::kConsole);
         layout.Add (DebuggerLayout::kInterruptLog, DebuggerLayout::kConsole);

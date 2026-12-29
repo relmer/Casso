@@ -9,7 +9,6 @@
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
-#include "Ui/Debugger/Panes/DriveLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
 #include "Ui/Debugger/Panes/MemoryLogGrouper.h"
@@ -139,20 +138,39 @@ namespace LogGrouperTests
     }
 
 
-    static IoEvent  MakeBlock (uint64_t cycle, BlockDeviceOp op, uint32_t block, uint32_t count = 1)
+    static DiskLogRow  MakeBlock (uint64_t position, BlockDeviceOp op, uint32_t block, Bytes bytes = {})
     {
-        IoEvent  event;
+        DiskLogRow  row;
 
 
 
-        event.kind   = IoEventKind::BlockDrive;
-        event.cycle  = cycle;
-        event.slot   = 5;
-        event.reg    = (Byte) op;
-        event.block  = block;
-        event.length = (uint16_t) count;
+        row.position            = position;
+        row.cycle               = position * 100;
+        row.event.type          = Disk2EventType::BlockDrive;
+        row.event.cycle         = row.cycle;
+        row.event.slot          = 5;
+        row.event.drive         = -1;
+        row.event.payload.block = { block, 1, 6, BlockDeviceKind::Scsi, op, 0 };
+        row.data                = bytes.empty() ? nullptr : std::make_shared<const std::vector<Byte>> (std::move (bytes));
 
-        return event;
+        return row;
+    }
+
+
+    static DiskLogRow  MakeFloppy (uint64_t position, Floppy35Op op, uint8_t track, uint8_t side, uint8_t sector)
+    {
+        DiskLogRow  row;
+
+
+
+        row.position               = position;
+        row.cycle                  = position * 1000;
+        row.event.type             = Disk2EventType::Floppy35;
+        row.event.cycle            = row.cycle;
+        row.event.drive            = 0;
+        row.event.payload.floppy35 = { op, track, side, sector };
+
+        return row;
     }
 
 
@@ -596,7 +614,7 @@ namespace LogGrouperTests
         TEST_METHOD (BlocksOneAfterAnotherAreOneRowWithTheirFile)
         {
             DxuiListView   list;
-            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             Bytes          index (ProDosFileMap::kBlockBytes, 0);
             Bytes          data  (ProDosFileMap::kBlockBytes, 1);
 
@@ -606,20 +624,44 @@ namespace LogGrouperTests
             index[1] = 64;
             index[2] = 65;
 
-            Show (pane, std::vector<IoLogRow> {
-                MakeIo (1, MakeBlock (100, BlockDeviceOp::Read, 2),  MakeDirectory ("SCSI", "NET", 2, 62)),
-                MakeIo (2, MakeBlock (200, BlockDeviceOp::Read, 62), index),
-                MakeIo (3, MakeBlock (300, BlockDeviceOp::Read, 63), data),
-                MakeIo (4, MakeBlock (400, BlockDeviceOp::Read, 64), data),
-                MakeIo (5, MakeBlock (500, BlockDeviceOp::Read, 65), data),
-                MakeIo (6, MakeBlock (600, BlockDeviceOp::Read, 90), data) });
+            Show (pane, std::vector<DiskLogRow> {
+                MakeBlock (1, BlockDeviceOp::Read, 2, MakeDirectory ("SCSI", "NET", 2, 62)),
+                MakeBlock (2, BlockDeviceOp::Read, 62, index),
+                MakeBlock (3, BlockDeviceOp::Read, 63, data),
+                MakeBlock (4, BlockDeviceOp::Read, 64, data),
+                MakeBlock (5, BlockDeviceOp::Read, 65, data),
+                MakeBlock (6, BlockDeviceOp::Read, 90, data) });
 
             Assert::AreEqual ((size_t) 5, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"/SCSI directory"),   GetColumn (pane, DeviceLogPane::kFile)[1]);
-            Assert::AreEqual (std::wstring (L"/SCSI/NET index"),   GetColumn (pane, DeviceLogPane::kFile)[2]);
-            Assert::AreEqual (std::wstring (L"/SCSI/NET"),         GetColumn (pane, DeviceLogPane::kFile)[3]);
-            Assert::AreEqual (std::wstring (L"Read blocks 63-65"), GetColumn (pane, DeviceLogPane::kEvent)[3]);
-            Assert::AreEqual (std::wstring (L""), GetColumn (pane, DeviceLogPane::kFile)[4], L"no directory read has the block");
+            Assert::AreEqual (std::wstring (L"/SCSI directory"), GetColumn (pane, DiskLogPane::kFile)[1]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET index"), GetColumn (pane, DiskLogPane::kFile)[2]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET"),       GetColumn (pane, DiskLogPane::kFile)[3]);
+            Assert::AreEqual (std::wstring (L"Block read"),      GetColumn (pane, DiskLogPane::kEvent)[3]);
+            Assert::AreEqual (std::wstring (L"Blocks 63-65"),    GetColumn (pane, DiskLogPane::kLocation)[3]);
+            Assert::AreEqual (std::wstring (L"1,536 bytes"),     GetColumn (pane, DiskLogPane::kDetail)[3]);
+            Assert::AreEqual (std::wstring(),                    GetColumn (pane, DiskLogPane::kFile)[4], L"no directory read has the block");
+        }
+
+
+        //  A Disk II's event between two blocks ends their row.
+        TEST_METHOD (AnotherDrivesEventEndsARunOfBlocks)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane  (&list, [] (const DebugLogRequest &) {});
+            DiskLogRow     motor = MakeBlock (3, BlockDeviceOp::Read, 0);
+
+
+
+            motor.event.type    = Disk2EventType::MotorEngaged;
+            motor.event.slot    = 6;
+            motor.event.drive   = 0;
+
+            Show (pane, std::vector<DiskLogRow> { MakeBlock (1, BlockDeviceOp::Read, 10), MakeBlock (2, BlockDeviceOp::Read, 11), motor, MakeBlock (4, BlockDeviceOp::Read, 12) });
+
+            Assert::AreEqual ((size_t) 4, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Blocks 10-11"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"5.25-inch drive 1"), GetColumn (pane, DiskLogPane::kDrive)[2]);
+            Assert::AreEqual (std::wstring (L"Block 12"),          GetColumn (pane, DiskLogPane::kLocation)[3]);
         }
 
 
@@ -652,23 +694,22 @@ namespace LogGrouperTests
 
         TEST_METHOD (AFloppysSeekShowsTheBlocksItPassed)
         {
-            constexpr Byte  kStep = (Byte) Floppy35Op::Step;
-            constexpr Byte  kMark = (Byte) Floppy35Op::AddressMark;
-            constexpr Byte  kRead = (Byte) Floppy35Op::DataRead;
-            DxuiListView    list;
-            DeviceLogPane   pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+            DxuiListView  list;
+            DiskLogPane   pane (&list, [] (const DebugLogRequest &) {});
 
 
 
-            Show (pane, std::vector<IoLogRow> {
-                MakeIo (1, { .cycle = 1000, .kind = IoEventKind::Floppy35, .reg = kStep, .value = 18, .lines = 1 }),
-                MakeIo (2, { .cycle = 2000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 1, .lines = 1 }),
-                MakeIo (3, { .cycle = 3000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 2, .lines = 1 }),
-                MakeIo (4, { .cycle = 4000, .kind = IoEventKind::Floppy35, .reg = kRead, .value = 18, .command = 3, .lines = 1 }) });
+            Show (pane, std::vector<DiskLogRow> {
+                MakeFloppy (1, Floppy35Op::Step,        18, 1, 0),
+                MakeFloppy (2, Floppy35Op::AddressMark, 18, 1, 1),
+                MakeFloppy (3, Floppy35Op::AddressMark, 18, 1, 2),
+                MakeFloppy (4, Floppy35Op::DataRead,    18, 1, 3) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Seek to track 18, side 1, 2 blocks passed, ending at block 441"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"Read block 442 (track 18, side 1, sector 3)"),                    GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"Seek"),                                    GetColumn (pane, DiskLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Track 18, side 1"),                        GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"2 blocks passed, ending at block 441"),    GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"Block 442"),                               GetColumn (pane, DiskLogPane::kLocation)[2]);
         }
 
 
@@ -795,7 +836,7 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 2, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"Seek"),         GetColumn (pane, DiskLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"from track 0"), GetColumn (pane, DiskLogPane::kDetail)[1]);
-            Assert::AreEqual (std::wstring (L"2"),            GetColumn (pane, DiskLogPane::kTrack)[1]);
+            Assert::AreEqual (std::wstring (L"Track 2"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
         }
 
 

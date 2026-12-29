@@ -15,8 +15,8 @@ class LogHexPart;
 //
 //  DeviceLogController
 //
-//  The drive, DOS, memory, interrupt or device log. Its bar has Find; its
-//  columns' chevrons filter its rows. The drive, DOS and device logs also have
+//  The DOS, memory, interrupt or device log. Its bar has Find; its
+//  columns' chevrons filter its rows. The DOS and device logs also have
 //  a hex view of the bytes their selected rows read, wrote or printed, and the
 //  memory log has a graph of the map's switches.
 //

@@ -7,7 +7,6 @@
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/DeviceLogGrouper.h"
 #include "Ui/Debugger/Panes/DosLogGrouper.h"
-#include "Ui/Debugger/Panes/DriveLogGrouper.h"
 #include "Ui/Debugger/Panes/InterruptLogGrouper.h"
 #include "Ui/Debugger/Panes/MemoryLogGrouper.h"
 
@@ -47,7 +46,6 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 {
     switch (kind)
     {
-    case IoLogKind::Drive:     return std::make_unique<DriveLogGrouper>();
     case IoLogKind::Dos:       return std::make_unique<DosLogGrouper>();
     case IoLogKind::Memory:    return std::make_unique<MemoryLogGrouper>();
     case IoLogKind::Interrupt: return std::make_unique<InterruptLogGrouper> (symbol);
@@ -67,18 +65,9 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 
 std::optional<uint64_t> DeviceLogPane::GetFilterKey (const Row & row, size_t column) const
 {
-    const DriveLogGrouper  * drive = dynamic_cast<const DriveLogGrouper *> (GetGrouper());
-
-
-
     if (column == kMemory)
     {
         return row.event.length;
-    }
-
-    if (column == kFile && drive != nullptr)
-    {
-        return std::hash<std::string>() (drive->GetFile ((size_t) (&row - GetRows().GetRows().data())));
     }
 
     return std::nullopt;
@@ -237,17 +226,16 @@ void DeviceLogPane::SetOptionsText (const std::string & text)
 
 DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
 {
-    bool  hasAddress     = m_kind != IoLogKind::Drive;
     bool  hasSlot        = m_kind != IoLogKind::Dos && m_kind != IoLogKind::Memory;
     bool  hasSource      = m_kind != IoLogKind::Memory;
-    bool  hasFile        = m_kind == IoLogKind::Drive || m_kind == IoLogKind::Dos;
+    bool  hasFile        = m_kind == IoLogKind::Dos;
     bool  hasInstruction = m_kind == IoLogKind::Memory || m_kind == IoLogKind::Interrupt || m_kind == IoLogKind::Device;
 
 
 
     return { { L"Time",    DxuiTextHAlign::Left,  kFit, true,       L"The host's clock at the entry" },
              { L"Cycle",   DxuiTextHAlign::Right, kFit, true,       L"The CPU's cycle count since the last power cycle" },
-             { L"Address", DxuiTextHAlign::Left,  kFit, hasAddress, L"The address the CPU accessed or called" },
+             { L"Address", DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU accessed or called" },
              { L"Slot",    DxuiTextHAlign::Right, kFit, hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  kFit, hasSource,  L"The device or program the entry is from" },
              { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The address of the instruction, and the symbol there" },

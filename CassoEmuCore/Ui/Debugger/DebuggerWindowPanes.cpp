@@ -123,7 +123,7 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Serial));
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Network));
 
-    for (DebugLogKind kind : { DebugLogKind::Drive, DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
+    for (DebugLogKind kind : { DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
     {
         m_panes.push_back (std::make_unique<DeviceLogController> (parts, kind));
     }
@@ -202,7 +202,6 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
     case DebugLogKind::Sound:   ShowPane (DebuggerLayout::kSoundLog);   break;
     case DebugLogKind::Serial:  ShowPane (DebuggerLayout::kSerialLog);  break;
     case DebugLogKind::Network: ShowPane (DebuggerLayout::kNetworkLog); break;
-    case DebugLogKind::Drive: ShowPane (DebuggerLayout::kDriveLog); break;
     case DebugLogKind::Dos: ShowPane (DebuggerLayout::kDosLog); break;
     case DebugLogKind::Memory: ShowPane (DebuggerLayout::kMemoryLog); break;
     case DebugLogKind::Interrupt: ShowPane (DebuggerLayout::kInterruptLog); break;

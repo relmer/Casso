@@ -27,14 +27,13 @@ enum class DebugLogKind
     Sound,
     Serial,
     Network,
-    Drive,
     Dos,
     Memory,
     Interrupt,
     Device,
 };
 
-//  An I/O log's pane, and a pane's I/O log: nullopt for the Disk II and
+//  An I/O log's pane, and a pane's I/O log: nullopt for the disk and
 //  input logs.
 inline constexpr DebugLogKind  GetDebugLogKind (IoLogKind kind)
 {
@@ -72,7 +71,6 @@ inline constexpr std::pair<DebugLogKind, const char *>  s_kDebugLogNames[] =
     { DebugLogKind::Sound,     "soundlog"     },
     { DebugLogKind::Serial,    "seriallog"    },
     { DebugLogKind::Network,   "networklog"   },
-    { DebugLogKind::Drive,     "drivelog"     },
     { DebugLogKind::Dos,       "doslog"       },
     { DebugLogKind::Memory,    "memorylog"    },
     { DebugLogKind::Interrupt, "interruptlog" },

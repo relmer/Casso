@@ -56,8 +56,6 @@ public:
     static std::string  FormatIp           (uint32_t address);
 
 private:
-    static std::string  FormatBlockDrive (const IoEvent & entry);
-    static std::string  FormatFloppy35   (const IoEvent & entry);
     static std::string  FormatProDosCall (const IoEvent & entry, const std::string & path);
     static std::string  FormatDosCall    (const IoEvent & entry, const std::string & name);
     static std::string  FormatReturn     (const IoEvent & entry);

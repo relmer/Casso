@@ -8,6 +8,7 @@
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
+#include "Ui/Debugger/Panes/DiskLogText.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
 #include "Ui/Debugger/Panes/LogGraphPart.h"
@@ -41,6 +42,9 @@ static constexpr int  s_kLogGraphLanes     = 19;
 //  How far a warning or error row's fill is from the list's background
 //  toward the theme's warning or error color.
 static constexpr float  s_kSeverityTint = 0.25f;
+
+//  The device panels of a machine with a drive the disk log lists.
+static constexpr std::string_view  s_kDrivePanels[] = { "disk", "hard-disks", "floppy35" };
 
 
 
@@ -875,8 +879,8 @@ IDxuiControl * EventLogController::GetContent() const
 //  EventLogController::Apply
 //
 //  What a frame's rows depend on of the machine: the position it has been
-//  taken back to, whether it is a //c, and whether it has a Disk II
-//  controller, which a machine with no Disk II panel has not.
+//  taken back to, whether it is a //c, and whether it has a disk
+//  drive, which a machine with no panel for one has not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -884,7 +888,7 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
-    m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk"; });
+    m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return std::ranges::contains (s_kDrivePanels, panel.id); });
 
     if (snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
     {
@@ -1071,7 +1075,7 @@ bool EventLogController::AddColumnMenuItems (DxuiListView * list, std::vector<st
 ////////////////////////////////////////////////////////////////////////////////
 
 DiskLogController::DiskLogController (const DebuggerPaneParts & parts) :
-    EventLogController (parts, DebuggerLayout::kDiskLog, L"Disk II log", DebugLogKind::Disk),
+    EventLogController (parts, DebuggerLayout::kDiskLog, L"Disk log", DebugLogKind::Disk),
     m_paneWindow (parts.window),
     m_paneBars (parts.bars),
     m_paneRouting (parts.routing),
@@ -1180,7 +1184,7 @@ void DiskLogController::Configure()
 //  DiskLogController::AddToDock
 //
 //  The bar over the rows, and between them a line saying the machine has no
-//  Disk II controller, only when it hasn't.
+//  disk drive, only when it hasn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1246,7 +1250,7 @@ void DiskLogController::SetBarEntries()
 //
 //  DiskLogController::AddMenuItems
 //
-//  On a sector's row, Copy sector bytes too, as its hex dump.
+//  On a sector's or a block's row, Copy bytes too, as its hex dump.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1265,7 +1269,7 @@ bool DiskLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItem
 
     if (bytes != nullptr)
     {
-        items.push_back ({ L"Copy sector bytes", [this, bytes] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), DiskLogPane::GetHexDump (*bytes)); } });
+        items.push_back ({ L"Copy bytes", [this, bytes] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), DiskLogText::GetHexDump (*bytes)); } });
     }
 
     return true;
@@ -1282,7 +1286,7 @@ bool DiskLogController::AddMenuItems (DxuiListView * list, int row, PaneMenuItem
 //  Each frame: the deltas the machine's thread sent, whether the pane is
 //  open, the machine's position while it is behind live, then the rows,
 //  and the request for older rows when the oldest row is in view. The line
-//  under the bar says when the machine has no Disk II controller.
+//  under the bar indicates a machine with no disk drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1315,7 +1319,7 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
     m_hex->Update (*m_model);
     RepaintGroups();
 
-    invalid = m_hasDisk ? std::wstring() : std::wstring (L"This machine has no Disk II controller");
+    invalid = m_hasDisk ? std::wstring() : std::wstring (L"This machine has no disk drives");
 
     if (invalid != m_error->GetText())
     {

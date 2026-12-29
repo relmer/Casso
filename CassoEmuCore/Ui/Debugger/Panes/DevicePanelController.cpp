@@ -659,9 +659,9 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
     {
         items.push_back ({ L"Open network log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kNetworkLog, true); } });
     }
-    else if (m_panelId == "hard-disks" || m_panelId == "floppy35" || m_panelId == "drive-controllers")
+    else if (m_panelId == "disk" || m_panelId == "hard-disks" || m_panelId == "floppy35" || m_panelId == "drive-controllers")
     {
-        items.push_back ({ L"Open drive log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kDriveLog, true); } });
+        items.push_back ({ L"Open disk log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kDiskLog, true); } });
     }
     else if (m_panelId == "mmu" || m_panelId == "language-card")
     {

@@ -111,7 +111,7 @@ namespace DebugEventLogsTests
     //
     //  DebugEventLogsTests
     //
-    //  The Disk II event log and the input log on the rig's session: the
+    //  The disk log and the input log on the rig's session: the
     //  caches have the entries a rebuild from history returns, take nothing
     //  while the machine replays its own history or while recording is
     //  paused, drop a future a change in the past discarded, and send an
@@ -858,7 +858,7 @@ namespace DebugEventLogsTests
         }
 
 
-        //  The Disk II log's rows are never I/O rows.
+        //  The disk log's rows are never I/O rows.
         TEST_METHOD (TheDiskLogHasNoIoDelta)
         {
             Session     session;

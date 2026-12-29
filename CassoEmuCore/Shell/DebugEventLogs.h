@@ -24,7 +24,7 @@ class ReverseController;
 //
 //  DebugEventLogs
 //
-//  The Disk II event log, the input log, and the I/O logs (IoLogKind): each
+//  The disk log, the input log, and the I/O logs (IoLogKind): each
 //  an event cache the running machine's History slot feeds from the start of
 //  the session, a rebuild of older stretches on a scratch machine, and what
 //  was sent to its pane. VIDEOLOG and SOUNDLOG also list the video and sound

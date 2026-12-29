@@ -69,7 +69,7 @@ void MachineEventFeed::AttachToEntries (
 void MachineEventFeed::Attach (MachineHost & machine)
 {
     bool  isIo    = HasOutput (IoLogKind::Video) || HasOutput (IoLogKind::Sound) || HasOutput (IoLogKind::Memory);
-    bool  isDrive = HasOutput (IoLogKind::Drive);
+    bool  isDrive = HasDiskOutput();
     bool  isComm  = false;
 
 
@@ -337,7 +337,7 @@ void MachineEventFeed::EmitDisk (
 
 
 
-    if (m_machine == nullptr || (m_diskCache == nullptr && m_diskOut == nullptr))
+    if (m_machine == nullptr || !HasDiskOutput())
     {
         return;
     }
@@ -714,21 +714,20 @@ void MachineEventFeed::OnCommEvent (
 
 void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
 {
-    constexpr uint32_t  kMaxCount = 0xFFFF;
-    IoEvent             entry;
+    constexpr uint32_t   kMaxCount = 0xFFFF;
+    constexpr int        kNoDrive  = -1;
+    Disk2Event::Payload  payload   = {};
 
 
 
-    entry.kind    = IoEventKind::BlockDrive;
-    entry.slot    = event.slot;
-    entry.chip    = event.unit;
-    entry.reg     = static_cast<Byte> (event.op);
-    entry.control = static_cast<Byte> (event.kind);
-    entry.block   = event.firstBlock;
-    entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
-    entry.value   = event.result;
+    payload.block.block  = event.firstBlock;
+    payload.block.count  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
+    payload.block.unit   = event.unit;
+    payload.block.kind   = event.kind;
+    payload.block.op     = event.op;
+    payload.block.result = event.result;
 
-    OnCommEvent (entry, event.data);
+    EmitDisk (Disk2EventType::BlockDrive, event.slot, kNoDrive, payload, event.data);
 }
 
 
@@ -743,7 +742,8 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
 
 void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 {
-    IoEvent  entry;
+    constexpr int        kNoSlot = 0;
+    Disk2Event::Payload  payload = {};
 
 
 
@@ -752,14 +752,12 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
         return;
     }
 
-    entry.kind    = IoEventKind::Floppy35;
-    entry.chip    = event.drive;
-    entry.reg     = static_cast<Byte> (event.op);
-    entry.value   = event.track;
-    entry.lines   = event.side;
-    entry.command = event.sector;
+    payload.floppy35.op     = event.op;
+    payload.floppy35.track  = event.track;
+    payload.floppy35.side   = event.side;
+    payload.floppy35.sector = event.sector;
 
-    OnCommEvent (entry, event.data);
+    EmitDisk (Disk2EventType::Floppy35, kNoSlot, event.drive, payload, event.data);
 }
 
 

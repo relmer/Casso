@@ -3,7 +3,6 @@
 #include "Ui/Debugger/Panes/DosLogGrouper.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/DiskLogicalMap.h"
-#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/ToggleRuns.h"
 
@@ -249,7 +248,7 @@ LogBlock DosLogGrouper::AddData (const IoLogRow & row, const IoEvent & call, con
         map.Add (call.block, *row.data);
 
         block       = map.GetBlock (call.block).value_or (LogBlock());
-        block.place = L"Block " + DebuggerStatusText::FormatCount (call.block);
+        block.place = std::format (L"Block {}", call.block);
     }
     else if (!file.empty())
     {

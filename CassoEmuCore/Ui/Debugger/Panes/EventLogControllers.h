@@ -163,7 +163,7 @@ protected:
 
     //  From the last snapshot: the position the machine has been taken back
     //  to, none while live; whether the machine is a //c; and whether it has
-    //  a Disk II controller.
+    //  a disk drive.
     uint64_t                                     m_shownBefore = UINT64_MAX;
     bool                                         m_isTwoC      = false;
     bool                                         m_hasDisk     = true;
@@ -177,9 +177,9 @@ protected:
 //
 //  DiskLogController
 //
-//  The Disk II event log: its columns' chevrons filter its rows, and a line
-//  under its bar indicates a machine with no Disk II controller. Under the
-//  list is a hex view of the sectors its selected rows read or wrote.
+//  The disk log: its columns' chevrons filter its rows, and a line under its
+//  bar indicates a machine with no disk drives. Under the list is a hex view of
+//  the sectors or blocks its selected rows read or wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

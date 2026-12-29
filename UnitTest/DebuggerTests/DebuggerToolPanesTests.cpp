@@ -2565,11 +2565,12 @@ namespace DebuggerToolPanesTests
             CassoTheme           theme    = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost    host;
             ToolWindow           window   (theme, host);
-            DeviceLogController  drives   (window.GetPanePartsForTest(), DebugLogKind::Drive);
+            DiskLogController    drives   (window.GetPanePartsForTest());
             DeviceLogController  dos      (window.GetPanePartsForTest(), DebugLogKind::Dos);
             DebugLogDeltas       deltas;
             IoLogDelta           delta;
-            IoLogRow             read;
+            DiskLogDelta         blocks;
+            DiskLogRow           read;
             IoLogRow             open;
             std::string          path     = "/HELP";
 
@@ -2577,21 +2578,17 @@ namespace DebuggerToolPanesTests
 
             window.OnCreate();
 
-            for (DeviceLogController * log : { &drives, &dos })
+            for (EventLogController * log : std::initializer_list<EventLogController *> { &drives, &dos })
             {
                 log->CreateControls();
                 log->Configure();
             }
 
             read.cycle         = 1'000;
-            read.event.kind    = IoEventKind::BlockDrive;
+            read.event.type    = Disk2EventType::BlockDrive;
             read.event.cycle   = 1'000;
             read.event.slot    = 7;
-            read.event.chip    = 6;
-            read.event.control = static_cast<Byte> (BlockDeviceKind::Scsi);
-            read.event.reg     = static_cast<Byte> (BlockDeviceOp::Read);
-            read.event.block   = 2;
-            read.event.length  = 1;
+            read.event.payload.block = { 2, 1, 6, BlockDeviceKind::Scsi, BlockDeviceOp::Read, 0 };
 
             open.cycle         = 2'000;
             open.event.kind    = IoEventKind::ProDosCall;
@@ -2600,18 +2597,18 @@ namespace DebuggerToolPanesTests
             open.event.command = 0xC8;
             open.data          = std::make_shared<const std::vector<Byte>> (path.begin(), path.end());
 
-            delta.newer = { read };
-            deltas.GetIo (DebugLogKind::Drive).push_back (delta);
+            blocks.newer = { read };
+            deltas.disk.push_back (blocks);
             delta.newer = { open };
             deltas.GetIo (DebugLogKind::Dos).push_back (delta);
 
             drives.ApplyLogDeltas (deltas, false);
             dos.ApplyLogDeltas    (deltas, false);
 
-            Assert::IsTrue (drives.GetModel().GetText (false).find (L"7\tSCSI ID 6\t\tRead block 2") != std::wstring::npos, drives.GetModel().GetText (false).c_str());
+            Assert::IsTrue (drives.GetModel().GetText (false).find (L"Info\tBlock read\t7\tSCSI ID 6\tBlock 2") != std::wstring::npos, drives.GetModel().GetText (false).c_str());
             Assert::IsTrue (dos.GetModel().GetText (false).find (L"$0800\tProDOS\t\tOPEN /HELP")      != std::wstring::npos, dos.GetModel().GetText (false).c_str());
-            Assert::IsTrue (drives.GetModel().GetOptionsText().starts_with ("columnLayout="));
-            Assert::AreEqual (std::wstring (L"Drive log"), drives.GetTitle());
+            Assert::IsTrue (drives.GetModel().GetOptionsText().contains ("columnLayout="));
+            Assert::AreEqual (std::wstring (L"Disk log"), drives.GetTitle());
             Assert::AreEqual (std::wstring (DebuggerLayout::kDosLog), dos.GetId());
         }
 

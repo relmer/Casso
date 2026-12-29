@@ -336,9 +336,9 @@ public:
         Assert::IsTrue (settings.GetLogOptions (3) == &settings.soundLogOptions);
         Assert::IsTrue (settings.GetLogOptions (4) == &settings.serialLogOptions);
         Assert::IsTrue (settings.GetLogOptions (5) == &settings.networkLogOptions);
-        Assert::IsTrue (settings.GetLogOptions (6) == &settings.driveLogOptions);
-        Assert::IsTrue (settings.GetLogOptions (10) == &settings.deviceLogOptions);
-        Assert::IsNull (settings.GetLogOptions (11), L"not the Disk II log's again");
+        Assert::IsTrue (settings.GetLogOptions (6) == &settings.dosLogOptions);
+        Assert::IsTrue (settings.GetLogOptions (9) == &settings.deviceLogOptions);
+        Assert::IsNull (settings.GetLogOptions (10), L"not the disk log's again");
         Assert::IsNull (settings.GetLogOptions (-1));
     }
 

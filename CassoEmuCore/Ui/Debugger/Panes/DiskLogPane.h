@@ -13,9 +13,9 @@
 //
 //  DiskLogPane
 //
-//  The Disk II event log (FR-213): the controller's events with their cycle,
-//  drive, severity, label and detail, and the host's clock as an optional
-//  column. A sector's row has its first bytes in the detail and the whole
+//  The disk log (FR-213): the events of the Disk II controllers, the 3.5-inch
+//  drives, and the hard disks, with their cycle, drive, severity, label, place,
+//  and detail, and the host's clock as an optional column. A sector's row has its first bytes in the detail and the whole
 //  sector in the detail's tip; warning and error rows have fills of their
 //  own (FR-231, FR-232).
 //
@@ -40,9 +40,7 @@ public:
         kEvent,
         kSlot,
         kDrive,
-        kVolume,
-        kTrack,
-        kSector,
+        kLocation,
         kFile,
         kDetail,
         kColumnCount,
@@ -50,17 +48,7 @@ public:
 
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
-    static constexpr int  kHeadingsVersion = 6;
-
-    //  The first headings with the Slot column. The columns after it had
-    //  numbers one lower in the filters saved before it.
-    static constexpr int  kSlotHeadingsVersion = 4;
-
-    //  The first headings with the Cycle column visible by default.
-    static constexpr int  kCycleHeadingsVersion = 5;
-
-    //  The first headings with the File column.
-    static constexpr int  kFileHeadingsVersion = 6;
+    static constexpr int  kHeadingsVersion = 7;
 
     enum Kind : size_t
     {
@@ -84,15 +72,8 @@ public:
         kSeverityCount,
     };
 
-    //  The count of a sector's bytes in its detail, and on each line of its
-    //  hex dump.
-    static constexpr size_t  kDetailBytes = 8;
-    static constexpr size_t  kDumpBytes   = 16;
-
-    //  An event's track, sector and volume as the columns have them: the
-    //  quarter track a step or a bump is at, and an address or data field's
-    //  numbers, "?" for one not read yet; empty for an event without them.
-    static void  GetPlace (const Disk2Event & event, std::wstring & track, std::wstring & sector, std::wstring & volume);
+    //  The most bytes a row's tip has a hex dump of. A run of blocks has more.
+    static constexpr size_t  kMaxDumpBytes = 512;
 
     DiskLogPane (DxuiListView * list, RequestFn request);
 
@@ -119,32 +100,32 @@ public:
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
-    //  Filters saved before the Slot column are moved to their columns.
+    //  Filters saved with other headings are dropped.
     void          SetFilterText  (const std::string & options) override;
 
     static const wchar_t *  GetKindLabel      (Kind kind);
     static const wchar_t *  GetKindTip        (Kind kind);
-    static Kind             GetKindOf         (Disk2EventType type);
-    static Severity         GetSeverityOf     (Disk2EventType type);
+    static Kind             GetKindOf         (const Disk2Event & event);
+    static Severity         GetSeverityOf     (const Disk2Event & event);
     static const wchar_t *  GetSeverityLabel  (Severity severity);
-    static const wchar_t *  GetEventLabel     (Disk2EventType type);
-    static std::wstring     GetDetail         (const Disk2Event & event, const std::vector<Byte> * bytes = nullptr);
-    static std::wstring     GetHexDump        (const std::vector<Byte> & bytes);
 
 protected:
     ColumnSpecs              GetColumnSpecs () const override;
     void                     NoteFitTexts   () override;
     bool                     Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kFile) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
+    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kFile && column != kLocation) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
     void                     MakeCells      (const Row & row, Cells & out) const override;
     size_t                   GetLabelColumn () const override { return kEvent; }
     size_t                   GetTextColumn  () const override { return kDetail; }
     std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
-    std::wstring           GetMissingText () const override { return L"Not in the log: the PC and routine, the motor, the stepper phases, read or write mode, and the data latch."; }
+    std::optional<uint64_t>  GetSortNumber  (const Row & row, size_t index, size_t column) const override;
+    std::wstring             GetMissingText (const Row & row) const override { return row.event.IsOtherDrive() ? std::wstring() : std::wstring (L"Not in the log: the PC and routine, the motor, the stepper phases, read or write mode, and the data latch."); }
 
 private:
     static std::wstring  ListRejected    (const std::wstring & text, const TrackSectorPredicate & predicate);
     static std::wstring  CleanForOptions (const std::wstring & text);
+    static Kind          GetBlockKind    (BlockDeviceOp op);
+    static Kind          GetFloppyKind   (Floppy35Op op);
 
     void  ParseTrack ();
 

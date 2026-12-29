@@ -129,8 +129,6 @@ enum class IoEventKind : uint8_t
     NetworkRegister,
     NetworkCommand,
     NetworkDhcp,
-    BlockDrive,
-    Floppy35,
     ProDosCall,
     ProDosError,
     DosFileCall,
@@ -194,14 +192,13 @@ enum class IoLogKind
     Sound,
     Serial,
     Network,
-    Drive,
     Dos,
     Memory,
     Interrupt,
     Device,
 };
 
-static constexpr size_t  kIoLogCount = 9;
+static constexpr size_t  kIoLogCount = 8;
 
 struct IoEvent
 {

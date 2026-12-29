@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Disk2Event.h"
+#include "Ui/Debugger/Panes/DriveRuns.h"
 #include "Ui/Debugger/Panes/LogGrouper.h"
 #include "Ui/Debugger/Panes/SectorFileMap.h"
 
@@ -14,9 +15,9 @@
 //
 //  DiskLogGrouper
 //
-//  The Disk II log's sectors with the files they are in, a seek's head steps
-//  as one row, and the address fields of a track that pass while a program
-//  waits for its sector as another.
+//  The disk log's sectors with the files they are in, a Disk II's seek's head
+//  steps as one row, and the address fields of a track that pass while a
+//  program waits for its sector as another. DriveRuns has the other drives'.
 //
 //  An address field within kSettle cycles of a step is one the head passed on
 //  its way, and is in the seek.
@@ -69,4 +70,5 @@ private:
     std::map<size_t, std::string>      m_files;
     std::map<size_t, Sector>           m_sectors;
     std::optional<Run>                 m_run;
+    DriveRuns                          m_drives;
 };

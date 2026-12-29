@@ -43,7 +43,6 @@ public:
     static constexpr const wchar_t * kSoundLog    = L"soundlog";
     static constexpr const wchar_t * kSerialLog   = L"seriallog";
     static constexpr const wchar_t * kNetworkLog  = L"networklog";
-    static constexpr const wchar_t * kDriveLog    = L"drivelog";
     static constexpr const wchar_t * kDosLog      = L"doslog";
     static constexpr const wchar_t * kMemoryLog   = L"memorylog";
     static constexpr const wchar_t * kInterruptLog = L"interruptlog";

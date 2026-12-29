@@ -26,7 +26,7 @@ DebugEventLogs::DebugEventLogs (MachineHost & machine) :
     for (size_t i = 0; i < kIoLogCount; i++)
     {
         IoLogKind  kind  = static_cast<IoLogKind> (i);
-        bool       isFew = kind == IoLogKind::Drive || kind == IoLogKind::Dos || kind == IoLogKind::Device;
+        bool       isFew = kind == IoLogKind::Dos || kind == IoLogKind::Device;
 
 
 
@@ -1378,7 +1378,7 @@ bool DebugEventLogs::TryMakeRow (
 //
 //  TryMakeResetRow
 //
-//  A reset or a power cycle, the only journal entries the Disk II, video and
+//  A reset or a power cycle, the only journal entries the disk, video and
 //  sound logs list.
 //
 ////////////////////////////////////////////////////////////////////////////////

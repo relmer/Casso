@@ -704,7 +704,7 @@ namespace Disk2ControllerEventTests
 
 
         //  With the window's sink set after the debugger's, the debugger's is in
-        //  its slot, and the Disk II log's events are the same whether or not
+        //  its slot, and the disk log's events are the same whether or not
         //  a Breakpoints listener is there.
         TEST_METHOD (TheBreakpointsSlotIsIndependentOfTheOthers)
         {

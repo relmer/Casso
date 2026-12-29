@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "Audio/IDriveAudioEventSink.h"
+#include "Devices/BlockDevice/BlockDeviceEvent.h"
+#include "Devices/Floppy35/Floppy35Event.h"
 
 
 
@@ -76,6 +78,10 @@ enum class Disk2EventType : uint8_t
     DataCutOff          = 22,   // payload.addrMark: the address field the data field followed, -1 for none
     DataNoAddress       = 23,   // payload.dataMark, its track, sector and volume -1
     WriteProtected      = 24,   // no payload
+
+    // Other drives, in the disk log with the Disk II's events
+    BlockDrive          = 25,   // payload.block: a hard disk's, ProFile's, or SmartPort device's
+    Floppy35            = 26,   // payload.floppy35
 };
 
 
@@ -164,6 +170,24 @@ struct Disk2Event
         int                 drive;    // 4 bytes
     };
 
+    struct BlockPayload
+    {
+        uint32_t            block;    // the first
+        uint16_t            count;
+        uint8_t             unit;
+        BlockDeviceKind     kind;
+        BlockDeviceOp       op;
+        uint8_t             result;   // the device's error code, 0 for success
+    };
+
+    struct Floppy35Payload
+    {
+        Floppy35Op          op;
+        uint8_t             track;
+        uint8_t             side;
+        uint8_t             sector;
+    };
+
     union Payload
     {
         StepPayload         step;
@@ -173,6 +197,8 @@ struct Disk2Event
         DrivePayload        drive;
         LostPayload         lost;
         AudioPayload        audio;
+        BlockPayload        block;
+        Floppy35Payload     floppy35;
     };
 
     EventCategory           category;
@@ -182,6 +208,9 @@ struct Disk2Event
     uint32_t                reserved2;
     uint64_t                cycle;
     Payload                 payload;
+
+    //  Whether the event is from a drive other than a Disk II's.
+    bool  IsOtherDrive () const { return type == Disk2EventType::BlockDrive || type == Disk2EventType::Floppy35; }
 };
 
 static_assert (sizeof (Disk2Event) <= 32,

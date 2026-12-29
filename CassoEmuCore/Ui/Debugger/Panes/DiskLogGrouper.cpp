@@ -4,6 +4,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
+#include "Ui/Debugger/Panes/DiskLogText.h"
 
 
 
@@ -21,6 +22,7 @@ void DiskLogGrouper::Restart()
     m_files.clear();
     m_sectors.clear();
     m_run.reset();
+    m_drives.Restart();
 }
 
 
@@ -38,6 +40,7 @@ void DiskLogGrouper::Restart()
 void DiskLogGrouper::EndGroups (bool isUnknown)
 {
     m_run.reset();
+    m_drives.EndGroups (isUnknown);
 
     if (isUnknown)
     {
@@ -137,6 +140,11 @@ std::vector<LogBlock> DiskLogGrouper::GetBlocks (const Rows & rows, size_t index
 
 
 
+    if (rows[index].event.IsOtherDrive())
+    {
+        return m_drives.GetBlocks (index);
+    }
+
     if (found == m_sectors.end())
     {
         return {};
@@ -156,7 +164,7 @@ std::vector<LogBlock> DiskLogGrouper::GetBlocks (const Rows & rows, size_t index
         block.other = rows[other->first].data;
     }
 
-    block.place = std::format (L"Track {}, sector {}", rows[index].event.payload.dataMark.track, rows[index].event.payload.dataMark.sector);
+    block.place = DiskLogText::GetLocation (rows[index].event);
 
     return { block };
 }
@@ -177,9 +185,19 @@ size_t DiskLogGrouper::FindGroup (const Rows & rows, size_t index)
     DriveKey            drive  = { event.slot, event.drive };
     bool                isStep = event.type == Disk2EventType::HeadStep || event.type == Disk2EventType::HeadBump;
     bool                isMark = event.type == Disk2EventType::AddrMark;
-    std::string         file   = AddSector (rows[index], index);
+    std::string         file;
 
 
+
+    if (event.IsOtherDrive())
+    {
+        m_run.reset();
+        return m_drives.FindGroup (rows, index);
+    }
+
+    m_drives.EndRun();
+
+    file = AddSector (rows[index], index);
 
     if (!file.empty())
     {
@@ -231,7 +249,7 @@ std::string DiskLogGrouper::GetFile (size_t index) const
 
 
 
-    return (found != m_files.end()) ? found->second : std::string();
+    return (found != m_files.end()) ? found->second : m_drives.GetFile (index);
 }
 
 
@@ -274,6 +292,12 @@ void DiskLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & out
 
 
 
+    if (event.IsOtherDrive())
+    {
+        DriveRuns::AddGroupCells (rows, *this, first, out);
+        return;
+    }
+
     for (size_t at = first; at < rows.size(); at = GetNext (at))
     {
         const Disk2Event  & each = rows[at].event;
@@ -297,13 +321,13 @@ void DiskLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & out
 
     if (event.type == Disk2EventType::AddrMark)
     {
-        out[DiskLogPane::kSector].text.clear();
+        out[DiskLogPane::kLocation].text = std::format (L"Track {}", event.payload.addrMark.track);
         out[DiskLogPane::kDetail].text = std::format (L"{} address field{} passed, ending at sector {}", fields, (fields == 1) ? L"" : L"s", rows[lastMark].event.payload.addrMark.sector);
         return;
     }
 
-    out[DiskLogPane::kEvent].text  = L"Seek";
-    out[DiskLogPane::kTrack].text  = TextEncoding::NarrowToWide (DiskImage::FormatQuarterTrack (to));
-    out[DiskLogPane::kDetail].text = std::format (L"from track {}{}", TextEncoding::NarrowToWide (DiskImage::FormatQuarterTrack (from)),
+    out[DiskLogPane::kEvent].text    = DiskLogText::GetSeekLabel();
+    out[DiskLogPane::kLocation].text = L"Track " + TextEncoding::NarrowToWide (DiskImage::FormatQuarterTrack (to));
+    out[DiskLogPane::kDetail].text   = std::format (L"from track {}{}", TextEncoding::NarrowToWide (DiskImage::FormatQuarterTrack (from)),
                                                   (fields > 0) ? std::format (L", {} address field{} passed", fields, (fields == 1) ? L"" : L"s") : std::wstring());
 }

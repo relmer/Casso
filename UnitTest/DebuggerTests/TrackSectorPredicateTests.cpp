@@ -12,7 +12,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  TrackSectorPredicateTests
 //
-//  The Disk II event log's track and sector filter parser, and the spans of
+//  The disk log's track and sector filter parser, and the spans of
 //  the tokens not taken. Pure data; no Win32 dependencies, no fixtures, no
 //  I/O.
 //

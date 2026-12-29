@@ -12,14 +12,14 @@
 //
 //  DeviceLogPane
 //
-//  The drive, DOS, memory, interrupt or device log's rows: the cycle, the
+//  The DOS, memory, interrupt or device log's rows: the cycle, the
 //  address of the access or call, the slot, the device it came from, and what
 //  happened, as DeviceEventText has them. A column that a log's entries never
 //  have a value for is hidden in it. The bytes a DOS call moved are in a
 //  separate row of the log, after the call's; it isn't in the list, and the
 //  hex view has its bytes for the call.
 //
-//  Entries that are one thing are one row: a drive's blocks, a DOS call and its
+//  Entries that are one thing are one row: a DOS call and its
 //  result, a switch of the memory map a program repeats, an interrupt, and a
 //  printed line.
 //
@@ -74,7 +74,7 @@ private:
 
     Bytes         GetPrintedBytes   (size_t index) const;
 
-    IoLogKind  m_kind = IoLogKind::Drive;
+    IoLogKind  m_kind = IoLogKind::Device;
     SymbolFn   m_symbol;
 
     //  The bytes last returned for a printed line, which are returned again

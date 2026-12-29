@@ -21,7 +21,6 @@ const wchar_t * DeviceLogController::GetPaneId (DebugLogKind kind)
 {
     switch (kind)
     {
-    case DebugLogKind::Drive:     return DebuggerLayout::kDriveLog;
     case DebugLogKind::Dos:       return DebuggerLayout::kDosLog;
     case DebugLogKind::Memory:    return DebuggerLayout::kMemoryLog;
     case DebugLogKind::Interrupt: return DebuggerLayout::kInterruptLog;
@@ -43,7 +42,6 @@ const wchar_t * DeviceLogController::GetPaneTitle (DebugLogKind kind)
 {
     switch (kind)
     {
-    case DebugLogKind::Drive:     return L"Drive log";
     case DebugLogKind::Dos:       return L"DOS log";
     case DebugLogKind::Memory:    return L"Memory log";
     case DebugLogKind::Interrupt: return L"Interrupt log";
@@ -66,7 +64,7 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     m_paneBars         (parts.bars),
     m_panePlaces       (parts.places)
 {
-    if (kind == DebugLogKind::Drive || kind == DebugLogKind::Dos || kind == DebugLogKind::Device)
+    if (kind == DebugLogKind::Dos || kind == DebugLogKind::Device)
     {
         m_hex = std::make_unique<LogHexPart> (parts);
     }

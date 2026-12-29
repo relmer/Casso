@@ -126,10 +126,6 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::NetworkDhcp:
         return IoLogKind::Network;
 
-    case IoEventKind::BlockDrive:
-    case IoEventKind::Floppy35:
-        return IoLogKind::Drive;
-
     case IoEventKind::ProDosCall:
     case IoEventKind::ProDosError:
     case IoEventKind::DosFileCall:

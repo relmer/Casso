@@ -1529,7 +1529,6 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerSoundLogOptions",    JsonValue (debugger.soundLogOptions));
     root.emplace_back ("debuggerSerialLogOptions",   JsonValue (debugger.serialLogOptions));
     root.emplace_back ("debuggerNetworkLogOptions",  JsonValue (debugger.networkLogOptions));
-    root.emplace_back ("debuggerDriveLogOptions",     JsonValue (debugger.driveLogOptions));
     root.emplace_back ("debuggerDosLogOptions",       JsonValue (debugger.dosLogOptions));
     root.emplace_back ("debuggerMemoryLogOptions",    JsonValue (debugger.memoryLogOptions));
     root.emplace_back ("debuggerInterruptLogOptions", JsonValue (debugger.interruptLogOptions));
@@ -1875,7 +1874,6 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.soundLogOptions    = GetStringOpt (v, "debuggerSoundLogOptions",    debugger.soundLogOptions);
     debugger.serialLogOptions   = GetStringOpt (v, "debuggerSerialLogOptions",   debugger.serialLogOptions);
     debugger.networkLogOptions  = GetStringOpt (v, "debuggerNetworkLogOptions",  debugger.networkLogOptions);
-    debugger.driveLogOptions    = GetStringOpt (v, "debuggerDriveLogOptions",     debugger.driveLogOptions);
     debugger.dosLogOptions      = GetStringOpt (v, "debuggerDosLogOptions",       debugger.dosLogOptions);
     debugger.memoryLogOptions   = GetStringOpt (v, "debuggerMemoryLogOptions",    debugger.memoryLogOptions);
     debugger.interruptLogOptions = GetStringOpt (v, "debuggerInterruptLogOptions", debugger.interruptLogOptions);

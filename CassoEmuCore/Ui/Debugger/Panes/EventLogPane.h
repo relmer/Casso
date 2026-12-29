@@ -72,7 +72,7 @@ public:
 //
 //  EventLogPane
 //
-//  What the Disk II event log and the input log share: the rows from the
+//  What the disk log and the input log share: the rows from the
 //  machine's deltas, filtered, in position order or sorted by a column, in a
 //  virtual list. In position order a row is above the oldest: where history
 //  begins, or a note that older rows are being rebuilt, or that scrolling
@@ -1100,7 +1100,7 @@ public:
         const Row          & row      = m_rows.GetRows()[(size_t) index];
         const Row          * previous = nullptr;
         std::wstring         tip;
-        std::wstring         missing  = GetMissingText();
+        std::wstring         missing  = GetMissingText (row);
 
 
 
@@ -1187,7 +1187,7 @@ protected:
 
     //  A line for a row's tip about what the events of this log lack, or
     //  none.
-    virtual std::wstring  GetMissingText () const { return std::wstring(); }
+    virtual std::wstring  GetMissingText (const Row & row) const { (void) row; return std::wstring(); }
 
     virtual ColumnSpecs  GetColumnSpecs () const = 0;
 

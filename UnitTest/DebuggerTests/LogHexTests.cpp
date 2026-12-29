@@ -79,6 +79,18 @@ namespace LogHexTests
             log->ApplyLogDeltas (deltas, true);
         }
 
+        void  AddDisk (const std::vector<DiskLogRow> & rows)
+        {
+            DebugLogDeltas  deltas;
+            DiskLogDelta    delta;
+
+
+
+            delta.newer = rows;
+            deltas.disk.push_back (delta);
+            log->ApplyLogDeltas (deltas, true);
+        }
+
         //  The view's bytes.
         std::string  GetHexText() const
         {
@@ -112,21 +124,19 @@ namespace LogHexTests
     }
 
 
-    static IoLogRow  MakeBlock (uint64_t cycle, BlockDeviceOp op, uint32_t block, std::string_view text)
+    static DiskLogRow  MakeBlock (uint64_t cycle, BlockDeviceOp op, uint32_t block, std::string_view text)
     {
-        IoLogRow  row;
+        DiskLogRow  row;
 
 
 
-        row.cycle         = cycle;
-        row.position      = cycle;
-        row.event.kind    = IoEventKind::BlockDrive;
-        row.event.cycle   = cycle;
-        row.event.control = static_cast<Byte> (BlockDeviceKind::Scsi);
-        row.event.reg     = static_cast<Byte> (op);
-        row.event.block   = block;
-        row.event.length  = 1;
-        row.data          = text.empty() ? nullptr : MakeBytes (text);
+        row.cycle               = cycle;
+        row.position            = cycle;
+        row.event.type          = Disk2EventType::BlockDrive;
+        row.event.cycle         = cycle;
+        row.event.drive         = -1;
+        row.event.payload.block = { block, 1, 0, BlockDeviceKind::Scsi, op, 0 };
+        row.data                = text.empty() ? nullptr : MakeBytes (text);
         return row;
     }
 
@@ -226,7 +236,7 @@ namespace LogHexTests
     //
     //  LogHexTests
     //
-    //  The hex view under the Disk II, drive and DOS logs' lists.
+    //  The hex view under the disk and DOS logs' lists.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -239,13 +249,13 @@ namespace LogHexTests
         //  block have what each wrote.
         TEST_METHOD (TheDriveLogsHexViewHasTheSelectedRowsBytes)
         {
-            LogWindow<DeviceLogController>  drives (DebuggerLayout::kDriveLog);
+            LogWindow<DiskLogController>  drives (DebuggerLayout::kDiskLog);
 
 
 
-            drives.AddIo (DebugLogKind::Drive, { MakeBlock (100, BlockDeviceOp::Write,  5, "first"),
-                                                 MakeBlock (200, BlockDeviceOp::Write,  5, "second"),
-                                                 MakeBlock (300, BlockDeviceOp::Status, 0, "") });
+            drives.AddDisk ({ MakeBlock (100, BlockDeviceOp::Write,  5, "first"),
+                             MakeBlock (200, BlockDeviceOp::Write,  5, "second"),
+                             MakeBlock (300, BlockDeviceOp::Status, 0, "") });
             Assert::AreEqual (std::string ("second"), drives.GetHexText());
 
             drives.Select ({ 1 });
@@ -259,7 +269,7 @@ namespace LogHexTests
 
             //  A newer row doesn't replace the selected one's bytes.
             drives.Select ({ 1 });
-            drives.AddIo  (DebugLogKind::Drive, { MakeBlock (400, BlockDeviceOp::Read, 7, "third") });
+            drives.AddDisk ({ MakeBlock (400, BlockDeviceOp::Read, 7, "third") });
             Assert::AreEqual (std::string ("first"), drives.GetHexText());
         }
 
@@ -331,13 +341,13 @@ namespace LogHexTests
 
         TEST_METHOD (ABlocksFieldsAreInLabeledBoxes)
         {
-            LogWindow<DeviceLogController>  drives (DebuggerLayout::kDriveLog);
+            LogWindow<DiskLogController>  drives (DebuggerLayout::kDiskLog);
             const DxuiHexView             & view = drives.GetView();
 
 
 
-            drives.AddIo (DebugLogKind::Drive, { MakeBlock (100, BlockDeviceOp::Read, 2,  MakeDirectory()),
-                                                 MakeBlock (200, BlockDeviceOp::Read, 10, std::string (LogBlock::kBlockBytes, 'A')) });
+            drives.AddDisk ({ MakeBlock (100, BlockDeviceOp::Read, 2,  MakeDirectory()),
+                             MakeBlock (200, BlockDeviceOp::Read, 10, std::string (LogBlock::kBlockBytes, 'A')) });
 
             Assert::AreEqual (std::wstring (L"/WORK/NET"),            GetBox (view, 0));
             Assert::AreEqual (std::wstring (L"Block 10\n/WORK/NET"), GetTip (view, 0));
@@ -452,8 +462,8 @@ namespace LogHexTests
         //  while visible, and the choice and height are in the options text.
         TEST_METHOD (TheHexViewIsTurnedOffAndOnAndSaved)
         {
-            LogWindow<DeviceLogController>  drives (DebuggerLayout::kDriveLog);
-            LogHexPart                    & part   = *drives.log->GetHexPart();
+            LogWindow<DiskLogController>  drives (DebuggerLayout::kDiskLog);
+            LogHexPart                    & part   = drives.log->GetHexPart();
             std::string                     text;
 
 
@@ -484,7 +494,7 @@ namespace LogHexTests
         //  The other logs of devices have no hex view.
         TEST_METHOD (TheOtherLogsHaveNoHexView)
         {
-            LogWindow<DeviceLogController>  drives (DebuggerLayout::kDriveLog);
+            LogWindow<DiskLogController>  drives (DebuggerLayout::kDiskLog);
 
 
 
