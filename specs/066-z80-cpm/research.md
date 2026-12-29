@@ -69,6 +69,14 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 No other emulator's source was opened. The CP/AM and CP/M loaders were disassembled from the stock disks with cc65's `da65`. They are the software the cards run, and reading them is the same as reading a ROM listing.
 
+## R12. Clock
+
+- **Decision**: `Oki6242` has the chip's registers from OKI's MSM6242B data sheet and the board's three-write rule from the Z-RAM Ultra manual. `ZRam` reads the //c's device for bits 4 to 7 of $C060-$C06F through `MemoryBus::ReadDevice`, so the buttons, the paddle timers, and the mouse bits are the //c's.
+- **Time**: The time is the PC's plus an offset. A program that sets the clock changes the offset, which lasts until Casso closes. While the HOLD bit is set the registers don't change, and the clock is at the PC's time again when the bit is cleared, so a program stopped in the debugger with HOLD set doesn't lose time. The STOP and REST bits stop the clock as on the chip: it continues from the time it was stopped at.
+- **From the data sheet**: The 24-hour bit changes only while REST is set. The PM bit reads 0 in 24-hour mode. A bit that a register doesn't have reads 0. Power-off clears HOLD and REST. The 30-second adjust bit sets the seconds to 0, adds a minute from 30 seconds up, and reads 0.
+- **Not emulated**: The interrupt and the standard pulse output. The interrupt flag and the BUSY bit read 0, so the manual's `HOLD_CLOCK` routine never retries.
+- **Not known**: The mode a new board is in. The clock starts in 24-hour mode. Applied Engineering's clock driver hasn't been run on it, and a disk with the driver hasn't been looked for. The clock is tested with the manual's routine only.
+
 ## Results
 
 - **Baseline (T001, 2026-12-28)**: Every test in `UnitTest` and `MachineTests` passed in Debug before the first Z80 code.
@@ -81,3 +89,4 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
 - **Measuring disk on the emulated //c (T059, 2026-12-28)**: `Apple2/Demos/zram-test.dsk` prints page $C7, that a read doesn't start the Z80, and counts of 07DF, 07E0, and 07BC for its three loops, each within 0.2% of 512 frames of 34,060 T-states divided by the loop's T-states. The real board's numbers are T060.
 - **CP/M programs (T036 to T038, 2026-12-28)**: `PIP` copies a file to a blank disk in B: with every byte the same, on a //e with a SoftCard and on a //c with a Z-RAM Ultra 3. MBASIC runs `PRINT 2+2` and a stored program. `PIP LST:=` prints a text file on both, with every character the same.
 - **Printer card (T040, 2026-12-28)**: CP/M 2.23 printed nothing to the parallel card in slot 1 until the card had two things that Apple's card has. CP/M's boot code identifies a parallel card by $48 at $Cn05 and $Cn07. Its printer driver waits while bit 7 of $CnC1 is set, and on Casso that address read $FF. Both come from the code on the stock disk.
+- **Clock (T047 to T050, 2026-12-28)**: The manual's `HOLD_CLOCK` and `READ_TIME` routines return the test's seconds and minutes on a //c with an Ultra 2 and with an Ultra 3. Each of these made its tests fail: a clock on every model, no //c bits in the read, a read that doesn't restart the write count, no PM bit, a weekday that doesn't advance, a power cycle that doesn't clear HOLD, a PM bit stored in 24-hour mode, and hour registers encoded again on every write to control F.

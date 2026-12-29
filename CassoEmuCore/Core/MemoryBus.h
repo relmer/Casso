@@ -115,6 +115,10 @@ public:
     using FloatingBusFn = function<Byte ()>;
     void SetFloatingBusSource (FloatingBusFn fn) { m_floatingBusSource = move (fn); }
 
+    // What a read of an I/O address returns with no observer, for an observer
+    // that changes some of the bits.
+    Byte ReadDevice (Word address);
+
     //  The observer of the $C000-$C0FF soft switches; caller-owned, null for
     //  none.
     void SetIoObserver (IIoAccessObserver * observer) { m_ioObserver = observer; }

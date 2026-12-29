@@ -89,9 +89,8 @@ Byte MemoryBus::ReadByte (Word address)
     // and $CF, which keep their INTC8ROM side effects, and any slot page a
     // registered I/O device owns. This is the hottest read in the emulator,
     // so the mapped case stays one branch deep.
-    Byte *          page   = m_readPage[address >> 8];
-    MemoryDevice *  device = nullptr;
-    Byte            value  = 0;
+    Byte *  page  = m_readPage[address >> 8];
+    Byte    value = 0;
 
 
 
@@ -109,21 +108,41 @@ Byte MemoryBus::ReadByte (Word address)
         }
         else
         {
-            device = FindDevice (address);
-
-            if (device != nullptr)
-            {
-                value              = device->Read (address);
-                m_floatingBusValue = value;
-            }
-            else if (address >= 0xC000 && address <= 0xCFFF)
-            {
-                // Unmapped I/O: the video scanner's byte, or the last byte a
-                // device drove without a source. Outside that window an unmapped
-                // address reads as 0 instead -- there is no bus to float.
-                value = ReadFloatingBus();
-            }
+            value = ReadDevice (address);
         }
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryBus::ReadDevice (Word address)
+{
+    MemoryDevice *  device = FindDevice (address);
+    Byte            value  = 0;
+
+
+
+    if (device != nullptr)
+    {
+        value              = device->Read (address);
+        m_floatingBusValue = value;
+    }
+    else if (address >= 0xC000 && address <= 0xCFFF)
+    {
+        // Unmapped I/O: the video scanner's byte, or the last byte a device
+        // drove without a source. Outside that window an unmapped address
+        // reads as 0 instead -- there is no bus to float.
+        value = ReadFloatingBus();
     }
 
     return value;

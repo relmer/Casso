@@ -1244,6 +1244,7 @@
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
+    <ClCompile Include="EmuTests\Oki6242Tests.cpp" />
     <ClCompile Include="EmuTests\MemoryExpansionCardTests.cpp" />
     <ClCompile Include="EmuTests\ThunderClockCardTests.cpp" />
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
