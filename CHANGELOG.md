@@ -27,6 +27,8 @@ Entries before versioning was introduced use dates only.
   where a byte of one palette is next to a byte of the other.
 - GH #145: Write a crash dump for more kinds of crash. Each release includes the
   debugging symbols for its dumps.
+- Fix the window opening at about half its normal size when the first launch
+  starts minimized.
 
 #### Casso Explorer
 

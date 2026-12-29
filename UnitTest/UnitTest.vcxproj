@@ -984,6 +984,7 @@
     <ClCompile Include="UpdateTests\ZipArchiveTests.cpp" />
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
+    <ClCompile Include="UiTests\ShellWindowTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />
     <ClCompile Include="Dxui\DxuiRadioGroupTests.cpp" />
