@@ -444,6 +444,101 @@ namespace LogGrouperTests
         }
 
 
+        //  Two switches that take turns: the entries of each are between the
+        //  other's.
+        static std::vector<IoLogRow>  MakeTurns (uint64_t first, uint64_t count)
+        {
+            std::vector<IoLogRow>  rows;
+
+
+
+            for (uint64_t i = first; i < first + count; i++)
+            {
+                rows.push_back (MakeIo (i + 1, { .cycle    = i * 100,
+                                                 .kind     = IoEventKind::MemorySwitch,
+                                                 .address  = (Word) ((i % 2) == 0 ? 0xC080 : 0xC082),
+                                                 .turnedOn = (uint16_t) ((i % 2) == 0 ? IoEventLog::kMapLcRead : 0),
+                                                 .block    = (uint32_t) ((i % 2) == 0 ? 0x0800 : 0x0810) }));
+            }
+
+            return rows;
+        }
+
+
+        TEST_METHOD (AnOpenRowsEntriesAreDirectlyBelowIt)
+        {
+            DxuiListView                list;
+            DeviceLogPane               pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Memory);
+            DebugLogDelta<IoEvent>      delta;
+
+
+
+            Show (pane, MakeTurns (0, 6));
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1 });
+
+            pane.OpenGroup (1, true);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 1 }, L"the other switch's row is after them");
+
+            //  Newer entries of both, with the first one's row open.
+            delta.newer = MakeTurns (6, 3);
+            pane.Apply (delta);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1 });
+
+            pane.OpenGroup (6, true);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1, 3, 5, 7 });
+
+            pane.OpenGroup (1, false);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1, 3, 5, 7 });
+        }
+
+
+        TEST_METHOD (AnOpenRowsEntriesStayBelowItInASortedList)
+        {
+            DxuiListView   list;
+            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Memory);
+
+
+
+            Show (pane, MakeTurns (0, 6));
+
+            pane.SortBy (DeviceLogPane::kCycleColumn);
+            pane.SortBy (DeviceLogPane::kCycleColumn);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 0 }, L"the newest first");
+
+            pane.OpenGroup (0, true);
+            pane.Refresh();
+            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 3, 5, 0 });
+        }
+
+
+        //  A selected row stays selected as rows are added above it.
+        TEST_METHOD (ANewerEntryOfAnOpenRowKeepsTheSelection)
+        {
+            DxuiListView            list;
+            DeviceLogPane           pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Memory);
+            DebugLogDelta<IoEvent>  delta;
+
+
+
+            Show (pane, MakeTurns (0, 6));
+            pane.OpenGroup (1, true);
+            pane.Refresh();
+            list.SetSelectedRow (4);
+
+            delta.newer = MakeTurns (6, 1);
+            pane.Apply (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (5, list.GetSelectedRow());
+            Assert::AreEqual (1, pane.GetView()[5]);
+        }
+
+
         TEST_METHOD (APrintedLineIsOneRowAndItsBytesAreInTheHexView)
         {
             constexpr std::string_view  kText = "HELLO\r\nBYE\r\n";

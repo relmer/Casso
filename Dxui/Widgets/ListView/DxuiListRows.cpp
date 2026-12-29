@@ -1155,6 +1155,10 @@ void DxuiListRows::Paint (
         DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov && !isLit, m_list.m_listFocused);
         size_t                                        lastColumn = 0;
         float                                         rowInsetY  = boxInsetY;
+        bool                                          isJoinedUp = isSel && IsSelectionJoined (r, r - 1);
+        bool                                          isJoinedDn = isSel && IsSelectionJoined (r, r + 1);
+        float                                         boxTop     = 0.0f;
+        float                                         boxBottom  = 0.0f;
         CellSpot                                      place;
 
         //  In a selection of several rows, the row the keyboard is on has the
@@ -1192,6 +1196,9 @@ void DxuiListRows::Paint (
         //  one is the row's whole height; inset, the box was taller than the fill.
         rowInsetY = std::ranges::any_of (cells, [] (const DxuiListViewTypes::Cell & cell) { return cell.check != DxuiListViewTypes::Cell::Check::None; }) ? 0.0f : boxInsetY;
 
+        boxTop    = ry + (isJoinedUp ? 0.0f : rowInsetY);
+        boxBottom = ry + thisH - (isJoinedDn ? 0.0f : rowInsetY);
+
         if (look.fill != 0)
         {
             if (m_list.m_rowCornerDip > 0.0f)
@@ -1200,7 +1207,7 @@ void DxuiListRows::Paint (
             }
             else
             {
-                painter.FillRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, look.fill);
+                painter.FillRect (x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, look.fill);
             }
         }
 
@@ -1211,9 +1218,13 @@ void DxuiListRows::Paint (
                 painter.OutlineRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
                                             DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
+            else if (r != m_list.m_selectedRow && (isJoinedUp || isJoinedDn))
+            {
+                PaintJoinedOutline (painter, x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, isJoinedUp, isJoinedDn, look.edge);
+            }
             else
             {
-                painter.OutlineRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+                painter.OutlineRect (x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
         }
 
@@ -1262,6 +1273,69 @@ void DxuiListRows::Paint (
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
         painter.PopClip();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSelectionJoined
+//
+//  Whether a selected row's fill runs into the next row's, so a selection of
+//  several rows is one block. Explorer's rows have a gap between them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::IsSelectionJoined (int row, int neighbor) const
+{
+    int  line  = m_list.m_grouping.GetLineOfRow (row);
+    int  other = 0;
+
+
+
+    if (m_list.m_explorerDetails || !m_list.m_multiSelect || neighbor < 0 || neighbor >= m_list.GetRowCount() || !m_list.IsRowSelected (neighbor))
+    {
+        return false;
+    }
+
+    other = m_list.m_grouping.GetLineOfRow (neighbor);
+
+    return other >= 0 && std::abs (other - line) == 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintJoinedOutline
+//
+//  The outline of a selected row without the sides it has in common with the
+//  selected rows next to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintJoinedOutline (IDxuiPainter & painter, float left, float top, float width, float height, bool isJoinedUp, bool isJoinedDown, uint32_t argb) const
+{
+    float  edge = DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f));
+
+
+
+    painter.FillRect (left,                top, edge, height, argb);
+    painter.FillRect (left + width - edge, top, edge, height, argb);
+
+    if (!isJoinedUp)
+    {
+        painter.FillRect (left, top, width, edge, argb);
+    }
+
+    if (!isJoinedDown)
+    {
+        painter.FillRect (left, top + height - edge, width, edge, argb);
     }
 }
 

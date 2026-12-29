@@ -271,6 +271,29 @@ public:
 
 
 
+    //  With headers that don't select, a press on one or the keyboard moving to
+    //  it doesn't change the selection.
+    TEST_METHOD (HeaderThatDoesNotSelect_TakesTheFocusAlone)
+    {
+        DxuiListView  list;
+
+        ConfigureList (list, 6);
+        list.SetHeaderSelects (false);
+        list.SetGroups ({ { L"A", 0 }, { L"B", 3 } });
+        list.SetSelectedRow (1);
+
+        list.AsControl().OnMouse (Press (200, 125));
+        Assert::AreEqual (1, list.GetFocusedGroup());
+        Assert::AreEqual ((size_t) 1, list.GetSelectedRows().size());
+        Assert::IsTrue   (list.IsRowSelected (1));
+
+        list.AsControl().OnMouse (Press (200, 125));
+        Assert::IsTrue   (list.IsGroupCollapsed (1), L"the second press of a double-click");
+        Assert::AreEqual ((size_t) 1, list.GetSelectedRows().size());
+    }
+
+
+
     //  A header's check box toggles by a press or by Space on the header. The
     //  group stays open and the selection is the same.
     TEST_METHOD (HeaderCheck_TogglesByPressAndSpace)

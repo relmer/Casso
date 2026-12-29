@@ -282,8 +282,11 @@ public:
     // selection-changed callback with the row the click landed on.
     void                      ClickRow        (int row, bool ctrl, bool shift);
 
-    //  Selects every row of a group, as a click on its header does.
-    void                      SelectGroup     (int group) { m_grouping.SelectGroup (group); }
+    //  Selects every row of a group, as a click on its header does. A list
+    //  whose headers don't select has the focus moved to the header, and the
+    //  selection stays.
+    void                      SelectGroup         (int group) { m_grouping.SelectGroup (group); }
+    void                      SetHeaderSelects    (bool b)    { m_headerSelects = b; }
 
     // Selects every row, when multiple selection is on.
     void                      SelectAllRows   ();
@@ -374,6 +377,18 @@ public:
     void  SetTopRow             (int topRow) { m_scrollbars.SetTopRow (topRow); }
     void  MoveTopRow            (int topRow) { m_scrollbars.MoveTopRow (topRow); }            // by whole rows, keeping the rows' lift and any hold
     void  ScrollByRows          (int delta)              { m_scrollbars.SetTopRow (m_topRow + delta); }
+
+    //  Where the view is scrolled to, down to the part of a row the rows are
+    //  lifted by, for a host that adds or removes rows below the top one and
+    //  puts the view back.
+    struct ScrollPlace
+    {
+        int   topRow   = 0;
+        bool  isLifted = false;
+    };
+
+    ScrollPlace  GetScrollPlace () const                    { return { m_topRow, m_flushBottom }; }
+    void         SetScrollPlace (const ScrollPlace & place) { m_scrollbars.SetScrollPlace (place.topRow, place.isLifted); }
 
     //  The top row is a line, and with groups a header is a line too. These
     //  convert between lines and rows; a header line has no row (-1), and a
@@ -1030,6 +1045,7 @@ private:
     bool                       m_flushBottom         = false;   // Details: the rows lifted so the last whole one ends at the bottom
     bool                       m_listFocused         = false;
     int                        m_focusGroup          = -1;
+    bool                       m_headerSelects       = true;
     int                        m_rowsVersion         = 0;   // counts row sets, so measurements of the last one are dropped
     bool                       m_kbColNavEnabled     = false;
     bool                       m_kbColResize         = false;

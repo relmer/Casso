@@ -72,8 +72,9 @@ public:
 //  through each change.
 //
 //  A pane with a grouper has one row for the entries of a group, which opens
-//  to them. An entry is on a row apart when the filters leave out the row it
-//  is under, or while every entry is shown.
+//  to them, directly below it whatever is between them in position order. An
+//  entry has a separate row when the row it is under isn't in the filters, or
+//  with grouping off.
 //
 //  While the list is at its newest row the pane has at most kMaxRows rows:
 //  past that the oldest are dropped down to kRetainedRows, and the machine's
@@ -648,7 +649,14 @@ public:
 
         //  Only newer rows came, at the end of the list in position order:
         //  the view's rows stay where they were, and so does the selection.
-        if (!m_isFullBuildDue && m_sortColumn < 0 && m_shownBefore == UINT64_MAX && ExtendView())
+        m_isRowInserted = false;
+
+        if (!m_isFullBuildDue && m_sortColumn < 0 && m_shownBefore == UINT64_MAX)
+        {
+            isExtended = ExtendView();
+        }
+
+        if (isExtended && !m_isRowInserted)
         {
             m_list->SetVirtualRowCount ((int) m_view.size());
             m_isSelectionTaken = false;
@@ -657,13 +665,17 @@ public:
 
         TakeSelection();
 
-        //  Only newer rows came to a sorted view: each goes in its place, and
-        //  the row at the top stays at the top.
-        isExtended = !m_isFullBuildDue && m_sortColumn >= 0 && m_shownBefore == UINT64_MAX && ExtendSortedView();
-
-        if (isExtended && !m_keepTop.has_value())
+        if (m_isRowInserted && !m_list->IsAtBottom() && m_list->GetTopRow() > 0 && !m_keepTop.has_value())
         {
             m_keepTop = m_viewTop;
+        }
+
+        //  Only newer rows came to a sorted view: each goes in its place, and
+        //  the row at the top stays at the top.
+        if (!m_isFullBuildDue && m_sortColumn >= 0 && m_shownBefore == UINT64_MAX && ExtendSortedView())
+        {
+            isExtended = true;
+            m_keepTop  = m_keepTop.has_value() ? m_keepTop : m_viewTop;
         }
 
         if (!isExtended)
@@ -695,15 +707,7 @@ public:
 
         if (m_keepTop.has_value())
         {
-            for (i = 0; i < m_view.size(); i++)
-            {
-                if (m_view[i] != kTopRow && (m_sortColumn < 0 ? (size_t) m_view[i] >= *m_keepTop : (size_t) m_view[i] == *m_keepTop))
-                {
-                    m_list->SetTopRow ((int) i);
-                    break;
-                }
-            }
-
+            ShowKeptTop();
             m_keepTop.reset();
         }
 
@@ -1106,6 +1110,12 @@ protected:
     //  The machine's position while it is behind live, or UINT64_MAX.
     uint64_t        GetShownBefore  () const { return m_shownBefore; }
 
+    //  The first row of the group a row is in, whether that group is open, and
+    //  whether any is. The grouper's, unless a pane has other groups.
+    virtual size_t  GetGroupFirst   (size_t index) const { return (m_grouper != nullptr && !m_isEveryRowShown) ? m_grouper->GetFirst (index) : index; }
+    virtual bool    IsGroupOpen     (size_t first) const { return m_openGroups.contains (GetGroupKey (first)); }
+    virtual bool    HasOpenGroups   () const { return !m_openGroups.empty(); }
+
     //  Looks over the rows from `from` on before the filter runs on them,
     //  the rows before it looked over already. GetSettledCount is the count of
     //  the first `count` rows whose filtering no newer row can change.
@@ -1220,11 +1230,92 @@ private:
     //  Whether the row is under a row in the list that isn't open.
     bool  IsUnderClosedRow (size_t index) const
     {
-        size_t  first = (m_grouper != nullptr && !m_isEveryRowShown) ? m_grouper->GetFirst (index) : index;
+        size_t  first = GetGroupFirst (index);
 
 
 
-        return first != index && !m_openGroups.contains (GetGroupKey (first)) && PassesFilters (m_rows.GetRows()[first], first);
+        return first != index && !IsGroupOpen (first) && PassesFilters (m_rows.GetRows()[first], first);
+    }
+
+    //  The open row in the list that a row is listed under, or none for a row
+    //  that is under no other.
+    std::optional<size_t>  FindOpenRow (size_t index) const
+    {
+        size_t  first = GetGroupFirst (index);
+
+
+
+        return (first != index && IsGroupOpen (first) && PassesFilters (m_rows.GetRows()[first], first)) ? std::optional<size_t> (first) : std::nullopt;
+    }
+
+    //  The entries of the open rows added below them, each in position order.
+    //  The view has the rows that are under no other, in any order, and
+    //  `opened` the entries by the row they are under.
+    void  AddOpenedRows (const std::unordered_map<size_t, std::vector<int>> & opened)
+    {
+        std::vector<int>  view;
+
+
+
+        if (opened.empty())
+        {
+            return;
+        }
+
+        view.reserve (m_view.size());
+
+        for (int index : m_view)
+        {
+            auto  found = (index == kTopRow) ? opened.end() : opened.find ((size_t) index);
+
+            view.push_back (index);
+
+            if (found != opened.end())
+            {
+                view.insert (view.end(), found->second.begin(), found->second.end());
+            }
+        }
+
+        m_view = std::move (view);
+    }
+
+    //  A newer row added to a view in position order: last, or below the open
+    //  row it is under.
+    void  AddNewerRow (size_t index)
+    {
+        std::optional<size_t>       open = HasOpenGroups() ? FindOpenRow (index) : std::nullopt;
+        std::vector<int>::iterator  at   = m_view.end();
+
+
+
+        if (open.has_value())
+        {
+            at = std::find (m_view.rbegin(), m_view.rend(), (int) *open).base();
+            at = std::find_if (at, m_view.end(), [&] (int each) { return GetGroupFirst ((size_t) each) != *open; });
+        }
+
+        m_isRowInserted = m_isRowInserted || at != m_view.end();
+
+        m_view.insert (at, (int) index);
+    }
+
+    //  Scrolls to the row that was at the top. In position order, to the next
+    //  one when it has left the list.
+    void  ShowKeptTop()
+    {
+        std::vector<int>::const_iterator  found = std::ranges::find (m_view, (int) *m_keepTop);
+
+
+
+        if (found == m_view.end() && m_sortColumn < 0)
+        {
+            found = std::ranges::find_if (m_view, [this] (int index) { return index != kTopRow && (size_t) index >= *m_keepTop; });
+        }
+
+        if (found != m_view.end())
+        {
+            m_list->MoveTopRow ((int) std::distance (m_view.cbegin(), found));
+        }
     }
 
     //  PrepareView, then the groups of the rows that aren't grouped yet.
@@ -1359,8 +1450,10 @@ private:
     //  position order with the row above the oldest first, or sorted.
     void  BuildView()
     {
-        const std::vector<Row>  & rows = m_rows.GetRows();
-        size_t                    i    = 0;
+        const std::vector<Row>                        & rows = m_rows.GetRows();
+        std::unordered_map<size_t, std::vector<int>>    opened;
+        std::optional<size_t>                           open;
+        size_t                                          i    = 0;
 
 
 
@@ -1378,10 +1471,14 @@ private:
 
         for (i = 0; i < rows.size() && rows[i].position < m_shownBefore; i++)
         {
-            if (rows[i].kind != DebugLogRowKind::Event || IsShownEvent (rows[i], i))
+            if (rows[i].kind == DebugLogRowKind::Event && !IsShownEvent (rows[i], i))
             {
-                m_view.push_back ((int) i);
+                continue;
             }
+
+            open = HasOpenGroups() ? FindOpenRow (i) : std::nullopt;
+
+            (open.has_value() ? opened[*open] : m_view).push_back ((int) i);
         }
 
         m_viewRowCount = rows.size();
@@ -1390,6 +1487,8 @@ private:
         {
             SortView();
         }
+
+        AddOpenedRows (opened);
     }
 
     //  The view extended with the rows added since it was built, in position
@@ -1409,6 +1508,12 @@ private:
 
         ForgetVerdicts (from);
 
+        //  A row to be filtered again can be anywhere below an open one.
+        if (HasOpenGroups() && from < m_viewRowCount)
+        {
+            return false;
+        }
+
         while (!m_view.empty() && m_view.back() != kTopRow && (size_t) m_view.back() >= from)
         {
             removed.insert (removed.begin(), m_view.back());
@@ -1422,7 +1527,7 @@ private:
         {
             if (rows[i].kind != DebugLogRowKind::Event || IsShownEvent (rows[i], i))
             {
-                m_view.push_back ((int) i);
+                AddNewerRow (i);
             }
         }
 
@@ -1446,7 +1551,8 @@ private:
 
         ForgetVerdicts (from);
 
-        if (isMoved || PrepareRows (rows, from))
+        //  An open row's entries aren't in the sort's order.
+        if (isMoved || HasOpenGroups() || PrepareRows (rows, from))
         {
             return false;
         }
@@ -1647,6 +1753,7 @@ private:
     bool                     m_isDirty          = true;
     bool                     m_isSelectionTaken = false;
     bool                     m_isFullBuildDue   = true;
+    bool                     m_isRowInserted    = false;   // the last extension put a row above the last one
 
     //  Whether each row passes the column filters, for the rows looked at
     //  since the filters or the rows before them last changed.

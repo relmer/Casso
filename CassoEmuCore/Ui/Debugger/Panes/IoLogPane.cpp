@@ -483,12 +483,44 @@ bool IoLogPane::Matches (
         return m_lanes[GetLane (row.event)];
     }
 
-    if (row.event.kind != IoEventKind::VideoMode && !m_isReadsShown)
+    return row.event.kind == IoEventKind::VideoMode || m_isReadsShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetGroupFirst
+//
+//  A video change's repeats are its group, unless every repeat is in the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IoLogPane::GetGroupFirst (size_t index) const
+{
+    if (!m_isVideo)
     {
-        return false;
+        return EventLogPane::GetGroupFirst (index);
     }
 
-    return m_isRepeatsShown || m_runs.IsFirst (index) || m_opened.contains (GetRows().GetRows()[m_runs.GetFirst (index)].position);
+    return m_isRepeatsShown ? index : m_runs.GetFirst (index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::IsGroupOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoLogPane::IsGroupOpen (size_t first) const
+{
+    return m_isVideo ? m_opened.contains (GetRows().GetRows()[first].position) : EventLogPane::IsGroupOpen (first);
 }
 
 

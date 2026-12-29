@@ -451,13 +451,13 @@ void EventLogController::ConfigureGroups (ILogGroups & groups)
 
     m_list->SetOnTreeToggled ([this] (int row, bool isOpen)
     {
-        int  topRow = m_list->GetTopRow();
+        DxuiListView::ScrollPlace  place = m_list->GetScrollPlace();
 
 
 
-        m_groups->OpenGroup (row, isOpen);
+        m_groups->OpenGroup    (row, isOpen);
         m_groups->Refresh();
-        m_list->SetTopRow   (topRow);
+        m_list->SetScrollPlace (place);
         m_paneLayout.Repaint();
     });
 }
@@ -1794,13 +1794,13 @@ void IoLogController::ShowModelRows()
 
 void IoLogController::OpenRepeats (int row, bool isOpen)
 {
-    int  topRow = m_list->GetTopRow();
+    DxuiListView::ScrollPlace  place = m_list->GetScrollPlace();
 
 
 
-    m_model->OpenRepeats (row, isOpen);
+    m_model->OpenRepeats   (row, isOpen);
     ShowModelRows();
-    m_list->SetTopRow (topRow);
+    m_list->SetScrollPlace (place);
 }
 
 

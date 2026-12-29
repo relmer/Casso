@@ -376,6 +376,26 @@ void DxuiListScrollbars::SetTopRow (int topRow)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetScrollPlace
+//
+//  Scrolls to a row with the rows lifted, or not, as they were when the place
+//  was taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListScrollbars::SetScrollPlace (int topRow, bool isLifted)
+{
+    SetTopRow (topRow);
+
+    m_list.m_flushBottom = m_list.m_flushBottom || (isLifted && CanLiftRows());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MoveTopRow
 //
 //  Moves the view by whole rows to `topRow`, for a host putting the view

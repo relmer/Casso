@@ -904,6 +904,12 @@ void DxuiListGroups::SelectGroup (int group)
         return;
     }
 
+    if (!m_list.m_headerSelects)
+    {
+        m_list.m_focusGroup = group;
+        return;
+    }
+
     first = m_groups[(size_t) group].firstRow;
     end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
 

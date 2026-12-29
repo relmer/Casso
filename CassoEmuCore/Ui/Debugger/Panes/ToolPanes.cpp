@@ -238,6 +238,7 @@ void SymbolsPane::Configure()
 
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetMultiSelect           (true);
+    m_list->SetHeaderSelects         (false);
     m_list->SetSortIndicator         ((int) m_sort, m_isReverse);
     m_list->SetOnSortColumn          ([this] (int column) { SortBy (column); });
 
