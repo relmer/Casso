@@ -1621,6 +1621,7 @@
     <ClCompile Include="Shell\Components\ShellSettings.cpp" />
     <ClCompile Include="Shell\EmulatorShellDebug.cpp" />
     <ClCompile Include="WasapiAudio.cpp" />
+    <ClCompile Include="Gui\CrashDumps.cpp" />
     <ClCompile Include="Gui\GuiMain.cpp" />
     <ClCompile Include="Cli\CliEntry.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2\Apple2.cpp" />
@@ -3032,6 +3033,7 @@
     <ClInclude Include="Shell\AudioSampleBudget.h" />
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
+    <ClInclude Include="Gui\CrashDumps.h" />
     <ClInclude Include="Shell\Input\ChromeFocusOrder.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\CapsLockTracker.h" />

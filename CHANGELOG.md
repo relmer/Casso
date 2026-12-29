@@ -25,6 +25,8 @@ Entries before versioning was introduced use dates only.
 - GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
   double hi-res are white wherever they start, and hi-res colors are correct
   where a byte of one palette is next to a byte of the other.
+- GH #145: Write a crash dump for more kinds of crash. Each release includes the
+  debugging symbols for its dumps.
 
 #### Casso Explorer
 

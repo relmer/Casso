@@ -1041,6 +1041,7 @@
     <ClCompile Include="EmuTests\CreateDiskChoicesTests.cpp" />
     <ClCompile Include="UiTests\HardwareTreeTests.cpp" />
     <ClCompile Include="UiTests\ChromeFocusOrderTests.cpp" />
+    <ClCompile Include="UiTests\CrashDumpsTests.cpp" />
     <ClCompile Include="UiTests\DriveBandTapeLayoutTests.cpp" />
     <ClCompile Include="UiTests\MachineDevicePrefsTests.cpp" />
     <ClCompile Include="UiTests\ShellModalTickTests.cpp" />
