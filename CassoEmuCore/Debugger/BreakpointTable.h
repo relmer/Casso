@@ -1,10 +1,13 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/Pascal/PascalBreakSpec.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Reply.h"
 
 class IDebugExpressionContext;
+class IDebugTarget;
 
 
 
@@ -57,6 +60,12 @@ struct Breakpoint
     // The Pascal kinds: what the breakpoint stops at.
     std::optional<PascalBreakSpec>  pascalSpec;
 
+    // Kind RegisterChange: the register and what about its change stops.
+    std::optional<RegisterChangeSpec>  registerChange;
+
+    // The space first and last are in; the current view matches every bank.
+    DebugAddress                  space;
+
     // Whether the message that the condition can't be evaluated was written.
     bool                          isFailureLogged = false;
 
@@ -93,12 +102,17 @@ class BreakpointTable
 public:
     explicit BreakpointTable (int & nextId);
 
-    int   AddAddress       (Word first, Word last, const Expression & condition = {});
+    //  The target that resolves an access to the space it lands in, for an
+    //  entry in one bank or space.
+    void  SetTarget        (const IDebugTarget * target) { m_target = target; }
+
+    //  first's space applies to the whole range.
+    int   AddAddress       (const DebugAddress & first, Word last, const Expression & condition = {});
 
     //  One breakpoint at each of several addresses, a source line's, which
     //  stops at any of them. The addresses are sorted and each is kept once.
     int   AddAddresses     (std::vector<Word> addresses, const Expression & condition = {});
-    int   AddMemoryValue   (Word first, Word last, Byte value, const Expression & condition = {});
+    int   AddMemoryValue   (const DebugAddress & first, Word last, Byte value, const Expression & condition = {});
     int   AddOpcode        (Byte opcode);
     int   AddCondition     (const Expression & condition);
     int   AddBrk           ();
@@ -109,6 +123,8 @@ public:
     int   AddBasicError    ();
     int   AddPascal        (const PascalBreakSpec & spec);
     void  SetPascalSpec    (int id, const PascalBreakSpec & spec);
+
+    int   AddRegisterChange (const RegisterChangeSpec & spec, const Expression & condition = {});
 
     //  Adds a copy of an entry under a new id, its hit count started afresh,
     //  for an undo that brings back a deleted breakpoint as it was.
@@ -125,7 +141,7 @@ public:
     bool  TrySetLevel      (int id, ProjectLevel level);
 
     bool  TrySetCondition  (int id, const Expression & condition);
-    bool  TryMove          (int id, Word first);
+    bool  TryMove          (int id, const DebugAddress & firstAt);
     bool  TrySetResolved   (int id, std::optional<Word> routine);
 
     //  The slot of the main Disk II card, whose drives the drive filter of an
@@ -194,6 +210,12 @@ public:
     //  TryMatchBeforeInstruction does.
     bool  TryMatchInterrupt (const IDebugExpressionContext & context, int & hitId);
 
+    //  True when an enabled RegisterChange entry for reg that matches the change
+    //  from previous to value, its IF expression true, stops. Counts hits as
+    //  TryMatchBeforeInstruction does.
+    bool  TryMatchRegisterChange (ChangedRegister reg, Byte previous, Byte value, const IDebugExpressionContext & context, int & hitId);
+    bool  HasRegisterChange      () const;
+
     //  True when an enabled Disk entry that isMatch accepts, its IF
     //  expression, if any, being true, stops. Every such entry counts the
     //  hit; hitId receives the lowest id of the ones that stop, and
@@ -234,11 +256,13 @@ private:
     static constexpr Byte    kBrkOpcode    = 0x00;
 
     int   Add                (Breakpoint entry);
+    bool  IsInSpace          (const Breakpoint & entry, Word address) const;
     void  RebuildAddressBits ();
     bool  TryMatchEntry    (const Breakpoint & entry, std::optional<Word> routine, Word pc, std::optional<Byte> opcode,
                             const IDebugExpressionContext & context, std::optional<int32_t> & conditionValue, std::string & conditionError) const;
 
     int                     & m_nextId;
+    const IDebugTarget      * m_target = nullptr;
     std::vector<Breakpoint>   m_entries;
     std::vector<std::string>  m_logs;
 

@@ -119,7 +119,7 @@ public:
 
 
             maps[0].fileSystem = kSystems[i];
-            InspectorText::AddFileSystemChip (maps, chips);
+            InspectorText::AddFileSystemChip (maps, BootSectorKind::Other, chips);
 
             Assert::AreEqual (static_cast<size_t> (3), chips.size());
             Assert::IsTrue   (chips[0].kind == SummaryChipKind::FileSystemName);
@@ -138,9 +138,46 @@ public:
 
         maps[0].fileSystem = MapFileSystem::Dos33;
         maps[1].fileSystem = MapFileSystem::ProDos;
-        InspectorText::AddFileSystemChip (maps, chips);
+        InspectorText::AddFileSystemChip (maps, BootSectorKind::Other, chips);
 
         Assert::AreEqual (std::wstring (L"DOS 3.3 + ProDOS"), chips[0].text);
+    }
+
+
+
+    //  SOS and ProDOS have one volume format, and SOS's loader sets them
+    //  apart. A disk with no file system has its machine instead.
+    TEST_METHOD (AnAppleIIIDiskHasASosOrAppleIIIChip)
+    {
+        struct Case
+        {
+            MapFileSystem   fileSystem;
+            BootSectorKind  bootKind;
+            LPCWSTR         text;
+        };
+
+        static constexpr Case  kCases[] =
+        {
+            { MapFileSystem::ProDos, BootSectorKind::Sos,      L"SOS"       },
+            { MapFileSystem::ProDos, BootSectorKind::AppleIII, L"ProDOS"    },
+            { MapFileSystem::Dos33,  BootSectorKind::Sos,      L"DOS 3.3"   },
+            { MapFileSystem::None,   BootSectorKind::Sos,      L"Apple ///" },
+            { MapFileSystem::None,   BootSectorKind::AppleIII, L"Apple ///" },
+        };
+
+        for (const Case & entry : kCases)
+        {
+            vector<FileMap>      maps (1);
+            vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false } };
+
+
+
+            maps[0].fileSystem = entry.fileSystem;
+            InspectorText::AddFileSystemChip (maps, entry.bootKind, chips);
+
+            Assert::AreEqual (static_cast<size_t> (2), chips.size());
+            Assert::AreEqual (std::wstring (entry.text), chips[0].text);
+        }
     }
 
 
@@ -152,7 +189,7 @@ public:
 
 
 
-        InspectorText::AddFileSystemChip (maps, chips);
+        InspectorText::AddFileSystemChip (maps, BootSectorKind::Other, chips);
 
         Assert::AreEqual (static_cast<size_t> (1), chips.size());
     }

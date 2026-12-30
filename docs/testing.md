@@ -106,6 +106,9 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `CallStackRebuildCostTests.RebuildCostIsLogged` | Rebuilding the call stack from history | Release |
 | `ShadowCpuCostTests.AScratchCpuIsCheapEnoughToBuildPerPrediction` | A scratch CPU for one prediction | Release |
 | `PerformanceTests.CycleEmulation_MeetsBudget` | Emulated cycles per second | Release |
+| `PerformanceTests.EachMachineThroughput_CostIsLogged` | Emulated cycles per second for each Apple II machine | Release |
+| `PerformanceTests.Apple3Throughput_KeepsUpWithTheRealMachine` | The Apple ///'s speed against the real machine's | Release |
+| `Apple3PanelTests.BuildingEveryPanel_CostIsLogged` | Every Apple /// debugger panel | Both |
 
 The Release tests are inside `#ifdef NDEBUG`. To read the costs, run the
 benchmarks alone. Each cost is printed above its test's result line:

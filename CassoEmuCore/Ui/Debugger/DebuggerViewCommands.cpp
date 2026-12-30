@@ -338,6 +338,7 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
     DebugCommand                      command;
     std::string                       error;
     Reply                             reply;
+    std::optional<Word>               changed;
 
 
 
@@ -355,17 +356,27 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
         return reply;
     }
 
-    for (size_t i = 0; i < action.required.size(); i++)
+    //  The required bytes are read where the command writes.
+    (void) session.GetTarget().TrySelectMemorySpace (command.space);
+
+    for (size_t i = 0; i < action.required.size() && !changed.has_value(); i++)
     {
         Word  address = (Word) (command.a1 + i);
         Byte  value   = 0;
 
         if (session.GetTarget().TryPeek (address, value) && value != action.required[i])
         {
-            reply.command = command.sourceName;
-            reply.SetError (CommandStatus::Error, "memory changed", std::format ("${:04X} has changed since the edit, so nothing was written.", address));
-            return reply;
+            changed = address;
         }
+    }
+
+    (void) session.GetTarget().TrySelectMemorySpace (std::string());
+
+    if (changed.has_value())
+    {
+        reply.command = command.sourceName;
+        reply.SetError (CommandStatus::Error, "memory changed", std::format ("${:04X} has changed since the edit, so nothing was written.", *changed));
+        return reply;
     }
 
     session.SetScriptLineRunner ([this, &session] (const std::string & scriptLine, CommandMode scriptMode)
@@ -909,6 +920,7 @@ void DebuggerViewCommands::MoveMemoryPane (DebugSession & session, const std::st
 {
     int          id      = name.ends_with ('2') ? 2 : 1;
     Word         address = 0;
+    std::string  space;
     std::string  error;
 
 
@@ -919,13 +931,14 @@ void DebuggerViewCommands::MoveMemoryPane (DebugSession & session, const std::st
         return;
     }
 
-    if (!MemoryGoTo::TryResolveMemoryAddress (session, argument, address, error))
+    if (!MemoryGoTo::TryResolveSpaceAddress (session, argument, space, address, error))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", error);
         return;
     }
 
     GoToMemory (id, address);
+    m_memoryWindows.SetMemoryWindowSpace (id, space);
     reply.data = MessageData { { std::format ("Memory window {} is at ${:04X}.", id, address) } };
 }
 
@@ -968,7 +981,9 @@ void DebuggerViewCommands::GoToMemory (int window, Word address)
 //  DebuggerViewCommands::RequestGoTo
 //
 //  Resolved on the CPU thread, for the window to act on when the next
-//  snapshot carries it.
+//  snapshot carries it. A memory window's address can start with a memory
+//  space, as in BANK2:3000, which the window then reads; one without reads
+//  the current view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -976,6 +991,7 @@ void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, cons
 {
     DebuggerViewSnapshot::GoTo  goTo;
     Word                        address = 0;
+    std::string                 space;
 
 
 
@@ -983,9 +999,18 @@ void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, cons
     goTo.text    = text;
     goTo.serial  = m_goTo.has_value() ? m_goTo->serial + 1 : 1;
 
-    if (MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error))
+    //  The heat map's box, window 0, has its own bank list.
+    if (window < 1)
+    {
+        if (MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error))
+        {
+            goTo.address = address;
+        }
+    }
+    else if (MemoryGoTo::TryResolveSpaceAddress (session, text, space, address, goTo.error))
     {
         goTo.address = address;
+        m_memoryWindows.SetMemoryWindowSpace (window, space);
     }
 
     m_goTo = goTo;

@@ -28,6 +28,10 @@ static constexpr const char *  kpszSider10Device         = "sider-10mb";
 static constexpr const char *  kpszSider20Device         = "sider-20mb";
 static constexpr const char *  kpszStockImage            = "stock";
 
+// The Apple ///'s ProFile interface card. It has no firmware, so it isn't in
+// the catalog's cards, and its port takes the ProFile drives above.
+static constexpr const char *  kpszApple3ProFileCardDevice = "apple3-profile-card";
+
 
 
 
@@ -104,6 +108,10 @@ public:
 
     static const BlockCardSpec   * FindCard  (const std::string & device);
     static const BlockDriveSpec  * FindDrive (const std::string & device);
+
+    //  A card with drives to choose: any of the cards above, or the
+    //  Apple ///'s ProFile card.
+    static const BlockCardSpec   * FindPortCard (const std::string & device);
 
     //  True when the card can be hosted by the machine, or when the machine
     //  is not one Casso ships, whose hardware Casso cannot judge.

@@ -322,8 +322,8 @@ walkthroughs** lets each open again.
 
 The command bar below the menu bar has the run and step buttons as icons, and
 Trace. Each button's tip lists the command and its key in the scheme in force.
-A command with two keys shows both in its tip and menu row, for example
-"Alt+F11 or Ctrl+R, F11".
+A command with two keys has the first in its tip and menu row. Both work, and
+[the key tables](#key-schemes) list them.
 
 Drag the bar's grab handle to move it along its edge or, pulled well away, to
 float it in a separate window, icons alone. While it is dragged, the bar lifts
@@ -753,7 +753,8 @@ one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
 cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
 card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
 to that slot's card. The slot must have a Disk II card. The breakpoint
-dialog's **Drive** list shows each card's drives.
+dialog's **Drive** list shows each card's drives. An Apple /// also has `D3` and
+`D4`: `D1` is the built-in drive, and `D2` to `D4` are the external ones.
 
 | Example | Stops |
 |---|---|
@@ -809,7 +810,8 @@ the head is; `DISK.ADDR.TRACK` is the track written on the disk, which a
 copy-protected disk can make differ. `DISK.ATRACK`, `DISK.ASECTOR` and
 `DISK.AVOLUME` are older names for the address field's values. They come from the
 controller, never through the bus, so reading them changes nothing, and they
-take precedence over a program symbol of the same name. On a machine with no
+take precedence over a program symbol of the same name. An Apple /// also has
+`DISK.QTRACK3` and `DISK.QTRACK4`. On a machine with no
 Disk II they are unknown. They are the main card's, except in the `IF` of a
 disk breakpoint, where they are the values of the card with the event.
 
@@ -827,6 +829,8 @@ The routine is looked up again whenever a vector's bytes change. Until the
 vector has a target the breakpoint is unresolved, which `BPL` and the pane's
 Address column indicate, and it stops on nothing. A call that does not go
 through the vector, as DOS's calls through $B7B5 do, stops at the routine too.
+SOS uses neither vector, so on an Apple /// these breakpoints are unresolved
+outside its Apple II emulation.
 
 **The head.** Casso's stepper moves the head in half-track steps, so a head
 breakpoint matches whole and half tracks only; a `QT` range matches whatever
@@ -1062,7 +1066,7 @@ until it's saved to one.
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |
 | `PASTE "text"` | types the text as Edit > Paste does; `\n` is a return, and `\t`, `\"` and `\\` are a tab, a quote and a backslash |
 | `PASTE` | reports the characters pasted that the guest hasn't read yet |
-| `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
+| `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default. An Apple /// also has `D3` and `D4` |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
 | `EXIT [KEEP\|REPLACE\|ASK] [COPY\|DISCARD\|FAIL]` | closes Casso, as File > Exit does. `KEEP` or `REPLACE` keeps or replaces the machine state an earlier session saved, with no prompt, and `ASK` prompts first. The second choice is for a disk whose changes can't be saved to its file: `COPY` saves it to a new file, `DISCARD` closes and the changes are lost, and `FAIL` returns an error with Casso open. Without it, the console opens a dialog, and a debug channel client gets `COPY` |
@@ -1238,7 +1242,11 @@ walk through the symbol tips and the source pane on the symbols demo.
 A symbol table maps addresses to symbols for the disassembly and for
 expressions. Casso
 builds the Monitor, Applesoft BASIC, DOS 3.3 and ProDOS tables in, adding the
-//e and //c memory soft switches on those machines.
+//e and //c memory soft switches on those machines. On an Apple /// the Main
+table has its I/O addresses, VIA registers, and ROM routines, and the
+Applesoft BASIC table is empty. A ROM routine's label appears only while the ROM is
+mapped, since SOS runs from RAM at the same addresses. In Apple II emulation
+the tables are an Apple II's.
 
 ```
 SYM LOAD "game.dbg"       load into the User table
@@ -2101,7 +2109,7 @@ the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction colum
 shows the instruction, such as `STA $C057`. It is the instruction at the time,
 even if the program has changed that memory since. The sound log's Interval
 column shows the cycles between an entry and the one before it from the same
-sound source, the speaker or the Mockingboards. The log also shows the Mockingboard's slot
+source, the speaker or any Mockingboard. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
@@ -2136,8 +2144,9 @@ Over the video log's list are a graph with a lane for each switch and a picture
 of the display modes in one frame. The picture shows a band for each mode, with
 the blanking dimmed, and the frame's time under it. It is the frame at the
 pointer while you point to the graph, and otherwise the selected row's, with a
-mark at that row's place. Point to the picture for the mode, the scanline, and
-the cycle. Zoom the graph and select a region of it as you do in the serial log.
+mark at that row's place. Point to a band for the mode, the scanlines and time it
+was on, and the instruction that turned it on. The blanking and the mark have
+tips too. Zoom the graph and select a region of it as you do in the serial log.
 **Graph** on the bar hides both.
 
 Press Enter on a row, double-click it, or choose **Go to this point in history**
@@ -2183,7 +2192,8 @@ region's first row to the top and marks the region's rows in amber, with a bar a
 the left edge, a line above the first row and below the last, and a strip on the
 scroll bar. If there are no rows in the region, a line marks its place in the
 list. Double-click the region, or choose **Zoom to region** on the bar, to fit it
-to the graph. **Clear region** on the bar, or Esc, clears it.
+to the graph. A click outside the region, **Clear region** on the bar, or Esc
+clears it.
 
 From the keyboard, press Tab to get to the graph. The Left and Right arrow keys
 move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
@@ -2852,11 +2862,13 @@ disassembly to it.
 
 A timeline of the period runs across the top of the Profiler pane, each bar a
 frame, or several frames joined when the period has more than fit, with its
-cycles by routine, the eight hottest in color and the rest in gray; resting
+cycles by routine, the eight hottest in color and the rest in gray. A routine
+has the same color wherever you zoom, and one that is among the eight hottest
+only in a zoomed view gets another color. Resting
 the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
-history, so its bars are single frames. A zoom into a period that was already
+history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
 timeline. The strip over the timeline shows the whole period, with a window over
 the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
@@ -2866,7 +2878,8 @@ Drag across the timeline to select a region. The list and the flame graph then
 cover the region alone. Drag either end of it to change its size, or drag
 anywhere else to select another. The region stays selected while you zoom and
 pan. Double-click it, or choose **Zoom to region** on the bar, to fit it to the
-timeline. **Clear region** on the bar, or Esc, clears it. When no region is
+timeline. A click outside the region, **Clear region** on the bar, or Esc clears
+it. When no region is
 selected, the list and the flame graph cover the time on the timeline, whether the
 machine is paused or running. A profile counted by `PROFILE ON` with no
 history has only each frame's totals, so it can't be zoomed, and you can't select a
@@ -3195,6 +3208,9 @@ one program, and up to three are open together:
    3.3 or BASIC.SYSTEM it is also a file started with `BRUN` and a BASIC
    program started with `RUN` or loaded with `LOAD`. A host file is one loaded
    with **File > Load file into memory...**, `BLOAD`, `BASICLOAD`, or a drop.
+   On an Apple /// it is the interpreter, `SOS.INTERP`, or a Business BASIC
+   program started with `RUN` or loaded with `LOAD`. Apple /// Pascal programs
+   run in the interpreter, so their project is the interpreter's.
 
 A boot opens the disk's project and closes the last program's, and a program's
 start opens the program's. Its breakpoints are set before its first instruction

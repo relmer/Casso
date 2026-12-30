@@ -6,6 +6,7 @@
 #include "Debugger/Project/ProgramStartMonitor.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Serial/SerialLinkReports.h"
+#include "Machines/Apple3/Apple2EmulationImage.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Shell/MachineClockPanel.h"
 #include "Shell/MachineConnectors.h"
@@ -21,6 +22,7 @@
 
 class Apple2cRomBank;
 class Apple2eMmu;
+class Apple3System;
 class AppleMouse;
 class CharacterRomData;
 struct DiskLoad;
@@ -107,6 +109,8 @@ public:
     ICpuClockScaler         * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
     SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
+    Apple3System            * GetApple3         () noexcept { return m_parts.apple3.get(); }
+    const Apple3System      * GetApple3         () const noexcept { return m_parts.apple3.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_parts.cpu.get(); }
     const Prng            *  GetPrng           () const noexcept { return m_parts.prng.get(); }
@@ -124,6 +128,7 @@ public:
     void  SetAccelerator    (std::unique_ptr<ICpuClockScaler> accelerator);
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>          joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
+    void  SetApple3         (std::unique_ptr<Apple3System>           apple3);
 
     //  Replaces the memory bus with an empty one for a machine switch.
     void  ResetMemoryBus    ();
@@ -239,17 +244,29 @@ public:
     //  a replay. User RAM survives; every device takes its reset line.
     void  SoftReset();
 
-    //  The Reset key without Control.
-    void  PressResetKey        ();
-    bool  DoesResetNeedControl () const;
+    //  The Reset key without Control: a reset on a ][ or ][ plus, an NMI on an
+    //  Apple ///, and nothing on the others.
+    void  PressResetKey         ();
+    bool  DoesResetNeedControl  () const;
+    bool  DoesResetKeyWorkAlone () const;
 
     //  Power off and on. Dirty disks are flushed first, and the mounts
     //  persist; then every DRAM-owning device is refilled with the power-on
     //  pattern, so the machine comes up with what a real one would have.
     void  PowerCycle();
 
+    //  An Apple /// with an image is in Apple II emulation each time it is
+    //  turned on; with an empty image it starts as an Apple ///. The call
+    //  does nothing to a machine that is running.
+    void  SetApple2EmulationImage (Apple2EmulationImage image) { m_apple2Emulation = std::move (image); }
+
+    //  Puts an Apple /// that was just turned on in Apple II emulation,
+    //  when it has an image. The CPU starts at the image's reset entry.
+    void  EnterApple2Emulation ();
+
     //  The Reboot button: a cold start of the software. Memory, cards and
-    //  disks stay.
+    //  disks stay. It works on an Apple /// even while a program has turned
+    //  the reset key off.
     void  Reboot();
 
     //  A hash of every ROM image the machine was built with, computed again
@@ -284,6 +301,7 @@ private:
     void  RecordDiskLoad        (DiskLoad load);
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();
+    void  ResetDevices          ();
     int   GetStartupDiskSlot    () const;
 
     // Before the devices, so it is freed after them: a disk controller freed
@@ -317,6 +335,7 @@ private:
     MachineRunner                      m_runner;
     MachineHostInput                   m_hostInput;
     MachineStorage                     m_storage;
+    Apple2EmulationImage               m_apple2Emulation;
     MachineOutputMute                  m_outputMute;
     MachineObserverWiring              m_observerWiring;
     MachineTape                        m_tape;

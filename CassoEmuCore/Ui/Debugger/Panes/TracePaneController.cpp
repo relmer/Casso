@@ -184,14 +184,17 @@ void TracePaneController::Configure()
     m_hint->SetPairs  (TracePane::GetKeyPairs());
     m_hint->SetOnPick ([this] (int id) { (void) RunTraceAction (id); });
 
-    //  A heading dragged to another place.
+    //  A heading dragged to another place. The Bank column's place is fixed.
     m_list->SetOnColumnsReordered ([this] (const std::vector<size_t> & order)
     {
-        TraceColumns  columns = m_model->GetTraceColumns();
+        TraceColumns         columns = m_model->GetTraceColumns();
+        std::vector<size_t>  chosen  = order;
 
 
 
-        if (m_model->GetLayout() == TraceLayout::Casso && columns.SetOrder (order))
+        std::erase (chosen, TraceRowText::kCassoBankColumn);
+
+        if (m_model->GetLayout() == TraceLayout::Casso && columns.SetOrder (chosen))
         {
             SaveColumns (columns);
         }
@@ -400,8 +403,9 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
     }
 
     //  The GSSquared command mode selects GSSquared's columns.
-    m_model->SetLayout  (layout);
-    m_model->Apply      (snapshot.trace);
+    m_model->SetLayout   (layout);
+    m_model->SetHasBanks (snapshot.hasBanks);
+    m_model->Apply       (snapshot.trace);
 
     //  The PC's row has the dot of an enabled breakpoint at the PC, however
     //  the machine got there, a reverse run included.

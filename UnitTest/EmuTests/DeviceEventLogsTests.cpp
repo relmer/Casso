@@ -9,6 +9,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/Panes/InterruptTimeline.h"
 #include "Debugger/DeviceEventText.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/MachineEventFeed.h"
 #include "Devices/Floppy35/Gcr35Track.h"
@@ -377,6 +378,45 @@ done:   CLC
     };
 
 
+    //  Switches an Apple ///'s environment, zero page and bank registers,
+    //  changes the DAC's level, starts the beeper and turns on color, again
+    //  and again. Each VIA port's outputs are set before its pins are outputs.
+    static constexpr const char *  s_kpszApple3 = R"(
+        .org $0800
+        SEI
+        LDA #$77
+        STA $FFDF
+        LDA #$18
+        STA $FFD0
+        LDA #$02
+        STA $FFEF
+        LDA #$15
+        STA $FFE0
+        LDA #$FF
+        STA $FFD3
+        STA $FFD2
+        LDA #$0F
+        STA $FFE3
+        LDA #$3F
+        STA $FFE2
+loop:   LDX #$01
+        LDA #$15
+        STA $FFE0
+        STX $FFEF
+        LDX #$02
+        LDA #$2A
+        STA $FFE0
+        STX $FFEF
+        LDA $C040
+        LDA $C051
+        LDA $C050
+        LDX #$00
+wait:   DEX
+        BNE wait
+        JMP loop
+    )";
+
+
     //  Assembles a program, puts it in the machine's memory, and points the
     //  CPU at $0800.
     static void  LoadProgram (TestMachine & machine, const std::string & source)
@@ -528,6 +568,55 @@ done:   CLC
     TEST_CLASS (DeviceEventLogsTests)
     {
     public:
+
+        //  The memory log has the Apple ///'s registers, and the sound log
+        //  its DAC and beeper.
+        TEST_METHOD (AnApple3sLogsMatchARebuild)
+        {
+            TestMachine         machine ("Apple3");
+            std::vector<Entry>  entries;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, s_kpszApple3);
+
+            Session  session (machine);
+
+            session.Run (40 * kFrameCycles);
+
+            entries = session.GetRebuilt (IoLogKind::Memory);
+            AssertHas (entries, "", "Bank 2 to 1");
+            AssertHas (entries, "", "Bank 1 to 2");
+
+            entries = session.GetRebuilt (IoLogKind::Sound);
+            AssertHas (entries, "", "DAC level $2A");
+            AssertHas (entries, "", "Beeper started");
+
+            entries = session.GetRebuilt (IoLogKind::Video);
+            AssertHas (entries, "", "COLOR on");
+            AssertHas (entries, "", "COLOR off");
+        }
+
+
+        TEST_METHOD (TheRegistersOfAnApple3HaveTheirTitles)
+        {
+            IoEvent  event;
+
+
+
+            event.kind  = IoEventKind::Apple3Register;
+            event.reg   = 0x74;
+            event.value = 0xF4;
+            event.chip  = static_cast<Byte> (ChangedRegister::Environment);
+            Assert::AreEqual (std::string ("Environment $74 to $F4"), IoEventLog::FormatEvent (event));
+
+            event.chip  = static_cast<Byte> (ChangedRegister::ZeroPage);
+            Assert::AreEqual (std::string ("Zero page $74 to $F4"),   IoEventLog::FormatEvent (event));
+
+            Assert::IsTrue   (IoEventLog::GetLog (event.kind) == IoLogKind::Memory);
+        }
+
 
         //  A loop on the VBL switch, a change in the blanking and one part way
         //  down the picture, and a loop on the floating bus.

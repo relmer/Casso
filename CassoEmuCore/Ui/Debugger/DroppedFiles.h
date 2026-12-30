@@ -62,6 +62,9 @@ public:
     //  tokenized; false with the reason when there is no program.
     static bool         TryGetBasicProgram (const std::wstring & path, const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
 
+    //  A listing's program as the Apple ///'s Business BASIC stores it.
+    static bool         TryGetBusinessBasicProgram (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
+
     //  Sixteen bytes a line: the offset, the bytes in hex, and the printable
     //  ones as characters. A file longer than kMaxHexDumpBytes, as a hard
     //  disk image is, is listed that far, with a last line for the rest.

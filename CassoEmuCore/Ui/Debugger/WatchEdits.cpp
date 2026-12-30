@@ -1,10 +1,12 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/WatchEdits.h"
+#include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/MemoryActions.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/WatchActions.h"
 
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
@@ -28,13 +30,14 @@
 
 std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, const std::string & typed)
 {
-    static constexpr std::string_view  kBasic  = "BASIC ";
-    std::string                        text    = typed;
+    static constexpr std::string_view  kBasic       = "BASIC ";
+    std::string                        text         = typed;
     std::string                        name;
     std::string                        error;
     BasicReference                     reference;
     Expression                         parsed;
-    HRESULT                            hr      = S_OK;
+    HRESULT                            hr           = S_OK;
+    bool                               hasLongNames = snapshot.basic.has_value() && snapshot.basic->hasLongNames;
 
 
 
@@ -51,8 +54,8 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         name = text.substr (kBasic.size());
         std::erase (name, ' ');
 
-        return BasicReferenceText::IsReference (name) ? std::string()
-                                                      : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$, D(3,4) or E(I+1).");
+        return BasicReferenceText::IsReference (name, hasLongNames) ? std::string()
+                                                                    : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$, D(3,4) or E(I+1).");
     }
 
     if (WatchItem::SplitWidth (text, text) != 0)
@@ -61,7 +64,7 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         return FAILED (hr) ? error : std::string();
     }
 
-    if (ApplesoftProgram::TryParseReference (text, reference) &&
+    if (BasicProgramFactory::TryParseReference (text, reference) &&
         (text.find_first_of ("$%(") != std::string::npos || (snapshot.basic.has_value() && snapshot.basic->hasValues)))
     {
         return {};
@@ -71,7 +74,7 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
 
     //  An element with an expression as its subscript, which the session reads
     //  once a BASIC program is running.
-    if (FAILED (hr) && BasicReferenceText::IsReference (text) &&
+    if (FAILED (hr) && BasicReferenceText::IsReference (text, hasLongNames) &&
         (text.substr (0, text.find ('(')).ends_with ('$') || !snapshot.basic.has_value() || BasicWatches::IsStoppedInProgram (snapshot.basic)))
     {
         return {};
@@ -111,6 +114,7 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     std::string  text     = typed;
     std::string  key;
     Word         address  = 0;
+    std::string  space;
     auto         oneValue = [] (DebuggerAction action) { action.isOneValue = true; return action; };
 
 
@@ -153,9 +157,9 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
         return { MemoryActions::GetSetRegister (key.substr (2), text, mode) };
     }
 
-    if (key.starts_with ("M:") && TryParseHexWord (key.substr (2), address))
+    if (TryParseKeyAddress (key, space, address))
     {
-        return { oneValue (MemoryActions::GetEnterByte (address, text, mode)) };
+        return { DebuggerActions::InSpace (oneValue (MemoryActions::GetEnterByte (address, text, mode)), space, mode) };
     }
 
     //  A flag is 0 or 1 and nothing else; it is written as the whole status
@@ -294,9 +298,10 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
                                                                std::optional<int> autoIndex, int column,
                                                                CommandMode mode)
 {
-    WatchUndo  undo;
-    Word       value   = 0;
-    Word       address = 0;
+    WatchUndo    undo;
+    Word         value   = 0;
+    Word         address = 0;
+    std::string  space;
 
 
 
@@ -369,12 +374,35 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
     {
         undo.actions = { MemoryActions::GetSetRegister (line.key.substr (2), value, mode) };
     }
-    else if (line.key.starts_with ("M:") && TryParseHexWord (line.key.substr (2), address))
+    else if (TryParseKeyAddress (line.key, space, address))
     {
-        undo.actions = { MemoryActions::GetEnterByte (address, (Byte) value, mode) };
+        undo.actions = { DebuggerActions::InSpace (MemoryActions::GetEnterByte (address, (Byte) value, mode), space, mode) };
     }
 
     return undo.actions.empty() ? std::nullopt : std::optional<WatchUndo> (undo);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::TryParseKeyAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchEdits::TryParseKeyAddress (const std::string & key, std::string & space, Word & address)
+{
+    static constexpr std::string_view  kMemory = "M:";
+    std::string                        text    = key.starts_with (kMemory) ? key.substr (kMemory.size()) : std::string();
+    size_t                             colon   = text.find (DebugAddress::kColon);
+
+
+
+    space = (colon == std::string::npos) ? std::string() : text.substr (0, colon);
+
+    return TryParseHexWord ((colon == std::string::npos) ? text : text.substr (colon + 1), address);
 }
 
 

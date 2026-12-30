@@ -8,6 +8,7 @@
 #include "Shell/Components/ShellControllers.h"
 #include "Shell/Components/ShellMouseInput.h"
 #include "Shell/HeldHostInputs.h"
+#include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Input/CapsLockTracker.h"
 #include "Shell/Input/MachineKeys.h"
 #include "Shell/MachineGamePortSink.h"
@@ -63,6 +64,10 @@ public:
     void  ReleaseGuestKeys             ();
     void  ReleaseInputsLetGoBehindLive ();
     void  ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
+    void  ApplyApple3ModifierKeys      ();
+
+    // Whether a key of the host's keyboard is down, a Windows key included.
+    bool  IsHostKeyDown                (int vk) const;
 
     // Paste the clipboard's text into the guest keyboard with Caps Lock
     // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.
@@ -104,6 +109,10 @@ public:
     InputMappingMode  GetPointerMode                () const { return m_pointerMode; }
     bool              IsArrowsJoystick              () const { return m_arrowsJoystick; }
 
+    // Whether the arrow keys and X and Z drive the joystick: the mapping is
+    // on, and the machine has a joystick.
+    bool              IsDrivingJoystickFromKeys     () const;
+
     // The single mode the legacy toggle button displays: the pointer
     // mapping when active, else Joystick when the keys mapping is on.
     InputMappingMode  GetDisplayInputMode () const
@@ -122,7 +131,7 @@ public:
     // joystick mode.
     const MachineKeys  & GetMachineKeys       () const { return m_machineKeys; }
     void                 SetMachineKeys       (const MachineKeys & keys) { m_machineKeys = keys; }
-    AppleKeyFamily       GetAppleKeyFamily    () const { return AppleKeyFamily::AppleII; }
+    AppleKeyFamily       GetAppleKeyFamily    () const;
     bool                 IsAppleKeyDown       (AppleKeyId key) const;
     bool                 IsJoystickButtonKey  (WPARAM vk) const;
     bool                 IsJoystickButtonDown (size_t button) const;
@@ -175,7 +184,6 @@ private:
     void                 UpdateJoystickAxesFromKeys    ();
     void                 UpdateJoystickButtonsFromKeys ();
     bool                 HasGamePort                   () const;
-    bool                 IsDrivingJoystickFromKeys     () const;
     bool                 IsWithheldFromKeyboard        (WPARAM vk) const;
     void                 RouteKeyToGamePort            (const DxuiKeyEvent & ev);
     Byte                 MapHostCharToApple            (WPARAM ch);
@@ -232,6 +240,12 @@ private:
     // What the //e's modifier keys do: Open Apple is PB0, Closed Apple is PB1,
     // and Shift is PB2.
     GamePortContribution  m_appleModifierContribution;
+
+    // Whether each Windows key is down as an Apple key. They are tracked from
+    // their messages, since the keyboard hook that posts them stops Windows from
+    // updating a key's state.
+    bool                  m_isLeftWindowsDown  = false;
+    bool                  m_isRightWindowsDown = false;
 
     // The keys and mouse button the machine has down, and those let go of
     // while the host input gate kept the release from it.

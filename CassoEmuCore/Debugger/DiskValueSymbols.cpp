@@ -12,11 +12,14 @@
 static constexpr const char *  s_kDiskValues[] =
 {
     "DISK.DRIVE",   "DISK.QTRACK",    "DISK.QTRACK1",  "DISK.QTRACK2",
+    "DISK.QTRACK3", "DISK.QTRACK4",
     "DISK.MOTOR",   "DISK.WRITING",   "DISK.PROTECTED", "DISK.INSERTED",
     "DISK.ADDR.TRACK", "DISK.ADDR.SECTOR", "DISK.ADDR.VOLUME",
     "DISK.ATRACK",  "DISK.ASECTOR",   "DISK.AVOLUME",
 };
 
+static constexpr int     kDrive3       = 2;
+static constexpr int     kDrive4       = 3;
 static constexpr Byte    kPrologue[]   = { 0xD5, 0xAA };
 static constexpr Byte    kAddress16    = 0x96;
 static constexpr Byte    kAddress13    = 0xB5;
@@ -61,7 +64,7 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
 
 
 
-    if (!isKnown)
+    if (!isKnown || (upper == "DISK.QTRACK3" && state.driveCount <= kDrive3) || (upper == "DISK.QTRACK4" && state.driveCount <= kDrive4))
     {
         return false;
     }
@@ -81,6 +84,8 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
     else if (upper == "DISK.QTRACK")    { value = (Word) state.quarterTrack[drive];       }
     else if (upper == "DISK.QTRACK1")   { value = (Word) state.quarterTrack[0];           }
     else if (upper == "DISK.QTRACK2")   { value = (Word) state.quarterTrack[1];           }
+    else if (upper == "DISK.QTRACK3")   { value = (Word) state.quarterTrack[kDrive3];     }
+    else if (upper == "DISK.QTRACK4")   { value = (Word) state.quarterTrack[kDrive4];     }
     else if (upper == "DISK.MOTOR")     { value = state.isMotorOn ? 1 : 0;                }
     else if (upper == "DISK.WRITING")   { value = state.isWriteMode ? 1 : 0;              }
     else if (upper == "DISK.PROTECTED") { value = state.isProtected[drive] ? 1 : 0;       }
@@ -109,7 +114,7 @@ bool DiskValueSymbols::TryResolve (const std::string & name, const IDebugTarget 
 DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDebugTarget & target, int bay, int drive)
 {
     const Disk2NibbleRecord  * record = target.GetDiskRecord (bay);
-    Byte                       wanted = (drive != 0) ? Disk2NibbleRecord::kDrive2 : 0;
+    Byte                       wanted = Disk2NibbleRecord::GetDriveFlags (drive);
     std::vector<Byte>          nibbles;
     AddressField               found;
     uint64_t                   first  = (record != nullptr) ? record->GetCount() - record->GetSize() : 0;
@@ -124,7 +129,7 @@ DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDe
 
 
 
-        if ((entry.flags & (Disk2NibbleRecord::kDrive2 | Disk2NibbleRecord::kWritten)) == wanted)
+        if ((entry.flags & (Disk2NibbleRecord::kDrive2 | Disk2NibbleRecord::kDrive3Or4 | Disk2NibbleRecord::kWritten)) == wanted)
         {
             nibbles.push_back (entry.nibble);
         }

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Debugger/Reply.h"
+#include "Ui/Debugger/Panes/ProfileColors.h"
 
 
 
@@ -13,9 +14,8 @@
 //
 //  The profile's frames across a range of cycles, each a bar as wide as the
 //  frames it covers and as tall as its share of their cycles, stacked by
-//  routine in the
-//  flame graph's colors for the kColoredRoutines hottest routines, the rest
-//  of its cycles together in the divider color. A frame's tip lists its
+//  routine in the flame graph's colors for the routines ProfileColors has in
+//  color, the rest of its cycles together in gray. A frame's tip lists its
 //  routines. A line is drawn down the timeline at the pointer, in the
 //  history timeline's color for its line at the pointer, and one at the
 //  keyboard's cursor while the timeline has the focus.
@@ -29,14 +29,15 @@ class ProfileTimeline : public IDxuiControl
 public:
     ProfileTimeline() { m_focusable = true; }
 
-    static constexpr int     kHeightDip        = 40;
-    static constexpr size_t  kColoredRoutines  = 8;
-    static constexpr float   kSelectionEdgeDip = 2.0f;
+    static constexpr int       kHeightDip        = 40;
+    static constexpr uint32_t  kOtherArgb        = 0xFF808080;   // the routines drawn together
+    static constexpr float     kSelectionEdgeDip = 2.0f;
 
     //  An end of the selected region.
     enum class Edge { First, Last };
 
-    void  SetData (const std::optional<ProfileData> & profile);
+    void  SetData   (const std::optional<ProfileData> & profile);
+    void  SetColors (const ProfileColors & colors) { colors.Apply (m_routines); }
 
     //  Where a frame's bar is, as an index in the frames, or none.
     std::optional<size_t>  FindFrameAt (POINT point) const;
@@ -74,8 +75,10 @@ public:
     static std::wstring  GetFrameTip (const ProfileFrameEntry & frame, uint64_t frameCycles, const std::vector<ProfileRoutineEntry> & routines,
                                       uint32_t otherArgb, std::vector<uint32_t> & swatches);
 
-    //  The color of a routine's share of a bar.
-    static uint32_t      GetShareColor (size_t routine, uint32_t otherArgb);
+    //  The color of the routine at a place in a profile, or none for one that
+    //  is drawn with the others, and the color its share of a bar is drawn in.
+    static std::optional<size_t>  GetColorIndex (const ProfileRoutineEntry & routine, size_t place);
+    static uint32_t               GetShareColor (const ProfileRoutineEntry & routine, size_t place, uint32_t otherArgb);
 
     //  A routine on one line of a frame's tip: its name, with the address
     //  and the description of a routine that has a symbol.
@@ -108,7 +111,6 @@ private:
     bool                              m_isFocused   = false;
     bool                              m_isPeriod    = false;   // built from a period of history
     DxuiDpiScaler                     m_scaler;
-    uint32_t                          m_otherArgb   = 0xFF808080;   // the theme's divider color, as last painted
     std::optional<int>                m_pointerX;
     std::optional<Range>              m_view;
     std::optional<Range>              m_selection;

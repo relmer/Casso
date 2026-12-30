@@ -75,6 +75,22 @@ private:
     static bool  IsCiderPressBasic (const std::string & name);
     static bool  TryGetPackedBasic (const std::string & name, std::string & content, std::vector<Byte> & bytes, Reply & reply);
     static void  SaveBasic         (DebugSession & session, const DebugCommand & command, Reply & reply);
+
+    //  BASICSAVE for a Business BASIC program: the rows LIST prints.
+    static void  SaveBusinessBasic (DebugSession & session, const std::string & name, Reply & reply);
+
+    //  BASICLOAD for Business BASIC, and the writes it shares with
+    //  BASICCLEAR: a tokenized program made the one in memory.
+    static void  LoadBusinessBasic   (DebugSession & session, const std::string & name, Reply & reply);
+    static bool  TryPutBusinessBasic (DebugSession & session, std::span<const Byte> program, Reply & reply);
+
+    //  The lines of a listing that have anything on them, and BASICLOAD's
+    //  reply for them.
+    static size_t       CountListingLines (const std::string & listing);
+    static std::string  FormatLoaded      (size_t lines, size_t bytes, const std::string & pathEcho);
+
+    //  Business BASIC's program after NEW: a line of zero length and number.
+    static constexpr Byte  kEmptyBusinessBasic[] = { 0x00, 0x00, 0x00 };
     static void  ClearBasic        (DebugSession & session, Reply & reply);
     static bool  TryPokeWord       (IDebugTarget & target, Word address, Word value, Reply & reply);
     static bool  TryPeekWord       (IDebugTarget & target, Word address, Word & value, Reply & reply);

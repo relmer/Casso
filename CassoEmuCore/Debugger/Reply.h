@@ -5,8 +5,10 @@
 #include "Debugger/CallRegisters.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CWatchRow.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Pascal/PascalView.h"
+#include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
@@ -44,6 +46,9 @@ enum class MemoryRegion
     Rom,
     SlotRom,
     Io,
+    SystemBank,
+    Bank0,
+    BankLast = Bank0 + 0x0E,    // the Apple ///'s banks 0 to E, in order from Bank0
 };
 
 enum class BreakpointKind
@@ -63,6 +68,7 @@ enum class BreakpointKind
     PascalLine,
     PascalChange,
     PascalError,
+    RegisterChange,
     UnwrittenRead,      // the session's own stops, listed in the Breakpoints
     VideoLine,          // pane but no entries of the breakpoint table
     Beam,
@@ -120,6 +126,15 @@ struct BreakpointMessagesData
     std::vector<std::string>  messages;
 };
 
+//  A register of the machine outside the CPU, as the Apple ///'s environment
+//  register E, and a description of its bits, one line each.
+struct DebugMachineRegister
+{
+    std::string  name;
+    Byte         value = 0;
+    std::string  bits;
+};
+
 struct RegistersData
 {
     Cpu6502Registers  registers = {};
@@ -127,6 +142,10 @@ struct RegistersData
     //  One register to show, as WinDbg's `r a` asks for: A, X, Y, S, PC or P.
     //  Empty for all of them.
     std::string       only;
+
+    //  The machine's registers outside the CPU, after the 6502's; none on an
+    //  Apple II.
+    std::vector<DebugMachineRegister>  machine;
 
     //  RC0-RC31 as the zero page has them, while llvm-mos debug info is
     //  loaded.
@@ -173,6 +192,13 @@ struct DisassemblyLine
             ? Disassembler::SubstituteSymbol (instruction.operand, instruction.operandAddress, operandSymbol)
             : instruction.operand;
     }
+
+    //  The instruction's comment as a listing ends its line with it: the
+    //  bank and address an Apple /// extension byte sends the access to.
+    std::string  GetShownComment() const
+    {
+        return instruction.comment.empty() ? std::string() : "  ; " + instruction.comment;
+    }
 };
 
 struct DisassemblyData
@@ -216,9 +242,15 @@ struct BreakpointInfo
     // The Pascal kinds: what BP PASCAL was given.
     std::optional<PascalBreakSpec>  pascalSpec;
 
+    // Kind RegisterChange: the register and what about its change stops.
+    std::optional<RegisterChangeSpec>  registerChange;
+
     // Kind UnwrittenRead: true once the heat map tracks which RAM has been
     // written, which starts at a power cycle.
     bool                          isTracking = false;
+
+    // The space address and last are in; the current view for every bank.
+    DebugAddress                  space;
 };
 
 struct BreakpointSetData
@@ -257,6 +289,7 @@ struct WatchEntry
     ProjectLevel                level           = ProjectLevel::Machine;
     bool                        isRegister      = false;   // a register watch, whose value is the register's
     std::string                 error;      // why a typed watch has no value
+    DebugAddress                space;      // the space address is in; the current view for most
     std::vector<CWatchRow>      cRows;      // a C watch's value, then its members, elements, or target
 };
 
@@ -303,6 +336,7 @@ struct SymbolInfo
     SymbolTableId  table      = SymbolTableId::Main;
     bool           isConstant = false;   // an equate: a value, not an address
     Word           size       = 0;       // the bytes it spans, where its file said
+    DebugAddress   space;                // the space address is in; the current view for most
 };
 
 struct SymbolData
@@ -376,6 +410,7 @@ struct DataBlock
     Word           first = 0;
     Word           last  = 0;
     DataBlockKind  kind  = DataBlockKind::Bytes;
+    DebugAddress   space;                // the space first and last are in
 };
 
 struct DataBlockListData
@@ -407,9 +442,10 @@ struct ProfileEntry
 
 struct ProfileAddressEntry
 {
-    Word         address = 0;
-    std::string  symbol;
-    uint64_t     cycles  = 0;
+    Word          address = 0;
+    std::string   symbol;
+    uint64_t      cycles  = 0;
+    DebugAddress  at;                 // the address in its bank; the current view on a machine without banks
 };
 
 // One routine: where it starts and how it was entered, the cycles of its own
@@ -417,19 +453,24 @@ struct ProfileAddressEntry
 // per call chain, and how many times it was called.
 struct ProfileRoutineEntry
 {
-    Word         address = 0;
-    RoutineKind  kind    = RoutineKind::Top;
-    std::string  symbol;
-    uint64_t     self    = 0;
-    uint64_t     total   = 0;
-    uint64_t     calls   = 0;
+    Word          address = 0;
+    RoutineKind   kind    = RoutineKind::Top;
+    std::string   symbol;
+    uint64_t      self    = 0;
+    uint64_t      total   = 0;
+    uint64_t      calls   = 0;
+    DebugAddress  space;                      // the bank address is in; the current view on a machine without banks
+
+    DebugAddress  GetAt () const { return DebugAddress::MakeInSpace (space, address); }
 
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 
-    //  The routine's place in the profile it is colored by, when that is not the
-    //  profile it is in.
+    //  The routine's color, from ProfileColors, and whether the timeline draws
+    //  its cycles apart from the other routines'. With no color, the routine's
+    //  place in the profile sets both.
     std::optional<size_t>  colorIndex;
+    bool                   isColored = false;
 
     //  Top level, the symbol or the address, with BRK or Interrupt ahead of
     //  a routine entered that way.
@@ -600,22 +641,30 @@ enum class CallSiteState
 // source is a key for the memory mapped at the call site when the call was
 // made (CallRecordKeeper::GetSourceKey), 0 where not known; site is whether
 // the call is in memory now, and siteSymbol the call site as the nearest
-// symbol and an offset, as main_loop+6. softStackPointer is llvm-mos's RS0
-// as the call was made, and registers the registers then, on a recorded
-// frame while llvm-mos debug info is loaded.
+// symbol and an offset, as main_loop+6. stack is the memory mapped at the
+// stack page when the call was made; the Apple /// can move the stack.
+// targetSpace and siteSpace are the banks the target and the call site were
+// in when the call was made, the current view on a machine without banks.
+// softStackPointer is llvm-mos's RS0 as the call was made, and registers the
+// registers then, on a recorded frame while llvm-mos debug info is loaded.
 struct CallStackFrame
 {
+    static constexpr Word  kStackPage = 0x0100;
+
     Word                          callSite    = 0;
     Word                          target      = 0;
     CallFrameKind                 kind        = CallFrameKind::Call;
     CallProvenance                provenance  = CallProvenance::Recorded;
     Byte                          stackLevel  = 0;
+    DebugAddress                  stack       = DebugAddress (kStackPage);
     uint64_t                      cycle       = 0;        // the cycle count the call began at; recorded frames only
     bool                          isVerified  = true;
     bool                          isRewritten = false;
     bool                          hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
     uint16_t                      source      = 0;
     CallSiteState                 site        = CallSiteState::Present;
+    DebugAddress                  targetSpace;
+    DebugAddress                  siteSpace;
     std::string                   symbol;
     std::string                   siteSymbol;
     std::string                   note;
@@ -694,6 +743,8 @@ struct TraceRecord
     bool            accessIsWrite = false;
     Byte            accessData    = 0;
     Word            accessAddress = 0;
+    DebugAddress    pcSpace;                 // the space and bank of the PC and of the access,
+    DebugAddress    accessSpace;             // the current view on a machine without banks
     std::string     instruction;
     std::string     plainInstruction;        // the operand's address in hex, not a symbol
     std::string     symbol;
@@ -1228,6 +1279,10 @@ struct RunRequest
 
     //  Present when a step goes by source line rather than by instruction.
     const LineTable        * lineTable  = nullptr;
+
+    //  Present when the line table's file is bound to a bank: whether an
+    //  address is in that bank now. An address that isn't has no line.
+    std::function<bool (Word pc)>  isInLineBank;
 
     //  The routines a step into runs as a step over, when there are any.
     const StepFilter       * stepFilter = nullptr;

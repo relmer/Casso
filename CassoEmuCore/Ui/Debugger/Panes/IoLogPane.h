@@ -78,6 +78,9 @@ public:
 
     bool  IsVideo      () const { return m_isVideo; }
 
+    //  On an Apple ///, each row's event text ends with the function of its
+    //  address, "Speaker toggle".
+    void  SetIsApple3  (bool isApple3) { m_isApple3 = isApple3; }
     //  The sound log's entries as sounds; null in the video log.
     const SoundLogGrouper *  GetSounds () const { return m_isVideo ? nullptr : static_cast<const SoundLogGrouper *> (GetGrouper()); }
 
@@ -157,8 +160,9 @@ private:
     void          MakeVideoCells    (const Row & row, size_t index, Cells & out) const;
     void          MakeRepeatsCell   (size_t index, Cells & out) const;
 
-    bool                          m_isVideo = false;
-    std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };
+    bool                          m_isVideo  = false;
+    bool                          m_isApple3 = false;
+    std::array<bool, kLaneCount>  m_lanes    = { true, true, true, true };
 
     //  For each row, the cycles since the last entry of the same.
     std::vector<std::optional<uint64_t>>  m_since;

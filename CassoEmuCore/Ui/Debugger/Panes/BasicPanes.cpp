@@ -5,6 +5,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Debugger/Basic/BasicReferenceText.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Ui/Debugger/HeatStrip.h"
 
 
@@ -227,7 +228,7 @@ void BasicProgramPane::Build()
     //  wrapping measures each part of every line.
     if (m_isWrapStale || !IsSameListing (m_wrappedLines, basic->lines))
     {
-        m_rows         = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure) : GetRows (basic->lines);
+        m_rows         = (m_wrapPx > 0.0f && m_measure) ? GetRows (basic->lines, m_wrapPx, m_measure, basic->numberColumn) : GetRows (basic->lines, basic->numberColumn);
         m_wrappedLines = basic->lines;
         m_isWrapStale  = false;
     }
@@ -380,10 +381,35 @@ std::wstring BasicProgramPane::GetNote (const std::optional<DebuggerViewSnapshot
 
     if (!basic->isApplesoft)
     {
-        return s_kpszNoApplesoft;
+        return basic->reason.empty() ? std::wstring (s_kpszNoApplesoft) : TextEncoding::NarrowToWide (basic->reason);
     }
 
-    return (!basic->hasProgram || basic->lines.empty()) ? std::wstring (s_kpszNoProgram) : std::wstring();
+    if (basic->hasProgram && !basic->lines.empty())
+    {
+        return std::wstring();
+    }
+
+    return (basic->dialect.empty() || basic->dialect == "Applesoft") ? std::wstring (s_kpszNoProgram) : std::format (L"No {} program is in memory.", TextEncoding::NarrowToWide (basic->dialect));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramPane::FormatNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BasicProgramPane::FormatNumber (Word number, int numberColumn)
+{
+    std::wstring  text = std::format (L" {}", number);
+
+
+
+    text.append ((size_t) std::max (1, numberColumn - (int) text.size()), L' ');
+    return text;
 }
 
 
@@ -420,7 +446,7 @@ bool BasicProgramPane::IsSameListing (const std::vector<BasicLine> & a, const st
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines)
+std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, int numberColumn)
 {
     std::vector<Row>  rows;
 
@@ -434,7 +460,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 
 
         row.lineIndex = index;
-        row.text      = std::format (L" {} ", line.number);
+        row.text      = FormatNumber (line.number, numberColumn);
 
         for (size_t piece = 0; piece < line.pieces.size(); piece++)
         {
@@ -470,7 +496,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure)
+std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure, int numberColumn)
 {
     std::vector<Row>  rows;
     std::wstring      indent (ApplesoftProgram::kListIndent, L' ');
@@ -486,7 +512,7 @@ std::vector<BasicProgramPane::Row> BasicProgramPane::GetRows (const std::vector<
 
 
         row.lineIndex = index;
-        row.text      = std::format (L" {} ", line.number);
+        row.text      = FormatNumber (line.number, numberColumn);
 
         for (size_t piece = 0; piece < line.pieces.size(); piece++)
         {
@@ -1008,7 +1034,7 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
 
 
 
-    if (!BasicReferenceText::TryResolve (text, read, reference))
+    if (!BasicReferenceText::TryResolve (text, read, reference, basic.hasLongNames))
     {
         return std::nullopt;
     }
@@ -1031,8 +1057,9 @@ std::optional<std::string> BasicWatches::TryGetValue (const DebuggerViewSnapshot
 
 std::optional<std::string> BasicWatches::TryFindValue (const DebuggerViewSnapshot::BasicState & basic, const BasicReference & reference)
 {
-    size_t  index  = 0;
-    size_t  stride = 1;
+    size_t       index  = 0;
+    size_t       stride = 1;
+    std::string  name   = reference.name + (basic.hasLongNames ? BusinessBasicProgram::GetSuffix (reference.type) : "");
 
 
 
@@ -1040,7 +1067,7 @@ std::optional<std::string> BasicWatches::TryFindValue (const DebuggerViewSnapsho
     {
         for (const BasicVariable & variable : basic.variables)
         {
-            if (variable.name == reference.name)
+            if (variable.name == name)
             {
                 return variable.value;
             }
@@ -1051,7 +1078,7 @@ std::optional<std::string> BasicWatches::TryFindValue (const DebuggerViewSnapsho
 
     for (const BasicArray & array : basic.arrays)
     {
-        if (array.name != reference.name || array.sizes.size() != reference.subscripts.size())
+        if (array.name != name || array.sizes.size() != reference.subscripts.size())
         {
             continue;
         }

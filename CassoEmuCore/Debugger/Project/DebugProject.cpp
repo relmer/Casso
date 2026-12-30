@@ -53,7 +53,7 @@ void DebugProject::CaptureItems (DebugSession & session)
     {
         if (load.level == level && !load.isCompanion)
         {
-            symbolFiles.push_back ({ load.table, load.path, load.offset });
+            symbolFiles.push_back ({ load.table, load.path, load.offset, load.bank });
         }
     }
 
@@ -82,7 +82,7 @@ void DebugProject::CaptureItems (DebugSession & session)
     {
         if (added.level == level)
         {
-            symbols.push_back ({ added.table, added.name, added.address });
+            symbols.push_back ({ added.table, added.name, added.address, added.space });
         }
     }
 
@@ -270,8 +270,8 @@ void DebugProject::ApplyItems (DebugSession & session, std::vector<std::string> 
 
     for (const Symbol & symbol : symbols)
     {
-        (void) TryRun (session, std::format ("SYM{} {} = {}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (symbol.table)), symbol.name,
-                                             AppleWinText::FormatAddress (symbol.address)), failures);
+        (void) TryRun (session, std::format ("SYM{} {} = {}{}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (symbol.table)), symbol.name,
+                                             symbol.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (symbol.address)), failures);
     }
 
     //  An entry made way for takes a number past every saved one.
@@ -376,17 +376,18 @@ void DebugProject::ApplySymbolFile (DebugSession & session, SymbolFile & file, s
 
 
 
-    if (now.has_value() && now->path == file.path && now->offset == file.offset)
+    if (now.has_value() && now->path == file.path && now->offset == file.offset && now->bank.IsSameSpace (file.bank))
     {
         //  The same file at two levels.
-        session.GetFiles().NoteSymbolLoad (file.table, file.path, file.offset, session.GetLevels().GetSymbolLevel());
+        session.GetFiles().NoteSymbolLoad (file.table, file.path, file.offset, file.bank, session.GetLevels().GetSymbolLevel());
         file.isMissing = false;
         return;
     }
 
     if (!SymbolHandlers::IsBasicListing (path, std::string()))
     {
-        file.isMissing = !TryRun (session, std::format ("SYM{} LOAD \"{}\",{:04X}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)), path, file.offset), failures);
+        file.isMissing = !TryRun (session, std::format ("SYM{} LOAD \"{}\",{}{:04X}", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (file.table)), path,
+                                                        file.bank.FormatPrefix (DebugAddress::kColon), file.offset), failures);
     }
 }
 
@@ -795,7 +796,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
 
         if (now.has_value())
         {
-            SymbolFile  outer { now->table, now->path, now->offset };
+            SymbolFile  outer { now->table, now->path, now->offset, now->bank };
 
             files.ForgetSymbolLoad (*now);
             session.GetLevels().BeginRestore (now->level);
@@ -807,7 +808,7 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
         {
             if (symbol.level != level && symbol.table == load.table)
             {
-                session.GetSymbols().Add (symbol.table, symbol.name, symbol.address);
+                session.GetSymbols().Add (symbol.table, symbol.name, DebugAddress::MakeInSpace (symbol.space, symbol.address));
             }
         }
     }
@@ -1040,6 +1041,53 @@ void DebugProject::LinesFromJson (const JsonValue & object, const char * name, s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProject::AddBank
+//
+//  An address in the current view has no bank member, so a project from a
+//  machine without banks has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProject::AddBank (Members & entry, const DebugAddress & bank)
+{
+    if (!bank.IsCurrentView())
+    {
+        entry.emplace_back ("bank", JsonValue (bank.Format (DebugAddress::kColon)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProject::ReadBank
+//
+//  The current view for a member that is missing or can't be parsed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProject::ReadBank (const JsonValue & entry, DebugAddress & bank)
+{
+    std::string  text;
+    bool         hasBank = entry.HasString ("bank", text);
+    HRESULT      hr      = hasBank ? DebugAddress::Parse (text, DebugAddress::kColon, bank) : S_OK;
+
+
+
+    if (FAILED (hr) || !hasBank)
+    {
+        bank = DebugAddress();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProject::ToJson
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1059,9 +1107,14 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
 
     for (const SymbolFile & file : symbolFiles)
     {
-        files.push_back (JsonValue (Members { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
-                                              { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
-                                              { "offset", JsonValue ((double) file.offset) } }));
+        Members  entry { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
+                         { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
+                         { "offset", JsonValue ((double) file.offset) } };
+
+
+
+        AddBank (entry, file.bank);
+        files.push_back (JsonValue (std::move (entry)));
     }
 
     for (const PascalListingFile & file : pascalListings)
@@ -1071,9 +1124,14 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
 
     for (const Symbol & symbol : symbols)
     {
-        added.push_back (JsonValue (Members { { "table",   JsonValue (std::string (ReplyJson::GetSymbolTableName (symbol.table))) },
-                                              { "name",    JsonValue (symbol.name) },
-                                              { "address", JsonValue ((double) symbol.address) } }));
+        Members  entry { { "table",   JsonValue (std::string (ReplyJson::GetSymbolTableName (symbol.table))) },
+                         { "name",    JsonValue (symbol.name) },
+                         { "address", JsonValue ((double) symbol.address) } };
+
+
+
+        AddBank (entry, symbol.space);
+        added.push_back (JsonValue (std::move (entry)));
     }
 
     for (const StartupCommand & command : startupCommands)
@@ -1282,6 +1340,7 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
             entry.HasString ("table",  table);
             entry.HasString ("path",   path);
             entry.HasInt    ("offset", file.offset);
+            ReadBank        (entry, file.bank);
 
             if (SymbolTable::TryGetTableId (table, file.table) && !path.empty())
             {
@@ -1324,6 +1383,7 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
 
             entry.HasString ("table", table);
             entry.HasString ("name",  symbol.name);
+            ReadBank        (entry, symbol.space);
 
             if (SymbolTable::TryGetTableId (table, symbol.table) && !symbol.name.empty() && entry.HasInt ("address", address) && address >= 0 && address <= 0xFFFF)
             {
@@ -1474,7 +1534,7 @@ std::string DebugProject::MakeDataLine (const DataBlockEntry & entry)
                        : (entry.kind == DataBlockKind::Text)    ? "ASC"
                        : (entry.kind == DataBlockKind::Float)   ? "DF"
                        :                                          "DB";
-    std::string  range = std::format ("{}:{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
+    std::string  range = std::format ("{}{}:{}", entry.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
 
 
 

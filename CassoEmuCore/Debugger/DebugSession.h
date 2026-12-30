@@ -115,12 +115,12 @@ public:
 
     // One line in the session's mode, parsed and executed; the reply echoes
     // the line. FormatReply renders a reply's text in the session's mode.
-    Reply  ExecuteLine           (const std::string & line) { return m_parts->interpreter.ExecuteLine (line, m_mode); }
+    Reply  ExecuteLine           (const std::string & line) { return ExecuteLine (line, m_mode); }
 
     // The same, in a mode the caller chose for this one line. The session's
     // own mode is left as it was, so a channel request naming a mode does not
     // switch the mode every other client is using.
-    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { return m_parts->interpreter.ExecuteLine (line, mode); }
+    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { FollowEmulationMode(); return m_parts->interpreter.ExecuteLine (line, mode); }
 
     //  A command that changes registers or memory, refused while the machine runs.
     static bool  IsMachineWrite  (DebugVerb verb);
@@ -148,6 +148,9 @@ public:
     //  for a machine whose memory changed other than by the CPU: a move
     //  through history or a keyframe loaded under it.
     void   ResolveDiskCalls      ();
+
+    //  The routine an RWTS or driver breakpoint stops at, from its vector.
+    std::optional<Word>  TryResolveDiskCall (const Breakpoint & entry, int slot) const;
 
     //  Takes the values the Applesoft variable breakpoints compare against
     //  from memory as it is now, for a machine that moved through history.
@@ -188,6 +191,7 @@ public:
     // The mode of the line being run, which a pipe request sets for itself;
     // the session's mode outside a line.
     CommandMode                GetLineMode     () const { return m_parts->interpreter.GetLineMode().value_or (m_mode); }
+    char                       GetSeparator    () const;
     OutputFormat               GetOutputFormat () const { return m_outputFormat; }
     void                       SetOutputFormat (OutputFormat format) { m_outputFormat = format; }
     std::optional<uint64_t>    GetBudget       () const { return m_budget; }
@@ -206,7 +210,7 @@ public:
     //  X over one, its bytes are disassembled as code until the file loads
     //  again.
     bool                 TryFindData      (Word address, DataBlockEntry & block, DataOrigin & origin) const;
-    void                 RemoveData       (Word first, Word last);
+    void                 RemoveData       (const DebugAddress & first, Word last);
     SymbolTable        & GetSymbols       ()       { return m_parts->symbols; }
     const SymbolTable  & GetSymbols       () const { return m_parts->symbols; }
 
@@ -282,6 +286,13 @@ public:
     // The shipped tables for the target's machine into Main, Basic, Dos33
     // and ProDos; the constructor and a machine switch do this.
     void   LoadRomSymbols        ();
+    void   LoadBuiltInTable      (SymbolTableId table);
+
+    //  An Apple ///'s symbols are an Apple II's while it is in Apple II
+    //  emulation. Its program, a reset, a loaded state or a seek in history
+    //  changes the mode, so it is checked at each stop, command and view.
+    void   FollowEmulationMode   ();
+    void   ReloadBuiltInTable    (SymbolTableId table);
 
     // The video and sound logs VIDEOLOG and SOUNDLOG list; only the debugger
     // window's shell and a batch run have them, and without them both
@@ -464,6 +475,13 @@ public:
     bool   ShouldStopAtRunStart     (Word pc) override { return m_parts->stops.ShouldStopAtRunStart (pc); }
     bool   ShouldStopAfterInterrupt (Word pc) override { return m_parts->stops.ShouldStopAfterInterrupt (pc); }
 
+    //  An address a command typed, in the Apple /// space its bank prefix
+    //  selects, or in the current view without one.
+    DebugAddress  MakeCommandAddress (Word address) const { return DebugAddress::MakeInSpace (m_commandSpace, address); }
+
+    //  Whether a bank prefix works on the command.
+    static bool   CanTakeSpace       (DebugVerb verb) { return IsMemoryVerb (verb) || IsAddressVerb (verb); }
+
     // IRunObserver
     void  OnStopped      (const StopEvent & stop) override;
     void  OnFreeRunSlice () override;
@@ -471,7 +489,9 @@ public:
     // IDebugExpressionContext
     bool          TryGetRegister    (const std::string & name, Word & value) const override;
     bool          TryPeek           (Word address, Byte & value) const override;
+    bool          TryPeekBank       (Byte bank, Word address, Byte & value) const override;
     bool          TryPeekIo         (Word address, Byte & value) const override;
+    bool          IsApple2Emulation () const override { return m_target.IsApple2Emulation(); }
     bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
     NumberSyntax  GetNumberSyntax   () const override;
     uint64_t      GetSymbolRevision (const std::string & name) const override;
@@ -488,6 +508,7 @@ private:
     Reply    ExecuteInSpace          (const DebugCommand & command, Reply & reply);
 
     static bool         IsMemoryVerb  (DebugVerb verb);
+    static bool         IsAddressVerb (DebugVerb verb);
     static bool         IsInSpace     (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
     static std::string  DescribeSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
 
@@ -555,6 +576,7 @@ private:
     IIoEventSource                      * m_ioEventSource       = nullptr;
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
+    DebugAddress                          m_commandSpace;
 
     uint64_t                              m_cycleMarker   = 0;
     std::vector<Word>                     m_searchResults;
@@ -570,6 +592,9 @@ private:
     std::optional<uint64_t>               m_budget;
     bool                                  m_hookInstalled = false;
     bool                                  m_isAttached    = true;
+
+    //  The mode the Main table's symbols are for.
+    bool                                  m_isApple2Emulation = false;
 
     //  Why the machine last stopped.
     StopReason                            m_lastStopReason    = StopReason::Pause;

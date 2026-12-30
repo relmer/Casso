@@ -350,7 +350,8 @@ void SettingsSheet::WireThemePreview()
     // The preview has the drive bar when the running machine has a drive.
     m_themePage->SetHasDiskSource ([this] () -> bool
     {
-        return m_emuShell->GetChromeFacts().hasDiskController;
+        // An Apple /// has its drives without a Disk ][ controller.
+        return m_emuShell->GetChromeFacts().hasDiskController || m_emuShell->GetDisks().GetFloppyModel() == DeskDriveModel::Disk3;
     });
 }
 

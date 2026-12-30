@@ -367,6 +367,17 @@
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskAttachTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3Apple2EmulationTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3BootTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3ProgramStartTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3DiagnosticsTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3PlusTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3ResetKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SerialTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3SoundTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3DeferredSyncTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3StateTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3TimingTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderWareTests.cpp" />
   </ItemGroup>
   <ItemGroup>

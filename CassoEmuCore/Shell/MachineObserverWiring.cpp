@@ -15,6 +15,11 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3AnalogInputs.h"
+#include "Machines/Apple3/Apple3Mmu.h"
+#include "Machines/Apple3/Apple3Sound.h"
+#include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/Apple3SystemVias.h"
 #include "Shell/MachineParts.h"
 
 
@@ -56,6 +61,11 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
         refs.gamePort->SetInputEventSink (slot, observers.input);
     }
 
+    if (refs.apple3Analog != nullptr)
+    {
+        refs.apple3Analog->SetInputEventSink (slot, observers.input);
+    }
+
     if (m_parts.memoryBus != nullptr)
     {
         m_parts.memoryBus->SetIoAccessSink (slot,
@@ -88,8 +98,8 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
 //  MachineObserverWiring::AttachCommEventSink
 //
 //  Each serial chip, numbered as the input journal numbers it, the network
-//  card, the interrupt controller, the printer cards, the mouse, the clocks
-//  and the cassette port.
+//  card, the interrupt controller, the printer cards, the mouse, the clocks,
+//  the cassette port, and the Apple ///'s memory registers and sound.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -130,6 +140,12 @@ void MachineObserverWiring::AttachCommEventSink (ICommEventSink * sink)
     if (m_parts.mouse != nullptr)
     {
         m_parts.mouse->SetCommEventSink (sink);
+    }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->GetMmu().SetCommEventSink   (sink);
+        m_parts.apple3->GetSound().SetCommEventSink (sink);
     }
 
     DescribeInterruptSources();
@@ -190,5 +206,11 @@ void MachineObserverWiring::DescribeInterruptSources()
     if (refs.uthernet != nullptr)
     {
         controller.DescribeSource (refs.uthernet->GetIrqSource(), IrqDevice::Network, (Byte) refs.uthernet->GetSlot(), 0);
+    }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        controller.DescribeSource (m_parts.apple3->GetVias().GetD().GetIrqSource(), IrqDevice::SystemVia, 0, 1);
+        controller.DescribeSource (m_parts.apple3->GetVias().GetE().GetIrqSource(), IrqDevice::SystemVia, 0, 2);
     }
 }

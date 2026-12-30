@@ -5,6 +5,7 @@
 #include "Devices/Disk/DriveStatus.h"
 
 
+class Apple3DiskController;
 class Disk2Controller;
 class DiskImageStore;
 
@@ -53,18 +54,22 @@ public:
     //  controllers has the main card's, whose drives are slot 6's bays, and
     //  each second card's, whose drives are the bays of its slot. floppies35
     //  is MachineStorage::SampleFloppies35's sample and hardDisks is
-    //  SampleHardDisks's, each made on this thread.
+    //  SampleHardDisks's, each made on this thread. On an Apple ///, apple3Disk
+    //  has the activity of slot 6's bays: its external drives take turns on
+    //  the controller's second drive.
     DriveStatusChange                   Publish (const DiskImageStore                     & store,
                                                  const Disk2Controller                    * controller,
                                                  bool                                       isActivityDue,
                                                  const std::vector<Disk2Controller *>     & controllers = {},
                                                  const Floppy35Sample                     & floppies35  = {},
-                                                 const HardDiskSample                     & hardDisks   = {});
+                                                 const HardDiskSample                     & hardDisks   = {},
+                                                 const Apple3DiskController               * apple3Disk  = nullptr);
     std::shared_ptr<const DriveStatus>  Take    () const;
 
 private:
-    static void  BuildBays      (const DiskImageStore & store, DriveStatus::BayTable & out);
-    static void  SampleActivity (const Disk2Controller * controller, int slot, DriveStatus::ActivityTable & out);
+    static void  BuildBays            (const DiskImageStore & store, DriveStatus::BayTable & out);
+    static void  SampleActivity       (const Disk2Controller * controller, int slot, DriveStatus::ActivityTable & out);
+    static void  SampleApple3Activity (const Apple3DiskController & apple3Disk, DriveStatus::ActivityTable & out);
 
     //  The publishing thread only.
     uint64_t                                           m_sequence         = 0;

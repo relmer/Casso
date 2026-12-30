@@ -14,6 +14,7 @@
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/TapeManager.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -60,6 +61,7 @@
 #include "Shell/CpuManager.h"
 #include "Shell/DiskManager.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 
 
@@ -204,34 +206,33 @@ void MachineManager::ShowMachinePicker()
 
 HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const std::string & cards)
 {
-    HRESULT                hr                = S_OK;
-    std::vector<fs::path>  searchPaths;
-    fs::path               configRelPath;
-    fs::path               configPath;
-    std::string            jsonText;
-    std::vector<fs::path>  romSearchPaths;
-    std::string            error;
-    MachineConfig          newConfig;
-    std::string            machineNameNarrow = fs::path (machineName).string();
-    JsonValue              defaultJson;
-    JsonValue              mergedJson;
-    JsonValue              splicedJson;
-    JsonParseError         parseErr;
-    WORD                   speedCmd          = 0;
-    bool                   foundConfig       = false;
-    HRESULT                hrParse           = S_OK;
-    HRESULT                hrMerge           = S_OK;
-    std::string            carryDisk1;
-    std::string            carryDisk2;
-    CopyReportDeferral     reports           (m_shell.m_machine.GetDiskStore().GetFlusher());
-    PeripheralSettings     incoming;
-    bool                   isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
-    bool                   wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
-    bool                   isStateLoad       = m_shell.m_isLoadingStateSwitch;
-    bool                   isTemporary       = wasTemporary && (isRebuild || isStateLoad);
-    MachineConfig          settingsConfig;
-    std::string            settingsCards;
-    std::string            builtCards        = cards;
+    HRESULT                  hr                = S_OK;
+    std::vector<fs::path>    searchPaths;
+    fs::path                 configRelPath;
+    fs::path                 configPath;
+    std::string              jsonText;
+    std::vector<fs::path>    romSearchPaths;
+    std::string              error;
+    MachineConfig            newConfig;
+    std::string              machineNameNarrow = fs::path (machineName).string();
+    JsonValue                defaultJson;
+    JsonValue                mergedJson;
+    JsonValue                splicedJson;
+    JsonParseError           parseErr;
+    WORD                     speedCmd          = 0;
+    bool                     foundConfig       = false;
+    HRESULT                  hrParse           = S_OK;
+    HRESULT                  hrMerge           = S_OK;
+    DiskManager::DrivePaths  carryDisks;
+    CopyReportDeferral       reports           (m_shell.m_machine.GetDiskStore().GetFlusher());
+    PeripheralSettings       incoming;
+    bool                     isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
+    bool                     wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
+    bool                     isStateLoad       = m_shell.m_isLoadingStateSwitch;
+    bool                     isTemporary       = wasTemporary && (isRebuild || isStateLoad);
+    MachineConfig            settingsConfig;
+    std::string              settingsCards;
+    std::string              builtCards        = cards;
 
 
 
@@ -389,8 +390,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // machine also updates its per-machine prefs so the disk sticks
     // on subsequent launches. Empty paths fall through to the
     // per-machine prefs lookup inside MountCommandLineDisks.
-    carryDisk1 = m_shell.m_machine.GetDiskStore().GetSourcePath (6, 0);
-    carryDisk2 = m_shell.m_machine.GetDiskStore().GetSourcePath (6, 1);
+    for (size_t drive = 0; drive < carryDisks.size(); drive++)
+    {
+        carryDisks[drive] = m_shell.m_machine.GetDiskStore().GetSourcePath (6, (int) drive);
+    }
 
     // Tear down ALL per-machine state in one atomic move. The refs are a
     // struct of observer pointers into the owning collections
@@ -440,6 +443,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         m_shell.m_machine.ResetMemoryBus();
         m_shell.m_machine.GetRefs()      = {};
         m_shell.m_machine.SetMmu (nullptr);
+        m_shell.m_machine.SetApple3 (nullptr);
 
         // Initialize with new config
         m_shell.m_machine.SetCurrentMachineName (machineName);
@@ -466,6 +470,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // attaches it where it is in effect, before the power cycle below opens
         // the reset window. The //c reads it as off and leaves it as it was.
         m_shell.m_input->GetControllers().ApplyJoyportToMachine();
+
+        // The new machine's video starts with the interlace switch off.
+        TextInterlaceSwitch::Restore (m_shell.m_machine, incoming.uiPrefs);
+        m_shell.m_scene->RestoreProFilePlacement (incoming.uiPrefs);
     }
 
     // The new devices hold none of the game-port state the mixer wrote to the
@@ -522,19 +530,22 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     // writes.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
-        carryDisk1.clear();
-        carryDisk2.clear();
+        carryDisks = {};
     }
 
-    // A drive 2 disk stays behind when the new configuration has no drive 2,
-    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
-    // fails with an error on every switch and reboot.
-    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    // A disk stays behind when the new configuration has no drive for it,
+    // such as a //c whose port no longer has a 5.25-inch drive, or an Apple
+    // /// with fewer external drives. Mounting it fails with an error on every
+    // switch and reboot.
+    for (size_t drive = 1; drive < carryDisks.size(); drive++)
     {
-        carryDisk2.clear();
+        if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, (int) drive))
+        {
+            carryDisks[drive].clear();
+        }
     }
 
-    m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisk1, carryDisk2);
+    m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisks);
 
     // Each machine keeps its own tape, as it keeps its own disks.
     m_shell.m_tapeDeck->GetManager()->OnMachineSwitched();

@@ -102,7 +102,7 @@ void DiskFieldTracker::Feed (const Disk2NibbleRecord & record, std::vector<DiskF
 
 void DiskFieldTracker::Step (const Disk2NibbleRecord::Entry & entry, std::vector<DiskFieldEvent> * outEvents)
 {
-    int           drive     = ((entry.flags & Disk2NibbleRecord::kDrive2) != 0) ? 1 : 0;
+    int           drive     = Disk2NibbleRecord::GetDrive (entry.flags);
     bool          isWritten = (entry.flags & Disk2NibbleRecord::kWritten) != 0;
     DriveState  & state     = m_drives[drive];
 

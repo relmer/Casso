@@ -189,6 +189,53 @@ namespace DebuggerTests
             return *found;
         }
 
+        //  The Apple /// has four drives. Each one's entries are interleaved
+        //  here, one nibble at a time, so a drive that shared another's field
+        //  in progress would decode the wrong track.
+        TEST_METHOD (EachOfFourDrivesIsFollowedApart)
+        {
+            constexpr int                       kDrives = Disk2NibbleRecord::kDriveCount;
+            std::array<RecordBuilder, kDrives>  builders;
+            DiskFieldTracker                    tracker;
+            Disk2NibbleRecord                   record;
+            std::vector<DiskFieldEvent>         events;
+            size_t                              length  = 0;
+
+
+
+            for (int drive = 0; drive < kDrives; drive++)
+            {
+                builders[(size_t) drive].Sector (DiskFieldKind::Sixteen, (Byte) (drive + 1), (Byte) (drive + 2), s_kRead);
+            }
+
+            length = builders[0].entries.size();
+
+            for (size_t i = 0; i < length; i++)
+            {
+                for (int drive = 0; drive < kDrives; drive++)
+                {
+                    const Disk2NibbleRecord::Entry  & entry = builders[(size_t) drive].entries[i];
+
+
+
+                    record.Add (drive, entry.nibble, entry.flags, entry.address);
+                    tracker.Feed (record, events);
+                }
+            }
+
+            Assert::AreEqual ((size_t) kDrives, CountOf (events, DiskFieldEventKind::AddressField), L"each drive's address field");
+            Assert::AreEqual ((size_t) kDrives, CountOf (events, DiskFieldEventKind::DataChecksum), L"and its data field");
+
+            for (const DiskFieldEvent & event : events)
+            {
+                if (event.kind == DiskFieldEventKind::AddressField)
+                {
+                    Assert::AreEqual ((Byte) (event.drive + 1), event.track, L"the track is the one read from that drive");
+                    Assert::AreEqual ((Byte) (event.drive + 2), event.sector);
+                }
+            }
+        }
+
         TEST_METHOD (ASixteenSectorSectorReadByRwts)
         {
             RecordBuilder     b;

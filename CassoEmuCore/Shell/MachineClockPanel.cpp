@@ -22,6 +22,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
 #include "Shell/MachineTape.h"
@@ -70,10 +71,11 @@ MachineClockPanel::MachineClockPanel (
 std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() const
 {
     const MachineRefs                        & refs      = m_parts.refs;
+    bool                                       isApple3  = m_parts.apple3 != nullptr;
     std::vector<const IDiagnosticsProvider *>  providers = { this };
     const IDiagnosticsProvider               * devices[] =
     {
-        refs.keyboard,
+        isApple3 ? nullptr : refs.keyboard,
         refs.gamePort,
         m_parts.mouse.get(),
         (m_parts.joyport != nullptr && m_parts.joyport->IsAttached()) ? m_parts.joyport.get() : nullptr,
@@ -84,8 +86,8 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         (m_parts.accelerator != nullptr) ? m_parts.accelerator->GetDiagnosticsProvider() : nullptr,
         refs.noSlotClock,
         refs.thunderClocks.empty() ? nullptr : refs.thunderClocks.front(),
-        refs.speaker,
-        refs.diskController,
+        isApple3 ? nullptr : refs.speaker,
+        isApple3 ? nullptr : refs.diskController,
         m_hardDisks.HasDevices()   ? &m_hardDisks   : nullptr,
         m_floppies35.HasDevices()  ? &m_floppies35  : nullptr,
         m_controllers.HasDevices() ? &m_controllers : nullptr,
@@ -102,6 +104,11 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         {
             providers.push_back (device);
         }
+    }
+
+    if (isApple3)
+    {
+        m_parts.apple3->GetDiagnosticsProviders (providers);
     }
 
     for (const Disk2Controller * controller : refs.diskControllers)
@@ -128,9 +135,10 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         }
     }
 
+    //  The Apple ///'s 6551 is among its providers above.
     for (const ISerialChannel * port : refs.serialChips)
     {
-        if (port->GetDiagnosticsProvider() != nullptr)
+        if (!isApple3 && port->GetDiagnosticsProvider() != nullptr)
         {
             providers.push_back (port->GetDiagnosticsProvider());
         }

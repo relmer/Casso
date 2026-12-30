@@ -137,13 +137,50 @@ const char * ShadowCpu::GetDestinationRegister (Byte opcode) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShadowCpu::SetExtendedAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShadowCpu::SetExtendedAccess (std::optional<Byte> value)
+{
+    m_extendedValue         = value;
+    m_hasExtendedAddressing = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShadowCpu::ResolveExtendedIndirect
+//
+//  The core calls this with the address the pointer and index produced,
+//  before the access to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShadowCpu::ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress)
+{
+    UNREFERENCED_PARAMETER (pointerHigh);
+
+    m_extendedAddress  = effectiveAddress;
+    m_isExtendedAccess = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShadowCpu::WriteByte
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShadowCpu::WriteByte (Word address, Byte value)
 {
-    m_writes.push_back (Write { address, value });
+    m_writes.push_back (Write { address, value, false, m_extendedAddress == address });
 }
 
 
@@ -192,6 +229,14 @@ Byte ShadowCpu::ReadByteSlow (Word address)
         {
             return it->value;
         }
+    }
+
+    //  An access through an extension byte reads the other bank's byte.
+    if (m_extendedAddress == address)
+    {
+        m_hasUnknownRead = m_hasUnknownRead || !m_extendedValue.has_value();
+
+        return m_extendedValue.value_or (m_unknownValue);
     }
 
     if (m_memory != nullptr && (m_memory->TryPeek (address, value) || m_memory->TryPeekIo (address, value)))
@@ -392,7 +437,7 @@ std::string InstructionEffect::Format (const Cpu6502Registers              & bef
 
     for (const ShadowCpu::Write & write : writes)
     {
-        std::string  what = describeWrite ? describeWrite (write.address) : std::string();
+        std::string  what = describeWrite ? describeWrite (write) : std::string();
 
 
 

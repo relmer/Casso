@@ -653,5 +653,47 @@ namespace DebuggerViewStateTests
 
             Assert::AreEqual (std::string(), OpenViewsText::FormatOpenViews (DebuggerViewSnapshot {}), L"nothing optional open");
         }
+
+
+
+        //  A view or window in a bank has the bank ahead of its address, and
+        //  the first of each, which are always open, are written for the bank.
+        TEST_METHOD (AViewInABankSurvivesARestart)
+        {
+            DebuggerViewSnapshot      snapshot;
+            OpenViewsText::OpenViews  views;
+            std::string               text;
+
+
+
+            snapshot.codeOpen[0]   = true;
+            snapshot.codeOpen[1]   = true;
+            snapshot.codeViews[0]  = { { 0xF000 } };
+            snapshot.codeViews[1]  = { { 0x3000 } };
+            snapshot.codeSpace[0]  = "ROM";
+            snapshot.codeSpace[1]  = "BANK2";
+            snapshot.memoryWindows = { { 1, 0x4000 }, { 3, 0x0300 } };
+
+            snapshot.memoryWindows[0].space = "BANK1";
+            snapshot.memoryWindows[1].space = "SYSTEM";
+
+            text = OpenViewsText::FormatOpenViews (snapshot);
+            Assert::AreEqual (std::string ("code1=ROM:F000 code2=BANK2:3000 memory1=BANK1:4000 memory3=SYSTEM:0300"), text);
+
+            views = OpenViewsText::ParseOpenViews (text);
+            Assert::IsTrue   (views.code[0] == std::optional<Word> (0xF000));
+            Assert::AreEqual (std::string ("ROM"),    views.codeSpace[0]);
+            Assert::IsTrue   (views.code[1] == std::optional<Word> (0x3000));
+            Assert::AreEqual (std::string ("BANK2"),  views.codeSpace[1]);
+            Assert::IsTrue   (views.memory[0] == std::optional<Word> (0x4000));
+            Assert::AreEqual (std::string ("BANK1"),  views.memorySpace[0]);
+            Assert::IsTrue   (views.memory[2] == std::optional<Word> (0x0300));
+            Assert::AreEqual (std::string ("SYSTEM"), views.memorySpace[2]);
+
+            views = OpenViewsText::ParseOpenViews ("code2=:3000 memory2=BANK2: code1=3000");
+            Assert::IsFalse (views.code[1].has_value(),   L"no bank");
+            Assert::IsFalse (views.memory[1].has_value(), L"no address");
+            Assert::IsFalse (views.code[0].has_value(),   L"the first view in the current view isn't one to reopen");
+        }
     };
 }

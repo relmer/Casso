@@ -156,7 +156,7 @@ HRESULT DiskSettings::ReadSavedDiskPath (
 
     outPath.clear();
 
-    CBRAEx (drive >= 0 && drive <= 1, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
     hr = ReadSavedPath (store, fs, GetDiskPathKey (slot, drive).c_str(), machineName, outPath);
     CHR (hr);
@@ -291,14 +291,13 @@ HRESULT DiskSettings::WriteSavedDiskPath (
     const std::wstring & machineName,
     const std::wstring & path)
 {
-    HRESULT                                         hr           = S_OK;
+    HRESULT                                         hr = S_OK;
     std::wstring                                    stored;
     std::vector<std::pair<std::string, JsonValue>>  values;
-    bool                                            driveInRange = drive >= 0 && drive <= 1;
 
 
 
-    CBRAEx (driveInRange, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
     stored = PathResolver::MakeExeRelativePath (path);
     values.emplace_back (GetDiskPathKey (slot, drive), JsonValue (WideToUtf8 (stored)));

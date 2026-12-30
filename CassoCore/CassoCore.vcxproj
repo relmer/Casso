@@ -320,6 +320,7 @@
     <ClCompile Include="Debugger\CassoCommandReference.cpp" />
     <ClCompile Include="Debugger\DebugCommandPayload.cpp" />
     <ClCompile Include="Debugger\DiskBreakSpecText.cpp" />
+    <ClCompile Include="Debugger\RegisterChangeSpecText.cpp" />
     <ClCompile Include="Debugger\MonitorParser.cpp" />
     <ClCompile Include="Debugger\GSSquaredParser.cpp" />
     <ClCompile Include="Debugger\CommandModeNames.cpp" />
@@ -374,6 +375,7 @@
     <ClInclude Include="UsageText.h" />
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
+    <ClInclude Include="ITraceBankSource.h" />
     <ClInclude Include="JamLog.h" />
     <ClInclude Include="CpuFetchObservers.h" />
     <ClInclude Include="FetchBuffer.h" />
@@ -403,6 +405,7 @@
     <ClInclude Include="BasicRenumber.h" />
     <ClInclude Include="BasicCommandRunner.h" />
     <ClInclude Include="Disassembler.h" />
+    <ClInclude Include="IDisassemblyMachine.h" />
     <ClInclude Include="Md5.h" />
     <ClInclude Include="Sha1.h" />
     <ClInclude Include="Debugger\DebugFile.h" />
@@ -547,6 +550,8 @@
     <ClInclude Include="Debugger\BreakpointDefinition.h" />
     <ClInclude Include="Debugger\DiskBreakSpec.h" />
     <ClInclude Include="Debugger\DiskBreakSpecText.h" />
+    <ClInclude Include="Debugger\RegisterChangeSpec.h" />
+    <ClInclude Include="Debugger\RegisterChangeSpecText.h" />
     <ClInclude Include="Debugger\AppleWinCommandTable.h" />
     <ClInclude Include="Debugger\AppleWinBreakpointParser.h" />
     <ClInclude Include="Debugger\AppleWinParser.h" />

@@ -96,7 +96,8 @@ public:
     static const char * GetSystemName (VolumeKind kind);
 
     //  The same for a volume that has been listed, which is "DOS 3.2" for a
-    //  13-sector DOS disk.
+    //  13-sector DOS disk and "SOS" for a ProDOS volume with the SOS loader in
+    //  block 0.
     static const char * GetSystemName (VolumeKind kind, const VolumeListing & listing);
 
     //  The form a host text file is written in on a file system: plain ASCII

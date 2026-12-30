@@ -270,6 +270,31 @@ public:
         return image;
     }
 
+    //  An Apple /// disk with no file system has the kind of its boot sector.
+    TEST_METHOD (List_AppleIIIDiskWithNoFilesystem_HasItsBootSector)
+    {
+        const Byte         kSos[]      = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        const Byte         kRegister[] = { 0x78, 0xD8, 0xA9, 0x77, 0x8D, 0xDF, 0xFF };
+        const char *       path        = "C:\\disks\\confidence.dsk";
+        FakeDiskFileIo     io;
+        DiskCommandRunner  runner      (io);
+        DiskCommandResult  result;
+        vector<Byte>       image       (NibbleFormat::kImageByteSize);
+
+
+
+        std::copy (std::begin (kRegister), std::end (kRegister), image.begin());
+        io.files[path]  = image;
+        io.stamps[path] = FileStamp { image.size(), 100 };
+        result          = runner.Run (DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List, path));
+        Assert::IsTrue (result.diagnostics.find ("none (Apple /// boot sector)") != std::string::npos);
+
+        std::copy (std::begin (kSos), std::end (kSos), image.begin());
+        io.files[path] = image;
+        result         = runner.Run (DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::List, path));
+        Assert::IsTrue (result.diagnostics.find ("none (SOS boot sector)") != std::string::npos);
+    }
+
     TEST_METHOD (List_ImageWithNoFilesystem_SaysSoInPlainWords_AndThenSaysWhatItCanTell)
     {
         //  TWELVE OF FOURTEEN REAL IMAGES LAND HERE, this project's own demo

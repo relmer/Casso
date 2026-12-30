@@ -248,6 +248,10 @@
 #define IDM_VIEW_MONITOR_FRAME      40508
 #define IDM_VIEW_SWITCH_BAR         40509
 
+// Show or hide the Apple /// itself on the desk. Taken from a separate block
+// above every open branch's ids.
+#define IDM_VIEW_APPLE3_CASE        40650
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600
@@ -257,9 +261,20 @@
 #define IDM_DISK_INSPECT3           40604
 #define IDM_DISK_THUMBNAIL3         40605
 
+// The Apple ///'s drive 4, and the write-protect preference for drives 3 and
+// 4. Posted to the CPU thread, the drive 3 commands address Disk II drive 3.
+#define IDM_DISK_INSERT4            40606
+#define IDM_DISK_EJECT4             40607
+#define IDM_DISK_WP4                40608
+#define IDM_DISK_SALVAGE4           40609
+#define IDM_DISK_INSPECT4           40610
+#define IDM_DISK_THUMBNAIL4         40611
+#define IDM_DISK_WRITEPROTECT3      40612
+#define IDM_DISK_WRITEPROTECT4      40613
+
 // Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
 // The payload is "medium slot drive 0|1".
-#define IDM_FLOPPY_REALSPEED        40606
+#define IDM_FLOPPY_REALSPEED        40614
 
 // Save a hard disk or 3.5-inch disk whose image is in memory to a new file, on
 // the CPU thread. Not a menu row. The payload is "0|1 slot drive path", with 1
@@ -328,6 +343,8 @@
 #define IDR_MACHINE_APPLE2E_ENHANCED 204
 #define IDR_MACHINE_APPLE2C_PLUS    205
 #define IDR_MACHINE_APPLE2E_GS      206
+#define IDR_MACHINE_APPLE3          207
+#define IDR_MACHINE_APPLE3_PLUS     208
 
 // Embedded built-in theme files (RCDATA). Per spec 007-ui-overhaul
 // The three built-in themes are extracted to
@@ -379,6 +396,11 @@
 #define IDR_MODEL_UNIDISK35_MESH             418
 #define IDR_MODEL_APPLE35_MESH               420
 #define IDR_MODEL_SIDER_MESH                 422
+#define IDR_MODEL_DISK3_MESH                 424
+#define IDR_MODEL_APPLE3_MESH                426
+#define IDR_MODEL_APPLE3_SWITCH_MESH         428
+#define IDR_MODEL_MONITOR3_MESH              430
+#define IDR_MODEL_APPLE3_PROFILE_CARD_MESH   432
 
 // Embedded ImageWriter II mechanical sound set (extracted to
 // %LOCALAPPDATA%\Casso\ImageWriter II Sounds\ by EnsureImageWriterSounds).

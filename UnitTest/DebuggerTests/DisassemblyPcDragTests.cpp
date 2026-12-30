@@ -445,8 +445,9 @@ namespace DisassemblyPcDragTests
             list  = window.GetCodeList (0);
             arrow = list->GetCellsOfRow (0)[0].icon;
 
-            Assert::AreEqual ((size_t) 7, list->GetColumnCount(), L"the margin, heat, address, bytes, label, instruction and operand");
+            Assert::AreEqual ((size_t) 8, list->GetColumnCount(), L"the margin, heat, bank, address, bytes, label, instruction and operand");
             Assert::IsFalse  (list->IsColumnVisible (DisassemblyCells::kHeatColumn), L"with Show heat off, the address follows the margin");
+            Assert::IsFalse  (list->IsColumnVisible (DisassemblyCells::kBankColumn), L"on a machine without banks too");
             Assert::AreEqual (std::wstring (L"Address"), list->GetColumnAt (DisassemblyCells::kAddressColumn).title);
             Assert::IsTrue   (arrow != nullptr, L"the PC's line shows its arrow in the margin");
             Assert::IsTrue   (list->GetCellsOfRow (0)[0].text.empty(), L"as an image, not text");

@@ -536,7 +536,8 @@ Error:
 //  cycle is made again on the machine, with the Apple keys and Escape down that
 //  were down for it live, and the reset callback called; a power
 //  cycle draws the same memory as it did live, since every keyframe holds
-//  the Prng, and leaves the drives on the disks in their bays. A drive's
+//  the Prng, and the drives are on the disks in their bays after it. The Apple
+//  ///'s Reset key alone raises its NMI again, with no reset callback. A drive's
 //  write-protect switch is set on its disk. A mount, an eject or a change to
 //  an image's write protection is not redone from the file: the boundary
 //  keyframe taken just after it has the disks as they were, and
@@ -552,6 +553,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     HRESULT      hr           = S_OK;
     bool         isApplied    = m_machine.GetHostInput().ApplyDeviceInput (record);
     bool         isReset      = record.kind == InputKind::Reset;
+    bool         isResetKey   = record.kind == InputKind::ResetKey;
     bool         isPowerCycle = record.kind == InputKind::PowerCycle;
     bool         isHostState  = record.kind == InputKind::HostState;
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
@@ -566,7 +568,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
 
     BAIL_OUT_IF (isApplied || isMedia, S_OK);
 
-    CBREx (isReset || isPowerCycle || isHostState || isDriveWp, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+    CBREx (isReset || isResetKey || isPowerCycle || isHostState || isDriveWp, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     if (isEscape)
     {
@@ -596,6 +598,10 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
         }
 
         m_machine.SoftReset();
+    }
+    else if (isResetKey)
+    {
+        m_machine.PressResetKey();
     }
     else
     {

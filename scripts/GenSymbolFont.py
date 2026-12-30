@@ -237,7 +237,9 @@ def main(assets, out_path):
     fb.setupCharacterMap({code: name for name, code, _ in GLYPHS})
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics(metrics)
-    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    # Segoe UI's line metrics, so a line of only these symbols has the same
+    # baseline as the text beside it.
+    fb.setupHorizontalHeader(ascent=1079, descent=-251)
     fb.setupNameTable({
         "familyName": "Casso Symbols",
         "styleName": "Regular",
@@ -247,8 +249,8 @@ def main(assets, out_path):
         "version": "1.000",
         "copyright": "Apple glyph from SVG Repo, CC0 1.0 Universal.",
     })
-    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800,
-                usWinDescent=200, sCapHeight=700, sxHeight=500,
+    fb.setupOS2(sTypoAscender=1079, sTypoDescender=-251, usWinAscent=1079,
+                usWinDescent=251, sCapHeight=700, sxHeight=500,
                 achVendID="CSSO")
     fb.setupPost(isFixedPitch=0)
     fb.save(out_path)

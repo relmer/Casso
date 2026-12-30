@@ -111,7 +111,7 @@ private:
 
     static constexpr int  kEditMaxChars     = 64;
     static constexpr int  kFirstFieldColumn = 1;      // the ID cell comes before the watch's cells as rows are built
-    static constexpr int  kKeptForColumn    = 4;      // the Watches pane's last column
+    static constexpr int  kBankColumn       = 6;      // the list's last column, in the Watches pane alone; the gripper's is 0
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
@@ -125,7 +125,7 @@ private:
     void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
-    static void                      AddKeptForCells  (std::vector<DxuiEditableGrid::GridRow> & rows);
+    static void                      AddLastCells     (std::vector<DxuiEditableGrid::GridRow> & rows);
 
     //  Only the Watches pane has the ID column. The Autos and Locals panes
     //  list Name, Value and Type, so their rows lose the ID cell, and a grid

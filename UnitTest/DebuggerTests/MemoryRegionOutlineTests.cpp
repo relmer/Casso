@@ -179,6 +179,22 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (AnApple3sSectionsGiveItsRegisters)
+        {
+            MemoryRegionKeys::SlotCards  cards;
+
+
+
+            Assert::AreEqual (std::wstring (L"$FFD0"), MemoryRegionKeys::GetSwitches (0, 0x0100, cards, "Apple3"));
+            Assert::AreEqual (std::wstring (L"PAGE2"), MemoryRegionKeys::GetSwitches (0, 0x0800, cards, "Apple3"));
+            Assert::AreEqual (std::wstring (L"$FFEF"), MemoryRegionKeys::GetSwitches (0, 0x6000, cards, "Apple3Plus"));
+            Assert::IsTrue   (MemoryRegionKeys::GetSwitches (0, 0xA000, cards, "Apple3").empty(), L"$A000 is always the system bank");
+
+            Assert::AreEqual (std::wstring (L"$FFDF"), MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionIo,  0xC000, cards, "Apple3"));
+            Assert::AreEqual (std::wstring (L"$FFDF"), MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionRom, 0xF000, cards, "Apple3"));
+        }
+
+
         //  The //c has no slots: its slot ranges are labeled with the built-in
         //  ports its firmware puts there.
         TEST_METHOD (TheIicsSlotRangesAreItsBuiltInPorts)

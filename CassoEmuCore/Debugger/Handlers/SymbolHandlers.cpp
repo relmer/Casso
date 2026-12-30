@@ -13,6 +13,7 @@
 #include "Debugger/Pascal/PascalListingReader.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/IDebugTarget.h"
 #include "Debugger/DebugFileData.h"
 #include "Debugger/ProgramCheck.h"
 #include "Core/TextEncoding.h"
@@ -294,6 +295,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     std::string                 content;
     std::string                 error;
     int                         offset = 0;
+    DebugAddress                bank;
     size_t                      loaded = 0;
     HRESULT                     hr     = S_OK;
     bool                        isElf  = false;
@@ -303,9 +305,26 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
 
     TryGetTable (command, table);
 
-    if (!TryGetFileName (command.text, name, offset, error))
+    if (!TryGetFileName (command.text, name, offset, bank, error))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (bank.IsCurrentView())
+    {
+        bank = session.MakeCommandAddress (0);
+    }
+
+    if (bank.GetSpace() == DebugAddressSpace::System || bank.GetSpace() == DebugAddressSpace::Rom)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "Only a numbered bank, as in BANK2:0, binds a debug file.");
+        return;
+    }
+
+    if (!IsKnownBank (session, bank))
+    {
+        reply.SetError (CommandStatus::Error, "illegal address", std::format ("This machine doesn't have bank {:X}.", bank.GetBank()));
         return;
     }
 
@@ -345,7 +364,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
 
     if (DebugFileReader::IsDebugFile (content))
     {
-        LoadDebugFile (session, table, name, content, offset, false, reply);
+        LoadDebugFile (session, table, name, content, offset, bank, false, reply);
         return;
     }
 
@@ -353,7 +372,13 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     //  holding only a symbol table loads its symbols as before.
     if (SymbolFileReader::Detect (content) == SymbolFileFormat::MerlinListing && IsListingWithLines (content))
     {
-        LoadDebugFile (session, table, name, content, offset, true, reply);
+        LoadDebugFile (session, table, name, content, offset, bank, true, reply);
+        return;
+    }
+
+    if (!bank.IsCurrentView())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "Only a debug file or a Merlin listing loads into a bank.");
         return;
     }
 
@@ -376,7 +401,7 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     //  its symbols resolve in commands.
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
     session.SetLabelCheck (table);
 
     lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
@@ -471,7 +496,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
 
     session.GetSymbols().SetEnabled (table, true);
     session.GetSymbols().AddOrigin  (table, base);
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0, session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0, DebugAddress(), session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
     session.GetFiles().SetDebugFileLines ({});
     session.GetFiles().SetDebugFileData ({});
     session.GetFiles().SetSourceTexts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
@@ -502,7 +527,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
 ////////////////////////////////////////////////////////////////////////////////
 
 void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table, const std::string & name,
-                                    const std::string & content, int offset, bool isListing, Reply & reply)
+                                    const std::string & content, int offset, const DebugAddress & bank, bool isListing, Reply & reply)
 {
     DebugFile                                file;
     std::string                              error;
@@ -547,8 +572,9 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     hasCSymbols = file.hasCSymbols;
     session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
     session.GetFiles().SetDebugFileTable (table);
+    session.GetFiles().SetDebugFileBank  (bank);
 
-    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error);
+    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error, bank);
 
     if (FAILED (hr))
     {
@@ -562,7 +588,7 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
         session.GetSymbols().AddOrigin  (table, base);
     }
 
-    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset, bank, session.GetLevels().GetSymbolLevel(), session.GetLevels().IsCompanion());
 
     //  A listing has the bytes of each of its lines; a debug file's source
     //  has the mnemonic of each instruction line, and its data directives.
@@ -813,13 +839,14 @@ void SymbolHandlers::Save (DebugSession & session, const DebugCommand & command,
     std::string     name;
     std::string     error;
     int             offset = 0;
+    DebugAddress    bank;
     HRESULT         hr     = S_OK;
 
 
 
     TryGetTable (command, table);
 
-    if (!TryGetFileName (command.text, name, offset, error))
+    if (!TryGetFileName (command.text, name, offset, bank, error))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", error);
         return;
@@ -911,15 +938,16 @@ void SymbolHandlers::Enable (DebugSession & session, const DebugCommand & comman
 
 void SymbolHandlers::Add (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    SymbolTableId  table = SymbolTableId::User;
+    SymbolTableId  table   = SymbolTableId::User;
     SymbolData     data;
+    DebugAddress   address = session.MakeCommandAddress (command.a1);
 
 
 
     TryGetTable (command, table);
-    session.GetSymbols().Add (table, command.text, command.a1);
-    session.GetFiles().NoteAddedSymbol (table, command.text, command.a1, command.level.value_or (session.GetLevels().GetSymbolLevel()));
-    data.symbols.push_back ({ command.text, command.a1, table });
+    session.GetSymbols().Add (table, command.text, address);
+    session.GetFiles().NoteAddedSymbol (table, command.text, address, command.level.value_or (session.GetLevels().GetSymbolLevel()));
+    data.symbols.push_back ({ command.text, command.a1, table, false, 0, address });
     reply.data = data;
 }
 
@@ -1028,29 +1056,35 @@ bool SymbolHandlers::HasOffset (const std::string & text)
 //
 //  SymbolHandlers::TryGetFileName
 //
-//  "file" or file, then an optional ,offset in hex.
+//  "file" or file, then an optional ,offset in hex. The offset can have a
+//  bank, as in BANK2:0, for a program loaded in that bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SymbolHandlers::TryGetFileName (const std::string & text, std::string & name, int & offset, std::string & error)
+bool SymbolHandlers::TryGetFileName (const std::string & text, std::string & name, int & offset, DebugAddress & bank, std::string & error)
 {
-    std::string  trimmed = Trim (text);
-    size_t       comma   = trimmed.rfind (',');
-    Word         value   = 0;
+    std::string   trimmed = Trim (text);
+    size_t        comma   = trimmed.rfind (',');
+    DebugAddress  value;
+    HRESULT       parsed  = S_OK;
 
 
 
     offset = 0;
+    bank   = DebugAddress();
 
     if (HasOffset (trimmed))
     {
-        if (!TryParseHex (Trim (trimmed.substr (comma + 1)), value))
+        parsed = DebugAddress::Parse (Trim (trimmed.substr (comma + 1)), DebugAddress::kColon, value);
+
+        if (FAILED (parsed))
         {
-            error = "The offset after the file name must be hex.";
+            error = "The offset after the file name must be hex, with an optional bank, as in BANK2:0.";
             return false;
         }
 
-        offset  = value;
+        offset  = value.GetAddress();
+        bank    = DebugAddress::MakeInSpace (value, 0);
         trimmed = Trim (trimmed.substr (0, comma));
     }
 
@@ -1067,6 +1101,35 @@ bool SymbolHandlers::TryGetFileName (const std::string & text, std::string & nam
 
     name = trimmed;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::IsKnownBank
+//
+//  The current view, or a numbered bank in the machine's spaces.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::IsKnownBank (DebugSession & session, const DebugAddress & bank)
+{
+    std::vector<DebugMemorySpace>  spaces;
+    std::string                    word = std::format ("{}{:X}", DebugAddress::kBankWord, bank.GetBank());
+
+
+
+    if (bank.IsCurrentView())
+    {
+        return true;
+    }
+
+    session.GetTarget().GetMemorySpaces (spaces);
+
+    return std::ranges::any_of (spaces, [&word] (const DebugMemorySpace & space) { return space.word == word; });
 }
 
 

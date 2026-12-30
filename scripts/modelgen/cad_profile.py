@@ -70,7 +70,7 @@ E           = 0.01
 
 GOTHIC_BOLD = "C:/Windows/Fonts/GOTHICB.TTF"
 
-CASE        = (0.880, 0.850, 0.760)       # Apple III and Lisa beige
+CASE        = (0.905, 0.840, 0.700)       # the Apple ///'s cream
 PLATE       = (0.215, 0.205, 0.195)
 EMBOSS      = (0.640, 0.650, 0.690)
 PANEL       = (0.400, 0.370, 0.320)

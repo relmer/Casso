@@ -52,6 +52,8 @@ struct MachineRefs
     class CassettePort *          cassettePort     = nullptr;
     class RamDevice *             mainRamDev       = nullptr;
     class Disk2Controller *       diskController   = nullptr;
+    class Apple3DiskController *  apple3Disk       = nullptr;
+    class Apple3AnalogInputs *    apple3Analog     = nullptr;
     class MockingboardCard *      mockingboard     = nullptr;
     class VideoOutput *           activeVideoMode  = nullptr;
     class SuperSerialCard *       superSerialCard  = nullptr;
@@ -108,6 +110,7 @@ struct MachineRefs
     // The SCSI cards, given the CPU's cycle count once the CPU exists.
     std::vector<class AppleScsiCard *>            scsiCards;
     std::vector<class ProFileCard *>              proFileCards;
+    std::vector<class Apple3ProFileCard *>        apple3ProFileCards;
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
     std::vector<class SiderCard *>                siderCards;
@@ -156,4 +159,7 @@ struct MachineRefs
     class AppleDoubleHiResMode *  doubleHiRes      = nullptr;
     class AppleDoubleLoResMode *  doubleLoRes      = nullptr;
     class Apple80ColTextMode *    text80           = nullptr;
+
+    // The Apple ///'s display, which SelectVideoMode chooses on an Apple ///.
+    class Apple3VideoOutput *     apple3Video      = nullptr;
 };

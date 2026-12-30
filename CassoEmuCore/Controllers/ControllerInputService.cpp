@@ -683,23 +683,25 @@ void ControllerInputService::SetActiveProfiles (ProfileMode mode, std::map<std::
 //  machine that has a Joyport, so every controller whose player's mode now
 //  plays differently switches to its choice for the new kind, or with none
 //  chosen to that kind's built-in profile, released as for a profile change,
-//  and the slots take their targets again.
+//  and the slots take their targets again. The targets also depend on whether
+//  the machine has a joystick port for each player.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ControllerInputService::SetJoyportAvailable (bool hasJoyport)
+void ControllerInputService::SetJoyportAvailable (bool hasJoyport, bool hasPlayerPorts)
 {
     std::unique_lock<std::mutex>  lock   (m_mutex);
     std::optional<SlotsChange>    change;
 
 
 
-    if (m_hasJoyport == hasJoyport)
+    if (m_hasJoyport == hasJoyport && m_hasPlayerPorts == hasPlayerPorts)
     {
         return;
     }
 
-    m_hasJoyport = hasJoyport;
+    m_hasJoyport       = hasJoyport;
+    m_hasPlayerPorts   = hasPlayerPorts;
     m_rateResetPending = true;
     UnresolveDriversLocked();
     change = EvaluateSlotsLocked();
@@ -1487,6 +1489,7 @@ ControllerInputService::Snapshot ControllerInputService::GetSnapshot() const
     snapshot.slots             = m_slots;
     snapshot.isJoyportAttached = PlayerModeRules::IsJoyportOn (m_entries, m_hasJoyport);
     snapshot.hasJoyport        = m_hasJoyport;
+    snapshot.hasPlayerPorts    = m_hasPlayerPorts;
     snapshot.axisCount         = m_axisCount;
 
     for (const ControllerDeviceInfo & device : m_devices)
@@ -1742,7 +1745,7 @@ std::optional<ControllerInputService::SlotsChange> ControllerInputService::Evalu
 
 
 
-    m_slots = PlayerSlotPolicy::Evaluate (m_entries, m_devices, m_logs, previous, m_hasJoyport);
+    m_slots = PlayerSlotPolicy::Evaluate (m_entries, m_devices, m_logs, previous, m_hasJoyport, m_hasPlayerPorts);
 
     for (player = 0; player < PlayerSlotPolicy::kPlayerCount; player++)
     {
@@ -1938,7 +1941,7 @@ std::optional<PlayerTargetRules::Route> ControllerInputService::GetDriverRouteLo
         return std::nullopt;
     }
 
-    return PlayerSlotPolicy::GetDriverRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport);
+    return PlayerSlotPolicy::GetDriverRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport, m_hasPlayerPorts);
 }
 
 
@@ -2149,7 +2152,7 @@ GamePortContribution ControllerInputService::BuildMergedLocked() const
 
     for (player = 0; player < PlayerSlotPolicy::kPlayerCount; player++)
     {
-        std::optional<PlayerTargetRules::Route>  route   = PlayerSlotPolicy::GetDriverRoute (m_slots, m_entries, player, m_axisCount, m_hasJoyport);
+        std::optional<PlayerTargetRules::Route>  route   = PlayerSlotPolicy::GetDriverRoute (m_slots, m_entries, player, m_axisCount, m_hasJoyport, m_hasPlayerPorts);
         auto                                     found   = m_drivers.end();
         const GamePortContribution             * logical = nullptr;
 

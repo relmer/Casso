@@ -1805,12 +1805,15 @@ private:
     //  Where one column is both, it has the text, or the label with no text.
     void  SetMarkCells (Cells & out, const wchar_t * label, const wchar_t * text) const
     {
-        bool  isOneColumn = GetTextColumn() == GetLabelColumn();
+        bool  isOneColumn  = GetTextColumn() == GetLabelColumn();
+        bool  isLabelShown = GetSpecs()[GetLabelColumn()].isShown;
+        bool  hasText      = text[0] != L'\0';
 
 
 
-        out[GetTextColumn()].text  = text;
-        out[GetLabelColumn()].text = (isOneColumn && *text != 0) ? text : label;
+        //  A log with no column for the label has it in the text's column.
+        out[GetTextColumn()].text  = (isLabelShown || hasText) ? text : label;
+        out[GetLabelColumn()].text = (isOneColumn && hasText)  ? text : label;
         out[GetLabelColumn()].dim  = true;
         out[GetTextColumn()].dim   = true;
     }

@@ -3,12 +3,14 @@
 #include "Shell/Components/ShellDisks.h"
 #include "CassoExplorer/Model/DiskIdentity.h"
 #include "Devices/Floppy35/Sony35Drive.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "Devices/Disk/WozRealSpeedTag.h"
 #include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShell.h"
 #include "Devices/Disk/DriveStatus.h"
@@ -930,7 +932,7 @@ bool ShellDisks::IsSalvageOffered (int slot, int drive)
 
 void ShellDisks::RunSalvageFlow (int slot, int drive)
 {
-    m_shell.PostCommand ((drive == 0) ? IDM_DISK_SALVAGE1 : IDM_DISK_SALVAGE2, (slot == 6) ? std::string() : std::to_string (slot));
+    m_shell.PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Salvage, drive), (slot == 6) ? std::string() : std::to_string (slot));
 }
 
 
@@ -1942,6 +1944,67 @@ bool ShellDisks::ShouldShowExternalDrive() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::GetShownDriveCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellDisks::GetShownDriveCount() const
+{
+    int  count = ShouldShowExternalDrive() ? kDiskIiPortCount : 1;
+
+
+
+    if (GetApple3DriveCount() > 0)
+    {
+        count = GetApple3DriveCount();
+    }
+
+    return std::min (count, (int) m_driveChrome.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::HideDriveWidgets
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::HideDriveWidgets (int first)
+{
+    for (int drive = std::max (first, 0); drive < (int) m_driveChrome.size(); drive++)
+    {
+        m_driveChrome[(size_t) drive].SetVisible (false);
+        m_driveChrome[(size_t) drive].Hide();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::RegisterDriveHitRects
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RegisterDriveHitRects (DxuiHitTester & hitTester)
+{
+    for (int drive = 0; drive < GetShownDriveCount(); drive++)
+    {
+        hitTester.Register (DxuiHitRect { m_driveChrome[(size_t) drive].GetBodyRect(), DxuiHitSlot::Custom, drive });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::MachineHasBuiltInDrive
 //
 //  Whether the machine's drive is soldered in rather than plugged into a card,
@@ -1961,6 +2024,21 @@ bool ShellDisks::MachineHasBuiltInDrive() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::GetApple3DriveCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellDisks::GetApple3DriveCount() const
+{
+    return m_shell.GetChromeFacts().apple3Drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::GetMenuDrive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1971,7 +2049,11 @@ DiskMenuDrive ShellDisks::GetMenuDrive (int menuDrive) const
 
 
 
-    return DiskMenuRule::Resolve (menuDrive, DiskMenuRule::HasBuiltIn35Drive (config), config.CountDiskPortFloppies());
+    int  diskIiDrives = (GetApple3DriveCount() > 0) ? GetApple3DriveCount() : Disk2Controller::kDriveCount;
+
+
+
+    return DiskMenuRule::Resolve (menuDrive, DiskMenuRule::HasBuiltIn35Drive (config), config.CountDiskPortFloppies(), diskIiDrives);
 }
 
 
@@ -1990,7 +2072,7 @@ int ShellDisks::GetMenuIndex (int diskIiDrive) const
 
 
 
-    for (int menuDrive = 0; menuDrive < 3 && index < 0; menuDrive++)
+    for (int menuDrive = 0; menuDrive < DiskBayTable::kDriveCount && index < 0; menuDrive++)
     {
         index = (GetMenuDrive (menuDrive).diskIiDrive == diskIiDrive) ? menuDrive : -1;
     }
@@ -2018,6 +2100,34 @@ bool ShellDisks::HasDiskIicDrives() const
 
 
     return (definition != nullptr && definition->diskPortFloppyCount > 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::GetFloppyModel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeskDriveModel ShellDisks::GetFloppyModel() const
+{
+    DeskDriveModel  model = DeskDriveModel::DiskII;
+
+
+
+    if (HasDiskIicDrives())
+    {
+        model = DeskDriveModel::Disk2c;
+    }
+    else if (GetApple3DriveCount() > 0)
+    {
+        model = DeskDriveModel::Disk3;
+    }
+
+    return model;
 }
 
 
@@ -2379,9 +2489,10 @@ void ShellDisks::SetDriveRealSpeed (
     int           drive,
     bool          isRealSpeed)
 {
-    Disk2Controller  * controller = m_shell.m_machine.GetStorage().FindDiskController (slot);
-    Sony35Drive      * target     = nullptr;
-    bool               inRange    = DiskBayTable::IsValidBay (slot, drive);
+    Disk2Controller       * controller = m_shell.m_machine.GetStorage().FindDiskController (slot);
+    Apple3DiskController  * apple3Disk = m_shell.m_machine.GetRefs().apple3Disk;
+    Sony35Drive           * target     = nullptr;
+    bool                    inRange    = DiskBayTable::IsValidBay (slot, drive);
 
 
 
@@ -2404,7 +2515,12 @@ void ShellDisks::SetDriveRealSpeed (
 
     m_isDriveRealSpeed[(size_t) slot][(size_t) drive].store (isRealSpeed);
 
-    if (controller != nullptr)
+    // The Apple ///'s external drives share the Disk II logic's second drive.
+    if (apple3Disk != nullptr)
+    {
+        apple3Disk->SetRealSpeed (drive, isRealSpeed);
+    }
+    else if (controller != nullptr)
     {
         controller->SetRealSpeed (drive, isRealSpeed);
     }

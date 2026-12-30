@@ -175,6 +175,17 @@ public:
 
     const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
 
+    // Whether a tick does more than count the cycles: a byte or a modem line
+    // is moving or pending, or a host link is polled. Otherwise the cycles of
+    // many ticks can be added with SkipIdle. Emulation thread.
+    bool      IsActive         () const
+    {
+        return m_isHostLink || m_tsrBusy || m_tdrFull || m_rxActive || m_rxQueue.GetCount() != 0 || m_rxInbox.GetCount() != 0 ||
+               m_modemInputDirty.load (memory_order_relaxed) || m_replayedLines.has_value() || m_closedPeer.has_value();
+    }
+
+    void      SkipIdle         (uint32_t cycles) { m_elapsedCycles += cycles; }
+
     // Inspectors for tests and board wiring.
     Byte  GetStatus         () const { return m_status; }
     Byte  GetCommand        () const { return m_command; }

@@ -19,6 +19,12 @@
     `%USERPROFILE%\Downloads\Casso\TestDisks` or the folder CASSO_TEST_DISKS is
     set to, where the scenario cases read them.
 
+    The Apple /// cases boot four of Apple's SOS disks, fetched into
+    `Disks/Apple/` as `apple3-*.dsk`: Business BASIC, System Utilities, the
+    Confidence Test and the Apple II Emulation disk. `apple3-system-demo.woz`
+    is Apple's System Demonstration with its copy protection. A user group's disk of
+    SOS drivers, for the 10 MB ProFile's, goes into `Disks/ThirdParty/`.
+
     LOOKS BEFORE IT FETCHES, in the two places the tests themselves read, so
     a machine that already has an image never touches the network:
 
@@ -118,6 +124,63 @@ $assets = @(
        Size      = 143360
        Sha1      = '9928F056472E0F46F4652BB4C7FED9B52545572A'
        Desc      = 'Kermit-65 3.87 for ProDOS' },
+
+    #  Apple /// boot disks for the Apple /// scenario cases, from the same
+    #  mirror. The emulator never downloads them, so they have no cache name.
+    @{ RepoName  = 'apple3-business-basic.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3BusBasic1.23.dsk'
+       Size      = 143360
+       Sha1      = '5D6933EA8F6D14E1D029F5CF071DF4301D8B40A0'
+       Desc      = 'Apple /// Business BASIC 1.23' },
+
+    @{ RepoName  = 'apple3-system-utilities.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3SOS1.3SysUtils.dsk'
+       Size      = 143360
+       Sha1      = '450D2CB602692FAE61202914F512769F91454539'
+       Desc      = 'Apple /// System Utilities for SOS 1.3' },
+
+    @{ RepoName  = 'apple3-confidence-test.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3Confidence.dsk'
+       Size      = 143360
+       Sha1      = '8BE26F2EC7F0B8425DC4F0C44A48DCDA105F8C9A'
+       Desc      = 'Apple /// Confidence Test' },
+
+    @{ RepoName  = 'apple3-apple2-emulation.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk'
+       Size      = 143360
+       Sha1      = '7D3495D6795B85776CBC22A90DD3D41801EE58DC'
+       Desc      = 'Apple /// Apple II Emulation' },
+
+    #  A WOZ of the System Demo, with its copy protection. The sector copy,
+    #  sos-demo.dsk below, stops in system failure $06.
+    @{ RepoName  = 'apple3-system-demo.woz'
+       CacheName = $null
+       BaseUrl   = 'https://archive.org'
+       UrlPath   = '/download/apple-iii-system-demonstration-681-0007-c/Apple%20III%20System%20Demonstration%20681-0007-C.woz'
+       Size      = 234496
+       Sha1      = 'B4950034976CA75DB0983F13B7710A75552FBD46'
+       Desc      = 'Apple /// System Demonstration (WOZ)' },
+
+    #  A Washington Apple Pi library disk of SOS driver files. Its PROFILE10MEG
+    #  is Apple's universal .PROFILE driver, version 2.00, which a 10 MB
+    #  ProFile requires. The disk also has other companies' drivers, so it goes
+    #  into ThirdParty.
+    @{ RepoName  = 'apple3-wap-drivers.dsk'
+       RepoDir   = 'Disks/ThirdParty'
+       CacheName = 'Apple III SOS Drivers.dsk'
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-sys-02b.dsk'
+       Size      = 143360
+       Sha1      = '625CD525E9CF713C27FBBF9B8E7F87273D4B72C9'
+       Desc      = 'Apple /// drivers (Washington Apple Pi III.SYS.02)' },
 
     #  Gutenberg, Jr.'s side A, the word processor the Gutenberg scenario
     #  cases run. It is a third party's, so it is fetched outside the tree.

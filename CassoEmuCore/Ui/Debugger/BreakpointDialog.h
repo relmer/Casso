@@ -131,7 +131,7 @@ public:
 
     //  The Drive list's rows for the machine's cards and a breakpoint's slot
     //  and drive, and the row with a slot and drive, or -1.
-    static std::vector<DriveChoice>  GetDriveChoices (const std::vector<int> & diskSlots, int slot, int drive);
+    static std::vector<DriveChoice>  GetDriveChoices (const std::vector<int> & diskSlots, int slot, int drive, int driveCount = 2);
     static int                       GetDriveChoice  (const std::vector<DriveChoice> & choices, int slot, int drive);
 
     //  What OK returns: the breakpoint's definition, and the message each
@@ -228,17 +228,18 @@ public:
     //  the breakpoint's own type otherwise; the definition when OK. OK
     //  closes the dialog only once the validator, when given, accepts the
     //  definition; otherwise its reason is drawn under the fields. The Disk
-    //  II cards' slots, the main card's first, are for the Drive list.
+    //  II cards' slots, the main card's first, and the main controller's
+    //  number of drives are for the Drive list.
     //  A source file's name and a line in it, from 1.
     using SourcePlace = std::pair<std::wstring, int>;
 
-    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type = std::nullopt,
+    static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, int diskDriveCount, std::optional<Type> type = std::nullopt,
                                             Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
                                             std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {});
 
     //  A new breakpoint's dialog for the type chosen: an execution address
     //  starts at the PC, and every other type's fields start empty.
-    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator = {},
+    static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, int diskDriveCount, Validator validator = {},
                                             std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {});
 
     //  The Keep for list's rows, Automatic first for a new breakpoint, and the
@@ -324,6 +325,7 @@ private:
     DxuiComboBox                   m_drive;
     DxuiComboBox                   m_file;
     std::vector<int>               m_diskSlots;
+    int                            m_diskDriveCount     = 2;
     std::vector<DriveChoice>       m_driveChoices;
     std::vector<std::wstring>      m_sourceFiles;
     std::optional<SourcePlace>     m_sourcePlace;

@@ -8,6 +8,7 @@
 #include "Core/JsonWriter.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
+#include "DiskCheck/BootProbe.h"
 
 
 
@@ -313,11 +314,19 @@ bool ThumbnailStore::IsHashName (const std::wstring & file)
 //
 //  ThumbnailStore::IsCurrent
 //
+//  An Apple /// disk that wasn't tested has an outdated record, from before
+//  the boot check had the machine. Only those images are booted again, where
+//  a new ThumbnailRecord::kVersion would boot every image again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ThumbnailStore::IsCurrent (const ThumbnailRecord & record, bool isUserSet)
 {
-    return isUserSet || record.version >= ThumbnailRecord::kVersion;
+    bool  isOutdated = record.version < ThumbnailRecord::kVersion || record.reason == BootProbe::kpszNoApple3;
+
+
+
+    return isUserSet || !isOutdated;
 }
 
 

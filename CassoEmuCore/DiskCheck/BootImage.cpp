@@ -1,11 +1,14 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootImage.h"
+#include "Devices/Disk/AppleIIIBootSector.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/DiskImageConverter.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -197,4 +200,84 @@ std::string BootImage::GetExtension (const std::string & path)
     }
 
     return extension;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::ReadSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootImage::ReadSectors (const std::vector<Byte> & disk, DiskFormat format, std::vector<Byte> & outSectors)
+{
+    HRESULT             hr        = S_OK;
+    SectorDecodeReport  decoded;
+    const char        * extension = format == DiskFormat::Woz ? "woz"
+                                  : format == DiskFormat::Nib ? "nib"
+                                  : format == DiskFormat::App ? "app"
+                                  : format == DiskFormat::Do  ? "do"
+                                  : format == DiskFormat::Po  ? "po"
+                                                              : "dsk";
+
+
+
+    if (format == DiskFormat::Po && disk.size() != s_k525Bytes)
+    {
+        outSectors = disk;
+    }
+    else
+    {
+        hr = VolumeImage::Load (disk, std::format ("disk.{}", extension), outSectors, decoded);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsAppleIII
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsAppleIII (const std::vector<Byte> & disk, DiskFormat format)
+{
+    std::vector<Byte>  sectors;
+    HRESULT            hr      = ReadSectors (disk, format, sectors);
+
+
+
+    return SUCCEEDED (hr) && IsAppleIIIBoot (sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsAppleIIIBoot
+//
+//  A flat sector image's first 256 bytes are its first sector in DOS and
+//  ProDOS order alike.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsAppleIIIBoot (const std::vector<Byte> & sectors)
+{
+    constexpr size_t  kSectorBytes = 256;
+
+
+
+    return sectors.size() == s_k525Bytes
+        && AppleIIIBootSector::GetKind (std::span<const Byte> (sectors.data(), kSectorBytes)) != BootSectorKind::Other;
 }

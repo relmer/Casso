@@ -36,6 +36,8 @@ static const BlockCardSpec  s_kCards[] =
     { kpszSiderCardDevice,     "Sider host adapter",             "Devices/SiderCard",      2048, "xebec-103684c.rom", 2, false, s_kpszSiderDrives, s_kpszSlotted },
 };
 
+static const BlockCardSpec  s_kApple3ProFileCard = { kpszApple3ProFileCardDevice, "ProFile interface card", nullptr, 0, nullptr, 1, false, s_kpszProFileDrives };
+
 static const BlockDriveSpec  s_kDrives[] =
 {
     { kpszHd20scDevice,       "Apple Hard Disk 20SC", false, BlockDeviceCatalog::kProDosMaxBlocks },
@@ -98,6 +100,21 @@ const BlockCardSpec * BlockDeviceCatalog::FindCard (const std::string & device)
     }
 
     return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPortCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const BlockCardSpec * BlockDeviceCatalog::FindPortCard (const std::string & device)
+{
+    return (device == s_kApple3ProFileCard.device) ? &s_kApple3ProFileCard : FindCard (device);
 }
 
 

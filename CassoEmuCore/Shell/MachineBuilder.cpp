@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "MachineBuilder.h"
+#include "Apple3MachineBuilder.h"
+#include "Machines/Apple3/Apple3VideoOutput.h"
 #include "StorageCardWiring.h"
 
 #include "Audio/DriveAudioMixer.h"
@@ -107,7 +109,8 @@ MachineBuilder::MachineBuilder (MachineHost & host, const MachineBuildServices &
 
 HRESULT MachineBuilder::Build (const MachineConfig & config)
 {
-    HRESULT  hr = S_OK;
+    HRESULT                    hr         = S_OK;
+    const MachineDefinition  * definition = MachineDefinitions::Find (config.machineId);
 
 
 
@@ -127,6 +130,12 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
                                                                               m_services.hostSerialPorts,
                                                                               (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr,
                                                                               m_services.listenGate });
+
+    //  The Apple /// isn't an Apple II, so Apple3MachineBuilder builds it.
+    if (definition != nullptr && definition->hasBankedMemory)
+    {
+        return Apple3MachineBuilder (m_host, m_services, *this).Build (config);
+    }
 
     hr = CreateMemoryDevices (config);
     CHR (hr);
@@ -755,83 +764,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     WireDiskControllers (config);
 
-    // Drive-audio wiring (spec 005-disk-ii-audio FR-008 / FR-012 /
-    // FR-015 / FR-016). Allocate one Disk2AudioSource per drive, register
-    // each with the mixer, and route the controller's audio-sink events into
-    // drive 0's source (single sink covers both drives; the head / motor
-    // events themselves are not currently drive-tagged in Disk2Controller --
-    // a follow-up could split per-drive sinks).
-    //
-    // The sources are created UNCONDITIONALLY -- even for a machine with no
-    // (realized) Disk ][ controller -- so the settings drive-sound preview
-    // (#84 Phase C) still auditions when the user has toggled slot 6 on in
-    // settings but not yet committed the controller into the running machine.
-    // Without a controller the sources simply receive no real head / motor
-    // events; the mixer mixes them as silence until a test sound is fired.
-    //
-    // Pan policy: each drive's stereo position comes from the shell's
-    // stored per-drive pan (user-adjustable). Defaults place Drive 1
-    // left-of-center and Drive 2 right-of-center (kDefaultDriveOnePan /
-    // kDefaultDriveTwoPan).
-    if (m_services.diskAudioSources != nullptr && m_services.driveAudioMixer != nullptr)
-    {
-        int  driveCount = Disk2Controller::kDriveCount;
-        int  drive      = 0;
-
-        m_services.diskAudioSources->clear();
-        m_services.driveAudioMixer->UnregisterAllSources();
-
-        for (drive = 0; drive < driveCount; drive++)
-        {
-            auto   src  = std::make_unique<Disk2AudioSource>();
-            float  panL = DriveAudioMixer::kSpeakerCenter;
-            float  panR = DriveAudioMixer::kSpeakerCenter;
-
-            // Per-drive stereo position from the shell's stored pan
-            // (user-adjustable; defaults place Drive 1 left-of-center and
-            // Drive 2 right-of-center). drive index is clamped to the
-            // stored-pan array bound.
-            if (m_services.drivePan != nullptr)
-            {
-                DriveAudioMixer::PanToStereo (m_services.drivePan[drive], panL, panR);
-            }
-
-            src->SetPan (panL, panR);
-
-            m_services.driveAudioMixer->RegisterSource (src.get());
-            src->SetDriveIndex (drive);
-
-            if (m_services.driveMotorVolume != nullptr)
-            {
-                src->SetVolumes (*m_services.driveMotorVolume,
-                                 *m_services.driveHeadVolume,
-                                 *m_services.driveDoorVolume);
-            }
-
-            m_services.diskAudioSources->push_back (std::move (src));
-        }
-
-        // The emulated ImageWriter shares the generic drive-audio bus
-        // (FR-016). It is a single persistent shell-owned source; the
-        // UnregisterAllSources above dropped it along with the disk sources,
-        // so re-register it here on every machine build. Silent until the
-        // live preview publishes a paced reveal.
-        if (m_services.printerAudio != nullptr)
-        {
-            m_services.driveAudioMixer->RegisterSource (m_services.printerAudio);
-        }
-
-        // Feed real disk head / motor / door events to drive 0's source only
-        // when the machine actually has the Disk ][ controller realized.
-        if (m_host.GetRefs().diskController != nullptr && !m_services.diskAudioSources->empty())
-        {
-            m_host.GetRefs().diskController->GetSignals().SetAudioSink ((*m_services.diskAudioSources)[0].get());
-        }
-
-        WireSecondDiskAudio();
-
-        StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
-    }
+    WireDriveAudio (Disk2Controller::kDriveCount);
 
     // Bytes from the last machine that were never drained are not this
     // machine's to print. The teardown before a build stops the drain.
@@ -1290,6 +1223,101 @@ void MachineBuilder::WireLanguageCard()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WireDriveAudio
+//
+//  Drive-audio wiring (spec 005-disk-ii-audio FR-008 / FR-012 /
+//  FR-015 / FR-016). Allocate one Disk2AudioSource per drive, register
+//  each with the mixer, and route the controller's audio-sink events into
+//  drive 0's source (single sink covers both drives; the head / motor
+//  events themselves are not currently drive-tagged in Disk2Controller --
+//  a follow-up could split per-drive sinks).
+//
+//  The sources are created UNCONDITIONALLY -- even for a machine with no
+//  (realized) Disk ][ controller -- so the settings drive-sound preview
+//  (#84 Phase C) is audible after slot 6 is turned on in settings and before
+//  the controller is committed into the running machine.
+//  Without a controller the sources simply receive no real head / motor
+//  events; the mixer mixes them as silence until a test sound is fired.
+//
+//  Pan policy: each drive's stereo position comes from the shell's
+//  stored per-drive pan (user-adjustable). Defaults place Drive 1
+//  left-of-center and Drive 2 right-of-center (kDefaultDriveOnePan /
+//  kDefaultDriveTwoPan).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireDriveAudio (int driveCount)
+{
+    int  drive = 0;
+
+
+
+    if (m_services.diskAudioSources == nullptr || m_services.driveAudioMixer == nullptr)
+    {
+        return;
+    }
+
+    m_services.diskAudioSources->clear();
+    m_services.driveAudioMixer->UnregisterAllSources();
+
+    for (drive = 0; drive < driveCount; drive++)
+    {
+        auto   src  = std::make_unique<Disk2AudioSource>();
+        float  panL = DriveAudioMixer::kSpeakerCenter;
+        float  panR = DriveAudioMixer::kSpeakerCenter;
+
+        // Per-drive stereo position from the shell's stored pan
+        // (user-adjustable; defaults place Drive 1 left-of-center and
+        // Drive 2 right-of-center). The Apple ///'s drives 3 and 4 take
+        // drive 2's.
+        if (m_services.drivePan != nullptr)
+        {
+            DriveAudioMixer::PanToStereo (m_services.drivePan[std::min (drive, kPannedDriveCount - 1)], panL, panR);
+        }
+
+        src->SetPan (panL, panR);
+
+        m_services.driveAudioMixer->RegisterSource (src.get());
+        src->SetDriveIndex (drive);
+
+        if (m_services.driveMotorVolume != nullptr)
+        {
+            src->SetVolumes (*m_services.driveMotorVolume,
+                             *m_services.driveHeadVolume,
+                             *m_services.driveDoorVolume);
+        }
+
+        m_services.diskAudioSources->push_back (std::move (src));
+    }
+
+    // The emulated ImageWriter shares the generic drive-audio bus
+    // (FR-016). It is a single persistent shell-owned source; the
+    // UnregisterAllSources above dropped it along with the disk sources,
+    // so re-register it here on every machine build. Silent until the
+    // live preview publishes a paced reveal.
+    if (m_services.printerAudio != nullptr)
+    {
+        m_services.driveAudioMixer->RegisterSource (m_services.printerAudio);
+    }
+
+    // Feed real disk head / motor / door events to drive 0's source only
+    // when the machine actually has the Disk ][ controller realized.
+    if (m_host.GetRefs().diskController != nullptr && !m_services.diskAudioSources->empty())
+    {
+        m_host.GetRefs().diskController->GetSignals().SetAudioSink ((*m_services.diskAudioSources)[0].get());
+    }
+
+    WireSecondDiskAudio();
+
+    StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartPrinterDrain
 //
 //  Starts the background printer drain on the host's ring, seeding it with
@@ -1520,13 +1548,13 @@ void MachineBuilder::WirePageTable()
 
     // Register banking-change callback so soft switches can trigger
     // remapping.
-    m_host.GetMemoryBus().SetBankingChangedCallback ([this]()
+    m_host.GetMemoryBus().SetBankingChangedCallback ([&host = m_host]()
     {
-        RebuildBankingPages();
+        RebuildBankingPages (host);
     });
 
     // Initial state
-    RebuildBankingPages();
+    RebuildBankingPages (m_host);
 
     if (m_host.GetMmu() != nullptr)
     {
@@ -1704,7 +1732,7 @@ Byte * MachineBuilder::GetMainRamBuffer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineBuilder::RebuildBankingPages()
+void MachineBuilder::RebuildBankingPages (MachineHost & host)
 {
     Byte *  mainRam = nullptr;
     int     page    = 0;
@@ -1713,22 +1741,22 @@ void MachineBuilder::RebuildBankingPages()
 
     // Only the legacy no-MMU path does anything here: with an MMU present it
     // owns every $0000-$BFFF page and this would fight it.
-    if (m_host.GetCpu() && m_host.GetMmu() == nullptr)
+    if (host.GetCpu() && host.GetMmu() == nullptr)
     {
-        mainRam = const_cast<Byte *> (m_host.GetCpu()->GetMemory());
+        mainRam = const_cast<Byte *> (host.GetCpu()->GetMemory());
 
         // Text page 1 ($0400-$07FF) and hi-res page 1 ($2000-$3FFF) -- the
         // two windows 80STORE/PAGE2 would otherwise re-point.
         for (page = 0x04; page <= 0x07; page++)
         {
-            m_host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
-            m_host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
         }
 
         for (page = 0x20; page <= 0x3F; page++)
         {
-            m_host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
-            m_host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetReadPage  (page, mainRam + (page * 0x100));
+            host.GetMemoryBus().SetWritePage (page, mainRam + (page * 0x100));
         }
     }
 }
@@ -2442,6 +2470,13 @@ void MachineBuilder::SelectVideoMode (Byte displayState)
     // cleared together, so text40 answers for all of them.
     if (m_host.GetRefs().text40 == nullptr)
     {
+        return;
+    }
+
+    // The Apple ///'s modes are decoded by Apple3Video.
+    if (m_host.GetRefs().apple3Video != nullptr)
+    {
+        m_host.GetRefs().activeVideoMode = m_host.GetRefs().apple3Video;
         return;
     }
 

@@ -300,10 +300,14 @@ private:
 
     void           OfferCardFirmware ();
 
+    // Updates the Text interlace check box after a click on the switch on the
+    // desk's machine while the sheet is open.
+    void           FollowInterlaceSwitch ();
+
     void           UpdateSerialTabVisibility (bool isPick = false);
 
     // The Ports tab, present while the staged machine has built-in
-    // serial ports, as the //c does; and the file picker both serial pages
+    // serial ports, as the //c and the Apple /// do; and the file picker both serial pages
     // use.
     int            m_portsPageIndex  = -1;
     bool           m_portsTabVisible = true;
@@ -319,6 +323,10 @@ private:
     // dialog; the card is turned on when the download succeeds.
     // DownloadSerialFirmware returns true when the firmware was written.
     bool           DownloadSerialFirmware (const std::wstring & intro);
+
+    // True when the Apple II Emulation disk is downloaded, after an offer to
+    // download it when it isn't. A failed download is reported here.
+    bool           EnsureApple2EmulationDisk ();
 
     void           SetSerialCardEnabled   (bool enabled);
 

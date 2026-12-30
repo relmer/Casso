@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/DataBlockTable.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugSessionView.h"
 #include "Debugger/LineTable.h"
@@ -45,6 +46,7 @@ public:
         SymbolTableId  table  = SymbolTableId::User;
         std::wstring   path;
         int            offset = 0;
+        DebugAddress   bank;              // the bank a debug file is bound to; the current view for none
         ProjectLevel   level  = ProjectLevel::Machine;
 
         //  Loaded with a program from the host, whose level hasn't opened
@@ -60,6 +62,7 @@ public:
         SymbolTableId  table   = SymbolTableId::User;
         std::string    name;
         Word           address = 0;
+        DebugAddress   space;                               // the space the address is in
         ProjectLevel   level   = ProjectLevel::Machine;
     };
 
@@ -90,6 +93,12 @@ public:
 
     void                          SetDebugFileTable (SymbolTableId table) { m_debugFileTable = table; m_filesRevision++; }
     std::optional<SymbolTableId>  GetDebugFileTable () const { return m_debugFileTable; }
+
+    //  The bank the program of the debug file loaded in. Its lines in the
+    //  banked region match only while that bank is mapped there.
+    void                  SetDebugFileBank  (const DebugAddress & bank) { m_debugFileBank = bank; m_filesRevision++; }
+    const DebugAddress  & GetDebugFileBank  () const { return m_debugFileBank; }
+    bool                  IsInDebugFileBank (Word address) const;
 
     void                  SetDebugFileData     (std::vector<DataBlockEntry> blocks);
     bool                  TryFindDebugFileData (Word address, DataBlockEntry & block) const;
@@ -133,7 +142,7 @@ public:
     void                  ListSource        (const std::string & file, uint32_t line, Reply & reply) const;
     void                  ListSourceAtPc    (Word pc, Reply & reply) const;
 
-    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset, ProjectLevel level = ProjectLevel::Machine, bool isCompanion = false);
+    void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank = {}, ProjectLevel level = ProjectLevel::Machine, bool isCompanion = false);
     void                              ForgetSymbolLoad   (const SymbolLoad & load);
     void                              SettleCompanions   ();
     bool                              TrySetLoadLevel    (SymbolTableId table, ProjectLevel level);
@@ -141,7 +150,7 @@ public:
     std::optional<ProjectLevel>       GetTableLevel      (SymbolTableId table) const;
     void                              ForgetSymbolLoads  (SymbolTableId table);
     const std::vector<SymbolLoad>   & GetSymbolLoads     () const { return m_symbolLoads; }
-    void                              NoteAddedSymbol    (SymbolTableId table, const std::string & name, Word address, ProjectLevel level = ProjectLevel::Machine);
+    void                              NoteAddedSymbol    (SymbolTableId table, const std::string & name, const DebugAddress & address, ProjectLevel level = ProjectLevel::Machine);
     void                              ForgetAddedSymbol  (SymbolTableId table, const std::string & name);
     void                              ForgetAddedSymbols (SymbolTableId table);
     const std::vector<AddedSymbol>  & GetAddedSymbols    () const { return m_addedSymbols; }
@@ -163,6 +172,7 @@ private:
     std::wstring                          m_debugFilePath;
     std::string                           m_debugFileKey;
     std::optional<SymbolTableId>          m_debugFileTable;
+    DebugAddress                          m_debugFileBank;
     DataBlockTable                        m_debugFileData;
     LineTable                             m_lineTable;
     std::map<int, std::vector<std::string>>  m_sourceTexts;

@@ -4,6 +4,7 @@
 
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/CallStack.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/Pascal/PascalReplyText.h"
@@ -60,14 +61,24 @@ std::string WinDbgFormatter::FormatStop (const StopEvent & stop)
 //
 //  WinDbgFormatter::FormatRegisters
 //
-//  `a=41 x=00 y=00 sp=f9 pc=0300 nv-bdizc`.
+//  `a=41 x=00 y=00 sp=f9 pc=0300 nv-bdizc`, with the machine's registers,
+//  as the Apple ///'s `e=f7 b=00 z=18`, before the flags.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers)
+std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine)
 {
-    return std::format ("a={:02x} x={:02x} y={:02x} sp={:02x} pc={:04x} {}",
-                        registers.a, registers.x, registers.y, registers.sp, registers.pc, FormatFlags (registers.p));
+    std::string  text = std::format ("a={:02x} x={:02x} y={:02x} sp={:02x} pc={:04x}",
+                                     registers.a, registers.x, registers.y, registers.sp, registers.pc);
+
+
+
+    for (const DebugMachineRegister & reg : machine)
+    {
+        text += " " + FormatMachineRegister (reg);
+    }
+
+    return text + " " + FormatFlags (registers.p);
 }
 
 
@@ -87,7 +98,7 @@ void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & li
 {
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
-        lines.push_back (data.only.empty() ? FormatRegisters (data.registers) : FormatRegister (data.registers, data.only));
+        lines.push_back (data.only.empty() ? FormatRegisters (data.registers, data.machine) : FormatRegister (data));
     }
 
     if (data.softRegisters.has_value())
@@ -108,13 +119,15 @@ void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & li
 //  WinDbgFormatter::FormatRegister
 //
 //  One register under WinDbg's name for it: `a=41`, `sp=f9`, `pc=0300`,
-//  `fl=30`.
+//  `fl=30`, and the Apple ///'s `e=f7`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WinDbgFormatter::FormatRegister (const Cpu6502Registers & registers, const std::string & name)
+std::string WinDbgFormatter::FormatRegister (const RegistersData & data)
 {
-    std::string  line;
+    const Cpu6502Registers  & registers = data.registers;
+    const std::string       & name      = data.only;
+    std::string               line;
 
 
 
@@ -124,9 +137,39 @@ std::string WinDbgFormatter::FormatRegister (const Cpu6502Registers & registers,
     else if (name == "S")  { line = std::format ("sp={:02x}", registers.sp); }
     else if (name == "PC") { line = std::format ("pc={:04x}", registers.pc); }
     else if (name == "P")  { line = std::format ("fl={:02x}", registers.p);  }
-    else                   { line = FormatRegisters (registers); }
+    else                   { line = FormatRegisters (registers, data.machine); }
+
+    for (const DebugMachineRegister & reg : data.machine)
+    {
+        if (reg.name == name)
+        {
+            line = FormatMachineRegister (reg);
+        }
+    }
 
     return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WinDbgFormatter::FormatMachineRegister
+//
+//  `e=f7`: the name in lowercase, as WinDbg prints its registers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WinDbgFormatter::FormatMachineRegister (const DebugMachineRegister & reg)
+{
+    std::string  name = reg.name;
+
+
+
+    std::ranges::transform (name, name.begin(), [] (unsigned char ch) { return (char) tolower (ch); });
+    return std::format ("{}={:02x}", name, reg.value);
 }
 
 
@@ -423,7 +466,7 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
             text.pop_back();
         }
 
-        lines.push_back (text);
+        lines.push_back (text + line.GetShownComment());
     }
 }
 
@@ -450,9 +493,10 @@ void WinDbgFormatter::FormatBreakpoints (const BreakpointListData & data, Lines 
 {
     for (const BreakpointInfo & breakpoint : data.breakpoints)
     {
+        std::string  prefix  = breakpoint.space.FormatPrefix (DebugAddress::kColon);
         std::string  address = (breakpoint.last > breakpoint.address)
-                             ? std::format ("{:04x}-{:04x}", breakpoint.address, breakpoint.last)
-                             : std::format ("{:04x}", breakpoint.address);
+                             ? std::format ("{}{:04x}-{}{:04x}", prefix, breakpoint.address, prefix, breakpoint.last)
+                             : std::format ("{}{:04x}", prefix, breakpoint.address);
         std::string  kind;
         std::string  text;
 
@@ -514,19 +558,20 @@ std::string WinDbgFormatter::DescribeTarget (const BreakpointInfo & breakpoint)
 {
     switch (breakpoint.kind)
     {
-    case BreakpointKind::Opcode:        return std::format ("opcode {:02x}", breakpoint.opcode);
-    case BreakpointKind::Register:      return "register " + breakpoint.condition;
-    case BreakpointKind::Brk:           return "brk";
-    case BreakpointKind::Interrupt:     return "interrupt";
-    case BreakpointKind::Disk:          return "disk";
-    case BreakpointKind::BasicLine:     return std::format ("basic line {}", breakpoint.address);
-    case BreakpointKind::BasicVariable: return "basic variable " + breakpoint.basicName;
-    case BreakpointKind::BasicError:    return "basic error";
+    case BreakpointKind::Opcode:         return std::format ("opcode {:02x}", breakpoint.opcode);
+    case BreakpointKind::Register:       return "register " + breakpoint.condition;
+    case BreakpointKind::Brk:            return "brk";
+    case BreakpointKind::Interrupt:      return "interrupt";
+    case BreakpointKind::Disk:           return "disk";
+    case BreakpointKind::BasicLine:      return std::format ("basic line {}", breakpoint.address);
+    case BreakpointKind::BasicVariable:  return "basic variable " + breakpoint.basicName;
+    case BreakpointKind::BasicError:     return "basic error";
     case BreakpointKind::PascalCode:
     case BreakpointKind::PascalLine:
     case BreakpointKind::PascalChange:
-    case BreakpointKind::PascalError:   return PascalReplyText::DescribeTarget (breakpoint);
-    default:                            return std::format ("{:04x}", breakpoint.address);
+    case BreakpointKind::PascalError:    return PascalReplyText::DescribeTarget (breakpoint);
+    case BreakpointKind::RegisterChange: return RegisterChangeSpecText::GetDescription (breakpoint.registerChange.value_or (RegisterChangeSpec {}));
+    default:                             return std::format ("{:04x}", breakpoint.address);
     }
 }
 

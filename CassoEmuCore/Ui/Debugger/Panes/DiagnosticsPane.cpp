@@ -4,6 +4,8 @@
 
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/PaneBarSlot.h"
+#include "Ui/Debugger/Panes/CharacterSetView.h"
+#include "Ui/Debugger/Panes/DacMeterView.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/MemoryMapBar.h"
 #include "Ui/Debugger/Panes/MeterBar.h"
@@ -25,14 +27,16 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 DiagnosticsPane::DiagnosticsPane (
-    std::string      id,
-    std::wstring     title,
-    DxuiListView   * list,
-    MemoryMapBar   * map,
-    DiskHeadView   * head,
-    MeterBar       * meters,
-    SoundBoardView * board,
-    IDxuiControl   * driveBar) :
+    std::string        id,
+    std::wstring       title,
+    DxuiListView     * list,
+    MemoryMapBar     * map,
+    DiskHeadView     * head,
+    MeterBar         * meters,
+    SoundBoardView   * board,
+    IDxuiControl     * driveBar,
+    CharacterSetView * charset,
+    DacMeterView     * dac) :
     m_id      (std::move (id)),
     m_title   (std::move (title)),
     m_list    (list),
@@ -40,6 +44,8 @@ DiagnosticsPane::DiagnosticsPane (
     m_head    (head),
     m_meters  (meters),
     m_board   (board),
+    m_charset (charset),
+    m_dac     (dac),
     m_frame   (std::make_unique<DebuggerPaneFrame> (m_title))
 {
     if (driveBar != nullptr)
@@ -56,6 +62,29 @@ DiagnosticsPane::DiagnosticsPane (
                       [this] (int, const DxuiDpiScaler & scaler) { return m_meters->GetPreferredHeightPx (scaler); },
                       [this] { return m_visual == Visual::Meters; });
     m_frame->AddPart (m_board, nullptr, [this] { return m_visual == Visual::SoundBoard; });
+
+    if (m_charset != nullptr)
+    {
+        m_frame->AddPart (m_charset,
+                          [this] (int width, const DxuiDpiScaler & scaler) { return m_charset->GetPreferredHeightPx (width, scaler); },
+                          [this] { return m_visual == Visual::CharacterSet; });
+        m_frame->SetPartInsetDip    (m_charset, kGraphicInsetDip);
+        m_frame->SetPartTextAligned (m_charset);
+
+        m_charset->SetVisible (false);
+    }
+
+    if (m_dac != nullptr)
+    {
+        m_frame->AddPart (m_dac,
+                          [this] (int, const DxuiDpiScaler & scaler) { return m_dac->GetPreferredHeightPx (scaler); },
+                          [this] { return m_visual == Visual::DacMeter; });
+        m_frame->SetPartInsetDip    (m_dac, kGraphicInsetDip);
+        m_frame->SetPartTextAligned (m_dac);
+
+        m_dac->SetVisible (false);
+    }
+
     m_frame->AddPart (m_list,  nullptr, [this] { return m_visual != Visual::SoundBoard; });
     m_frame->SetPartBeside (m_map, m_list, [] (int, const DxuiDpiScaler & scaler) { return MemoryMapBar::GetPreferredWidthPx (scaler); });
 
@@ -87,7 +116,20 @@ DiagnosticsPane::DiagnosticsPane (
 
 std::vector<IDxuiControl *> DiagnosticsPane::GetControls() const
 {
-    return { m_map, m_head, m_meters, m_board, m_list };
+    std::vector<IDxuiControl *>  controls = { m_map, m_head, m_meters, m_board };
+
+
+
+    for (IDxuiControl * control : { (IDxuiControl *) m_charset, (IDxuiControl *) m_dac })
+    {
+        if (control != nullptr)
+        {
+            controls.push_back (control);
+        }
+    }
+
+    controls.push_back (m_list);
+    return controls;
 }
 
 
@@ -98,8 +140,8 @@ std::vector<IDxuiControl *> DiagnosticsPane::GetControls() const
 //
 //  DiagnosticsPane::GetColorKey
 //
-//  A memory map's sources and a disk head's states are colors; the meters
-//  and the list are not.
+//  A memory map's sources and a disk head's states are colors; the meters,
+//  the character set, the DAC and the list are not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -107,7 +149,7 @@ std::optional<ColorLegend::Pane> DiagnosticsPane::GetColorKey() const
 {
     switch (m_visual)
     {
-    case Visual::MemoryMap: return ColorLegend::Pane::MemoryMap;
+    case Visual::MemoryMap: return m_map->GetMap().isBanked ? ColorLegend::Pane::BankedMemoryMap : ColorLegend::Pane::MemoryMap;
     case Visual::DiskHead:  return ColorLegend::Pane::DiskHead;
     default:                return std::nullopt;
     }
@@ -174,6 +216,22 @@ bool DiagnosticsPane::Apply (const DiagnosticsSnapshot & snapshot)
     {
         m_board->SetBoard (*board);
         visual = Visual::SoundBoard;
+    }
+    else if (const DiagnosticsCharacterSet * set = std::get_if<DiagnosticsCharacterSet> (&snapshot.visual))
+    {
+        if (m_charset != nullptr)
+        {
+            m_charset->SetCharacterSet (*set);
+            visual = Visual::CharacterSet;
+        }
+    }
+    else if (const DiagnosticsDacTrace * trace = std::get_if<DiagnosticsDacTrace> (&snapshot.visual))
+    {
+        if (m_dac != nullptr)
+        {
+            m_dac->SetTrace (*trace);
+            visual = Visual::DacMeter;
+        }
     }
 
     if (visual == m_visual && !resized)

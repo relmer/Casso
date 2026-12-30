@@ -582,6 +582,19 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 
 void SlotsPage::Rebuild()
 {
+    m_rows.SetRowRange (GetFirstShownSlot() - kFirstSlot, GetLastShownSlot() - kFirstSlot);
+
+    // A machine with fewer slots leaves the selection on one it has.
+    if (!IsSlotShown (m_selectedSlot))
+    {
+        m_selectedSlot = std::clamp (m_selectedSlot, GetFirstShownSlot(), GetLastShownSlot());
+
+        for (int other = kFirstSlot; other <= kLastSlot; other++)
+        {
+            GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
+        }
+    }
+
     RebuildList();
     RebuildDetail();
     MeasureColumns();
@@ -631,8 +644,18 @@ void SlotsPage::RebuildList()
         DxuiInfoBar::Severity        severity = DxuiInfoBar::Severity::Info;
         bool                         hasIcon  = false;
         bool                         isLocked = false;
+        bool                         isShown  = IsSlotShown (slot);
 
 
+
+        m_rowLabels[i].SetVisible (isShown);
+        dropdown.SetVisible       (isShown);
+
+        if (!isShown)
+        {
+            tip.SetVisible (false);
+            continue;
+        }
 
         BuildChoices     (slot, choices, index, isLocked);
         ApplyRunningCard (slot, choices, index);
@@ -827,7 +850,7 @@ void SlotsPage::RebuildDetail()
     }
 
     selected      = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    card          = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    card          = (selected != nullptr) ? BlockDeviceCatalog::FindPortCard (selected->type) : nullptr;
     BuildChoices     (m_selectedSlot, m_cardChoices, cardIndex, isLocked);
     ApplyRunningCard (m_selectedSlot, m_cardChoices, cardIndex);
 
@@ -1012,7 +1035,7 @@ void SlotsPage::Relayout()
     int                    panelBottom  = 0;
     int                    entry        = GetSelectedEntry();
     const HardwareEntry  * selected     = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    const BlockCardSpec  * card         = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    const BlockCardSpec  * card         = (selected != nullptr) ? BlockDeviceCatalog::FindPortCard (selected->type) : nullptr;
     bool                   showBlock    = card != nullptr;
     bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected();
     bool                   showSerial   = IsSerialSelected();
@@ -1192,6 +1215,39 @@ void SlotsPage::Relayout()
     //  The sheet's minimum width is the list and the widest card's options,
     //  so the sheet opens wide enough for every slot and card.
     SetMinContentWidthPx (pad + listW + s.ToPx (SettingsRowPanel::kPanelGapDp) + panelMinW + pad);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetFirstShownSlot
+//
+//  The machine's first slot: 0, the Language Card's, on an Apple II, and 1
+//  on the Apple ///.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetFirstShownSlot() const
+{
+    return (m_state != nullptr) ? std::clamp (m_state->GetMachineInfo().firstSlot, kFirstSlot, kLastSlot) : kFirstSlot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetLastShownSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetLastShownSlot() const
+{
+    return (m_state != nullptr) ? std::clamp (m_state->GetMachineInfo().lastSlot, GetFirstShownSlot(), kLastSlot) : kLastSlot;
 }
 
 
@@ -1732,7 +1788,7 @@ bool SlotsPage::IsMemorySelected() const
 
 void SlotsPage::SelectSlot (int slot)
 {
-    m_selectedSlot = std::clamp (slot, kFirstSlot, kLastSlot);
+    m_selectedSlot = std::clamp (slot, GetFirstShownSlot(), GetLastShownSlot());
     m_prompt.clear();
 
     //  Only the selected slot's card is drawn as a dropdown. The others read
@@ -1850,7 +1906,7 @@ void SlotsPage::ApplyCard (const std::string & device)
 void SlotsPage::ChoosePortDrive (size_t port, int choice)
 {
     int                    entry  = GetSelectedEntry();
-    const BlockCardSpec  * card   = (entry >= 0) ? BlockDeviceCatalog::FindCard (m_state->GetHardware()[(size_t) entry].type) : nullptr;
+    const BlockCardSpec  * card   = (entry >= 0) ? BlockDeviceCatalog::FindPortCard (m_state->GetHardware()[(size_t) entry].type) : nullptr;
     std::string            device;
 
 

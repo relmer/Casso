@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/PascalNoticeInfobar.h"
 #include "Ui/Debugger/TraceSavedInfobar.h"
+#include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/OpenViewsText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -1683,8 +1684,9 @@ std::string DebuggerWindow::FormatOpenSources()
 
 void DebuggerWindow::KeepOpenViews()
 {
-    std::string               text;
-    OpenViewsText::OpenViews  views;
+    std::string                                text;
+    OpenViewsText::OpenViews                   views;
+    std::function<bool (const std::string &)>  hasSpace;
 
 
 
@@ -1716,11 +1718,28 @@ void DebuggerWindow::KeepOpenViews()
         m_sources->SetSaved         (SourceDocuments::Parse (m_openViews.GetSaved()));
         m_breakpointsPane->SetShown (BreakpointColumns::ParseShown (m_openViews.GetSaved()));
 
-        for (int view = 1; view < DebuggerViewState::kMaxCodeViews; view++)
+        //  A view saved in a bank this machine doesn't have reopens in the
+        //  current view.
+        hasSpace = [spaces = BankList::GetWords (m_latest.Get()->spaces)] (const std::string & space)
         {
-            if (views.code[(size_t) view].has_value())
+            return !space.empty() && std::ranges::contains (spaces, space);
+        };
+
+        for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
+        {
+            const std::optional<Word>  & top   = views.code[(size_t) view];
+            const std::string          & space = views.codeSpace[(size_t) view];
+
+
+
+            if (top.has_value() && view > 0)
             {
-                m_host->SetDebuggerCodeTop (*views.code[(size_t) view], view);
+                m_host->SetDebuggerCodeTop (*top, view);
+            }
+
+            if (top.has_value() && hasSpace (space))
+            {
+                m_host->SetDebuggerCodeSpace (space, *top, true, view);
             }
         }
 
@@ -1729,11 +1748,21 @@ void DebuggerWindow::KeepOpenViews()
             m_host->SetDebuggerFollowView (views.follow);
         }
 
-        for (int window = 2; window <= DebuggerViewState::kMaxMemoryWindows; window++)
+        for (int window = 1; window <= DebuggerViewState::kMaxMemoryWindows; window++)
         {
-            if (views.memory[(size_t) (window - 1)].has_value())
+            const std::optional<Word>  & first = views.memory[(size_t) (window - 1)];
+            const std::string          & space = views.memorySpace[(size_t) (window - 1)];
+
+
+
+            if (first.has_value() && window > 1)
             {
-                m_host->SetDebuggerMemoryWindow (window, views.memory[(size_t) (window - 1)]);
+                m_host->SetDebuggerMemoryWindow (window, first);
+            }
+
+            if (first.has_value() && hasSpace (space))
+            {
+                m_host->GoToDebuggerMemory (window, BankList::GetAddressText (space, *first));
             }
         }
 

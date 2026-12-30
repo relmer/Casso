@@ -5,7 +5,6 @@
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Ui/Debugger/Panes/CommGraphSplit.h"
 #include "Ui/Debugger/Panes/LogLanes.h"
-#include "Ui/Debugger/Panes/VideoFrameView.h"
 
 
 
@@ -122,10 +121,8 @@ std::optional<size_t> VideoGraphPart::FindWholeFrame (const Rows & rows, std::op
 
 void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> selected, std::optional<size_t> newest, uint64_t before)
 {
-    std::vector<VideoFrameModes::Span>  spans;
-    std::optional<uint32_t>             mark;
-    std::optional<size_t>               framed;
-    std::wstring                        time;
+    VideoFrameView::Frame  frame;
+    std::optional<size_t>  framed;
 
 
 
@@ -136,16 +133,17 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
 
     if (rows != nullptr && framed.has_value())
     {
-        spans = VideoFrameModes::Build (*rows, *framed, before);
-        time  = spans.empty() ? L"" : FormatStart (*rows, before, VideoFrameModes::GetStart ((*rows)[*framed].event));
+        frame.spans   = VideoFrameModes::Build (*rows, *framed, before);
+        frame.time    = frame.spans.empty() ? L"" : FormatStart (*rows, before, VideoFrameModes::GetStart ((*rows)[*framed].event));
+        frame.changes = FormatChanges (*rows, before, frame.spans);
     }
 
     if (rows != nullptr && selected.has_value() && VideoFrameModes::IsVideo ((*rows)[*selected]))
     {
-        mark = (*rows)[*selected].event.cycleInFrame;
+        frame.mark = (*rows)[*selected].event.cycleInFrame;
     }
 
-    m_picture->SetFrame (std::move (spans), mark, std::move (time));
+    m_picture->SetFrame (std::move (frame));
 }
 
 
@@ -160,20 +158,22 @@ void VideoGraphPart::UpdateBeside (const Rows * rows, std::optional<size_t> sele
 
 void VideoGraphPart::PointBeside (const Rows & rows, uint64_t cycle, uint64_t before)
 {
-    uint64_t                            start = 0;
-    std::vector<VideoFrameModes::Span>  spans = VideoFrameModes::BuildAt (rows, cycle, before, start);
-    std::optional<uint32_t>             mark;
-    std::wstring                        time;
+    VideoFrameView::Frame  frame;
+    uint64_t               start = 0;
 
 
 
-    if (!spans.empty())
+    frame.spans = VideoFrameModes::BuildAt (rows, cycle, before, start);
+
+    if (!frame.spans.empty())
     {
-        mark = (uint32_t) std::min<uint64_t> (cycle - std::min (cycle, start), VideoTiming::kCyclesPerFrame - 1);
-        time = FormatStart (rows, before, start);
+        frame.changes         = FormatChanges (rows, before, frame.spans);
+        frame.mark            = (uint32_t) std::min<uint64_t> (cycle - std::min (cycle, start), VideoTiming::kCyclesPerFrame - 1);
+        frame.isMarkAtPointer = true;
+        frame.time            = FormatStart (rows, before, start);
     }
 
-    m_picture->SetFrame (std::move (spans), mark, std::move (time));
+    m_picture->SetFrame (std::move (frame));
 }
 
 
@@ -191,6 +191,43 @@ void VideoGraphPart::PointBeside (const Rows & rows, uint64_t cycle, uint64_t be
 std::wstring VideoGraphPart::FormatStart (const Rows & rows, uint64_t before, uint64_t start)
 {
     return CommGraph::FormatTime (start, LogLanes::GetTimes (rows, IoLogKind::Video, before, start, start + 1));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoGraphPart::FormatChanges
+//
+//  "Turned on by STA $C057 at $0803 DRAW+3, 14:03:05.123" for each span.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> VideoGraphPart::FormatChanges (const Rows & rows, uint64_t before, const VideoFrameView::Spans & spans) const
+{
+    std::vector<std::wstring>  changes;
+
+
+
+    for (const VideoFrameModes::Span & span : spans)
+    {
+        std::wstring  text;
+
+        if (span.change.has_value())
+        {
+            const IoEvent  & event = rows[*span.change].event;
+            std::wstring     time  = FormatStart (rows, before, event.cycle);
+            std::wstring     code  = (event.code == LogInstructionText::Code()) ? std::wstring() : LogInstructionText::FormatCode ((Word) event.block, event.code) + L" at ";
+
+            text = std::format (L"Turned on by {}{}{}{}", code, LogInstructionText::FormatAddress ((Word) event.block, m_symbol), time.empty() ? L"" : L", ", time);
+        }
+
+        changes.push_back (std::move (text));
+    }
+
+    return changes;
 }
 
 

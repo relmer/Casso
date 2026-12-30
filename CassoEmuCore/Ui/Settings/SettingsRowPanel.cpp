@@ -57,7 +57,7 @@ RECT SettingsRowPanel::GetRowRect (int row) const
 {
     int   pitch = m_scaler.ToPx (kRowPitchDp);
     int   left  = m_base.left + m_scaler.ToPx (kPagePadDp);
-    int   top   = m_base.top  + m_scaler.ToPx (kPagePadDp) + row * pitch;
+    int   top   = m_base.top  + m_scaler.ToPx (kPagePadDp) + (row - m_firstRow) * pitch;
     RECT  rect  = { left, top, left + GetListWidthPx(), top + pitch };
 
 
@@ -223,7 +223,7 @@ int SettingsRowPanel::GetPressedRow (const DxuiMouseEvent & ev, int selectedRow)
         return pressed;
     }
 
-    for (int row = 0; row < m_rows && pressed < 0; row++)
+    for (int row = m_firstRow; row < m_rows && pressed < 0; row++)
     {
         RECT  rowRect   = GetRowRect (row);
         RECT  labelRect = GetRowLabelRect (row);

@@ -6,6 +6,10 @@
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
+#include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BasicStopMonitor.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Pascal/PascalView.h"
 #include "Debugger/CDebug/CDebugInfo.h"
@@ -95,7 +99,9 @@ DebuggerViewSnapshot DebuggerViewState::Build (DebugSession & session, bool isPa
 //  Every read is a direct call on the session and its target, never a
 //  command, so the session may be one over a capture on another thread. The
 //  panes that only read are built at once on the runner given, or one after
-//  another without one.
+//  another without one. A pane reading a memory space selects it on the
+//  target, which the panes share, so they are built one after another while
+//  any of them does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -109,10 +115,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     const StackData           stack        = RegisterHandlers::MakeStackData (session.GetTarget());
     BreakpointListData        breakpoints;
     InlineParallelRunner      inlineRunner;
-    IParallelRunner         & run          = (runner != nullptr) ? *runner : inlineRunner;
+    bool                      isShared     = m_codeViews.HasCodeSpace() || m_memoryWindows.HasSpace();
+    IParallelRunner         & run          = (runner != nullptr && !isShared) ? *runner : inlineRunner;
     const IParallelRunner::Job    jobs[]         = { [this, &session, &snapshot] { m_codeViews.BuildCodeViews       (session, snapshot); },
                                                      [this, &session, &snapshot] { m_memoryWindows.BuildMemoryPanes (session, snapshot); },
                                                      [this, &session, &snapshot] { BuildTrace                       (session, snapshot); } };
+    std::vector<DebugMachineRegister>  machineRegisters;
+    DebugDiskState                     diskState;
 
 
 
@@ -141,6 +150,15 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                            { "P",  std::format ("{:02X}", r.p) },
                            { "S",  std::format ("{:02X}", r.sp) },
                            { "PC", std::format ("{:04X}", r.pc) } };
+
+    //  The machine's registers outside the CPU, as the Apple ///'s E, B and
+    //  Z, after the 6502's.
+    session.GetTarget().GetMachineRegisters (machineRegisters);
+
+    for (const DebugMachineRegister & reg : machineRegisters)
+    {
+        snapshot.registers.push_back ({ reg.name, std::format ("{:02X}", reg.value), reg.bits });
+    }
 
     //  The CPU cycles since power-on, as other emulators' register views
     //  show them; a replay or a seek restores the count with the machine.
@@ -183,12 +201,17 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                           std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindRoutineName (address, snapshot.breakpoints.back().label);
+        session.GetSymbols().TryFindRoutineAccessName (address, DebugAddress::MakeInSpace (info.space, address), snapshot.breakpoints.back().label);
     }
 
     AddSessionStops (session, snapshot);
 
     snapshot.diskSlots = DiskValueSymbols::GetCardSlots (session.GetTarget());
+
+    if (session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, diskState))
+    {
+        snapshot.diskDriveCount = diskState.driveCount;
+    }
 
     //  Before the code views, which mark the line a step just ran.
     if (isPaused)
@@ -222,6 +245,17 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     snapshot.instructionSet   = session.GetTarget().GetInstructionSet();
     snapshot.instructionTable = session.GetTarget().GetInstructionTable();
+    snapshot.hasBanks         = HasBanks (session);
+
+    if (snapshot.hasBanks)
+    {
+        session.GetTarget().GetMemorySpaces (snapshot.spaces);
+
+        for (size_t block = 0; block < snapshot.mappedSpaces.size(); block++)
+        {
+            snapshot.mappedSpaces[block] = session.GetTarget().ResolveCurrentView ((Word) (block << DebuggerViewSnapshot::kMapBlockShift));
+        }
+    }
 
     snapshot.searchHits    = session.GetSearchResults();
     snapshot.searchSerial  = session.GetSearchSerial();
@@ -329,7 +363,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.level, entry.cRows, entry.space });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -355,6 +389,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
     for (const WatchEntry & entry : bookmarks.entries)
     {
         snapshot.bookmarks.push_back ({ entry.id, entry.address, std::string(), entry.enabled });
+        snapshot.bookmarks.back().space = entry.space;
         snapshot.bookmarks.back().level = entry.level;
     }
 }
@@ -453,34 +488,40 @@ void DebuggerViewState::MarkAbsentBasicLines (DebuggerViewSnapshot & snapshot)
 DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & session, bool isPaused)
 {
     DebuggerViewSnapshot::BasicState  state;
-    ApplesoftProgram                  program ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
-    Byte                              low       = 0;
-    Byte                              high      = 0;
-    bool                              isVisible = false;
+    std::string                       reason;
+    std::unique_ptr<IBasicProgram>    program   = BasicProgramFactory::Create (session, reason);
+    bool                              isVisible = program != nullptr;
+    Cpu6502Registers                  registers = session.GetTarget().GetRegisters();
 
 
 
-    isVisible         = BasicStopMonitor::IsApplesoftVisible (session);
-    state.isApplesoft = isVisible || BasicStopMonitor::IsApplesoftInRom (session.GetTarget());
+    if (!isVisible && BasicStopMonitor::IsApplesoftInRom (session.GetTarget()))
+    {
+        program = std::make_unique<ApplesoftProgram> ([&session] (Word address) { Byte value = 0; session.TryPeek (address, value); return value; });
+    }
+
+    state.isApplesoft = program != nullptr;
 
     if (!state.isApplesoft)
     {
+        state.reason = (reason == BasicProgramFactory::kUnsupportedRelease) ? reason : std::string();
         return state;
     }
 
-    session.TryPeek (ApplesoftProgram::kTxtPtr,              low);
-    session.TryPeek ((Word) (ApplesoftProgram::kTxtPtr + 1), high);
+    state.dialect      = program->GetDialectName();
+    state.hasLongNames = program->HasLongNames();
+    state.numberColumn = (state.dialect == "Business BASIC") ? BusinessBasicProgram::kListColumn : 0;
 
-    state.hasProgram  = program.TryGetListing (state.lines);
-    state.line        = program.IsAtPrompt (session.GetTarget().GetRegisters().sp) ? std::nullopt : program.GetCurrentLine();
-    state.textPointer = (Word) ((low | (high << 8)) + (session.GetTarget().GetRegisters().pc == BasicStopMonitor::kStatement ? 0 : 1));
-    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram && program.HasTables();
+    state.hasProgram  = program->TryGetListing (state.lines);
+    state.line        = program->IsAtPrompt (registers.sp) ? std::nullopt : program->GetCurrentLine();
+    state.textPointer = program->GetTextPointer (registers.pc == program->GetStatementAddress());
+    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram && program->HasTables();
 
     if (state.hasValues)
     {
-        program.GetVariables (state.variables);
-        program.GetArrays    (state.arrays);
-        program.GetFrames    (state.frames);
+        program->GetVariables (state.variables);
+        program->GetArrays    (state.arrays);
+        program->GetFrames    (state.frames);
     }
 
     return state;
@@ -500,6 +541,30 @@ void DebuggerViewState::BuildLive (DebugSession & session, DebuggerViewSnapshot 
 {
     m_panels.BuildPanels   (session, snapshot);
     m_heatMap.BuildHeatMap (session, snapshot, isPaused);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::HasBanks
+//
+//  Whether the machine lists a bank among its memory spaces: the Apple ///
+//  does, and the //e's AUX and the Language Card's spaces are not banks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerViewState::HasBanks (DebugSession & session)
+{
+    std::vector<DebugMemorySpace>  spaces;
+
+
+
+    session.GetTarget().GetMemorySpaces (spaces);
+
+    return std::ranges::any_of (spaces, [] (const DebugMemorySpace & space) { return space.word.starts_with (DebugAddress::kBankWord); });
 }
 
 
@@ -768,7 +833,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         return;
     }
 
-    if (body != nullptr)
+    if (body != nullptr && session.GetFiles().IsInDebugFileBank (snapshot.pc))
     {
         state.fileId     = atPc.front().file;
         state.line       = atPc.front().line;
@@ -816,8 +881,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
                 continue;
             }
 
-            touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now,
-                                                first, (Word) line->instruction.bytes.size());
+            touches = InstructionTouches::FindInSession (session, now, first, (Word) line->instruction.bytes.size());
 
             if (first == snapshot.pc)
             {
@@ -835,8 +899,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         //  The instructions in every range each of those lines produced.
         if (atPcLine.has_value() && atPcLine->instruction.hasTarget)
         {
-            touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now,
-                                                snapshot.pc, (Word) atPcLine->instruction.bytes.size());
+            touches = InstructionTouches::FindInSession (session, now, snapshot.pc, (Word) atPcLine->instruction.bytes.size());
 
             state.pcTarget        = atPcLine->instruction.target;
             state.isPcTargetTaken = !touches.isKnown || touches.after.pc == atPcLine->instruction.target;
@@ -848,13 +911,16 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     state.lineOperands = snapshot.isPaused ? m_lineOperands : nullptr;
 
     //  Every view's rows, as the window paints them, and the copy in `code`.
+    //  A file bound to a bank has the source of that bank's rows alone.
     for (int view = -1; view < kMaxCodeViews; view++)
     {
         for (DebuggerViewSnapshot::CodeLine & row : view < 0 ? snapshot.code : snapshot.codeViews[(size_t) view])
         {
-            const std::vector<SourcePosition> & at = table.GetPositionsAt (row.address);
+            const std::vector<SourcePosition>  & at       = table.GetPositionsAt (row.address);
+            bool                                 isInFile = row.isMapped ? session.GetFiles().IsInDebugFileBank (row.address)
+                                                                         : row.space.IsSameSpace (session.GetFiles().GetDebugFileBank());
 
-            if (!at.empty())
+            if (!at.empty() && isInFile)
             {
                 row.sourceFileId = at.front().file;
                 row.sourceLine   = at.front().line;

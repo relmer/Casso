@@ -74,7 +74,9 @@ void MachineEventFeed::Attach (MachineHost & machine)
 
 
 
-    for (IoLogKind kind : { IoLogKind::Serial, IoLogKind::Network, IoLogKind::Interrupt, IoLogKind::Device })
+    //  The Apple ///'s memory registers, DAC and beeper report their events
+    //  this way.
+    for (IoLogKind kind : { IoLogKind::Serial, IoLogKind::Network, IoLogKind::Interrupt, IoLogKind::Device, IoLogKind::Memory, IoLogKind::Sound })
     {
         isComm = isComm || HasOutput (kind);
     }
@@ -193,7 +195,7 @@ void MachineEventFeed::AttachCpu()
     }
 
     observers->SetCallSink  (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
-    m_interrupts.Attach     (*m_machine, (m_starts != nullptr) ? ProgramStartMonitor::GetJumpPages() : nullptr);
+    m_interrupts.Attach     (*m_machine, (m_starts != nullptr) ? m_starts->GetJumpPages() : nullptr);
     observers->SetJumpPages (m_interrupts.GetJumpPages());
 
     OnKeyframe();
@@ -338,6 +340,11 @@ void MachineEventFeed::EmitDisk (
     std::shared_ptr<const std::vector<Byte>>  data;
 
 
+
+    if (m_starts != nullptr && type == Disk2EventType::DataRead)
+    {
+        m_starts->OnDiskRead (slot, drive);
+    }
 
     if (m_machine == nullptr || !HasDiskOutput())
     {
@@ -588,6 +595,51 @@ void MachineEventFeed::OnPaddleRead (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnApple3KbPortRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnApple3KbPortRead (Word address, Byte value)
+{
+    EmitInput (InputEventType::Apple3KbPortRead, address, value, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnApple3SwitchRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnApple3SwitchRead (Word address, Byte value)
+{
+    EmitInput (InputEventType::Apple3SwitchRead, address, value, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnApple3AnalogRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnApple3AnalogRead (Word address, Byte value)
+{
+    EmitInput (InputEventType::Apple3AnalogRead, address, value, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnHostAutoRepeat
 //
 //  The History slot gets no host calls; these are empty.
@@ -739,6 +791,11 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
     payload.block.kind   = event.kind;
     payload.block.op     = event.op;
     payload.block.result = event.result;
+
+    if (m_starts != nullptr && event.op == BlockDeviceOp::Read)
+    {
+        m_starts->OnDiskRead (event.slot, event.unit);
+    }
 
     EmitDisk (Disk2EventType::BlockDrive, event.slot, kNoDrive, payload, event.data);
 }
@@ -922,6 +979,12 @@ void MachineEventFeed::OnBreak (bool wasDisabled)
     if (HasOutput (IoLogKind::Interrupt))
     {
         OnCommEvent (m_interrupts.Break (wasDisabled), {});
+    }
+
+    if (m_starts != nullptr)
+    {
+        m_starts->OnBreak (*m_machine->GetCpu()->GetInstructionStartPtr());
+        UpdateReturnWatch();
     }
 }
 

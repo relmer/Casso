@@ -122,6 +122,32 @@ public:
 
 
 
+    //  An Apple /// has four drives in a slot. A change to the file in the
+    //  last drive of the last slot is reloaded, and so is the next one.
+    TEST_METHOD (AChangeInTheLastBayIsReloaded)
+    {
+        static constexpr int  kLastSlot  = DiskBayTable::kSlotCount - 1;
+        static constexpr int  kLastDrive = DiskBayTable::kDriveCount - 1;
+
+        SharedImageRig  rig;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kLastSlot, kLastDrive, kImagePath));
+
+        rig.WriteImage (kImagePath, 0x22);
+        rig.FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        Assert::AreEqual ((size_t) 1, rig.reports.size());
+
+        rig.WriteImage (kImagePath, 0x33);
+        rig.FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        Assert::AreEqual ((size_t) 2, rig.reports.size(), L"the second change is reloaded too");
+        Assert::IsTrue (rig.store.GetImage (kLastSlot, kLastDrive)->GetSourceBytes() == rig.files[kImagePath], L"the new contents are in the drive");
+    }
+
+
+
     //  AND THE FILE IS NOT RE-READ WHILE THE USER READS THE QUESTION. The
     //  change stays pending by design until an answer arrives, so every idle
     //  tick used to read the whole image and nibblize it before reaching the

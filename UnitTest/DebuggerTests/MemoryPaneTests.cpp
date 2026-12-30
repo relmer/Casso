@@ -122,6 +122,67 @@ namespace DebuggerTests
         }
 
 
+        //  An edit in one bank isn't undone in another, and is there to undo
+        //  once the window is back in its bank, or in the next session.
+        TEST_METHOD (EachBankHasItsUndo)
+        {
+            DxuiHexView                         view;
+            DxuiHexView                         nextView;
+            std::vector<std::string>            sent;
+            auto                                run      = [&sent] (const DebuggerActionBuilder & build) { sent.push_back (build (CommandMode::Casso).echo); };
+            MemoryPane                          pane (1, &view, [] (int, Word) {}, run, [] (const std::string &) {});
+            MemoryPane                          next (1, &nextView, [] (int, Word) {}, run, [] (const std::string &) {});
+            DebuggerViewSnapshot::MemoryWindow  window;
+            const Byte                          typed[]  = { 0x22 };
+            std::string                         saved;
+
+
+
+            window.first   = 0x3000;
+            window.bytes   = std::vector<std::optional<Byte>> (16, std::optional<Byte> (0x11));
+            window.regions = std::vector<MemoryRegion> (16, MemoryRegion::MainRam);
+            window.space   = "BANK1";
+            pane.Apply (window);
+
+            view.GetSourceEdit().SetEditable (true);
+            nextView.GetSourceEdit().SetEditable (true);
+            Assert::IsTrue (view.GetSource()->WriteBytes (0x3000, typed));
+            Assert::IsTrue (pane.CanUndo());
+
+            window.space = "BANK2";
+            pane.Apply (window);
+            Assert::IsFalse (pane.CanUndo(), L"no edit was made in bank 2");
+
+            window.space.clear();
+            pane.Apply (window);
+            Assert::IsFalse  (pane.CanUndo(), L"nor in the current view");
+            saved = pane.GetHistoryText();
+            Assert::AreEqual (std::string ("|;BANK1=3000:11:22|"), saved);
+
+            window.space    = "BANK1";
+            window.bytes[0] = 0x22;
+            pane.Apply (window);
+            Assert::IsTrue   (pane.Undo(), L"the edit in bank 1");
+            Assert::IsTrue   (sent.back().find ("BANK1") != std::string::npos, L"undone in bank 1");
+
+            next.SetHistoryText (saved);
+            Assert::IsFalse (next.CanUndo());
+            next.Apply (window);
+            Assert::IsTrue  (next.CanUndo(), L"the next session has it");
+
+            //  Text an earlier build saved is the current view's.
+            next.SetHistoryText ("0300:00:EA|");
+            Assert::IsFalse  (next.CanUndo());
+            window.space.clear();
+            next.Apply (window);
+            Assert::IsTrue   (next.CanUndo());
+            Assert::AreEqual (std::string ("0300:00:EA|"), next.GetHistoryText());
+
+            next.ClearHistory();
+            Assert::AreEqual (std::string ("|"), next.GetHistoryText());
+        }
+
+
         //  Go to an address partway along a row starts the rows there, and the
         //  addresses stay the 64K's four digits rather than running past
         //  $FFFF into eight, with the usual gap and the outlines' own gutter

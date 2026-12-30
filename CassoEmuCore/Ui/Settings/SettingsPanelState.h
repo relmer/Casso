@@ -79,6 +79,15 @@ enum class SettingsWriteMode
 };
 
 
+// Where the desk scene draws the Apple ///'s ProFile.
+enum class SettingsProFilePlacement
+{
+    OnComputer = 0,
+    Side       = 1,
+    Hidden     = 2,
+};
+
+
 struct SettingsUiPrefs
 {
     SettingsSpeedMode  speedMode             = SettingsSpeedMode::Authentic;
@@ -107,16 +116,30 @@ struct SettingsUiPrefs
     // machine from 48K to 64K. Saved as the machine document's top-level
     // "languageCard", which the machine config reads.
     bool               languageCard           = false;
+    // A machine with banked memory only: its memory size ("128K", "256K")
+    // and the external drives on its drive port, saved as the machine
+    // document's top-level "memory" and "externalDrives". The memory is
+    // empty on every other machine.
+    std::string               memory;
+    int                       externalDrives   = 0;
+    // The language the machine starts in when it is turned on in Apple II
+    // emulation, saved as the document's top-level "apple2Emulation".
+    Apple2EmulationLanguage   apple2Emulation  = Apple2EmulationLanguage::None;
+    SettingsProFilePlacement  proFilePlacement = SettingsProFilePlacement::OnComputer;
     // //e family only: whether the no-slot clock is under the internal ROM.
     // Saved as the machine document's top-level "noSlotClock".
-    bool               noSlotClock            = true;
+    bool                      noSlotClock      = true;
 
     // //c and //c Plus only: the size of the built-in memory expansion, 0 for
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
     // Saved as the machine document's top-level "accelerator".
-    bool               accelerator            = true;
+    bool                      accelerator      = true;
+
+    // Apple /// Plus only: the text interlace switch, the pref the switch
+    // on the desk's machine sets. Empty on every other machine.
+    std::optional<bool>       textInterlace;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -249,6 +272,14 @@ struct SettingsMachineInfo
     // The most Apple 3.5 Drives and 5.25-inch drives the disk port takes.
     int                                  diskPortApple35         = 0;
     int                                  diskPortFloppies        = 0;
+    // A machine with banked memory: the memory sizes it takes and the most
+    // external drives on its drive port. Empty and 0 on every other machine.
+    std::vector<std::string>             memoryOptions;
+    int                                  maxExternalDrives       = 0;
+    // The slots the Slots tab lists: 0 to 7, or 1 to 4 on the Apple ///.
+    int                                  firstSlot               = 0;
+    int                                  lastSlot                = 7;
+
 
     uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 };
@@ -287,6 +318,8 @@ public:
     virtual void  ApplyWriteProtect           (int drive, bool wp)            = 0;
     virtual void  ApplyExternalDriveConnected (bool connected)        = 0;
     virtual void  ApplyMouseConnected         (bool connected)        = 0;
+    virtual void  ApplyTextInterlace          (bool isOn)             = 0;
+    virtual void  ApplyProFilePlacement       (SettingsProFilePlacement placement) = 0;
     virtual void  ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) = 0;
     virtual void  ApplyParallelPrinter        (int slot, bool attached)       = 0;
     virtual void  ApplySerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) = 0;
@@ -394,7 +427,24 @@ public:
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
+
+    // The Apple /// Plus's text interlace switch. A change takes effect on OK,
+    // with no reset. FollowTextInterlace takes a position the desk's switch set,
+    // unless the checkbox was changed, and returns whether the value is new.
+    void       SetTextInterlace         (bool isOn) { m_current.prefs.textInterlace = isOn; }
+    bool       IsTextInterlaceAvailable () const { return m_current.prefs.textInterlace.has_value(); }
+    bool       FollowTextInterlace      (bool isOn);
     JsonValue  BuildCurrentJson         () const;
+
+    // A machine with banked memory, the Apple ///: its memory size, its
+    // external drives and where its ProFile is drawn. The memory and drives
+    // take a machine reset to apply.
+    bool       HasMemoryChoice          () const { return !m_machineInfo.memoryOptions.empty(); }
+    HRESULT    SetMemory                (const std::string & memory);
+    HRESULT    SetExternalDrives        (int count);
+    void       SetApple2Emulation       (Apple2EmulationLanguage language) { m_current.prefs.apple2Emulation = language; }
+    void       SetProFilePlacement      (SettingsProFilePlacement placement) { m_current.prefs.proFilePlacement = placement; }
+    bool       HasProFileCard           () const;
 
     bool IsDirty       () const;
     bool RequiresReset () const;          // a hardware enable or a serial attachment changed
@@ -485,8 +535,12 @@ public:
     // attached, the Super Serial Card and the Uthernet II: see
     // SettingsConnectors.
     bool                            HasSerialPorts          () const { return m_connectors.HasSerialPorts(); }
+    int                             GetSerialPortCount      () const { return m_connectors.GetSerialPortCount(); }
     std::string                     GetSerialPortDevice     (int port) const { return m_connectors.GetSerialPortDevice (port); }
     void                            SetSerialPortDevice     (int port, const std::string & device) { m_connectors.SetSerialPortDevice (port, device); }
+    bool                            HasJoystickPorts        () const { return m_connectors.HasJoystickPorts(); }
+    std::string                     GetJoystickPortDevice   (int port) const { return m_connectors.GetJoystickPortDevice (port); }
+    void                            SetJoystickPortDevice   (int port, const std::string & device) { m_connectors.SetJoystickPortDevice (port, device); }
     std::vector<PrinterConnection>  GetPrinterConnections   () const { return m_connectors.GetPrinterConnections(); }
     bool                            HasParallelPrinter      (int slot) const { return m_connectors.HasParallelPrinter (slot); }
     HRESULT                         SetParallelPrinter      (int slot, bool attached) { return m_connectors.SetParallelPrinter (slot, attached); }
@@ -579,6 +633,7 @@ private:
     static constexpr const char *  kpszDiskPortName = "disk";
     static constexpr const char *  kpszChainKey     = "chain";
     static constexpr const char *  kpszSerialPortNames[] = { "serial1", "serial2" };
+    static constexpr const char *  kpszSerialPortName = kpszApple3SerialPortName;   // the Apple ///'s one serial port
     static constexpr const char *  kpszDiskIicDrive = "disk-iic-drive";
     static constexpr const char *  kpszDiskIiDevice = "disk-ii";
     static constexpr const char *  kpszDiskIiDrive  = "disk-ii-drive";
@@ -596,6 +651,10 @@ private:
     bool  AreSerialPortPathsChanged () const;
 
     static std::vector<std::string>  ReadDiskPortChain (const std::vector<SettingsMachinePort> & ports);
+
+    // The document's name of serial port `port`, from 1: the Apple ///'s
+    // "serial", or the //c's "serial1" and "serial2".
+    static const char *  GetSerialPortName (const std::vector<SettingsMachinePort> & ports, int port);
 
     // The staged disk port, when this sheet changed its drives.
     std::optional<SettingsMachinePort>  GetChangedDiskPort () const;

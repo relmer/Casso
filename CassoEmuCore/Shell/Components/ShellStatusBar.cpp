@@ -3,6 +3,7 @@
 #include "ShellStatusBar.h"
 
 #include "resource.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -72,6 +73,15 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
     commands.SetAcceleratorOffQuery ([this] ()
     {
         return m_shell.m_machine.GetAccelerator() != nullptr && !m_shell.m_machine.GetConfig().accelerator;
+    });
+
+    commands.SetApple2ModeQuery ([this] ()
+    {
+        const Apple3System  * apple3 = m_shell.m_machine.GetApple3();
+
+
+
+        return apple3 != nullptr && apple3->GetVideo().IsEmulationMode();
     });
 
     commands.BuildStatusBar (m_bar, volume);

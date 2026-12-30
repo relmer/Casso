@@ -126,6 +126,8 @@ public:
     }
 
 
+    //  The machines are on the heap, since three of them are too large for one
+    //  function's stack.
     TEST_METHOD (EveryCardIdle_CostIsBounded)
     {
         FakeDiskFileIo                       bareIo;

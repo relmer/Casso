@@ -119,4 +119,7 @@ private:
     static bool       TryMakeEntry (DebugSession & session, const DebugCommand & definition, int id, const BreakpointInfo & old, Breakpoint & breakpoint, Watchpoint & watchpoint,
                                     bool & isWatchpoint, std::string & outError);
     static WatchMode  GetMode      (const DebugCommand & command);
+
+    //  BPREG: the Apple ///'s environment, bank or zero page register.
+    static void  SetRegisterChange (DebugSession & session, const DebugCommand & command, Reply & reply);
 };

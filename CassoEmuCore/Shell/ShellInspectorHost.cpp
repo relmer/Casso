@@ -3,6 +3,7 @@
 #include "Shell/ShellInspectorHost.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple3/Apple3DiskController.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
@@ -21,6 +22,38 @@ ShellInspectorHost::ShellInspectorHost (CpuManager & cpuManager, MachineHost & m
     m_cpuManager (cpuManager),
     m_machine    (machine)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDriveCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDriveCount() const
+{
+    return static_cast<int> (GetBaySlots().size()) * GetDrivesPerCard();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetDrivesPerCard
+//
+//  Two for a Disk II card, and the Apple ///'s four.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetDrivesPerCard() const
+{
+    return InspectorStatusPublisher::GetDriveCount (m_machine.GetRefs().apple3Disk);
 }
 
 
@@ -167,7 +200,7 @@ void ShellInspectorHost::PublishStatus()
         controllers.push_back (m_machine.GetStorage().FindDiskController (slot));
     }
 
-    m_publisher.Publish (controllers, *this);
+    m_publisher.Publish (controllers, *this, m_machine.GetRefs().apple3Disk);
 }
 
 
@@ -287,25 +320,26 @@ DiskImage * ShellInspectorHost::GetImageForEdit (int drive)
 //  ShellInspectorHost::GetMotion
 //
 //  A drive turns while the motor runs, its spin-down included, and it is
-//  the selected drive; it is writing while the write mode is on.
+//  the selected drive; it is writing while the write mode is on. An Apple ///
+//  external drive that is not connected does not turn.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 {
     Disk2Controller *     controller = m_machine.GetStorage().FindDiskController (GetBaySlot (drive));
-    int                   port       = GetBayDrive (drive);
+    int                   line       = InspectorStatusPublisher::GetLine (m_machine.GetRefs().apple3Disk, GetBayDrive (drive));
     InspectorDriveMotion  motion;
 
 
 
     motion.isPaused = m_cpuManager.IsPaused();
 
-    if (controller != nullptr && drive >= 0)
+    if (controller != nullptr && line >= 0)
     {
-        const Disk2NibbleEngine &  engine = controller->GetDrive (port).GetEngine();
+        const Disk2NibbleEngine &  engine = controller->GetDrive (line).GetEngine();
 
-        motion.isTurning    = controller->GetLines().IsMotorOn() && controller->GetLines().GetActiveDrive() == port;
+        motion.isTurning    = controller->GetLines().IsMotorOn() && controller->GetLines().GetActiveDrive() == line;
         motion.isWriting    = motion.isTurning && controller->GetLines().IsQ7();
         motion.slot         = engine.GetSlot();
         motion.angle        = engine.GetAngle();
@@ -473,7 +507,7 @@ int ShellInspectorHost::GetDriveIndex (int slot, int port) const
 
 
 
-    return (found != slots.end()) ? static_cast<int> (found - slots.begin()) * kDrivesPerCard + port : -1;
+    return (found != slots.end()) ? static_cast<int> (found - slots.begin()) * GetDrivesPerCard() + port : -1;
 }
 
 
@@ -491,11 +525,26 @@ int ShellInspectorHost::GetDriveIndex (int slot, int port) const
 int ShellInspectorHost::GetBaySlot (int drive) const
 {
     vector<int>  slots = GetBaySlots();
-    int          card  = drive / kDrivesPerCard;
+    int          card  = drive / GetDrivesPerCard();
 
 
 
     return (drive >= 0 && card < static_cast<int> (slots.size())) ? slots[card] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInspectorHost::GetBayDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellInspectorHost::GetBayDrive (int drive) const
+{
+    return drive % GetDrivesPerCard();
 }
 
 
@@ -516,7 +565,7 @@ std::wstring ShellInspectorHost::GetDriveName (int drive) const
 
 
 
-    if (GetDriveCount() <= kDrivesPerCard)
+    if (GetDriveCount() <= GetDrivesPerCard())
     {
         return IDiskInspectorHost::GetDriveName (drive);
     }

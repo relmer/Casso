@@ -61,14 +61,15 @@ bool WatchTable::TryChangeId (int from, int to)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WatchTable::Add (Word address)
+int WatchTable::Add (const DebugAddress & address)
 {
     WatchItem  item;
 
 
 
     item.id      = m_nextId++;
-    item.address = address;
+    item.address = address.GetAddress();
+    item.space   = address;
     m_items.push_back (item);
     return item.id;
 }
@@ -125,7 +126,7 @@ int WatchTable::AddTyped (WatchItem item)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int WatchTable::AddAt (int id, Word address)
+int WatchTable::AddAt (int id, const DebugAddress & address)
 {
     WatchItem  item;
 
@@ -135,14 +136,16 @@ int WatchTable::AddAt (int id, Word address)
     {
         if (existing.id == id)
         {
-            existing.address = address;
+            existing.address = address.GetAddress();
+            existing.space   = address;
             existing.enabled = true;
             return id;
         }
     }
 
     item.id      = id;
-    item.address = address;
+    item.address = address.GetAddress();
+    item.space   = address;
     m_items.push_back (item);
     std::sort (m_items.begin(), m_items.end(), [] (const WatchItem & a, const WatchItem & b) { return a.id < b.id; });
     m_nextId = std::max (m_nextId, id + 1);

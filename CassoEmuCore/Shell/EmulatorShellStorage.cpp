@@ -2,7 +2,9 @@
 #include "AssetBootstrap.h"
 #include "CassoExplorer/Model/KnownFolderStore.h"
 
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/EmulatorShell.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Config/UserConfigStore.h"
@@ -35,6 +37,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "resource.h"
 
 
@@ -102,9 +105,9 @@ void EmulatorShell::OnFileDropped (int tag, const std::wstring & path)
         //  A drop is a hand-off like an insert from another tool: its folder
         //  joins the known-folder list once the mount succeeds, with nobody to
         //  answer.
-        if (DriveDropRule::IsDiskIiTag (tag))
+        if (drive.kind == ReceivingDriveKind::Floppy525 && address.slot == DriveDropRule::kDiskIiSlot)
         {
-            m_disks->GetIntentReplies().NoteInsert (tag, fs::path (path).string(), nullptr);
+            m_disks->GetIntentReplies().NoteInsert (address.drive, fs::path (path).string(), nullptr);
         }
 
         InsertInDrive (address, drive.kind, GetDropDriveLabel (tag), path);
@@ -177,7 +180,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
         return;
     }
 
-    if (!DroppedFiles::TryGetBasicProgram (path, bytes, tokenized, error))
+    if (IsBusinessBasicMachine() ? !TryGetDroppedBusinessBasic (bytes, tokenized, error) : !DroppedFiles::TryGetBasicProgram (path, bytes, tokenized, error))
     {
         m_chrome->ShowNotice (name + L" was not loaded as a BASIC program: " + TextEncoding::NarrowToWide (error));
         return;
@@ -198,6 +201,66 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::IsBusinessBasicMachine
+//
+//  An Apple /// outside Apple II emulation, where Applesoft's addresses are
+//  other software's memory and the BASIC is Business BASIC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsBusinessBasicMachine()
+{
+    return m_machine.GetApple3() != nullptr && !m_machine.GetApple3()->GetVideo().IsEmulationMode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::TryGetDroppedBusinessBasic
+//
+//  UI thread. False with the reason for a listing that does not tokenize,
+//  and when the interpreter is not in memory or has no room for the
+//  program, which LoadBasicProgram checks again before it writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error)
+{
+    DebugMemoryView                           view  (m_machine);
+    std::unique_ptr<BusinessBasicProgram>     basic = BasicProgramFactory::CreateBusinessBasic (view);
+    std::vector<BusinessBasicProgram::Write>  writes;
+
+
+
+    if (basic == nullptr)
+    {
+        error = BasicProgramFactory::kUnsupportedRelease;
+        return false;
+    }
+
+    if (!DroppedFiles::TryGetBusinessBasicProgram (bytes, tokenized, error))
+    {
+        return false;
+    }
+
+    if (!basic->TryMakeLoadWrites (tokenized, writes))
+    {
+        error = BusinessBasicProgram::kNoRoom;
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::LoadBasicProgram
 //
 //  CPU thread. Written as BASICLOAD writes it, and noted as a debugger's
@@ -207,20 +270,39 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 
 void EmulatorShell::LoadBasicProgram (const std::filesystem::path & path, const std::vector<Byte> & tokenized)
 {
-    DebugMemoryView  view (m_machine);
-    Byte             low  = 0;
-    Byte             high = 0;
+    DebugMemoryView                           view (m_machine);
+    std::unique_ptr<BusinessBasicProgram>     basic;
+    std::vector<BusinessBasicProgram::Write>  writes;
+    Byte                                      low  = 0;
+    Byte                                      high = 0;
 
 
 
-    view.TryPeek (ApplesoftProgram::kMemSiz,              low);
-    view.TryPeek ((Word) (ApplesoftProgram::kMemSiz + 1), high);
-
-    for (const auto & [address, write] : ApplesoftProgram::MakeLoadWrites (tokenized, (Word) (low | (high << 8))))
+    if (IsBusinessBasicMachine())
     {
-        for (size_t i = 0; i < write.size(); i++)
+        basic = BasicProgramFactory::CreateBusinessBasic (view);
+
+        if (basic == nullptr || !basic->TryMakeLoadWrites (tokenized, writes))
         {
-            view.TryPoke ((Word) (address + i), write[i]);
+            return;
+        }
+
+        for (const BusinessBasicProgram::Write & write : writes)
+        {
+            view.TryPoke (write.at, write.value);
+        }
+    }
+    else
+    {
+        view.TryPeek (ApplesoftProgram::kMemSiz,              low);
+        view.TryPeek ((Word) (ApplesoftProgram::kMemSiz + 1), high);
+
+        for (const auto & [address, write] : ApplesoftProgram::MakeLoadWrites (tokenized, (Word) (low | (high << 8))))
+        {
+            for (size_t i = 0; i < write.size(); i++)
+            {
+                view.TryPoke ((Word) (address + i), write[i]);
+            }
         }
     }
 
@@ -872,7 +954,7 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
     {
         if (device - kStorageMenuDeskExtra < m_scene->GetScene().GetExtraCount())
         {
-            ShowDriveContextMenu (m_scene->GetScene().GetExtraDrive (device - kStorageMenuDeskExtra), x, y);
+            ShowDriveContextMenu (DeskDrivePlan::GetMountDrive (m_scene->GetScene().GetExtraDrive (device - kStorageMenuDeskExtra)), x, y);
         }
 
         return;
@@ -953,9 +1035,10 @@ void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
 //  EmulatorShell::ShowViewContextMenu
 //
 //  The menu for a right-click on the picture or on the desk scene away from
-//  any drive: show or hide the monitor frame and the //c switch bar, each row
-//  only where it applies. The desk scene adds Reset view, since the menu
-//  opens on the click that used to start a double-click reset of the scene.
+//  any drive: show or hide the monitor frame, the Apple /// and the //c
+//  switch bar, each row only where it applies. The desk scene adds Reset view,
+//  since the menu opens on the click that used to start a double-click reset
+//  of the scene.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -974,6 +1057,7 @@ void EmulatorShell::ShowViewContextMenu (int x, int y)
     if (DeskSceneActive())
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_MONITOR_FRAME)));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_APPLE3_CASE)));
     }
 
     if (MachineHasCaseSwitches())
@@ -1099,7 +1183,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     // A machine's second Disk II is connected and disconnected here.
-    if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
+    if (isDiskIi && !isFirst && m_machine.GetApple3() == nullptr && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
     {
         // The header gives the drive number, so the row leaves it out.
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (IDM_STORAGE_DRIVE2),
@@ -1113,17 +1197,12 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     }
     else if (menu >= 0)
     {
-        static constexpr int  s_kInsert[]    = { IDM_DISK_INSERT1,    IDM_DISK_INSERT2,    IDM_DISK_INSERT3    };
-        static constexpr int  s_kEject[]     = { IDM_DISK_EJECT1,     IDM_DISK_EJECT2,     IDM_DISK_EJECT3     };
-        static constexpr int  s_kWp[]        = { IDM_DISK_WP1,        IDM_DISK_WP2,        IDM_DISK_WP3        };
-        static constexpr int  s_kSalvage[]   = { IDM_DISK_SALVAGE1,   IDM_DISK_SALVAGE2,   IDM_DISK_SALVAGE3   };
-        static constexpr int  s_kInspect[]   = { IDM_DISK_INSPECT1,   IDM_DISK_INSPECT2,   IDM_DISK_INSPECT3   };
-        static constexpr int  s_kThumbnail[] = { IDM_DISK_THUMBNAIL1, IDM_DISK_THUMBNAIL2, IDM_DISK_THUMBNAIL3 };
+        using Kind = DiskDriveCommands::Kind;
 
-        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInsert[menu]),    L"&Insert disk...")));
+        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Insert,    menu)), L"&Insert disk...")));
         AddSwapDiskRow (drive, items);
-        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kEject[menu]),     L"&Eject disk")));
-        auto  wp = std::make_shared<DxuiCommand> (*commands.Find (s_kWp[menu]));
+        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Eject,     menu)), L"&Eject disk")));
+        auto  wp = std::make_shared<DxuiCommand> (*commands.Find (DiskDriveCommands::GetCommand (Kind::ImageWriteProtect, menu)));
 
         // An empty drive's row leaves out the number the header gives.
         wp->labelText = [mainText = wp->labelText, mainLabel = wp->label] ()
@@ -1134,9 +1213,9 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (wp));
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (s_kSalvage[menu])));
-        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInspect[menu]),   L"Inspect &disk...")));
-        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kThumbnail[menu]), L"Save screenshot as the disk's thu&mbnail")));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (DiskDriveCommands::GetCommand (Kind::Salvage,           menu))));
+        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Inspect,   menu)), L"Inspect &disk...")));
+        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (DiskDriveCommands::GetCommand (Kind::Thumbnail, menu)), L"Save screenshot as the disk's thu&mbnail")));
 
         auto  realSpeed = std::make_shared<DxuiCommand>();
 
@@ -1203,6 +1282,12 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
+    }
+
+    // The Apple ///'s first drive is built in to it.
+    if (isDiskIi && drive.builtIn)
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_APPLE3_CASE)));
     }
 
     DxuiContextMenu::Show (*m_host, x, y, std::move (items));
@@ -1296,7 +1381,7 @@ void EmulatorShell::FindPortDrive (const DeskDrive & drive, std::string & outDev
     outDevice.clear();
     outNth = -1;
 
-    if (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+    if (DeskDrivePlan::IsDiskII (drive.model))
     {
         outDevice = kpszDiskIicDevice;
         outNth    = (drive.drive == DiskPortChainRule::CountDrives (m_machine.GetConfig(), kpszDiskIicDevice) - 1) ? drive.drive : -1;
@@ -1407,7 +1492,7 @@ void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
         return;
     }
 
-    if (ShellDeskScene::IsFloppy35 (drive) || drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+    if (ShellDeskScene::IsFloppy35 (drive) || DeskDrivePlan::IsDiskII (drive.model))
     {
         ShowFloppyContextMenu (drive, x, y);
         return;

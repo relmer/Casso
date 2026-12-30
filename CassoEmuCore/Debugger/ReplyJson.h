@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Reply.h"
 
 class JsonValue;
+struct RegisterChangeSpec;
 
 
 
@@ -67,6 +69,7 @@ private:
     static JsonValue    MakeStack           (const StackData & data);
     static JsonValue    MakeSoftSwitches    (const SoftSwitchData & data);
     static JsonValue    MakeSymbols         (const SymbolData & data);
+    static void         AddSpace            (const DebugAddress & space, Word address, Members & members);
     static JsonValue    MakeCompare         (const CompareData & data);
     static JsonValue    MakeDataBlocks      (const DataBlockListData & data);
     static JsonValue    MakeStepFilter      (const StepFilterData & data);
@@ -79,6 +82,7 @@ private:
     static JsonValue    MakeTextArray       (const std::vector<std::string> & lines);
     static JsonValue    MakeDiskSpec        (const DiskBreakSpec & spec, const std::optional<Word> & resolved);
     static JsonValue    MakeMarks           (const DiskMarkPattern & marks);
+    static JsonValue    MakeRegisterChange  (const RegisterChangeSpec & spec);
     static JsonValue    MakeDiskReport      (const DiskReport & report);
     static JsonValue    MakeDiskField       (const DiskFieldEvent & field);
     static JsonValue    MakeDiskRequest     (const DiskCallRequest & request);

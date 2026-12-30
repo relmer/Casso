@@ -151,6 +151,59 @@ public:
 
 
 
+    TEST_METHOD (AnAppleThreeShowsItsExternalDrives)
+    {
+        std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
+        MachineRefs                       refs;
+        MachineConfig                     config;
+
+
+
+        refs.diskController   = controller.get();
+        config.machineId      = "Apple3";
+        config.externalDrives = 0;
+
+        Assert::AreEqual (1, MachineChromeFacts::Capture (config, refs, true).GetDeskSceneDriveCount(), L"the built-in drive");
+        Assert::IsFalse  (MachineChromeFacts::Capture (config, refs, true).ShouldShowExternalDrive());
+
+        config.externalDrives = 3;
+
+        Assert::AreEqual (4, MachineChromeFacts::Capture (config, refs, false).GetDeskSceneDriveCount());
+        Assert::IsTrue   (MachineChromeFacts::Capture (config, refs, false).ShouldShowExternalDrive());
+    }
+
+
+
+    TEST_METHOD (AnAppleThreesProFileCardsAreListedBySlot)
+    {
+        MachineRefs       refs;
+        MachineConfig     config;
+        std::vector<int>  slots;
+
+
+
+        config.machineId = "Apple3";
+        config.slots.resize (3);
+        config.slots[0].slot    = 1;
+        config.slots[0].device  = "apple3-profile-card";
+        config.slots[1].slot    = 2;
+        config.slots[1].device  = "apple3-profile-card";
+        config.slots[1].enabled = false;
+        config.slots[2].slot    = 4;
+        config.slots[2].device  = "apple3-profile-card";
+
+        slots = MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots;
+
+        Assert::IsTrue (slots == std::vector<int> { 1, 4 }, L"a card that is turned off isn't listed");
+
+        config.slots[0].device = "profile-card";
+        config.slots[2].device.clear();
+
+        Assert::IsTrue (MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots.empty());
+    }
+
+
+
     TEST_METHOD (ACardWithUndeclaredPortsShowsBothDrives)
     {
         std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);
@@ -214,6 +267,35 @@ public:
 
         Assert::AreEqual (ChromeBandLayout::kDriveBarRowDp, ChromeBandLayout::DriveBandDp (inputs),
                           L"hard disks alone get the bar, at the window's scale, not the zoomed-out scene's");
+    }
+
+
+    //  With the monitor hidden, the desk's drives are above the bar.
+    TEST_METHOD (DrivesOnTheDeskAndOnTheBar_GetABandForBoth)
+    {
+        ChromeBandInputs  inputs = Typical();
+        int               bar    = 0;
+        int               drives = 0;
+
+
+
+        inputs.crtMonitorActive    = false;
+        inputs.driveBarThicknessDp = 180;
+        inputs.drivesOnBar         = false;
+        inputs.hasDriveRow         = true;
+        drives                     = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.drivesOnBar = true;
+        inputs.hasDriveRow = false;
+        bar                = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.hasDriveRow = true;
+
+        Assert::AreEqual (bar + drives, ChromeBandLayout::DriveBandDp (inputs));
+        Assert::AreEqual (bar, ChromeBandLayout::GetDriveBarRowDp (inputs));
+
+        inputs.drivesOnStrip = true;
+        Assert::AreEqual (0, ChromeBandLayout::DriveBandDp (inputs), L"auto-hide has no band");
     }
 
 

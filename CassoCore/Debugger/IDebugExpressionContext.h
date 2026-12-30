@@ -47,8 +47,21 @@ public:
     //  device without operating it; false where reading is the operation. The
     //  default returns false, since it has no devices.
     virtual bool          TryPeekIo        (Word address, Byte & value) const                { (void) address; value = 0; return false; }
-    virtual bool          TryResolveSymbol (const std::string & name, Word & address) const  = 0;
-    virtual NumberSyntax  GetNumberSyntax  () const                                          { return NumberSyntax::AppleWin; }
+
+    //  A byte of a physical memory bank, or of the system bank for kSystemBank,
+    //  for a machine with banks beyond its 64K view (the Apple ///); false for
+    //  an absent bank and on every other machine. The address counts from the
+    //  bank's first byte, and for the system bank it is the address in the
+    //  64K view.
+    static constexpr Byte  kSystemBank = 0xFF;
+    virtual bool          TryPeekBank      (Byte bank, Word address, Byte & value) const     { (void) bank; (void) address; value = 0; return false; }
+
+    //  True while a machine with banks is locked into Apple II emulation, as
+    //  an Apple /// is by its Apple II Emulation disk: its software is an
+    //  Apple II's.
+    virtual bool          IsApple2Emulation () const                                          { return false; }
+    virtual bool          TryResolveSymbol  (const std::string & name, Word & address) const  = 0;
+    virtual NumberSyntax  GetNumberSyntax   () const                                          { return NumberSyntax::AppleWin; }
 
     //  A number that changes whenever the symbols the name could resolve to
     //  change, so an expression can skip looking up a name already found not

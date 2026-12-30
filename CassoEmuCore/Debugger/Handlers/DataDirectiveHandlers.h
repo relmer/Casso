@@ -41,7 +41,7 @@ public:
     // The symbol put in a line's operand: for an I/O address, the one for the
     // direction the opcode accesses it in.
     static void  ChooseOperandSymbol (DebugSession & session, DisassemblyLine & line);
-    static void  ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line);
+    static void  ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line, const DebugAddress & resolved = {});
 
     // Whether an address has a symbol that could label code, where a
     // listing cuts an instruction running over it.

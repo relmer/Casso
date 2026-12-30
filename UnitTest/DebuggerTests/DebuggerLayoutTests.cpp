@@ -341,15 +341,15 @@ namespace DebuggerLayoutTests
 
 
             Assert::IsFalse  (restored.Contains (L"gone"), L"a pane this build lacks is dropped");
-            Assert::AreEqual ((size_t) 5, restored.GetGroup (DebuggerLayout::kCode).size(), L"the code view, the three more that open beside it and the BASIC program");
+            Assert::AreEqual ((size_t) 6, restored.GetGroup (DebuggerLayout::kCode).size(), L"the code view, the three more that open beside it, the BASIC program and the p-code");
 
             for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
             {
                 Assert::IsTrue (restored.IsDocked (pane), pane.c_str());
             }
 
-            Assert::AreEqual ((size_t) 8, restored.GetGroup (DebuggerLayout::kRegisters).size(),
-                              L"registers, the imaginary registers, the four memory windows, the heat map and its ranges");
+            Assert::AreEqual ((size_t) 9, restored.GetGroup (DebuggerLayout::kRegisters).size(),
+                              L"registers, the imaginary registers, the Pascal registers, the four memory windows, the heat map and its ranges");
         }
 
 

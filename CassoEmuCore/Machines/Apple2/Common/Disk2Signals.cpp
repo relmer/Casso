@@ -131,7 +131,11 @@ void Disk2Signals::OnHeadMoved (const Disk2HeadMove & move)
 
 void Disk2Signals::OnDriveSelect (int drive)
 {
-    m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnDriveSelect (drive); });
+    int  reported = GetReportedDrive (drive);
+
+
+
+    m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnDriveSelect (reported); });
 }
 
 
@@ -146,7 +150,11 @@ void Disk2Signals::OnDriveSelect (int drive)
 
 void Disk2Signals::OnWriteMode (int drive, bool isWriting)
 {
-    m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnWriteMode (drive, isWriting); });
+    int  reported = GetReportedDrive (drive);
+
+
+
+    m_eventSinks.ForEach ([&] (IDisk2EventSink & sink) { sink.OnWriteMode (reported, isWriting); });
 }
 
 
@@ -182,7 +190,7 @@ void Disk2Signals::OnWriteProtected()
 
 void Disk2Signals::OnDiskInserted (int drive)
 {
-    if (drive < 0 || drive >= Disk2Drive::kPerController)
+    if (drive < 0 || drive >= kMaxDrives)
     {
         return;
     }
@@ -202,7 +210,7 @@ void Disk2Signals::OnDiskInserted (int drive)
 
 void Disk2Signals::OnDiskEjected (int drive)
 {
-    if (drive < 0 || drive >= Disk2Drive::kPerController)
+    if (drive < 0 || drive >= kMaxDrives)
     {
         return;
     }

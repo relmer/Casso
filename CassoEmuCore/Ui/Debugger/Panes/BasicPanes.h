@@ -105,11 +105,15 @@ public:
     float  GetWrapPx      () const { return m_wrapPx; }
 
     //  The rows LIST prints, with each piece's place.
-    static std::vector<Row>  GetRows (const std::vector<BasicLine> & lines);
+    static std::vector<Row>  GetRows (const std::vector<BasicLine> & lines, int numberColumn = 0);
 
     //  The rows wrapped at a width instead: a new row, indented as LIST
     //  indents one, where the next piece would pass the width.
-    static std::vector<Row>  GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure);
+    static std::vector<Row>  GetRows (const std::vector<BasicLine> & lines, float widthPx, const MeasureFn & measure, int numberColumn = 0);
+
+    //  A line's number as LIST writes it: a space and the number, then one
+    //  space, or spaces to numberColumn when it is past them.
+    static std::wstring      FormatNumber (Word number, int numberColumn);
 
     //  A line's values column: each variable the line uses and its value,
     //  and for the line the machine stopped at before, a value that changed

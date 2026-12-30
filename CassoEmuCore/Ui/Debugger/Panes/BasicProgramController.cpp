@@ -704,6 +704,28 @@ bool BasicProgramController::OnMappedAction (DebuggerKeySchemes::Action action, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BasicProgramController::GetListingFilterLabel
+//
+//  The file dialogs' first filter, for the machine's BASIC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BasicProgramController::GetListingFilterLabel() const
+{
+    const DebuggerViewSnapshot  * snapshot   = m_latest.Get();
+    bool                          isBusiness = snapshot != nullptr && snapshot->basic.has_value() && snapshot->basic->dialect == "Business BASIC";
+
+
+
+    return isBusiness ? L"Business BASIC listings" : L"Applesoft BASIC listings";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BasicProgramController::LoadPicked
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -717,7 +739,7 @@ void BasicProgramController::LoadPicked()
 
 
 
-    spec.filters = { { L"Applesoft BASIC listings", L"*.bas" }, { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
+    spec.filters = { { GetListingFilterLabel(), L"*.bas" }, { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
 
     hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "basic", spec, chosen, picked);
     CHR (hr);
@@ -828,7 +850,7 @@ void BasicProgramController::Save()
 
     BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
 
-    spec.filters          = { { L"Applesoft BASIC listings", L"*.bas" }, { L"All files", L"*.*" } };
+    spec.filters          = { { GetListingFilterLabel(), L"*.bas" }, { L"All files", L"*.*" } };
     spec.defaultExtension = L"bas";
     spec.defaultFileName  = L"program.bas";
 

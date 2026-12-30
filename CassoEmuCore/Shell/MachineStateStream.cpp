@@ -137,7 +137,7 @@ HRESULT MachineStateStream::LoadStateSeating (StateReader & reader, bool isOverM
 
     CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hr = CheckStateHeader (reader, isOverMounted, savedParts);
+    hr = CheckStateHeader (reader, version, isOverMounted, savedParts);
     CHR (hr);
 
     // After the header, which put the saved disks back in their bays.
@@ -213,7 +213,7 @@ HRESULT MachineStateStream::LoadStateForPicture (StateReader & reader)
 
     CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hr = ReadPictureHeader (reader, savedParts);
+    hr = ReadPictureHeader (reader, version, savedParts);
     CHR (hr);
 
     m_parts.GetStateParts (m_stateParts);
@@ -271,21 +271,19 @@ HRESULT MachineStateStream::ReadSavedMedia (
     const std::vector<Byte>  & state,
     MediaIds                 & outIds)
 {
-    HRESULT       hr     = S_OK;
-    StateReader   reader (state);
+    HRESULT       hr      = S_OK;
+    StateReader   reader  (state);
     std::string   cards;
+    uint16_t      version = 0;
 
 
 
     outIds.fill (0);
 
-    hr = ReadSavedStart (reader, cards);
+    hr = ReadSavedStart (reader, version, cards);
     CHR (hr);
 
-    for (uint64_t & mediaId : outIds)
-    {
-        reader.ReadUInt64 (mediaId);
-    }
+    ReadMediaIds (reader, version, outIds);
 
     hr = reader.GetResult();
     CHR (hr);
@@ -308,11 +306,12 @@ HRESULT MachineStateStream::ReadSavedCards (
     const std::vector<Byte>  & state,
     std::string              & outCards)
 {
-    StateReader  reader (state);
+    StateReader  reader  (state);
+    uint16_t     version = 0;
 
 
 
-    return ReadSavedStart (reader, outCards);
+    return ReadSavedStart (reader, version, outCards);
 }
 
 
@@ -330,11 +329,11 @@ HRESULT MachineStateStream::ReadSavedCards (
 
 HRESULT MachineStateStream::ReadSavedStart (
     StateReader  & reader,
+    uint16_t     & outVersion,
     std::string  & outCards)
 {
     constexpr uint32_t  kLongestName = 256;
     HRESULT             hr           = S_OK;
-    uint16_t            version      = 0;
     uint32_t            nameLength   = 0;
     Word                ch           = 0;
     uint64_t            romIdentity  = 0;
@@ -342,10 +341,10 @@ HRESULT MachineStateStream::ReadSavedStart (
 
 
 
-    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    hr = reader.BeginSection (kStateTag, kStateVersion, outVersion);
     CHR (hr);
 
-    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (outVersion >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     reader.ReadUInt32 (nameLength);
     CBREx (nameLength <= kLongestName, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -381,6 +380,7 @@ Error:
 
 HRESULT MachineStateStream::ReadPictureHeader (
     StateReader  & reader,
+    uint16_t       version,
     uint32_t     & outParts) const
 {
     HRESULT       hr          = S_OK;
@@ -389,11 +389,10 @@ HRESULT MachineStateStream::ReadPictureHeader (
     Word          ch          = 0;
     uint64_t      romIdentity = 0;
     std::string   cards;
-    uint64_t      mediaId     = 0;
+    MediaIds      mediaIds    = {};
     bool          hasPrng     = false;
     uint64_t      prngState   = 0;
     uint32_t      i           = 0;
-    size_t        bayCount    = (size_t) DiskBayTable::kSlotCount * DiskBayTable::kDriveCount;
     size_t        ownLength   = m_name.size();
     bool          isSameRoms  = false;
 
@@ -415,10 +414,7 @@ HRESULT MachineStateStream::ReadPictureHeader (
     hr = ReadCards (reader, cards);
     CHR (hr);
 
-    for (i = 0; i < bayCount; i++)
-    {
-        reader.ReadUInt64 (mediaId);
-    }
+    ReadMediaIds (reader, version, mediaIds);
 
     reader.ReadUInt32 (outParts);
     reader.ReadBool   (hasPrng);
@@ -612,6 +608,39 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStateStream::ReadMediaIds
+//
+//  A state before version 6 saved two drives per slot; their ids go to the
+//  first two of each slot's four.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStateStream::ReadMediaIds (StateReader & reader, uint16_t version, MediaIds & outIds)
+{
+    constexpr int  kOldDriveCount = 2;
+    int            drives         = (version >= kFourDriveVersion) ? DiskBayTable::kDriveCount : kOldDriveCount;
+    int            slot           = 0;
+    int            drive          = 0;
+
+
+
+    outIds.fill (0);
+
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (drive = 0; drive < drives; drive++)
+        {
+            reader.ReadUInt64 (outIds[(size_t) (slot * DiskBayTable::kDriveCount + drive)]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStateStream::GetCards
 //
 //  A keyframe's cards don't have the images, which are in the drives' states,
@@ -660,6 +689,7 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
 
 HRESULT MachineStateStream::CheckStateHeader (
     StateReader  & reader,
+    uint16_t       version,
     bool           isOverMounted,
     uint32_t     & outParts)
 {
@@ -698,10 +728,7 @@ HRESULT MachineStateStream::CheckStateHeader (
     hr = ReadCards (reader, cards);
     CHR (hr);
 
-    for (uint64_t & mediaId : mediaIds)
-    {
-        reader.ReadUInt64 (mediaId);
-    }
+    ReadMediaIds (reader, version, mediaIds);
 
     reader.ReadUInt32 (savedParts);
     reader.ReadBool   (hasPrng);

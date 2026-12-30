@@ -93,7 +93,7 @@ public:
             ThumbnailRecord  record;
 
             record.verdict = "not-tested";
-            record.reason  = "Apple /// not available";
+            record.reason  = "Apple IIgs not available";
 
             return record;
         }
@@ -265,7 +265,7 @@ public:
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue   (found.empty(), L"No thumbnail");
         Assert::AreEqual (std::string ("not-tested"), read.verdict);
-        Assert::AreEqual (std::string ("Apple /// not available"), read.reason);
+        Assert::AreEqual (std::string ("Apple IIgs not available"), read.reason);
         Assert::IsFalse  (isUserSet);
 
         Assert::IsTrue  (Rig::Exists (rig.image, ThumbnailStore::kRecordStreamName), L"The record's stream");

@@ -200,6 +200,34 @@ void DebugViewModel::ShowCode (int view, std::optional<Word> address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugViewModel::SetCodeSpace
+//
+//  A code view moved into a memory space, or back to the current view for an
+//  empty one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugViewModel::SetCodeSpace (int view, const std::string & space, Word address, bool isTop)
+{
+    std::lock_guard<std::mutex>  viewHeld (m_lock);
+
+
+
+    if (!IsCodeView (view))
+    {
+        return;
+    }
+
+    m_state.GetCodeViews().SetCodeSpace (space, address, isTop, view);
+    m_isDirty = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugViewModel::ScrollCode
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -250,7 +278,7 @@ void DebugViewModel::SelectCode (int view, Word address)
 
 
 
-    m_state.GetCodeViews().SelectCodeAt (address, view);
+    m_state.GetCodeViews().SelectCodeAt (address, view, true);
     m_isDirty = true;
 }
 

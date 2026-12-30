@@ -93,6 +93,7 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
     std::string                 text           = Trim (line);
     std::optional<CommandMode>  outerLineMode  = m_lineMode;
     std::string                 outerLineSpace = m_lineSpace;
+    std::string                 outerLineText  = m_lineText;
     std::string                 error;
     char                        separator      = (mode == CommandMode::Monitor || mode == CommandMode::GSSquared) ? '/' : ':';
 
@@ -108,6 +109,8 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
     }
     else
     {
+        m_lineText = text;
+
         switch (mode)
         {
         case CommandMode::Monitor:    reply = ExecuteMonitorLine   (text, mode); break;
@@ -118,6 +121,7 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
     }
 
     m_lineSpace   = outerLineSpace;
+    m_lineText    = outerLineText;
     m_lineMode    = outerLineMode;
     reply.command = line;
     reply.mode    = mode;
@@ -133,7 +137,8 @@ Reply DebugLineInterpreter::ExecutePaneLine (const std::string & line, CommandMo
 //  DebugLineInterpreter::ExecuteCommand
 //
 //  A parsed command runs with the line's bank prefix, so every command a
-//  Monitor or GSSquared line expands to reads the same space.
+//  Monitor or GSSquared line expands to reads the same space. A line with no
+//  prefix runs in the bank of the symbol its address was typed as.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -143,8 +148,63 @@ Reply DebugLineInterpreter::ExecuteCommand (const DebugCommand & command)
 
 
 
-    withSpace.space = m_lineSpace;
+    withSpace.space = m_lineSpace.empty() ? GetSymbolSpace (command) : m_lineSpace;
     return m_session.Execute (withSpace);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugLineInterpreter::GetSymbolSpace
+//
+//  The bank word of the symbol a command's first address was typed as, by
+//  itself or with an offset, as in BP PRINT or BP PRINT+3. Empty for any
+//  other address and for a symbol without a bank. The words of an IF
+//  expression and of quoted text are not addresses, and neither is the name
+//  given to a symbol or a data block, as in DB TABLE = 3000.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugLineInterpreter::GetSymbolSpace (const DebugCommand & command) const
+{
+    static const std::regex  s_kTextStart  ("\"|\\bIF\\b", std::regex::icase);
+    static const std::regex  s_kSymbolWord ("([A-Za-z_][A-Za-z0-9_.@]*)[ \t]*([+-]?)");
+    std::string              text          = m_lineText;
+    std::smatch              start;
+
+
+
+    if (!command.hasA1 || !DebugSession::CanTakeSpace (command.verb))
+    {
+        return std::string();
+    }
+
+    if (std::regex_search (text, start, s_kTextStart))
+    {
+        text = start.prefix().str();
+    }
+
+    text = text.substr (text.find ('=') + 1);
+
+    for (std::sregex_iterator it (text.cbegin(), text.cend(), s_kSymbolWord), end; it != end; ++it)
+    {
+        SymbolInfo  symbol;
+        bool        isGiven = command.verb != DebugVerb::AddWatch && SymbolTable::ToUpper ((*it)[1].str()) == SymbolTable::ToUpper (command.text);
+        bool        isFound = !isGiven && m_session.GetSymbols().TryFindSymbol ((*it)[1].str(), symbol) && !symbol.isConstant && !symbol.space.IsCurrentView();
+        bool        isSame  = isFound && (command.a1 == symbol.address || (*it)[2].length() != 0);
+
+
+
+        if (isSame && DebugAddress (command.a1).IsInBankedRegion() == DebugAddress (symbol.address).IsInBankedRegion())
+        {
+            return symbol.space.GetWord();
+        }
+    }
+
+    return std::string();
 }
 
 

@@ -73,11 +73,13 @@ private:
         Byte  lowestSp = 0;
     };
 
-    Cpu6502  & GetCpu       () const;
-    bool       IsRomVector  () const;
-    void       Enter        (Byte sp);
-    void       WaitForJump  (Word handler);
-    void       SetBeam      (IoEvent & event) const;
+    Cpu6502  & GetCpu              () const;
+    bool       HasPageThreeVectors () const;
+    bool       IsRomVector         () const;
+    Word       ReadVector          (Word address) const;
+    void       Enter               (Byte sp);
+    void       WaitForJump         (Word handler);
+    void       SetBeam             (IoEvent & event) const;
 
     MachineHost                   * m_machine    = nullptr;
     const Byte                    * m_startPages = nullptr;

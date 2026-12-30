@@ -425,6 +425,66 @@ namespace DebuggerToolPanesTests
         }
 
 
+        TEST_METHOD (BankColumnsShowOnlyOnAMachineWithBanks)
+        {
+            static constexpr size_t  kSymbolsBank   = 2;
+            static constexpr size_t  kBookmarksBank = 4;
+            CassoTheme               theme          = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost        host;
+            ToolWindow               window         (theme, host);
+            auto                     appleII        = std::make_shared<DebuggerViewSnapshot>();
+            auto                     apple3         = std::make_shared<DebuggerViewSnapshot>();
+            BookmarksPane          * bookmarks      = nullptr;
+            SymbolsPane            * symbols        = nullptr;
+
+
+
+            apple3->hasBanks = true;
+
+            window.OnCreate();
+
+            bookmarks = dynamic_cast<BookmarksPane *> (window.FindPaneForTest (DebuggerLayout::kBookmarks));
+            symbols   = dynamic_cast<SymbolsPane *>   (window.FindPaneForTest (DebuggerLayout::kSymbols));
+            Assert::IsNotNull (bookmarks);
+            Assert::IsNotNull (symbols);
+
+            window.TakeSnapshot (appleII);
+            bookmarks->Apply (*appleII);
+            symbols->Apply   (*appleII);
+            Assert::IsFalse (bookmarks->GetList()->IsColumnVisible (kBookmarksBank), L"an Apple II's bookmarks look as before");
+            Assert::IsFalse (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+
+            window.TakeSnapshot (apple3);
+            bookmarks->Apply (*apple3);
+            symbols->Apply   (*apple3);
+            Assert::IsTrue  (bookmarks->GetList()->IsColumnVisible (kBookmarksBank));
+            Assert::IsTrue  (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+        }
+
+
+        TEST_METHOD (BankCellsListEachSpace)
+        {
+            DebuggerViewSnapshot::WatchLine               bookmark;
+            SymbolsPane::Row                              symbol;
+            std::vector<std::vector<DxuiListView::Cell>>  cells;
+
+
+
+            bookmark.address = 0x3000;
+            bookmark.space   = DebugAddress::MakeBank (2, 0x3000);
+            cells            = BookmarksPane::GetCells ({ bookmark }, nullptr);
+            Assert::AreEqual (std::wstring (L"BANK2"), cells[0][4].text);
+
+            cells = DataBlocksPane::GetCells ({ { "TABLE", 0x0800, 0x080F, DataBlockKind::Words } });
+            Assert::IsTrue   (cells[0][4].text.empty(), L"outside the switched region");
+
+            symbol.name    = "ENTRY";
+            symbol.address = 0x4000;
+            cells          = SymbolsPane::GetCells ({ symbol });
+            Assert::AreEqual (std::wstring (L"All banks"), cells[0][2].text, L"no bank in the switched region");
+        }
+
+
         TEST_METHOD (DataRangesLeaveOutAHiddenKind)
         {
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
@@ -913,6 +973,29 @@ namespace DebuggerToolPanesTests
             snapshot = std::make_shared<DebuggerViewSnapshot> (*snapshot);
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetZoom().CanGoBack(), L"the stack is the same after the same build again");
+
+            //  A click outside a region clears it, and one inside doesn't.
+            ev.button = DxuiMouseButton::Left;
+
+            for (int x : { 200, 100 })
+            {
+                ev.kind          = DxuiMouseEventKind::Down;
+                ev.positionDip.x = bounds.left + 50;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Move;
+                ev.positionDip.x = bounds.left + 150;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Up;
+                (void) pane.RouteContentMouse (ev);
+                Assert::IsTrue (pane.GetNavigator().GetRegion().has_value());
+
+                ev.kind          = DxuiMouseEventKind::Down;
+                ev.positionDip.x = bounds.left + x;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Up;
+                (void) pane.RouteContentMouse (ev);
+                Assert::AreEqual (x == 100, pane.GetNavigator().GetRegion().has_value());
+            }
         }
 
 
@@ -990,14 +1073,14 @@ namespace DebuggerToolPanesTests
             const std::vector<ProfileRoutineEntry>  & routines = pane.GetNavigator().GetLists().byOpcode->routines;
 
             Assert::AreEqual ((size_t) 2, routines.size(), L"the lists are of the region");
-            Assert::AreEqual ((size_t) 1, routines[0].colorIndex.value());
-            Assert::AreEqual ((size_t) 2, routines[1].colorIndex.value());
+            Assert::AreEqual ((size_t) 1, routines[0].colorIndex.value(), L"FILL in the region");
+            Assert::AreEqual ((size_t) 2, routines[1].colorIndex.value(), L"Top level in the region");
 
             //  The zoom's profile is the region's, which is built already.
             Assert::IsTrue   (window.OnKey (enter));
             Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == region, L"Enter zooms to it");
             Assert::AreEqual ((size_t) 1, host.commands.size());
-            Assert::IsFalse  (pane.GetNavigator().GetLists().byOpcode->routines[0].colorIndex.has_value(), L"one profile again, so one set of colors");
+            Assert::AreEqual ((size_t) 1, pane.GetNavigator().GetLists().byOpcode->routines[0].colorIndex.value(), L"in the same color zoomed in");
 
             //  Back at the whole period, with the region the lists are of.
             Assert::IsTrue   (pane.GetNavigator().GoBack());
@@ -1007,6 +1090,37 @@ namespace DebuggerToolPanesTests
 
             Assert::IsTrue   (pane.GetNavigator().ClearRegion());
             Assert::AreEqual ((size_t) 4, pane.GetNavigator().GetLists().byOpcode->routines.size(), L"the lists are of the timeline's cycles again");
+        }
+
+
+        //  A routine that is hot only in a zoomed view has the next color, and
+        //  the ones already in color have the same as before the zoom.
+        TEST_METHOD (ARoutinesColorIsTheSameInEveryView)
+        {
+            ProfileColors                     colors;
+            std::vector<ProfileRoutineEntry>  whole;
+            std::vector<ProfileRoutineEntry>  zoomed;
+
+
+
+            for (Word i = 0; i < 12; i++)
+            {
+                whole.push_back ({ (Word) (0x1000 + i), RoutineKind::Call, "", 100u - i, 100u - i, 1 });
+            }
+
+            zoomed = { whole[10], whole[3] };
+            colors.Add   (whole);
+            colors.Apply (whole);
+            Assert::IsTrue   (whole[7].isColored);
+            Assert::IsFalse  (whole[10].isColored);
+
+            colors.Add   (zoomed);
+            colors.Apply (zoomed);
+            colors.Apply (whole);
+            Assert::AreEqual ((size_t) 3, *ProfileTimeline::GetColorIndex (zoomed[1], 1));
+            Assert::AreEqual ((size_t) 10, *ProfileTimeline::GetColorIndex (zoomed[0], 0));
+            Assert::IsTrue   (whole[10].isColored, L"in color in the whole period too, from then on");
+            Assert::IsFalse  (ProfileTimeline::GetColorIndex (whole[11], 11).has_value());
         }
 
 
@@ -1439,8 +1553,8 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (FlameGraphView::GetRoutineColor (2), cells[0][0].swatch, L"each node in its routine's color");
             Assert::AreEqual (FlameGraphView::GetRoutineColor (0), cells[2][0].swatch);
 
-            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (0));
-            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (0));
+            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (DebugAddress()).GetAddress());
+            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (DebugAddress()).GetAddress());
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 0).has_value(), L"Top level has no code to go to");
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 9).has_value(), L"past the last row");
         }
@@ -1549,7 +1663,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             flame.SetData       (MakeRoutineProfile());
             flame.Layout        (RECT { 0, 0, 1000, 200 }, scaler);
-            flame.SetOnActivate ([&] (Word address)    { activated = address; });
+            flame.SetOnActivate ([&] (const DebugAddress & at) { activated = at.GetAddress(); });
             flame.SetOnSelect   ([&] (size_t routine)  { selected  = routine; });
             flame.SetOnZoom     ([&] (size_t node)     { zoomed    = node; });
 
@@ -1751,7 +1865,7 @@ namespace DebuggerToolPanesTests
 
             for (const RecordedPaintCall & call : painter.Calls())
             {
-                if (call.argb == ProfileTimeline::GetShareColor (0, theme.Divider()))
+                if (call.argb == FlameGraphView::GetRoutineColor (0))
                 {
                     heights.push_back (call.height);
                 }
@@ -1923,7 +2037,7 @@ namespace DebuggerToolPanesTests
                 dimmed += ((call.argb & 0x00FFFFFF) == (theme.Background() & 0x00FFFFFF) && call.argb != theme.Background()) ? 1 : 0;
             }
 
-            for (size_t i = 0; i < ProfileTimeline::kColoredRoutines; i++)
+            for (size_t i = 0; i < ProfileColors::kHottest; i++)
             {
                 Assert::AreNotEqual (theme.Foreground(), FlameGraphView::GetRoutineColor (i));
             }

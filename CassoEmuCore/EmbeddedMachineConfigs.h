@@ -43,4 +43,6 @@ inline constexpr EmbeddedConfig s_kEmbeddedConfigs[] =
     { IDR_MACHINE_APPLE2E_ENHANCED,"Apple2eEnhanced", "Apple2eEnhanced.json",13 },
     { IDR_MACHINE_APPLE2C_PLUS,    "Apple2cPlus",     "Apple2cPlus.json",     1 },
     { IDR_MACHINE_APPLE2E_GS,      "Apple2eGs",       "Apple2eGs.json",       1 },
+    { IDR_MACHINE_APPLE3,          "Apple3",          "Apple3.json",          1 },
+    { IDR_MACHINE_APPLE3_PLUS,     "Apple3Plus",      "Apple3Plus.json",      1 },
 };

@@ -64,6 +64,17 @@ public:
                           int                       activeIndex);
     void  SetOnMachineSelected (MachineSelectFn fn) { m_onMachineSelected = std::move (fn); }
 
+    //  Called when a language is picked for the Apple ///'s Apple II
+    //  emulation: true when the Apple II Emulation disk is downloaded, after
+    //  an offer to download it when it isn't. With no function set, every
+    //  pick is taken.
+    void  SetOnEmulationDiskNeeded (std::function<bool()> fn) { m_onEmulationDiskNeeded = std::move (fn); }
+
+    //  The Apple II emulation dropdown's choice: 0 is off, then Applesoft
+    //  and Integer BASIC. A language whose disk isn't downloaded is changed
+    //  to off.
+    void  ChooseApple2Emulation (int choice);
+
     // Select a machine without calling the machine-selected callback.
     void  SelectMachine        (const std::string & machineId);
 
@@ -74,6 +85,9 @@ public:
     // A machine's dropdown text: its display name, then whether it is the
     // running machine and whether it has unsaved edits.
     static std::wstring  MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited);
+
+    // Called after rows appear or go, to rebuild the tab order.
+    void  SetOnLayoutChanged   (std::function<void()> fn)   { m_onLayoutChanged = std::move (fn); }
 
 
     // Routes the machine + speed dropdown menus through the supplied host's
@@ -110,10 +124,16 @@ public:
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
+    const DxuiCheckbox              & GetInterlaceCheckbox  () const { return m_interlace; }
+    DxuiComboBox                    & GetEmulationDropdown  ()       { return m_emulationDropdown; }
+    DxuiComboBox                    & GetJoystickDropdown   (int port)   { return m_joystickDropdowns[(size_t) port]; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
     int                               GetActiveMachineIndex () const { return m_activeMachineIndex; }
+
+    // Displays the staged text interlace switch, on a machine that has one.
+    void  SyncInterlace ();
 
     // Display name of the machine selected in the dropdown (e.g. "Apple ]["),
     // without the running and unsaved marks. Empty if none.
@@ -147,14 +167,34 @@ public:
     static std::wstring  MakeFirmwareLabel (const HardwareEntry & entry);
     static void          AddDriveRows      (const HardwareEntry & entry, DxuiTreeNode & slotRow, size_t entryIndex = 0);
 
+    // The Apple ///'s joystick port choices, "None" then the players, the
+    // choice `device` selects on port `port` (0 for A), and the device a
+    // choice writes, empty for the port's default. Exposed for unit tests.
+    static std::vector<std::wstring>  MakeJoystickChoices ();
+    static int                        GetJoystickChoice   (const std::string & device, size_t port);
+    static std::string                MakeJoystickDevice  (int choice, size_t port);
+
+    // Pure helpers: the Apple ///'s external drive choices, "None" then the
+    // counts, and its ProFile placements, in SettingsProFilePlacement order.
+    // Exposed for unit tests.
+    static std::vector<std::wstring>  MakeProFileChoices ();
+
     // The CPU speed choices for a CPU clock in Hz, in SettingsSpeedMode order.
-    static std::vector<std::wstring>  MakeSpeedChoices (uint32_t cpuClockHz);
+    static std::vector<std::wstring>  MakeSpeedChoices   (uint32_t cpuClockHz);
+
+    static constexpr int  kJoystickPortCount = 2;
 
 private:
     static RECT                    MakeRect            (int l, int t, int w, int h);
     static DxuiTreeCapabilityFlag  MapFlag             (CapabilityFlag flag);
     static std::wstring            Widen               (const std::string & narrow);
     void                           RefreshMachineItems ();
+    void                           RebuildBanked       (SettingsPanelState & state);
+    void                           RebuildJoysticks    (SettingsPanelState & state);
+    void                           RelayoutRows        ();
+    int                            PlaceJoystickRows   (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    void                           RebuildInterlace    (SettingsPanelState & state);
     void                           RebuildMemory       (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
@@ -177,6 +217,7 @@ private:
     std::set<std::string>                m_editedMachines;
     int                                  m_activeMachineIndex = -1;
     MachineSelectFn                      m_onMachineSelected;
+    std::function<bool()>                m_onEmulationDiskNeeded;
 
     DxuiLabel                            m_machineLabel;
     DxuiLabel                            m_speedLabel;
@@ -198,6 +239,25 @@ private:
     DxuiTreeView                          m_tree;
     DxuiHwndSource                      * m_popupHost       = nullptr;
 
+    // The Apple ///'s joystick ports.
+    std::function<void()>                                    m_onLayoutChanged;
+    std::array<DxuiLabel, kJoystickPortCount>                m_joystickLabels;
+    std::array<DxuiComboBox, kJoystickPortCount>             m_joystickDropdowns;
+    bool                                                     m_showJoysticks  = false;
+
+    // The Apple ///'s memory size, on the Memory row, its external drives and
+    // where its ProFile is drawn.
+    DxuiComboBox                                             m_memorySizeDropdown;
+    DxuiLabel                                                m_proFileLabel;
+    DxuiComboBox                                             m_proFileDropdown;
+    DxuiLabel                                                m_emulationLabel;
+    DxuiComboBox                                             m_emulationDropdown;
+    bool                                                     m_showBanked  = false;
+
+    // The Apple /// Plus's text interlace switch, on that machine only.
+    DxuiCheckbox                                             m_interlace;
+    bool                                                     m_showInterlace = false;
+
     std::string                                              m_runningMachineId;
     std::wstring                                             m_runningNoticeText;
     std::wstring                                             m_runningMachineName;
@@ -212,5 +272,4 @@ private:
     DxuiLabel                                                m_memoryLabel;
     DxuiComboBox                                             m_memoryDropdown;
     bool                                                     m_showMemory = false;
-
 };

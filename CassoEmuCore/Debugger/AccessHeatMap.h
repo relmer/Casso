@@ -62,7 +62,8 @@ enum class HeatKind
 //  when it is from before it, and unknown otherwise; history finds the one
 //  before (HeatHistory::LookUpLastAccess).
 //
-//  The tables are allocated by Start and freed by Stop; a map that is off
+//  The tables are allocated by Start, with the spaces the bank map has
+//  then, and freed by Stop; a map that is off
 //  has no memory and doesn't count accesses. Restart clears the tables of
 //  a map that is on and starts it again, for a caller that starts a map
 //  many times in a row.
@@ -119,16 +120,12 @@ public:
     static constexpr Word      kTxtPtr          = 0x00B8;
     static constexpr Byte      kJsr             = 0x20;
     static constexpr size_t    kKindCount       = 6;
-    static constexpr size_t    kSpaceCount      = 4;
+    static constexpr size_t    kBaseSpaceCount  = 4;                                  // Cpu, Main, Aux and Rom: every machine's
     static constexpr size_t    kSpaceEntryCount = kKindCount * kAddressCount;
-    static constexpr size_t    kEntryCount      = kSpaceCount * kSpaceEntryCount;
-    static constexpr size_t    kLastCount       = kSpaceCount * 2 * kAddressCount;   // a write and a read per address
     static constexpr size_t    kBitsPerWord     = 64;
     static constexpr size_t    kWrittenWords    = 2 * kAddressCount / kBitsPerWord;  // main RAM's bits, then aux RAM's
     static constexpr size_t    kAddressWords    = kAddressCount / kBitsPerWord;
     static constexpr size_t    kEditedWords     = 3 * kAddressWords;                 // the CPU's space, then main RAM's, then aux RAM's
-    static constexpr size_t    kOpcodeWords     = kSpaceCount * kAddressWords;
-    static constexpr size_t    kKeptWords       = kWrittenWords + kEditedWords + kOpcodeWords;
     static constexpr uint64_t  kNoneForgotten   = UINT64_MAX;                         // a cut position past every entry
     static constexpr uint64_t  kCyclesPerFrame  = 17030;
     static constexpr double    kCyclesPerSecond = 1020484.0;
@@ -145,6 +142,13 @@ public:
     void   Restart (const Microcode * instructionSet, uint64_t cycle);
     void   Stop    ();
     bool   IsOn    () const { return !m_heat.empty(); }
+
+    //  The spaces the tables have: the four every machine has, and those the
+    //  bank map's numbered banks take, as of the last Start. The entries of
+    //  every kind in them, and the kept bits' words.
+    size_t GetSpaceCount    () const { return m_spaceCount; }
+    size_t GetEntryCount    () const { return m_spaceCount * kSpaceEntryCount; }
+    size_t GetKeptWordCount () const { return kWrittenWords + kEditedWords + m_spaceCount * kAddressWords; }
 
     //  The machine's position and cycle count, read on each access; a null
     //  position counts every access. Start counts from where it points then,
@@ -224,7 +228,7 @@ public:
     //  The busiest address's total in a space, of any kind: what the totals'
     //  level 255 stands for there.
     uint64_t  GetMostTotal () const                { return GetMostTotal (HeatSpace::Cpu); }
-    uint64_t  GetMostTotal (HeatSpace space) const { return m_mostTotal[(size_t) space]; }
+    uint64_t  GetMostTotal (HeatSpace space) const { return HasSpace (space) ? m_mostTotal[(size_t) space] : 0; }
 
     //  One level per address for one kind in a space, from the heat or from
     //  the totals; the totals' top level is the space's busiest address of
@@ -259,7 +263,7 @@ public:
 
     //  The kept bits a map starts with: every written bit set, or every one
     //  clear, and no byte edited or fetched as an opcode.
-    static void  MakeKeptBits (bool isWritten, std::vector<uint64_t> & outBits);
+    void   MakeKeptBits      (bool isWritten, std::vector<uint64_t> & outBits) const;
 
     //  The break on a read before written: while armed, the first such read
     //  outside the ranges left out is held for the debugger to stop on.
@@ -304,6 +308,7 @@ private:
     };
 
     static double  MakeFadePerFrame (double seconds);
+    bool           HasSpace         (HeatSpace space) const { return (size_t) space < m_mostTotal.size(); }
     double         GetRatePerHeat   () const { return (1.0 - m_fadePerFrame) * kFramesPerSecond; }
     bool           IsCounting       () const { return m_position == nullptr || *m_position >= m_countFrom; }
     void           FindMostTotal    ();
@@ -364,7 +369,8 @@ private:
     std::vector<uint32_t>                m_listed;
     std::vector<Byte>                    m_isListed;
 
-    std::array<uint64_t, kSpaceCount>    m_mostTotal      = {};
+    size_t                               m_spaceCount     = kBaseSpaceCount;
+    std::vector<uint64_t>                m_mostTotal;                        // one per space; empty while off
     uint64_t                             m_foldedAt       = 0;
     double                               m_fadeSeconds    = HeatMapOptions::kDefaultFadeSeconds;
     double                               m_fadePerFrame   = MakeFadePerFrame (HeatMapOptions::kDefaultFadeSeconds);

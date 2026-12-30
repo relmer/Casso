@@ -18,6 +18,7 @@
 #include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple3/Apple3System.h"
 
 
 
@@ -77,11 +78,22 @@ MachineHost::MachineHost() :
 
     m_diskStore->SetDriveWriting ([this] (int slot, int drive)
     {
-        const Disk2Controller  * controller = m_storage.FindDiskController (slot);
+        const Disk2Controller       * controller = m_storage.FindDiskController (slot);
+        const Apple3DiskController  * apple3Disk = m_parts.refs.apple3Disk;
+        bool                          isWriting  = false;
 
 
 
-        return controller != nullptr && controller->IsWriting (drive);
+        if (apple3Disk != nullptr)
+        {
+            isWriting = controller != nullptr && apple3Disk->IsWriting (drive);
+        }
+        else if (controller != nullptr)
+        {
+            isWriting = controller->IsWriting (drive);
+        }
+
+        return isWriting;
     });
 }
 
@@ -314,6 +326,21 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::SetApple3
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetApple3 (std::unique_ptr<Apple3System> apple3)
+{
+    m_parts.apple3 = std::move (apple3);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::ResetMemoryBus
 //
 //  An empty bus for a machine switch. The build that follows installs the
@@ -433,6 +460,27 @@ void MachineHost::ReleaseDiskOwnership()
 //
 //  MachineHost::SoftReset
 //
+//  On the Apple ///, environment bit 4 clear turns the reset key off (SVC
+//  8.8), so nothing resets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SoftReset()
+{
+    if (m_parts.apple3 == nullptr || m_parts.apple3->IsResetKeyEnabled())
+    {
+        ResetDevices();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::ResetDevices
+//
 //  Dirty disks are flushed through the store before the devices reset, so
 //  the guest's writes survive a reset and every safeguard on a write
 //  applies: not while reverse execution has the disks, nor during a replay
@@ -440,7 +488,7 @@ void MachineHost::ReleaseDiskOwnership()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::SoftReset()
+void MachineHost::ResetDevices()
 {
     m_diskStore->SoftReset();
 
@@ -476,6 +524,13 @@ void MachineHost::SoftReset()
         m_parts.videoTiming->SoftReset();
     }
 
+    // The Apple ///'s reset line resets the VIAs, which selects the ROM the
+    // CPU's reset vector is read from.
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->Reset();
+    }
+
     if (m_parts.cpu != nullptr)
     {
         m_parts.cpu->SoftReset();
@@ -499,13 +554,31 @@ void MachineHost::SoftReset()
 //  MachineHost::DoesResetNeedControl
 //
 //  On a ][ or ][ plus the Reset key is connected directly to the processor. The
-//  //e, //c and //c Plus reset only with Control down.
+//  //e, //c, //c Plus and Apple /// reset only with Control down.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MachineHost::DoesResetNeedControl() const
 {
-    return m_parts.refs.iieKeyboard != nullptr;
+    return m_parts.refs.iieKeyboard != nullptr || m_parts.apple3 != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::DoesResetKeyWorkAlone
+//
+//  Whether Reset without Control does anything: a reset, or the Apple ///'s
+//  NMI.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHost::DoesResetKeyWorkAlone() const
+{
+    return !DoesResetNeedControl() || m_parts.apple3 != nullptr;
 }
 
 
@@ -516,14 +589,46 @@ bool MachineHost::DoesResetNeedControl() const
 //
 //  MachineHost::PressResetKey
 //
+//  On an Apple /// the key is an edge on the NMI line, and the machine isn't
+//  reset.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::PressResetKey()
 {
+    bool  isNmi = m_parts.apple3 != nullptr && m_parts.apple3->PressResetKey();
+
+
+
     if (!DoesResetNeedControl())
     {
         SoftReset();
     }
+    else if (isNmi && m_parts.cpu != nullptr)
+    {
+        m_parts.cpu->SetInterruptLine (CpuInterruptKind::kNonMaskable, true);
+        m_parts.cpu->SetInterruptLine (CpuInterruptKind::kNonMaskable, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::EnterApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::EnterApple2Emulation()
+{
+    if (m_parts.apple3 == nullptr || m_parts.cpu == nullptr || !m_apple2Emulation.IsLoaded())
+    {
+        return;
+    }
+
+    m_parts.cpu->SetPC (m_parts.apple3->EnterApple2Emulation (m_apple2Emulation));
 }
 
 
@@ -584,6 +689,14 @@ void MachineHost::PowerCycle()
         m_parts.videoTiming->PowerCycle (*m_parts.prng);
     }
 
+    // The Apple ///'s floppy controller isn't on the bus, so its power cycle
+    // comes here and the mounted disks are bound to it again.
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->PowerOn (*m_parts.prng);
+        m_storage.BindDiskDrives();
+    }
+
     if (m_parts.cpu != nullptr)
     {
         m_parts.cpu->PowerCycle (*m_parts.prng);
@@ -591,8 +704,14 @@ void MachineHost::PowerCycle()
 
     m_runner.SetBootSlot (m_config != nullptr ? m_config->bootSlot : 0);
 
-    // After the CPU's power cycle, which is what fills main RAM.
-    ApplyPowerOnOverrides();
+    EnterApple2Emulation();
+
+    // After the CPU's power cycle, which is what fills main RAM. The bytes are
+    // the Apple II monitor's, so they don't apply to the Apple ///.
+    if (m_parts.apple3 == nullptr)
+    {
+        ApplyPowerOnOverrides();
+    }
 
     // Last: the CPU's power cycle zeroes the cycle counter, and the window
     // is measured from that zero.
@@ -657,6 +776,10 @@ void MachineHost::PressEscapeForReset()
 //  vector the CPU has just loaded is $FF59 only on that ROM. With no disk
 //  controller the reset alone is the reboot.
 //
+//  An Apple ///'s ROM starts its internal drive at every reset, so the reset
+//  is all it needs. The devices are reset even while a program has turned the
+//  reset key off, since Reboot isn't a key of the machine.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::Reboot()
@@ -679,7 +802,7 @@ void MachineHost::Reboot()
         keyboard->HoldAppleKeysThroughReset (true, false);
     }
 
-    SoftReset();
+    ResetDevices();
 
     isOldRom = keyboard == nullptr && m_parts.cpu != nullptr && m_parts.cpu->GetPC() == kOldMonitorReset;
 
@@ -687,7 +810,7 @@ void MachineHost::Reboot()
     {
         m_runner.SetBootSlot (GetStartupDiskSlot());
     }
-    else if (keyboard == nullptr)
+    else if (keyboard == nullptr && m_parts.apple3 == nullptr)
     {
         validTag = static_cast<Byte> (m_parts.memoryBus->ReadByte (kSoftEntryHi) ^ kPowerUpXor);
         m_parts.memoryBus->WriteByte (kPowerUpByte, static_cast<Byte> (~validTag));
@@ -796,6 +919,11 @@ void MachineHost::GetStateParts (std::vector<IMachineState *> & outParts)
         {
             outParts.push_back (part);
         }
+    }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->GetStateParts (outParts);
     }
 
     for (const std::unique_ptr<MemoryDevice> & owned : m_parts.ownedDevices)
@@ -914,7 +1042,7 @@ bool MachineHost::IsAnyDriveWriting() const
 
     for (const Disk2Controller * controller : m_parts.refs.diskControllers)
     {
-        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
         {
             isWriting = isWriting || controller->IsWriting (drive);
         }

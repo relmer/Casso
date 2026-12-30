@@ -20,6 +20,7 @@ struct ChromeBandInputs
     bool   crtMonitorActive    = false;   // the desk scene models the drives itself
     bool   drivesOnStrip       = false;   // auto-hide: the drives slide up over the picture
     bool   drivesOnBar         = false;   // the desk plan puts drives on the drive bar
+    bool   hasDriveRow         = false;   // with the monitor hidden, the desk's drives are in the band
     bool   hasCaseSwitches     = false;   // only the //c has the switch strip
     int    driveBarThicknessDp = 0;
     int    dockRecorderDp      = 0;       // a docked recorder's row height, 0 when it is not docked
@@ -91,8 +92,9 @@ public:
     //  gap above it and a 2 dp bottom margin, at a zoom of 100%.
     static constexpr int  kDriveBarRowDp  = 46;
 
-    static int  DriveBandDp  (const ChromeBandInputs & inputs);
-    static int  SwitchBandDp (const ChromeBandInputs & inputs);
+    static int  DriveBandDp      (const ChromeBandInputs & inputs);
+    static int  GetDriveBarRowDp (const ChromeBandInputs & inputs);
+    static int  SwitchBandDp     (const ChromeBandInputs & inputs);
 
     static ChromeBandHeightsPx  Compute (const ChromeBandInputs & inputs, const DxuiDpiScaler & scaler);
 

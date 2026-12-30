@@ -127,6 +127,10 @@ public:
     static constexpr const char *  kNoFilesystemText =
         "does not have a recognized file system";
 
+    //  The label of the detail line for an Apple /// disk with no file system,
+    //  "none (SOS boot sector)".
+    static constexpr const char *  kFileSystemLabel = "file system";
+
     //  Renders an edited sector buffer back into the container it came from and
     //  puts it where the old one was. One helper because the two orderings it
     //  imposes -- render first, then commit -- are what keep a refused write

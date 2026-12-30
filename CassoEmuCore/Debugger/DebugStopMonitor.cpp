@@ -35,14 +35,15 @@ DebugStopMonitor::DebugStopMonitor (
     DiskBreakpointMonitor    & diskMonitor,
     BasicStopMonitor         & basicMonitor,
     PascalDebugger           & pascalDebugger) :
-    m_target       (target),
-    m_context      (context),
-    m_breakpoints  (breakpoints),
-    m_watchpoints  (watchpoints),
-    m_diskMonitor  (diskMonitor),
-    m_basicMonitor (basicMonitor),
-    m_pascal       (pascalDebugger),
-    m_beamBreaks   (target)
+    m_target          (target),
+    m_context         (context),
+    m_breakpoints     (breakpoints),
+    m_watchpoints     (watchpoints),
+    m_diskMonitor     (diskMonitor),
+    m_basicMonitor    (basicMonitor),
+    m_pascal          (pascalDebugger),
+    m_beamBreaks      (target),
+    m_registerChanges (breakpoints, target)
 {
 }
 
@@ -62,13 +63,15 @@ DebugStopMonitor::DebugStopMonitor (
 
 bool DebugStopMonitor::ShouldStopBefore (Word pc)
 {
-    Byte  opcode      = 0;
-    int   hitId       = -1;
-    bool  isHit       = false;
-    bool  isDiskHit   = false;
-    bool  isBasicHit  = false;
-    bool  isPascalHit = false;
-    bool  isPeeked    = false;
+    Byte  opcode        = 0;
+    int   hitId         = -1;
+    int   registerId    = -1;
+    bool  isHit         = false;
+    bool  isRegisterHit = false;
+    bool  isDiskHit     = false;
+    bool  isBasicHit    = false;
+    bool  isPascalHit   = false;
+    bool  isPeeked      = false;
 
 
 
@@ -80,14 +83,22 @@ bool DebugStopMonitor::ShouldStopBefore (Word pc)
     //  has the breakpoint's reason and the disk report beside it. Applesoft's
     //  boundary is polled here too, so its variable entries take every
     //  boundary's values.
-    isDiskHit   = m_diskMonitor.Poll (m_context);
-    isBasicHit  = m_basicMonitor.Poll (pc, m_context);
-    isPascalHit = m_pascal.GetMonitor().Poll (pc, m_context);
-    isHit       = m_breakpoints.TryMatchBeforeInstruction (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_context, hitId);
+    //  A register change the last instruction made stops here as well.
+    isRegisterHit = m_registerChanges.Poll (m_context, registerId);
+    isDiskHit     = m_diskMonitor.Poll (m_context);
+    isBasicHit    = m_basicMonitor.Poll (pc, m_context);
+    isPascalHit   = m_pascal.GetMonitor().Poll (pc, m_context);
+    isHit         = m_breakpoints.TryMatchBeforeInstruction (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_context, hitId);
 
     if (isHit)
     {
         m_lastBreakpointId = hitId;
+        return true;
+    }
+
+    if (isRegisterHit)
+    {
+        m_lastBreakpointId = registerId;
         return true;
     }
 
@@ -988,6 +999,7 @@ void DebugStopMonitor::ClearTemporary (const StopEvent & stop)
 void DebugStopMonitor::OnRunStarting()
 {
     m_watchpoints.ClearPending();
+    m_registerChanges.Clear();
     m_target.ClearUnwrittenStop();
 }
 

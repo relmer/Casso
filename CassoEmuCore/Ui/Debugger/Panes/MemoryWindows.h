@@ -37,6 +37,10 @@ public:
 
     const std::wstring             & GetId               () const override;
     std::wstring                     GetTitle            () const override;
+
+    //  The title, and the bank the window's bytes are in, as "Memory 2:
+    //  Bank 2", outside the current view.
+    std::wstring                     GetTabTitle         () const override;
     void                             CreateControls      () override;
     void                             Configure           () override;
     void                             AddToDock           (DxuiDockSite & dock) override;
@@ -122,6 +126,13 @@ public:
     void                                 SubmitBox       ();
     void                                 RunBarEntry     (int id);
     void                                 ChooseColumns   (int columns);
+
+    //  The active window put in a memory space by its word, or in the current
+    //  view for an empty one, at the same address where the space has it.
+    void                                 ChooseSpace     (const std::string & space);
+
+    //  Moves a window to an address in the current view.
+    void                                 GoToCurrentView (MemoryWindowPane & window, Word address);
     bool                                 IsBarEnabled    (int id) const;
     void                                 Undo            (MemoryWindowPane * window, bool redo);
 
@@ -173,6 +184,7 @@ private:
     void              MoveBar          (DxuiWindow * to);
     void              ApplyResults     (const DebuggerViewSnapshot & snapshot);
     void              SetBarEntries    ();
+    void              ApplyBanks       (const DebuggerViewSnapshot & snapshot);
     void              FillSelection    (MemoryWindowPane * window);
     void              CopySelection    (MemoryWindowPane * window);
     void              CompareSelection (MemoryWindowPane * window);
@@ -208,6 +220,7 @@ private:
     //  serial of the comparison the machine sent last.
     bool               m_isPaused      = false;
     bool               m_hasSnapshot   = false;
+    bool               m_hasBanks      = false;
     uint64_t           m_compareSerial = 0;
     uint32_t           m_goToSerial    = 0;
     Compare            m_compare;

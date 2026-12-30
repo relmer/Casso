@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugViewCapture.h"
 #include "Debugger/IDebugTarget.h"
+#include "Machines/Apple3/Apple3DisassemblyMachine.h"
 
 
 
@@ -31,12 +32,26 @@ public:
     Cpu6502Registers    GetRegisters      () const override { return m_capture->registers; }
     void                SetRegisters      (const Cpu6502Registers &) override {}
 
+    void                GetMachineRegisters   (std::vector<DebugMachineRegister> & registers) const override { registers = m_capture->machineRegisters; }
+
     bool                TryPeek           (Word address, Byte & value) const override;
     bool                TryPeekIo         (Word address, Byte & value) const override;
     bool                TryPoke           (Word, Byte) override { return false; }
     bool                TryPatch          (Word, Byte) override { return false; }
     void                TakeMemoryImage   (DebugMemoryImage & image) const override { image = m_capture->memory; }
+    void                TakeSpaceImages   (std::vector<DebugSpaceImage> & images) const override { images = m_capture->spaces; }
     MemoryRegion        GetRegion         (Word address) const override;
+
+    //  A fixed space is read from the capture's copy of it.
+    void                GetMemorySpaces      (std::vector<DebugMemorySpace> & spaces) const override;
+    bool                TrySelectMemorySpace (const std::string & word) override;
+    bool                TryPeek              (const DebugAddress & address, Byte & value) const override;
+    bool                TryPoke              (const DebugAddress &, Byte) override { return false; }
+    bool                TryPatch             (const DebugAddress &, Byte) override { return false; }
+    bool                TryGetRegion         (const DebugAddress & address, MemoryRegion & region) const override;
+    DebugAddress        ResolveCurrentView   (Word address) const override;
+    DebugAddress        ResolveSelectedView  (Word address) const override;
+
     Byte                ReadIo            (Word) override { return 0; }
     void                WriteIo           (Word, Byte) override {}
     void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const override { switches = m_capture->softSwitches; }
@@ -67,6 +82,9 @@ public:
     std::vector<int>    GetDiskBays       () const override;
     bool                TryGetDiskState   (int bay, DebugDiskState & state) const override;
 
+    const IDisassemblyMachine  * GetDisassemblyMachine (bool isAtStop, char separator) const override;
+    bool                         TryGetStopAccess      (DebugAddress & outAccess) const override;
+
     void                SetTraceOn        (bool) override {}
     bool                IsTraceOn         () const override { return m_capture->isTraceOn; }
     void                ClearTrace        () override {}
@@ -74,5 +92,9 @@ public:
     void                GetTraceWindow    (size_t first, size_t count, std::vector<TraceRecord> & entries) const override;
 
 private:
+    const DebugSpaceImage * FindSpace     (const std::string & word, Word address) const;
+
     std::shared_ptr<const DebugViewCapture>  m_capture;
+    std::string                              m_space;     // the selected space's word, or empty for the current view
+    mutable Apple3DisassemblyMachine         m_disassemblyMachine;
 };

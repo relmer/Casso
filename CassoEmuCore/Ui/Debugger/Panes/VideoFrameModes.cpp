@@ -38,6 +38,7 @@ std::vector<VideoFrameModes::Span> VideoFrameModes::Build (const Rows & rows, si
     }
 
     span.modeBits = GetBefore (rows[from].event);
+    span.change   = FindChange (rows, from);
 
     for (size_t i = from; i < rows.size() && IsVideo (rows[i]) && rows[i].position < before && GetStart (rows[i].event) == start; i++)
     {
@@ -57,6 +58,7 @@ std::vector<VideoFrameModes::Span> VideoFrameModes::Build (const Rows & rows, si
 
         span.first    = event.cycleInFrame;
         span.modeBits = event.length;
+        span.change   = i;
     }
 
     span.last = VideoTiming::kCyclesPerFrame;
@@ -67,6 +69,40 @@ std::vector<VideoFrameModes::Span> VideoFrameModes::Build (const Rows & rows, si
     }
 
     return spans;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameModes::FindChange
+//
+//  Rows that changed no mode, such as a read of the vertical blanking, are
+//  passed over. The search ends after kMaxRows, since the pointer's every
+//  move makes one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> VideoFrameModes::FindChange (const Rows & rows, size_t end)
+{
+    constexpr size_t  kMaxRows = 4096;
+    size_t            first    = end - std::min (end, kMaxRows);
+
+
+
+    for (size_t i = end; i > first; i--)
+    {
+        const IoLogRow  & row = rows[i - 1];
+
+        if (IsVideo (row) && row.event.length != GetBefore (row.event))
+        {
+            return i - 1;
+        }
+    }
+
+    return std::nullopt;
 }
 
 
@@ -148,5 +184,5 @@ std::vector<VideoFrameModes::Span> VideoFrameModes::BuildAt (const Rows & rows, 
         return Build (rows, *next, before);
     }
 
-    return { Span { 0, (uint32_t) kFrame, last.has_value() ? rows[*last].event.length : GetBefore (rows[*next].event) } };
+    return { Span { 0, (uint32_t) kFrame, last.has_value() ? rows[*last].event.length : GetBefore (rows[*next].event), last.has_value() ? FindChange (rows, *last + 1) : std::nullopt } };
 }

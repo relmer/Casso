@@ -114,13 +114,20 @@ struct DeskSceneMetrics
 
     // The hard disks and 3.5-inch drives on the desk, their fronts in line
     // with the drives'. Each is under the monitor, which then sits on top,
-    // or in the left or right stack, built up from the desk. The Disk II
+    // or in the left or right stack, built up from the desk. Drives with
+    // different levels under the monitor are one stack: the Apple /// at the
+    // bottom and a ProFile on it. The Disk II
     // pair's spot is `driveSpot`, under the monitor or in the right stack,
     // where each drive's level is `driveLevel`.
     int                   extraCount          = 0;
     DeskExtraMetrics      extras[kMaxDeskExtras];
     DeskDriveSpot         driveSpot           = DeskDriveSpot::UnderMonitor;
     int                   driveLevel[2]       = {};
+
+    // Nonzero for a floppy of the pair that is not drawn: the Apple ///'s
+    // drive 1, which its body stands in for. Ints for the same memcmp
+    // reason as the composition's flags.
+    int                   driveHidden[2]      = {};
 };
 
 
@@ -219,6 +226,10 @@ struct DeskSceneComposition
     // same memcmp reason.
     int    extraCount                      = 0;
     float  extraWorld[kMaxDeskExtras][16]  = {};
+
+    // Nonzero when every extra drive is side by side with the others, so each
+    // has room for a label under it.
+    int    extrasInRow                     = 0;
     RECT   extraRectPx[kMaxDeskExtras]     = {};
 
     // Per extra drive under auto-hide: nonzero when it is in the dock rather
@@ -292,6 +303,11 @@ public:
     // show you a differently-shaped part than the composition does.
     static void     ApplyViewTransform (const DeskSceneView & view, float proj[16]);
 
+    // Changes the zoom to `zoom` about the point (`ndcX`, `ndcY`), so what is
+    // under the pointer stays there. At the fitted size and smaller, it zooms
+    // about the center instead, so the whole desk stays centered.
+    static void     ZoomViewAt (DeskSceneView & view, float zoom, float ndcX, float ndcY);
+
     // The fullscreen presentation: a straight-on camera at the closest
     // distance that does not crop the picture, showing the tube alone on
     // black (the composition sets `glassOnly`). Closest means the glass
@@ -318,17 +334,24 @@ public:
     // a composed presentation in its own right, so FR-016 applies within
     // it: each drive's perspective derives from its position under the
     // strip's single camera. Same S_FALSE contract for an empty viewport.
+    // `headroomPx` is the space above the viewport that a drive magnified
+    // under `dock` may grow into. The composition's viewport includes it.
     static HRESULT  ComputeStrip (const RECT             & viewportPx,
                                   UINT                     dpi,
                                   int                      driveCount,
                                   const DeskSceneMetrics & metrics,
                                   DeskSceneComposition   & out,
-                                  float                    gazeDownRad = kGazeDownRad);
+                                  float                    gazeDownRad = kGazeDownRad,
+                                  int                      headroomPx  = 0,
+                                  const DeskDockHover    & dock        = DeskDockHover {});
 
     // The fixed model->world mount: X right stays, model Z (up) becomes world
     // Y, model Y (back) becomes world -Z, uniformly scaled by `scale`, then
     // translated by (tx, ty, tz).
     static void     MakeDeviceWorld (float tx, float ty, float tz, float scale, float out[16]);
+
+    // Whether the window needs room under the desk for the drives' labels.
+    static bool     HasLabelsUnderDesk (const DeskSceneMetrics & metrics, int driveCount);
 
     // The Ctrl+0 inverse: the center (viewport) size at which the emulator
     // picture -- aspect-fitted INSIDE the projected glass, like the image on
@@ -358,7 +381,8 @@ public:
     //
     // Every device sits at TRUE SIZE on one desk surface, and the camera is a
     // seated person's eye -- kViewingDistanceMm back from the monitor's front
-    // plane with the eye kEyeAboveMonitorTopMm above the monitor's top, which
+    // plane with the eye kEyeAboveMonitorTopMm above the monitor's top, and
+    // at most kMaxEyeAboveDeskMm above the desk, which
     // is where a display gets set up. Nothing is scaled or dropped to taste:
     // the drives are seen from a steeper angle than the monitor purely
     // because they stand closer and lower, and the monitor reads nearly
@@ -376,9 +400,17 @@ public:
     // vector is parallel to the gaze and the basis collapses.
     static constexpr float  kOrbitMaxElevRad       = 1.48f;    // ~85 degrees
     static constexpr float  kEyeAboveMonitorTopMm  = 25.0f;
+
+    // The highest a seated person's eye is above the desk. A monitor on a tall
+    // stack, such as an Apple /// and a ProFile, is higher and the eye isn't.
+    static constexpr float  kMaxEyeAboveDeskMm     = 410.0f;
     static constexpr float  kDriveDeskGapMm        = 45.0f;    // monitor front to drive back
 
     static constexpr float  kDriveGapMm            = 32.0f;    // between the two drives
+
+    // How far behind the bottom edge of the Apple ///'s sloped face its top
+    // edge is, from scripts/modelgen/cad_apple3.py.
+    static constexpr float  kApple3FaceTopYMm      = 17.2f;
 
     // Desk space between the stack's right edge and the cassette recorder,
     // and how far the recorder's key end stands forward of the drives'
@@ -398,6 +430,11 @@ public:
     // How far the sliding drives' backs are ahead of the monitor's frontmost
     // point: enough that the two never share a depth.
     static constexpr float  kSlideMonitorGapMm       = 3.0f;
+
+    // How much nearer than the machine the dock's far side is, as a share of the
+    // machine's distance, and the least a dock is scaled to put it there.
+    static constexpr float  kDockForwardMargin     = 0.98f;
+    static constexpr float  kMinDockForwardScale   = 0.1f;
 
     // The share of the frame's half-width the sliding row may fill before it
     // is scaled down to fit, so it never touches the window's sides.
@@ -539,7 +576,64 @@ public:
 
     static float    GetFaceLabelAlpha     (float facing);
 
+    // A model box's bounds on screen. Leaves `outPx` untouched when a corner
+    // doesn't project.
+    static void     ProjectModelBox (const float    world[16],
+                                     const float    boxMin[3],
+                                     const float    boxMax[3],
+                                     const float    viewProj[16],
+                                     const RECT   & viewportPx,
+                                     RECT         & outPx);
+
 private:
+    // A device's box in world space.
+    struct DeviceBox
+    {
+        float  lo[3] = {};
+        float  hi[3] = {};
+    };
+
+    // Two sets of bounds, and the difference matters. `scene` includes each
+    // device's contact-shadow ground clearance and is what the camera fit
+    // must contain, or the shadows are clipped away. `device` is the hardware
+    // alone, and is what the composition REPORTS as its footprint. Ctrl+0
+    // shrink-wraps the window around that footprint, so reporting the padded
+    // bounds sized the window around a skirt of empty floor.
+    //
+    // The camera is fitted to each device's box and not to the box around all
+    // of them: the Apple ///'s keyboard is far in front of the drive beside
+    // it, and the big box has a corner beside the keyboard where the desk is
+    // empty.
+    struct SceneBounds
+    {
+        float                   deviceMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
+        float                   deviceMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        float                   sceneMin[3]  = { FLT_MAX, FLT_MAX, FLT_MAX };
+        float                   sceneMax[3]  = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+        std::vector<DeviceBox>  deviceBoxes;
+        std::vector<DeviceBox>  sceneBoxes;
+
+        void  Add (const float lo[3], const float hi[3], float padSideMm = 0.0f, float padDepthMm = 0.0f);
+    };
+
+    // How much of the view the boxes take, across and down, as tangents from
+    // the gaze, and how far right the eye has to move to center them.
+    struct ViewSpan
+    {
+        bool   isSeen        = false;
+        float  tanLo[2]      = {};
+        float  tanHi[2]      = {};
+        float  centerShiftMm = 0.0f;
+    };
+
+    static ViewSpan GetViewSpan   (const float view[16], const std::vector<DeviceBox> & boxes);
+    static RECT     ProjectBoxes  (const std::vector<DeviceBox> & boxes, const float viewProj[16], const RECT & viewportPx);
+
+    // The camera fit's passes, and the corrections too small to make another.
+    static constexpr int    kFitPasses           = 6;
+    static constexpr float  kFitTanTolerance     = 0.002f;
+    static constexpr float  kFitShiftToleranceMm = 0.5f;
+
     static void     SolveStandoff (const float             sceneMin[3],
                                    const float             sceneMax[3],
                                    float                   eyeY,
@@ -572,30 +666,28 @@ private:
     // Places the cassette recorder beside the stack and grows the bounds.
     static void     PlaceRecorder   (const DeskSceneMetrics & metrics,
                                      float                    frontZ,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out);
+    static float    GetSetBackMm    (DeskDriveModel bottom);
     static void     PlaceStack      (const DeskSceneMetrics & metrics,
                                      DeskDriveSpot            spot,
                                      bool                     everyExtra,
                                      int                      driveCount,
                                      float                    driveZ,
                                      float                    frontZ,
-                                     float                    deviceMin[3],
-                                     float                    deviceMax[3],
-                                     float                    sceneMin[3],
-                                     float                    sceneMax[3],
+                                     SceneBounds            & bounds,
                                      DeskSceneComposition   & out,
                                      bool                     hardDisksOnly = false);
-
-    static void     ProjectModelBox (const float    world[16],
-                                     const float    boxMin[3],
-                                     const float    boxMax[3],
-                                     const float    viewProj[16],
-                                     const RECT   & viewportPx,
-                                     RECT         & outPx);
+    static void     MagnifyStrip    (const DeskSceneMetrics & metrics,
+                                     int                      driveCount,
+                                     int                      headroomPx,
+                                     const DeskDockHover    & dock,
+                                     float                    tanHalfX,
+                                     DeskSceneComposition   & out);
+    static void     PlaceStripRow   (const DeskSceneMetrics & metrics,
+                                     int                      driveCount,
+                                     SceneBounds            & bounds,
+                                     DeskSceneComposition   & out);
 
     // One full composition solve at a specific drive drop; Compute wraps it
     // with the gap-reserving correction. A `slideProgress` of 0 or more
@@ -650,6 +742,30 @@ private:
                                       float                        centerXMm,
                                       float                        extraScale);
 
+    // Moves the dock in front of the machine under the monitor, with no change
+    // to where it is on the screen.
+    static void     BringDockForward (DeskSceneComposition       & out,
+                                      const DeskSceneMetrics     & metrics,
+                                      int                          driveCount,
+                                      const float                  eye[3]);
+    static void     GetNearFarDepth  (const float                  view[16],
+                                      const float                  world[16],
+                                      const float                  boxMin[3],
+                                      const float                  boxMax[3],
+                                      float                      & ioNear,
+                                      float                      & ioFar);
+    static void     ApplyWorld       (const float                  transform[16],
+                                      float                        ioWorld[16]);
+
+    // The bottom edge a docked device grows about: its back on the desk,
+    // which is clear of the monitor, or its front on the strip, which is
+    // where its label is.
+    enum class DockPivot
+    {
+        Back,
+        Front,
+    };
+
     // Grows the docked devices near the pointer, as a macOS dock does, and
     // spreads the row to make room. `tanHalfX` and `viewportPx` map the
     // pointer into the view.
@@ -658,7 +774,8 @@ private:
                                       int                          driveCount,
                                       const DeskDockHover        & dock,
                                       float                        tanHalfX,
-                                      const RECT                 & viewportPx);
+                                      const RECT                 & viewportPx,
+                                      DockPivot                    pivot = DockPivot::Back);
 
     // The scale of the first docked device at rest.
     static float    GetDockRestScale (const DeskSceneComposition & comp,
@@ -682,7 +799,12 @@ private:
                                       const std::vector<DxuiMagnifiedItem>          & row,
                                       float                                           pointerX,
                                       float                                           strength,
-                                      float                                           reach);
+                                      float                                           reach,
+                                      DockPivot                                       pivot);
+
+    // Collapses a drive of the pair that is not drawn: a zero world matrix
+    // and empty screen rects, so it is neither drawn nor hit.
+    static void     HideDrive          (DeskSceneComposition & out, int drive);
 
     // The drives' and recorder's screen rects and the drives' label anchors.
     static void     ProjectDeviceRects (DeskSceneComposition     & out,

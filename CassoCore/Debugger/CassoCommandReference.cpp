@@ -76,6 +76,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BPMW",        H::Breakpoints,        "BPMW addr[,len|:last] [BEFORE|AFTER] [IF expr]", "Stop on a write to memory"                                                               },
     { "BPR",         H::Breakpoints,        "BPR reg [op] value",                             "Stop when a register meets a condition"                                                  },
     { "BPLOAD",      H::Breakpoints,        "BPLOAD file",                                    "Replace the breakpoints with the ones a BPSAVE script sets"                              },
+    { "BPREG",       H::Breakpoints,        "BPREG BANK|ENV|ZP [value|BIT n [0|1]] [IF expr]", "Stop when the Apple ///'s bank, environment, or zero page register changes"              },
     { "BPSAVE",      H::Breakpoints,        "BPSAVE file",                                    "Save the breakpoints as a script"                                                        },
     { "BPV",         H::Breakpoints,        "BPV line[,len|:last]|OFF",                       "Stop at a video scanline"                                                                },
     { "BPX",         H::Breakpoints,        "BPX addr[,len|:last]|file:line [IF expr]",       "Set an execution breakpoint, as BP does"                                                 },

@@ -321,6 +321,14 @@
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="Woz35FileTests.cpp" />
+    <ClCompile Include="Apple3BootCheckTests.cpp" />
+    <ClCompile Include="Apple3FrameTests.cpp" />
+    <ClCompile Include="Apple3Guest.cpp" />
+    <ClCompile Include="Apple3ConfidenceTests.cpp" />
+    <ClCompile Include="Apple3SosTests.cpp" />
+    <ClCompile Include="Apple3HistoryTests.cpp" />
+    <ClCompile Include="Apple3DiskBreakpointTests.cpp" />
+    <ClCompile Include="Apple3UtilitiesTests.cpp" />
     <ClCompile Include="PlatterZoomTimingTests.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -340,6 +348,7 @@
     <ClInclude Include="ParallelRun.h" />
     <ClInclude Include="SharedBoot.h" />
     <ClInclude Include="Pch.h" />
+    <ClInclude Include="Apple3Guest.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">

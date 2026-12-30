@@ -3,6 +3,7 @@
 #include "Core/IntRange.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/SymbolDescriptions.h"
@@ -65,11 +66,13 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
 
 
+    disassembler.SetMachine (target.GetDisassemblyMachine (true, session.GetSeparator()));
+
     while ((int) data.lines.size() < count && (!last.has_value() || address <= *last) && address <= 0xFFFF)
     {
         DisassemblyLine  line;
         DataBlockEntry   block;
-        Byte             bytes[Disassembler::kMaxInstructionBytes] = {};
+        Byte             bytes[Disassembler::kInlineCallBytes] = {};
 
 
 
@@ -187,7 +190,7 @@ void DataDirectiveHandlers::ChooseOperandSymbol (DebugSession & session, Disasse
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataDirectiveHandlers::ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line)
+void DataDirectiveHandlers::ChooseOperandSymbol (const SymbolTable & symbols, const Microcode * instructionSet, DisassemblyLine & line, const DebugAddress & resolved)
 {
     SymbolTableId               table          = SymbolTableId::Main;
     std::vector<std::string>    names;
@@ -198,7 +201,7 @@ void DataDirectiveHandlers::ChooseOperandSymbol (const SymbolTable & symbols, co
     if (line.instruction.operandAddress < kIoFirst || line.instruction.operandAddress > kIoLast ||
         instructionSet == nullptr || line.instruction.bytes.empty())
     {
-        symbols.TryFindName (line.instruction.operandAddress, line.operandSymbol, table);
+        symbols.TryFindAccessName (line.instruction.operandAddress, resolved, line.operandSymbol, table);
         return;
     }
 
@@ -262,13 +265,12 @@ void DataDirectiveHandlers::Define (DebugSession & session, const DebugCommand &
 
     if (name.empty())
     {
-        session.GetSymbols().TryFindName (command.a1, name, table);
+        session.GetSymbols().TryFindAccessName (command.a1, session.MakeCommandAddress (command.a1), name, table);
     }
 
-    session.GetDataBlocks().Add (name, command.a1, last, kind, perLine, command.level.value_or (session.GetLevels().GetNewItemLevel()));
-    session.GetDataBlocks().TryFindAt (command.a1, entry);
+    entry = session.GetDataBlocks().Add (name, session.MakeCommandAddress (command.a1), last, kind, perLine, command.level.value_or (session.GetLevels().GetNewItemLevel()));
 
-    list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind });
+    list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind, entry.space });
     reply.data = list;
 }
 
@@ -294,7 +296,7 @@ void DataDirectiveHandlers::Remove (DebugSession & session, const DebugCommand &
         return;
     }
 
-    session.RemoveData (command.a1, last);
+    session.RemoveData (session.MakeCommandAddress (command.a1), last);
     ListBlocks (session, reply);
 }
 
@@ -316,7 +318,7 @@ void DataDirectiveHandlers::ListBlocks (DebugSession & session, Reply & reply)
 
     for (const DataBlockEntry & entry : session.GetDataBlocks().GetAll())
     {
-        list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind });
+        list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind, entry.space });
     }
 
     reply.data = list;

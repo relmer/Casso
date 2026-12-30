@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/WatchesPane.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/WatchEdits.h"
 #include "Ui/Debugger/WatchActions.h"
@@ -167,6 +168,7 @@ void WatchesPane::Configure()
     {
         columns.back().column.stretch = false;
         columns.push_back ({ { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left }, false, false });
+        columns.push_back ({ { L"Bank", 0, false, DxuiTextHAlign::Left, false }, false, false });
     }
 
     m_grid->SetGridColumns (std::move (columns));
@@ -379,6 +381,11 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     m_rows.clear();
     m_cRows.clear();
     m_cKeys.clear();
@@ -390,6 +397,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
                                   : !watch.expression.empty() ? DxuiListView::Cell { TextEncoding::NarrowToWide (watch.expression) }
                                   :                             DxuiListView::Cell { std::format (L"${:04X}", watch.address) };
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (watch.value) };
+        DxuiListView::Cell  bank;
 
         //  A C value that expands has its expander before its name.
         if (!watch.cRows.empty())
@@ -444,13 +452,16 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
         //  The expression edits as its address or BASIC name; a BASIC watch's
         //  value is the program's to change.
-        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)), MakeTypeCell (ProjectLevelText::GetColumnText (watch.level)) },
+        bank.text = watch.basicName.empty() ? TextEncoding::NarrowToWide (BankColumnText::Format (watch.space, watch.address, watch.address)) : std::wstring();
+        bank.dim  = !watch.enabled;
+
+        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)), MakeTypeCell (ProjectLevelText::GetColumnText (watch.level)), bank },
                           { std::wstring(),
                             !watch.basicName.empty()  ? TextEncoding::NarrowToWide (watch.basicName)
                             : !watch.expression.empty() ? TextEncoding::NarrowToWide (watch.expression)
                             :                             std::format (L"{:04X}", watch.address),
                             TextEncoding::NarrowToWide (watch.value) },
-                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true, true } });
+                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true, true, true } });
         m_rows.push_back ({ RowKind::Manual, watch.id });
 
         if (!watch.cRows.empty())
@@ -481,7 +492,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     }
 
     AddExpanderSlots (rows);
-    AddKeptForCells  (rows);
+    AddLastCells     (rows);
 
     //  As in Visual Studio, the grid's last row adds a watch: an expression
     //  typed into it in place becomes one.
@@ -495,18 +506,18 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::AddKeptForCells
+//  WatchesPane::AddLastCells
 //
-//  Adds an empty last cell to each heading and C row, a heading's in the
-//  heading's color.
+//  Adds empty cells for the Keep for and Bank columns to each row without
+//  them, a heading's in the heading's color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WatchesPane::AddKeptForCells (std::vector<DxuiEditableGrid::GridRow> & rows)
+void WatchesPane::AddLastCells (std::vector<DxuiEditableGrid::GridRow> & rows)
 {
     for (DxuiEditableGrid::GridRow & row : rows)
     {
-        if (row.cells.size() == kKeptForColumn)
+        while (row.cells.size() < kBankColumn)
         {
             DxuiListView::Cell  blank = { L"" };
 
@@ -1180,7 +1191,8 @@ DxuiListView::Cell WatchesPane::MakeTypeCell (const std::wstring & text) const
 //  WatchesPane::GetAutoType
 //
 //  An automatic watch's kind, from its key in the snapshot: memory shown
-//  by a symbol is a symbol, as a watch typed by the symbol's name is.
+//  by a symbol is a symbol, as a watch typed by the symbol's name is. A
+//  symbol has its address after it, and an address alone has no space.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1188,7 +1200,7 @@ std::wstring WatchesPane::GetAutoType (const std::string & key, const std::strin
 {
     return key.starts_with ("R:")                    ? L"Register"
          : key.starts_with ("F:")                    ? L"Flag"
-         : !label.empty() && !label.starts_with ('$') ? L"Symbol"
+         : label.find (' ') != std::string::npos     ? L"Symbol"
          :                                             L"Memory";
 }
 
@@ -2062,7 +2074,7 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
     {
         std::string  hex = snapshot->autoWatches[(size_t) what.index].key.substr (2);
 
-        m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
+        m_memory.AddShowInItems (((hex.find (DebugAddress::kColon) == std::string::npos) ? L"$" : L"") + TextEncoding::NarrowToWide (hex), hex, items);
     }
 
     if (what.kind != RowKind::Heading)

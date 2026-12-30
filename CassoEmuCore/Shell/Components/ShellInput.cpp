@@ -21,6 +21,7 @@
 #include "Seams/Win32KeyboardLayoutInfo.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Config/DiskSettings.h"
 
 
@@ -76,6 +77,8 @@ void ShellInput::ReleaseGuestKeys()
     m_appleModifierContribution = GamePortContribution();
     m_gamePortMixer.ReleaseSource (GamePortSource::AppleModifierKeys);
     m_gamePortMixer.ReleaseSource (GamePortSource::FireKeys);
+    m_isLeftWindowsDown  = false;
+    m_isRightWindowsDown = false;
 
     // A machine switch holds the lock exclusively while it replaces the
     // devices; the new machine starts with every key up anyway.
@@ -99,6 +102,14 @@ void ShellInput::ReleaseGuestKeys()
     {
         m_machine.GetRefs().keyboard->SetKeyDown (false);
         m_machine.GetRefs().keyboard->EndKeyRepeat();
+    }
+
+    if (m_machine.GetApple3() != nullptr)
+    {
+        m_machine.GetApple3()->GetKeyboard().SetShift   (false);
+        m_machine.GetApple3()->GetKeyboard().SetControl (false);
+        m_machine.GetApple3()->GetKeyboard().SetApple1  (false);
+        m_machine.GetApple3()->GetKeyboard().SetApple2  (false);
     }
 }
 
@@ -217,6 +228,41 @@ void ShellInput::ApplyAppleModifierKeys (WPARAM vk, bool keyDown)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyApple3ModifierKeys
+//
+//  Copies the host's modifier state to the Apple ///'s KB port: Shift to
+//  Shift, Ctrl to Control, Open Apple to Apple 1, Closed Apple to Apple 2,
+//  and Caps Lock to Alpha Lock. A no-op on any other machine, and behind
+//  live, where the KB port has the keys of that moment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellInput::ApplyApple3ModifierKeys()
+{
+    Apple3System          * apple3       = m_machine.GetApple3();
+    bool                    hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+    HostInputGate::Entry    gate;
+
+
+
+    if (apple3 == nullptr || !m_machine.GetHostInput().GetGate().TryEnter (gate))
+    {
+        return;
+    }
+
+    apple3->GetKeyboard().SetShift     (DxuiInputState::IsKeyDown (VK_SHIFT));
+    apple3->GetKeyboard().SetControl   (DxuiInputState::IsKeyDown (VK_CONTROL));
+    apple3->GetKeyboard().SetApple1    (IsAppleKeyDown (AppleKeyId::Open));
+    apple3->GetKeyboard().SetApple2    (IsAppleKeyDown (AppleKeyId::Closed));
+    apple3->GetKeyboard().SetAlphaLock (hostCapsLock);
 }
 
 
@@ -363,12 +409,23 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
         // key from Ctrl+I, which sends the same $09 -- so the character is
         // swallowed. Set on repeats too, since each repeated keydown brings
         // its own character along. Nothing here depends on that character
-        // actually arriving: OnKeyDown clears the flag on the way in, so an
-        // Alt-held TAB or Escape, whose WM_SYSCHAR never reaches OnChar,
-        // cannot leave it armed for the next key.
+        // actually arriving: OnKeyDown clears the flag on the way in, so it
+        // is never armed for the next key.
         if (isSpecial && AppleKeyMapping::DoesSpecialKeySynthesizeChar (specialKey))
         {
             m_host.SwallowNextChar();
+        }
+
+        // The Apple ///'s keypad keys send their own codes, bit 7 set, so the
+        // character Windows makes from the key is swallowed.
+        if (m_machine.GetApple3() != nullptr && Apple3Keyboard::GetStrokeForKeypadVk (vk).isValid)
+        {
+            m_host.SwallowNextChar();
+
+            if (!ev.repeat)
+            {
+                m_machine.GetApple3()->GetKeyboard().PressStroke (Apple3Keyboard::GetStrokeForKeypadVk (vk));
+            }
         }
 
         // Arrows / TAB / Escape / DELETE are delivered as KEYS, and the
@@ -465,7 +522,7 @@ bool ShellInput::IsDrivingJoystickFromKeys() const
 
 bool ShellInput::HasGamePort() const
 {
-    return m_machine.GetRefs().iieSoftSwitches != nullptr || m_machine.GetRefs().gamePort != nullptr;
+    return m_machine.GetRefs().iieSoftSwitches != nullptr || m_machine.GetRefs().gamePort != nullptr || m_machine.GetApple3() != nullptr;
 }
 
 
@@ -506,13 +563,54 @@ bool ShellInput::IsWithheldFromKeyboard (WPARAM vk) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellInput::GetAppleKeyFamily
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyFamily ShellInput::GetAppleKeyFamily() const
+{
+    return (m_machine.GetApple3() != nullptr) ? AppleKeyFamily::Apple3 : AppleKeyFamily::AppleII;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellInput::IsHostKeyDown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellInput::IsHostKeyDown (int vk) const
+{
+    bool  isDown = false;
+
+
+
+    switch (vk)
+    {
+    case VK_LWIN: isDown = m_isLeftWindowsDown;             break;
+    case VK_RWIN: isDown = m_isRightWindowsDown;            break;
+    default:      isDown = DxuiInputState::IsKeyDown (vk);  break;
+    }
+
+    return isDown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellInput::IsAppleKeyDown
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellInput::IsAppleKeyDown (AppleKeyId key) const
 {
-    return m_machineKeys.IsAppleKeyDown (DxuiInputState::IsKeyDown, GetAppleKeyFamily(), key);
+    return m_machineKeys.IsAppleKeyDown ([this] (int vk) { return IsHostKeyDown (vk); }, GetAppleKeyFamily(), key);
 }
 
 
@@ -547,7 +645,7 @@ MachineKeyFacts ShellInput::GetMachineKeyFacts() const
 
 
     facts.displayName  = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
-    facts.hasAppleKeys = m_machine.GetRefs().iieKeyboard != nullptr;
+    facts.hasAppleKeys = m_machine.GetRefs().iieKeyboard != nullptr || m_machine.GetApple3() != nullptr;
     facts.hasGamePort  = HasGamePort();
     facts.family       = GetAppleKeyFamily();
 
@@ -585,10 +683,21 @@ void ShellInput::RouteKeyToGamePort (const DxuiKeyEvent & ev)
 
 
 
+    if (vk == VK_LWIN)
+    {
+        m_isLeftWindowsDown = ev.kind == DxuiKeyEventKind::Down;
+    }
+    else if (vk == VK_RWIN)
+    {
+        m_isRightWindowsDown = ev.kind == DxuiKeyEventKind::Down;
+    }
+
     if (m_machine.GetRefs().keyboard == nullptr)
     {
         return;
     }
+
+    ApplyApple3ModifierKeys();
 
     if (ev.kind == DxuiKeyEventKind::Down)
     {
@@ -670,7 +779,10 @@ Byte ShellInput::MapHostCharToApple (WPARAM ch)
         code = m_machine.GetRefs().iieKeyboard->MapTypedChar (code);
     }
 
-    return CapsLockTracker::ApplyCapsLock (code, m_capsLock.IsOn (hostCapsLock));
+    // The Apple ///'s encoder sends a letter's code the same way in either
+    // case, and SOS reads Alpha Lock from the KB port, so the letter keeps
+    // the case Shift gives it.
+    return CapsLockTracker::ApplyCapsLock (code, m_machine.GetApple3() == nullptr && m_capsLock.IsOn (hostCapsLock));
 }
 
 
@@ -867,12 +979,14 @@ void ShellInput::UpdateJoystickButtonsFromKeys()
     // print on the way out. Foreground reads normally (no added latency); not
     // foreground leaves the buttons released. Matches the input gate used
     // elsewhere (GetForegroundWindow() != m_host.GetMainWindow()).
+    // The Apple ///'s Apple keys are on the keyboard's KB port, not on the
+    // joystick's switches, so Alt is not a fire button there.
     if (GetForegroundWindow() == m_host.GetMainWindow())
     {
         isButton0Down = IsJoystickButtonDown (0);
         isButton1Down = IsJoystickButtonDown (1);
-        isOpenDown    = IsAppleKeyDown (AppleKeyId::Open);
-        isClosedDown  = IsAppleKeyDown (AppleKeyId::Closed);
+        isOpenDown    = m_machine.GetApple3() == nullptr && IsAppleKeyDown (AppleKeyId::Open);
+        isClosedDown  = m_machine.GetApple3() == nullptr && IsAppleKeyDown (AppleKeyId::Closed);
     }
 
     buttons = InputModeRules::GetFireKeyButtons (isButton0Down, isButton1Down, isOpenDown, isClosedDown,
@@ -1756,10 +1870,21 @@ void ShellInput::ConnectGamePort()
         targets.iieSwitches = m_machine.GetRefs().iieSoftSwitches;
         targets.iieKeyboard = m_machine.GetRefs().iieKeyboard;
         targets.joyport     = m_machine.GetJoyport();
+        targets.apple3      = (m_machine.GetApple3() != nullptr) ? &m_machine.GetApple3()->GetAnalogInputs() : nullptr;
 
         if (definition != nullptr)
         {
             targets.axisCount = static_cast<size_t> (definition->gamePortAxisCount);
+        }
+
+        for (size_t port = 0; port < targets.apple3Players.size(); port++)
+        {
+            const PortConfig  * joystick = m_machine.GetConfig().FindPort (kpszJoystickPortNames[port]);
+
+            if (joystick != nullptr)
+            {
+                targets.apple3Players[port] = MachineConfig::GetJoystickPortPlayer (joystick->device, port);
+            }
         }
 
         return targets;

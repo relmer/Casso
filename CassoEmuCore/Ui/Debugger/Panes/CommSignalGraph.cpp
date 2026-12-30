@@ -898,6 +898,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 {
     DxuiFontHandle  font   = theme.BodyFont();
     std::wstring    time   = CommGraph::FormatTime (m_first, m_scale);
+    std::wstring    span;
     std::wstring    label;
     float           size   = m_scaler.ToPxf (font.sizeDip);
     float           height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
@@ -958,7 +959,8 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     PaintLines (painter, theme, y);
 
-    if (time.empty())
+    //  A graph of no entries has no time to show.
+    if (time.empty() && !m_scale.times.empty())
     {
         time = std::format (L"Cycle {}", DebuggerStatusText::FormatCount (m_first));
     }
@@ -967,7 +969,12 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                           theme.ForegroundMuted(), size, font.face, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    hr = text.DrawString (CommGraph::FormatSpan (m_last - m_first, m_scale).c_str(), left + labelW, y, width - labelW - m_scaler.ToPxf (4.0f), axisH,
+    if (!m_scale.times.empty())
+    {
+        span = CommGraph::FormatSpan (m_last - m_first, m_scale);
+    }
+
+    hr = text.DrawString (span.c_str(), left + labelW, y, width - labelW - m_scaler.ToPxf (4.0f), axisH,
                           theme.ForegroundMuted(), size, font.face, DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 

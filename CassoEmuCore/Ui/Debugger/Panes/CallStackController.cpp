@@ -88,7 +88,7 @@ void CallStackController::CreateControls()
     m_model = std::make_unique<CallStackPane> (
         m_list, m_button,
         [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); },
-        [this] (Word address)                        { m_paneNavigator.GoToCode (address); },
+        [this] (const DebugAddress & at)             { m_paneNavigator.GoToCodeInBank (at); },
         [this] (Word line)                           { m_paneNavigator.ShowBasicLine (line); });
 
     m_model->SetPascalFrameAction ([this] (size_t frame)
@@ -213,7 +213,7 @@ bool CallStackController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     if (!frame.basicLine.has_value() && !frame.pascalFrame.has_value())
     {
-        items.push_back ({ L"Show call site", [this, at = frame.address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Show call site", [this, at = DebugAddress::MakeInSpace (frame.space, frame.address)] { m_paneNavigator.GoToCodeInBank (at); } });
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, frame.address, items);
     }
 

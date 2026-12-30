@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Seams/Win32Apple3KeyHook.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
@@ -31,6 +32,7 @@
 
 
 
+class Apple3Video;
 class ClipboardManager;
 struct DeskDrive;
 struct DriveAddress;
@@ -135,13 +137,15 @@ public:
     EmulatorShell();
     ~EmulatorShell();
 
+    // An image for each slot 6 drive from the command line; empty for none.
+    using DiskPaths = std::array<std::string, DiskBayTable::kDriveCount>;
+
     HRESULT Initialize (
         HINSTANCE              hInstance,
         const wstring        & machineName,
         const MachineConfig  & config,
-        const string    & disk1Path,
-        const string    & disk2Path,
-        const string    & tapePath = {});
+        const DiskPaths      & diskPaths,
+        const string         & tapePath = {});
 
     int RunMessageLoop();
 
@@ -347,6 +351,7 @@ private:
     //  reach a dead object.
     static EmulatorShell *  s_pNotifyShell;
     DxuiMessageResult  OnChar          (WPARAM ch, LPARAM lParam) override;
+    DxuiMessageResult  OnSysChar       (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnCommand       (WORD commandId) override;
 
     //  One disk inspector window and the host for its disk.
@@ -416,6 +421,7 @@ private:
     DxuiMessageResult  OnAppMessage          (UINT msg, WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnSetCursor           (WORD hitTest) override;
     DxuiMessageResult  OnActivateApp         (bool active) override;
+    DxuiMessageResult  OnSetFocus            () override;
     DxuiMessageResult  OnInputLanguageChange () override;
     DxuiMessageResult  OnKillFocus           () override;
 
@@ -623,7 +629,7 @@ private:
     std::atomic<bool>              m_isInstallTurbo      { false };
     AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
     TurboDisplayHold               m_turboDisplay;       // CPU thread only
-    ICpuClockScaler              * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
+    const void                   * m_governedSource      = nullptr;   // the accelerator or Apple /// m_slowdownGovernor was reset for
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();
@@ -700,12 +706,12 @@ private:
     // drive 1...".
     static std::shared_ptr<const DxuiCommand>  MakeRelabeled (const std::shared_ptr<const DxuiCommand> & command, const wchar_t * label);
 
-    // A drive's (0 or 1) or the recorder's (kStorageMenuRecorder) right-click
+    // A drive's (0 to 3) or the recorder's (kStorageMenuRecorder) right-click
     // menu, at a client point.
     // A 3.5-inch drive or hard disk on the desk is kStorageMenuDeskExtra plus
     // its index; one on the drive bar is kStorageMenuBar plus its class times
     // ShellDeskScene::kBarDropClassStride plus its place in the class.
-    static constexpr int  kStorageMenuRecorder  = 2;
+    static constexpr int  kStorageMenuRecorder  = DiskBayTable::kDriveCount;
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
     void    ShowStorageContextMenu    (int device, int x, int y);
@@ -761,6 +767,10 @@ private:
     const MachineChromeFacts  & GetChromeFacts            () const { return m_chromeFacts; }
     void                        RefreshMachineChromeFacts ();
 
+    // Turns the keyboard hook on while the main window has the focus and Windows
+    // would act on one of the machine's keys, and off otherwise.
+    void                        UpdateApple3KeyHook       ();
+
 
 public:
 
@@ -809,6 +819,9 @@ private:
     // (nullptr on ][/][+, where the bus serves it). Used by the clipboard text
     // scrape to read the main half.
     const Byte *  GetMainRamBuffer() const;
+
+    // The Apple ///'s display, or nullptr on an Apple II.
+    const Apple3Video *  GetApple3Video() const;
 
     // Base directory for user preferences. SettingsPanel.CommitApply
     // uses this as the fallback save path when the unified store is not
@@ -869,10 +882,12 @@ public:
     static DropAction  GetDropAction           (int tag, const std::wstring & path);
 
 private:
-    void               OnFileDropped           (int tag, const std::wstring & path);
-    void               LoadDroppedBasic        (const std::wstring & path);
-    void               RegisterScreenDropTarget();
-    std::wstring       GetDropDriveLabel       (int tag);
+    void          OnFileDropped              (int tag, const std::wstring & path);
+    void          LoadDroppedBasic           (const std::wstring & path);
+    bool          TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
+    bool          IsBusinessBasicMachine     ();
+    void          RegisterScreenDropTarget   ();
+    std::wstring  GetDropDriveLabel          (int tag);
 
     // The drive under a drop tag, when it takes a disk while the machine
     // runs, and whether it takes the image.
@@ -1101,6 +1116,10 @@ private:
     // The window's placement and size, title, icon, accelerators, OLE and
     // drag-drop target.
     std::unique_ptr<ShellWindow>  m_window;
+
+    // Open Apple+Escape for the Apple ///. Windows switches windows for
+    // Alt+Escape otherwise.
+    Win32Apple3KeyHook            m_apple3KeyHook;
 
 
 protected:

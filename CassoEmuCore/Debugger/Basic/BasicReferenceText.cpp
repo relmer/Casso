@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Debugger/Basic/BasicReferenceText.h"
+#include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 
 #include "ApplesoftTokenizer.h"
 
@@ -14,8 +17,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-BasicReferenceText::BasicReferenceText (const std::string & text, const ReadValue * readValue) :
-    m_readValue (readValue)
+BasicReferenceText::BasicReferenceText (const std::string & text, const ReadValue * readValue, bool hasLongNames) :
+    m_readValue    (readValue),
+    m_hasLongNames (hasLongNames)
 {
     std::ranges::copy_if   (text, std::back_inserter (m_text), [] (char ch) { return ch != ' '; });
     std::ranges::transform (m_text, m_text.begin(), [] (char ch) { return (char) std::toupper ((unsigned char) ch); });
@@ -31,14 +35,14 @@ BasicReferenceText::BasicReferenceText (const std::string & text, const ReadValu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicReferenceText::IsReference (const std::string & text)
+bool BasicReferenceText::IsReference (const std::string & text, bool hasLongNames)
 {
-    BasicReferenceText  reader (text, nullptr);
+    BasicReferenceText  reader (text, nullptr, hasLongNames);
     BasicReference      reference;
 
 
 
-    return ApplesoftProgram::TryParseReference (text, reference) ||
+    return BasicProgramFactory::TryParseReference (text, reference) ||
            (reader.TryReadReference (reference, false) && reader.m_at == reader.m_text.size());
 }
 
@@ -52,13 +56,15 @@ bool BasicReferenceText::IsReference (const std::string & text)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicReferenceText::TryResolve (const std::string & text, const ReadValue & readValue, BasicReference & reference)
+bool BasicReferenceText::TryResolve (const std::string & text, const ReadValue & readValue, BasicReference & reference, bool hasLongNames)
 {
-    BasicReferenceText  reader (text, &readValue);
+    BasicReferenceText  reader    (text, &readValue, hasLongNames);
+    bool                isLiteral = hasLongNames ? BusinessBasicProgram::TryParseReference (reader.m_text, reference)
+                                                 : ApplesoftProgram::TryParseReference (text, reference);
 
 
 
-    return ApplesoftProgram::TryParseReference (text, reference) ||
+    return isLiteral ||
            (reader.TryReadReference (reference, false) && reader.m_at == reader.m_text.size());
 }
 
@@ -71,7 +77,9 @@ bool BasicReferenceText::TryResolve (const std::string & text, const ReadValue &
 //  BasicReferenceText::TryReadReference
 //
 //  A name, its type's sign, and any subscripts, each truncated to a whole
-//  number as Applesoft truncates it.
+//  number as Applesoft truncates it. The reference's name is as the
+//  interpreter's IBasicProgram has it: two characters and the sign for
+//  Applesoft, and the whole name alone for Business BASIC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -89,21 +97,22 @@ bool BasicReferenceText::TryReadReference (BasicReference & reference, bool isSu
         return false;
     }
 
-    while (m_at < m_text.size() && std::isalnum ((unsigned char) m_text[m_at]))
+    while (m_at < m_text.size() && (std::isalnum ((unsigned char) m_text[m_at]) || (m_hasLongNames && IsAt ('.'))))
     {
         name += m_text[m_at++];
     }
 
-    reference.name = name.substr (0, 2);
+    reference.name = m_hasLongNames ? name : name.substr (0, 2);
 
-    if (IsAt ('%') || IsAt ('$'))
+    if (IsAt ('%') || IsAt ('$') || (m_hasLongNames && IsAt ('&')))
     {
-        reference.type  = IsAt ('%') ? BasicType::Integer : BasicType::String;
-        reference.name += m_text[m_at];
+        reference.type  = IsAt ('%') ? BasicType::Integer : IsAt ('$') ? BasicType::String : BasicType::LongInteger;
+        reference.name += m_hasLongNames ? std::string() : m_text.substr (m_at, 1);
         name           += m_text[m_at++];
     }
 
-    if (isSubscript ? HasKeyword (name) : IsFunction (name))
+    //  Applesoft finds a keyword anywhere in a name.
+    if ((isSubscript && !m_hasLongNames) ? HasKeyword (name) : IsFunction (name))
     {
         return false;
     }

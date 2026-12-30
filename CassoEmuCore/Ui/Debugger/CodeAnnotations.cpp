@@ -160,6 +160,17 @@ DebuggerViewSnapshot::AnnotationParts CodeAnnotations::GetAnnotationParts (Debug
         }
     }
 
+    //  An access through an extension byte is to another bank, so the line
+    //  has that bank's address and byte.
+    if (touches.extendedAt.has_value() && !parts.operandValue.empty())
+    {
+        std::string  place = touches.extendedAt->Format (session.GetSeparator());
+
+
+        isIo               = false;
+        parts.operandValue = session.GetTarget().TryPeek (*touches.extendedAt, value) ? std::format ("{}={:02X}", place, value) : place;
+    }
+
     //  A zero-page pointer's high byte wraps within the zero page, as the
     //  6502 reads it.
     next = (pointer <= kZeroPageLast) ? (Word) ((pointer + 1) & kZeroPageLast) : (Word) (pointer + 1);
@@ -239,9 +250,18 @@ std::string CodeAnnotations::GetEffect (DebugSession & session, const Cpu6502Reg
 {
     //  A write to a soft switch stores no byte: it operates the machine, and
     //  what it operates is what the line should say (FR-112).
-    auto  describeWrite = [&session] (Word address) -> std::string
+    auto  describeWrite = [&session, &touches] (const ShadowCpu::Write & write) -> std::string
     {
         std::vector<std::string>  names;
+        Word                      address = write.address;
+
+        //  A write through an extension byte is to the other bank's address.
+        if (write.isExtended && touches.extendedAt.has_value())
+        {
+            std::string  place = touches.extendedAt->Format (session.GetSeparator());
+
+            return write.isUnknown ? place + "=?" : std::format ("{}={:02X}", place, write.value);
+        }
 
         if (session.GetTarget().GetRegion (address) != MemoryRegion::Io)
         {

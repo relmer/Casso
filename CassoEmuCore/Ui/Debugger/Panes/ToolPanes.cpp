@@ -9,6 +9,7 @@
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/ReplyJson.h"
@@ -234,7 +235,8 @@ SymbolsPane::SymbolsPane (const DebuggerPaneParts & parts, Kind kind) :
 void SymbolsPane::Configure()
 {
     m_list->SetColumns ({ { L"Symbol",  0, false, DxuiTextHAlign::Left },
-                          { L"Address", 0, true,  DxuiTextHAlign::Left } });
+                          { L"Address", 0, true,  DxuiTextHAlign::Left },
+                          { L"Bank",    0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetMultiSelect           (true);
@@ -257,7 +259,7 @@ void SymbolsPane::Configure()
         }
         else if (each != nullptr)
         {
-            m_paneNavigator.GoToCode (each->address);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (each->space, each->address));
         }
     });
 
@@ -363,6 +365,11 @@ void ToolListPane::AddKeepForItems (const LatestSnapshot & latest, IPaneCommands
 
 void SymbolsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     if (snapshot.symbols == nullptr || (snapshot.symbols == m_symbols && snapshot.symbolFiles == m_files))
     {
         return;
@@ -465,7 +472,7 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (each != nullptr)
     {
-        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = DebugAddress::MakeInSpace (each->space, each->address)] { m_paneNavigator.GoToCodeInBank (at); } });
         items.push_back ({ L"Remove", [this, rows = GetActedRows (row)] { RemoveRows (rows); } });
     }
 
@@ -586,7 +593,7 @@ SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::Symb
         {
             if (symbol.table == table.id)
             {
-                rows.push_back ({ table.name, symbol.name, symbol.address, symbol.isConstant });
+                rows.push_back ({ table.name, symbol.name, symbol.address, symbol.isConstant, symbol.space });
             }
         }
 
@@ -667,7 +674,8 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::v
     for (const Row & row : rows)
     {
         cells.push_back ({ { TextEncoding::NarrowToWide (row.name) },
-                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) } });
+                           { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) },
+                           { row.isConstant ? std::wstring() : TextEncoding::NarrowToWide (BankColumnText::Format (row.space, row.address, row.address)) } });
     }
 
     return cells;
@@ -755,7 +763,8 @@ void BookmarksPane::Configure()
     m_list->SetColumns ({ { L"Bookmark", 0, false, DxuiTextHAlign::Left },
                           { L"Address",  0, false, DxuiTextHAlign::Left },
                           { L"Symbol",   0, false, DxuiTextHAlign::Left },
-                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left } });
+                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left },
+                          { L"Bank",     0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -786,6 +795,11 @@ void BookmarksPane::Configure()
 
 void BookmarksPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     m_bookmarks = GetSorted (snapshot.bookmarks, snapshot.symbols.get(), m_sort, m_isReverse);
     m_list->SetRows (GetCells (m_bookmarks, snapshot.symbols.get()));
     ShowNewListRow();
@@ -1006,7 +1020,8 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
     for (const DebuggerViewSnapshot::WatchLine & bookmark : bookmarks)
     {
         cells.push_back ({ { std::format (L"#{}", bookmark.id) }, { std::format (L"${:04X}", bookmark.address) },
-                           { TextEncoding::NarrowToWide (FindSymbolName (symbols, bookmark.address)) }, { ProjectLevelText::GetColumnText (bookmark.level) } });
+                           { TextEncoding::NarrowToWide (FindSymbolName (symbols, bookmark.address)) }, { ProjectLevelText::GetColumnText (bookmark.level) },
+                           { TextEncoding::NarrowToWide (BankColumnText::Format (bookmark.space, bookmark.address, bookmark.address)) } });
     }
 
     if (cells.empty())
@@ -1097,7 +1112,8 @@ void DataBlocksPane::Configure()
     m_list->SetColumns ({ { L"Name",  0, false, DxuiTextHAlign::Left },
                           { L"Range", 0, false, DxuiTextHAlign::Left },
                           { L"Kind",  0, false, DxuiTextHAlign::Left },
-                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left } });
+                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left },
+                          { L"Bank",  0, false, DxuiTextHAlign::Left, false } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -1119,7 +1135,7 @@ void DataBlocksPane::Configure()
 
         if (block.has_value())
         {
-            m_paneNavigator.GoToCode (block->first);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (block->space, block->first));
         }
     });
 }
@@ -1146,6 +1162,11 @@ void DataBlocksPane::Apply (const DebuggerViewSnapshot & snapshot)
     }
 
     m_filters.SetValues (kKindColumn, kinds);
+
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
 
     m_blocks = GetSorted (snapshot.dataBlocks, m_sort, m_isReverse);
     std::erase_if (m_blocks, [this] (const DataBlockEntry & block) { return !m_filters.IsShown (kKindColumn, GetKindText (block.kind)); });
@@ -1300,7 +1321,7 @@ bool DataBlocksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems &
 
     if (block.has_value())
     {
-        items.push_back ({ L"Go to",     [this, at = block->first] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",     [this, at = DebugAddress::MakeInSpace (block->space, block->first)] { m_paneNavigator.GoToCodeInBank (at); } });
         items.push_back ({ L"Rename...", [this, renamed = *block] { Rename (renamed); } });
         items.push_back ({ L"Delete",    [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
 
@@ -1384,7 +1405,8 @@ void DataBlocksPane::Rename (const DataBlockEntry & block)
 
     if (typed.has_value() && TextEncoding::WideToNarrow (*typed) != block.name)
     {
-        m_paneCommands.RunAction (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_latest.GetMode(), TextEncoding::WideToNarrow (*typed)));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_latest.GetMode(), TextEncoding::WideToNarrow (*typed)),
+                                                            block.space.GetWord(), m_latest.GetMode()));
     }
 }
 
@@ -1446,7 +1468,7 @@ void DataBlocksPane::DeleteRows (const std::vector<int> & rows)
 
     for (const DataBlockEntry & block : blocks)
     {
-        m_paneCommands.RunAction (SymbolActions::GetClearData (block.first, block.last, m_latest.GetMode()));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetClearData (block.first, block.last, m_latest.GetMode()), block.space.GetWord(), m_latest.GetMode()));
     }
 }
 
@@ -1469,7 +1491,8 @@ std::vector<std::vector<DxuiListView::Cell>> DataBlocksPane::GetCells (const std
     for (const DataBlockEntry & block : blocks)
     {
         cells.push_back ({ { TextEncoding::NarrowToWide (block.name) }, { std::format (L"${:04X}-${:04X}", block.first, block.last) },
-                           { GetKindText (block.kind) }, { ProjectLevelText::GetColumnText (block.level) } });
+                           { GetKindText (block.kind) }, { ProjectLevelText::GetColumnText (block.level) },
+                           { TextEncoding::NarrowToWide (BankColumnText::Format (block.space, block.first, block.last)) } });
     }
 
     if (cells.empty())

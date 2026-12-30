@@ -3,11 +3,13 @@
 #include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CSoftStackRows.h"
 #include "Debugger/DataBlockTable.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DisassemblyLineList.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatMapOptions.h"
+#include "Debugger/IDebugTarget.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/StepUnit.h"
@@ -101,12 +103,26 @@ struct DebuggerViewSnapshot
 
         //  Why the line is data rather than an instruction, where it is.
         DataOrigin   dataOrigin    = DataOrigin::None;
+
+        //  The memory the line's bytes are in, and whether the CPU accesses
+        //  that memory at the line's address now. A line that isn't mapped
+        //  is in a view of another bank.
+        DebugAddress  space;
+        bool          isMapped      = true;
+
+        //  The space word a command on the line is given, in a view of a
+        //  memory space; empty in the current view.
+        std::string   commandSpace;
     };
 
     struct RegisterRow
     {
         std::string  name;
         std::string  value;
+
+        //  A machine register's bits, one line each, for its tip; empty for
+        //  the CPU's registers.
+        std::string  bits;
     };
 
     //  Where the video beam is: the scanline, and the cycle within it.
@@ -125,13 +141,19 @@ struct DebuggerViewSnapshot
     };
 
     //  One memory window's bytes from `first`, a region for each; an I/O byte
-    //  is empty, since reading one would change the machine.
+    //  is empty, since reading one would change the machine. The space is
+    //  the window's memory space word, empty for the CPU's current view.
     struct MemoryWindow
     {
         int                               id    = 0;
         Word                              first = 0;
         std::vector<std::optional<Byte>>  bytes;
         std::vector<MemoryRegion>         regions;
+        std::string                       space;
+
+        //  What the window's find searches in a memory space; null in the
+        //  current view.
+        std::shared_ptr<const DebugMemoryImage>  image;
     };
 
     struct StackLine
@@ -174,6 +196,9 @@ struct DebuggerViewSnapshot
 
         //  A C watch's value, then its members, elements, or target.
         std::vector<CWatchRow>  cRows;
+
+        //  The Apple /// space the address is in.
+        DebugAddress            space;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -385,6 +410,20 @@ struct DebuggerViewSnapshot
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
 
+    //  Whether the machine has banks, which shows the Bank columns.
+    bool                                hasBanks = false;
+
+    //  The machine's memory spaces, for the bank lists; empty on a machine
+    //  without banks.
+    std::vector<DebugMemorySpace>       spaces;
+
+    //  The bank each $1000 addresses are mapped to now, and whether an address
+    //  in a bank is mapped.
+    static constexpr int                         kMapBlockShift = 12;
+    std::array<DebugAddress, (0x10000 >> kMapBlockShift)>  mappedSpaces;
+
+    bool  IsMapped (const DebugAddress & at) const { return at.IsCurrentView() || mappedSpaces[(size_t) at.GetAddress() >> kMapBlockShift].IsSameSpace (at); }
+
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was
     //  built from a capture.
@@ -414,6 +453,11 @@ struct DebuggerViewSnapshot
     std::array<bool, 4>                   codeOpen      = {};
     int                                   followView    = 0;
 
+    //  The memory space word of each view, empty for the current view, and
+    //  the lines a find searches in a view of a fixed space.
+    std::array<std::string, 4>                                       codeSpace;
+    std::array<std::shared_ptr<const std::vector<CodeLine>>, 4>      codeSpaceFind;
+
     //  The instruction to select in each view, set by the heat map's
     //  last-writer and last-reader menu rows, and a count that rises with
     //  each request, so a view selects each one once, in the first snapshot
@@ -442,6 +486,9 @@ struct DebuggerViewSnapshot
     //  Whether the machine's CPU has unstable opcodes for a breakpoint to
     //  stop on: an NMOS 6502 does and a 65C02 doesn't.
     bool                                  hasUnstableOpcodes = false;
+
+    //  The drives the main card's controller has: two, or four on the Apple ///.
+    int                                   diskDriveCount = 2;
 
     //  Whether the breakpoints pane has a step to undo or redo (FR-120).
     bool                                  canUndoBreakpoints = false;
@@ -717,12 +764,16 @@ struct DebuggerViewSnapshot
     //  only while the machine is paused, and hasValues is true then.
     struct BasicState
     {
-        bool                         isApplesoft = false;
-        bool                         hasProgram  = false;
+        bool                         isApplesoft  = false;    // a BASIC interpreter the debugger reads is in memory
+        std::string                  dialect;                 // its name: Applesoft or Business BASIC
+        bool                         hasLongNames = false;    // a variable's name is its whole name, not two characters
+        std::string                  reason;                  // why none is, when the machine has one the debugger does not read
+        int                          numberColumn = 0;        // LIST's column for a line's first statement; 0 for one space after the number
+        bool                         hasProgram   = false;
         std::vector<BasicLine>       lines;
         std::optional<Word>          line;
-        Word                         textPointer = 0;
-        bool                         hasValues   = false;
+        Word                         textPointer  = 0;
+        bool                         hasValues    = false;
         std::vector<BasicVariable>   variables;
         std::vector<BasicArray>      arrays;
         std::vector<BasicFrame>      frames;

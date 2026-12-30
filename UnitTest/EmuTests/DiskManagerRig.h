@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Config/UserConfigStore.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Shell/CpuManager.h"
 #include "Ui/Chrome/DriveWidget.h"
@@ -28,15 +29,15 @@
 
 struct DiskManagerRig
 {
-    std::vector<std::unique_ptr<Disk2AudioSource>>  audioSources;
-    WasapiAudio                                     audio;
-    DriveWidgetController                           widgets;
-    std::array<DriveWidgetState, 2>                 widgetState;
-    std::array<DriveWidget, 2>                      chrome;
-    CpuManager                                      cpuManager;
-    std::wstring                                    machineName;
-    UserConfigStore                                 config { L"C:\\Casso\\User" };
-    InMemoryFileSystem                              fs;
-    std::array<bool, 2>                             writeProtect {};
-    std::string                                     workingDirectory = "C:\\work";
+    std::vector<std::unique_ptr<Disk2AudioSource>>           audioSources;
+    WasapiAudio                                              audio;
+    DriveWidgetController                                    widgets;
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>  widgetState;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>       chrome;
+    CpuManager                                               cpuManager;
+    std::wstring                                             machineName;
+    UserConfigStore                                          config { L"C:\\Casso\\User" };
+    InMemoryFileSystem                                       fs;
+    std::array<bool, DiskBayTable::kDriveCount>              writeProtect {};
+    std::string                                              workingDirectory = "C:\\work";
 };

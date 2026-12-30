@@ -67,6 +67,11 @@ struct GlobalUserPrefs
     // skeuoMonitorFrame / deskScene keys, both ignored when loading.)
     bool         crtMonitor          = true;
 
+    // Whether the Apple /// itself is on the desk with its monitor and drives.
+    // The case is there only while the monitor is shown.
+    bool         showApple3Case      = true;
+    bool         IsApple3CaseOnDesk  () const { return crtMonitor && showApple3Case; }
+
     // Whether the drives collapse off the bottom of the window until the
     // pointer comes near the bottom edge, the way they do in fullscreen. While
     // collapsed they reserve no space, and the picture takes the room. Every

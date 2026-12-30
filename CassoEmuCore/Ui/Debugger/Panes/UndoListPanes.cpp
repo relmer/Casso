@@ -1022,7 +1022,8 @@ bool RegistersPane::RouteBarMouse (const DxuiMouseEvent & ev)
 //  RegistersPane::TryGetTipAt
 //
 //  Over P's flags, a line for each flag, a flag that changed since the last
-//  stop in the changed color, as its letter is in the cell.
+//  stop in the changed color, as its letter is in the cell. Over a machine
+//  register's row, as the Apple ///'s E, a line for each of its bits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1042,6 +1043,16 @@ bool RegistersPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     }
 
     row = m_list->HitTestRow (clientPx.x - bounds.left, clientPx.y - bounds.top);
+
+    if (row >= 0 && row < (int) m_registers.size() && !m_registers[(size_t) row].bits.empty() && m_list->GetItemRectPx (row, cell))
+    {
+        OffsetRect (&cell, bounds.left, bounds.top);
+
+        tip.placement = DxuiTip::Placement::AtPointer;
+        tip.anchor    = cell;
+        tip.text      = TextEncoding::NarrowToWide (m_registers[(size_t) row].bits);
+        return true;
+    }
 
     if (row >= 0 && row < (int) m_registers.size() && m_registers[(size_t) row].name == "P" &&
         m_list->GetCellTextRectPx (row, 2, cell) &&
@@ -1106,7 +1117,7 @@ bool RegistersPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & 
         items.push_back ({ L"Go to PC", [this] { m_paneNavigator.GoToCode (std::nullopt); } });
     }
 
-    if (!DebuggerViewState::IsReadOnlyRegister (name))
+    if (!DebuggerViewState::IsReadOnlyRegister (name) && m_registers[(size_t) row].bits.empty())
     {
         m_memory.AddShowInItems (TextEncoding::NarrowToWide (name), name, items);
     }

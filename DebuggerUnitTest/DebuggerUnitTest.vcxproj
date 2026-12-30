@@ -590,6 +590,24 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugEventCacheTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugEventReplayerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\HistoryGuardTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Apple3DisassemblyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Apple3DebuggerStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Apple3EmulationModeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Apple3StackTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankAddressCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankListCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MachineRegisterCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankColumnTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankViewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryWindowSpaceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RegisterChangeBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BankSourceBindingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Apple3PanelTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BusinessBasicProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BusinessBasicTokenizerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugAddressTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugAddressTargetTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\UnitTest\CaptureTests\FakeHostDialogs.h" />

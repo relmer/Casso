@@ -428,6 +428,22 @@ public:
     }
 
 
+    //  The Apple ///'s one port, "serial", is port 1.
+    TEST_METHOD (SetSerialDevice_SetsTheApple3Port)
+    {
+        MachineConfig  config;
+
+
+
+        config.ports = { PortConfig { "serial", "", "" } };
+
+        Assert::IsTrue   (config.SetSerialDevice (1, kpszSerialFileOut, "C:\\out.txt"));
+        Assert::AreEqual (std::string (kpszSerialFileOut), config.ports[0].device);
+        Assert::AreEqual (std::string ("C:\\out.txt"),     config.ports[0].path);
+        Assert::IsFalse  (config.SetSerialDevice (2, "com:COM3", ""), L"no port 2");
+    }
+
+
     TEST_METHOD (SetSerialCardSwitches_IgnoresACardThatIsTurnedOff)
     {
         MachineConfig  config;

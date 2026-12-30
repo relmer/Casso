@@ -71,6 +71,9 @@ struct BootReport
 //  with no I/O, is unclear. The run ends once booted has been true for
 //  bootedSlices slices.
 //
+//  On an Apple ///, the messages are those of SOS and its loader. Its CPU
+//  clock is counted in ticks of 2 MHz, two for each of sliceCycles.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class BootProbe
@@ -105,6 +108,7 @@ public:
         bool                      isTextMode   = true;
         bool                      isBlank      = false;     // the screen at the end, by IsBlank
         bool                      hasDos       = true;      // $3D0 has the JMP that DOS 3.3 and BASIC.SYSTEM put there
+        bool                      isAppleIII   = false;
 
         //  The program counter at short intervals once the boot ended, and
         //  the memory from the lowest to the highest of them and of the
@@ -178,7 +182,8 @@ public:
     static bool  DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace);
 
     //  Counts the signs of a crash in the traced instructions into the
-    //  trace's end counts. isLegal is false for an undocumented
+    //  trace's end counts. The Apple /// has no boot ROM at $Cn00: SOS and
+    //  its drivers run there. isLegal is false for an undocumented
     //  opcode that real code rarely has.
     static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
 
@@ -233,15 +238,28 @@ public:
     //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
     static bool         IsBarePrompt (const Trace & trace);
 
-    //  A not-tested verdict's reasons.
+    //  A not-tested verdict's reasons. The first is only in records from
+    //  before the boot check had an Apple ///.
     static constexpr const char *  kpszNoApple3 = "Apple /// not available";
     static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
     static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
 
 private:
+    //  Whether the screen has a message, a prompt, or a sign of a crash, and
+    //  its verdict: for an Apple II, and for an Apple ///.
+    static bool         JudgeMessage    (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
+    static bool         JudgeSosMessage (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
+
+    //  The trace's rows, and what else Judge reads from the screen.
+    static void         ReadScreen      (MachineHost & host, const std::vector<uint32_t> & frame, Trace & ioTrace);
+
+    //  The CPU's clocks in a count of 1 MHz cycles.
+    static uint64_t     GetClocks       (MachineHost & host, uint64_t cycles);
+
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
     static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
     static bool         HasMonitorError (const std::vector<std::string> & rows);
+    static bool         IsOnlyRow       (const std::vector<std::string> & rows, std::string_view text);
 
     static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
 

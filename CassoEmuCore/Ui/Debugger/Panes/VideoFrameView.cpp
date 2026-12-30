@@ -3,6 +3,8 @@
 #include "Ui/Debugger/Panes/VideoFrameView.h"
 
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
+#include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 
 
@@ -10,23 +12,6 @@
 
 static constexpr uint32_t  s_kCyclesPerLine = VideoTiming::kCyclesPerScanline;
 static constexpr uint32_t  s_kLinesPerFrame = VideoTiming::kScanlinesPerFrame;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  VideoFrameView::SetFrame
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void VideoFrameView::SetFrame (Spans spans, std::optional<uint32_t> mark, std::wstring time)
-{
-    m_spans = std::move (spans);
-    m_mark  = mark;
-    m_time  = std::move (time);
-}
 
 
 
@@ -134,7 +119,7 @@ std::optional<uint32_t> VideoFrameView::GetCycleAt (POINT point) const
 
 
 
-    if (!m_visible || m_spans.empty() || picture.bottom <= picture.top || !DxuiDockSite::Contains (picture, point))
+    if (!m_visible || m_frame.spans.empty() || picture.bottom <= picture.top || !DxuiDockSite::Contains (picture, point))
     {
         return std::nullopt;
     }
@@ -151,24 +136,166 @@ std::optional<uint32_t> VideoFrameView::GetCycleAt (POINT point) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VideoFrameView::IsAtMark
+//
+//  On the square, or near the line across the picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool VideoFrameView::IsAtMark (POINT point) const
+{
+    constexpr float  kNearDip   = 2.0f;
+    constexpr float  kSquareDip = 5.0f;
+    float            down       = 0.0f;
+    float            across     = 0.0f;
+
+
+
+    if (!m_frame.mark.has_value())
+    {
+        return false;
+    }
+
+    across = std::abs ((float) point.x - GetX (*m_frame.mark % s_kCyclesPerLine));
+    down   = std::abs ((float) point.y - GetY (*m_frame.mark / s_kCyclesPerLine));
+
+    return down <= m_scaler.ToPxf (kNearDip) || (down <= m_scaler.ToPxf (kSquareDip) && across <= m_scaler.ToPxf (kSquareDip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameView::GetSpanText
+//
+//  A mode, where in the frame it was on, and what turned it on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring VideoFrameView::GetSpanText (const VideoFrameModes::Span & span) const
+{
+    constexpr double  kMsPerSecond = 1000.0;
+    size_t            index        = (size_t) (&span - m_frame.spans.data());
+    uint32_t          last         = span.last - 1;
+    uint32_t          cycles       = span.last - span.first;
+    std::wstring      text;
+
+
+
+    text = std::format (L"{}\nScanline {}, cycle {} to scanline {}, cycle {}: {} cycles, {:.2f} ms", VideoLogText::GetMode (span.modeBits),
+                        span.first / s_kCyclesPerLine, span.first % s_kCyclesPerLine, last / s_kCyclesPerLine, last % s_kCyclesPerLine,
+                        DebuggerStatusText::FormatCount (cycles), kMsPerSecond * cycles / CommGraph::kCpuClockHz);
+
+    if (index < m_frame.changes.size() && !m_frame.changes[index].empty())
+    {
+        text += L"\n" + m_frame.changes[index];
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameView::GetNearText
+//
+//  The bands near the pointer that are too thin to point to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring VideoFrameView::GetNearText (POINT point, const VideoFrameModes::Span & span) const
+{
+    constexpr float  kThinDip = 4.0f;
+    float            slack    = m_scaler.ToPxf (kThinDip);
+    std::wstring     text;
+
+
+
+    for (const VideoFrameModes::Span & other : m_frame.spans)
+    {
+        float  top    = GetY (other.first / s_kCyclesPerLine);
+        float  bottom = GetY ((other.last - 1) / s_kCyclesPerLine + 1);
+
+        if (&other != &span && bottom - top < slack && (float) point.y >= top - slack && (float) point.y <= bottom + slack)
+        {
+            text += L"\n\nBeside it: " + GetSpanText (other);
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameView::GetAreaText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring VideoFrameView::GetAreaText (POINT point, uint32_t cycle) const
+{
+    constexpr uint32_t             kBlankLines = s_kLinesPerFrame - VideoTiming::kVblankStartScanline;
+    const VideoFrameModes::Span  * span        = VideoFrameModes::Find (m_frame.spans, cycle);
+    uint32_t                       line        = cycle / s_kCyclesPerLine;
+    uint32_t                       across      = cycle % s_kCyclesPerLine;
+
+
+
+    if (IsAtMark (point))
+    {
+        line   = *m_frame.mark / s_kCyclesPerLine;
+        across = *m_frame.mark % s_kCyclesPerLine;
+
+        return std::format (L"The beam at {}\nScanline {}, cycle {}: {}", m_frame.isMarkAtPointer ? L"the pointer on the graph" : L"the selected row", line, across, VideoLogText::GetBeam (line, across));
+    }
+
+    if (line >= VideoTiming::kVblankStartScanline)
+    {
+        return std::format (L"Vertical blanking\nScanlines {} to {}, {} cycles: the beam is off and returns to the top", VideoTiming::kVblankStartScanline, s_kLinesPerFrame - 1,
+                            DebuggerStatusText::FormatCount (kBlankLines * s_kCyclesPerLine));
+    }
+
+    if (across < VideoLogText::kPictureCycle)
+    {
+        return std::format (L"Horizontal blanking\nCycles 0 to {} of each scanline: the beam is off and returns to the left", VideoLogText::kPictureCycle - 1);
+    }
+
+    return (span != nullptr) ? GetSpanText (*span) + GetNearText (point, *span) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VideoFrameView::TryGetTipAt
+//
+//  What is at the pointer, the pointer's place, and what the picture is of.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool VideoFrameView::TryGetTipAt (POINT point, std::wstring & text) const
 {
-    std::optional<uint32_t>        cycle = GetCycleAt (point);
-    const VideoFrameModes::Span  * span  = cycle.has_value() ? VideoFrameModes::Find (m_spans, *cycle) : nullptr;
+    std::optional<uint32_t>  cycle = GetCycleAt (point);
 
 
 
-    if (span == nullptr)
+    if (!cycle.has_value())
     {
         return false;
     }
 
-    text = std::format (L"Display modes of one frame{}\n{}\nScanline {}, line cycle {}\n{}", m_time.empty() ? L"" : L", at " + m_time, VideoLogText::GetMode (span->modeBits), *cycle / s_kCyclesPerLine, *cycle % s_kCyclesPerLine,
-                        VideoLogText::GetBeam (*cycle / s_kCyclesPerLine, *cycle % s_kCyclesPerLine));
+    text = std::format (L"{}\n\nPointer: scanline {}, cycle {}\nA map of the display modes in one frame{}, not the screen itself", GetAreaText (point, *cycle), *cycle / s_kCyclesPerLine, *cycle % s_kCyclesPerLine,
+                        m_frame.time.empty() ? L"" : L" at " + m_frame.time);
     return true;
 }
 
@@ -188,9 +315,9 @@ std::wstring VideoFrameView::GetAccessibleName() const
 
 
 
-    for (const VideoFrameModes::Span & span : m_spans)
+    for (const VideoFrameModes::Span & span : m_frame.spans)
     {
-        name += std::format (L"{}{} from scanline {}", (&span == m_spans.data()) ? L": " : L"; ", VideoLogText::GetMode (span.modeBits), span.first / s_kCyclesPerLine);
+        name += std::format (L"{}{} from scanline {}", (&span == m_frame.spans.data()) ? L": " : L"; ", VideoLogText::GetMode (span.modeBits), span.first / s_kCyclesPerLine);
     }
 
     return name;
@@ -337,14 +464,14 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     painter.FillRect ((float) m_boundsDip.left, (float) m_boundsDip.top, width, (float) (m_boundsDip.bottom - m_boundsDip.top), theme.ContentBackground());
 
-    if (!m_time.empty())
+    if (!m_frame.time.empty())
     {
-        hr = text.DrawString ((L"Frame at " + m_time).c_str(), (float) m_boundsDip.left, (float) m_boundsDip.top + height, width, m_scaler.ToPxf ((float) kCaptionDip), theme.ForegroundMuted(),
+        hr = text.DrawString ((L"Frame at " + m_frame.time).c_str(), (float) m_boundsDip.left, (float) m_boundsDip.top + height, width, m_scaler.ToPxf ((float) kCaptionDip), theme.ForegroundMuted(),
                               m_scaler.ToPxf (font.sizeDip), font.face, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    for (const VideoFrameModes::Span & span : m_spans)
+    for (const VideoFrameModes::Span & span : m_frame.spans)
     {
         PaintSpan (painter, span);
 
@@ -354,7 +481,7 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         }
     }
 
-    if (!m_spans.empty())
+    if (!m_frame.spans.empty())
     {
         painter.FillRect ((float) m_boundsDip.left, (float) m_boundsDip.top, picture - (float) m_boundsDip.left, blank - (float) m_boundsDip.top, gray);
         painter.FillRect ((float) m_boundsDip.left, blank, width, (float) m_boundsDip.top + height - blank, gray);
@@ -365,15 +492,15 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
                   VideoLogText::GetBeam (VideoTiming::kVblankStartScanline, 0), L"VBL", theme.ForegroundMuted());
     }
 
-    for (const VideoFrameModes::Span & span : m_spans)
+    for (const VideoFrameModes::Span & span : m_frame.spans)
     {
         PaintLabel (text, theme, span);
     }
 
-    if (m_mark.has_value())
+    if (m_frame.mark.has_value())
     {
-        markX = (GetX (*m_mark % s_kCyclesPerLine) + GetX (*m_mark % s_kCyclesPerLine + 1)) / 2.0f;
-        markY = (GetY (*m_mark / s_kCyclesPerLine) + GetY (*m_mark / s_kCyclesPerLine + 1)) / 2.0f;
+        markX = (GetX (*m_frame.mark % s_kCyclesPerLine) + GetX (*m_frame.mark % s_kCyclesPerLine + 1)) / 2.0f;
+        markY = (GetY (*m_frame.mark / s_kCyclesPerLine) + GetY (*m_frame.mark / s_kCyclesPerLine + 1)) / 2.0f;
 
         painter.FillRect ((float) m_boundsDip.left, markY - line / 2.0f, width, line, theme.Foreground());
         painter.FillRect (markX - arm, markY - arm, 2.0f * arm, 2.0f * arm, theme.Foreground());

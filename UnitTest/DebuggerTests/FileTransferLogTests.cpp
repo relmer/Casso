@@ -391,6 +391,20 @@ public:
     }
 
 
+    //  The CANs that cancel a transfer in the middle of a file's data are not
+    //  part of the data.
+    TEST_METHOD (ACancelEndsTheZmodemData)
+    {
+        Send    (Bytes ("*\x18" "C\x0A\x00\x00\x00\x00\xBC\xEF\x92\x8C", 12));
+        Send    ("10 PRI");
+        Send    ("\x18\x18\x18\x18\x18\x18\x18\x18\b\b\b\b\b\b\b\b");
+
+        Assert::AreEqual (std::string ("S:ZMODEM ZDATA, offset 0, CRC good|"
+                                      "S:ZMODEM data at offset 0, 6 bytes, incomplete|"
+                                      "S:Transfer canceled|"), GetRows());
+    }
+
+
     TEST_METHOD (AZmodemHeaderCanFollowText)
     {
         Send    ("ready *");

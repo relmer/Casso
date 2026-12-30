@@ -127,6 +127,11 @@ struct SoftSwitch;
 //                        instruction within a scanline and no mode change, as
 //                        a loop on the floating bus does; once for the loop.
 //                        The byte is in `value`, and the rest as VideoMode
+//      Apple3Register    an Apple /// memory register (ChangedRegister) in
+//                        `chip`, its new value in `value` and the one before
+//                        it in `reg`
+//      DacLevel          the Apple ///'s DAC level in `value`
+//      Beeper            the Apple ///'s beeper started
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -174,6 +179,9 @@ enum class IoEventKind : uint8_t
     InterruptHandler,
     InterruptReturn,
     InterruptMask,
+    Apple3Register,
+    DacLevel,
+    Beeper,
 };
 
 
@@ -197,6 +205,7 @@ enum class IrqDevice : Byte
     MouseMovement,
     MouseVbl,
     Network,
+    SystemVia,      // the Apple ///'s, 1 for VIA D and 2 for VIA E
 };
 
 
@@ -250,6 +259,7 @@ struct IoEvent
     uint16_t     length       = 0;
     uint32_t     baud         = 0;     // a serial port's rate; 0 for a 6551, whose control register has it
     uint32_t     block        = 0;
+    bool         isApple2Mode = false; // on an Apple ///, a video switch accessed in Apple II mode
 
     bool  operator== (const IoEvent & other) const = default;
 };
@@ -288,6 +298,8 @@ public:
     static constexpr uint16_t  kDhires     = 0x20;
     static constexpr uint16_t  kAltCharset = 0x40;
     static constexpr uint16_t  k80Store    = 0x80;
+    static constexpr uint16_t  kColor      = 0x100;    // the Apple ///'s
+    static constexpr uint16_t  kScroll     = 0x200;
 
     //  A serial entry's line levels, each bit set while that line is on.
     static constexpr Byte  kLineDtr = 0x01;
@@ -397,6 +409,7 @@ public:
 private:
     static constexpr Byte  kRegisterMask = 0x0F;
 
+    static bool  IsSameFrame    (const IoEvent & previous, const IoEvent & event);
     static void  FormatEntry    (const IoEvent & entry, uint64_t since, bool hasSince, std::string & line);
     static void  FormatModeBits (uint16_t bits, const char * state, std::string & text);
 

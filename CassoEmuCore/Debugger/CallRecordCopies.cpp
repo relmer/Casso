@@ -759,6 +759,11 @@ void CallRecordCopies::WriteFrame (
         flags |= kHasSoftStack;
     }
 
+    if (!frame.targetSpace.IsCurrentView())
+    {
+        flags |= kHasTargetBank;
+    }
+
     WriteWord (out, frame.callSite);
     WriteWord (out, frame.target);
 
@@ -766,9 +771,9 @@ void CallRecordCopies::WriteFrame (
     out.push_back ((Byte) frame.provenance);
     out.push_back (frame.stackLevel);
 
-    WriteWord (out, frame.source);
-
-    WriteNumber (out, frame.cycle);
+    WriteAddress (out, frame.stack);
+    WriteWord    (out, frame.source);
+    WriteNumber  (out, frame.cycle);
 
     out.push_back (flags);
 
@@ -779,6 +784,33 @@ void CallRecordCopies::WriteFrame (
     {
         WriteSoftStack (out, frame);
     }
+
+    if ((flags & kHasTargetBank) != 0)
+    {
+        WriteAddress (out, frame.targetSpace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteAddress
+//
+//  The space, the bank, and the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteAddress (
+    std::vector<Byte>    & out,
+    const DebugAddress   & address)
+{
+    out.push_back ((Byte) address.GetSpace());
+    out.push_back (address.GetBank());
+
+    WriteWord (out, address.GetAddress());
 }
 
 
@@ -1018,6 +1050,9 @@ HRESULT CallRecordCopies::ReadFrame (
     hr = ReadByte (reader, outFrame.stackLevel);
     CHR (hr);
 
+    hr = ReadAddress (reader, outFrame.stack);
+    CHR (hr);
+
     hr = ReadWord (reader, outFrame.source);
     CHR (hr);
 
@@ -1040,6 +1075,12 @@ HRESULT CallRecordCopies::ReadFrame (
     if ((flags & kHasSoftStack) != 0)
     {
         hr = ReadSoftStack (reader, outFrame);
+        CHR (hr);
+    }
+
+    if ((flags & kHasTargetBank) != 0)
+    {
+        hr = ReadAddress (reader, outFrame.targetSpace);
         CHR (hr);
     }
 
@@ -1090,6 +1131,64 @@ HRESULT CallRecordCopies::ReadSoftStack (
 
     outFrame.softStackPointer = rs0;
     outFrame.registers        = registers;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::ReadAddress
+//
+//  The space, the bank, and the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CallRecordCopies::ReadAddress (
+    Reader        & reader,
+    DebugAddress  & outAddress)
+{
+    HRESULT  hr      = S_OK;
+    Byte     space   = 0;
+    Byte     bank    = 0;
+    Word     address = 0;
+
+
+
+    hr = ReadByte (reader, space);
+    CHR (hr);
+
+    hr = ReadByte (reader, bank);
+    CHR (hr);
+
+    hr = ReadWord (reader, address);
+    CHR (hr);
+
+    switch ((DebugAddressSpace) space)
+    {
+    case DebugAddressSpace::CurrentView:
+        outAddress = DebugAddress (address);
+        break;
+
+    case DebugAddressSpace::System:
+        outAddress = DebugAddress::MakeSystem (address);
+        break;
+
+    case DebugAddressSpace::Bank:
+        outAddress = DebugAddress::MakeBank (bank, address);
+        break;
+
+    case DebugAddressSpace::Rom:
+        outAddress = DebugAddress::MakeRom (address);
+        break;
+
+    default:
+        CBREx (false, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    }
 
 Error:
     return hr;

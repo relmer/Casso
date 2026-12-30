@@ -109,6 +109,9 @@ public:
     //  The grid's step in place of kBlockPositions; for a test.
     void    SetBlockPositions (uint64_t positions) { m_blockPositions = std::max<uint64_t> (positions, 1); ClearCache(); }
 
+    //  The length of a frame in place of the period's; for a test.
+    void    SetFrameCycles (uint64_t cycles) { m_testFrameCycles = cycles; }
+
     //  The cache's limit in place of kMaxCachedBytes, and its size; for a test.
     void    SetMaxCachedBytes (size_t bytes) { m_maxCachedBytes = bytes; TrimCache(); }
     size_t  GetCachedBytes    () const       { return m_cachedBytes; }
@@ -124,16 +127,17 @@ private:
 
     using BlockKey = std::tuple<uint64_t, uint64_t, uint64_t, uint64_t, uint64_t>;
 
-    bool                                             IsStopped     () const;
-    bool                                             MergeBlocks   ();
-    void                                             AddToCache    (const Block & block, const ProfileBlockPtr & counts);
-    void                                             TrimCache     ();
-    void                                             DropCached    (std::map<BlockKey, ProfileBlockPtr>::iterator at);
-    void                                             ClearCache    () { m_cached.clear(); m_cachedBytes = 0; }
-    void                                             CancelAll     ();
-    HRESULT                                          SubmitBlocks  (const std::vector<size_t> & pending, uint64_t fromCycle, uint64_t toCycle);
-    BlockKey                                         GetKey        (const Block & block) const;
-    std::map<uint64_t, std::vector<CallStackFrame>>  GetStartCalls (const DebugEventJob & job) const;
+    bool                                             IsStopped      () const;
+    bool                                             MergeBlocks    ();
+    void                                             AddToCache     (const Block & block, const ProfileBlockPtr & counts);
+    void                                             TrimCache      ();
+    void                                             DropCached     (std::map<BlockKey, ProfileBlockPtr>::iterator at);
+    void                                             ClearCache     () { m_cached.clear(); m_cachedBytes = 0; }
+    void                                             CancelAll      ();
+    HRESULT                                          SubmitBlocks   (const std::vector<size_t> & pending, uint64_t fromCycle, uint64_t toCycle);
+    BlockKey                                         GetKey         (const Block & block) const;
+    uint64_t                                         GetFrameCycles () const;
+    std::map<uint64_t, std::vector<CallStackFrame>>  GetStartCalls  (const DebugEventJob & job) const;
 
     MachineHost                           & m_machine;
     DebugEventHistory                     & m_history;
@@ -156,6 +160,7 @@ private:
     CycleRange                              m_range;                     // the cycles of the build under way
     bool                                    m_isFromStart    = false;     // the build's period begins at the oldest keyframe
     uint64_t                                m_blockPositions = kBlockPositions;
+    std::optional<uint64_t>                 m_testFrameCycles;
     IsStoppedFn                             m_isStopped;
     CallsAtFn                               m_callsAt;
 };

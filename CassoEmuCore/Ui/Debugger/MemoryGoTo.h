@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Debugger/IDebugTarget.h"
+
 class DebugSession;
 class IDebugExpressionContext;
 
@@ -24,6 +26,15 @@ public:
 
     static bool  TryResolveGoTo          (const std::string & text, const IDebugExpressionContext & context, const GoToPeek & peek, Word & address, std::string & error);
     static bool  TryResolveMemoryAddress (DebugSession & session, const std::string & text, Word & address, std::string & error);
+
+    //  The same after an optional memory space, such as BANK2:3000; the space
+    //  is empty for the current view.
+    static bool  TryResolveSpaceAddress  (DebugSession & session, const std::string & text, std::string & space, Word & address, std::string & error);
+
+    //  An optional space word and its separator taken off the front of the
+    //  text; false for a space not in the list.
+    static bool  TryTakeSpace (const std::vector<DebugMemorySpace> & spaces, char separator, std::string & text, std::string & space, std::string & error);
+    static bool  IsInSpace    (const std::vector<DebugMemorySpace> & spaces, const std::string & space, Word address, std::string & error);
 
 private:
     struct GoToOperand

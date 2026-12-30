@@ -476,6 +476,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     std::string         verb;
     DebugMachineInfo    info = session.GetTarget().GetMachineInfo();
     MessageData         message;
+    bool                hasDiskPort = info.machineId.starts_with ("Apple3");      // its drives are on its disk port, not on a card in a slot
 
 
 
@@ -485,7 +486,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     {
         reply.data = MessageData { { "No disk drives." } };
     }
-    else if (verb == "SLOT" && info.disks.empty())
+    else if (verb == "SLOT" && (info.disks.empty() || hasDiskPort))
     {
         reply.data = MessageData { { "No Disk II card." } };
     }
@@ -493,7 +494,10 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     {
         for (size_t drive = 0; drive < info.disks.size(); ++drive)
         {
-            message.lines.push_back (std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, info.disks[drive].empty() ? "empty" : info.disks[drive]));
+            std::string  disk = info.disks[drive].empty() ? "empty" : info.disks[drive];
+
+            message.lines.push_back (hasDiskPort ? std::format ("Drive {}: {}", drive + 1, disk)
+                                                 : std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, disk));
         }
 
         for (const DebugSecondCardDisk & disk : info.secondCardDisks)
@@ -530,8 +534,9 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
 //
 //  ConfigHandlers::InsertOrEject
 //
-//  DISK INSERT [D1|D2] file and DISK EJECT [D1|D2], through the session's
-//  machine control, as the Disk menu's commands do. Drive 1 is the default.
+//  DISK INSERT [D1-D4] file and DISK EJECT [D1-D4], through the session's
+//  machine control, as the Disk menu's commands do. Drive 1 is the default,
+//  and only an Apple /// has drives 3 and 4.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -544,16 +549,18 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
     size_t               digit   = 0;
     IMachineControl    * control = session.GetMachineControl();
     std::wstring         path;
+    DebugDiskState       disk;
+    char                 last    = (char) ('0' + DebugDiskState::kDriveCount);
 
 
 
     stream >> verb >> std::ws;
     std::getline (stream, name);
 
-    //  D1 or D2, or 1 or 2, first; else drive 1.
+    //  D1 to D4, or 1 to 4, first; else drive 1.
     digit = (!name.empty() && (name[0] == 'D' || name[0] == 'd')) ? 1 : 0;
 
-    if (name.size() > digit && (name[digit] == '1' || name[digit] == '2') &&
+    if (name.size() > digit && name[digit] >= '1' && name[digit] <= last &&
         (name.size() == digit + 1 || iswspace ((wint_t) (unsigned char) name[digit + 1])))
     {
         index = name[digit] - '1';
@@ -578,7 +585,17 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
 
     if (!isInsert && !name.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT takes D1 or D2 only.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT requires a drive only, such as D1.");
+        return;
+    }
+
+    //  A target with no disk state returns false and leaves the two drives of
+    //  an Apple II.
+    (void) session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, disk);
+
+    if (index >= disk.driveCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("This machine has no drive {}.", index + 1));
         return;
     }
 

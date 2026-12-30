@@ -37,7 +37,7 @@ void MonitorFormatter::Format (Reply & reply)
 
     if (isRegisterSet || !TryFormatData (reply.data, reply.text))
     {
-        AppleWinFormatter::Format (reply);
+        AppleWinFormatter::Format (reply, DebugAddress::kSlash);
     }
 }
 
@@ -154,7 +154,7 @@ void MonitorFormatter::FormatDisassembly (const DisassemblyData & data, Lines & 
             text.pop_back();
         }
 
-        lines.push_back (text);
+        lines.push_back (text + line.GetShownComment());
     }
 }
 
@@ -214,14 +214,24 @@ void MonitorFormatter::FormatSearchHits (const SearchHitsData & data, Lines & li
 //  MonitorFormatter::FormatRegisters
 //
 //  `A=00 X=00 Y=00 P=30 S=FF`, with no program counter: the Monitor's line
-//  never carried one.
+//  never had one. The machine's registers, as the Apple ///'s E, B and
+//  Z, follow S in the same form.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & registers)
+std::string MonitorFormatter::FormatRegisters (const Cpu6502Registers & registers, const std::vector<DebugMachineRegister> & machine)
 {
-    return std::format ("A={:02X} X={:02X} Y={:02X} P={:02X} S={:02X}",
-                        registers.a, registers.x, registers.y, registers.p, registers.sp);
+    std::string  text = std::format ("A={:02X} X={:02X} Y={:02X} P={:02X} S={:02X}",
+                                     registers.a, registers.x, registers.y, registers.p, registers.sp);
+
+
+
+    for (const DebugMachineRegister & reg : machine)
+    {
+        text += std::format (" {}={:02X}", reg.name, reg.value);
+    }
+
+    return text;
 }
 
 
@@ -241,7 +251,7 @@ void MonitorFormatter::FormatRegisterData (const RegistersData & data, Lines & l
 {
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
-        lines.push_back (FormatRegisters (data.registers));
+        lines.push_back (FormatRegisters (data.registers, data.machine));
     }
 
     if (data.softRegisters.has_value())

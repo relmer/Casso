@@ -1,0 +1,42 @@
+// DO NOT EDIT. This file is a Casso embedded default and will be
+// overwritten on launch when an out-of-date stamp is detected.
+// To customize, copy it to Machines/<Name>/<Name>.json (any name
+// other than the embedded defaults) and edit that copy.
+{
+    "$cassoMachineVersion": 1,
+
+    "monitor": "AppleMonitorIII",
+
+    "name": "Apple ///",
+    "releaseYear": 1980,
+
+    // Ticks of the 2 MHz clock: 130 per line, one of them stretched by two
+    // master clock periods, so a line is 912 periods of 14.31818 MHz.
+    "timing": {
+        "videoStandard": "ntsc",
+        "clockSpeed": 2040968,
+        "cyclesPerScanline": 130
+    },
+    "systemRom": {
+        "address": "0xF000",
+        "file": "Apple3.rom"
+    },
+
+    // "128K" or "256K".
+    "memory": "128K",
+
+    // External Disk /// drives on the drive port, 0 to 3.
+    "externalDrives": 1,
+
+    // Slot 4 has the ProFile interface card with a ProFile 5 MB, and slots 1
+    // to 3 are empty.
+    "slots": [
+        { "slot": 4, "device": "apple3-profile-card", "ports": [ "profile-5mb" ] }
+    ],
+
+    "ports": [
+        { "name": "serial",    "device": "" },
+        { "name": "joystickA", "device": "" },
+        { "name": "joystickB", "device": "" }
+    ]
+}

@@ -8,6 +8,7 @@
 
 #include "Config/IFileSystem.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Disassembler.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
@@ -113,7 +114,7 @@ void ExecutionHandlers::OnInterrupt (DebugSession & session, Word pc)
 
     if (m_profile.IsOn())
     {
-        m_routines.OnInterrupt (pc);
+        m_routines.OnInterrupt (session.GetTarget().ResolveCurrentView (pc));
     }
 }
 
@@ -557,6 +558,7 @@ void ExecutionHandlers::RecordProfile (DebugSession & session, Word pc)
     BillProfile (session);
 
     pending.pc          = pc;
+    pending.at          = target.ResolveCurrentView (pc);
     pending.opcode      = Peek (target, pc);
     pending.startCycles = target.GetCycleCount();
     m_profilePending    = pending;
@@ -599,8 +601,8 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
     cycles    = target.GetCycleCount() - m_profilePending->startCycles;
     penalties = target.GetLastPenalties();
 
-    m_profile.Record  (m_profilePending->pc, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
-    m_routines.Record (m_profilePending->pc, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
+    m_profile.Record  (m_profilePending->at, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
+    m_routines.Record (m_profilePending->at, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
                        m_profilePending->startCycles, m_routines.GetFrameCycles());
     m_profilePending.reset();
 }
@@ -732,9 +734,10 @@ void ExecutionHandlers::BuildAddresses (ProfileData & data) const
 
 
 
-    for (const auto & [address, cycles] : m_profile.GetByAddress())
+    for (const auto & [key, cycles] : m_profile.GetByAddress())
     {
-        entry.address = address;
+        entry.at      = ProfileTable::KeyToAddress (key);
+        entry.address = entry.at.GetAddress();
         entry.cycles  = cycles;
         data.addresses.push_back (entry);
     }
@@ -771,9 +774,13 @@ void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
 
     data.topAddresses.clear();
 
-    for (const auto & [address, cycles] : m_routines.GetTopCycles())
+    for (const auto & [key, cycles] : m_routines.GetTopCycles())
     {
-        data.topAddresses.push_back ({ address, std::string(), cycles });
+        DebugAddress  at = ProfileTable::KeyToAddress (key);
+
+
+
+        data.topAddresses.push_back ({ at.GetAddress(), std::string(), cycles, at });
     }
 
     std::sort (data.topAddresses.begin(), data.topAddresses.end(), [] (const ProfileAddressEntry & a, const ProfileAddressEntry & b)
@@ -824,6 +831,7 @@ void ExecutionHandlers::BuildRoutines (ProfileData & data) const
 
         entry.address = routines[i].address;
         entry.kind    = routines[i].kind;
+        entry.space   = routines[i].space;
         entry.total   = routineTotal[i];
     }
 
@@ -1460,7 +1468,7 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
     DisassembledInstruction  instruction;
     std::string              line;
     HRESULT                  hr        = S_OK;
-    Byte                     bytes[Disassembler::kMaxInstructionBytes];
+    Byte                     bytes[Disassembler::kInlineCallBytes];
 
 
 
@@ -1474,6 +1482,8 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
         bytes[i] = Peek (target, (Word) (pc + i));
     }
 
+    disassembler.SetMachine (target.GetDisassemblyMachine (pc == registers.pc, session.GetSeparator()));
+
     hr = disassembler.DisassembleOne (pc, bytes, instruction);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -1481,10 +1491,11 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
          ? std::format ("V{:03} H{:02} ", video.scanline, video.cycleInLine)
          : std::format ("{:08} ", target.GetCycleCount());
 
-    line += std::format ("A={:02X} X={:02X} Y={:02X} SP={:02X} {}  {:04X}: {} {}\n",
+    line += std::format ("A={:02X} X={:02X} Y={:02X} SP={:02X} {}  {:04X}: {} {}{}\n",
                          registers.a, registers.x, registers.y, registers.sp,
                          AppleWinFormatter::FormatFlags (registers.p),
-                         pc, instruction.mnemonic, instruction.operand);
+                         pc, instruction.mnemonic, instruction.operand,
+                         instruction.comment.empty() ? std::string() : "  ; " + instruction.comment);
 
     m_trace.lines += line;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/IDebugTarget.h"
+#include "Debugger/IRegisterChangeSink.h"
 #include "Debugger/IRunObserver.h"
 
 
@@ -46,8 +47,15 @@ public:
     std::vector<DebugMemorySpace>  spaces;                                      // MAIN and AUX where a test lists them
     bool                           isAuxSelected = false;
     std::vector<std::string>       spaceSelections;
+    mutable std::vector<char>      disassemblySeparators;
+
+    std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
+    Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
+    std::optional<DebugDiskState>      diskState;          // the Disk II card, where a test sets one
+    std::optional<Byte>                mappedBank;         // the bank the switched region resolves to, where a test sets one
 
     IRunObserver           * observer         = nullptr;
+    IRegisterChangeSink    * registerSink     = nullptr;   // the register change listener the session attached
     DebugHook              * stopConditions   = nullptr;
     bool                     hookInstalled    = false;
     const bool             * watchedOpcodes   = nullptr;
@@ -133,12 +141,59 @@ public:
 
     void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
 
+    //  A machine with banks has a copy of each space, which a capture reads
+    //  to find out whether to store what each address is mapped to.
+    void TakeSpaceImages (std::vector<DebugSpaceImage> & images) const override
+    {
+        images.clear();
+
+        if (mappedBank.has_value())
+        {
+            images.emplace_back();
+        }
+    }
+
+    DebugAddress ResolveCurrentView (Word address) const override
+    {
+        bool  isBanked = mappedBank.has_value() && DebugAddress (address).IsInBankedRegion();
+
+
+
+        return isBanked ? DebugAddress::MakeBank (*mappedBank, address) : DebugAddress (address);
+    }
+
+    void GetMachineRegisters (std::vector<DebugMachineRegister> & out) const override { out = machineRegisters; }
+
+    void SetRegisterChangeSink (IRegisterChangeSink * sink) override { registerSink = sink; }
+
+    bool TryPeek (const DebugAddress & address, Byte & value) const override
+    {
+        value = spaceByte;
+        return address.IsCurrentView() ? TryPeek (address.GetAddress(), value) : !spaces.empty();
+    }
+
+    bool TrySetMachineRegister (const std::string & name, Byte value) override
+    {
+        for (DebugMachineRegister & reg : machineRegisters)
+        {
+            if (reg.name == name)
+            {
+                reg.value = value;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     bool TrySelectMemorySpace (const std::string & word) override
     {
         spaceSelections.push_back (word);
         isAuxSelected = (word == "AUX");
         return word.empty() || std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word; });
     }
+
+    const IDisassemblyMachine * GetDisassemblyMachine (bool, char separator) const override { disassemblySeparators.push_back (separator); return nullptr; }
 
     Byte ReadIo  (Word address) override             { ioReads.push_back (address); return 0; }
     void WriteIo (Word address, Byte) override       { ioWrites.push_back (address); }
@@ -163,6 +218,7 @@ public:
     DebugCpuKind        GetCpuKind             () const override    { return cpuKind; }
     const Microcode   * GetInstructionSet      () const override    { return instructionSet; }
     DebugMachineInfo    GetMachineInfo         () const override    { return machineInfo; }
+    bool                TryGetDiskState        (int, DebugDiskState & state) const override { state = diskState.value_or (state); return diskState.has_value(); }
     void                InjectKey              (Byte key) override  { injectedKeys.push_back (key); keyPending = true; }
     bool                IsKeyPending           () const override    { return keyPending; }
 

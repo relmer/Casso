@@ -2,6 +2,8 @@
 
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 
+#include "Debugger/ProfileTable.h"
+
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
@@ -103,7 +105,7 @@ std::vector<uint64_t> FlameGraphView::GetPath (const std::vector<ProfileTreeEntr
 
         if (entry.depth == depth && entry.routine < routines.size())
         {
-            path.push_back (((uint64_t) routines[entry.routine].kind << 16) | routines[entry.routine].address);
+            path.push_back (((uint64_t) routines[entry.routine].kind << 32) | ProfileTable::GetKey (routines[entry.routine].GetAt()));
             depth--;
         }
     }
@@ -329,20 +331,23 @@ std::vector<FlameGraphView::Bar> FlameGraphView::LayoutBars (
 //  FlameGraphView::GetRoutineColor
 //
 //  Mid-tones, light enough for dark text and dark enough for the light theme's
-//  page around them.
+//  page around them. The first eight are for eight routines only, and the
+//  second eight are shared by the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t FlameGraphView::GetRoutineColor (size_t routine)
 {
-    static constexpr std::array<uint32_t, 8>  kColors =
+    static constexpr size_t                    kFirst  = 8;
+    static constexpr std::array<uint32_t, 16>  kColors =
     {
         0xFF5B9BD5, 0xFFED9A4C, 0xFF6DBE6D, 0xFFB884D6, 0xFFE3C55A, 0xFFE07070, 0xFF56C3B6, 0xFFD784B0,
+        0xFF8C8CE0, 0xFFA9B84C, 0xFFC99A6E, 0xFF5FA8B8, 0xFFF0A898, 0xFF8FB58A, 0xFFA58BA8, 0xFF98C4D8,
     };
 
 
 
-    return kColors[routine % kColors.size()];
+    return kColors[(routine < kFirst) ? routine : kFirst + routine % (kColors.size() - kFirst)];
 }
 
 
@@ -652,7 +657,7 @@ bool FlameGraphView::OnMouse (const DxuiMouseEvent & ev)
 
     if (routine->kind != RoutineKind::Top && m_activate)
     {
-        m_activate (routine->address);
+        m_activate (routine->GetAt());
     }
 
     return true;

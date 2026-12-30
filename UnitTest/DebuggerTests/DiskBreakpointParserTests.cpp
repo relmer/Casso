@@ -74,6 +74,36 @@ namespace DebuggerTests
             Assert::IsTrue   (spec.format == DiskFieldKind::Thirteen);
         }
 
+        //  The Apple ///'s external drives are drives 3 and 4.
+        TEST_METHOD (TheApple3sExternalDrivesTakeD3AndD4)
+        {
+            DiskBreakSpec  third  = ParseOk ("BPDISK D3 READ 11 0");
+            DiskBreakSpec  fourth = ParseOk ("BPDISK D4 ADDRESS");
+
+
+
+            Assert::IsTrue (third.drive  == DiskDriveFilter::Drive3);
+            Assert::IsTrue (fourth.drive == DiskDriveFilter::Drive4);
+            Assert::AreEqual (3, DiskBreakSpec::GetDriveNumber (third.drive));
+            Assert::AreEqual (4, DiskBreakSpec::GetDriveNumber (fourth.drive));
+            Assert::AreEqual (0, DiskBreakSpec::GetDriveNumber (DiskDriveFilter::Either));
+
+            AssertRoundTrip ("D3 READ 11 0");
+            AssertRoundTrip ("D4 ADDRESS");
+        }
+
+        TEST_METHOD (ADriveNumberOutsideOneToFourIsEitherDrive)
+        {
+            Assert::IsTrue (DiskBreakSpec::GetDriveFilter (0)  == DiskDriveFilter::Either);
+            Assert::IsTrue (DiskBreakSpec::GetDriveFilter (5)  == DiskDriveFilter::Either);
+            Assert::IsTrue (DiskBreakSpec::GetDriveFilter (-1) == DiskDriveFilter::Either);
+
+            for (int drive = 1; drive <= DiskBreakSpec::kMaxDriveNumber; drive++)
+            {
+                Assert::AreEqual (drive, DiskBreakSpec::GetDriveNumber (DiskBreakSpec::GetDriveFilter (drive)));
+            }
+        }
+
         TEST_METHOD (AStarMatchesAny)
         {
             DiskBreakSpec  spec = ParseOk ("BPDISK READ * 5");

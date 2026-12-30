@@ -221,6 +221,22 @@
             ]
         },
         {
+            "id": "Apple3/Apple3.rom", "kind": "rom", "machine": "Apple3", "file": "Apple3.rom", "dir": "Machines/Apple3",
+            "size": 4096, "description": "Apple /// ROM", "fixture": true,
+            "sha256": "a5066920c86732263002debb107626356ab860350ea53a606b704049fd20d34a",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20III/Apple%20III/ROM%20Images/Apple%20III%20ROM.bin" }
+            ]
+        },
+        {
+            "id": "Apple3Plus/Apple3.rom", "kind": "rom", "machine": "Apple3Plus", "file": "Apple3.rom", "dir": "Machines/Apple3Plus",
+            "size": 4096, "description": "Apple /// ROM", "fixture": true,
+            "sha256": "a5066920c86732263002debb107626356ab860350ea53a606b704049fd20d34a",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20III/Apple%20III/ROM%20Images/Apple%20III%20ROM.bin" }
+            ]
+        },
+        {
             "id": "Dos33Master", "kind": "disk", "file": "DOS 3.3 System Master.dsk",
             "size": 143360, "label": "DOS 3.3", "description": "Apple DOS 3.3 System Master (680-0210-A, 1982)",
             "sha256": "caca91990b148e20062c887f0301a957b477353fbacf4e4a011f8fb3beab46a9",
@@ -282,6 +298,24 @@
             "sources": [
                 { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20III/Apple%20III/Disk%20Images/Apple%20III%20System%20Utilities.dsk" },
                 { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/apple3/system/Apple3SystemUtils.dsk" }
+            ]
+        },
+        {
+            "id": "SosDriverDisk", "kind": "disk", "file": "Apple III SOS Drivers.dsk",
+            "size": 143360, "label": "SOS drivers", "description": "Apple /// SOS drivers, from the Washington Apple Pi library (III.SYS.02)",
+            "sha256": "db843909fbbbc73747bde5afd47cfbae80766c2e36d8881247a70a124fae677f",
+            "sources": [
+                { "label": "apple3.org", "url": "https://apple3.org/Software/wap/images/APPLE-3-WAP-sys-02b.dsk" },
+                { "label": "Internet Archive", "url": "https://web.archive.org/web/20140701224938id_/http://apple3.org/Software/wap/images/APPLE-3-WAP-sys-02b.dsk" }
+            ]
+        },
+        {
+            "id": "Apple2EmulationDisk", "kind": "disk", "file": "Apple III Apple II Emulation.dsk",
+            "size": 143360, "label": "Apple II Emulation", "description": "Apple /// Apple II Emulation disk",
+            "sha256": "8b4ac0f7320ce7e2e351d7124ebbcb7d423ae83306fa7f4f210563a691d6a394",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk" }
             ]
         },
         {

@@ -102,8 +102,8 @@ public:
 
     // Pure helpers: a connector's line, the lines for the staged
     // connectors, and where a line opens. Exposed for unit tests.
-    static std::wstring               GetConnectionText (const PrinterConnection & connection);
-    static std::vector<std::wstring>  GetLineTexts      (const std::vector<PrinterConnection> & connections, bool hasSerialPorts);
+    static std::wstring               GetConnectionText (const PrinterConnection & connection, bool hasOnePort = false);
+    static std::vector<std::wstring>  GetLineTexts      (const std::vector<PrinterConnection> & connections, bool hasSerialPorts, bool hasOnePort = false);
     static PrinterLinkTarget          GetLinkTarget     (const PrinterConnection & connection, const SettingsPanelState & state);
 
     void  Layout               (const RECT & rect, const DxuiDpiScaler & scaler) override;

@@ -23,6 +23,7 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFile     = std::move (file);
     m_debugFilePath = path;
     m_debugFileKey  = key;
+    m_debugFileBank = DebugAddress();
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
@@ -289,6 +290,30 @@ void DebugProgramFiles::RemoveDebugFileData (Word first, Word last)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProgramFiles::IsInDebugFileBank
+//
+//  A debug file loaded with no bank matches everywhere. One bound to a bank
+//  matches an address in the banked region only while the current view maps
+//  that bank there, so a program in bank 2 has no source lines in bank 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProgramFiles::IsInDebugFileBank (Word address) const
+{
+    if (m_debugFileBank.IsCurrentView() || !DebugAddress (address).IsInBankedRegion())
+    {
+        return true;
+    }
+
+    return m_debugFileBank.IsSameSpace (m_target.ResolveCurrentView (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProgramFiles::TryGetSourceLine
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -299,7 +324,7 @@ bool DebugProgramFiles::TryGetSourceLine (Word address, std::string & file, int 
 
 
 
-    if (position == nullptr || IsDebugFileStale())
+    if (position == nullptr || IsDebugFileStale() || !IsInDebugFileBank (address))
     {
         return false;
     }
@@ -565,6 +590,7 @@ void DebugProgramFiles::ClearDebugFile()
     m_debugFile = DebugFile();
     m_debugFilePath.clear();
     m_debugFileKey.clear();
+    m_debugFileBank = DebugAddress();
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Clear();
@@ -780,10 +806,10 @@ void DebugProgramFiles::ListSourceAtPc (Word pc, Reply & reply) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset, ProjectLevel level, bool isCompanion)
+void DebugProgramFiles::NoteSymbolLoad (SymbolTableId table, const std::wstring & path, int offset, const DebugAddress & bank, ProjectLevel level, bool isCompanion)
 {
     std::erase_if (m_symbolLoads, [&] (const SymbolLoad & load) { return load.table == table && load.level == level && load.isCompanion == isCompanion; });
-    m_symbolLoads.push_back ({ table, path, offset, level, isCompanion });
+    m_symbolLoads.push_back ({ table, path, offset, bank, level, isCompanion });
 }
 
 
@@ -859,7 +885,7 @@ void DebugProgramFiles::SettleCompanions()
         if (load.isCompanion)
         {
             ForgetSymbolLoad (load);
-            NoteSymbolLoad (load.table, load.path, load.offset, load.level);
+            NoteSymbolLoad (load.table, load.path, load.offset, load.bank, load.level);
         }
     }
 }
@@ -887,7 +913,7 @@ bool DebugProgramFiles::TrySetLoadLevel (SymbolTableId table, ProjectLevel level
 
     ForgetSymbolLoad (*load);
     std::erase_if (m_symbolLoads, [&] (const SymbolLoad & each) { return each.table == table && each.level >= level; });
-    NoteSymbolLoad (table, load->path, load->offset, level);
+    NoteSymbolLoad (table, load->path, load->offset, load->bank, level);
     return true;
 }
 
@@ -966,10 +992,10 @@ void DebugProgramFiles::ForgetSymbolLoads (SymbolTableId table)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, Word address, ProjectLevel level)
+void DebugProgramFiles::NoteAddedSymbol (SymbolTableId table, const std::string & name, const DebugAddress & address, ProjectLevel level)
 {
     ForgetAddedSymbol (table, name);
-    m_addedSymbols.push_back ({ table, name, address, level });
+    m_addedSymbols.push_back ({ table, name, address.GetAddress(), address, level });
 }
 
 
@@ -1027,7 +1053,7 @@ void DebugProgramFiles::TakeView (DebugSessionView & out) const
     if (out.files == nullptr || out.filesRevision != m_filesRevision)
     {
         out.files         = std::make_shared<const DebugSessionFiles> (DebugSessionFiles { m_debugFile, m_debugFilePath, m_debugFileKey,
-                                                                                           m_debugFileTable, m_lineTable, m_debugFileData, m_sourceTexts });
+                                                                                           m_debugFileTable, m_debugFileBank, m_lineTable, m_debugFileData, m_sourceTexts });
         out.filesRevision = m_filesRevision;
     }
 }
@@ -1056,6 +1082,7 @@ void DebugProgramFiles::InstallView (const DebugSessionView & view)
         m_debugFilePath  = view.files->path;
         m_debugFileKey   = view.files->key;
         m_debugFileTable = view.files->table;
+        m_debugFileBank  = view.files->bank;
         m_lineTable      = view.files->lineTable;
         m_debugFileData  = view.files->data;
         m_sourceTexts    = view.files->sourceTexts;

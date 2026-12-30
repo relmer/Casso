@@ -140,7 +140,7 @@ ShellChrome::~ShellChrome() = default;
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellChrome::LayoutDriveWidgetsInCommandBar (
-    std::array<DriveWidget, 2>  & driveChrome,
+    std::array<DriveWidget, DiskBayTable::kDriveCount>  & driveChrome,
     int                           bottomInsetPx,
     int                           clientW,
     int                           clientH,
@@ -323,13 +323,14 @@ void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
 
     // Leaving fullscreen must not hand the flat widgets back to a scene that
     // has already retired them.
-    m_shell.m_disks->GetDriveChrome()[0].SetVisible (flatShown);
-    m_shell.m_disks->GetDriveChrome()[1].SetVisible (flatShown && (!m_shell.AreDrivesOnStrip() || m_shell.m_disks->ShouldShowExternalDrive()));
+    for (size_t drive = 0; drive < m_shell.m_disks->GetDriveChrome().size(); drive++)
+    {
+        m_shell.m_disks->GetDriveChrome()[drive].SetVisible (flatShown && (drive == 0 || (int) drive < m_shell.m_disks->GetShownDriveCount()));
+    }
 
     if (hidden)
     {
-        m_shell.m_disks->GetDriveChrome()[0].Hide();
-        m_shell.m_disks->GetDriveChrome()[1].Hide();
+        m_shell.m_disks->HideDriveWidgets();
     }
 }
 
@@ -551,13 +552,11 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         //
         // With auto-hide on, the camera frames the monitor alone and the
         // drives and the recorder rise onto the desk in front of it, as far
-        // as the slide has brought them. No label strip is reserved: the disk
-        // labels are drawn in the scene.
+        // as the slide has brought them.
         bool              sliding      = m_shell.IsDeskSlideActive();
         int               driveCount   = m_shell.m_scene->DeskSceneDriveCount();
         DeskSceneMetrics  metrics      = m_shell.m_scene->GetScene().Metrics();
-        bool              deskDrives   = driveCount > 0 || metrics.extraCount > 0;
-        int               labelStripPx = (sliding || !deskDrives) ? 0 : m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp);
+        int               labelStripPx = GetDeskLabelStripPx();
 
         for (int pass = 0; pass < s_kSceneScaleSettlePasses; pass++)
         {
@@ -629,7 +628,9 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         center             = ComputeViewportRect (widthPx, heightPx);
         viewportRect       = center;
 
-        band     = m_driveBand.GetBounds();
+        // The drive bar's row is at the bottom of the band, under the drives.
+        band         = m_driveBand.GetBounds();
+        band.bottom -= m_shell.m_scaler.ToPx (m_driveBarRowDp);
         driveRow = { pad, band.top + pad / 2, widthPx - pad,
                      std::max (band.bottom - pad - m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp +
                                                                           s_kSceneDriveLabelGapDp),
@@ -641,7 +642,7 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         //
         // The band has no desk under it, so the fit omits the shadow margin
         // in front of the drives.
-        if (m_shell.m_scene->DeskSceneDriveCount() > 0 && !m_shell.AreDrivesOnStrip())
+        if (m_shell.m_scene->HasDriveRow() && !m_shell.AreDrivesOnStrip())
         {
             DeskSceneMetrics  bandMetrics = m_shell.m_scene->GetScene().Metrics();
 
@@ -803,17 +804,18 @@ Error:
 //
 //  ShellChrome::UpdateDockHover
 //
-//  The magnification grows over s_kDockEaseMs once the dock is fully up and the
+//  The magnification grows over s_kDockEaseMs once the drives are fully up and the
 //  pointer is over it, and shrinks back over the same time once the pointer
 //  is off it, about the pointer's last place so the row settles where it
-//  was.
+//  was. PlaceStripSlide composes the strip on every frame, so only the
+//  desk's dock is composed again here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
+bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, float slideProgress, int64_t nowMs)
 {
     DeskDockHover  next      = m_dockHover;
-    bool           isNear    = isOverDock && m_deskSlideProgress >= 1.0f;
+    bool           isNear    = isOverDock && slideProgress >= 1.0f;
     bool           isChanged = false;
 
 
@@ -832,10 +834,38 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
     if (isChanged)
     {
         m_dockHover = next;
-        RecomposeDeskSlide();
+
+        if (m_shell.IsDeskSlideActive())
+        {
+            RecomposeDeskSlide();
+        }
     }
 
     return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetDeskLabelStripPx
+//
+//  The room under the desk for the drives' labels: a disk name row, a caption
+//  row and their gap. None with no drive on the desk, none beside an Apple
+//  ///'s keyboard, and none with auto-hide on, where the labels are drawn in
+//  the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetDeskLabelStripPx() const
+{
+    bool  hasLabels = DeskSceneLayout::HasLabelsUnderDesk (m_shell.m_scene->GetScene().Metrics(), m_shell.m_scene->DeskSceneDriveCount());
+
+
+
+    return (hasLabels && !m_shell.IsDeskSlideActive()) ? m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp) : 0;
 }
 
 
@@ -948,6 +978,7 @@ void ShellChrome::SyncChromeBands()
     inputs.crtMonitorActive    = m_shell.CrtMonitorActive();
     inputs.drivesOnStrip       = m_shell.AreDrivesAutoHidden();
     inputs.drivesOnBar         = m_shell.m_scene->AreDrivesOnBar();
+    inputs.hasDriveRow         = m_shell.DeskSceneActive() && !m_shell.CrtMonitorActive() && m_shell.m_scene->HasDriveRow();
     inputs.hasCaseSwitches     = m_shell.IsSwitchBarShown();
     inputs.driveBarThicknessDp = m_driveBarThicknessDp;
     inputs.dockRecorderDp      = GetDockRecorderDp();
@@ -965,7 +996,8 @@ void ShellChrome::SyncChromeBands()
                                + m_shell.m_networkCard->GetBandThicknessPx (m_lastClientWidthPx);
     inputs.captureBandPx       = m_captureBar.GetCaptureBandThicknessPx (m_lastClientWidthPx);
 
-    px = ChromeBandLayout::Compute (inputs, m_shell.m_scaler);
+    px              = ChromeBandLayout::Compute (inputs, m_shell.m_scaler);
+    m_driveBarRowDp = inputs.drivesOnBar ? ChromeBandLayout::GetDriveBarRowDp (inputs) : 0;
 
     m_titleBand.SetBounds   (RECT{ 0, 0, 0, px.title });
     m_navBand.SetBounds     (RECT{ 0, 0, 0, px.nav });
@@ -1148,13 +1180,15 @@ void ShellChrome::ReflowChromeForMachineChange()
     }
 
     // The desk wears what the machine wore, so crossing the //c boundary
-    // swaps both models. Reloading rebuilds every cached mesh, so the
+    // swaps both models, and a change of drive model swaps the drives.
+    // Reloading rebuilds every cached mesh, so the
     // scene's own state is pushed again right after. Switching to or from a
     // machine with cassette jacks adds or removes the recorder, which is a
     // reload too. Attaching or detaching the recorder is not: its model stays
     // loaded while the machine has the jacks, and is only shown or hidden.
     if (m_shell.m_scene->IsReady() &&
         (m_shell.MachineHasCaseSwitches() != m_shell.m_scene->IsMachineC() ||
+         m_shell.m_disks->GetFloppyModel() != m_shell.m_scene->GetFloppyModel() ||
          m_shell.m_tapeDeck->MachineHasCassettePort() != m_shell.m_scene->GetScene().IsRecorderLoaded()))
     {
         HRESULT  hrModels = m_shell.m_scene->LoadDeskSceneModelsForMachine();
@@ -1411,6 +1445,13 @@ void ShellChrome::SetCrtMonitorEnabled (bool enabled)
     }
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    // An Apple /// is on the desk only with its monitor. Without it, the
+    // built-in drive is a separate Disk ///.
+    if (m_shell.DeskSceneActive())
+    {
+        m_shell.m_scene->PlanDrives();
+    }
 
     if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
     {

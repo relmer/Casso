@@ -386,6 +386,10 @@ void SerialLogRuns::AddByte (
     {
         StartHeader (run, key.first);
     }
+    else if (IsCancelStart (run, row.event.value))
+    {
+        StartCancel (run, key);
+    }
 
     m_first[index] = run.first;
 
@@ -479,6 +483,76 @@ void SerialLogRuns::StartHeader (
     }
 
     run = std::move (header);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::IsCancelStart
+//
+//  A CAN in ZMODEM data is a ZDLE, and one is never right after another. Two of
+//  them are the start of a cancel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SerialLogRuns::IsCancelStart (
+    const Run  & run,
+    Byte         value)
+{
+    bool  isInData = run.frame != nullptr && run.context.kind == TransferContext::Kind::ZmodemData && run.status == ITransferFrame::Status::Partial;
+
+
+
+    return isInData && run.count > 0 && run.tail[0].second == ZmodemEscape::kZdle && value == ZmodemEscape::kZdle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialLogRuns::StartCancel
+//
+//  A new run from the CAN at the end of this one, which has the data before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialLogRuns::StartCancel (
+    Run        & run,
+    const Key  & key)
+{
+    bool  isSent = key.second == IoEventKind::SerialSent;
+    Run   cancel;
+
+
+
+    cancel.first     = run.tail[0].first;
+    cancel.last      = run.last;
+    cancel.lastCycle = run.lastCycle;
+    cancel.errors    = run.errors;
+    cancel.hasText   = true;
+    cancel.count     = 1;
+    cancel.tail[0]   = run.tail[0];
+
+    if (run.count > 1)
+    {
+        m_next[run.tail[1].first] = kNone;
+    }
+    else
+    {
+        m_frames.erase (run.first);
+    }
+
+    m_first[cancel.first] = cancel.first;
+
+    m_transfers.Fail     (key.first, isSent);
+    m_transfers.AddOther (key.first, isSent, ZmodemEscape::kZdle);
+
+    run = std::move (cancel);
 }
 
 

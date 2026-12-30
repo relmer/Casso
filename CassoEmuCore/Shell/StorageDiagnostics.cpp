@@ -17,6 +17,7 @@
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Shell/MachineRefs.h"
 
 
@@ -34,14 +35,14 @@ bool StorageDiagnostics::HasDevices() const
     switch (m_kind)
     {
         case Kind::HardDisks:
-            return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.scsiCards.empty();
+            return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.apple3ProFileCards.empty() || !m_refs.scsiCards.empty();
 
         case Kind::Floppies35:
             return !m_refs.floppy35Drives.empty();
 
         case Kind::Controllers:
             return !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() || !m_refs.scsiCards.empty() ||
-                   !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() ||
+                   !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.apple3ProFileCards.empty() ||
                    m_refs.apple2cSmartPort != nullptr || m_refs.apple2cPlusDiskPort != nullptr;
 
         case Kind::MemoryExpansion:
@@ -272,6 +273,17 @@ void StorageDiagnostics::AddHardDisks (DiagnosticsSnapshot & snapshot) const
         snapshot.groups.push_back (std::move (group));
     }
 
+    for (Apple3ProFileCard * card : m_refs.apple3ProFileCards)
+    {
+        DiagnosticsGroup  group { std::format ("ProFile, slot {}", card->GetSlot()), {} };
+
+        group.rows.push_back (MakeHexRow  ("Lines", card->GetLines(), kByteDigits));
+        group.rows.push_back (MakeTextRow ("Drive", FormatMedia (card->GetDrive().GetMedia())));
+        group.rows.push_back (MakeFlagRow ("Busy",  card->GetDrive().IsBusy()));
+
+        snapshot.groups.push_back (std::move (group));
+    }
+
     for (AppleScsiCard * card : m_refs.scsiCards)
     {
         DiagnosticsGroup  group { std::format ("SCSI card, slot {}", card->GetSlot()), {} };
@@ -383,6 +395,11 @@ void StorageDiagnostics::AddControllers (DiagnosticsSnapshot & snapshot) const
     }
 
     for (ProFileCard * card : m_refs.proFileCards)
+    {
+        addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
+    }
+
+    for (Apple3ProFileCard * card : m_refs.apple3ProFileCards)
     {
         addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
     }

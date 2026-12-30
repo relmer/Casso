@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/DebuggerPaneParts.h"
 #include "Ui/Debugger/Panes/DoublePress.h"
 #include "Ui/Debugger/Panes/LogOverview.h"
+#include "Ui/Debugger/Panes/ProfileColors.h"
 #include "Ui/Debugger/Panes/ProfileZoom.h"
 
 class FlameGraphView;
@@ -48,8 +49,8 @@ public:
 //  The Profiler's timeline and flame graph zoom, and a region of the
 //  timeline, which is apart from the zoom, as on a log's graph. The wheel over
 //  the timeline zooms it around the pointer. A drag on it selects the cycles
-//  it crosses, a drag of an end of the region moves that end, and a
-//  double-click in the region zooms to it. The lists and the flame graph are of
+//  it crosses, a drag of an end of the region moves that end, a click outside
+//  the region clears it, and a double-click in it zooms to it. The lists and the flame graph are of
 //  the region, or with none, of the cycles the timeline spans. A drag
 //  with the middle button pans the timeline or the flame graph, and so does
 //  one with the left button on the flame graph. Each zoom and pan is a state
@@ -148,7 +149,7 @@ private:
     void  Take           (const Profiles & profiles, ProfileZoom::Target target);
     void  SetLists       (const Profiles & profiles, const std::optional<Range> & range);
     void  SetTimeline    (const std::optional<ProfileData> & profile, const std::optional<Range> & range);
-    void  SetColors      ();
+    void  ShowColors     ();
     void  RequestDue     ();
     void  UpdateOverview ();
 
@@ -187,6 +188,7 @@ private:
     FlameGraphView             * m_flameGraph     = nullptr;
     Profiles                     m_lists;   // the lists' and the flame graph's, and the timeline's with no region
     ProfileZoom                  m_zoom;
+    ProfileColors                m_colors;
     std::map<Range, Profiles>    m_built;   // the ranges' profiles since the stack was emptied, kMaxBuilt at most
     std::optional<Range>         m_wholeRange;   // the cycles of the profile with no zoom
     std::optional<Range>         m_listsRange;      // the cycles of m_lists
@@ -201,6 +203,7 @@ private:
     int64_t                      m_dragAnchor     = 0;    // the end of the region that a drag doesn't move
     int                          m_dragOffset     = 0;    // from the pointer to the end being dragged
     bool                         m_isDragMoved    = false;
+    bool                         m_isPressOutside = false;   // the press was outside the region, so a click clears it
     std::optional<int64_t>       m_keyAnchor;             // the end of the region that Shift+Left and Shift+Right don't move
     std::optional<PanDrag>       m_pan;
 };

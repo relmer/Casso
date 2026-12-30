@@ -43,7 +43,7 @@ public:
     static constexpr View    kWholeView = { 0.0, 1.0 };
     static constexpr double  kMinView   = 1e-7;
 
-    using ActivateFn = std::function<void (Word address)>;
+    using ActivateFn = std::function<void (const DebugAddress & at)>;
     using SelectFn   = std::function<void (size_t routine)>;
     using ZoomFn     = std::function<void (size_t node)>;
 

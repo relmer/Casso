@@ -20,10 +20,12 @@
 #include "Ui/DriveWidgetController.h"
 #include "Ui/DriveWidgetState.h"
 #include "Ui/IDriveCommandSink.h"
+#include "Ui/Scene/DeskDrivePlan.h"
 
 
 
 class DiskManager;
+class DxuiHitTester;
 class EmulatorShell;
 class IFileSystem;
 class SalvageDialogContent;
@@ -76,10 +78,10 @@ public:
     void  InstallChangeReporting ();
 
     // Null before Initialize.
-    DiskManager                      * GetManager          () const { return m_diskManager.get(); }
-    std::array<DriveWidget, 2>       & GetDriveChrome      ()       { return m_driveChrome; }
-    std::array<DriveWidgetState, 2>  & GetDriveWidgetState ()       { return m_driveWidgetState; }
-    DriveWidgetController            & GetDriveWidgets     ()       { return m_driveWidgets; }
+    DiskManager                                                * GetManager          () const { return m_diskManager.get(); }
+    std::array<DriveWidget, DiskBayTable::kDriveCount>         & GetDriveChrome      ()       { return m_driveChrome; }
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & GetDriveWidgetState ()       { return m_driveWidgetState; }
+    DriveWidgetController                                      & GetDriveWidgets     ()       { return m_driveWidgets; }
 
     // Live per-drive user write-protect preference (the Storage
     // menu's Write-protect items). Seeded from $cassoUiPrefs at
@@ -87,7 +89,7 @@ public:
     // sees the disk as protected and dirty writes never flush. Distinct
     // from the image's own embedded flag and from the backing file's
     // read-only state; all three are surfaced independently in the UI.
-    std::array<bool, 2>  & GetUserWriteProtect () { return m_userWriteProtect; }
+    std::array<bool, DiskBayTable::kDriveCount>    & GetUserWriteProtect () { return m_userWriteProtect; }
 
     // Applies the user's per-drive write-protect preference to the mounted
     // image, saving the disk first for a protect, and stores the preference
@@ -272,6 +274,13 @@ public:
     // while connected; everywhere else the second drive is whatever is on the
     // Disk ][ card's second connector.
     bool  ShouldShowExternalDrive   () const;
+
+    // How many drive widgets are on screen: one for each of the Apple ///'s
+    // drives, or drive 1, and drive 2 when it is connected. The widgets past
+    // them are hidden, and the bodies of the others are drop targets.
+    int   GetShownDriveCount        () const;
+    void  HideDriveWidgets          (int first = 0);
+    void  RegisterDriveHitRects     (DxuiHitTester & hitTester);
     bool  IsSecondDriveOffered      () const;
     bool  IsExternalDriveConnected  () const         { return m_externalDriveConnected; }
     void  SetExternalDriveConnected (bool connected) { m_externalDriveConnected = connected; }
@@ -284,6 +293,14 @@ public:
     // card, which decides the drive the desk scene draws.
     bool  MachineHasBuiltInDrive () const;
     bool  HasDiskIicDrives       () const;
+
+    // The model of the machine's 5.25-inch drives: the Disk II, the //c
+    // family's drive or the Apple ///'s.
+    DeskDriveModel  GetFloppyModel () const;
+
+    // On the Apple ///, the built-in drive and the external drives plugged
+    // in; 0 on every other machine.
+    int   GetApple3DriveCount    () const;
 
     // The drive the Storage menu's drive 1 (0), drive 2 (1) or drive 3 (2)
     // commands act on, and the reverse: which commands act on a Disk II
@@ -515,7 +532,7 @@ private:
 
     EmulatorShell                    & m_shell;
 
-    std::array<DriveWidget, 2>         m_driveChrome;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>           m_driveChrome;
 
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
@@ -526,15 +543,15 @@ private:
     std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_isDriveRealSpeed {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
-    std::array<bool, 2>                m_userWriteProtect { { false, false } };
+    std::array<bool, DiskBayTable::kDriveCount>                  m_userWriteProtect {};
 
     // Drive widget state pump. The controller channel publishes
     // per-drive door/spin sync events the chrome painter consumes. Per-drive
     // UI/CPU bridge state lives in m_driveWidgetState; the CPU thread's
     // motor + nibble counters are sampled once per UI frame and pushed
     // through the controller.
-    DriveWidgetController              m_driveWidgets;
-    std::array<DriveWidgetState, 2>    m_driveWidgetState;
+    DriveWidgetController                                        m_driveWidgets;
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>      m_driveWidgetState;
 
     // //c only: whether the optional external drive is "connected". Mirrors
     // the per-machine $cassoUiPrefs.externalDriveConnected pref; seeded at

@@ -1086,7 +1086,8 @@ bool WinDbgParser::TrySetLength (Word address, uint32_t length, DebugCommand & c
 //  WinDbgParser::TryBuildRegister
 //
 //  `r` shows the registers, `r a` one of them, and `r a=41` sets one. WinDbg's names for the stack
-//  pointer and the flags are sp and fl.
+//  pointer and the flags are sp and fl. e, b and z are the Apple ///'s
+//  environment, bank and zero page registers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1095,6 +1096,7 @@ bool WinDbgParser::TryBuildRegister (const std::string & rest, const IDebugExpre
     static constexpr std::pair<const char *, const char *>  kNames[] =
     {
         { "a", "A" }, { "x", "X" }, { "y", "Y" }, { "sp", "S" }, { "pc", "PC" }, { "fl", "P" }, { "p", "P" },
+        { "e", "E" }, { "b", "B" }, { "z", "Z" },
     };
     DebugCommand  & command = build.command;
     std::string     joined  = rest;

@@ -44,6 +44,7 @@ class CallStackPane
 public:
     using RunFn         = std::function<void (const DebuggerActionBuilder & build)>;
     using ShowFn        = std::function<void (Word address)>;
+    using ShowCodeFn    = std::function<void (const DebugAddress & at)>;
     using SelectFrameFn = std::function<void (size_t frame)>;
     using ShowSourceFn  = std::function<void (int file, int line)>;
 
@@ -61,6 +62,7 @@ public:
         bool                 isNote    = false;
         bool                 isReturn  = false;
         Word                 address   = 0;
+        DebugAddress         space;                // the bank address is in; the current view on a machine without banks
         std::optional<Word>  basicLine;
         std::optional<Word>  routineAddress;
         std::optional<Byte>  stackLevel;   // the stack pointer before the call pushed its return address
@@ -78,7 +80,7 @@ public:
         std::optional<size_t>  pascalFrame;
     };
 
-    CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowFn showCode, ShowFn showBasicLine);
+    CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowCodeFn showCode, ShowFn showBasicLine);
 
     DxuiListView *  GetList       () const { return m_list; }
 
@@ -125,7 +127,7 @@ private:
     DxuiListView             * m_list       = nullptr;
     DxuiButton               * m_modeButton = nullptr;
     RunFn                      m_run;
-    ShowFn                     m_showCode;
+    ShowCodeFn                 m_showCode;
     ShowFn                     m_showBasicLine;
     SelectFrameFn              m_selectCFrame;
     SelectFrameFn              m_selectPascalFrame;

@@ -60,7 +60,8 @@ public:
     using MediaIds = std::array<uint64_t, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('M', 'A', 'C', 'H');
-    static constexpr uint16_t  kStateVersion       = 5;
+    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kFourDriveVersion   = 6;   // the first with four drives per slot; before it, two
     static constexpr uint16_t  kFirstWithCassette  = 5;   // a state before version 5 has no part for the cassette port
     static constexpr uint16_t  kOldestStateVersion = 4;   // a state before version 4 has no list of its cards
 
@@ -113,10 +114,13 @@ private:
 
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);
-    HRESULT         CheckStateHeader  (StateReader & reader, bool isOverMounted, uint32_t & outParts);
-    HRESULT         ReadPictureHeader (StateReader & reader, uint32_t & outParts) const;
+    HRESULT         CheckStateHeader  (StateReader & reader, uint16_t version, bool isOverMounted, uint32_t & outParts);
+    HRESULT         ReadPictureHeader (StateReader & reader, uint16_t version, uint32_t & outParts) const;
     static HRESULT  ReadCards         (StateReader & reader, std::string & outCards);
-    static HRESULT  ReadSavedStart    (StateReader & reader, std::string & outCards);
+    static HRESULT  ReadSavedStart    (StateReader & reader, uint16_t & outVersion, std::string & outCards);
+
+    //  The saved bays' media ids, four per slot from version 6 and two before.
+    static void     ReadMediaIds      (StateReader & reader, uint16_t version, MediaIds & outIds);
     static HRESULT  GetPartTag        (const IMachineState & part, uint32_t & outTag);
     bool            CanSeatMedia      (const MediaIds & mediaIds) const;
     bool            AreBaysAsSaved    (const MediaIds & mediaIds) const;

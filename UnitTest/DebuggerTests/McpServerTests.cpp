@@ -541,6 +541,9 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("KEY C1 8D 83"),               lines.at (7), L"the keys before Ctrl+Reset");
             Assert::AreEqual (std::string ("RESET SOFT"),                 lines.at (8));
             Assert::AreEqual (std::string ("KEY 9B"),                     lines.at (9));
+
+            (void) rig.Call ("eject_disk", R"({"drive":4})");
+            Assert::AreEqual (std::string ("DISK EJECT D4"),              lines.at (10));
         }
 
 

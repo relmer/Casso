@@ -74,7 +74,8 @@ TraceRowText TraceFinder::Begin (DebugSession & session, const TraceFindRequest 
 
 
 
-    text.SetQuery (request.query);
+    text.SetMachine (session.GetTarget().GetDisassemblyMachine (false, session.GetSeparator()));
+    text.SetQuery   (request.query);
 
     m_state           = TraceFindState();
     m_state.id        = request.id;

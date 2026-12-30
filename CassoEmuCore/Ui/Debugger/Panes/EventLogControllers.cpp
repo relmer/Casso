@@ -4,6 +4,7 @@
 
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolTable.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
@@ -46,7 +47,7 @@ static constexpr int  s_kLogGraphProfile   = 60;
 static constexpr float  s_kSeverityTint = 0.25f;
 
 //  The device panels of a machine with a drive the disk log lists.
-static constexpr std::string_view  s_kDrivePanels[] = { "disk", "hard-disks", "floppy35" };
+static constexpr std::string_view  s_kDrivePanels[] = { "disk", "hard-disks", "floppy35", "apple3.disk" };
 
 
 
@@ -304,7 +305,7 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isBetween ? L"From and to" : L"Value",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", GetInSentence (heading)), isBetween ? L"From and to" : L"Value",
                                   isBetween ? L"100 to 200" : L"as the column shows it",
                                   [filters, column, isBetween, split] (const std::wstring & text, std::wstring & error)
     {
@@ -365,7 +366,7 @@ void EventLogController::AskTextMatch (size_t column, bool isExcluded)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", GetInSentence (heading)), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
                                          [] (const std::wstring & text, std::wstring & error)
     {
         error = text.empty() ? L"Type the text to look for." : L"";
@@ -784,10 +785,24 @@ void                        EventLogController::RequestLanes    (uint64_t first)
 
 std::wstring EventLogController::GetLaneLogTitle() const
 {
-    std::wstring  title = m_title.substr (0, m_title.rfind (L' '));
+    return GetInSentence (m_title.substr (0, m_title.rfind (L' ')));
+}
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetInSentence
+//
+//  A title in the middle of a sentence: its first letter is lowercase unless
+//  the title begins with an abbreviation, as PC does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EventLogController::GetInSentence (std::wstring title)
+{
     if (title.size() > 1 && iswlower (title[1]))
     {
         title[0] = (wchar_t) towlower (title[0]);
@@ -1073,6 +1088,7 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
+    m_isApple3    = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "apple3.memory"; });
     m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return std::ranges::contains (s_kDrivePanels, panel.id); });
 
     if (snapshot.symbols != nullptr && snapshot.symbols->lookup != m_symbols)
@@ -1151,7 +1167,7 @@ void EventLogController::OnWindowClose()
 
 bool EventLogController::CopyRows (bool isAll)
 {
-    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), GetModelText (!isAll));
+    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), AppleKeyText::ToWords (GetModelText (!isAll)));
     return true;
 }
 
@@ -1931,9 +1947,10 @@ void IoLogController::CreateControls()
         return;
     }
 
-    m_model->SetSymbolFn     ([this] (Word address)         { return FindSymbol (address); });
-    m_list->SetOnTreeToggled ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
-    m_list->SetOnActivateRow ([this] (int row)              { GoToRow (row); });
+    m_model->SetSymbolFn      ([this] (Word address)         { return FindSymbol (address); });
+    m_videoGraph->SetSymbolFn ([this] (Word address)         { return FindSymbol (address); });
+    m_list->SetOnTreeToggled  ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
+    m_list->SetOnActivateRow  ([this] (int row)              { GoToRow (row); });
     m_list->SetActivateOnDoubleClick (true);
 }
 
@@ -2132,6 +2149,7 @@ void IoLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWind
 
     m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
+    m_model->SetIsApple3    (m_isApple3);
     m_model->Refresh();
     m_model->FollowScroll();
 

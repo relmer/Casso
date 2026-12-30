@@ -300,7 +300,7 @@ std::wstring ProfileTimeline::GetFrameTip (
 
         text += std::format (L"\n{}: {} cycles ({:.1f}%)", TextEncoding::NarrowToWide (GetTimelineName (routines[shares[i].first])),
                              DebuggerStatusText::FormatCount (shares[i].second), 100.0 * (double) shares[i].second / (double) std::max<uint64_t> (total, 1));
-        swatches.push_back (GetShareColor (shares[i].first, otherArgb));
+        swatches.push_back (GetShareColor (routines[shares[i].first], shares[i].first, otherArgb));
     }
 
     if (rest != 0)
@@ -331,10 +331,10 @@ std::string ProfileTimeline::GetTimelineName (const ProfileRoutineEntry & routin
 
     if (routine.description.empty())
     {
-        return std::format ("{} (${:04X})", routine.GetName(), routine.address);
+        return std::format ("{} ({})", routine.GetName(), routine.GetAt().FormatListed());
     }
 
-    return std::format ("{} (${:04X}, {})", routine.GetName(), routine.address, routine.description);
+    return std::format ("{} ({}, {})", routine.GetName(), routine.GetAt().FormatListed(), routine.description);
 }
 
 
@@ -363,16 +363,36 @@ bool ProfileTimeline::SetPointer (std::optional<int> x)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileTimeline::GetShareColor
-//
-//  The kColoredRoutines hottest routines have the flame graph's colors, and
-//  the rest, SIZE_MAX among them, the color drawn for them together.
+//  ProfileTimeline::GetColorIndex
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t ProfileTimeline::GetShareColor (size_t routine, uint32_t otherArgb)
+std::optional<size_t> ProfileTimeline::GetColorIndex (const ProfileRoutineEntry & routine, size_t place)
 {
-    return (routine < kColoredRoutines) ? FlameGraphView::GetRoutineColor (routine) : otherArgb;
+    bool  isColored = routine.colorIndex.has_value() ? routine.isColored : place < ProfileColors::kHottest;
+
+
+
+    return isColored ? std::optional (routine.colorIndex.value_or (place)) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimeline::GetShareColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t ProfileTimeline::GetShareColor (const ProfileRoutineEntry & routine, size_t place, uint32_t otherArgb)
+{
+    std::optional<size_t>  color = GetColorIndex (routine, place);
+
+
+
+    return color.has_value() ? FlameGraphView::GetRoutineColor (*color) : otherArgb;
 }
 
 
@@ -399,7 +419,7 @@ bool ProfileTimeline::TryGetTipAt (
         return false;
     }
 
-    text = GetFrameTip (m_frames[*frame], m_frameCycles, m_routines, m_otherArgb, swatches);
+    text = GetFrameTip (m_frames[*frame], m_frameCycles, m_routines, kOtherArgb, swatches);
     return true;
 }
 
@@ -456,9 +476,9 @@ uint64_t ProfileTimeline::GetCapacity (const ProfileFrameEntry & frame, uint64_t
 //
 //  ProfileTimeline::Paint
 //
-//  A frame's routines are stacked from the bottom in their order in the
-//  routines, hottest first, so a routine sits at the same height in frame
-//  after frame.
+//  A frame's routines are stacked from the bottom in the order of their colors,
+//  so a routine is at the same height in frame after frame, and in one view
+//  after another.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -479,12 +499,11 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         return;
     }
 
-    m_otherArgb = theme.Divider();
     painter.FillRect ((float) m_boundsDip.left, bottom - 1.0f, (float) (m_boundsDip.right - m_boundsDip.left), 1.0f, theme.Divider());
 
     for (size_t i = 0; i < m_frames.size(); i++)
     {
-        std::vector<std::pair<size_t, uint64_t>>  shares   = m_frames[i].shares;
+        std::vector<std::pair<size_t, uint64_t>>  shares;
         float                                     x        = std::max (left,  GetCycleX ((int64_t) m_frames[i].index * frame));
         float                                     end      = std::min (right, GetCycleX ((int64_t) (m_frames[i].index + m_frames[i].count) * frame));
         float                                     width    = std::max (1.0f, end - x);
@@ -498,17 +517,25 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             continue;
         }
 
-        for (const auto & [routine, cycles] : shares)
+        for (const auto & [routine, cycles] : m_frames[i].shares)
         {
-            rest += (routine >= kColoredRoutines) ? cycles : 0;
+            std::optional<size_t>  color = GetColorIndex ((routine < m_routines.size()) ? m_routines[routine] : ProfileRoutineEntry(), routine);
+
+            if (color.has_value())
+            {
+                shares.push_back ({ *color, cycles });
+            }
+            else
+            {
+                rest += cycles;
+            }
         }
 
-        std::erase_if    (shares, [] (const auto & share) { return share.first >= kColoredRoutines; });
         std::stable_sort (shares.begin(), shares.end(), [] (const auto & a, const auto & b) { return a.first < b.first; });
         shares.push_back ({ SIZE_MAX, rest });
         capacity = GetCapacity (m_frames[i], m_frameCycles);
 
-        for (const auto & [routine, cycles] : shares)
+        for (const auto & [color, cycles] : shares)
         {
             float  tall = height * (float) cycles / (float) capacity;
 
@@ -520,7 +547,7 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             }
 
             y -= tall;
-            painter.FillRect (x, y, width, tall, GetShareColor (routine, m_otherArgb));
+            painter.FillRect (x, y, width, tall, (color != SIZE_MAX) ? FlameGraphView::GetRoutineColor (color) : kOtherArgb);
         }
     }
 

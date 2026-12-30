@@ -14,6 +14,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDeviceTypes.h"
+#include "Shell/TextInterlaceSwitch.h"
 
 
 
@@ -135,6 +136,17 @@ HRESULT SettingsPanelState::LoadFromMachine (
     hr = SettingsJson::ExtractUiPrefs (m_mergedJson, m_original.prefs);
     CHR (hr);
 
+    // A machine with the switch always has a value, off when none is saved,
+    // and no other machine has one.
+    if (TextInterlaceSwitch::IsPresent (m_machineName))
+    {
+        m_original.prefs.textInterlace = m_original.prefs.textInterlace.value_or (false);
+    }
+    else
+    {
+        m_original.prefs.textInterlace.reset();
+    }
+
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
 
@@ -221,6 +233,7 @@ bool SettingsPanelState::IsDirty() const
     return !SettingsJson::ArePrefsEqual    (m_original.prefs,    m_current.prefs)
         || !SettingsJson::AreHardwareEqual (m_original.hardware, m_current.hardware)
         || AreSerialPortsChanged()
+        || m_connectors.AreJoystickPortsChanged()
         || AreSerialPortPathsChanged();
 }
 
@@ -232,7 +245,7 @@ bool SettingsPanelState::IsDirty() const
 //
 //  AreSerialPortPathsChanged
 //
-//  A //c serial port's file is a staged edit too.
+//  A built-in serial port's file is a staged edit too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -242,8 +255,9 @@ bool SettingsPanelState::AreSerialPortPathsChanged() const
 
 
 
-    for (const char * name : kpszSerialPortNames)
+    for (int port = 1; port <= (int) std::size (kpszSerialPortNames); port++)
     {
+        const char                 * name   = GetSerialPortName (m_original.machinePorts, port);
         const SettingsMachinePort  * before = FindMachinePort (m_original.machinePorts, name);
         const SettingsMachinePort  * after  = FindMachinePort (m_current.machinePorts,  name);
 
@@ -284,6 +298,103 @@ bool SettingsPanelState::IsLanguageCardRemovable() const
     }
 
     return !isBuiltIn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetMemory
+//
+//  Fails with E_INVALIDARG for a size the machine doesn't take.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetMemory (const std::string & memory)
+{
+    HRESULT                           hr      = S_OK;
+    const std::vector<std::string>  & options = m_machineInfo.memoryOptions;
+    bool                              isKnown = std::find (options.begin(), options.end(), memory) != options.end();
+
+
+
+    CBREx (isKnown, E_INVALIDARG);
+
+    m_current.prefs.memory = memory;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetExternalDrives
+//
+//  Fails with E_INVALIDARG for a count past what the drive port takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetExternalDrives (int count)
+{
+    HRESULT  hr      = S_OK;
+    bool     inRange = HasMemoryChoice() && count >= 0 && count <= m_machineInfo.maxExternalDrives;
+
+
+
+    CBREx (inRange, E_INVALIDARG);
+
+    m_current.prefs.externalDrives = count;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasProFileCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::HasProFileCard() const
+{
+    return std::any_of (m_current.hardware.begin(), m_current.hardware.end(), [] (const HardwareEntry & entry)
+    {
+        return entry.kind == HardwareEntryKind::Slot && entry.enabled && entry.type == kpszApple3ProFileCardDevice;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialPortName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * SettingsPanelState::GetSerialPortName (const std::vector<SettingsMachinePort> & ports, int port)
+{
+    bool  isApple3 = std::any_of (ports.begin(), ports.end(), [] (const SettingsMachinePort & entry) { return entry.name == kpszSerialPortName; });
+
+
+
+    if (isApple3 && port == 1)
+    {
+        return kpszSerialPortName;
+    }
+
+    return (port >= 1 && port <= (int) std::size (kpszSerialPortNames)) ? kpszSerialPortNames[port - 1] : "";
 }
 
 
@@ -374,7 +485,7 @@ bool SettingsPanelState::RequiresReset() const
     {
         const HardwareEntry  & before    = m_original.hardware[i];
         const HardwareEntry  & after     = m_current.hardware[i];
-        bool                   isStorage = BlockDeviceCatalog::FindCard (after.type) != nullptr;
+        bool                   isStorage = BlockDeviceCatalog::FindPortCard (after.type) != nullptr;
 
 
 
@@ -390,6 +501,14 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
     changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
+
+    // The Apple ///'s memory size and external drives.
+    changed = changed || m_original.prefs.memory         != m_current.prefs.memory;
+    changed = changed || m_original.prefs.externalDrives != m_current.prefs.externalDrives;
+    changed = changed || m_original.prefs.apple2Emulation != m_current.prefs.apple2Emulation;
+
+    // The joystick plugged into each of the Apple ///'s joystick ports.
+    changed = changed || m_connectors.AreJoystickPortsChanged();
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
@@ -1387,8 +1506,7 @@ Error:
 
 bool SettingsPanelState::HasBuiltInSerialPorts() const
 {
-    return FindMachinePort (m_current.machinePorts, kpszSerialPortNames[0]) != nullptr
-        || FindMachinePort (m_current.machinePorts, kpszSerialPortNames[1]) != nullptr;
+    return GetSerialPortCount() > 0;
 }
 
 
@@ -1421,7 +1539,7 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
     }
     else if (port != SerialPortId::Card)
     {
-        builtIn = FindMachinePort (m_current.machinePorts, kpszSerialPortNames[(port == SerialPortId::Port1) ? 0 : 1]);
+        builtIn = FindMachinePort (m_current.machinePorts, GetSerialPortName (m_current.machinePorts, (port == SerialPortId::Port1) ? 1 : 2));
 
         if (builtIn != nullptr)
         {
@@ -1442,7 +1560,7 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
 //  SetSerialAttachment
 //
 //  The device goes through SettingsConnectors, which sets a Super Serial
-//  Card's mode for the ImageWriter II; a //c port's file is staged here.
+//  Card's mode for the ImageWriter II; a built-in port's file is staged here.
 //  For a card, `slot` is the card's slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1467,7 +1585,7 @@ HRESULT SettingsPanelState::SetSerialAttachment (
     {
         for (SettingsMachinePort & each : m_current.machinePorts)
         {
-            builtIn = (each.name == kpszSerialPortNames[number - 1]) ? &each : builtIn;
+            builtIn = (each.name == GetSerialPortName (m_current.machinePorts, number)) ? &each : builtIn;
         }
 
         CBR (builtIn != nullptr);
@@ -1543,13 +1661,21 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
 
     if (SUCCEEDED (hr))
     {
-        static constexpr SerialPortId  kPorts[] = { SerialPortId::Port1, SerialPortId::Port2 };
-        std::array<SerialAttachmentChoice, std::size (kPorts)>  staged;
-        std::array<bool, std::size (kPorts)>                    changed = {};
+        static constexpr SerialPortId                               kPorts[] = { SerialPortId::Port1, SerialPortId::Port2 };
+        std::array<SerialAttachmentChoice, std::size (kPorts)>      staged;
+        std::array<bool, std::size (kPorts)>                        changed  = {};
+        std::array<std::string, std::size (kpszJoystickPortNames)>  joysticks;
+        std::array<bool, std::size (kpszJoystickPortNames)>         isJoystickChanged = {};
+
+        for (size_t i = 0; i < std::size (kpszJoystickPortNames); i++)
+        {
+            joysticks[i]         = GetJoystickPortDevice ((int) i);
+            isJoystickChanged[i] = joysticks[i] != SettingsJson::GetPortDevice (m_original.machinePorts, kpszJoystickPortNames[i]);
+        }
 
         for (size_t i = 0; i < std::size (kPorts); i++)
         {
-            const SettingsMachinePort  * original = FindMachinePort (m_original.machinePorts, kpszSerialPortNames[i]);
+            const SettingsMachinePort  * original = FindMachinePort (m_original.machinePorts, GetSerialPortName (m_original.machinePorts, (int) i + 1));
 
             staged[i]  = GetSerialAttachment (kPorts[i]);
             changed[i] = original != nullptr
@@ -1569,6 +1695,14 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
                 HRESULT  hrSet = SetSerialAttachment (kPorts[i], staged[i]);
 
                 IGNORE_RETURN_VALUE (hrSet, S_OK);
+            }
+        }
+
+        for (size_t i = 0; i < std::size (kpszJoystickPortNames); i++)
+        {
+            if (isJoystickChanged[i])
+            {
+                SetJoystickPortDevice ((int) i, joysticks[i]);
             }
         }
 
@@ -1616,6 +1750,9 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         {
             m_current.prefs.tapeRecorderConnected  = fresh.tapeRecorderConnected;
             m_original.prefs.tapeRecorderConnected = fresh.tapeRecorderConnected;
+
+            // The desk's interlace switch is saved as it is clicked.
+            FollowTextInterlace (fresh.textInterlace.value_or (false));
         }
     }
 
@@ -1624,6 +1761,33 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         m_current.prefs.externalDriveConnected  = SecondDriveAttached();
         m_original.prefs.externalDriveConnected = m_current.prefs.externalDriveConnected;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::FollowTextInterlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::FollowTextInterlace (bool isOn)
+{
+    bool  isChanged = IsTextInterlaceAvailable()
+                   && m_current.prefs.textInterlace == m_original.prefs.textInterlace
+                   && m_current.prefs.textInterlace != isOn;
+
+
+
+    if (isChanged)
+    {
+        m_current.prefs.textInterlace  = isOn;
+        m_original.prefs.textInterlace = isOn;
+    }
+
+    return isChanged;
 }
 
 
@@ -1674,6 +1838,13 @@ HRESULT SettingsPanelState::Apply (
 
     sink.ApplyExternalDriveConnected (m_current.prefs.externalDriveConnected);
     sink.ApplyMouseConnected (m_current.prefs.mouseConnected);
+
+    if (m_current.prefs.textInterlace.has_value())
+    {
+        sink.ApplyTextInterlace (*m_current.prefs.textInterlace);
+    }
+
+    sink.ApplyProFilePlacement (m_current.prefs.proFilePlacement);
 
     // A connector is reconnected only when its device changed, since
     // reconnecting drops whatever is connected to it. A reset rebuilds them

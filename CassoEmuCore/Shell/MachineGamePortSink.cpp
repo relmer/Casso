@@ -8,7 +8,21 @@
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple3/Apple3AnalogInputs.h"
 #include "Shell/HostInputGate.h"
+
+
+
+
+
+//  The Apple /// inputs of ports A and B: the X and Y axes, and switches 0
+//  and 1 as offsets from $C060. Each player's joystick is two paddles and two
+//  buttons.
+static constexpr size_t  s_kApple3PortCount          = 2;
+static constexpr int     s_kApple3AxisX[]            = { 0, 1 };
+static constexpr int     s_kApple3AxisY[]            = { 2, 3 };
+static constexpr int     s_kApple3Switches[][2]      = { { 1, 3 }, { 2, 0 } };
+static constexpr int     s_kPlayerButtons[][2]       = { { 0, 1 }, { 2, 3 } };
 
 
 
@@ -132,6 +146,15 @@ void MachineGamePortSink::JudgeBehindLive (
         lastWritten = *lastApplied;
     }
 
+    for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
+    {
+        std::optional<size_t>  player = targets.apple3Players[port];
+
+
+
+        targets.apple3->SetPortPlayer (port, player.has_value() ? (int) *player : Apple3AnalogInputs::kNoPlayer);
+    }
+
     MaskUnread (targets, lastWritten);
     MaskUnread (targets, wanted);
 
@@ -164,9 +187,10 @@ void MachineGamePortSink::MaskUnread (
     GamePortState          & state)
 {
     constexpr size_t  kShiftButton  = 2;
+    constexpr size_t  kApple3Button = 3;
     GamePortState     rest;
-    bool              hasPaddles    = targets.gamePort != nullptr || targets.iieSwitches != nullptr;
-    bool              hasButtons    = targets.gamePort != nullptr || targets.iieKeyboard != nullptr;
+    bool              hasPaddles    = targets.gamePort != nullptr || targets.iieSwitches != nullptr || targets.apple3 != nullptr;
+    bool              hasButtons    = targets.gamePort != nullptr || targets.iieKeyboard != nullptr || targets.apple3 != nullptr;
     bool              isJoyportOn   = targets.joyport  != nullptr && targets.joyport->IsAttached();
     bool              isMouseOnPb2  = targets.gamePort == nullptr && targets.iieKeyboard != nullptr && targets.iieKeyboard->HasMouseOnShiftLine();
     bool              arePaddlesOut = isJoyportOn && !targets.joyport->ArePaddlesConnected();
@@ -179,6 +203,11 @@ void MachineGamePortSink::MaskUnread (
         {
             state.paddle[axis] = rest.paddle[axis];
         }
+    }
+
+    if (targets.apple3 == nullptr)
+    {
+        state.buttons.reset (kApple3Button);
     }
 
     if (!hasButtons || isJoyportOn)
@@ -237,6 +266,16 @@ void MachineGamePortSink::WritePaddles (
         {
             targets.iieSwitches->SetPaddle (axis, target.paddle[axis]);
         }
+
+        for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
+        {
+            std::optional<size_t>  player = targets.apple3Players[port];
+
+            if (player.has_value() && (size_t) axis / 2 == *player)
+            {
+                targets.apple3->SetAxis ((axis % 2 == 0) ? s_kApple3AxisX[port] : s_kApple3AxisY[port], target.paddle[axis]);
+            }
+        }
     }
 }
 
@@ -276,9 +315,23 @@ void MachineGamePortSink::WriteButtons (
             continue;
         }
 
-        if (targets.gamePort != nullptr)
+        // PB3 is an Apple /// line only.
+        if (targets.gamePort != nullptr && index <= kShiftButton)
         {
             targets.gamePort->SetButton (index, isPressed);
+        }
+
+        for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
+        {
+            std::optional<size_t>  player = targets.apple3Players[port];
+
+            for (size_t number = 0; player.has_value() && number < std::size (s_kPlayerButtons[*player]); number++)
+            {
+                if (s_kPlayerButtons[*player][number] == index)
+                {
+                    targets.apple3->SetButton (s_kApple3Switches[port][number], isPressed);
+                }
+            }
         }
 
         if (targets.iieKeyboard == nullptr)

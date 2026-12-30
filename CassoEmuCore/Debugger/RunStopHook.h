@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/LineTable.h"
 #include "Debugger/Reply.h"
@@ -29,6 +30,10 @@ class MachineHost;
 //  interrupt the step began in has ended, as the call-stack record tells it;
 //  with no recorded frame, once the stack pointer is above its level when the
 //  step began and a return or a jump has just executed.
+//
+//  A stack pointer level is compared only on the stack page it was taken on.
+//  The Apple ///'s zero page register and alternate stack bit move the stack,
+//  and a level on one stack page is unrelated to a level on another.
 //
 //  A request with a line table steps by source line: into stops at the first
 //  instruction of another line, the innermost one when macros nest; over
@@ -90,6 +95,7 @@ public:
 
 private:
     static constexpr Byte             kJsr             = 0x20;
+    static constexpr Byte             kBrk             = 0x00;
     //  Recorded for an interrupt taken in place of an instruction: neither a
     //  call nor a return.
     static constexpr Byte             kNoOpcode        = 0x00;
@@ -104,6 +110,7 @@ private:
     static bool  IsReturn               (Byte opcode);
     bool         IsBackInCaller         (Word pc) const;
     Byte         PeekOpcode             (Word pc) const;
+    bool         IsInlineCall           (Word pc) const;
     bool         IsInterruptDue         () const;
     bool         IsRunThroughInterrupts () const;
     bool         HasLeftInterrupt       (Byte sp) const;
@@ -116,6 +123,9 @@ private:
     const SourcePosition                 * GetStepPosition (Word pc) const;
     static const SourcePosition          * GetStepPosition (const RunRequest & request, Word pc);
 
+    //  The memory mapped at the stack page now.
+    DebugAddress  GetStack () const;
+
     MachineHost            & m_host;
     const DebugMemoryView  & m_view;
     DebugHook              * m_conditions   = nullptr;
@@ -126,6 +136,7 @@ private:
     StopReason               m_reason       = StopReason::Pause;
     uint64_t                 m_instructions = 0;
     Byte                     m_startSp      = 0;
+    DebugAddress             m_startStack;
     Byte                     m_lastOpcode   = 0;
     bool                     m_overCall     = false;
 
@@ -137,6 +148,11 @@ private:
     //  The stack pointer before the outermost call the step is inside, while
     //  it is inside one, and the line the step began on.
     std::optional<Byte>                  m_callSp;
+    DebugAddress                         m_callStack;
+
+    //  The address of the inline call a step over began on, as the Apple
+    //  ///'s SOS calls are, until its BRK has run.
+    std::optional<Word>                  m_inlineCallPc;
 
     //  Inside that call: the calls made and not yet returned from, where the
     //  call returns to, the routine it called, and the address of the last
@@ -149,6 +165,7 @@ private:
     //  The stack pointer before, and the PC of the instruction in place of,
     //  the interrupt a step over or out is running through, while it is.
     std::optional<Byte>                  m_interruptSp;
+    DebugAddress                         m_interruptStack;
     Word                                 m_interruptPc  = 0;
 
     //  Where the last stop left the PC. The instruction there runs on the

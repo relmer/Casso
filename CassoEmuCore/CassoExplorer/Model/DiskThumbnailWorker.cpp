@@ -235,7 +235,7 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
         }
 
         result.chips     = InspectorText::BuildChips (analysis->summary);
-        InspectorText::AddFileSystemChip (analysis->fileMaps, result.chips);
+        InspectorText::AddFileSystemChip (analysis->fileMaps, analysis->bootKind, result.chips);
         stampChips       = InspectorText::BuildStampChips (analysis->image);
 
         result.chips.insert (result.chips.end(), stampChips.begin(), stampChips.end());

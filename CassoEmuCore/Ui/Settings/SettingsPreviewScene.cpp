@@ -100,7 +100,7 @@ void SettingsPreviewScene::Render (ID3D11RenderTargetView * rtv, int widthPx, in
 
     // The machine can change under a staged pick, and the desk wears what the
     // machine wore.
-    if (shell != nullptr && shell->GetDisks().HasDiskIicDrives() != m_previewSceneIsC)
+    if (shell != nullptr && shell->GetDisks().GetFloppyModel() != m_previewFloppy)
     {
         hr = LoadModels();
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -185,8 +185,7 @@ void SettingsPreviewScene::ReleaseDevice()
 //
 //  LoadPreviewSceneModels
 //
-//  The same pairing rule the shell uses: the //c gets its platinum monitor
-//  over matching drives, everything else the beige Monitor II over Disk IIs.
+//  The models the shell loaded for the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -194,7 +193,6 @@ HRESULT SettingsPreviewScene::LoadModels()
 {
     HRESULT          hr    = S_OK;
     EmulatorShell  * shell = m_host.GetPreviewShell();
-    bool             isC   = shell != nullptr && shell->GetDisks().HasDiskIicDrives();
 
 
 
@@ -213,7 +211,7 @@ HRESULT SettingsPreviewScene::LoadModels()
     CHRA (hr);
 
     m_previewScene.SetPowerLampOn (true);
-    m_previewSceneIsC = isC;
+    m_previewFloppy = m_host.GetPreviewShell()->GetDisks().GetFloppyModel();
 
 Error:
     return hr;

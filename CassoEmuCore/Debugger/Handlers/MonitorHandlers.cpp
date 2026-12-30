@@ -5,6 +5,7 @@
 #include "Config/IFileSystem.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/Handlers/RegisterHandlers.h"
 
 
 
@@ -346,7 +347,7 @@ void MonitorHandlers::SetHook (DebugSession & session, const DebugCommand & comm
 
 void MonitorHandlers::ShowRegisters (DebugSession & session, Reply & reply)
 {
-    reply.data = RegistersData { session.GetTarget().GetRegisters() };
+    reply.data = RegisterHandlers::MakeRegistersData (session.GetTarget(), session.GetTarget().GetRegisters());
 }
 
 
@@ -357,7 +358,9 @@ void MonitorHandlers::ShowRegisters (DebugSession & session, Reply & reply)
 //
 //  MonitorHandlers::EditRegisters
 //
-//  A, X, Y, P and S in that order, as many as were given.
+//  A, X, Y, P and S in that order, as many as were given, then the
+//  machine's registers, as the Apple ///'s E, B and Z, in the order of the
+//  register line.
 //
 //  THE CPU IS THE TRUTH AND $45-$49 FOLLOW IT. The ROM's own G, S and T
 //  reload the registers from those five bytes, so a program that changed
@@ -368,10 +371,11 @@ void MonitorHandlers::ShowRegisters (DebugSession & session, Reply & reply)
 
 void MonitorHandlers::EditRegisters (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    IDebugTarget      & target    = session.GetTarget();
-    Cpu6502Registers    registers = target.GetRegisters();
-    Byte              * fields[]  = { &registers.a, &registers.x, &registers.y, &registers.p, &registers.sp };
-    size_t              count     = std::min (command.values.size(), std::size (fields));
+    IDebugTarget                       & target    = session.GetTarget();
+    Cpu6502Registers                     registers = target.GetRegisters();
+    Byte                               * fields[]  = { &registers.a, &registers.x, &registers.y, &registers.p, &registers.sp };
+    size_t                               count     = std::min (command.values.size(), std::size (fields));
+    std::vector<DebugMachineRegister>    machine;
 
 
 
@@ -382,7 +386,14 @@ void MonitorHandlers::EditRegisters (DebugSession & session, const DebugCommand 
     }
 
     target.SetRegisters (registers);
-    reply.data = RegistersData { registers };
+    target.GetMachineRegisters (machine);
+
+    for (size_t i = std::size (fields); i < command.values.size() && i - std::size (fields) < machine.size(); ++i)
+    {
+        target.TrySetMachineRegister (machine[i - std::size (fields)].name, command.values[i]);
+    }
+
+    reply.data = RegisterHandlers::MakeRegistersData (target, registers);
 }
 
 

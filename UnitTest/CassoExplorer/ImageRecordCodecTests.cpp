@@ -93,6 +93,28 @@ public:
 
 
 
+    TEST_METHOD (ASosOrDos32Listing_ParsesBackAsOne)
+    {
+        ImageRecordCodec::Record  sos   = MakeRecord();
+        ImageRecordCodec::Record  dos32 = MakeRecord();
+        ImageRecordCodec::Record  parsed;
+
+
+
+        sos.contents.listing.isSos     = true;
+        dos32.contents.listing.isDos32 = true;
+
+        Assert::IsTrue  (ImageRecordCodec::Parse (ImageRecordCodec::Format (sos), parsed));
+        Assert::IsTrue  (parsed.contents.listing.isSos);
+        Assert::IsFalse (parsed.contents.listing.isDos32);
+
+        Assert::IsTrue  (ImageRecordCodec::Parse (ImageRecordCodec::Format (dos32), parsed));
+        Assert::IsTrue  (parsed.contents.listing.isDos32);
+        Assert::IsFalse (parsed.contents.listing.isSos);
+    }
+
+
+
     TEST_METHOD (ARecordOfAnotherVersion_DoesNotParse)
     {
         std::string               json   = ImageRecordCodec::Format (MakeRecord());

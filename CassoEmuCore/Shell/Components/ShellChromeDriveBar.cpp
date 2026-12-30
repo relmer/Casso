@@ -38,30 +38,30 @@
 
 void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, UINT dpi)
 {
-    std::array<DriveWidget, 2>           & widgets     = m_shell.m_disks->GetDriveChrome();
-    DriveBarFan                          & fan         = m_driveBarFan.GetFan();
-    DxuiDpiScaler                          unzoomed    = m_shell.m_scaler.Zoomed (s_kDriveBarBaseScale);
-    DxuiDpiScaler                          scaler;
-    RECT                                   probe       = {};
-    SIZE                                   slot        = {};
-    int                                    gap         = 0;
-    int                                    bottomGap   = 0;
-    int                                    gapY        = 0;
-    int                                    pad         = 0;
-    int                                    arrow       = 0;
-    bool                                   sliding     = m_shell.AreDrivesAutoHidden();
-    int                                    originX     = 0;
-    int                                    rowTop      = 0;
-    int                                    stripBottom = (m_driveStripAreaPx.bottom > m_driveStripAreaPx.top) ? (int) m_driveStripAreaPx.bottom : clientH;
-    bool                                   tapeDocked  = m_shell.m_tapeDeck->IsRecorderOnDriveBar();
-    int                                    tapeW       = 0;
-    int                                    tapeX       = 0;
-    int                                    rowW        = 0;
-    int                                    boxCount    = 0;
-    RECT                                   tapeProbe   = {};
-    std::vector<std::vector<DeskDrive>>    classes     = DriveBarFan::Group (m_shell.m_scene->GetDrivePlan(), tapeDocked);
-    DriveWidget                            sizer;
-    TapeDeckWidget                         tapeSizer;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>  & widgets     = m_shell.m_disks->GetDriveChrome();
+    DriveBarFan                                         & fan         = m_driveBarFan.GetFan();
+    DxuiDpiScaler                                         unzoomed    = m_shell.m_scaler.Zoomed (s_kDriveBarBaseScale);
+    DxuiDpiScaler                                         scaler;
+    RECT                                                  probe       = {};
+    SIZE                                                  slot        = {};
+    int                                                   gap         = 0;
+    int                                                   bottomGap   = 0;
+    int                                                   gapY        = 0;
+    int                                                   pad         = 0;
+    int                                                   arrow       = 0;
+    bool                                                  sliding     = m_shell.AreDrivesAutoHidden();
+    int                                                   originX     = 0;
+    int                                                   rowTop      = 0;
+    int                                                   stripBottom = (m_driveStripAreaPx.bottom > m_driveStripAreaPx.top) ? (int) m_driveStripAreaPx.bottom : clientH;
+    bool                                                  tapeDocked  = m_shell.m_tapeDeck->IsRecorderOnDriveBar();
+    int                                                   tapeW       = 0;
+    int                                                   tapeX       = 0;
+    int                                                   rowW        = 0;
+    int                                                   boxCount    = 0;
+    RECT                                                  tapeProbe   = {};
+    std::vector<std::vector<DeskDrive>>                   classes     = DriveBarFan::Group (m_shell.m_scene->GetDrivePlan(), tapeDocked);
+    DriveWidget                                           sizer;
+    TapeDeckWidget                                        tapeSizer;
 
 
 
@@ -508,6 +508,8 @@ void ShellChrome::HideDriveBar()
     m_driveBarFan.GetFan().Close();
     m_driveBarFan.SetVisible (false);
     SetDiskIiBarCaptions (false);
+
+    m_driveBarSlideHeightPx = 0;
 }
 
 
@@ -525,7 +527,7 @@ void ShellChrome::HideDriveBar()
 
 void ShellChrome::SetDiskIiBarCaptions (bool onBar)
 {
-    std::array<DriveWidget, 2>  & widgets = m_shell.m_disks->GetDriveChrome();
+    std::array<DriveWidget, DiskBayTable::kDriveCount>  & widgets = m_shell.m_disks->GetDriveChrome();
 
 
 
@@ -561,9 +563,9 @@ void ShellChrome::SetDiskIiBarCaptions (bool onBar)
 
 void ShellChrome::PlaceDriveBarWidgets()
 {
-    std::array<DriveWidget, 2>  & widgets = m_shell.m_disks->GetDriveChrome();
-    const DriveBarFan           & fan     = m_driveBarFan.GetFan();
-    DxuiDpiScaler                 scaler  = m_shell.m_scaler.Zoomed (m_driveBarPanelZoom);
+    std::array<DriveWidget, DiskBayTable::kDriveCount>  & widgets = m_shell.m_disks->GetDriveChrome();
+    const DriveBarFan                                   & fan     = m_driveBarFan.GetFan();
+    DxuiDpiScaler                                         scaler  = m_shell.m_scaler.Zoomed (m_driveBarPanelZoom);
 
 
 

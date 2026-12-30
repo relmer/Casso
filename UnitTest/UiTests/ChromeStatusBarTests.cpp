@@ -381,6 +381,38 @@ public:
     }
 
 
+    //  The Apple ///'s 1 MHz mode runs the CPU at half the machine's clock.
+    TEST_METHOD (SpeedFace_ShowsTheApple3sSlowClock)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason  = SlowdownReason::SlowClock;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+
+
+
+        commands.SetCheckQuery        ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery     ([] () { return 2'040'968u; });
+        commands.SetMachineClockQuery ([] () { return 2'040'968u; });
+        commands.SetSlowdownQuery     ([&reason] () { return reason; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+
+        checked = IDM_MACHINE_SPEED_2X;
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"2 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+    }
+
+
     TEST_METHOD (SpeedFace_AcceleratorOff_UsesTheMachineClock)
     {
         EmulatorCommands  commands;
@@ -403,6 +435,30 @@ public:
         reason = SlowdownReason::None;
         Assert::AreEqual (std::wstring (L"2 MHz (8 MHz)"), cell->GetShortText());
         Assert::AreEqual (std::wstring (L"Accelerator turned on by software"), cell->tip);
+    }
+
+
+    //  An Apple /// that runs Apple II software has the mode after its name,
+    //  and the bar's key changes so the wider cell is laid out.
+    TEST_METHOD (MachineFace_HasApple2Mode)
+    {
+        EmulatorCommands  commands;
+        bool              isApple2 = false;
+        std::wstring      key;
+
+
+
+        commands.SetMachineDisplayName (L"Apple ///");
+        commands.SetApple2ModeQuery    ([&isApple2] () { return isApple2; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdMachine);
+
+        key = commands.GetStatusFaceKey();
+        Assert::AreEqual (std::wstring (L"Apple ///"), cell->GetShortText());
+
+        isApple2 = true;
+        Assert::AreEqual    (std::wstring (L"Apple /// (Apple II mode)"), cell->GetShortText());
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey());
     }
 
 

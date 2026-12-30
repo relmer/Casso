@@ -396,7 +396,22 @@ void ProfileHistory::GetBlocks (
 
 ProfileHistory::BlockKey ProfileHistory::GetKey (const Block & block) const
 {
-    return { block.bounds.startPosition, block.bounds.endPosition, block.startChecksum, block.endChecksum, RoutineProfile::GetFrameCyclesFor (m_range.second - m_range.first) };
+    return { block.bounds.startPosition, block.bounds.endPosition, block.startChecksum, block.endChecksum, GetFrameCycles() };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileHistory::GetFrameCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ProfileHistory::GetFrameCycles() const
+{
+    return m_testFrameCycles.value_or (RoutineProfile::GetFrameCyclesFor (m_range.second - m_range.first));
 }
 
 
@@ -439,16 +454,16 @@ HRESULT ProfileHistory::Build (
 
     m_blockCounts.assign (m_blocks.size(), nullptr);
     m_isIn.assign (m_blocks.size(), false);
+    m_range  = { fromCycle, endCycle };
     m_sum    = std::make_shared<ProfileCounts>();
     m_merged = 0;
     m_sum->routines.SetFramesCoverAll (true);
-    m_sum->routines.SetFrameCycles (RoutineProfile::GetFrameCyclesFor (endCycle - fromCycle));
+    m_sum->routines.SetFrameCycles (GetFrameCycles());
     m_blockAt.clear();
     m_totalSpan  = 0;
     m_doneSpan   = 0;
     m_reused     = 0;
     m_isBuilding = true;
-    m_range      = { fromCycle, endCycle };
 
     //  A period from the oldest keyframe has no record of the calls open
     //  before history began.

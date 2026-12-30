@@ -10,6 +10,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellNetworkCard.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Ui/Settings/PortsPage.h"
 #include "Core/MachineConfig.h"
@@ -394,7 +395,7 @@ HRESULT MachineConfigSheet::OpenModeless (
 
             // The page opens on the machine's selected controller, with every
             // controller's own active profile.
-            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport);
+            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport, snapshot.hasPlayerPorts);
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
@@ -532,6 +533,9 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_portsPage->SetAdapters    (&Win32NetworkAdapters::List);
     m_portsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_portsPage); });
     m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
+
+    m_hardwarePage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_hardwarePage); });
+    m_hardwarePage->SetOnEmulationDiskNeeded ([this] () { return EnsureApple2EmulationDisk(); });
 
     // Pull the running machine into the pages.
     hr = m_stages.Open (runningId);
@@ -798,6 +802,7 @@ void MachineConfigSheet::OnDialogTick()
     m_sparkle.Update();
     UpdateTickInterval();
     OfferCardFirmware();
+    FollowInterlaceSwitch();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
     // staged card behind the Network page, and the connectors the printer
@@ -1638,6 +1643,37 @@ std::wstring MachineConfigSheet::GetSerialFirmwareStatus() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FollowInterlaceSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigSheet::FollowInterlaceSwitch()
+{
+    std::shared_lock<std::shared_mutex>  lifetime;
+
+
+
+    if (m_emuShell == nullptr || m_hardwarePage == nullptr || !m_state.IsTextInterlaceAvailable())
+    {
+        return;
+    }
+
+    lifetime = std::shared_lock<std::shared_mutex> (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+    if (lifetime.owns_lock() &&
+        m_emuShell->GetMachine().GetConfig().machineId == m_state.GetMachineName() &&
+        m_state.FollowTextInterlace (TextInterlaceSwitch::IsOn (m_emuShell->GetMachine())))
+    {
+        m_hardwarePage->SyncInterlace();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OfferCardFirmware
 //
 //  On the tick after a card is put in a slot, so the drop-down the card was
@@ -1723,6 +1759,53 @@ bool MachineConfigSheet::DownloadSerialFirmware (const std::wstring & intro)
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
 
     return downloaded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnsureApple2EmulationDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfigSheet::EnsureApple2EmulationDisk()
+{
+    HRESULT       hr     = S_OK;
+    int           answer = IDOK;
+    std::wstring  path;
+    std::string   error;
+    std::wstring  message;
+
+
+
+    if (AssetBootstrap::IsStockBootDiskCached (AssetBootstrap::StockBootDisk::Apple2EmulationDisk))
+    {
+        return true;
+    }
+
+    answer = DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(),
+                             L"Apple II emulation runs the Apple II ROM from Apple's Apple II Emulation disk, which hasn't been downloaded. Download it now?",
+                             L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
+
+    if (answer != IDOK)
+    {
+        return false;
+    }
+
+    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::Apple2EmulationDisk, path, error);
+
+    if (FAILED (hr))
+    {
+        message = L"The Apple II Emulation disk could not be downloaded. " + TextEncoding::NarrowToWide (error);
+
+        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), message.c_str(),
+                        L"Apple II emulation", MB_OK | MB_ICONWARNING);
+    }
+
+    return SUCCEEDED (hr);
 }
 
 

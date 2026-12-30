@@ -178,6 +178,21 @@ public:
     }
 
 
+    //  The Apple ///'s one serial port changes with no power cycle, as the
+    //  //c's two do. Its joystick ports don't.
+    TEST_METHOD (TheApple3SerialPortIsALiveSetting)
+    {
+        std::string  saved    = R"({"ports":[{"name":"serial","device":""},{"name":"joystick-a","device":""}]})";
+        std::string  current  = R"({"ports":[{"name":"serial","device":"serial-file-out","path":"C:\\out.txt"},{"name":"joystick-a","device":""}]})";
+        std::string  joystick = R"({"ports":[{"name":"serial","device":""},{"name":"joystick-a","device":"player-1"}]})";
+
+
+
+        Assert::AreEqual    (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (current));
+        Assert::AreNotEqual (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (joystick));
+    }
+
+
     TEST_METHOD (ACardAddedOrRemovedIsAChange)
     {
         AssertChanges (R"({"slots":[]})",

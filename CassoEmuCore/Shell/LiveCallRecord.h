@@ -102,6 +102,7 @@ private:
     ReverseController        * m_history      = nullptr;
     CallRecordCopies           m_copies;
     std::vector<Byte>          m_packed;
+    bool                       m_isBuffered   = true;
     bool                       m_isWhole      = false;
     size_t                     m_restoresSeen = 0;      // the history replayer's keyframe loads when the record began
 };

@@ -4,6 +4,8 @@
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/Panes/DiskHeadView.h"
 
+class CharacterSetView;
+class DacMeterView;
 class DebuggerPaneFrame;
 class MemoryMapBar;
 class MeterBar;
@@ -35,20 +37,23 @@ class DiagnosticsPane
 {
 public:
     //  The bar, when given, is visible over a disk head alone, for its choice
-    //  of drives.
+    //  of drives. The character set and DAC views, when given, are visible over
+    //  their payloads.
     DiagnosticsPane (std::string id, std::wstring title, DxuiListView * list, MemoryMapBar * map, DiskHeadView * head, MeterBar * meters, SoundBoardView * board,
-                     IDxuiControl * driveBar = nullptr);
+                     IDxuiControl * driveBar = nullptr, CharacterSetView * charset = nullptr, DacMeterView * dac = nullptr);
 
     DiagnosticsPane (const DiagnosticsPane &)             = delete;
     DiagnosticsPane & operator= (const DiagnosticsPane &) = delete;
 
-    const std::string   & GetId    () const { return m_id; }
-    const std::wstring  & GetTitle () const { return m_title; }
-    DxuiListView        * GetList  () const { return m_list; }
-    DiskHeadView        * GetHead  () const { return m_head; }
-    MemoryMapBar        * GetMap   () const { return m_map; }
-    SoundBoardView      * GetBoard () const { return m_board; }
-    DebuggerPaneFrame   * GetFrame () const { return m_frame.get(); }
+    const std::string   & GetId           () const { return m_id; }
+    const std::wstring  & GetTitle        () const { return m_title; }
+    DxuiListView        * GetList         () const { return m_list; }
+    DiskHeadView        * GetHead         () const { return m_head; }
+    MemoryMapBar        * GetMap          () const { return m_map; }
+    SoundBoardView      * GetBoard        () const { return m_board; }
+    CharacterSetView    * GetCharacterSet () const { return m_charset; }
+    DacMeterView        * GetDac          () const { return m_dac; }
+    DebuggerPaneFrame   * GetFrame        () const { return m_frame.get(); }
 
     //  The key the info button opens, or none: a memory map's or a disk
     //  head's colors.
@@ -90,15 +95,19 @@ private:
         DiskHead,
         Meters,
         SoundBoard,
+        CharacterSet,
+        DacMeter,
     };
 
     std::string                         m_id;
     std::wstring                        m_title;
-    DxuiListView                      * m_list   = nullptr;
-    MemoryMapBar                      * m_map    = nullptr;
-    DiskHeadView                      * m_head   = nullptr;
-    MeterBar                          * m_meters = nullptr;
-    SoundBoardView                    * m_board  = nullptr;
+    DxuiListView                      * m_list    = nullptr;
+    MemoryMapBar                      * m_map     = nullptr;
+    DiskHeadView                      * m_head    = nullptr;
+    MeterBar                          * m_meters  = nullptr;
+    SoundBoardView                    * m_board   = nullptr;
+    CharacterSetView                  * m_charset = nullptr;
+    DacMeterView                      * m_dac     = nullptr;
     std::unique_ptr<DebuggerPaneFrame>  m_frame;
 
     Visual                              m_visual = Visual::None;

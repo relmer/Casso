@@ -303,6 +303,45 @@ namespace DebuggerTests
 
 
 
+        //  The Apple /// maps RAM at its I/O and VIA addresses, and a write
+        //  there is the device's whether or not the page is watched.
+        TEST_METHOD (WatchedDevicePageWithRamMapped_WritesTheDevice)
+        {
+            MemoryBus          bus;
+            CountingDevice     device;
+            std::vector<Byte>  page (kPageSize, 0);
+
+
+
+            device.end = 0xFFFF;
+            bus.AddDevice (&device);
+
+            for (int index : { 0xC0, 0xFF })
+            {
+                Word  address = (Word) ((index << 8) | 0xDF);
+
+
+
+                device.writes = 0;
+                bus.SetWritePage (index, page.data());
+                bus.WriteByte    (address, 0x77);
+                Assert::AreEqual (1, device.writes, L"unwatched");
+
+                bus.SetWatchedPage (index, true);
+                bus.WriteByte      (address, 0x77);
+                bus.SetWatchedPage (index, false);
+                Assert::AreEqual   (2, device.writes, L"watched");
+
+                bus.SetAllPagesWatched (true);
+                bus.WriteByte          (address, 0x77);
+                bus.SetAllPagesWatched (false);
+                Assert::AreEqual       (3, device.writes, L"every page watched");
+                Assert::AreEqual       ((Byte) 0, page[0xDF], L"the RAM isn't written");
+            }
+        }
+
+
+
         TEST_METHOD (UnwatchedPage_ReportsNothing)
         {
             MemoryBus          bus;

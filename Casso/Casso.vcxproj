@@ -195,6 +195,7 @@
   <ItemGroup>
     <BakedMesh Include="Monitor2" />
     <BakedMesh Include="Monitor2c" />
+    <BakedMesh Include="Monitor3" />
     <BakedMesh Include="DiskII" />
     <BakedMesh Include="Disk2c" />
     <BakedMesh Include="DuoDisk" />
@@ -204,6 +205,10 @@
     <BakedMesh Include="Sider" />
     <BakedMesh Include="UniDisk35" />
     <BakedMesh Include="Apple35Drive" />
+    <BakedMesh Include="Disk3" />
+    <BakedMesh Include="Apple3" />
+    <BakedMesh Include="Apple3Switch" />
+    <BakedMesh Include="Apple3ProFileCard" />
     <BakedMesh Include="ImageWriterII" />
   </ItemGroup>
   <PropertyGroup>

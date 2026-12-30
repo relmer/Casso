@@ -550,7 +550,7 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
         return m_disks->GetMountedImagePath (drive);
     }
 
-    return std::filesystem::path (GetShownDriveStatus().GetBay (slot, ShellInspectorHost::GetBayDrive (drive)).path).wstring();
+    return std::filesystem::path (GetShownDriveStatus().GetBay (slot, m_inspectorHost.GetBayDrive (drive)).path).wstring();
 }
 
 
@@ -566,13 +566,13 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
 bool EmulatorShell::IsInspectorDriveAttached (int drive) const
 {
     int  slot = m_inspectorHost.GetBaySlot  (drive);
-    int  port = ShellInspectorHost::GetBayDrive (drive);
+    int  port = m_inspectorHost.GetBayDrive (drive);
 
 
 
     if (slot == ShellInspectorHost::kDiskSlot || slot == 0)
     {
-        return drive == 0 || m_disks->ShouldShowExternalDrive();
+        return drive == 0 || (drive == 1 ? m_disks->ShouldShowExternalDrive() : drive < m_disks->GetShownDriveCount());
     }
 
     return m_machine.GetConfig().IsDiskDriveAttached (slot, port);

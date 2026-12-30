@@ -28,6 +28,7 @@
 #include "Floppy35Tests/BootPayloadRig.h"
 #include "Floppy35Tests/BootProgram.h"
 #include "Floppy35Tests/Sony35TestDrive.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
@@ -1164,7 +1165,7 @@ private:
             before = machine.GetRunner().GetPosition();
             RunFrames();
 
-            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+            for (drive = 0; drive < Disk2Controller::kDriveCount; drive++)
             {
                 DiskImage  * image = GetStore().GetImage (kFloppySlot, drive);
 

@@ -347,7 +347,7 @@ std::vector<size_t> ProfileRows::GetOrder (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData> & profile, View view, int row)
+std::optional<DebugAddress> ProfileRows::GetRowAddress (const std::optional<ProfileData> & profile, View view, int row)
 {
     size_t                       entry   = (size_t) row;
     const ProfileRoutineEntry  * routine = nullptr;
@@ -361,7 +361,7 @@ std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData>
 
     if (view == View::Addresses)
     {
-        return (entry < profile->addresses.size()) ? std::optional<Word> (profile->addresses[entry].address) : std::nullopt;
+        return (entry < profile->addresses.size()) ? std::optional<DebugAddress> (DebugAddress::MakeInSpace (profile->addresses[entry].at, profile->addresses[entry].address)) : std::nullopt;
     }
 
     if (view == View::Routines && entry < profile->routines.size())
@@ -378,7 +378,7 @@ std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData>
         return std::nullopt;
     }
 
-    return routine->address;
+    return routine->GetAt();
 }
 
 
@@ -419,7 +419,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
     {
         for (const ProfileAddressEntry & entry : profile->addresses)
         {
-            cells.push_back ({ { std::format (L"${:04X}", entry.address) }, { TextEncoding::NarrowToWide (entry.symbol) }, { count (entry.cycles) } });
+            cells.push_back ({ { std::format (L"{}${:04X}", TextEncoding::NarrowToWide (entry.at.FormatPrefix (DebugAddress::kColon)), entry.address) }, { TextEncoding::NarrowToWide (entry.symbol) }, { count (entry.cycles) } });
         }
     }
     else if (view == View::Routines)
@@ -433,7 +433,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
             cells.push_back ({ { TextEncoding::NarrowToWide (entry.GetName()) }, { count (entry.self) }, { share (entry.self) },
                                { count (entry.total) }, { share (entry.total) }, { count (entry.calls) },
                                { (entry.calls != 0) ? count (entry.total / entry.calls) : std::wstring (L"-") } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (profile->routines[i].colorIndex.value_or (i), 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (entry, i, 0);
             cells.back()[0].hasSwatchSpace = true;
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((entry.kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (entry));
         }
@@ -444,7 +444,7 @@ std::vector<std::vector<DxuiListView::Cell>> ProfileRows::GetCells (const std::o
         {
             cells.push_back ({ { std::wstring ((size_t) entry.depth * 2, L' ') + TextEncoding::NarrowToWide (profile->routines[entry.routine].GetName()) },
                                { count (entry.self) }, { count (entry.total) }, { share (entry.total) }, { count (entry.calls) } });
-            cells.back()[0].swatch = ProfileTimeline::GetShareColor (profile->routines[entry.routine].colorIndex.value_or (entry.routine), 0);
+            cells.back()[0].swatch = ProfileTimeline::GetShareColor (profile->routines[entry.routine], entry.routine, 0);
             cells.back()[0].hasSwatchSpace = true;
             cells.back()[0].tip    = TextEncoding::NarrowToWide ((profile->routines[entry.routine].kind == RoutineKind::Top) ? profile->GetTopLevelTip() : head (profile->routines[entry.routine]));
         }

@@ -246,7 +246,7 @@ public:
     // whose active profiles it edits follows the edited player's mode. A
     // controller with no profile chosen of that kind plays its built-in one.
     // The Joyport is on while a player is in one of its jacks.
-    void                                  SetJoyportAvailable      (bool hasJoyport);
+    void                                  SetJoyportAvailable      (bool hasJoyport, bool hasPlayerPorts = false);
     bool                                  HasJoyport               () const           { return m_hasJoyport; }
     bool                                  IsJoyportInEffect        () const;
     ProfileMode                           GetProfileMode           () const           { return m_profileMode; }
@@ -405,6 +405,7 @@ private:
     std::string                                     m_editedProfile;
     ProfileMode                                     m_profileMode       = ProfileMode::Joystick;
     bool                                            m_hasJoyport        = false;
+    bool                                            m_hasPlayerPorts    = false;
 
     // Every controller's active profile, by unit token, for each kind, and as
     // it was when the page opened or last committed.

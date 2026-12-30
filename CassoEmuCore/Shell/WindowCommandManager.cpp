@@ -11,6 +11,7 @@
 #include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/ClipboardManager.h"
+#include "Shell/DiskDriveCommands.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Components/ShellDrivePickers.h"
@@ -207,7 +208,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_INSPECT1  || id == IDM_DISK_INSPECT2)           { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_THUMBNAIL1 || id == IDM_DISK_THUMBNAIL2)        { route = WindowCommandRoute::Disk; }
-    else if (id >= IDM_DISK_INSERT3   && id <= IDM_DISK_THUMBNAIL3)         { route = WindowCommandRoute::Disk; }
+    else if (id >= IDM_DISK_INSERT3   && id <= IDM_DISK_THUMBNAIL4)         { route = WindowCommandRoute::Disk; }
     else if (id >= IDM_TAPE_INSERT    && id <= IDM_TAPE_FASTFORWARD)        { route = WindowCommandRoute::Disk; }
     else if (id == IDM_STORAGE_DRIVE2 || id == IDM_STORAGE_RECORDER)        { route = WindowCommandRoute::Disk; }
     else if (id == IDM_STORAGE_ATTACH_APPLE35 || id == IDM_STORAGE_ATTACH_FLOPPY) { route = WindowCommandRoute::Disk; }
@@ -216,6 +217,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_STATUS_BAR)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_MONITOR_FRAME || id == IDM_VIEW_SWITCH_BAR)    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_APPLE3_CASE)                                   { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
@@ -539,7 +541,7 @@ bool WindowCommandManager::OnEditCommand (int id)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
-            m_shell.m_clipboardManager->CopyScreenText (m_shell.m_hwnd, m_shell.GetMainRamBuffer(), m_shell.GetAuxRamBuffer());
+            m_shell.m_clipboardManager->CopyScreenText (m_shell.m_hwnd, m_shell.GetMainRamBuffer(), m_shell.GetAuxRamBuffer(), m_shell.GetApple3Video());
             break;
         }
 
@@ -649,18 +651,20 @@ bool WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        //  F12 alone resets a ][ or ][ plus, and does nothing on a machine
-        //  whose Reset key takes Control. During a machine switch the key
-        //  is dropped, since the switch replaces the keyboard.
+        //  F12 alone resets a ][ or ][ plus, raises an NMI on an Apple ///,
+        //  and does nothing on the others. Only a reset runs a paused
+        //  machine. During a machine switch the key is dropped, since the
+        //  switch replaces the keyboard.
         COMMAND_CASE (IDM_MACHINE_RESET_KEY)
         {
             std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
-            bool                                 isReset  = lifetime.owns_lock() && !m_shell.m_machine.DoesResetNeedControl();
+            bool                                 isUsed   = lifetime.owns_lock() && m_shell.m_machine.DoesResetKeyWorkAlone();
+            bool                                 isReset  = isUsed && !m_shell.m_machine.DoesResetNeedControl();
             bool                                 isPosted = false;
 
 
 
-            if (!isReset)
+            if (!isUsed)
             {
                 break;
             }
@@ -668,7 +672,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
             lifetime.unlock();
             isPosted = m_shell.PostCommand (static_cast<WORD> (id));
 
-            if (isPosted && m_shell.m_cpuManager.IsPaused())
+            if (isPosted && isReset && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);
             }
@@ -912,6 +916,13 @@ bool WindowCommandManager::OnViewCommand (int id)
         COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
         {
             m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_APPLE3_CASE)
+        {
+            m_shell.m_scene->ToggleApple3Case();
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
@@ -1440,16 +1451,14 @@ Error:
 //
 //  On a //c Plus, drive 1 is the built-in 3.5-inch drive, which has only
 //  insert and eject, and drives 2 and 3 are the 5.25-inch drives on the
-//  disk port. The posted commands address the Disk II drive.
+//  disk port. On the Apple ///, drives 1 to 4 are its four drives. The
+//  posted commands address the Disk II drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WindowCommandManager::OnDiskCommand (int id)
 {
-    bool           isDrive1 = (id == IDM_DISK_INSERT1  || id == IDM_DISK_EJECT1   || id == IDM_DISK_WP1 ||
-                               id == IDM_DISK_SALVAGE1 || id == IDM_DISK_INSPECT1 || id == IDM_DISK_THUMBNAIL1);
-    bool           isDrive3 = (id >= IDM_DISK_INSERT3 && id <= IDM_DISK_THUMBNAIL3);
-    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
+    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (DiskDriveCommands::GetMenuDrive (static_cast<WORD> (id)));
     int            drive    = target.diskIiDrive;
 
 
@@ -1458,7 +1467,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
     {
         case IDM_DISK_INSERT1:
         case IDM_DISK_INSERT2:
-        COMMAND_CASE (IDM_DISK_INSERT3)
+        case IDM_DISK_INSERT3:
+        COMMAND_CASE (IDM_DISK_INSERT4)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
             {
@@ -1474,7 +1484,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
-        COMMAND_CASE (IDM_DISK_EJECT3)
+        case IDM_DISK_EJECT3:
+        COMMAND_CASE (IDM_DISK_EJECT4)
         {
             if (target.isBuiltIn35)
             {
@@ -1482,7 +1493,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
             }
             else if (target.IsDiskIi())
             {
-                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_EJECT1 : IDM_DISK_EJECT2));
+                m_shell.PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::Eject, drive));
             }
 
             break;
@@ -1490,13 +1501,14 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-        COMMAND_CASE (IDM_DISK_WP3)
+        case IDM_DISK_WP3:
+        COMMAND_CASE (IDM_DISK_WP4)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
             // flush never races the drive engine.
             if (target.IsDiskIi())
             {
-                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_WP1 : IDM_DISK_WP2));
+                m_shell.PostCommand (DiskDriveCommands::GetCommand (DiskDriveCommands::Kind::ImageWriteProtect, drive));
             }
 
             break;
@@ -1504,7 +1516,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_SALVAGE1:
         case IDM_DISK_SALVAGE2:
-        COMMAND_CASE (IDM_DISK_SALVAGE3)
+        case IDM_DISK_SALVAGE3:
+        COMMAND_CASE (IDM_DISK_SALVAGE4)
         {
             // The CPU thread, which has the disk, assesses it and posts the
             // offer back; the dialogs open on the UI thread from there.
@@ -1533,7 +1546,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_INSPECT1:
         case IDM_DISK_INSPECT2:
-        COMMAND_CASE (IDM_DISK_INSPECT3)
+        case IDM_DISK_INSPECT3:
+        COMMAND_CASE (IDM_DISK_INSPECT4)
         {
             if (target.IsDiskIi())
             {
@@ -1545,7 +1559,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_THUMBNAIL1:
         case IDM_DISK_THUMBNAIL2:
-        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
+        case IDM_DISK_THUMBNAIL3:
+        COMMAND_CASE (IDM_DISK_THUMBNAIL4)
         {
             if (target.IsDiskIi())
             {

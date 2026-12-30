@@ -26,7 +26,7 @@ class DiskBayTable
 {
 public:
     static constexpr int  kSlotCount  = 8;
-    static constexpr int  kDriveCount = 2;
+    static constexpr int  kDriveCount = 4;     // the Apple ///'s; an Apple II uses two
 
     DiskBayTable();
 
@@ -89,7 +89,10 @@ public:
     bool                      SetFileWriteProtect     (int slot, int drive, bool isReadOnly, bool hasNoPermission);
 
 private:
-    DiskBay                  m_bays[kSlotCount][kDriveCount];
+    //  On the heap: the bays would fill most of the stack frame of a function
+    //  with a store in it.
+    std::unique_ptr<DiskBay[][kDriveCount]>  m_bays = std::make_unique<DiskBay[][kDriveCount]> (kSlotCount);
+
     uint64_t                 m_lastMediaId      = 0;
     uint64_t                 m_lastQuestionId   = 0;
     uint64_t                 m_statusGeneration = 1;

@@ -8,7 +8,9 @@
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/IDebugTarget.h"
 #include "Devices/RamDevice.h"
@@ -39,8 +41,10 @@ DebugMemoryView::DebugMemoryView (MachineHost & host) :
 //  $0000-$BFFF and $D000-$FFFF come from the bus's shadow read pages, which
 //  hold what the MMU and language card mapped even while a page is watched.
 //  $C100-$CFFF comes from the Cxxx ROM router's own peek on machines that have
-//  one. Where nothing is mapped, a ROM device's image answers. $C000-$C0FF is
-//  never read.
+//  one. On an Apple /// the slot ROM pages and the top page, where the VIAs
+//  are, have no shadow page, and the MMU reads them without side effects.
+//  Where nothing is mapped, the byte is read from a ROM device's image.
+//  $C000-$C0FF is never read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -75,6 +79,11 @@ bool DebugMemoryView::TryPeek (Word address, Byte & value) const
     {
         value = page[address & kPageMask];
         return true;
+    }
+
+    if (m_host.GetApple3() != nullptr && address >= kSlotRomFirst)
+    {
+        return m_host.GetApple3()->GetMmu().TryPeekIo (address, value);
     }
 
     return TryPeekRomDevice (address, value);
@@ -181,6 +190,11 @@ bool DebugMemoryView::TryPoke (Word address, Byte value)
 
     if (IsInSpace (address))
     {
+        if (m_apple3Space.GetSpace() == DebugAddressSpace::Rom)
+        {
+            return false;
+        }
+
         WriteSpace (address, value);
         return true;
     }
@@ -343,8 +357,9 @@ bool DebugMemoryView::TryPatchRom (Word address, Byte value)
 //
 //  DebugMemoryView::TryGetExpansionRomSlot
 //
-//  From the cards' shared expansion space. On a machine with slots the slot
-//  is 0 when no card's expansion ROM is selected, or no card has one.
+//  From the cards' shared expansion space, or the Apple ///'s slots. On a
+//  machine with slots the slot is 0 when no card's expansion ROM is
+//  selected, or no card has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -356,6 +371,12 @@ bool DebugMemoryView::TryGetExpansionRomSlot (int & slot) const
 
 
     slot = 0;
+
+    if (m_host.GetApple3() != nullptr)
+    {
+        slot = m_host.GetApple3()->GetSlots().GetSelectedSlot();
+        return true;
+    }
 
     if (mmu != nullptr && !mmu->GetCxxxRouter()->HasExternalSlots())
     {
@@ -384,6 +405,33 @@ uint16_t DebugMemoryView::MakeSourceKey (MemoryRegion region, Word address, int 
 
 
     return (uint16_t) (((int) region + 1) | (isExpansion ? (slot + 1) << 8 : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetSourceSpace
+//
+//  A key has its region, plus one, in the low byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::GetSourceSpace (uint16_t source)
+{
+    static constexpr uint16_t  kRegionMask = 0xFF;
+    int                        region      = (source & kRegionMask) - 1;
+
+
+
+    if (region >= (int) MemoryRegion::Bank0 && region <= (int) MemoryRegion::BankLast)
+    {
+        return DebugAddress::MakeBank ((Byte) (region - (int) MemoryRegion::Bank0), 0);
+    }
+
+    return (region == (int) MemoryRegion::SystemBank) ? DebugAddress::MakeSystem (0) : DebugAddress();
 }
 
 
@@ -582,17 +630,39 @@ bool DebugMemoryView::IsAuxPage (const Byte * page) const
 //
 //  MAIN and AUX cover $0000-$BFFF on a machine with an MMU. LC1 and LC2
 //  cover $D000-$FFFF on a machine with a language card, and AUXLC1 and
-//  AUXLC2 do too when it has an MMU.
+//  AUXLC2 do too when it has an MMU. The Apple /// has a BANKb row on
+//  $2000-$9FFF for each installed bank, SYSTEM on $0000-$1FFF and
+//  $A000-$FFFF, and ROM on $F000-$FFFF.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
 {
-    bool  hasMmu = m_host.GetMmu() != nullptr;
+    constexpr Word    kSystemLowLast   = 0x1FFF;
+    constexpr Word    kSystemHighFirst = 0xA000;
+    constexpr Word    kRomFirst        = 0xF000;
+    bool              hasMmu           = m_host.GetMmu() != nullptr;
+    Apple3System    * apple3           = m_host.GetApple3();
+    size_t            bankCount        = 0;
 
 
 
     spaces.clear();
+
+    if (apple3 != nullptr)
+    {
+        bankCount = apple3->GetMmu().GetBankCount();
+
+        for (size_t bank = 0; bank < bankCount; bank++)
+        {
+            spaces.push_back (DebugMemorySpace { std::format ("{}{:X}", DebugAddress::kBankWord, bank), DebugAddress::kFirstBanked, DebugAddress::kLastBanked });
+        }
+
+        spaces.push_back (DebugMemorySpace { std::string (DebugAddress::kSystemWord), 0x0000,           kSystemLowLast });
+        spaces.push_back (DebugMemorySpace { std::string (DebugAddress::kSystemWord), kSystemHighFirst, kLcLast        });
+        spaces.push_back (DebugMemorySpace { std::string (DebugAddress::kRomWord),    kRomFirst,        kLcLast        });
+        return;
+    }
 
     if (hasMmu && m_host.GetRefs().mainRamDev != nullptr)
     {
@@ -619,6 +689,55 @@ void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::CopySpaces
+//
+//  The spaces are selected on a copy of the view, so the caller's selection
+//  doesn't change. A page's bytes are contiguous in every space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugMemoryView::CopySpaces (std::vector<DebugSpaceImage> & images) const
+{
+    DebugMemoryView                view   = *this;
+    std::vector<DebugMemorySpace>  spaces;
+
+
+
+    GetSpaces (spaces);
+    images.clear();
+    images.reserve (spaces.size());
+
+    for (DebugMemorySpace & space : spaces)
+    {
+        DebugSpaceImage  image;
+        size_t           count = (size_t) space.last - space.first + 1;
+
+
+
+        if (!view.TrySelectSpace (space.word) || !view.IsInSpace (space.first))
+        {
+            continue;
+        }
+
+        image.region = view.m_spaceRegion;
+        image.bytes.resize (count);
+
+        for (size_t at = 0; at < count && view.IsInSpace ((Word) (space.first + at)); at += DebugMemoryImage::kPageBytes)
+        {
+            std::copy_n (view.GetSpaceByte ((Word) (space.first + at)), DebugMemoryImage::kPageBytes, image.bytes.begin() + at);
+        }
+
+        image.space = std::move (space);
+        images.push_back (std::move (image));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::TrySelectSpace
 //
 //  An empty word returns to the current view. A word GetSpaces doesn't list
@@ -634,10 +753,11 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 
 
 
-    m_spaceBase = nullptr;
-    m_spaceHigh = nullptr;
+    m_spaceBase    = nullptr;
+    m_spaceHigh    = nullptr;
+    m_apple3Space  = DebugAddress();
 
-    if (TrySelectLcSpace (word))
+    if (TrySelectLcSpace (word) || TrySelectApple3Space (word))
     {
         isKnown = true;
     }
@@ -702,12 +822,112 @@ bool DebugMemoryView::TrySelectLcSpace (const std::string & word)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::TrySelectApple3Space
+//
+//  An Apple /// space: BANKb for an installed bank, SYSTEM or ROM. Returns
+//  false for any other word and on any other machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TrySelectApple3Space (const std::string & word)
+{
+    HRESULT          hr       = S_OK;
+    Apple3System   * apple3   = m_host.GetApple3();
+    DebugAddress     parsed;
+    bool             isFixed  = false;
+    bool             isFitted = false;
+
+
+
+    CBR (apple3 != nullptr);
+
+    hr = DebugAddress::Parse (word + DebugAddress::kColon + '0', DebugAddress::kColon, parsed);
+    CHR (hr);
+
+    isFixed  = !parsed.IsCurrentView();
+    isFitted = parsed.GetSpace() != DebugAddressSpace::Bank || parsed.GetBank() < apple3->GetMmu().GetBankCount();
+
+    CBR (isFixed);
+    CBR (isFitted);
+
+    m_apple3Space = parsed;
+    m_spaceRegion = GetSpaceRegion (parsed);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetSpaceRegion
+//
+//  The memory region of an address in a fixed Apple /// space: each bank and
+//  the system bank have a region of their own, so a listing can print the
+//  space in front of the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemoryRegion DebugMemoryView::GetSpaceRegion (const DebugAddress & address)
+{
+    switch (address.GetSpace())
+    {
+    case DebugAddressSpace::Bank:    return (MemoryRegion) ((int) MemoryRegion::Bank0 + address.GetBank());
+    case DebugAddressSpace::System:  return MemoryRegion::SystemBank;
+    case DebugAddressSpace::Rom:     return MemoryRegion::Rom;
+    default:
+        break;
+    }
+
+    return MemoryRegion::MainRam;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetInSpace
+//
+//  An address in the selected Apple /// space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::GetInSpace (Word address) const
+{
+    switch (m_apple3Space.GetSpace())
+    {
+    case DebugAddressSpace::Bank:    return DebugAddress::MakeBank (m_apple3Space.GetBank(), address);
+    case DebugAddressSpace::System:  return DebugAddress::MakeSystem (address);
+    case DebugAddressSpace::Rom:     return DebugAddress::MakeRom (address);
+    default:
+        break;
+    }
+
+    return DebugAddress (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::IsInSpace
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugMemoryView::IsInSpace (Word address) const
 {
+    if (!m_apple3Space.IsCurrentView())
+    {
+        return GetApple3Cell (GetInSpace (address)) != nullptr;
+    }
+
     return m_spaceBase != nullptr && address >= m_spaceFirst && address <= m_spaceLast;
 }
 
@@ -725,6 +945,11 @@ bool DebugMemoryView::IsInSpace (Word address) const
 
 Byte * DebugMemoryView::GetSpaceByte (Word address) const
 {
+    if (!m_apple3Space.IsCurrentView())
+    {
+        return GetApple3Cell (GetInSpace (address));
+    }
+
     if (m_spaceHigh != nullptr && address >= kLcHighFirst)
     {
         return &m_spaceHigh[address - kLcHighFirst];
@@ -754,6 +979,214 @@ void DebugMemoryView::WriteSpace (Word address, Byte value)
 
 
     *cell = value;
-    bus.MarkPointerWritten (cell);
+
+    if (m_apple3Space.GetSpace() != DebugAddressSpace::Rom)
+    {
+        bus.MarkPointerWritten (cell);
+    }
+
     bus.MarkVideoDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPeek
+//
+//  An address in a given space. The current view reads as the Word form
+//  does. A fixed space is the Apple ///'s, read from its RAM or ROM with no
+//  side effects; a machine without banks has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPeek (const DebugAddress & address, Byte & value) const
+{
+    Byte  * cell = nullptr;
+
+
+
+    value = 0;
+
+    if (address.IsCurrentView())
+    {
+        return TryPeek (address.GetAddress(), value);
+    }
+
+    cell = GetApple3Cell (address);
+
+    if (cell == nullptr)
+    {
+        return false;
+    }
+
+    value = *cell;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPoke
+//
+//  A poke writes a bank or the system bank, never the ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPoke (const DebugAddress & address, Byte value)
+{
+    if (address.IsCurrentView())
+    {
+        return TryPoke (address.GetAddress(), value);
+    }
+
+    if (address.GetSpace() == DebugAddressSpace::Rom)
+    {
+        return false;
+    }
+
+    return TryPatch (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPatch
+//
+//  A patch writes a bank, the system bank or the ROM image the CPU reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPatch (const DebugAddress & address, Byte value)
+{
+    MemoryBus  & bus  = m_host.GetMemoryBus();
+    Byte       * cell = nullptr;
+
+
+
+    if (address.IsCurrentView())
+    {
+        return TryPatch (address.GetAddress(), value);
+    }
+
+    cell = GetApple3Cell (address);
+
+    if (cell == nullptr)
+    {
+        return false;
+    }
+
+    *cell = value;
+
+    if (address.GetSpace() != DebugAddressSpace::Rom)
+    {
+        bus.MarkPointerWritten (cell);
+    }
+
+    bus.MarkVideoDirty();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryGetRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryGetRegion (const DebugAddress & address, MemoryRegion & region) const
+{
+    region = MemoryRegion::MainRam;
+
+    if (address.IsCurrentView())
+    {
+        region = GetRegion (address.GetAddress());
+        return true;
+    }
+
+    if (GetApple3Cell (address) == nullptr)
+    {
+        return false;
+    }
+
+    region = GetSpaceRegion (address);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::ResolveCurrentView
+//
+//  The memory the current view shows at an address: on the Apple ///, the
+//  bank, system bank or ROM the registers map there. A machine without
+//  banks has only the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::ResolveCurrentView (Word address) const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return (apple3 != nullptr) ? apple3->GetMmu().ResolveAddress (address) : DebugAddress (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::ResolveSelectedView
+//
+//  The address in the selected Apple /// space, or what the current view
+//  has there when no space is selected or it does not cover the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::ResolveSelectedView (Word address) const
+{
+    DebugAddress  selected = DebugAddress::MakeInSpace (m_apple3Space, address);
+
+
+
+    return (!selected.IsCurrentView() && GetApple3Cell (selected) != nullptr) ? selected : ResolveCurrentView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetApple3Cell
+//
+//  The Apple ///'s cell at an address in a fixed space; null on any other
+//  machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * DebugMemoryView::GetApple3Cell (const DebugAddress & address) const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return (apple3 != nullptr) ? apple3->GetMmu().GetDebugCell (address) : nullptr;
 }

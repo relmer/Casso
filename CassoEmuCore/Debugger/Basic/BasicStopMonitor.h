@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reply.h"
 
@@ -55,8 +56,9 @@ struct BasicStop
 //
 //  BasicStopMonitor
 //
-//  Applesoft's breakpoints, its error stop and the BASIC steps, tested where
-//  the interpreter's code passes (research R-043): the JSR to the statement
+//  The BASIC breakpoints, the error stop and the BASIC steps for Applesoft
+//  and the Apple ///'s Business BASIC (research R19), tested where the
+//  interpreter's code passes (research R-043). For Applesoft: the JSR to the statement
 //  dispatcher, which executes in NEWSTT and in BASIC.SYSTEM's statement
 //  loop under ProDOS with CURLIN set and TXTPTR on the statement's first
 //  token; NEWSTT finding the end of the program; and ERROR, with the
@@ -125,6 +127,11 @@ public:
     //  beyond whether an entry stops.
     void  SetReplay() { m_isReplay = true; }
 
+    //  Where the program is read from: the interpreter in memory, or for a
+    //  test, a program over a memory image.
+    using ProgramSource = std::function<std::unique_ptr<IBasicProgram> (const IDebugExpressionContext &, std::string &)>;
+    void  SetProgramSource (ProgramSource source) { m_create = std::move (source); }
+
 private:
     struct Step
     {
@@ -134,15 +141,12 @@ private:
 
     using Peek = ApplesoftProgram::Peek;
 
-    bool  PollBoundary (Word pc, const IDebugExpressionContext & context);
-    bool  PollError    (const IDebugExpressionContext & context);
-    bool  IsStepDone   (bool isLine, const IDebugExpressionContext & context) const;
+    bool  PollBoundary (Word pc, const IBasicProgram & program, const IDebugExpressionContext & context);
+    bool  PollError    (const IBasicProgram & program, const IDebugExpressionContext & context);
+    bool  IsStepDone   (bool isLine, const IBasicProgram & program) const;
 
     static Peek         MakePeek        (const IDebugExpressionContext & context);
     static bool         IsApplesoftIn   (const Peek & peek);
-    static bool         IsLineStart     (Word line, const IDebugExpressionContext & context);
-    static std::string  FormatBytes     (const ApplesoftProgram & program, BasicType type, const std::vector<Byte> & bytes);
-    static std::string  GetErrorMessage (Byte code, const IDebugExpressionContext & context);
 
     BreakpointTable                      & m_table;
     std::map<int, std::vector<Byte>>       m_values;
@@ -151,4 +155,5 @@ private:
     std::optional<Step>                    m_step;
     std::optional<BasicStop>               m_stop;
     bool                                   m_isReplay   = false;
+    ProgramSource                          m_create     = &BasicProgramFactory::Create;
 };

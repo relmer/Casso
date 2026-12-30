@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/IWatchSink.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/IDebugTarget.h"
@@ -25,16 +26,17 @@ struct Watchpoint
     Word                         first           = 0;
     Word                         last            = 0;
     WatchMode                    mode            = WatchMode::After;
-    Expression                   condition;   // IF: evaluated only on a hit
+    Expression                   condition;                              // IF: evaluated only on a hit
     bool                         enabled         = true;
-    bool                         temporary       = false;   // cleared once it fires
-    bool                         stops           = true;   // false: counts hits only
+    bool                         temporary       = false;                // cleared once it fires
+    bool                         stops           = true;                 // false: counts hits only
     uint32_t                     hits            = 0;
-    std::string                  name;   // BPNAME's; empty for the default
-    std::string                  log;   // BPLOG's message; empty for none
-    std::string                  group;   // BPGROUP's group; empty for none
-    std::optional<ProjectLevel>  level;   // as a Breakpoint's
-    bool                         isFailureLogged = false;   // the message that IF can't be evaluated was written
+    std::string                  name;                                   // BPNAME's; empty for the default
+    std::string                  log;                                    // BPLOG's message; empty for none
+    std::string                  group;                                  // BPGROUP's group; empty for none
+    std::optional<ProjectLevel>  level;                                  // as a Breakpoint's
+    DebugAddress                 space;                                  // the space first and last are in; the current view matches every bank
+    bool                         isFailureLogged = false;                // the message that IF can't be evaluated was written
 };
 
 
@@ -112,7 +114,7 @@ public:
     void  SetVectorWriteSink (VectorWriteSink sink) { m_vectorWriteSink = std::move (sink); }
     void  SetVectorBytes     (const std::vector<Word> & bytes);
 
-    int    Add              (WatchAccess access, Word first, Word last, WatchMode mode = WatchMode::After, const Expression & condition = {});
+    int    Add              (WatchAccess access, const DebugAddress & first, Word last, WatchMode mode = WatchMode::After, const Expression & condition = {});
     bool   TryClear         (int id);
     void   ClearAll         ();
     bool   TrySetEnabled    (int id, bool enabled);
@@ -186,6 +188,7 @@ private:
     static bool  IsAccessMatch        (WatchAccess watched, BusAccess actual);
     static bool  IsTouchMatch         (WatchAccess watched, PredictedAccess predicted);
     bool         IsSuppressed         (Word address) const;
+    bool         IsInSpace            (const Watchpoint & entry, Word address) const;
     bool         TryConsumeCpuOwnRead (Word address);
     bool         ShouldReplace        (Word address, BusAccess access) const;
     bool         IsConditionMet       (const Expression & condition, Word address, std::optional<Byte> value, std::optional<int32_t> & conditionValue, std::string & error) const;

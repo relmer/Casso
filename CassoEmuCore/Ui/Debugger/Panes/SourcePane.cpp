@@ -14,6 +14,7 @@
 #include "Ui/Debugger/HeatStrip.h"
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "CLexer.h"
@@ -518,7 +519,7 @@ void SourcePane::Rebuild()
             {
                 if (place.first == m_fileId)
                 {
-                    lineOperands[place.second] = { SourcePathList::Utf8ToWide (operand.first), SourcePathList::Utf8ToWide (operand.second) };
+                    lineOperands[place.second] = { AppleKeyText::ToSymbols (SourcePathList::Utf8ToWide (operand.first)), SourcePathList::Utf8ToWide (operand.second) };
                 }
             }
         }

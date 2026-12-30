@@ -5,6 +5,7 @@
 #include "Core/JsonWriter.h"
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
+#include "Debugger/RegisterChangeSpecText.h"
 #include "Core/JsonValue.h"
 
 
@@ -345,13 +346,20 @@ const char * ReplyJson::GetStatusName (CommandStatus status)
 //
 //  ReplyJson::GetRegionName
 //
+//  The Apple ///'s system bank and banks 0 to E are listed after the
+//  Apple II's regions, in MemoryRegion's order.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 const char * ReplyJson::GetRegionName (MemoryRegion region)
 {
-    static constexpr const char * kNames[] = { "mainRam", "auxRam", "lcBank1", "lcBank2", "rom", "slotRom", "io" };
+    static constexpr const char * kNames[] = { "mainRam", "auxRam", "lcBank1", "lcBank2", "rom", "slotRom", "io", "systemBank",
+                                               "bank0", "bank1", "bank2", "bank3", "bank4", "bank5", "bank6", "bank7",
+                                               "bank8", "bank9", "bankA", "bankB", "bankC", "bankD", "bankE" };
 
 
+
+    static_assert (std::size (kNames) == (size_t) MemoryRegion::BankLast + 1);
 
     return kNames[(int) region];
 }
@@ -370,7 +378,7 @@ const char * ReplyJson::GetBreakpointKindName (BreakpointKind kind)
 {
     static constexpr const char * kNames[] = { "address", "opcode", "register", "memory", "brk", "interrupt", "memoryValue", "disk",
                                                "basicLine", "basicVariable", "basicError",
-                                               "pascalCode", "pascalLine", "pascalChange", "pascalError" };
+                                               "pascalCode", "pascalLine", "pascalChange", "pascalError", "registerChange" };
 
 
 
@@ -660,6 +668,22 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         members.insert (members.begin(), { "kind", MakeString ("registers") });
         members.emplace_back ("flags", JsonValue (std::move (flags)));
 
+        //  The machine's registers outside the CPU, as the Apple ///'s E, B
+        //  and Z, by name; absent on a machine without them.
+        if (!v->machine.empty())
+        {
+            Members  machine;
+
+
+
+            for (const DebugMachineRegister & reg : v->machine)
+            {
+                machine.emplace_back (reg.name, JsonValue ((double) reg.value));
+            }
+
+            members.emplace_back ("machine", JsonValue (std::move (machine)));
+        }
+
         if (v->softRegisters.has_value())
         {
             AddSoftRegisters (*v->softRegisters, members);
@@ -930,10 +954,15 @@ JsonValue ReplyJson::MakeDataBlocks (const DataBlockListData & data)
 
     for (const DataBlock & block : data.blocks)
     {
-        blocks.push_back (JsonValue (Members { { "name",  MakeString (block.name) },
-                                               { "first", MakeNumber (block.first) },
-                                               { "last",  MakeNumber (block.last) },
-                                               { "kind",  MakeString (GetDataBlockKindName (block.kind)) } }));
+        Members  members = { { "name",  MakeString (block.name) },
+                             { "first", MakeNumber (block.first) },
+                             { "last",  MakeNumber (block.last) },
+                             { "kind",  MakeString (GetDataBlockKindName (block.kind)) } };
+
+
+
+        AddSpace (block.space, block.first, members);
+        blocks.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("dataBlocks") }, { "blocks", JsonValue (std::move (blocks)) } });
@@ -1118,19 +1147,29 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 
     for (const ProfileAddressEntry & entry : data.addresses)
     {
-        addresses.push_back (JsonValue (Members { { "address", MakeNumber ((int64_t) entry.address) },
-                                                  { "symbol",  entry.symbol.empty() ? JsonValue (nullptr) : MakeString (entry.symbol) },
-                                                  { "cycles",  MakeNumber ((int64_t) entry.cycles) } }));
+        Members  members { { "address", MakeNumber ((int64_t) entry.address) },
+                           { "symbol",  entry.symbol.empty() ? JsonValue (nullptr) : MakeString (entry.symbol) },
+                           { "cycles",  MakeNumber ((int64_t) entry.cycles) } };
+
+
+
+        AddSpace (entry.at, entry.address, members);
+        addresses.push_back (JsonValue (std::move (members)));
     }
 
     for (const ProfileRoutineEntry & entry : data.routines)
     {
-        routines.push_back (JsonValue (Members { { "address", MakeNumber ((int64_t) entry.address) },
-                                                 { "kind",    MakeString (kindName (entry.kind)) },
-                                                 { "name",    MakeString (entry.GetName()) },
-                                                 { "self",    MakeNumber ((int64_t) entry.self) },
-                                                 { "total",   MakeNumber ((int64_t) entry.total) },
-                                                 { "calls",   MakeNumber ((int64_t) entry.calls) } }));
+        Members  members { { "address", MakeNumber ((int64_t) entry.address) },
+                           { "kind",    MakeString (kindName (entry.kind)) },
+                           { "name",    MakeString (entry.GetName()) },
+                           { "self",    MakeNumber ((int64_t) entry.self) },
+                           { "total",   MakeNumber ((int64_t) entry.total) },
+                           { "calls",   MakeNumber ((int64_t) entry.calls) } };
+
+
+
+        AddSpace (entry.space, entry.address, members);
+        routines.push_back (JsonValue (std::move (members)));
     }
 
     for (const ProfileTreeEntry & entry : data.tree)
@@ -1348,6 +1387,7 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
     for (const DisassemblyLine & line : data.lines)
     {
         std::vector<JsonValue>  bytes;
+        Members                 members;
 
 
 
@@ -1356,18 +1396,60 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
             bytes.push_back (MakeNumber (b));
         }
 
-        lines.push_back (JsonValue (Members { { "address",        MakeNumber (line.instruction.address) },
-                                              { "bytes",          JsonValue (std::move (bytes)) },
-                                              { "mnemonic",       MakeString (line.instruction.mnemonic) },
-                                              { "operand",        MakeString (line.instruction.operand) },
-                                              { "operandAddress", line.instruction.hasOperandAddress ? MakeNumber (line.instruction.operandAddress) : JsonValue (nullptr) },
-                                              { "operandSymbol",  line.operandSymbol.empty() ? JsonValue (nullptr) : MakeString (line.operandSymbol) },
-                                              { "target",         line.instruction.hasTarget ? MakeNumber (line.instruction.target) : JsonValue (nullptr) },
-                                              { "label",          line.label.empty() ? JsonValue (nullptr) : MakeString (line.label) },
-                                              { "documented",     JsonValue (line.instruction.documented) } }));
+        members = Members { { "address",        MakeNumber (line.instruction.address) },
+                            { "bytes",          JsonValue (std::move (bytes)) },
+                            { "mnemonic",       MakeString (line.instruction.mnemonic) },
+                            { "operand",        MakeString (line.instruction.operand) },
+                            { "operandAddress", line.instruction.hasOperandAddress ? MakeNumber (line.instruction.operandAddress) : JsonValue (nullptr) },
+                            { "operandSymbol",  line.operandSymbol.empty() ? JsonValue (nullptr) : MakeString (line.operandSymbol) },
+                            { "target",         line.instruction.hasTarget ? MakeNumber (line.instruction.target) : JsonValue (nullptr) },
+                            { "label",          line.label.empty() ? JsonValue (nullptr) : MakeString (line.label) },
+                            { "documented",     JsonValue (line.instruction.documented) } };
+
+        //  A line has a comment only at a stop, for its resolved access.
+        if (!line.instruction.comment.empty())
+        {
+            members.emplace_back ("comment", MakeString (line.instruction.comment));
+        }
+
+        lines.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("disassembly") }, { "lines", JsonValue (std::move (lines)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeRegisterChange
+//
+//  What BPREG was given: the register's letter, and the value or the bit
+//  and level when one was given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeRegisterChange (const RegisterChangeSpec & spec)
+{
+    Members  members;
+
+
+
+    members.emplace_back ("name", MakeString (RegisterChangeSpecText::GetLetter (spec.reg)));
+
+    if (spec.bit.has_value())
+    {
+        members.emplace_back ("bit", MakeNumber (*spec.bit));
+    }
+
+    if (spec.value.has_value())
+    {
+        members.emplace_back ("value", MakeNumber (*spec.value));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
@@ -1434,6 +1516,8 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     {
         members.emplace_back ("address", MakeNumber (breakpoint.address));
         members.emplace_back ("last",    MakeNumber (breakpoint.last));
+
+        AddSpace (breakpoint.space, breakpoint.address, members);
     }
 
     if (!breakpoint.moreAddresses.empty())
@@ -1494,6 +1578,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
         members.emplace_back ("pascal", MakePascalSpec (*breakpoint.pascalSpec));
     }
 
+    if (breakpoint.registerChange.has_value())
+    {
+        members.emplace_back ("register", MakeRegisterChange (*breakpoint.registerChange));
+    }
+
     if (!breakpoint.name.empty())
     {
         members.emplace_back ("name", MakeString (breakpoint.name));
@@ -1548,6 +1637,7 @@ JsonValue ReplyJson::MakeWatchList (const WatchListData & data)
             members.emplace_back ("error",      entry.error.empty() ? JsonValue (nullptr) : MakeString (entry.error));
         }
 
+        AddSpace (entry.space, entry.address, members);
         entries.push_back (JsonValue (std::move (members)));
     }
 
@@ -1608,6 +1698,27 @@ JsonValue ReplyJson::MakeSoftSwitches (const SoftSwitchData & data)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddSpace
+//
+//  An `at` field with the address in its bank, as `BANK2:3000`, for an
+//  address outside the current view; nothing for the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReplyJson::AddSpace (const DebugAddress & space, Word address, Members & members)
+{
+    if (!space.IsCurrentView())
+    {
+        members.emplace_back ("at", MakeString (DebugAddress::MakeInSpace (space, address).Format (DebugAddress::kColon)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::MakeSymbols
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1620,11 +1731,16 @@ JsonValue ReplyJson::MakeSymbols (const SymbolData & data)
 
     for (const SymbolInfo & symbol : data.symbols)
     {
-        symbols.push_back (JsonValue (Members { { "name",     MakeString (symbol.name) },
-                                                { "address",  MakeNumber (symbol.address) },
-                                                { "table",    MakeString (GetSymbolTableName (symbol.table)) },
-                                                { "constant", JsonValue (symbol.isConstant) },
-                                                { "size",     MakeNumber (symbol.size) } }));
+        Members  members = { { "name",     MakeString (symbol.name) },
+                             { "address",  MakeNumber (symbol.address) },
+                             { "table",    MakeString (GetSymbolTableName (symbol.table)) },
+                             { "constant", JsonValue (symbol.isConstant) },
+                             { "size",     MakeNumber (symbol.size) } };
+
+
+
+        AddSpace (symbol.space, symbol.address, members);
+        symbols.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("symbols") }, { "symbols", JsonValue (std::move (symbols)) } });

@@ -30,6 +30,7 @@ public:
     static constexpr int  kUndo      = 5;
     static constexpr int  kRedo      = 6;
     static constexpr int  kHeat      = 7;
+    static constexpr int  kBank      = 8;
 
     struct Handlers
     {
@@ -42,8 +43,9 @@ public:
 
     explicit MemoryBarCommands (Handlers handlers);
 
-    //  The address entry draws itself; the bar places it first.
-    std::vector<DxuiToolbar::Entry>  BuildEntries (IDxuiToolbarCustomEntry * address) const;
+    //  The address entry draws itself; the bar places it first. The bank
+    //  list is there only with hasBanks set.
+    std::vector<DxuiToolbar::Entry>  BuildEntries (IDxuiToolbarCustomEntry * address, bool hasBanks = false) const;
 
     std::shared_ptr<DxuiCommand>     Find         (int id) const;
 

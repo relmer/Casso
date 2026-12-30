@@ -39,6 +39,9 @@ public:
         //  The value came out different when an unknown read returned a
         //  different byte.
         bool  isUnknown = false;
+
+        //  The write went through an extension byte to another bank.
+        bool  isExtended = false;
     };
 
     explicit ShadowCpu (const IDebugExpressionContext & memory, const Microcode * instructionSet = nullptr);
@@ -47,6 +50,10 @@ public:
     void                        SetUnknownReadValue (Byte value) { m_unknownValue = value; }
     bool                        HasUnknownRead      () const     { return m_hasUnknownRead; }
     const std::vector<Write>  & GetWrites           () const { return m_writes; }
+
+    //  The instruction's indirect access goes through an extension byte to
+    //  another bank. Its read returns this byte, or is unknown with none.
+    void                        SetExtendedAccess   (std::optional<Byte> value);
 
     //  Every address read, the instruction's own bytes among them: the
     //  caller knows where the instruction sits and drops those itself.
@@ -63,6 +70,8 @@ public:
     Byte  ReadByteSlow (Word address)             override;
     Word  ReadWord     (Word address)             override;
 
+    void  ResolveExtendedIndirect (Byte pointerHigh, Word effectiveAddress) override;
+
 private:
     const char *  GetRegisterName     (const Byte * which) const;
     void          AdoptInstructionSet (const Microcode * source);
@@ -72,6 +81,8 @@ private:
     std::vector<Word>                m_reads;
     Byte                             m_unknownValue   = 0;
     bool                             m_hasUnknownRead = false;
+    std::optional<Byte>              m_extendedValue;
+    std::optional<Word>              m_extendedAddress;
 };
 
 
@@ -102,10 +113,10 @@ private:
 class InstructionEffect
 {
 public:
-    //  `describeWrite` is asked about each address written. Where it answers,
-    //  its words stand in place of "address=value": a write to a soft switch
-    //  stores nothing, it operates the machine (FR-112).
-    using WriteText = std::function<std::string (Word address)>;
+    //  `describeWrite` is called for each write. Its text, when not empty,
+    //  replaces "address=value": a write to a soft switch stores nothing,
+    //  it operates the machine (FR-112).
+    using WriteText = std::function<std::string (const ShadowCpu::Write & write)>;
 
     //  What an unknown read feeds: the registers and flags that came out
     //  different when the read returned a different byte. Each is written

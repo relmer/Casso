@@ -1,10 +1,13 @@
 #include "Pch.h"
 
+#include "../EhmTestHelper.h"
 #include "../EmuTests/EmbeddedMachineJson.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Printer/MeshBlob.h"
 #include "Devices/Printer/ObjMeshParser.h"
 #include "resource.h"
+#include "Ui/Scene/DeskCardConnector.h"
+#include "Ui/Scene/DeskCaseSwitch.h"
 #include "Ui/Scene/DeskSceneModel.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -40,6 +43,8 @@ public:
     static constexpr Model  kProFile     = { L"ProFile",       IDR_MODEL_PROFILE_MESH };
     static constexpr Model  kSider       = { L"Sider",         IDR_MODEL_SIDER_MESH };
     static constexpr Model  kImageWriter = { L"ImageWriter II", IDR_MODEL_IMAGEWRITER_MESH };
+    static constexpr Model  kInterlace   = { L"Text interlace switch", IDR_MODEL_APPLE3_SWITCH_MESH };
+    static constexpr Model  kProFileCard = { L"Apple /// ProFile card", IDR_MODEL_APPLE3_PROFILE_CARD_MESH };
 
 
 
@@ -186,6 +191,152 @@ public:
 
 
 
+    //  The switch's front is toward -y, the keyboard, and forward is on. Only
+    //  the lever moves.
+    TEST_METHOD (InterlaceSwitch_LeverIsForwardWhenOn)
+    {
+        DeskCaseSwitch  part;
+        size_t          moved = 0;
+
+
+
+        Assert::IsFalse  (part.IsLoaded());
+        Assert::AreEqual (S_OK, part.Load (ReadMesh (kInterlace)));
+        Assert::IsTrue   (part.IsLoaded());
+
+        const std::vector<Dxui3DRenderer::Vertex>  & off = part.GetVerts (false);
+        const std::vector<Dxui3DRenderer::Vertex>  & on  = part.GetVerts (true);
+
+        Assert::AreEqual (off.size(), on.size());
+
+        for (size_t i = 0; i < on.size(); i++)
+        {
+            Assert::AreEqual (off[i].x, on[i].x);
+            Assert::AreEqual (off[i].z, on[i].z);
+            Assert::IsTrue   (on[i].y <= off[i].y);
+
+            moved += (on[i].y < off[i].y) ? 1 : 0;
+        }
+
+        Assert::IsTrue (moved > 0 && moved < on.size(), L"the lever moves and the plate doesn't");
+    }
+
+
+
+    //  The click target is outside the case's left side, so the machine's
+    //  box is behind it, and it has both positions of the lever in it. The
+    //  "plus" on the case's front is in the same mesh and not in the box.
+    TEST_METHOD (InterlaceSwitch_HitBoxIsOutsideTheCase)
+    {
+        constexpr float  kCaseSideMm   = 1.0f;   // past the switch's parts, which start just inside the case
+        constexpr float  kFaceBottomMm = 44.8f;
+        DeskCaseSwitch   part;
+        float            lo[3]         = {};
+        float            hi[3]         = {};
+        int              badgeVerts    = 0;
+
+
+
+        Assert::AreEqual (S_OK, part.Load (ReadMesh (kInterlace)));
+        part.GetHitBox (lo, hi);
+
+        Assert::AreEqual (0.0f, hi[0]);
+        Assert::IsTrue   (lo[0] < 0.0f);
+        Assert::IsTrue   (hi[2] < kFaceBottomMm, L"the box is below the front face");
+
+        for (bool isOn : { false, true })
+        {
+            for (const Dxui3DRenderer::Vertex & vertex : part.GetVerts (isOn))
+            {
+                if (vertex.x > kCaseSideMm)
+                {
+                    badgeVerts++;
+                    continue;
+                }
+
+                Assert::IsTrue (vertex.x > lo[0] && vertex.y > lo[1] && vertex.y < hi[1] && vertex.z > lo[2] && vertex.z < hi[2]);
+            }
+        }
+
+        Assert::IsTrue (badgeVerts > 0);
+    }
+
+
+
+    //  A mesh with no lever isn't the switch.
+    TEST_METHOD (InterlaceSwitch_MeshWithNoLever_Fails)
+    {
+        UnitTestHelpers::ExpectedEhmAssert  expect;
+        DeskCaseSwitch                      part;
+
+
+
+        Assert::AreNotEqual (S_OK, part.Load (ReadMesh (kProFile)));
+    }
+
+
+
+    //  The connector is in its slot's opening: inside the case's back, and
+    //  between the opening's edges, seen from behind. Slot 4 is on the left
+    //  from there, which is the case's right side.
+    TEST_METHOD (ProFileCard_IsInItsSlotsOpening)
+    {
+        constexpr float    kCaseWidthMm  = 444.5f;
+        constexpr float    kCaseBackMm   = 282.2f;
+        constexpr float    kOpeningLow   = 42.8f;
+        constexpr float    kOpeningHigh  = 125.6f;
+        //  From the left edge seen from behind, slot 4's opening first.
+        constexpr float    kOpenings[][2] = { { 172.5f, 194.8f }, { 199.8f, 220.5f }, { 225.5f, 245.9f }, { 250.9f, 269.0f } };
+        DeskCardConnector  part;
+
+
+
+        Assert::IsTrue   (part.GetVerts().empty());
+        Assert::AreEqual (S_OK, part.Load (ReadMesh (kProFileCard)));
+        Assert::IsTrue   (part.GetVerts().empty(), L"no card");
+
+        for (int slot = 1; slot <= DeskCardConnector::s_kLastSlot; slot++)
+        {
+            const float  (& opening)[2] = kOpenings[DeskCardConnector::s_kLastSlot - slot];
+
+            Assert::IsTrue  (part.SetSlots ({ slot }));
+            Assert::IsFalse (part.SetSlots ({ slot }));
+            Assert::IsFalse (part.GetVerts().empty());
+
+            for (const Dxui3DRenderer::Vertex & vertex : part.GetVerts())
+            {
+                float  fromLeft = kCaseWidthMm - vertex.x;
+
+                Assert::IsTrue (fromLeft > opening[0] && fromLeft < opening[1], std::format (L"slot {}: {:.1f}", slot, fromLeft).c_str());
+                Assert::IsTrue (vertex.z > kOpeningLow && vertex.z < kOpeningHigh);
+                Assert::IsTrue (vertex.y < kCaseBackMm);
+            }
+        }
+    }
+
+
+
+    TEST_METHOD (ProFileCard_IsDrawnOncePerCard)
+    {
+        DeskCardConnector  part;
+        size_t             one = 0;
+
+
+
+        Assert::IsTrue   (part.SetSlots ({ 4 }));
+        Assert::AreEqual (S_OK, part.Load (ReadMesh (kProFileCard)));
+
+        one = part.GetVerts().size();
+
+        Assert::IsTrue   (one > 0, L"a mesh loaded after the slots are set");
+        Assert::IsTrue   (part.SetSlots ({ 1, 4 }));
+        Assert::AreEqual (2 * one, part.GetVerts().size());
+        Assert::IsTrue   (part.SetSlots ({}));
+        Assert::IsTrue   (part.GetVerts().empty());
+    }
+
+
+
     //  A part's finish is matched by its color, within kKdEpsilon on each
     //  channel. Every color is either equal to a finish color or farther from
     //  both than that, so no part has a finish by accident.
@@ -195,7 +346,7 @@ public:
 
 
 
-        for (const Model & model : { kUniDisk35, kApple35, kHardDisk20, kProFile, kSider, kImageWriter })
+        for (const Model & model : { kUniDisk35, kApple35, kHardDisk20, kProFile, kSider, kImageWriter, kInterlace, kProFileCard })
         {
             drifted += FindDriftedParts (model);
         }

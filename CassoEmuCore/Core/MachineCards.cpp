@@ -880,7 +880,7 @@ std::string MachineCards::RemoveLiveSettings (const std::string & cards)
             entry.HasString ("name",   name);
 
             isLive = isSlots ? device == kpszSuperSerialCardDevice || device == kpszParallelPrinterDevice || device == DeviceDisplayNames::kpszNetworkCardDevice
-                             : name == "serial1" || name == "serial2";
+                             : name == kpszSerialPort1Name || name == kpszSerialPort2Name || name == kpszApple3SerialPortName;
 
             if (isLive && isSlots)
             {

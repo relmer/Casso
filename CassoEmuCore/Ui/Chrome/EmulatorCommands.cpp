@@ -10,6 +10,7 @@
 #include "Shell/Input/IKeyboardLayoutInfo.h"
 #include "Shell/Input/ShortcutSet.h"
 #include "Shell/Input/ShortcutText.h"
+#include "Ui/AppleKeyText.h"
 
 #include "PrinterStatusLed.h"
 #include "VolumeFlyout.h"
@@ -69,6 +70,13 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_DISK_INSPECT3,              MainMenuId::Disk,    L"Inspect &disk 3..."                                 },
     { IDM_DISK_THUMBNAIL3,            MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail"             },
     { 0,                              MainMenuId::Disk,    nullptr                                               },
+    { IDM_DISK_INSERT4,               MainMenuId::Disk,    L"Insert drive &4..."                                 },
+    { IDM_DISK_EJECT4,                MainMenuId::Disk,    L"E&ject drive 4"                                     },
+    { IDM_DISK_WP4,                   MainMenuId::Disk,    L"Write-pr&otect disk 4"                              },
+    { IDM_DISK_SALVAGE4,              MainMenuId::Disk,    L"Salva&ge readable sectors..."                       },
+    { IDM_DISK_INSPECT4,              MainMenuId::Disk,    L"Inspect disk 4..."                                  },
+    { IDM_DISK_THUMBNAIL4,            MainMenuId::Disk,    L"Save screenshot as disk 4's th&umbnail"             },
+    { 0,                              MainMenuId::Disk,    nullptr                                               },
     { IDM_STORAGE_RECORDER,           MainMenuId::Disk,    L"Attach ca&ssette recorder"                          },
     { IDM_TAPE_INSERT,                MainMenuId::Disk,    L"Insert t&ape..."                                    },
     { IDM_TAPE_PLAY,                  MainMenuId::Disk,    L"Pla&y tape"                                         },
@@ -87,6 +95,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_VIEW_DRIVE_STRIP,           MainMenuId::View,    L"Drive &strip"                                       },
     { IDM_VIEW_STATUS_BAR,            MainMenuId::View,    L"Status &bar",                                  true },
     { IDM_VIEW_MONITOR_FRAME,         MainMenuId::View,    L"Hide mo&nitor frame"                                },
+    { IDM_VIEW_APPLE3_CASE,           MainMenuId::View,    L"Hide Apple /// cas&e"                               },
     { IDM_VIEW_SWITCH_BAR,            MainMenuId::View,    L"Hide //c s&witch bar"                               },
     { IDM_VIEW_ZOOM_IN,               MainMenuId::View,    L"Zoom &in"                                           },
     { IDM_VIEW_ZOOM_OUT,              MainMenuId::View,    L"Zoom &out"                                          },
@@ -442,7 +451,7 @@ void EmulatorCommands::BindStatusFaces()
     if (machine != nullptr)
     {
         machine->tip       = machine->label;
-        machine->labelText = [this] () { return m_machineName.empty() ? std::wstring (L"Machine") : m_machineName; };
+        machine->labelText = [this] () { return GetMachineLabel(); };
     }
 
     // The menu row's label is "Configuration...", under the Machine menu, so
@@ -489,19 +498,21 @@ void EmulatorCommands::BindStatusFaces()
 //  The speed cell's face: the checked speed row's label. While the CPU runs at
 //  another speed, the label is followed by that speed, with an icon for the
 //  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
-//  "1 MHz (disk Max)" during a fast load. A checked Max is the whole label.
+//  "1 MHz (disk Max)" during a fast load. The Apple ///'s 1 MHz mode is
+//  "2 MHz (1 MHz)", half the machine's clock. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring EmulatorCommands::GetSpeedLabel() const
 {
-    TurboReason       turbo    = m_turboReason ? m_turboReason() : TurboReason::None;
-    SlowdownReason    slowdown = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
-    uint32_t          clockHz  = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
-    const SpeedRow  * selected = &s_kSpeedRows[0];
-    const wchar_t   * icon     = nullptr;
-    std::wstring      label;
-    std::wstring      actual;
+    constexpr uint32_t  kSlowClockDivisor = 2;
+    TurboReason         turbo             = m_turboReason ? m_turboReason() : TurboReason::None;
+    SlowdownReason      slowdown          = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
+    uint32_t            clockHz           = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
+    const SpeedRow    * selected          = &s_kSpeedRows[0];
+    const wchar_t     * icon              = nullptr;
+    std::wstring        label;
+    std::wstring        actual;
 
 
 
@@ -538,7 +549,12 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
     }
     else if (slowdown != SlowdownReason::None)
     {
-        actual = FormatMhz (clockHz, selected->multiple);
+        actual = FormatMhz ((slowdown == SlowdownReason::SlowClock) ? clockHz / kSlowClockDivisor : clockHz, selected->multiple);
+
+        if (slowdown == SlowdownReason::SlowClock)
+        {
+            return std::format (L"{} ({} software requested)", label, actual);
+        }
 
         switch (slowdown)
         {
@@ -691,6 +707,30 @@ std::wstring EmulatorCommands::GetMonitorColorLabel() const
 
 
     return inRange ? std::wstring (s_kMonitorColorRows[m_colorIndex]) : std::wstring (L"Color");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetMachineLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetMachineLabel() const
+{
+    std::wstring  label = m_machineName.empty() ? std::wstring (L"Machine") : m_machineName;
+
+
+
+    if (m_isApple2Mode && m_isApple2Mode())
+    {
+        label += L" (Apple II mode)";
+    }
+
+    return label;
 }
 
 
@@ -1066,9 +1106,7 @@ std::shared_ptr<DxuiCommand> EmulatorCommands::FindMutable (int commandId)
 void EmulatorCommands::RebuildActionTips()
 {
     std::wstring                  machine = m_machineName.empty() ? std::wstring (L"machine") : m_machineName;
-    std::wstring                  apple   = DxuiTextRenderer::HasSymbolFont()
-                                                ? std::wstring (s_kpszOpenApple)
-                                                : std::wstring (L"Open Apple");
+    std::wstring                  apple   = AppleKeyText::GetOpen();
     std::shared_ptr<DxuiCommand>  reset   = FindMutable (IDM_MACHINE_RESET);
     std::shared_ptr<DxuiCommand>  power   = FindMutable (IDM_MACHINE_POWERCYCLE);
     std::shared_ptr<DxuiCommand>  reboot  = FindMutable (IDM_MACHINE_REBOOT);

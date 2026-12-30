@@ -288,6 +288,8 @@ void CommGraphNavigator::PressGraph (const DxuiMouseEvent & ev)
     m_dragOffset  = 0;
     m_isDragMoved = false;
 
+    m_isPressOutside = m_region.has_value() && !edge.has_value() && !IsInRegion (ev.positionDip.x);
+
     if (edge.has_value() && m_region.has_value())
     {
         m_dragAnchor = (*edge == Edge::First) ? m_region->second : m_region->first;
@@ -304,8 +306,8 @@ void CommGraphNavigator::PressGraph (const DxuiMouseEvent & ev)
 //  CommGraphNavigator::RouteDrag
 //
 //  A press on the graph has the mouse until the button comes up, and the
-//  region follows the pointer. A click with no drag does nothing, and a
-//  double-click in the region zooms to it.
+//  region follows the pointer. A click outside the region clears it, and a
+//  double-click in it zooms to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -336,6 +338,12 @@ bool CommGraphNavigator::RouteDrag (const DxuiMouseEvent & ev)
     {
         m_dragFromX.reset();
         m_dragAnchor.reset();
+
+        if (m_isPressOutside && !m_isDragMoved && ev.kind == DxuiMouseEventKind::Up)
+        {
+            (void) ClearRegion();
+        }
+
         return true;
     }
 

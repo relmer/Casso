@@ -176,7 +176,7 @@ void CallStackRecorder::OnInstruction (Word pc, Byte sp, Byte opcode)
     }
 
     Settle (pc, sp);
-    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, std::nullopt };
+    m_pending = Pending { pc, sp, opcode, m_clock ? m_clock() : 0, GetStack(), std::nullopt };
 }
 
 
@@ -187,13 +187,16 @@ void CallStackRecorder::OnInstruction (Word pc, Byte sp, Byte opcode)
 //
 //  CallStackRecorder::OnFetches
 //
-//  Each fetch has the registers the one before it left.
+//  Each fetch has the registers the one before it left. The stack page is the
+//  one in use now for them all, so a machine that can move its stack gives its
+//  fetches one at a time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
 {
-    size_t  i = 0;
+    size_t        i     = 0;
+    DebugAddress  stack = GetStack();
 
 
 
@@ -222,7 +225,7 @@ void CallStackRecorder::OnFetches (std::span<const WatchedFetch> fetches)
         //  that TryApplyPlain takes.
         if (m_openCalls.empty())
         {
-            MarkRisenFrames (next.sp);
+            MarkRisenFrames (next.sp, stack);
         }
     }
 
@@ -263,9 +266,9 @@ void CallStackRecorder::MakeFrames()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CallStackRecorder::Pending CallStackRecorder::MakePending (const WatchedFetch & fetch)
+CallStackRecorder::Pending CallStackRecorder::MakePending (const WatchedFetch & fetch) const
 {
-    Pending  held { fetch.pc, fetch.sp, fetch.opcode, fetch.cycle, std::nullopt };
+    Pending  held { fetch.pc, fetch.sp, fetch.opcode, fetch.cycle, GetStack(), std::nullopt };
 
 
 
@@ -390,13 +393,16 @@ __forceinline bool CallStackRecorder::TryReturnPlain (Word pc, Byte sp)
 //
 //  The registers after the held instruction ran. Called at a stop and before
 //  the chain is read, between instructions, so the record includes the last
-//  instruction executed.
+//  instruction executed. An instruction that moved the stack page doesn't
+//  change any frame: its stack pointer after is on another page. An
+//  interrupt dispatched in its place is still recorded, on the new page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CallStackRecorder::Settle (Word pc, Byte sp)
 {
-    Pending  held;
+    Pending       held;
+    DebugAddress  stack;
 
 
 
@@ -407,8 +413,24 @@ void CallStackRecorder::Settle (Word pc, Byte sp)
 
     held = *m_pending;
     m_pending.reset();
+    stack = GetStack();
+
+    //  An interrupt taken after the move pushes onto the new page from the
+    //  same stack pointer.
+    if (held.stack != stack)
+    {
+        held.stack = stack;
+
+        if (TryApplyInterrupt (held, pc, sp))
+        {
+            MarkRisenFrames (sp, stack);
+        }
+
+        return;
+    }
+
     Apply (held, pc, sp);
-    MarkRisenFrames (sp);
+    MarkRisenFrames (sp, stack);
 }
 
 
@@ -470,8 +492,9 @@ void CallStackRecorder::OnReset (Word pc, Byte opcode, bool isPowerCycle)
 
 void CallStackRecorder::OnStackWrite (Word address, Byte value, std::optional<Byte> previous)
 {
-    Byte  offset = (Byte) address;
-    Word  writer = 0;
+    Byte          offset = (Byte) address;
+    Word          writer = 0;
+    DebugAddress  stack  = GetStack();
 
 
 
@@ -487,7 +510,7 @@ void CallStackRecorder::OnStackWrite (Word address, Byte value, std::optional<By
 
     for (auto it = m_frames.rbegin(); it != m_frames.rend(); ++it)
     {
-        if (offset != it->stackLevel && offset != (Byte) (it->stackLevel - 1))
+        if (it->stack != stack || (offset != it->stackLevel && offset != (Byte) (it->stackLevel - 1)))
         {
             continue;
         }
@@ -919,6 +942,7 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
     frame->kind       = kind;
     frame->provenance = CallProvenance::Recorded;
     frame->stackLevel = held.sp;
+    frame->stack      = held.stack;
     frame->cycle      = held.cycle;
 
     if (held.source.has_value())
@@ -928,6 +952,11 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
     else if (m_locateSource)
     {
         frame->source = m_locateSource (held.pc);
+    }
+
+    if (m_locateSpace)
+    {
+        frame->targetSpace = DebugAddress::MakeInSpace (m_locateSpace (target), 0);
     }
 
     AddSoftStack (*frame);
@@ -960,20 +989,22 @@ void CallStackRecorder::Return (const Pending & held, Word pc, Byte sp)
     Word              past     = 0;
     bool              isClean  = false;
     bool              isInline = false;
+    size_t            top      = FindInnermost (held.stack);
 
 
 
-    while (!m_frames.empty() && m_frames.back().stackLevel < sp)
+    while (top != SIZE_MAX && m_frames[top].stackLevel < sp)
     {
-        PopFrame();
+        PopFrames (top);
+        top = FindInnermost (held.stack);
     }
 
-    if (m_frames.empty() || m_frames.back().stackLevel != sp)
+    if (top == SIZE_MAX || m_frames[top].stackLevel != sp)
     {
         return;
     }
 
-    frame    = &m_frames.back();
+    frame    = &m_frames[top];
     past     = (Word) (pc - GetExpectedReturn (*frame));
     isClean  = frame->isRewritten || past == 0;
     isInline = !isClean && held.opcode == s_kRts && frame->kind == CallFrameKind::Call && past <= kInlineParameterLimit;
@@ -984,7 +1015,7 @@ void CallStackRecorder::Return (const Pending & held, Word pc, Byte sp)
         m_lastReturn = std::move (*frame);
     }
 
-    PopFrame();
+    PopFrames (top);
 
     if (!isClean && !isInline)
     {
@@ -1025,14 +1056,19 @@ void CallStackRecorder::StartAtBoot (const Pending & held)
 
 void CallStackRecorder::Jump (const Pending & held, Byte sp)
 {
-    if (m_frames.empty() || sp < m_frames.back().stackLevel)
+    size_t  top = FindInnermost (held.stack);
+
+
+
+    if (top == SIZE_MAX || sp < m_frames[top].stackLevel)
     {
         return;
     }
 
-    while (!m_frames.empty() && m_frames.back().stackLevel <= sp)
+    while (top != SIZE_MAX && m_frames[top].stackLevel <= sp)
     {
-        PopFrame();
+        PopFrames (top);
+        top = FindInnermost (held.stack);
     }
 
     AddBreak (CallBreakKind::EndedByJump, held);
@@ -1056,10 +1092,11 @@ void CallStackRecorder::Pull (const Pending & held, Byte sp)
 {
     size_t  depth    = m_frames.size();
     bool    isMarked = false;
+    size_t  top      = FindInnermost (held.stack);
 
 
 
-    if (m_frames.empty() || (int) sp < (int) m_frames.back().stackLevel - 1)
+    if (top == SIZE_MAX || (int) sp < (int) m_frames[top].stackLevel - 1)
     {
         return;
     }
@@ -1090,9 +1127,14 @@ void CallStackRecorder::Pull (const Pending & held, Byte sp)
 
 void CallStackRecorder::ReloadStack (const Pending & held, Byte sp)
 {
-    while (!m_frames.empty() && m_frames.back().stackLevel <= sp)
+    size_t  top = FindInnermost (held.stack);
+
+
+
+    while (top != SIZE_MAX && m_frames[top].stackLevel <= sp)
     {
-        PopFrame();
+        PopFrames (top);
+        top = FindInnermost (held.stack);
     }
 
     AddBreak (CallBreakKind::Txs, held);
@@ -1133,17 +1175,78 @@ void CallStackRecorder::PopFrame()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CallStackRecorder::PopFrames
+//
+//  The frame at index and every frame pushed after it, on any stack page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackRecorder::PopFrames (size_t index)
+{
+    while (m_frames.size() > index)
+    {
+        PopFrame();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::FindInnermost
+//
+//  The index of the innermost frame pushed on the given stack page, or
+//  SIZE_MAX if no frame is on that page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CallStackRecorder::FindInnermost (const DebugAddress & stack) const
+{
+    for (size_t index = m_frames.size(); index > 0; index--)
+    {
+        if (m_frames[index - 1].stack == stack)
+        {
+            return index - 1;
+        }
+    }
+
+    return SIZE_MAX;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackRecorder::GetStack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress CallStackRecorder::GetStack() const
+{
+    return m_locateStack ? m_locateStack() : DebugAddress (s_kStackPage);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CallStackRecorder::MarkRisenFrames
 //
 //  A call leaves the stack pointer two bytes below its level, or three for
 //  BRK and an interrupt. A stack pointer above that, with the frame still
 //  held, means the return address was pulled or skipped. Inner frames sit
 //  lower on the stack, so the first frame from the inside that holds ends
-//  the search.
+//  the search. A frame on another stack page is passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CallStackRecorder::MarkRisenFrames (Byte sp)
+void CallStackRecorder::MarkRisenFrames (Byte sp, const DebugAddress & stack)
 {
     static constexpr int  kCallDepth      = 2;
     static constexpr int  kInterruptDepth = 3;
@@ -1153,6 +1256,11 @@ void CallStackRecorder::MarkRisenFrames (Byte sp)
 
     for (auto it = m_frames.rbegin(); it != m_frames.rend(); ++it)
     {
+        if (it->stack != stack)
+        {
+            continue;
+        }
+
         depth = (it->kind == CallFrameKind::Call) ? kCallDepth : kInterruptDepth;
 
         if ((int) sp <= (int) it->stackLevel - depth)

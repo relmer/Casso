@@ -1198,6 +1198,7 @@
     <ClCompile Include="UiTests\SceneOrbitTests.cpp" />
     <ClCompile Include="UiTests\CurvedDisplayMathTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneLayoutTests.cpp" />
+    <ClCompile Include="UiTests\DeskSceneStackTests.cpp" />
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />
@@ -1451,6 +1452,7 @@
     <ClCompile Include="EmuTests\MachineHostObserverTests.cpp" />
     <ClCompile Include="EmuTests\MachineHostTeardownTests.cpp" />
     <ClCompile Include="EmuTests\AppleKeyMappingTests.cpp" />
+    <ClCompile Include="EmuTests\Apple3KeyFilterTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyRoutingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyWiringTests.cpp" />
     <ClCompile Include="EmuTests\DriveRowLayoutTests.cpp" />
@@ -1518,11 +1520,33 @@
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
     <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
+    <ClCompile Include="UiTests\Apple3SettingsTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
+    <ClCompile Include="EmuTests\DiskDriveCommandsTests.cpp" />
+    <ClCompile Include="EmuTests\Mm58167Tests.cpp" />
     <ClCompile Include="UiTests\ParallelCardPaneTests.cpp" />
     <ClCompile Include="UiTests\PrintingPageTests.cpp" />
     <ClCompile Include="UiTests\SettingsRowPanelTests.cpp" />
     <ClCompile Include="UiTests\DeskDrivePlanTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3MmuTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DebugAddressTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DebugRegistersTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3ExtendedAddressingTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3SystemViasTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3SlotsTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3TimeBaseTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple2EmulationImageTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3CharacterSetTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3TextModeTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3KeyboardTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3DiskControllerTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3VideoTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3MachineConfigTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3GraphicsModeTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3AnalogInputsTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3ProFileTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3PseudoDmaTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple3SymbolsTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmuTests\FakeTapeAudioDecoder.h" />
@@ -1645,6 +1669,7 @@
     <ClInclude Include="EmuTests\FixtureRomSource.h" />
     <ClInclude Include="EmuTests\FluxTestImages.h" />
     <ClInclude Include="EmuTests\InspectorTrackBuilder.h" />
+    <ClInclude Include="Apple3Tests\Apple3TestFixture.h" />
     <ClInclude Include="NetworkTests\FakeHostSocket.h" />
     <ClInclude Include="NetworkTests\FakeHostNetwork.h" />
     <ClInclude Include="NetworkTests\W5100Driver.h" />
@@ -1680,6 +1705,8 @@
     <BakedMesh Include="UniDisk35" />
     <BakedMesh Include="Apple35Drive" />
     <BakedMesh Include="ImageWriterII" />
+    <BakedMesh Include="Apple3Switch" />
+    <BakedMesh Include="Apple3ProFileCard" />
   </ItemGroup>
   <PropertyGroup>
     <BakedMeshResFile>DeskModels.res</BakedMeshResFile>

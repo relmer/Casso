@@ -119,8 +119,7 @@ DxuiKeyMatch DxuiKeyMap::Match (
 //  DxuiKeyMap::GetChordText
 //
 //  A two-key chord is written with a comma between its keys: Ctrl+R, F11.
-//  A command bound to more than one chord shows them all, in table order,
-//  joined by "or": Alt+F11 or Ctrl+R, F11.
+//  A command bound to more than one chord shows the first in the table.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -137,17 +136,13 @@ std::wstring DxuiKeyMap::GetChordText (int commandId) const
             continue;
         }
 
-        if (!text.empty())
-        {
-            text += L" or ";
-        }
-
         if (chord.prefix.vk != 0)
         {
             text += GetStrokeText (chord.prefix) + L", ";
         }
 
         text += GetStrokeText (DxuiKeyStroke { chord.vk, chord.ctrl, chord.alt, chord.shift });
+        break;
     }
 
     return text;

@@ -74,6 +74,7 @@ public:
     void                              SetLaneSources       (const std::vector<ILogLaneSource *> & sources) override;
     const char                      * GetLaneLogName       () const override;
     std::wstring                      GetLaneLogTitle      () const override;
+    static std::wstring               GetInSentence        (std::wstring title);
     void                              UseLanes             (const void * user, bool isUsed) override;
     uint64_t                          GetLaneRevision      () const override;
     std::optional<uint64_t>           GetFirstLaneCycle    () const override;
@@ -207,6 +208,7 @@ protected:
     //  a disk drive.
     uint64_t                                     m_shownBefore = UINT64_MAX;
     bool                                         m_isTwoC      = false;
+    bool                                         m_isApple3    = false;
     bool                                         m_hasDisk     = true;
 };
 

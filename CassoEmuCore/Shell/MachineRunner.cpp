@@ -11,6 +11,7 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
 
@@ -275,30 +276,19 @@ __declspec (noinline) Byte MachineRunner::StepOneMoved()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineRunner::FinishStep
+//  MachineRunner::AdvanceClock
 //
-//  What the instruction or interrupt just executed cost, added to the clock
-//  and to the devices that count cycles. The clock moves the //e video
-//  timing and the //c mouse with it. Forced inline: with several callers it
-//  was a call after every instruction.
+//  Adds an instruction's cost to the clock, and runs the cards with separate
+//  processors up to it each 2^kCatchUpShift cycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-__forceinline Byte MachineRunner::FinishStep()
+__forceinline void MachineRunner::AdvanceClock (Byte cycles)
 {
-    EmuCpu         & cpu           = *m_parts.cpu;
-    MachineRefs    & refs          = m_parts.refs;
-    Byte             cycles        = cpu.GetLastInstructionCycles();
-    uint64_t         historyCycles = 0;
+    EmuCpu    & cpu           = *m_parts.cpu;
+    uint64_t    historyCycles = 0;
 
 
-
-    //  The //c Plus's or the IIgs's CPU runs faster than the machine's
-    //  clock, so the instruction takes fewer of the machine's cycles.
-    if (m_parts.accelerator != nullptr)
-    {
-        cycles = m_parts.accelerator->Scale (cycles);
-    }
 
     cpu.AddCycles (cycles);
 
@@ -310,6 +300,79 @@ __forceinline Byte MachineRunner::FinishStep()
         CatchUpCards();
         CountResetHold();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::FinishApple3Step
+//
+//  FinishStep for an Apple ///. The machine counts time in ticks of its 2 MHz
+//  clock, and a cycle at 1 MHz is two of them. Its floppy controller runs from
+//  master clocks and its 6551 with its VIAs, so neither is ticked here. Never
+//  inlined, so an Apple II's step has one test for this and no more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MachineRunner::FinishApple3Step (Byte cycles)
+{
+    Apple3System          & apple3 = *m_parts.apple3;
+    const Apple3TimeBase  & time   = apple3.GetTimeBase();
+    Byte                    ticks  = (Byte) apple3.OnInstruction (cycles, *m_parts.cpu->GetInstructionStartPtr());
+
+
+
+    if (m_parts.videoTiming != nullptr)
+    {
+        m_parts.videoTiming->SetPosition (time.GetLine(), time.GetStateInLine());
+    }
+
+    AdvanceClock (ticks);
+    m_connectors.Tick (ticks);
+
+    m_position++;
+
+    return ticks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::FinishStep
+//
+//  What the instruction or interrupt just executed cost, added to the clock
+//  and to the devices that count cycles. The clock moves the //e video
+//  timing and the //c mouse with it. Forced inline: with several callers it
+//  was a call after every instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte MachineRunner::FinishStep()
+{
+    MachineRefs  & refs   = m_parts.refs;
+    Byte           cycles = m_parts.cpu->GetLastInstructionCycles();
+
+
+
+    //  The //c Plus's or the IIgs's CPU runs faster than the machine's
+    //  clock, so the instruction takes fewer of the machine's cycles.
+    if (m_parts.accelerator != nullptr)
+    {
+        cycles = m_parts.accelerator->Scale (cycles);
+    }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        return FinishApple3Step (cycles);
+    }
+
+    AdvanceClock (cycles);
 
     for (Disk2Controller * controller : refs.diskControllers)
     {
@@ -373,7 +436,7 @@ Byte MachineRunner::FinishRecordedStep()
 //  MachineRunner::CatchUpCards
 //
 //  Cards with separate processors run up to the Apple's time, so their
-//  firmware's timers run while the guest doesn't access them. FinishStep
+//  firmware's timers run while the guest doesn't access them. AdvanceClock
 //  calls it each time the history's cycle count crosses a multiple of
 //  2^kCatchUpShift, after the bus cycle is synced, so the state at a
 //  position is the same however the run is cut into slices.
@@ -397,7 +460,7 @@ void MachineRunner::CatchUpCards()
 //  MachineRunner::CountResetHold
 //
 //  The Apple keys and Escape are down through a reset for a count of the
-//  machine's cycles. FinishStep calls it with CatchUpCards, so a replay has
+//  machine's cycles. AdvanceClock calls it with CatchUpCards, so a replay has
 //  them come up at the instruction where they did live.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -424,20 +487,27 @@ void MachineRunner::CountResetHold()
 //  returns a short slice: StepOne declined to execute, or the instruction it
 //  just ran raised a stop for the next boundary. An instruction that read a
 //  line the input behind live would change ends it too: the caller puts the
-//  machine back before it.
+//  machine back before it. An Apple /// joins the syncs of its devices during
+//  the slice, except while a hook, the watch, or a boot slot is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 {
-    uint64_t  spent  = 0;
-    Byte      cycles = 0;
+    Apple3System  * apple3 = m_parts.apple3.get();
+    uint64_t        spent  = 0;
+    Byte            cycles = 0;
 
 
 
     if (m_parts.cpu == nullptr)
     {
         return 0;
+    }
+
+    if (apple3 != nullptr)
+    {
+        apple3->SetSyncDeferred (!m_isControlled);
     }
 
     while (spent < cycleBudget)
@@ -454,6 +524,11 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         {
             break;
         }
+    }
+
+    if (apple3 != nullptr)
+    {
+        apple3->SetSyncDeferred (false);
     }
 
     return spent;

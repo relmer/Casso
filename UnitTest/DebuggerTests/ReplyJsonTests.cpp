@@ -156,6 +156,31 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Memory_AnApple3BankHasItsRegion)
+        {
+            MemoryData   data;
+            MemoryRow    row;
+            JsonValue    root;
+            std::string  region;
+
+
+
+            row.bytes  = { 0x41 };
+            row.region = MemoryRegion::SystemBank;
+            data.rows.push_back (row);
+            row.region = MemoryRegion::BankLast;
+            data.rows.push_back (row);
+            root = ParseRecord (ReplyJson::WriteReply (MakeOk (data), std::nullopt));
+
+            const JsonValue & rows = GetArrayMember (GetObjectMember (root, "data"), "rows");
+
+            Assert::AreEqual (S_OK, rows.GetArrayElement (0).GetString ("region", region));
+            Assert::AreEqual (std::string ("systemBank"), region);
+            Assert::AreEqual (S_OK, rows.GetArrayElement (1).GetString ("region", region));
+            Assert::AreEqual (std::string ("bankE"), region);
+        }
+
+
         TEST_METHOD (Disassembly_CarriesLabelAndOperandSymbol)
         {
             DisassemblyData  data;

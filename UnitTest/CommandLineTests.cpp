@@ -3281,6 +3281,51 @@ namespace CommandLineTests
             Assert::AreEqual (std::string ("c.woz"),   slashed.disk1);
         }
 
+
+        //  The Apple ///'s drives 3 and 4. Whether the machine has them is
+        //  checked once the machine is known, not here.
+        TEST_METHOD (Emulator_ParsesTheThirdAndFourthDrives)
+        {
+            ArgVector  args = { "--machine", "Apple3", "--disk3", "c.dsk", "/disk4", "d.dsk" };
+
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (args.Count(), args.Data());
+
+            Assert::IsTrue   (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("c.dsk"), parsed.disk3);
+            Assert::AreEqual (std::string ("d.dsk"), parsed.disk4);
+        }
+
+        TEST_METHOD (Emulator_ParsesBothAppleThreeMachines)
+        {
+            ArgVector  plain = { "--machine", "Apple3", "--disk1", "a.dsk" };
+            ArgVector  plus  = { "/machine", "Apple3Plus" };
+
+            CommandLineOptions::EmulatorOptions  parsedPlain = CommandLineParser::ParseEmulator (plain.Count(), plain.Data());
+            CommandLineOptions::EmulatorOptions  parsedPlus  = CommandLineParser::ParseEmulator (plus.Count(),  plus.Data());
+
+            Assert::IsTrue   (parsedPlain.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("Apple3"),     parsedPlain.machine);
+            Assert::AreEqual (std::string ("a.dsk"),      parsedPlain.disk1);
+            Assert::IsTrue   (parsedPlus.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("Apple3Plus"), parsedPlus.machine);
+        }
+
+        TEST_METHOD (Emulator_TheMachineOptionListsBothAppleThreeMachines)
+        {
+            std::string  description;
+
+            for (const CommandLineParser::EmulatorFlag & flag : CommandLineParser::GetEmulatorFlags())
+            {
+                if (std::string (flag.option) == "--machine")
+                {
+                    description = flag.description;
+                }
+            }
+
+            Assert::IsTrue (description.find ("Apple3 ")    != std::string::npos, L"Apple3 is listed");
+            Assert::IsTrue (description.find ("Apple3Plus") != std::string::npos, L"Apple3Plus is listed");
+        }
+
         TEST_METHOD (Emulator_LaunchTakesAnImageAndAMachine)
         {
             ArgVector  dashes  = { "--launch", "C:\\disks\\big.hdv", "--machine", "apple2c" };

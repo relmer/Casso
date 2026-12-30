@@ -17,8 +17,8 @@
 //  65 cycles of each from left to right, with a band for each display mode and
 //  a mark at the video log's selected change, or at the pointer's place on the
 //  graph. The blanking has a color of no mode. Under the picture is the time
-//  the frame started at. A tip at the pointer has the scanline, the
-//  cycle in it and the mode there.
+//  the frame started at. Each part of the picture has a tip: a mode's band, the
+//  horizontal and the vertical blanking, and the mark.
 //
 //  Bounds are pixels, like every Dxui control.
 //
@@ -31,12 +31,20 @@ public:
 
     static constexpr int  kCaptionDip = 16;
 
-    //  The marked cycle in the frame, or none, and the frame's time.
-    void  SetFrame (Spans spans, std::optional<uint32_t> mark, std::wstring time);
+    struct Frame
+    {
+        Spans                      spans;
+        std::vector<std::wstring>  changes;                  // for each span, what turned its mode on, or empty
+        std::optional<uint32_t>    mark;                     // the marked cycle in the frame
+        bool                       isMarkAtPointer = false;  // the mark is at the pointer on the graph, or else at the selected row
+        std::wstring               time;
+    };
 
-    const Spans              & GetSpans () const { return m_spans; }
-    std::optional<uint32_t>    GetMark  () const { return m_mark; }
-    const std::wstring       & GetTime  () const { return m_time; }
+    void  SetFrame (Frame frame) { m_frame = std::move (frame); }
+
+    const Spans              & GetSpans () const { return m_frame.spans; }
+    std::optional<uint32_t>    GetMark  () const { return m_frame.mark; }
+    const std::wstring       & GetTime  () const { return m_frame.time; }
 
     //  The cycle in the frame at a point; none off the picture.
     std::optional<uint32_t>    GetCycleAt  (POINT point) const;
@@ -55,9 +63,14 @@ public:
     std::wstring        GetAccessibleName () const override;
 
 private:
-    RECT   GetPicture () const;
-    float  GetX       (uint32_t cycleInLine) const;
-    float  GetY       (uint32_t scanline) const;
+    RECT          GetPicture  () const;
+    float         GetX        (uint32_t cycleInLine) const;
+    float         GetY        (uint32_t scanline) const;
+    bool          IsAtMark    (POINT point) const;
+    std::wstring  GetSpanText (const VideoFrameModes::Span & span) const;
+    std::wstring  GetNearText (POINT point, const VideoFrameModes::Span & span) const;
+    std::wstring  GetAreaText (POINT point, uint32_t cycle) const;
+
     void   PaintSpan  (IDxuiPainter & painter, const VideoFrameModes::Span & span) const;
     void   PaintLabel (IDxuiTextRenderer & text, const IDxuiTheme & theme, const VideoFrameModes::Span & span) const;
 
@@ -65,8 +78,6 @@ private:
     //  in an area lower than a line of text.
     void   PaintFit   (IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height, const std::wstring & longer, const std::wstring & shorter, uint32_t color) const;
 
-    Spans                    m_spans;
-    std::optional<uint32_t>  m_mark;
-    std::wstring             m_time;
-    DxuiDpiScaler            m_scaler;
+    Frame          m_frame;
+    DxuiDpiScaler  m_scaler;
 };

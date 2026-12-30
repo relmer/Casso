@@ -19,7 +19,7 @@
 //  Keyboard contract on the focused group:
 //      Left  / Up   -> select previous (wraps)
 //      Right / Down -> select next     (wraps)
-//      Space        -> no-op (already selected)
+//      Space        -> select the first option when none is
 //      Enter        -> commit (no-op when no change handler)
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Pch.h"
+
+#include "Devices/Disk/DiskImageStore.h"
 #include "Shell/Components/ShellFrameRateReadout.h"
 #include "Shell/Components/ShellNotices.h"
 #include "Shell/Components/ShellStandInBar.h"
@@ -176,6 +178,10 @@ public:
     RECT    ComputeViewportRect           (int widthPx, int heightPx);
     SIZE    GetClientSizeForCenterPx      (int centerWidthPx, int centerHeightPx);
 
+    // The height of the drives' label rows under the desk. They are in the
+    // center, below the part the camera is fitted to.
+    int     GetDeskLabelStripPx           () const;
+
     // The scale the drives are drawn at in the scene. The window's 100% size
     // is computed at the drives' own scale, whatever the current one is.
     float  GetSceneScale () const       { return m_chromeSceneScale; }
@@ -195,7 +201,7 @@ public:
     // drive centers its one drive rather than leaving a gap where the second
     // would have been.
     void         LayoutDriveWidgetsInCommandBar (
-        std::array<DriveWidget, 2>  & driveChrome,
+        std::array<DriveWidget, DiskBayTable::kDriveCount>  & driveChrome,
         int                           bottomInsetPx,
         int                           clientW,
         int                           clientH,
@@ -220,6 +226,11 @@ public:
     // again at the slide's progress. The slide remains up while the pointer
     // is on the bar or on its fan.
     void    SlideDriveBar          (float progress);
+
+    // How tall the auto-hidden drive bar is when it is all the way up, or 0
+    // when nothing is on it.
+    int     GetDriveBarSlideHeightPx () const { return m_driveBarSlideHeightPx; }
+
     bool    IsPointOnDriveBar      (POINT pt) const;
 
     // Ctrl+wheel over the bar zooms every widget on it together, and the
@@ -273,10 +284,12 @@ public:
     RECT    GetDeskSlideCoverPx     () const { return m_deskSlideCoverPx; }
     LONG    GetDeskSlideRevealTopPx () const { return m_deskSlideRevealTopPx; }
 
-    // Eases the dock's magnification in while the pointer is over the risen
-    // dock, and out once it is off it. Returns whether the desk changed.
-    bool    UpdateDockHover      (POINT cursor, bool isOverDock, int64_t nowMs);
-    void    RecomposeDeskSlide   ();
+    // Eases the magnification of the dock or the strip in while the pointer
+    // is over it and `slideProgress` is 1, and out once the pointer is off
+    // it. Returns whether the drives changed.
+    bool                   UpdateDockHover    (POINT cursor, bool isOverDock, float slideProgress, int64_t nowMs);
+    const DeskDockHover  & GetDockHover       () const { return m_dockHover; }
+    void                   RecomposeDeskSlide ();
 
     // Fullscreen presentation (FR-014): every chrome element collapses to
     // nothing -- host caption, menu bar, toolbar, joystick row, drive band,
@@ -394,6 +407,7 @@ private:
     // The height of the drive bar once it has slid up under auto-hide, or 0
     // when the bar is empty or the drives aren't auto-hidden.
     int                        m_driveBarSlideHeightPx = 0;
+    int                        m_driveBarRowDp         = 0;   // the bar's part of the drive band, or 0
 
     // The last drive clicked in each class, drawn in the class's widget
     // while the class is closed (DriveBarFan::PutFirst). A click while the fan is open takes effect

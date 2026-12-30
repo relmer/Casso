@@ -4,6 +4,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugCommandPayload.h"
 #include "Debugger/Reverse/DivergenceGate.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Config/NetworkCardSettings.h"
 
@@ -71,6 +72,27 @@ public:
 
         Assert::AreEqual (std::string ("EjectDisk 1"), target.calls[0]);
         Assert::AreEqual (std::string ("EjectDisk 0"), target.calls[1]);
+    }
+
+
+    //  The Apple ///'s drives 3 and 4.
+    TEST_METHOD (TheThirdAndFourthDrivesHaveTheirOwnCommands)
+    {
+        Notebook     target;
+        InputRecord  input;
+
+        Dispatch (IDM_DISK_INSERT3, "C:\\Disks\\three.dsk", target);
+        Dispatch (IDM_DISK_EJECT4,  "",                     target);
+        Dispatch (IDM_DISK_WP4,     "",                     target);
+
+        Assert::AreEqual ((size_t) 3, target.calls.size());
+        Assert::AreEqual (std::string ("MountDisk 2 C:\\Disks\\three.dsk"), target.calls[0]);
+        Assert::AreEqual (std::string ("EjectDisk 3"),                       target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 3"),       target.calls[2]);
+
+        Assert::IsTrue   (CpuCommandDispatcher::TryGetJournalInput (EmulatorCommand { IDM_DISK_INSERT4, "four.dsk" }, input));
+        Assert::IsTrue   (input.kind == InputKind::DiskMount);
+        Assert::AreEqual (3, (int) input.value);
     }
 
 
@@ -465,11 +487,15 @@ public:
         Dispatch (IDM_DISK_SALVAGE1, "", target);
         Dispatch (IDM_DISK_SALVAGE2, "", target);
         Dispatch (IDM_DISK_SALVAGE2, "5", target);
+        Dispatch (IDM_DISK_SALVAGE3, "", target);
+        Dispatch (IDM_DISK_SALVAGE4, "", target);
 
-        Assert::AreEqual ((size_t) 3, target.calls.size());
+        Assert::AreEqual ((size_t) 5, target.calls.size());
         Assert::AreEqual (std::string ("AssessSalvage 6 0"), target.calls[0]);
         Assert::AreEqual (std::string ("AssessSalvage 6 1"), target.calls[1]);
         Assert::AreEqual (std::string ("AssessSalvage 5 1"), target.calls[2], L"a second card's drive");
+        Assert::AreEqual (std::string ("AssessSalvage 6 2"), target.calls[3], L"an Apple ///'s drive 3");
+        Assert::AreEqual (std::string ("AssessSalvage 6 3"), target.calls[4]);
     }
 
 
@@ -917,6 +943,11 @@ private:
         void     SelectDebugCode (int view, Word address) override
         {
             calls.push_back (std::format ("SelectDebugCode {} {:04X}", view, address));
+        }
+
+        void     SetDebugCodeSpace (int view, const std::string & space, Word address, bool isTop) override
+        {
+            calls.push_back (std::format ("SetDebugCodeSpace {} {} {:04X} {}", view, space, address, isTop));
         }
 
         void     GoToDebugMemory (int window, const std::string & text) override

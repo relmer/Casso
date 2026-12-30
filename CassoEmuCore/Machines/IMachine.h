@@ -73,11 +73,13 @@ public:
     //  True on the ][, ][+ and //e; the //c dropped them.
     virtual bool  HasCassettePort () const = 0;
 
-    //  Whether the machine's case carries switches the user can reach -- the
-    //  //c's 40/80 column and keyboard-layout switches. A presentation
-    //  question rather than an emulation one, and the machine is who knows the
-    //  answer.
+    //  Whether the switch bar has the case's switches: the //c's 40/80
+    //  column and keyboard-layout switches.
     virtual bool  HasCaseSwitches () const = 0;
+
+    //  Whether a switch on the side of the case selects interlaced text. True
+    //  on the Apple /// Plus only.
+    virtual bool  HasTextInterlaceSwitch () const { return false; }
 
     //  Whether the machine's drive is built into it rather than plugged into a
     //  card. Decides which drive the desk scene draws.
@@ -103,4 +105,19 @@ public:
     //  Changes the machine makes to its ROM file's $D000 to $FFFF, for a
     //  machine built around another one's ROM.
     virtual void  PatchSystemRom (std::span<Byte> rom) const = 0;
+
+    //  How many drives are built into the machine: one on the //c and the
+    //  Apple ///, none on a machine whose drives are on a card.
+    virtual int  GetBuiltInDriveCount () const { return HasBuiltInDrive() ? 1 : 0; }
+
+    //  Whether the machine's RAM is banked behind a memory map with bank
+    //  registers, as on the Apple ///, rather than laid out in fixed regions.
+    virtual bool  HasBankedMemory () const { return false; }
+
+    //  The `memory` values the machine file accepts, or none for a machine
+    //  whose RAM comes from its regions.
+    virtual std::vector<std::string>  GetMemoryOptions () const { return {}; }
+
+    //  The external drives the machine's drive port takes, or zero.
+    virtual int  GetMaxExternalDrives () const { return 0; }
 };

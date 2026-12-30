@@ -81,7 +81,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.MountCommandLineDisks ("game.nib", "");
+            manager.MountCommandLineDisks ({ "game.nib" });
         }
 
         Assert::AreEqual (std::string ("C:\\work\\game.nib"), store.GetSourcePath (6, 0), L"the full path");
@@ -118,7 +118,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.MountCommandLineDisks ("", "");
+            manager.MountCommandLineDisks ({});
         }
 
         Assert::AreEqual (std::string ("C:\\work\\saved.nib"), store.GetSourcePath (6, s_kRemountDrive), L"the saved disk is mounted");
@@ -179,7 +179,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.MountCommandLineDisks ("game.nib", "C:\\work\\game.nib");
+            manager.MountCommandLineDisks ({ "game.nib", "C:\\work\\game.nib" });
         }
 
         Assert::AreEqual (std::string ("C:\\work\\game.nib"), store.GetSourcePath (6, 0), L"drive 1 has the file");
@@ -332,7 +332,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.MountCommandLineDisks ("C:\\work\\remount.nib", "");
+            manager.MountCommandLineDisks ({ "C:\\work\\remount.nib" });
         }
 
         Assert::IsTrue (store.GetImage (6, s_kRemountDrive) == image, L"the same disk is in the drive");
@@ -789,7 +789,7 @@ public:
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
             store.SetReplaying (true);
-            manager.MountCommandLineDisks ("C:\\work\\remount.nib", "");
+            manager.MountCommandLineDisks ({ "C:\\work\\remount.nib" });
             store.SetReplaying (false);
         }
 
@@ -835,7 +835,7 @@ public:
         {
             AssertSucceeded (machine.GetDiskStore().GetFlusher().FlushAll(), L"the switch's save");
             machine.PowerCycle();
-            manager.MountCommandLineDisks (s_kRemountPath, "");
+            manager.MountCommandLineDisks ({ s_kRemountPath });
         });
     }
 
@@ -864,7 +864,7 @@ public:
 
             AssertSucceeded (store.GetFlusher().FlushAll(), L"the switch's save");
             machine.PowerCycle();
-            manager.MountCommandLineDisks (store.GetSourcePath (s_kRemountSlot, s_kRemountDrive), "");
+            manager.MountCommandLineDisks ({ store.GetSourcePath (s_kRemountSlot, s_kRemountDrive) });
         });
 
         mainCopy = run.machine.GetDiskStore().GetSourcePath (s_kRemountSlot, s_kRemountDrive);
@@ -972,7 +972,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.MountCommandLineDisks ("C:\\work\\launch.nib", std::string());
+            manager.MountCommandLineDisks ({ "C:\\work\\launch.nib" });
             Assert::AreEqual (std::string ("C:\\work\\launch.nib"), store.GetSourcePath (6, 0));
             Assert::IsFalse  (store.IsMounted (6, 1), L"no disk was given for drive 2");
 
@@ -1136,7 +1136,7 @@ private:
             }
             else
             {
-                manager.MountCommandLineDisks (mountPath, "");
+                manager.MountCommandLineDisks ({ mountPath });
             }
 
             Assert::AreEqual (std::string (s_kRemountPath), store.GetSourcePath (6, s_kRemountDrive), L"the disk is mounted from its file");

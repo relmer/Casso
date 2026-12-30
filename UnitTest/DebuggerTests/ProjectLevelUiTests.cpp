@@ -347,10 +347,11 @@ namespace ProjectLevelUiTests
         //  The undo returns each one to the level it had.
         TEST_METHOD (WatchesAndPointersMoveInOneUndoableStep)
         {
-            CassoTheme   theme    = CassoTheme::MakeSkeuomorphic();
-            LevelHost    host;
-            LevelWindow  window   (theme, host);
-            auto         snapshot = MakeSnapshot();
+            constexpr size_t  kKeepFor = 5;   // the gripper's column is 0
+            CassoTheme        theme    = CassoTheme::MakeSkeuomorphic();
+            LevelHost         host;
+            LevelWindow       window   (theme, host);
+            auto              snapshot = MakeSnapshot();
 
 
 
@@ -367,13 +368,13 @@ namespace ProjectLevelUiTests
             {
                 const std::vector<DxuiListView::Cell>  & cells = grid->GetCellsOfRow (row);
 
-                if (cells.back().text == L"Disk" || cells.back().text == L"Machine")
+                if (cells.size() > kKeepFor && (cells[kKeepFor].text == L"Disk" || cells[kKeepFor].text == L"Machine"))
                 {
                     rows.push_back (row);
                 }
             }
 
-            Assert::AreEqual ((size_t) 3, rows.size(), L"the last column has each one's level");
+            Assert::AreEqual ((size_t) 3, rows.size(), L"the Keep for column has each one's level");
 
             pane.GetList()->SetSelectedRows (rows, rows[0]);
             (void) RunKeepFor (pane, pane.GetList(), rows[0], L"This program");

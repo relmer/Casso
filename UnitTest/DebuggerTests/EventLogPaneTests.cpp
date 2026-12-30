@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Acia6551.h"
+#include "Debugger/Events/Apple3IoLabels.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
 #include "Ui/Debugger/Panes/DiskLogText.h"
@@ -1734,6 +1735,59 @@ namespace EventLogPaneTests
 
             to.SetFilterText ("headings=3;filters=7:v:5");
             Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSlot, L"5"), L"saved with these headings");
+        }
+
+
+        //  The video log has no Source column, where the sound log's reset
+        //  rows have their label.
+        TEST_METHOD (AResetRowOfTheVideoLogIsLabeled)
+        {
+            DxuiListView  list;
+            IoLogPane     pane  (&list, [] (const DebugLogRequest &) {}, true);
+            IoLogDelta    delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset       = true;
+            delta.isAtStart     = true;
+            delta.newer         = { MakeIoRow (1, 100, IoEventKind::VideoMode, 0xC050) };
+            delta.newer[0].kind = DebugLogRowKind::Reset;
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (std::wstring (EventLogText::GetResetLabel()), GetColumn (pane, IoLogPane::kEvent)[1]);
+        }
+
+
+        TEST_METHOD (AVideoRowInAppleIIModeHasNoAppleIIILabel)
+        {
+            DxuiListView  list;
+            IoLogPane     pane   (&list, [] (const DebugLogRequest &) {}, true);
+            IoLogDelta    delta;
+            std::wstring  plain;
+            std::wstring  label  = L"  (" + TextEncoding::NarrowToWide (Apple3IoLabels::GetLabel (0xC050)) + L")";
+
+
+
+            pane.SetIsApple3 (true);
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeIoRow (1, 100, IoEventKind::VideoMode, 0xC050),
+                                MakeIoRow (2, 200, IoEventKind::VideoMode, 0xC050) };
+
+            delta.newer[1].event.isApple2Mode = true;
+            plain                             = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (delta.newer[1].event));
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (plain + label, GetColumn (pane, IoLogPane::kEvent)[1]);
+            Assert::AreEqual (plain,         GetColumn (pane, IoLogPane::kEvent)[2]);
         }
 
 

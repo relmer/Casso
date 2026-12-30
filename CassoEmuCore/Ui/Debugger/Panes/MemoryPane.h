@@ -146,10 +146,17 @@ public:
     bool  Redo         () { return UndoOrRedo (true); }
     bool  CanUndo      () const { return m_view->GetSourceEdit().IsEditable() && m_model.CanUndo(); }
     bool  CanRedo      () const { return m_view->GetSourceEdit().IsEditable() && m_model.CanRedo(); }
-    void  ClearHistory () { m_model.ClearHistory(); }
+    void  ClearHistory () { m_model.ClearHistory(); m_otherHistories.clear(); }
 
-    std::string  GetHistoryText () const                       { return m_model.GetHistoryText(); }
-    void         SetHistoryText (const std::string & text)     { m_model.SetHistoryText (text); }
+    //  The memory space the window's bytes are in, by its word, empty for the
+    //  current view.
+    const std::string &  GetSpace () const { return m_space; }
+
+    //  The edits to undo and to redo in the current view, as MemoryEditModel
+    //  writes them, then those in each bank with any, each after a semicolon,
+    //  the bank's word, and an equals sign: `0300:00:EA|;BANK2=3000:60:EA|`.
+    std::string  GetHistoryText () const;
+    void         SetHistoryText (const std::string & text);
 
     //  Compare with...: the differing bytes marked, the other range's values
     //  drawn in their place or not, and the comparison ended.
@@ -191,12 +198,15 @@ private:
     void  ShowFindHit  (Word address);
     void  SetFindMarks ();
 
-    static constexpr int  kBytesPerRow = DebuggerViewState::kMemoryRowBytes;
+    static constexpr int          kBytesPerRow      = DebuggerViewState::kMemoryRowBytes;
+    static constexpr char         kHistorySeparator = ';';
+    static constexpr const char * kNoHistory        = "|";
 
     void  NoteRefusal (uint64_t offset) const;
     bool  UndoOrRedo  (bool redo);
 
     int                    m_id          = 0;
+    std::string            m_space;
     DxuiHexView          * m_view        = nullptr;
     MemoryEditModel        m_model;
     MoveFn                 m_move;
@@ -212,6 +222,10 @@ private:
     uint32_t               m_unreadArgb  = 0xFF707070;
     uint32_t               m_differsArgb = 0xFFE8A317;
     bool                   m_isHeatOn    = true;
+
+    //  The undo history of each space the window was in and isn't now, by the
+    //  space's word. The model has the current one's.
+    std::map<std::string, std::string>  m_otherHistories;
 
     //  The heat the bytes are tinted by while Heat is on.
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  m_heatLevels;

@@ -11,28 +11,37 @@
 //
 //  AccessHeatMap::Start
 //
-//  A map already on keeps its heat; the instruction set is taken again, since
-//  a machine switch may have brought another CPU.
+//  A map already on keeps its heat, unless the bank map now has a different
+//  number of spaces; the instruction set is taken again, since a machine
+//  switch may have brought another CPU. A machine without numbered banks has
+//  the four spaces every machine has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AccessHeatMap::Start (const Microcode * instructionSet, uint64_t cycle)
 {
+    size_t  spaces = kBaseSpaceCount + m_bankMap.GetBankSpaceCount();
+
+
+
     m_instructionSet = instructionSet;
 
-    if (IsOn())
+    if (IsOn() && spaces == m_spaceCount)
     {
         return;
     }
 
-    m_counts.resize   (kEntryCount);
-    m_heat.resize     (kEntryCount);
-    m_totals.resize   (kEntryCount);
-    m_last.resize     (kLastCount);
-    m_opcodes.resize  (kSpaceCount * kAddressCount);
-    m_isListed.resize (kEntryCount);
-    m_written.resize  (kWrittenWords);
-    m_edited.resize   (kEditedWords);
+    m_spaceCount = spaces;
+
+    m_counts.resize    (GetEntryCount());
+    m_heat.resize      (GetEntryCount());
+    m_totals.resize    (GetEntryCount());
+    m_last.resize      (m_spaceCount * 2 * kAddressCount);    // a write and a read per address
+    m_opcodes.resize   (m_spaceCount * kAddressCount);
+    m_isListed.resize  (GetEntryCount());
+    m_mostTotal.resize (m_spaceCount);
+    m_written.resize   (kWrittenWords);
+    m_edited.resize    (kEditedWords);
 
     Begin (cycle);
 }
@@ -46,7 +55,8 @@ void AccessHeatMap::Start (const Microcode * instructionSet, uint64_t cycle)
 //  AccessHeatMap::Restart
 //
 //  A map that is on is started again on the tables it has; one that is off
-//  is started. A scratch replay starts its map at each part it replays, and
+//  is started, as is one whose bank map has a different number of spaces
+//  now. A scratch replay starts its map at each part it replays, and
 //  in a debug build, freeing and filling the tables again each time took
 //  about a third of a replay's time.
 //
@@ -54,7 +64,11 @@ void AccessHeatMap::Start (const Microcode * instructionSet, uint64_t cycle)
 
 void AccessHeatMap::Restart (const Microcode * instructionSet, uint64_t cycle)
 {
-    if (!IsOn())
+    size_t  spaces = kBaseSpaceCount + m_bankMap.GetBankSpaceCount();
+
+
+
+    if (!IsOn() || spaces != m_spaceCount)
     {
         Start (instructionSet, cycle);
         return;
@@ -82,16 +96,16 @@ void AccessHeatMap::Begin (uint64_t cycle)
 {
     static_assert (HeatLastAccess().stamp == 0 && HeatLastAccess().cycle == 0);
 
-    FillBytes (m_counts,   0);
-    FillBytes (m_heat,     0);
-    FillBytes (m_totals,   0);
-    FillBytes (m_last,     0);
-    FillBytes (m_opcodes,  0);
-    FillBytes (m_isListed, 0);
-    FillBytes (m_edited,   0);
+    FillBytes (m_counts,    0);
+    FillBytes (m_heat,      0);
+    FillBytes (m_totals,    0);
+    FillBytes (m_last,      0);
+    FillBytes (m_opcodes,   0);
+    FillBytes (m_isListed,  0);
+    FillBytes (m_edited,    0);
+    FillBytes (m_mostTotal, 0);
     m_listed.clear();
 
-    m_mostTotal     = {};
     m_forgottenFrom = kNoneForgotten;
     m_foldedAt      = cycle;
     m_countFrom     = (m_position != nullptr) ? *m_position : 0;
@@ -147,7 +161,8 @@ void AccessHeatMap::Stop()
     m_listed.swap  (noListed);
     m_isListed.swap (noIsListed);
 
-    m_mostTotal      = {};
+    m_mostTotal.clear();
+
     m_forgottenFrom  = kNoneForgotten;
     m_instructionSet = nullptr;
     m_operandsLeft   = 0;
@@ -245,8 +260,8 @@ void AccessHeatMap::Reset()
     FillBytes (m_opcodes, 0);
 
     ClearListed();
+    FillBytes (m_mostTotal, 0);
 
-    m_mostTotal     = {};
     m_lastFrom      = (m_position != nullptr) ? *m_position : 0;
     m_isKeptChanged = true;
 }
@@ -388,7 +403,7 @@ HeatAccessState AccessHeatMap::GetLastAccess (
 
     outAccess = HeatLastAccess();
 
-    if (!IsOn())
+    if (!HasSpace (space))
     {
         return HeatAccessState::None;
     }
@@ -546,7 +561,7 @@ void AccessHeatMap::FindMostTotal()
 
 
 
-    m_mostTotal = {};
+    FillBytes (m_mostTotal, 0);
 
     for (size_t i = 0; i < m_totals.size(); i++)
     {
@@ -624,7 +639,7 @@ double AccessHeatMap::GetRate (HeatSpace space, HeatKind kind, Word address) con
 
 float AccessHeatMap::GetHeat (HeatSpace space, HeatKind kind, Word address) const
 {
-    return IsOn() ? m_heat[GetIndex (space, kind, address)] : 0.0f;
+    return HasSpace (space) ? m_heat[GetIndex (space, kind, address)] : 0.0f;
 }
 
 
@@ -639,7 +654,7 @@ float AccessHeatMap::GetHeat (HeatSpace space, HeatKind kind, Word address) cons
 
 uint64_t AccessHeatMap::GetTotal (HeatSpace space, HeatKind kind, Word address) const
 {
-    return IsOn() ? (uint64_t) std::max<int64_t> (m_totals[GetIndex (space, kind, address)], 0) : 0;
+    return HasSpace (space) ? (uint64_t) std::max<int64_t> (m_totals[GetIndex (space, kind, address)], 0) : 0;
 }
 
 
@@ -664,7 +679,7 @@ void AccessHeatMap::GetLevels (HeatSpace space, HeatKind kind, std::vector<Byte>
 
     levels.clear();
 
-    if (!IsOn())
+    if (!HasSpace (space))
     {
         return;
     }
@@ -700,7 +715,7 @@ void AccessHeatMap::GetTotalLevels (HeatSpace space, HeatKind kind, std::vector<
 
     levels.clear();
 
-    if (!IsOn())
+    if (!HasSpace (space))
     {
         return;
     }
@@ -1381,7 +1396,7 @@ void AccessHeatMap::GetEditedMarks (HeatSpace space, std::vector<Byte> & marks) 
 
 void AccessHeatMap::GetKeptBits (std::vector<uint64_t> & outBits) const
 {
-    outBits.assign (kKeptWords, 0);
+    outBits.assign (GetKeptWordCount(), 0);
 
     if (!IsOn())
     {
@@ -1417,7 +1432,7 @@ void AccessHeatMap::GetKeptBits (std::vector<uint64_t> & outBits) const
 void AccessHeatMap::SetKeptBits (const std::vector<uint64_t> & bits)
 {
     std::vector<uint64_t>  kept;
-    bool                   isSameSize = bits.size() == kKeptWords;
+    bool                   isSameSize = bits.size() == GetKeptWordCount();
 
 
 
@@ -1481,9 +1496,9 @@ bool AccessHeatMap::TakeKeptChange()
 
 void AccessHeatMap::MakeKeptBits (
     bool                     isWritten,
-    std::vector<uint64_t>  & outBits)
+    std::vector<uint64_t>  & outBits) const
 {
-    outBits.assign (kKeptWords, 0);
+    outBits.assign (GetKeptWordCount(), 0);
 
     std::fill (outBits.begin(), outBits.begin() + (ptrdiff_t) kWrittenWords, isWritten ? UINT64_MAX : 0);
 }

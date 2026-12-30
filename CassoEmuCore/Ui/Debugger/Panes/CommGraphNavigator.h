@@ -25,7 +25,8 @@ class LogOverview;
 //
 //  A drag selects the cycles it crosses, and a drag of an end of the region
 //  moves that end. The region stays selected through zooms and pans until
-//  another replaces it or it is cleared. A double-click in it zooms to it. The
+//  another replaces it or it is cleared. A click outside it clears it, and a
+//  double-click in it zooms to it. The
 //  keyboard moves a cursor across the graph, and with Shift one end of the
 //  region with it.
 //
@@ -114,20 +115,21 @@ private:
     bool   IsInRegion    (int x) const;
     void   MoveCursor    (int steps, bool isBig, bool isSelecting);
 
-    ChangedFn                m_onChanged;
-    ChangedFn                m_onRegion;
-    CommSignalGraph        * m_graph       = nullptr;
-    LogOverview            * m_overview    = nullptr;
-    CommGraphZoom            m_zoom;
-    Extent                   m_extent;
-    int64_t                  m_lastWheelMs = 0;
-    std::optional<Range>     m_region;
-    DoublePress              m_double;
-    std::optional<int>       m_dragFromX;           // the left button's press
-    std::optional<uint64_t>  m_dragAnchor;          // the end of the region that a drag doesn't move
-    int                      m_dragOffset  = 0;     // from the pointer to the end being dragged
-    bool                     m_isDragMoved = false;
-    std::optional<int>       m_panFromX;            // the middle button's press, and the range then
-    Range                    m_panFrom;
-    bool                     m_isPanMoved  = false;
+    ChangedFn                  m_onChanged;
+    ChangedFn                  m_onRegion;
+    CommSignalGraph          * m_graph          = nullptr;
+    LogOverview              * m_overview       = nullptr;
+    CommGraphZoom              m_zoom;
+    Extent                     m_extent;
+    int64_t                    m_lastWheelMs    = 0;
+    std::optional<Range>       m_region;
+    DoublePress                m_double;
+    std::optional<int>         m_dragFromX;   // the left button's press
+    std::optional<uint64_t>    m_dragAnchor;   // the end of the region that a drag doesn't move
+    int                        m_dragOffset     = 0;   // from the pointer to the end being dragged
+    bool                       m_isDragMoved    = false;
+    bool                       m_isPressOutside = false;   // the press was outside the region, so a click clears it
+    std::optional<int>         m_panFromX;   // the middle button's press, and the range then
+    Range                      m_panFrom;
+    bool                       m_isPanMoved     = false;
 };

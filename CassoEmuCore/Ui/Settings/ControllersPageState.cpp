@@ -143,9 +143,10 @@ void ControllersPageState::SetActiveProfiles (ProfileMode mode, const std::map<s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ControllersPageState::SetJoyportAvailable (bool hasJoyport)
+void ControllersPageState::SetJoyportAvailable (bool hasJoyport, bool hasPlayerPorts)
 {
-    m_hasJoyport = hasJoyport;
+    m_hasJoyport     = hasJoyport;
+    m_hasPlayerPorts = hasPlayerPorts;
     SyncPlayers();
 }
 
@@ -181,7 +182,7 @@ bool ControllersPageState::IsJoyportInEffect() const
 
 void ControllersPageState::SyncPlayers()
 {
-    std::array<PlayerAxisTarget, kPlayerCount>  targets = PlayerSlotPolicy::GetModeTargets (m_entries, m_hasJoyport);
+    std::array<PlayerAxisTarget, kPlayerCount>  targets = PlayerSlotPolicy::GetModeTargets (m_entries, m_hasJoyport, m_hasPlayerPorts);
     size_t                                      player  = 0;
 
 
@@ -1096,7 +1097,7 @@ std::wstring ControllersPageState::GetPlayerHeading (size_t player) const
         return GetJoyportHeading (GetPlayerJack (player));
     }
 
-    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player, m_axisCount, m_hasJoyport);
+    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player, m_axisCount, m_hasJoyport, m_hasPlayerPorts);
 
     for (const std::optional<size_t> & paddle : route.paddles)
     {
@@ -1391,7 +1392,7 @@ bool ControllersPageState::IsTargetInPlay (PaddleTarget target) const
         return IsJoyportTarget (target);
     }
 
-    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport);
+    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport, m_hasPlayerPorts);
 
     if (PlayerTargetRules::CountPaddles (route) == 0)
     {
@@ -1429,7 +1430,7 @@ bool ControllersPageState::IsTargetInPlay (PaddleTarget target) const
 std::wstring ControllersPageState::GetTargetPlayLabel (PaddleTarget target) const
 {
     static constexpr const wchar_t *  s_kPaddleNames[] = { L"PDL0:", L"PDL1:", L"PDL2:", L"PDL3:" };
-    static constexpr const wchar_t *  s_kButtonNames[] = { L"PB0:", L"PB1:", L"PB2:" };
+    static constexpr const wchar_t *  s_kButtonNames[] = { L"PB0:", L"PB1:", L"PB2:", L"PB3:" };
     constexpr size_t                  kPb2             = 2;
     std::optional<size_t>             player           = FindHoldingPlayer();
     PlayerTargetRules::Route          route;
@@ -1444,7 +1445,7 @@ std::wstring ControllersPageState::GetTargetPlayLabel (PaddleTarget target) cons
         return L"";
     }
 
-    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport);
+    route = PlayerSlotPolicy::GetPlayerRoute (m_slots, m_entries, player.value(), m_axisCount, m_hasJoyport, m_hasPlayerPorts);
 
     switch (target)
     {

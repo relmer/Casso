@@ -146,6 +146,7 @@
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeChildChecks.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeImageNodes.cpp" />
+    <ClCompile Include="Devices\Disk\AppleIIIBootSector.cpp" />
     <ClCompile Include="Devices\Disk\BlankDiskSpecResolver.cpp" />
     <ClCompile Include="Devices\Disk\DiskCommandText.cpp" />
     <ClCompile Include="Devices\Disk\DiskCreateCommand.cpp" />
@@ -264,6 +265,8 @@
     <ClCompile Include="Debugger\IDiagnosticsProvider.cpp" />
     <ClCompile Include="Debugger\CpuManagerRunDriver.cpp" />
     <ClCompile Include="Debugger\DebuggerController.cpp" />
+    <ClCompile Include="Ui\Debugger\BankColumnText.cpp" />
+    <ClCompile Include="Ui\Debugger\BankList.cpp" />
     <ClCompile Include="Debugger\DebugStopConsole.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointColumns.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointDefinitionCheck.cpp" />
@@ -295,6 +298,7 @@
     <ClCompile Include="Ui\Debugger\StopFocus.cpp" />
     <ClCompile Include="Debugger\Events\DebugEventHistory.cpp" />
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
+    <ClCompile Include="Debugger\Events\Apple3IoLabels.cpp" />
     <ClCompile Include="Debugger\Events\DosCallDecoder.cpp" />
     <ClCompile Include="Debugger\Events\InterruptFeed.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
@@ -348,6 +352,7 @@
     <ClCompile Include="Ui\Debugger\Panes\ProfileRows.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ProfileTimelineNavigator.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\AddSymbolDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\ProfileColors.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ProfileZoom.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\FlameGraphView.cpp" />
     <ClCompile Include="Ui\Debugger\HeatStrip.cpp" />
@@ -440,6 +445,8 @@
     <ClCompile Include="Ui\Debugger\Panes\DiagnosticsPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryMapBar.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskHeadView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CharacterSetView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DacMeterView.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MeterBar.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardLayout.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardTips.cpp" />
@@ -501,6 +508,7 @@
     <ClCompile Include="Debugger\DebugProgramFiles.cpp" />
     <ClCompile Include="Debugger\DebugStopMonitor.cpp" />
     <ClCompile Include="Debugger\DiskBreakpointMonitor.cpp" />
+    <ClCompile Include="Debugger\RegisterChangeMonitor.cpp" />
     <ClCompile Include="Debugger\DiskCardContext.cpp" />
     <ClCompile Include="Debugger\DiskCardMonitor.cpp" />
     <ClCompile Include="Debugger\DiskFieldTracker.cpp" />
@@ -508,7 +516,10 @@
     <ClCompile Include="Debugger\DiskCallVector.cpp" />
     <ClCompile Include="Debugger\DiskValueSymbols.cpp" />
     <ClCompile Include="Debugger\Basic\ApplesoftProgram.cpp" />
+    <ClCompile Include="Debugger\Basic\BasicProgramFactory.cpp" />
     <ClCompile Include="Debugger\Basic\BasicReferenceText.cpp" />
+    <ClCompile Include="Debugger\Basic\BusinessBasicProgram.cpp" />
+    <ClCompile Include="Debugger\Basic\BusinessBasicTokenizer.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalChangeMonitor.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalCodeFiles.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalConditionContext.cpp" />
@@ -571,6 +582,7 @@
     <ClCompile Include="Debugger\Reverse\DiskFileChange.cpp" />
     <ClCompile Include="Debugger\Reverse\DiskLoad.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
+    <ClCompile Include="Debugger\TraceDisassemblyMachine.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
@@ -710,6 +722,7 @@
     <ClCompile Include="Debugger\Channel\Win32NamedPipeApi.cpp" />
     <ClCompile Include="Debugger\Channel\Win32PipeTransport.cpp" />
     <ClCompile Include="Debugger\Handlers\MonitorHandlers.cpp" />
+    <ClCompile Include="Debugger\DebugAddress.cpp" />
     <ClCompile Include="Shell\FileRomSource.cpp" />
     <ClCompile Include="Cli\DebugBatchSink.cpp" />
     <ClCompile Include="Cli\DebugBatchRunner.cpp" />
@@ -1807,6 +1820,7 @@
     <ClCompile Include="Controllers\DirectInputSampleDecoder.cpp" />
     <ClCompile Include="Controllers\XInputSampleDecoder.cpp" />
     <ClCompile Include="Seams\Win32ControllerBackend.cpp" />
+    <ClCompile Include="Seams\Win32Apple3KeyHook.cpp" />
     <ClCompile Include="Seams\Win32DeviceChangeWatch.cpp" />
     <ClCompile Include="Shell\ControllerInputThread.cpp" />
     <ClCompile Include="Controllers\ControlMapping.cpp" />
@@ -1983,6 +1997,7 @@
     <ClCompile Include="Ui\Settings\ThemePage.cpp" />
     <ClCompile Include="Ui\UiShell.cpp" />
     <ClCompile Include="Ui\Dialogs\AttributionsText.cpp" />
+    <ClCompile Include="Ui\AppleKeyText.cpp" />
     <ClCompile Include="Ui\Settings\MachineKeyRows.cpp" />
     <ClCompile Include="Ui\Dialogs\DialogBodyContent.cpp" />
     <ClCompile Include="Ui\Debugger\HistoryTimelineControl.cpp" />
@@ -2130,6 +2145,8 @@
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
+    <ClCompile Include="Ui\Scene\DeskCardConnector.cpp" />
+    <ClCompile Include="Ui\Scene\DeskCaseSwitch.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\SceneLighting.cpp" />
     <ClCompile Include="Ui\Scene\SceneOrbit.cpp" />
@@ -2172,6 +2189,7 @@
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
     <ClCompile Include="Shell\MachineManager.cpp" />
+    <ClCompile Include="Shell\TextInterlaceSwitch.cpp" />
     <ClCompile Include="Shell\ModernPrintDialog.cpp" />
     <ClCompile Include="Shell\WindowCommandManager.cpp" />
     <ClCompile Include="Shell\WindowManager.cpp" />
@@ -2241,6 +2259,7 @@
     <ClCompile Include="Shell\FramePacing.cpp" />
     <ClCompile Include="Shell\FrameClock.cpp" />
     <ClCompile Include="Shell\Input\AppleKeyMapping.cpp" />
+    <ClCompile Include="Shell\Input\Apple3KeyFilter.cpp" />
     <ClCompile Include="Shell\Input\ShellKeyRouting.cpp" />
     <ClCompile Include="Shell\Input\EmulatorShortcuts.cpp" />
     <ClCompile Include="Shell\Input\ShortcutRules.cpp" />
@@ -2275,6 +2294,39 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3DebugRegisters.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Mmu.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3ProFileCard.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3PseudoDma.cpp" />
+    <ClCompile Include="Machines\Apple3\Cpu6502Apple3.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3SystemVias.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3ViaPanel.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Slots.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3TimeBase.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple2EmulationImage.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3CharacterSet.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3TextCells.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3TextMode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3ColorTextMode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple380ColTextMode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Keyboard.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3DiskController.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Video.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Palette.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3VideoOutput.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3System.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3IoSpace.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3AnalogInputs.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3GraphicsRows.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3HiResMode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3ColorHiResMode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3HiRes560Mode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Color140Mode.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Sound.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3Symbols.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple3DisassemblyMachine.cpp" />
+    <ClCompile Include="Machines\Apple3\SosCallNames.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
@@ -2320,6 +2372,7 @@
     <ClCompile Include="Devices\Floppy35\FloppyPhaseGate.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cSmartPort.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cPlusDiskPort.cpp" />
+    <ClCompile Include="Devices\Mm58167.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2gs\FpiClock.cpp" />
@@ -2331,6 +2384,8 @@
     <ClCompile Include="Audio\HardDiskAudioSource.cpp" />
     <ClCompile Include="Ui\Settings\SlotCards.cpp" />
     <ClCompile Include="Shell\StorageCardWiring.cpp" />
+    <ClCompile Include="Shell\Apple3MachineBuilder.cpp" />
+    <ClCompile Include="Shell\DiskDriveCommands.cpp" />
     <ClCompile Include="Ui\Scene\DeskDrivePlan.cpp" />
   </ItemGroup>
   <!-- RunCodeAnalysis adds /analyze switches to every file through these, so
@@ -2351,6 +2406,7 @@
     <ClInclude Include="CassoExplorer\Model\HostFolderReader.h" />
     <ClInclude Include="CassoExplorer\Model\TreeChildChecks.h" />
     <ClInclude Include="CassoExplorer\Model\TreeImageNodes.h" />
+    <ClInclude Include="Devices\Disk\AppleIIIBootSector.h" />
     <ClInclude Include="Devices\Disk\BlankDiskSpecResolver.h" />
     <ClInclude Include="Devices\Disk\DiskCommandText.h" />
     <ClInclude Include="Devices\Disk\DiskCreateCommand.h" />
@@ -2499,6 +2555,8 @@
     <ClInclude Include="Debugger\DiagnosticsSnapshot.h" />
     <ClInclude Include="Debugger\CpuManagerRunDriver.h" />
     <ClInclude Include="Debugger\DebuggerController.h" />
+    <ClInclude Include="Ui\Debugger\BankColumnText.h" />
+    <ClInclude Include="Ui\Debugger\BankList.h" />
     <ClInclude Include="Ui\Debugger\BreakpointColumns.h" />
     <ClInclude Include="Ui\Debugger\BreakpointDefinitionCheck.h" />
     <ClInclude Include="Ui\Debugger\DebugViewBuilder.h" />
@@ -2537,6 +2595,7 @@
     <ClInclude Include="Debugger\Events\DebugLogDelta.h" />
     <ClInclude Include="Debugger\Events\ICommEventSink.h" />
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
+    <ClInclude Include="Debugger\Events\Apple3IoLabels.h" />
     <ClInclude Include="Debugger\Events\DosCallDecoder.h" />
     <ClInclude Include="Debugger\Events\InterruptFeed.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
@@ -2677,13 +2736,15 @@
     <ClInclude Include="Ui\Debugger\IDebuggerWindowHost.h" />
     <ClInclude Include="Ui\Debugger\Panes\ProfileTimeline.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskHeadView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CharacterSetView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DacMeterView.h" />
     <ClInclude Include="Ui\Debugger\Panes\MeterBar.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardLayout.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardTips.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardView.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardInk.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundVoiceCard.h" />
-    <ClInclude Include="Ui\Debugger\DebuggerLayout.h" /><ClInclude Include="Ui\Debugger\DebuggerCommands.h" /><ClInclude Include="Ui\Debugger\MemoryBarCommands.h" /><ClInclude Include="Ui\Debugger\HeatMapBarCommands.h" /><ClInclude Include="Ui\Debugger\MemoryAddressEntry.h" /><ClInclude Include="Ui\Debugger\FlagsDialog.h" /><ClInclude Include="Ui\Debugger\BreakpointDialog.h" /><ClInclude Include="Ui\Debugger\ProjectSettingsDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ToolPanes.h" /><ClInclude Include="Ui\Debugger\Panes\ProfilerPane.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileRows.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileTimelineNavigator.h" /><ClInclude Include="Ui\Debugger\Panes\AddSymbolDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileZoom.h" /><ClInclude Include="Shell\TraceHistory.h" /><ClInclude Include="Shell\ProfileHistory.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileProgress.h" /><ClInclude Include="Debugger\Events\ProfileEventProbe.h" /><ClInclude Include="Debugger\Events\TraceEventProbe.h" /><ClInclude Include="Debugger\ITraceHistory.h" />
+    <ClInclude Include="Ui\Debugger\DebuggerLayout.h" /><ClInclude Include="Ui\Debugger\DebuggerCommands.h" /><ClInclude Include="Ui\Debugger\MemoryBarCommands.h" /><ClInclude Include="Ui\Debugger\HeatMapBarCommands.h" /><ClInclude Include="Ui\Debugger\MemoryAddressEntry.h" /><ClInclude Include="Ui\Debugger\FlagsDialog.h" /><ClInclude Include="Ui\Debugger\BreakpointDialog.h" /><ClInclude Include="Ui\Debugger\ProjectSettingsDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ToolPanes.h" /><ClInclude Include="Ui\Debugger\Panes\ProfilerPane.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileRows.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileTimelineNavigator.h" /><ClInclude Include="Ui\Debugger\Panes\AddSymbolDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileColors.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileZoom.h" /><ClInclude Include="Shell\TraceHistory.h" /><ClInclude Include="Shell\ProfileHistory.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileProgress.h" /><ClInclude Include="Debugger\Events\ProfileEventProbe.h" /><ClInclude Include="Debugger\Events\TraceEventProbe.h" /><ClInclude Include="Debugger\ITraceHistory.h" />
     <ClInclude Include="Ui\Debugger\DisassemblyOptions.h" /><ClInclude Include="Ui\Debugger\ToolbarCheckEntry.h" /><ClInclude Include="Ui\Debugger\ToolbarLabelEntry.h" /><ClInclude Include="Ui\Debugger\KeyHintLine.h" /><ClInclude Include="Ui\Debugger\HistoryBand.h" /><ClInclude Include="Ui\Debugger\DebuggerStatusText.h" /><ClInclude Include="Ui\Debugger\ColorLegend.h" /><ClInclude Include="Ui\Debugger\ColorKeyButton.h" /><ClInclude Include="Ui\Debugger\GutterGlyph.h" /><ClInclude Include="Ui\Debugger\ColorKeyPopup.h" /><ClInclude Include="Ui\Debugger\ReverseBudget.h" /><ClInclude Include="Ui\Debugger\HistoryOptionsPage.h" /><ClInclude Include="Ui\Debugger\DisassemblyOptionsPage.h" /><ClInclude Include="Ui\Debugger\DebuggerOptionsSheet.h" /><ClInclude Include="Ui\Debugger\Panes\AutosPane.h" /><ClInclude Include="Ui\Debugger\Panes\BasicVariablesPane.h" /><ClInclude Include="Ui\Debugger\Panes\LocalsPane.h" /><ClInclude Include="Ui\Debugger\CDebuggingOptionsPage.h" /><ClInclude Include="Ui\Debugger\WholeWordButton.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWindow.h" />
     <ClInclude Include="Ui\Debugger\PaneContentMouse.h" />
@@ -2743,6 +2804,8 @@
     <ClInclude Include="Debugger\DebugStopConsole.h" />
     <ClInclude Include="Debugger\DebugStopMonitor.h" />
     <ClInclude Include="Debugger\DiskBreakpointMonitor.h" />
+    <ClInclude Include="Debugger\IRegisterChangeSink.h" />
+    <ClInclude Include="Debugger\RegisterChangeMonitor.h" />
     <ClInclude Include="Debugger\DiskCardContext.h" />
     <ClInclude Include="Debugger\DiskCardMonitor.h" />
     <ClInclude Include="Debugger\DiskFieldTracker.h" />
@@ -2750,7 +2813,11 @@
     <ClInclude Include="Debugger\DiskCallVector.h" />
     <ClInclude Include="Debugger\DiskValueSymbols.h" />
     <ClInclude Include="Debugger\Basic\ApplesoftProgram.h" />
+    <ClInclude Include="Debugger\Basic\BasicProgramFactory.h" />
     <ClInclude Include="Debugger\Basic\BasicReferenceText.h" />
+    <ClInclude Include="Debugger\Basic\BusinessBasicProgram.h" />
+    <ClInclude Include="Debugger\Basic\BusinessBasicTokenizer.h" />
+    <ClInclude Include="Debugger\Basic\IBasicProgram.h" />
     <ClInclude Include="Debugger\Pascal\IPascalMemory.h" />
     <ClInclude Include="Debugger\Pascal\PascalChangeMonitor.h" />
     <ClInclude Include="Debugger\Pascal\PascalCodeFiles.h" />
@@ -2816,6 +2883,7 @@
     <ClInclude Include="Debugger\Reverse\DiskLoad.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
+    <ClInclude Include="Debugger\TraceDisassemblyMachine.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceInterruptMarks.h" />
@@ -2994,6 +3062,7 @@
     <ClInclude Include="Debugger\IRunObserver.h" />
     <ClInclude Include="Debugger\IRunDriver.h" />
     <ClInclude Include="Debugger\HeatTypes.h" />
+    <ClInclude Include="Debugger\DebugAddress.h" />
     <ClInclude Include="Core\EmuCpu.h" />
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
@@ -3691,6 +3760,7 @@
     <ClInclude Include="Shell\MachineGamePortSink.h" />
     <ClInclude Include="Seams\IControllerBackend.h" />
     <ClInclude Include="Seams\Win32ControllerBackend.h" />
+    <ClInclude Include="Seams\Win32Apple3KeyHook.h" />
     <ClInclude Include="Seams\Win32DeviceChangeWatch.h" />
     <ClInclude Include="Shell\ControllerInputThread.h" />
     <ClInclude Include="Controllers\ControlMapping.h" />
@@ -3989,6 +4059,7 @@
     <ClInclude Include="Print\PrintJobStore.h" />
     <ClInclude Include="Ui\Chrome\ChromeMetrics.h" />
     <ClInclude Include="Ui\Dialogs\AttributionsText.h" />
+    <ClInclude Include="Ui\AppleKeyText.h" />
     <ClInclude Include="Ui\Settings\MachineKeyRows.h" />
     <ClInclude Include="Ui\Settings\SettingsTab.h" />
     <ClInclude Include="Ui\Dialogs\DialogDefinition.h" />
@@ -4236,6 +4307,8 @@
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />
     <ClInclude Include="Ui\Scene\DeskSceneFaceLabels.h" />
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
+    <ClInclude Include="Ui\Scene\DeskCardConnector.h" />
+    <ClInclude Include="Ui\Scene\DeskCaseSwitch.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
     <ClInclude Include="Ui\Scene\SceneLighting.h" />
     <ClInclude Include="Ui\Scene\SceneOrbit.h" />
@@ -4287,6 +4360,7 @@
     <ClInclude Include="Shell\MachineStateStream.h" />
     <ClInclude Include="Shell\MachineRefs.h" />
     <ClInclude Include="Shell\MachineManager.h" />
+    <ClInclude Include="Shell\TextInterlaceSwitch.h" />
     <ClInclude Include="Shell\ModernPrintDialog.h" />
     <ClInclude Include="Shell\WindowCommandManager.h" />
     <ClInclude Include="Shell\WindowManager.h" />
@@ -4358,6 +4432,7 @@
     <ClInclude Include="Shell\AudioSampleBudget.h" />
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
+    <ClInclude Include="Shell\Input\Apple3KeyFilter.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\IKeyboardLayoutInfo.h" />
     <ClInclude Include="Shell\Input\EmulatorShortcuts.h" />
@@ -4404,6 +4479,47 @@
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
+    <ClInclude Include="Machines\Apple3\Apple3DebugRegisters.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Mmu.h" />
+    <ClInclude Include="Machines\Apple3\Apple3ProFileCard.h" />
+    <ClInclude Include="Machines\Apple3\Apple3PseudoDma.h" />
+    <ClInclude Include="Machines\Apple3\IPseudoDmaCard.h" />
+    <ClInclude Include="Machines\Apple3\Cpu6502Apple3.h" />
+    <ClInclude Include="Machines\Apple3\IExtendedAddressing.h" />
+    <ClInclude Include="Machines\Apple3\Apple3SystemVias.h" />
+    <ClInclude Include="Machines\Apple3\Apple3ViaPanel.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Slots.h" />
+    <ClInclude Include="Machines\Apple3\Apple3TimeBase.h" />
+    <ClInclude Include="Machines\Apple3\IGlyphSource.h" />
+    <ClInclude Include="Machines\Apple3\Apple2EmulationImage.h" />
+    <ClInclude Include="Machines\Apple3\Apple2EmulationLanguage.h" />
+    <ClInclude Include="Machines\Apple3\Apple3CharacterSet.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Screen.h" />
+    <ClInclude Include="Machines\Apple3\IApple3VideoMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3TextCells.h" />
+    <ClInclude Include="Machines\Apple3\Apple3TextMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3ColorTextMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple380ColTextMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Keyboard.h" />
+    <ClInclude Include="Machines\Apple3\Apple3DiskController.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Video.h" />
+    <ClInclude Include="Machines\Apple3\Apple3.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Plus.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Palette.h" />
+    <ClInclude Include="Machines\Apple3\Apple3VideoOutput.h" />
+    <ClInclude Include="Machines\Apple3\Apple3System.h" />
+    <ClInclude Include="Machines\Apple3\IApple3AccessListener.h" />
+    <ClInclude Include="Machines\Apple3\Apple3IoSpace.h" />
+    <ClInclude Include="Machines\Apple3\Apple3AnalogInputs.h" />
+    <ClInclude Include="Machines\Apple3\Apple3GraphicsRows.h" />
+    <ClInclude Include="Machines\Apple3\Apple3HiResMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3ColorHiResMode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3HiRes560Mode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Color140Mode.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Sound.h" />
+    <ClInclude Include="Machines\Apple3\Apple3Symbols.h" />
+    <ClInclude Include="Machines\Apple3\Apple3DisassemblyMachine.h" />
+    <ClInclude Include="Machines\Apple3\SosCallNames.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />
@@ -4429,6 +4545,7 @@
     <ClInclude Include="Devices\BlockDevice\AppleScsiCard.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceAttachments.h" />
     <ClInclude Include="Devices\BlockDevice\StockHardDiskImage.h" />
+    <ClInclude Include="Ui\Scene\DeskSceneDisk3Labels.h" />
     <ClInclude Include="Ui\Scene\DeskSceneHardDiskLabels.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileDrive.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
@@ -4461,6 +4578,7 @@
     <ClInclude Include="Devices\Floppy35\Apple2cSmartPort.h" />
     <ClInclude Include="Machines\Apple2\Common\IDiskPort.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cPlusDiskPort.h" />
+    <ClInclude Include="Devices\Mm58167.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.h" />
@@ -4474,6 +4592,8 @@
     <ClInclude Include="Audio\HardDiskAudioSource.h" />
     <ClInclude Include="Ui\Settings\SlotCards.h" />
     <ClInclude Include="Shell\StorageCardWiring.h" />
+    <ClInclude Include="Shell\Apple3MachineBuilder.h" />
+    <ClInclude Include="Shell\DiskDriveCommands.h" />
     <ClInclude Include="Ui\Scene\DeskDrivePlan.h" />
   </ItemGroup>
   <ItemGroup>

@@ -27,11 +27,12 @@ Byte Via6522::ReadRegister (Byte reg)
 
     switch (reg & kRegisterMask)
     {
-    case kRegOrb:   ClearFlag (kIrqCb1);    break;
-    case kRegOra:   ClearFlag (kIrqCa1);    break;   // $F, the no-handshake alias, does not
-    case kRegT1CL:  ClearFlag (kIrqTimer1); break;
-    case kRegT2CL:  ClearFlag (kIrqTimer2); break;
-    default:                                break;
+    case kRegOrb:   ClearFlag (kIrqCb1);    OnPortBAccess (false); break;
+    case kRegOra:   ClearFlag (kIrqCa1);    OnPortAAccess();       break;   // $F, the no-handshake alias, does not
+    case kRegT1CL:  ClearFlag (kIrqTimer1);                        break;
+    case kRegT2CL:  ClearFlag (kIrqTimer2);                        break;
+    case kRegSr:    ClearFlag (kIrqShift);  StartShift();          break;
+    default:                                                       break;
     }
 
     return result;
@@ -112,8 +113,9 @@ void Via6522::WriteRegister (Byte reg, Byte value)
 //  that underflows on the cycle after an IFR write interrupts, and one that
 //  underflows on the cycle of the write doesn't.
 //
-//  Writing T1C-H, T1L-H or T2C-H clears the timer's flag, and writing a port
-//  with handshaking clears its control-line flag. IFR writes clear the flagged
+//  Writing T1C-H, T1L-H or T2C-H clears the timer's flag, writing SR clears the
+//  shift flag, and writing a port with handshaking clears its control-line
+//  flags and starts the handshake. IFR writes clear the flagged
 //  bits (write-1-to-clear); bit 7 is not a flag.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -124,10 +126,12 @@ void Via6522::BeginWrite (Byte reg, Byte value)
     {
     case kRegOrb:
         ClearFlag (kIrqCb1);
+        OnPortBAccess (true);
         break;
 
     case kRegOra:
         ClearFlag (kIrqCa1);
+        OnPortAAccess();
         break;
 
     case kRegT1CH:
@@ -137,6 +141,10 @@ void Via6522::BeginWrite (Byte reg, Byte value)
 
     case kRegT2CH:
         ClearFlag (kIrqTimer2);
+        break;
+
+    case kRegSr:
+        ClearFlag (kIrqShift);
         break;
 
     case kRegIfr:
@@ -216,12 +224,13 @@ void Via6522::EndWrite (Byte reg, Byte value)
 
     case kRegSr:
         m_sr = value;
+        StartShift();
         break;
 
     case kRegAcr:
-        // Only the Timer1 continuous-mode bit changes behavior here. The rest
-        // -- T2 pulse counting, the shift register, PB7 output, port input
-        // latching -- are stored for read-back and are otherwise inert.
+        // The Timer1 continuous-mode bit and the shift register mode change
+        // behavior here. The rest -- T2 pulse counting, PB7 output, port
+        // input latching -- are stored for read-back and are otherwise inert.
         //
         // Configuring one is NOT a fault. `LDA #$C0 / STA ACR` is the ordinary
         // way to arm a Mockingboard's timer, T1 continuous with PB7 output
@@ -232,17 +241,13 @@ void Via6522::EndWrite (Byte reg, Byte value)
         break;
 
     case kRegPcr:
-        // The CA1/CB1 active-edge selects are modeled -- a speech card drives
-        // its ready line into one of them, and software must be able to choose
-        // the edge. The CA2/CB2 output-mode fields are stored for read-back
-        // and are otherwise inert.
-        //
-        // Configuring one is NOT a fault: an SSI-263 driver parks CA2 at a
-        // fixed output level as part of arming the A/R handshake, and writes
-        // that field in the same store that selects the CA1 edge. This once
-        // asserted to surface the dependency, which meant a correct speech
-        // driver stopped the machine with a dialog at its first setup write.
-        m_pcr = value;
+        // The CA1/CB1 active-edge selects and the CA2/CB2 modes. A speech
+        // card drives its ready line into CA1 or CB1, and an SSI-263 driver
+        // parks CA2 at a fixed output level in the same store that selects
+        // the CA1 edge. A handshake output starts high.
+        m_pcr    = value;
+        m_ca2Out = true;
+        m_cb2Out = true;
         break;
 
     case kRegIer:
@@ -263,25 +268,6 @@ void Via6522::EndWrite (Byte reg, Byte value)
     default:
         break;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Tick
-//
-//  Advance both timers by `cycles` phi2 clocks. A zero count is a harmless
-//  no-op -- each timer step is a no-op when it cannot underflow.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::Tick (uint32_t cycles)
-{
-    TickTimer1 (cycles);
-    TickTimer2 (cycles);
 }
 
 
@@ -319,11 +305,17 @@ void Via6522::Reset()
     m_portAIn = kUndrivenPort;
     m_portBIn = kUndrivenPort;
 
-    m_ca1 = true;
-    m_cb1 = true;
+    m_ca1    = true;
+    m_cb1    = true;
+    m_ca2    = true;
+    m_cb2    = true;
+    m_ca2Out = true;
+    m_cb2Out = true;
 
-    m_acr   = 0;
-    m_pcr   = 0;
+    m_srCount   = kSrBits;
+    m_srDivider = 0;
+    m_acr       = 0;
+    m_pcr       = 0;
 
     m_ifr   = 0;
     m_ier   = 0;
@@ -422,112 +414,9 @@ Byte Via6522::GetIfr() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TickTimer1
+//  ChangeCa1
 //
-//  16-bit down-counter. The counter underflows to $FFFF counter+1 cycles after
-//  a load, and the flag is set on that cycle. The next cycle reloads from the
-//  latch in both modes, so underflows are latch+2 cycles apart. In one-shot
-//  mode, underflows after the first don't set the flag.
-//
-//  A single batched Tick may cross several periods, so the counter position is
-//  computed with modular arithmetic. The first underflow in the batch is the
-//  one that asserts IRQ.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::TickTimer1 (uint32_t cycles)
-{
-    bool      freeRun        = (m_acr & kAcrT1Continuous) != 0;
-    int64_t   latch          = (static_cast<int64_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
-    int64_t   period         = latch + 2;
-    int64_t   counter        = m_t1Counter;
-    int64_t   remaining      = cycles;
-    int64_t   sinceUnderflow = 0;
-    int64_t   into           = 0;
-    int64_t   missed         = 0;
-
-
-
-    // The cycle after an underflow reloads from the latch.
-    if (counter == kT1Underflowed && remaining > 0)
-    {
-        counter = latch;
-        remaining--;
-    }
-
-    if (remaining == 0 || remaining <= counter)
-    {
-        m_t1Counter = static_cast<int32_t> (counter - remaining);
-    }
-    else
-    {
-        sinceUnderflow = remaining - counter - 1;
-
-        if (m_t1Armed)
-        {
-            missed = (IsFlagSet (kIrqTimer1) ? 1 : 0) + (freeRun ? sinceUnderflow / period : 0);
-
-            NoteMissed (kIrqTimer1, static_cast<uint32_t> (missed));
-            SetFlagAt  (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
-
-            if (!freeRun)
-            {
-                m_t1Armed = false;
-            }
-        }
-
-        into        = sinceUnderflow % period;
-        m_t1Counter = (into == 0) ? kT1Underflowed : static_cast<int32_t> (latch + 1 - into);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TickTimer2
-//
-//  One-shot timed mode only. Fires once on underflow, then free-runs
-//  through 0xFFFF. PB6 pulse counting (ACR bit 5) is not modeled.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Via6522::TickTimer2 (uint32_t cycles)
-{
-    int64_t   counter     = m_t2Counter;
-    int64_t   toUnderflow = counter + 1;
-    int64_t   remaining   = 0;
-
-
-
-    if (static_cast<int64_t> (cycles) < toUnderflow)
-    {
-        m_t2Counter = static_cast<int32_t> (counter - cycles);
-    }
-    else
-    {
-        if (m_t2Armed)
-        {
-            SetFlagAt (kIrqTimer2, static_cast<uint32_t> (toUnderflow));
-            m_t2Armed = false;
-        }
-
-        remaining   = static_cast<int64_t> (cycles) - toUnderflow;
-        m_t2Counter = static_cast<int32_t> (0xFFFF - (remaining & 0xFFFF));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetCa1
-//
-//  Drives the CA1 control-line input from an external peripheral. The active
+//  The CA1 control-line input at a new level from its peripheral. The active
 //  edge is selected by PCR bit 0 (0 = falling, 1 = rising); crossing it latches
 //  the CA1 interrupt flag, which software clears by accessing ORA ($1) or by
 //  writing the bit back to IFR.
@@ -539,7 +428,7 @@ void Via6522::TickTimer2 (uint32_t cycles)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Via6522::SetCa1 (bool level)
+void Via6522::ChangeCa1 (bool level)
 {
     bool   rising = false;
     bool   active = false;
@@ -554,6 +443,11 @@ void Via6522::SetCa1 (bool level)
     if (active)
     {
         SetFlag (kIrqCa1);
+
+        if (GetCa2Mode() == kC2OutHandshake)
+        {
+            m_ca2Out = true;
+        }
     }
 }
 
@@ -566,25 +460,468 @@ void Via6522::SetCa1 (bool level)
 //  SetCb1
 //
 //  CB1 counterpart of SetCa1. The active edge is selected by PCR bit 4 and the
-//  flag is cleared by accessing ORB ($0).
+//  flag is cleared by accessing ORB ($0). CB1 is also the shift register's
+//  external clock: a bit is shifted in on the rising edge and out on the
+//  falling edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Via6522::SetCb1 (bool level)
 {
-    bool   rising = false;
-    bool   active = false;
+    bool   rising    = false;
+    bool   falling   = false;
+    bool   active    = false;
+    Byte   shiftMode = GetShiftMode();
+    bool   isRunning = m_srCount < kSrBits;
+    bool   isShiftIn = false;
+    bool   isShift   = false;
 
 
 
-    rising = (!m_cb1 && level);
-    active = ((m_pcr & kPcrCb1Rising) != 0) ? rising : (m_cb1 && !level);
+    rising    = (!m_cb1 && level);
+    falling   = (m_cb1 && !level);
+    active    = ((m_pcr & kPcrCb1Rising) != 0) ? rising : falling;
+    isShiftIn = shiftMode == kSrInCb1 && rising;
+    isShift   = isRunning && (isShiftIn || (shiftMode == kSrOutCb1 && falling));
 
     m_cb1 = level;
 
     if (active)
     {
         SetFlag (kIrqCb1);
+
+        if (GetCb2Mode() == kC2OutHandshake)
+        {
+            m_cb2Out = true;
+        }
+    }
+
+    if (isShift)
+    {
+        ShiftOne();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangeCa2
+//
+//  The CA2 input at a new level. In an input mode, the edge the mode selects sets
+//  the CA2 flag. An output mode ignores the input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::ChangeCa2 (bool level)
+{
+    bool  active = IsActiveEdge (GetCa2Mode(), m_ca2, level);
+
+
+
+    m_ca2 = level;
+
+    if (active)
+    {
+        SetFlag (kIrqCa2);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCb2
+//
+//  CB2 counterpart of SetCa2. While the shift register is enabled, CB2 is
+//  its data line and doesn't set a flag; a bit shifted in is the level here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::SetCb2 (bool level)
+{
+    bool  isShiftData = GetShiftMode() != kSrDisabled;
+    bool  active      = !isShiftData && IsActiveEdge (GetCb2Mode(), m_cb2, level);
+
+
+
+    m_cb2 = level;
+
+    if (active)
+    {
+        SetFlag (kIrqCb2);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsActiveEdge
+//
+//  Whether a change of a CA2 or CB2 input sets its flag in an input mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Via6522::IsActiveEdge (Byte mode, bool before, bool after)
+{
+    bool  isFallingMode = mode == kC2InFalling || mode == kC2InFallingIndependent;
+    bool  isRisingMode  = mode == kC2InRising  || mode == kC2InRisingIndependent;
+
+
+
+    return (isFallingMode && before && !after) || (isRisingMode && !before && after);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCa2
+//
+//  The pulse output returns high: its low pulse lasts one cycle, which is
+//  over by the time the next access is made.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Via6522::GetCa2() const
+{
+    Byte  mode  = GetCa2Mode();
+    bool  level = m_ca2;
+
+
+
+    switch (mode)
+    {
+    case kC2OutHandshake:   level = m_ca2Out; break;
+    case kC2OutPulse:       level = true;     break;
+    case kC2OutLow:         level = false;    break;
+    case kC2OutHigh:        level = true;     break;
+    default:                                  break;
+    }
+
+    return level;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCb2
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Via6522::GetCb2() const
+{
+    Byte  shiftMode = GetShiftMode();
+    Byte  mode      = GetCb2Mode();
+    bool  level     = m_cb2;
+
+
+
+    if (shiftMode >= kSrOutFreeT2)
+    {
+        return m_cb2Out;
+    }
+
+    if (shiftMode != kSrDisabled)
+    {
+        return m_cb2;
+    }
+
+    switch (mode)
+    {
+    case kC2OutHandshake:   level = m_cb2Out; break;
+    case kC2OutPulse:       level = true;     break;
+    case kC2OutLow:         level = false;    break;
+    case kC2OutHigh:        level = true;     break;
+    default:                                  break;
+    }
+
+    return level;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPortAAccess
+//
+//  A read or write of ORA ($1) clears the CA2 flag unless CA2 is an
+//  independent input, and starts a CA2 handshake.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::OnPortAAccess()
+{
+    Byte  mode = GetCa2Mode();
+
+
+
+    if (mode == kC2InFalling || mode == kC2InRising)
+    {
+        ClearFlag (kIrqCa2);
+    }
+
+    if (mode == kC2OutHandshake)
+    {
+        m_ca2Out = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPortBAccess
+//
+//  A read or write of ORB ($0) clears the CB2 flag unless CB2 is an
+//  independent input. Only a write starts a CB2 handshake.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::OnPortBAccess (bool isWrite)
+{
+    Byte  mode         = GetCb2Mode();
+    bool  isShiftOwned = GetShiftMode() != kSrDisabled;
+
+
+
+    if (mode == kC2InFalling || mode == kC2InRising)
+    {
+        ClearFlag (kIrqCb2);
+    }
+
+    if (isWrite && !isShiftOwned && mode == kC2OutHandshake)
+    {
+        m_cb2Out = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetShiftPeriod
+//
+//  Cycles per bit for the timed shift modes, or 0 for the others. Under
+//  timer 2 the shift clock toggles each time T2's low counter runs out,
+//  every latch + 2 cycles, and a bit takes a full clock period. Under the
+//  system clock a bit takes two cycles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Via6522::GetShiftPeriod() const
+{
+    constexpr uint32_t  kPhi2Period  = 2;
+    constexpr uint32_t  kT2Overhead  = 2;
+    constexpr uint32_t  kHalfPeriods = 2;
+    Byte                mode         = GetShiftMode();
+    uint32_t            period       = 0;
+
+
+
+    switch (mode)
+    {
+    case kSrInT2:
+    case kSrOutFreeT2:
+    case kSrOutT2:
+        period = kHalfPeriods * (m_t2LatchLo + kT2Overhead);
+        break;
+
+    case kSrInPhi2:
+    case kSrOutPhi2:
+        period = kPhi2Period;
+        break;
+
+    default:
+        break;
+    }
+
+    return period;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCyclesToInterrupt
+//
+//  A timer whose flag is set or disabled cannot change IRQ. Timer 1 on its
+//  underflow cycle takes one more to reload.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Via6522::GetCyclesToInterrupt() const
+{
+    Byte      pending   = static_cast<Byte> (m_ier & ~m_ifr);
+    uint32_t  latch     = (static_cast<uint32_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
+    bool      isShifted = GetShiftPeriod() != 0 && GetShiftMode() != kSrOutFreeT2 && m_srCount < kSrBits;
+    uint32_t  cycles    = kNoInterrupt;
+
+
+
+    if (isShifted)
+    {
+        return 0;
+    }
+
+    if (m_t1Armed && (pending & kIrqTimer1) != 0)
+    {
+        cycles = (m_t1Counter == kT1Underflowed) ? latch + 2 : static_cast<uint32_t> (m_t1Counter) + 1;
+    }
+
+    if (m_t2Armed && (pending & kIrqTimer2) != 0)
+    {
+        cycles = std::min (cycles, static_cast<uint32_t> (m_t2Counter) + 1);
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartShift
+//
+//  A read or write of SR starts eight bits. The caller clears the shift flag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::StartShift()
+{
+    m_srCount   = 0;
+    m_srDivider = GetShiftPeriod();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TickShift
+//
+//  Shifts the bits a timed mode clocks in `cycles`. Free-running output
+//  rotates the register endlessly, so only the count modulo eight matters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Via6522::TickShift (uint32_t cycles)
+{
+    uint32_t  period    = GetShiftPeriod();
+    bool      isFree    = GetShiftMode() == kSrOutFreeT2;
+    bool      isRunning = isFree || m_srCount < kSrBits;
+    uint64_t  remaining = 0;
+    uint64_t  shifts    = 0;
+
+
+
+    if (period == 0 || !isRunning || cycles == 0)
+    {
+        return;
+    }
+
+    if (m_srDivider == 0 || m_srDivider > period)
+    {
+        m_srDivider = period;
+    }
+
+    if (cycles < m_srDivider)
+    {
+        m_srDivider -= cycles;
+        return;
+    }
+
+    remaining   = cycles - m_srDivider;
+    shifts      = 1 + remaining / period;
+    m_srDivider = period - (uint32_t) (remaining % period);
+
+    if (isFree)
+    {
+        for (uint64_t i = 0; i < shifts % kSrBits; i++)
+        {
+            ShiftOne();
+        }
+
+        m_cb2Out = (m_sr & 0x01) != 0;
+        return;
+    }
+
+    for (uint64_t i = 0; i < shifts && m_srCount < kSrBits; i++)
+    {
+        ShiftOne();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShiftOne
+//
+//  Shifts one bit: in from CB2 at bit 0, or out of bit 7 to CB2 and back in
+//  at bit 0. The eighth bit sets the shift flag and stops the register,
+//  except under CB1 shifting out, where the count starts again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::ShiftOne()
+{
+    constexpr Byte  kTopBit = 0x80;
+    Byte            mode    = GetShiftMode();
+    bool            out     = (m_sr & kTopBit) != 0;
+
+
+
+    if (mode <= kSrInCb1)
+    {
+        m_sr = static_cast<Byte> ((m_sr << 1) | (m_cb2 ? 1 : 0));
+    }
+    else
+    {
+        m_sr     = static_cast<Byte> ((m_sr << 1) | (out ? 1 : 0));
+        m_cb2Out = out;
+    }
+
+    if (mode == kSrOutFreeT2)
+    {
+        return;
+    }
+
+    m_srCount++;
+
+    if (m_srCount >= kSrBits)
+    {
+        SetFlag (kIrqShift);
+
+        if (mode == kSrOutCb1)
+        {
+            m_srCount = 0;
+        }
     }
 }
 
@@ -899,6 +1236,12 @@ HRESULT Via6522::SaveState (StateWriter & writer) const
     writer.WriteUInt32 (static_cast<uint32_t> (m_t2Start));
     writer.WriteUInt32 (static_cast<uint32_t> (m_t2Counter));
     writer.WriteBool   (m_t2Armed);
+    writer.WriteBool   (m_ca2);
+    writer.WriteBool   (m_cb2);
+    writer.WriteBool   (m_ca2Out);
+    writer.WriteBool   (m_cb2Out);
+    writer.WriteByte   (m_srCount);
+    writer.WriteUInt32 (m_srDivider);
 
     return writer.EndSection();
 }
@@ -912,7 +1255,9 @@ HRESULT Via6522::SaveState (StateWriter & writer) const
 //  LoadState
 //
 //  IFR and IER hold source bits 0-6 only; a saved bit 7 in either is not
-//  something this class ever stores, so it fails the load.
+//  something this class ever stores, so it fails the load. A version 1
+//  state predates the CA2, CB2 and shift register fields, which load as
+//  after a reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -951,11 +1296,29 @@ HRESULT Via6522::LoadState (StateReader & reader)
     reader.ReadUInt32 (t2Counter);
     reader.ReadBool   (m_t2Armed);
 
+    m_ca2       = true;
+    m_cb2       = true;
+    m_ca2Out    = true;
+    m_cb2Out    = true;
+    m_srCount   = kSrBits;
+    m_srDivider = 0;
+
+    if (version >= kFirstWithShiftRegister)
+    {
+        reader.ReadBool   (m_ca2);
+        reader.ReadBool   (m_cb2);
+        reader.ReadBool   (m_ca2Out);
+        reader.ReadBool   (m_cb2Out);
+        reader.ReadByte   (m_srCount);
+        reader.ReadUInt32 (m_srDivider);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
     CBREx ((m_ifr & kIrqAny) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx ((m_ier & kIrqAny) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (m_srCount <= kSrBits,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     m_t1Counter = static_cast<int32_t> (t1Counter);
     m_t2Start   = static_cast<int32_t> (t2Start);

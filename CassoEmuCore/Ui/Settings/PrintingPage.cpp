@@ -182,7 +182,7 @@ void PrintingPage::SyncConnection()
     }
 
     connections = m_state->GetPrinterConnections();
-    texts       = GetLineTexts (connections, m_state->HasBuiltInSerialPorts());
+    texts       = GetLineTexts (connections, m_state->HasBuiltInSerialPorts(), m_state->GetSerialPortCount() == 1);
 
     if (texts == m_lineTexts && connections == m_lineConnections)
     {
@@ -244,7 +244,7 @@ void PrintingPage::OnLine (size_t line)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connection)
+std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connection, bool hasOnePort)
 {
     std::wstring  text;
 
@@ -261,7 +261,7 @@ std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connecti
             break;
 
         case PrinterConnection::Kind::SerialPort:
-            text = std::format (L"ImageWriter II on Port {}", connection.number);
+            text = hasOnePort ? std::wstring (L"ImageWriter II on the serial port") : std::format (L"ImageWriter II on Port {}", connection.number);
             break;
 
         default:
@@ -284,7 +284,7 @@ std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connecti
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::wstring> PrintingPage::GetLineTexts (const std::vector<PrinterConnection> & connections, bool hasSerialPorts)
+std::vector<std::wstring> PrintingPage::GetLineTexts (const std::vector<PrinterConnection> & connections, bool hasSerialPorts, bool hasOnePort)
 {
     std::vector<std::wstring>  texts;
 
@@ -294,7 +294,7 @@ std::vector<std::wstring> PrintingPage::GetLineTexts (const std::vector<PrinterC
     {
         if (texts.size() < kMaxLinks)
         {
-            texts.push_back (GetConnectionText (connection));
+            texts.push_back (GetConnectionText (connection, hasOnePort));
         }
     }
 

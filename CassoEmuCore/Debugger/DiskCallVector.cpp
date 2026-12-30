@@ -110,7 +110,7 @@ bool DiskCallVector::IsRequestMatch (const DiskBreakSpec & spec, int mainSlot, c
 {
     DiskCallRequest  request  = ReadRequest (spec, context);
     bool             isEither = spec.drive == DiskDriveFilter::Either;
-    bool             isDrive  = isEither || request.drive == ((spec.drive == DiskDriveFilter::Drive1) ? 1 : 2);
+    bool             isDrive  = isEither || request.drive == DiskBreakSpec::GetDriveNumber (spec.drive);
     bool             isSlot   = (isEither && !spec.slot.has_value()) || request.slot == spec.slot.value_or (mainSlot);
 
 

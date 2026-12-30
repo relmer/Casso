@@ -201,12 +201,14 @@ public:
     static constexpr size_t  kPlayerCount = MultiplayerSetup::kPlayerCount;
 
     // `hasJoyport` is whether the running machine has a Joyport, which
-    // decides whether a player's jack is played as one.
+    // decides whether a player's jack is played as one. `hasPlayerPorts` is
+    // whether it has a joystick port for each player, as the Apple /// does.
     static PlayerSlots  Evaluate           (const PlayerEntries                      & entries,
                                             const std::vector<ControllerDeviceInfo>  & devices,
                                             PlayerOrderLogs                          & logs,
                                             const PlayerSlots                        & previous,
-                                            bool                                       hasJoyport = false);
+                                            bool                                       hasJoyport     = false,
+                                            bool                                       hasPlayerPorts = false);
 
     static bool         IsRealInput        (const ControllerSample       & sample,
                                             const ControllerCalibration  * calibration,
@@ -239,7 +241,8 @@ public:
                                                                     const PlayerEntries  & entries,
                                                                     size_t                 player,
                                                                     size_t                 axisCount,
-                                                                    bool                   hasJoyport = false);
+                                                                    bool                   hasJoyport     = false,
+                                                                    bool                   hasPlayerPorts = false);
 
     // The same whether or not the player drives, which is what the settings
     // show for a player waiting for a controller, buttons included.
@@ -247,10 +250,11 @@ public:
                                                                     const PlayerEntries  & entries,
                                                                     size_t                 player,
                                                                     size_t                 axisCount,
-                                                                    bool                   hasJoyport = false);
+                                                                    bool                   hasJoyport     = false,
+                                                                    bool                   hasPlayerPorts = false);
 
     // What the two players' modes give each one, as the slots take it.
-    static std::array<PlayerAxisTarget, kPlayerCount>  GetModeTargets (const PlayerEntries & entries, bool hasJoyport);
+    static std::array<PlayerAxisTarget, kPlayerCount>  GetModeTargets (const PlayerEntries & entries, bool hasJoyport, bool hasPlayerPorts = false);
 
     // A pick, and picking a controller the other player holds returns the
     // other player to Automatic. The player keeps its mode, except that the

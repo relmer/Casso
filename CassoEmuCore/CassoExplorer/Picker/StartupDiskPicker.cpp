@@ -51,11 +51,12 @@ PickerRequest StartupDiskPicker::MakeRequest (const std::wstring & machineName, 
 //  StartupDiskPicker::GetStockDisks
 //
 //  The DOS 3.3 and ProDOS masters, which are 140K 5.25-inch disks, and the
-//  800K ProDOS disk built from ProDOS 2.4.3.
+//  800K ProDOS disk built from ProDOS 2.4.3. On the Apple ///, which boots
+//  SOS, the Apple /// System Utilities disk instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<StockDiskRow> StartupDiskPicker::GetStockDisks (const ReceivingDrive & drive)
+std::vector<StockDiskRow> StartupDiskPicker::GetStockDisks (const ReceivingDrive & drive, bool bootsSos)
 {
     std::vector<StockDiskRow>  rows;
     ImageClass                 master;
@@ -78,7 +79,7 @@ std::vector<StockDiskRow> StartupDiskPicker::GetStockDisks (const ReceivingDrive
 
     if (DriveImageRule::Accepts (drive, master))
     {
-        for (AssetBootstrap::StockBootDisk disk : { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk })
+        for (AssetBootstrap::StockBootDisk disk : GetMasters (bootsSos))
         {
             std::filesystem::path  path = AssetBootstrap::GetStockBootDiskPath (disk);
 
@@ -86,7 +87,7 @@ std::vector<StockDiskRow> StartupDiskPicker::GetStockDisks (const ReceivingDrive
         }
     }
 
-    if (DriveImageRule::Accepts (drive, disk800K))
+    if (!bootsSos && DriveImageRule::Accepts (drive, disk800K))
     {
         std::filesystem::path  path = GetStockDisk800KPath();
 
@@ -94,6 +95,26 @@ std::vector<StockDiskRow> StartupDiskPicker::GetStockDisks (const ReceivingDrive
     }
 
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartupDiskPicker::GetMasters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<AssetBootstrap::StockBootDisk> StartupDiskPicker::GetMasters (bool bootsSos)
+{
+    if (bootsSos)
+    {
+        return { AssetBootstrap::StockBootDisk::SosSystemDisk };
+    }
+
+    return { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk };
 }
 
 
@@ -155,7 +176,8 @@ std::vector<StockDiskRow> StartupDiskPicker::GetDemoDisks (IDiskFileIo & fileIo,
 //
 //  StartupDiskPicker::GetEveryStockDisk
 //
-//  The 5.25-inch drive's disks, then the 3.5-inch drive's, then SiderWare.
+//  The 5.25-inch drive's disks, then the 3.5-inch drive's, then the Apple
+//  ///'s, then SiderWare.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -166,6 +188,11 @@ std::vector<StockDiskRow> StartupDiskPicker::GetEveryStockDisk()
 
 
     for (StockDiskRow & row : GetStockDisks (ReceivingDrive { ReceivingDriveKind::Apple35, 0 }))
+    {
+        rows.push_back (std::move (row));
+    }
+
+    for (StockDiskRow & row : GetSosDisks())
     {
         rows.push_back (std::move (row));
     }
@@ -184,13 +211,45 @@ std::vector<StockDiskRow> StartupDiskPicker::GetEveryStockDisk()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartupDiskPicker::GetSosDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<StockDiskRow> StartupDiskPicker::GetSosDisks()
+{
+    return MakeFloppyRows ({ AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk, AssetBootstrap::StockBootDisk::Apple2EmulationDisk });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartupDiskPicker::GetSiderWareDisks
 //
-//  The Sider's installer and support disks, 140K 5.25-inch disks.
+//  The Sider's installer and support disks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<StockDiskRow> StartupDiskPicker::GetSiderWareDisks()
+{
+    return MakeFloppyRows (StockBootDisks::GetSiderWareDisks());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartupDiskPicker::MakeFloppyRows
+//
+//  Rows for 140K 5.25-inch stock disks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<StockDiskRow> StartupDiskPicker::MakeFloppyRows (const std::vector<AssetBootstrap::StockBootDisk> & disks)
 {
     std::vector<StockDiskRow>  rows;
     ImageClass                 disk;
@@ -203,7 +262,7 @@ std::vector<StockDiskRow> StartupDiskPicker::GetSiderWareDisks()
     disk.formattedBytes = StockDisksListing::kDiskBytes;
     disk.blockCount     = StockDisksListing::kDiskBlocks;
 
-    for (AssetBootstrap::StockBootDisk which : StockBootDisks::GetSiderWareDisks())
+    for (AssetBootstrap::StockBootDisk which : disks)
     {
         rows.push_back (StockDiskRow { StockBootDisks::GetDisplayName (which), AssetBootstrap::GetStockBootDiskPath (which).wstring(),
                                        AssetBootstrap::IsStockBootDiskCached (which), StockBootDisks::GetCompatibility (which), disk });
@@ -259,7 +318,9 @@ bool StartupDiskPicker::FetchStockDisk (const std::wstring & path, std::wstring 
 
 
     outError.clear();
-    fetchable.insert (fetchable.begin(), { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk });
+    fetchable.insert (fetchable.begin(), { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk,
+                                         AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk,
+                                         AssetBootstrap::StockBootDisk::Apple2EmulationDisk });
 
     if (_wcsicmp (GetStockDisk800KPath().c_str(), path.c_str()) == 0)
     {
@@ -356,7 +417,7 @@ std::wstring StartupDiskPicker::GetPickedPath (const PickerOutcome & outcome)
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT StartupDiskPicker::Run (HINSTANCE instance, HWND owner, const std::wstring & machineName, const ReceivingDrive & drive, const std::wstring & driveLabel,
-                                const std::string & activeTheme, std::wstring & outDiskPath)
+                                const std::string & activeTheme, bool bootsSos, std::wstring & outDiskPath)
 {
     HRESULT             hr       = S_OK;
     HRESULT             hrOle    = OleInitialize (nullptr);

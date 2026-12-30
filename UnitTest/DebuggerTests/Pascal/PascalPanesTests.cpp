@@ -191,7 +191,7 @@ namespace DebuggerTests
             DxuiListView           list;
             DxuiButton             button;
             std::optional<size_t>  selected;
-            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (Word) {}, [] (Word) {});
+            CallStackPane          pane (&list, &button, [] (const DebuggerActionBuilder &) {}, [] (const DebugAddress &) {}, [] (Word) {});
             auto                   view = rig.session.GetPascalView();
 
 

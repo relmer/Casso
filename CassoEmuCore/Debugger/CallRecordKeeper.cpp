@@ -24,7 +24,9 @@ CallRecordKeeper::CallRecordKeeper (IDebugTarget & target, WatchpointTable & wat
     m_recorder.SetPeek             ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetWriterLocator    ([this] { return FindStoreInProgress(); });
     m_recorder.SetSourceLocator    ([this] (Word address) { return GetSourceKey (m_target, address); });
+    m_recorder.SetSpaceLocator     ([this] (Word address) { return m_target.ResolveCurrentView (address); });
     m_recorder.SetClock            ([this] { return m_target.GetHistoryCycleCount(); });
+    m_recorder.SetStackLocator     ([this] { return m_target.ResolveCurrentView (CallStackFrame::kStackPage); });
     m_recorder.SetRegisterReader   ([this] { return m_target.GetRegisters(); });
     CallStackRecorder::MarkOpcodes (m_opcodes.data());
 }
@@ -215,15 +217,18 @@ CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const
     {
         if (row.frame.has_value())
         {
-            symbols.TryFindRoutineName        (row.frame->target, row.frame->symbol);
-            symbols.TryFindNearestRoutineName (row.frame->callSite, kSiteSymbolReach, row.frame->siteSymbol);
+            row.frame->siteSpace = DebugMemoryView::GetSourceSpace (row.frame->source);
+
+            symbols.TryFindRoutineAccessName        (row.frame->target, DebugAddress::MakeInSpace (row.frame->targetSpace, row.frame->target), row.frame->symbol);
+            symbols.TryFindNearestRoutineAccessName (row.frame->callSite, DebugAddress::MakeInSpace (row.frame->siteSpace, row.frame->callSite), kSiteSymbolReach, row.frame->siteSymbol);
             row.frame->site = GetSiteState (m_target, *row.frame);
         }
     }
 
     if (data.lastReturn.has_value())
     {
-        symbols.TryFindRoutineName (data.lastReturn->target, data.lastReturn->symbol);
+        data.lastReturn->siteSpace = DebugMemoryView::GetSourceSpace (data.lastReturn->source);
+        symbols.TryFindRoutineAccessName (data.lastReturn->target, DebugAddress::MakeInSpace (data.lastReturn->targetSpace, data.lastReturn->target), data.lastReturn->symbol);
     }
 
     if (m_recorder.IsActive())
@@ -357,7 +362,7 @@ void CallRecordKeeper::SetStepOutFrame (RunRequest & request, std::string & outN
         return std::none_of (frames.begin(), frames.end(), [&frame] (const CallStackFrame & each)
         {
             return each.callSite == frame.callSite && each.target == frame.target &&
-                   each.kind == frame.kind && each.stackLevel == frame.stackLevel;
+                   each.kind == frame.kind && each.stackLevel == frame.stackLevel && each.stack == frame.stack;
         });
     };
 }

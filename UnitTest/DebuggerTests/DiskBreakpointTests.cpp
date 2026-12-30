@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/ConfigHandlers.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "HandlerTestRig.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
@@ -443,6 +444,73 @@ namespace DebuggerTests
             rig->RunOk ("BPDISK READ 0 0 IF DISK.MOTOR == 1 && DISK.INSERTED == 1");
 
             Assert::IsTrue (Go (*rig).reason == StopReason::Disk);
+        }
+
+
+        //  An Apple ///'s program selects each external drive with the drive
+        //  lines, turns its motor on and steps its head a track, and the hits
+        //  are that drive's.
+        TEST_METHOD (EachExternalDriveOfAnApple3HasItsHits)
+        {
+            static constexpr Word          kStart      = 0xB000;
+            static constexpr Word          kLoop       = 0xB015;
+            static constexpr int           kDriveCount = 4;
+            static constexpr const char *  kKinds[]    = { "SELECT", "MOTOR ON", "HEAD" };
+
+            struct External
+            {
+                int           drive;
+                Byte          line1;      // $C0D0 or $C0D1
+                Byte          line2;      // $C0D2 or $C0D3
+                const char  * quarterTrack;
+            };
+
+            for (const External & external : { External { 2, 0xD1, 0xD2, "DISK.QTRACK2" }, External { 3, 0xD0, 0xD3, "DISK.QTRACK3" }, External { 4, 0xD1, 0xD3, "DISK.QTRACK4" } })
+            {
+                auto            rig = std::make_unique<Rig> ("Apple3", TestMachine::Slots::Empty, [] (MachineConfig & config, MachineBuildServices &) { config.externalDrives = kDriveCount - 1; });
+                ConfigHandlers  calc;
+                std::wstring    at  = std::format (L"drive {}", external.drive);
+
+
+
+                rig->session.AddHandler (&calc);
+
+                for (int drive = 1; drive <= kDriveCount; drive++)
+                {
+                    for (const char * kind : kKinds)
+                    {
+                        rig->RunOk (std::format ("BPDISK D{} {}", drive, kind));
+                        rig->session.GetBreakpoints().TrySetFlags (rig->session.GetBreakpoints().GetAll().back().id, false, false);
+                    }
+                }
+
+                rig->session.OnStopConditionsChanged();
+                rig->RunOk (std::format ("BPX {:04X}", kLoop));
+
+                rig->Load (kStart,
+                {
+                    0xAD, external.line1, 0xC0,    // LDA $C0D0 or $C0D1
+                    0xAD, external.line2, 0xC0,    // LDA $C0D2 or $C0D3
+                    0xAD, 0xEB, 0xC0,              // LDA $C0EB, the external drive
+                    0xAD, 0xE9, 0xC0,              // LDA $C0E9, the motor
+                    0xAD, 0xE1, 0xC0,              // LDA $C0E1, phase 0 on
+                    0xAD, 0xE3, 0xC0,              // LDA $C0E3, phase 1 on
+                    0xAD, 0xE0, 0xC0,              // LDA $C0E0, phase 0 off
+                    0x4C, 0x15, 0xB0,              // JMP *
+                }, kStart);
+
+                Assert::AreEqual (kLoop, Go (*rig).pc, at.c_str());
+
+                for (const Breakpoint & entry : rig->session.GetBreakpoints().GetAll())
+                {
+                    if (entry.disk.has_value())
+                    {
+                        Assert::AreEqual (DiskBreakSpec::GetDriveNumber (entry.disk->drive) == external.drive, entry.hits > 0, at.c_str());
+                    }
+                }
+
+                Assert::IsTrue (std::get<CalcData> (rig->RunOk (std::string ("CALC ") + external.quarterTrack).data).value > 0, at.c_str());
+            }
         }
 
 

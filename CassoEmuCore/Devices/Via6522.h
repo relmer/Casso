@@ -29,13 +29,11 @@ struct DiagnosticsSnapshot;
 //
 //    $0 ORB/IRB    $8 T2C-L (read clears T2 flag; write -> T2 low latch)
 //    $1 ORA/IRA    $9 T2C-H (write loads counter, clears T2 flag, starts)
-//    $2 DDRB       $A SR    (shift register -- stored, not clocked)
-//    $3 DDRA       $B ACR   (T1/T2 mode select; SR/latch bits stored)
-//    $4 T1C-L      $C PCR   (handshake control -- stored, not modeled)
+//    $2 DDRB       $A SR    (shift register)
+//    $3 DDRA       $B ACR   (T1, T2 and shift register modes; latch bits stored)
+//    $4 T1C-L      $C PCR   (CA1, CB1 edges; CA2, CB2 modes)
 //    $5 T1C-H      $D IFR   (bit7 = IRQ summary, bit6 = T1, bit5 = T2, ...)
 //    $6 T1L-L      $E IER   (bit7 = set/clear control, per-source enables)
-//                           ($C PCR: CA1/CB1 active-edge selects are modeled;
-//                            the CA2/CB2 output modes are not)
 //    $7 T1L-H      $F ORA/IRA (same as $1, no CA handshake)
 //
 //  Timer 1 is a 16-bit down-counter clocked at the CPU phi2 rate. It is
@@ -52,11 +50,17 @@ struct DiagnosticsSnapshot;
 //  counters, the timer latches and the shift register. PowerCycle zeroes
 //  those as well.
 //
+//  CA2 and CB2 are interrupt inputs on either edge, or outputs: handshake,
+//  pulse, or a fixed level. The shift register shifts under timer 2, the
+//  system clock or CB1, in or out through CB2, and sets its flag after
+//  eight bits. Shifting out under CB1 counts on past eight and sets the flag
+//  every eight bits; shifting out free-running under timer 2 never sets it.
+//
 //  Modeled: full register file, ports A/B + DDRs, Timer 1 (one-shot and
-//  continuous) and Timer 2 (one-shot), IFR/IER and the level-sensitive
-//  IRQ line. NOT modeled (registers stored, behavior absent): the shift
-//  register clocking, CA2/CB2 handshaking, PB6 pulse counting,
-//  and PB7 timer output. The Mockingboard needs none of these.
+//  continuous) and Timer 2 (one-shot), the control lines, the shift
+//  register, IFR/IER and the level-sensitive IRQ line. NOT modeled
+//  (registers stored, behavior absent): PB6 pulse counting, PB7 timer
+//  output and the port input latches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,6 +90,9 @@ public:
     // has pull-ups on both ports.
     static constexpr Byte  kUndrivenPort = 0xFF;
 
+    // GetCyclesToInterrupt when no timer will interrupt.
+    static constexpr uint32_t  kNoInterrupt = UINT32_MAX;
+
     // IFR / IER bit assignments (datasheet Table).
     static constexpr Byte    kIrqCa2    = 0x01;
     static constexpr Byte    kIrqCa1    = 0x02;
@@ -104,12 +111,37 @@ public:
     // IER write control bit: 1 = set the flagged enables, 0 = clear them.
     static constexpr Byte    kIerSetClear = 0x80;
 
+    // ACR bits 2-4: the shift register mode.
+    static constexpr Byte    kAcrSrShift      = 2;
+    static constexpr Byte    kAcrSrMask       = 0x07;
+    static constexpr Byte    kSrDisabled      = 0;
+    static constexpr Byte    kSrInT2          = 1;
+    static constexpr Byte    kSrInPhi2        = 2;
+    static constexpr Byte    kSrInCb1         = 3;
+    static constexpr Byte    kSrOutFreeT2     = 4;
+    static constexpr Byte    kSrOutT2         = 5;
+    static constexpr Byte    kSrOutPhi2       = 6;
+    static constexpr Byte    kSrOutCb1        = 7;
+    static constexpr Byte    kSrBits          = 8;
+
     // PCR: bit 0 selects the CA1 active edge, bit 4 the CB1 active edge
-    // (0 = falling, 1 = rising). The CA2/CB2 mode fields are stored but
-    // inert; software programs them freely and the write is accepted.
+    // (0 = falling, 1 = rising). Bits 1-3 are the CA2 mode and bits 5-7 the
+    // CB2 mode.
     static constexpr Byte    kPcrCa1Rising = 0x01;
     static constexpr Byte    kPcrCb1Rising = 0x10;
-    static constexpr Byte    kPcrModeled   = kPcrCa1Rising | kPcrCb1Rising;
+    static constexpr Byte    kPcrCa2Shift  = 1;
+    static constexpr Byte    kPcrCb2Shift  = 5;
+    static constexpr Byte    kPcrModeMask  = 0x07;
+
+    // CA2 and CB2 modes.
+    static constexpr Byte    kC2InFalling            = 0;
+    static constexpr Byte    kC2InFallingIndependent = 1;
+    static constexpr Byte    kC2InRising             = 2;
+    static constexpr Byte    kC2InRisingIndependent  = 3;
+    static constexpr Byte    kC2OutHandshake         = 4;
+    static constexpr Byte    kC2OutPulse             = 5;
+    static constexpr Byte    kC2OutLow               = 6;
+    static constexpr Byte    kC2OutHigh              = 7;
 
     Via6522 () { PowerCycle (); }
 
@@ -127,6 +159,12 @@ public:
     // Advance both timers by `cycles` phi2 clocks, firing interrupts on
     // underflow.
     void    Tick          (uint32_t cycles);
+
+    // The cycles until a timer or the shift register can assert IRQ, with no
+    // register access and no change of an input first: 0 while a timed shift
+    // runs, and kNoInterrupt for none. Ticks up to that count can be applied
+    // in one call.
+    uint32_t  GetCyclesToInterrupt () const;
 
     void    Reset         ();
     void    PowerCycle    ();
@@ -162,11 +200,21 @@ public:
     void    SetPortAInput (Byte value) { m_portAIn = value; }
     void    SetPortBInput (Byte value) { m_portBIn = value; }
 
-    void    SetCa1        (bool level);
+    // CA1 and CA2 are driven after every instruction, and only a change of
+    // level can set a flag.
+    void    SetCa1        (bool level) { if (level != m_ca1) { ChangeCa1 (level); } }
     void    SetCb1        (bool level);
+    void    SetCa2        (bool level) { if (level != m_ca2) { ChangeCa2 (level); } }
+    void    SetCb2        (bool level);
 
     bool    GetCa1        () const { return m_ca1; }
     bool    GetCb1        () const { return m_cb1; }
+
+    // The CA2 and CB2 pins: the output level in an output mode (CB2 also
+    // while the shift register shifts out), the input level otherwise.
+    bool    GetCa2        () const;
+    bool    GetCb2        () const;
+    Byte    GetShiftMode  () const { return static_cast<Byte> ((m_acr >> kAcrSrShift) & kAcrSrMask); }
 
     // Inspectors for tests.
     Byte     GetIfr        () const;
@@ -178,6 +226,11 @@ public:
     Byte     GetOrb        () const { return m_orb; }
     Byte     GetDdra       () const { return m_ddra; }
     Byte     GetDdrb       () const { return m_ddrb; }
+
+    // A debugger's edit of an output register, without the handshake and
+    // flag changes of a CPU write.
+    void     SetOra        (Byte value) { m_ora = value; }
+    void     SetOrb        (Byte value) { m_orb = value; }
 
     // A debugger panel's rows for this chip, as one group, and each timer's
     // remaining count from 0 to 1 for the panel's meters, or "running" for a
@@ -196,18 +249,32 @@ public:
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('V', 'I', 'A', ' ');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
 
 private:
-    void    TickTimer1  (uint32_t cycles);
-    void    TickTimer2  (uint32_t cycles);
-    void    SetFlag     (Byte flag);
-    void    SetFlagAt   (Byte flag, uint32_t cyclesAhead);
-    bool    IsFlagSet   (Byte flag) const { return (m_ifr & flag) != 0; }
-    void    NoteMissed  (Byte flag, uint32_t count);
-    void    ClearFlag   (Byte flag);
-    void    UpdateIrq   ();
-    void    UpdateIrqAt (uint32_t cyclesAhead);
+    static constexpr uint16_t  kFirstWithShiftRegister = 2;
+
+    void      TickTimer1     (uint32_t cycles);
+    void      TickTimer2     (uint32_t cycles);
+    void      TickShift      (uint32_t cycles);
+    void      StartShift     ();
+    void      ShiftOne       ();
+    void      ChangeCa1      (bool level);
+    void      ChangeCa2      (bool level);
+    void      OnPortAAccess  ();
+    void      OnPortBAccess  (bool isWrite);
+    Byte      GetCa2Mode     () const { return static_cast<Byte> ((m_pcr >> kPcrCa2Shift) & kPcrModeMask); }
+    Byte      GetCb2Mode     () const { return static_cast<Byte> ((m_pcr >> kPcrCb2Shift) & kPcrModeMask); }
+    uint32_t  GetShiftPeriod () const;
+    void      SetFlag        (Byte flag);
+    void      SetFlagAt      (Byte flag, uint32_t cyclesAhead);
+    bool      IsFlagSet      (Byte flag) const { return (m_ifr & flag) != 0; }
+    void      NoteMissed     (Byte flag, uint32_t count);
+    void      ClearFlag      (Byte flag);
+    void      UpdateIrq      ();
+    void      UpdateIrqAt    (uint32_t cyclesAhead);
+
+    static bool  IsActiveEdge (Byte mode, bool before, bool after);
 
     // The cycle of the register access itself, which is not yet in the attached
     // count when the access clears a flag.
@@ -227,10 +294,18 @@ protected:
     // existed.
     bool  m_ca1 = true;
     bool  m_cb1 = true;
+    bool  m_ca2 = true;
+    bool  m_cb2 = true;
 
-    Byte     m_sr    = 0;
-    Byte     m_acr   = 0;
-    Byte     m_pcr   = 0;
+    // CA2's handshake output and CB2's handshake or shifted-out bit.
+    bool  m_ca2Out = true;
+    bool  m_cb2Out = true;
+
+    Byte      m_sr        = 0;
+    Byte      m_srCount   = kSrBits;   // bits shifted since the start; kSrBits when stopped
+    uint32_t  m_srDivider = 0;         // cycles to the next timed shift
+    Byte      m_acr       = 0;
+    Byte      m_pcr       = 0;
 
     // IFR holds flag bits 0..6 only; bit 7 (IRQ summary) is computed on read.
     Byte     m_ifr   = 0;
@@ -257,3 +332,136 @@ private:
 
     const uint64_t *         m_cycleCount = nullptr;
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TickTimer1
+//
+//  16-bit down-counter. The counter underflows to $FFFF counter+1 cycles after
+//  a load, and the flag is set on that cycle. The next cycle reloads from the
+//  latch in both modes, so underflows are latch+2 cycles apart. In one-shot
+//  mode, underflows after the first don't set the flag.
+//
+//  A single batched Tick may cross several periods, so the counter position is
+//  computed with modular arithmetic. The first underflow in the batch is the
+//  one that asserts IRQ. The count since it is less than `cycles`, so it and
+//  the period fit in 32 bits, and a 64-bit division costs much more here: with
+//  a latch of 0, its power-on value, this divides after most instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void Via6522::TickTimer1 (uint32_t cycles)
+{
+    bool      freeRun        = (m_acr & kAcrT1Continuous) != 0;
+    int64_t   latch          = (static_cast<int64_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
+    int64_t   period         = latch + 2;
+    int64_t   counter        = m_t1Counter;
+    int64_t   remaining      = cycles;
+    int64_t   sinceUnderflow = 0;
+    int64_t   into           = 0;
+    uint32_t  missed         = 0;
+
+
+
+    // The cycle after an underflow reloads from the latch.
+    if (counter == kT1Underflowed && remaining > 0)
+    {
+        counter = latch;
+        remaining--;
+    }
+
+    if (remaining == 0 || remaining <= counter)
+    {
+        m_t1Counter = static_cast<int32_t> (counter - remaining);
+    }
+    else
+    {
+        sinceUnderflow = remaining - counter - 1;
+
+        if (m_t1Armed)
+        {
+            missed = (IsFlagSet (kIrqTimer1) ? 1 : 0) + (freeRun ? static_cast<uint32_t> (sinceUnderflow) / static_cast<uint32_t> (period) : 0);
+
+            NoteMissed (kIrqTimer1, missed);
+            SetFlagAt  (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
+
+            if (!freeRun)
+            {
+                m_t1Armed = false;
+            }
+        }
+
+        into        = static_cast<uint32_t> (sinceUnderflow) % static_cast<uint32_t> (period);
+        m_t1Counter = (into == 0) ? kT1Underflowed : static_cast<int32_t> (latch + 1 - into);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TickTimer2
+//
+//  One-shot timed mode only. Fires once on underflow, then free-runs
+//  through 0xFFFF. PB6 pulse counting (ACR bit 5) is not modeled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void Via6522::TickTimer2 (uint32_t cycles)
+{
+    int64_t   counter     = m_t2Counter;
+    int64_t   toUnderflow = counter + 1;
+    int64_t   remaining   = 0;
+
+
+
+    if (static_cast<int64_t> (cycles) < toUnderflow)
+    {
+        m_t2Counter = static_cast<int32_t> (counter - cycles);
+    }
+    else
+    {
+        if (m_t2Armed)
+        {
+            SetFlagAt (kIrqTimer2, static_cast<uint32_t> (toUnderflow));
+            m_t2Armed = false;
+        }
+
+        remaining   = static_cast<int64_t> (cycles) - toUnderflow;
+        m_t2Counter = static_cast<int32_t> (0xFFFF - (remaining & 0xFFFF));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Tick
+//
+//  Advance both timers by `cycles` phi2 clocks. A zero count is a harmless
+//  no-op -- each timer step is a no-op when it cannot underflow.
+//
+//  Forced inline with both timer steps, because a Mockingboard ticks two of
+//  these chips after every instruction. The shift register is called only when
+//  a mode is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void Via6522::Tick (uint32_t cycles)
+{
+    TickTimer1 (cycles);
+    TickTimer2 (cycles);
+
+    if (GetShiftMode() != kSrDisabled)
+    {
+        TickShift (cycles);
+    }
+}

@@ -44,6 +44,9 @@
 #include "Shell/MachineParts.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
+#include "Machines/Apple3/Apple3Slots.h"
+#include "Machines/Apple3/Apple3System.h"
 
 
 
@@ -355,6 +358,13 @@ void MachineStorage::SampleHardDisks (HardDiskSample & outSample) const
         const ProFileDrive  & drive = card->GetDrive();
 
         add (drive.GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
+    }
+
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+    {
+        const ProFileDrive  & drive = card->GetDrive();
+
+        add (card->GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
     }
 
     for (SiderCard * card : m_parts.refs.siderCards)
@@ -828,6 +838,15 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         }
     }
 
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+    {
+        if (card->GetSlot() == slot && drive == 0)
+        {
+            media     = &card->GetDrive().GetMedia();
+            maxBlocks = card->GetDrive().GetCapacity();
+        }
+    }
+
     for (SlotConfig & entry : m_config.slots)
     {
         if (entry.slot == slot && drive >= 0 && (size_t) drive < entry.ports.size())
@@ -1044,7 +1063,8 @@ std::vector<int> MachineStorage::GetDiskBays() const
 //  MachineStorage::ConnectDiskToController
 //
 //  A null image, on an eject or while an eject's save has the disk out of the
-//  drive, selects the drive's empty disk.
+//  drive, selects the drive's empty disk. The disk store has four drives for
+//  the Apple ///; an Apple II's controller takes the first two.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1059,7 +1079,17 @@ void MachineStorage::ConnectDiskToController (int slot, int drive)
         return;
     }
 
-    controller->SetExternalDisk (drive, m_diskStore.GetImageInDrive (slot, drive));
+    //  The Apple ///'s four drives share its floppy controller's two.
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->GetDiskController().SetDisk (drive, m_diskStore.GetImageInDrive (slot, drive));
+        return;
+    }
+
+    if (drive < Disk2Controller::kDriveCount)
+    {
+        controller->SetExternalDisk (drive, m_diskStore.GetImageInDrive (slot, drive));
+    }
 
     if (drive == 0)
     {
@@ -1207,6 +1237,14 @@ void MachineStorage::MatchHardDiskImages()
         for (ProFileCard * card : m_parts.refs.proFileCards)
         {
             if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty())
+            {
+                MatchImage (card->GetDrive().GetMedia(), entry.ports[0]);
+            }
+        }
+
+        for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+        {
+            if (card->GetSlot() == entry.slot && !entry.ports.empty())
             {
                 MatchImage (card->GetDrive().GetMedia(), entry.ports[0]);
             }
@@ -2103,6 +2141,11 @@ void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia 
         {
             visit (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
         }
+    }
+
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+    {
+        visit (card->GetDrive().GetMedia(), card->GetSlot(), 0);
     }
 }
 
