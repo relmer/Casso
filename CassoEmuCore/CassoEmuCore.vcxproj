@@ -740,6 +740,8 @@
     <ClCompile Include="Machines\Apple2\Common\AppleSpeaker.cpp" />
     <ClCompile Include="Machines\Apple2\Common\LanguageCard.cpp" />
     <ClCompile Include="Devices\Acia6551.cpp" />
+    <ClCompile Include="Devices\Scc8530.cpp" />
+    <ClCompile Include="Devices\Scc8530Channel.cpp" />
     <ClCompile Include="Devices\AciaEndpoints.cpp" />
     <ClCompile Include="Seams\FaultInjectingByteStream.cpp" />
     <ClCompile Include="Seams\InProcessByteStream.cpp" />
@@ -773,9 +775,10 @@
     <ClCompile Include="CassoLink\CassoLinkHostBlocks.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostModules.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostProgram.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkHostStream.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostTextForm.cpp" />
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
-    <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
+    <ClCompile Include="CassoLink\Host\BlockOrderTuner.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -833,6 +836,7 @@
     <ClCompile Include="CassoLink\FullSend\FullSendProtection.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendStatus.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDriveCheck.cpp" />
+    <ClCompile Include="CassoLink\FullSend\FullSendUsedBlocks.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendBootResults.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendContext.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDiskSend.cpp" />
@@ -854,6 +858,7 @@
     <ClCompile Include="CassoLink\LinkAudioBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkFault.cpp" />
+    <ClCompile Include="CassoLink\LinkThroughput.cpp" />
     <ClCompile Include="Seams\Win32ProcessProbe.cpp" />
     <ClCompile Include="Devices\AciaByteSourceEndpoint.cpp" />
     <ClCompile Include="Devices\SerialByteQueue.cpp" />
@@ -2284,6 +2289,9 @@
     <ClCompile Include="Devices\Floppy35\Apple2cPlusDiskPort.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2gs\FpiClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2eGs\Apple2eGs.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2eGs\GsIoPage.cpp" />
     <ClCompile Include="Audio\AudioFileDecoder.cpp" />
     <ClCompile Include="Devices\BlockDevice\CassoBlockFirmware.cpp" />
     <ClCompile Include="Audio\Floppy35AudioSource.cpp" />
@@ -2436,6 +2444,7 @@
     <ClInclude Include="Core\JsonValue.h" />
     <ClInclude Include="Core\JsonWriter.h" />
     <ClInclude Include="Core\MemoryBus.h" />
+    <ClInclude Include="Core\ICpuClockScaler.h" />
     <ClInclude Include="Core\IIoAccessSink.h" />
     <ClInclude Include="Core\IWatchSink.h" />
     <ClInclude Include="Debugger\DebugHook.h" />
@@ -3653,6 +3662,8 @@
     <ClInclude Include="Machines\Apple2\Common\AppleSpeaker.h" />
     <ClInclude Include="Machines\Apple2\Common\LanguageCard.h" />
     <ClInclude Include="Devices\Acia6551.h" />
+    <ClInclude Include="Devices\Scc8530.h" />
+    <ClInclude Include="Devices\Scc8530Channel.h" />
     <ClInclude Include="Devices\AciaEndpoints.h" />
     <ClInclude Include="Seams\IByteStream.h" />
     <ClInclude Include="Seams\IByteStreamFactory.h" />
@@ -3688,7 +3699,7 @@
     <ClInclude Include="CassoLink\CassoLinkOfferFolder.h" />
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
-    <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
+    <ClInclude Include="CassoLink\Host\BlockOrderTuner.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />
     <ClInclude Include="CassoLink\CassoLinkProDosDisk.h" />
@@ -3750,6 +3761,7 @@
     <ClInclude Include="CassoLink\FullSend\FullSendContext.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDiskSend.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDriveCheck.h" />
+    <ClInclude Include="CassoLink\FullSend\FullSendUsedBlocks.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendFolder.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendLink.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendQuips.h" />
@@ -3771,6 +3783,7 @@
     <ClInclude Include="CassoLink\LinkAudioBootstrap.h" />
     <ClInclude Include="CassoLink\LinkBootstrap.h" />
     <ClInclude Include="CassoLink\LinkFault.h" />
+    <ClInclude Include="CassoLink\LinkThroughput.h" />
     <ClInclude Include="Seams\IProcessProbe.h" />
     <ClInclude Include="Machines\Apple2\Common\SectorReadObserver.h" />
     <ClInclude Include="Devices\AciaByteSourceEndpoint.h" />
@@ -3782,6 +3795,7 @@
     <ClInclude Include="Machines\Apple2\Common\MockingboardAudioSource.h" />
     <ClInclude Include="Machines\Apple2\Common\MockingboardCard.h" />
     <ClInclude Include="Devices\IAciaEndpoint.h" />
+    <ClInclude Include="Devices\ISerialChannel.h" />
     <ClInclude Include="Devices\SerialByteQueue.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2Controller.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2IwmPort.h" />
@@ -4382,6 +4396,9 @@
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.h" />
+    <ClInclude Include="Machines\Apple2\Apple2gs\FpiClock.h" />
+    <ClInclude Include="Machines\Apple2\Apple2eGs\Apple2eGs.h" />
+    <ClInclude Include="Machines\Apple2\Apple2eGs\GsIoPage.h" />
     <ClInclude Include="Audio\AudioFileDecoder.h" />
     <ClInclude Include="Devices\BlockDevice\CassoBlockFirmware.h" />
     <ClInclude Include="Devices\BlockDevice\ICassoBlockUnit.h" />
@@ -4398,6 +4415,7 @@
     <None Include="CassoLink\Apple\SlotFinder.s" />
     <None Include="CassoLink\Apple\NetStack.s" />
     <None Include="CassoLink\Apple\Modules\Block.s" />
+    <None Include="CassoLink\Apple\Modules\Measure.s" />
     <None Include="CassoLink\Apple\Modules\RawWrite.s" />
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
     <None Include="CassoLink\Apple\Modules\Sider.s" />

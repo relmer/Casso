@@ -248,6 +248,7 @@ struct IoEvent
     std::array<Byte, 3>  code = {};
 
     uint16_t     length       = 0;
+    uint32_t     baud         = 0;     // a serial port's rate; 0 for a 6551, whose control register has it
     uint32_t     block        = 0;
 
     bool  operator== (const IoEvent & other) const = default;

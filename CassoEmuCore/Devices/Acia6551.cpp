@@ -650,7 +650,7 @@ void Acia6551::ReceiveFromHost (Byte value, Byte errors)
 
     if (m_inputJournal != nullptr)
     {
-        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaByte, value, m_chipIndex, errors);
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaByte, value, m_portIndex, errors);
     }
 }
 
@@ -699,7 +699,7 @@ void Acia6551::NoteHostConnection (bool isOpen, std::string_view peer)
 
     if (m_inputJournal != nullptr)
     {
-        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaConnection, isOpen ? 1 : 0, m_chipIndex, 0, peer);
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaConnection, isOpen ? 1 : 0, m_portIndex, 0, peer);
     }
 
     EmitComm (IoEventKind::SerialConnection, isOpen ? 1 : 0, 0, bytes);
@@ -715,10 +715,10 @@ void Acia6551::NoteHostConnection (bool isOpen, std::string_view peer)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::SetInputJournal (InputJournal * journal, uint16_t chipIndex)
+void Acia6551::SetInputJournal (InputJournal * journal, uint16_t portIndex)
 {
     m_inputJournal = journal;
-    m_chipIndex    = chipIndex;
+    m_portIndex    = portIndex;
 }
 
 
@@ -739,7 +739,7 @@ void Acia6551::SetInputJournal (InputJournal * journal, uint16_t chipIndex)
 
 bool Acia6551::ApplyInput (const InputRecord & record)
 {
-    bool                   isMine    = record.detail == m_chipIndex;
+    bool                   isMine    = record.detail == m_portIndex;
     bool                   isApplied = false;
     std::span<const Byte>  peer ((const Byte *) record.payload.data(), record.payload.size());
 
@@ -953,7 +953,7 @@ void Acia6551::TakeHostBytes (uint32_t cycles)
 
         if (m_inputJournal != nullptr)
         {
-            m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::AciaByte, value, m_chipIndex, 0);
+            m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::AciaByte, value, m_portIndex, 0);
         }
     }
 }
@@ -1603,7 +1603,7 @@ void Acia6551::ApplyPendingModemInputs (uint32_t cycles)
 
     if (m_inputJournal != nullptr)
     {
-        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::SerialLines, lines, m_chipIndex, 0);
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::SerialLines, lines, m_portIndex, 0);
     }
 
 Error:

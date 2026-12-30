@@ -6,7 +6,7 @@
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -351,9 +351,9 @@ void MachineHostInput::DropConnections()
         m_parts.refs.uthernet->DropHostConnections();
     }
 
-    for (Acia6551 * acia : m_parts.refs.serialChips)
+    for (ISerialChannel * port : m_parts.refs.serialChips)
     {
-        acia->DropConnection();
+        port->DropConnection();
     }
 }
 
@@ -420,9 +420,9 @@ bool MachineHostInput::UseCurrentPlugs()
 
 
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * port : refs.serialChips)
     {
-        isChanged = acia->UseCurrentAttachment() || isChanged;
+        isChanged = port->UseCurrentAttachment() || isChanged;
     }
 
     for (PrinterCard * card : refs.printerCards)

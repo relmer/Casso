@@ -223,7 +223,7 @@ HRESULT CassoLinkBlockTransfer::WriteDevice (ICassoLinkBlockIo & blocks, IDiskFi
 
     while (SUCCEEDED (stop) && next < total)
     {
-        uint32_t  count = std::min<uint32_t> (kRunBlocks, total - next);
+        uint32_t  count = device.GetRunCount (next, std::min<uint32_t> (kRunBlocks, total - next));
 
         stop  = (cancel && cancel()) ? HRESULT_FROM_WIN32 (ERROR_CANCELLED)
                                      : blocks.WriteBlocks (device, next, std::span<const Byte> (image).subspan ((size_t) next * s_kBlock, (size_t) count * s_kBlock), verify, status);

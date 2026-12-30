@@ -78,6 +78,9 @@ public:
         std::vector<std::string>                      images;
         std::vector<std::thread>                      boots;
 
+        //  Called on the session's thread, set before the operation is queued.
+        std::function<void (const LinkOperation &)>   onProgress;
+
         ~Sink()
         {
             JoinBoots();
@@ -144,8 +147,12 @@ public:
             changed.notify_all();
         }
 
-        void  OnProgress (const std::shared_ptr<LinkOperation> &) override
+        void  OnProgress (const std::shared_ptr<LinkOperation> & operation) override
         {
+            if (onProgress)
+            {
+                onProgress (*operation);
+            }
         }
 
         void  OnDone (const std::shared_ptr<LinkOperation> & operation) override
@@ -210,6 +217,13 @@ public:
             session.reset();
         }
 
+        //  The current program, with the stream rules.
+        void  UseStreamRules()
+        {
+            apple.streamRules = true;
+            session->SetStreamRulesVersion (LinkProgram::kProgramVersion);
+        }
+
         void  Start (DWORD connectTimeoutMs = 10000)
         {
             CassoLinkSettings  settings;
@@ -226,6 +240,20 @@ public:
         {
             Assert::IsTrue (sink.WaitForDone (operation), L"the operation finishes");
             return operation;
+        }
+
+        //  Cancels the next operation once, on the session's thread between two
+        //  requests, at its first progress report past `percent`.
+        void  CancelPast (int percent)
+        {
+            sink.onProgress = [this, percent, isCanceled = false] (const LinkOperation & operation) mutable
+            {
+                if (!isCanceled && operation.progress > percent)
+                {
+                    isCanceled = true;
+                    session->Cancel();
+                }
+            };
         }
 
         std::vector<Byte>  Drive (int drive)
@@ -527,6 +555,191 @@ public:
         Assert::IsFalse (rig.apple.fullSendScreen.load(), L"the Apple left its Full Send screen");
     }
 
+
+
+
+    //  With the stream rules, the cleared screen's Ready is its reply, and one
+    //  lost on the line is sent again after a resync.
+    TEST_METHOD (AConnectWithTheStreamRules_SendsALostClearedScreenAgain)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.fullSendScreen = true;
+        rig.apple.dropScreens    = 1;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"the first cleared screen was lost");
+        Assert::AreEqual ((size_t) 1, rig.apple.screens.size(), L"and sent once more");
+        Assert::IsTrue   (rig.apple.resyncs >= 1);
+        Assert::IsFalse  (rig.apple.fullSendScreen.load());
+    }
+
+
+
+
+    //  With the stream rules, the end of the user's operation is one Idle
+    //  without a payload, and no Ready gets an Idle.
+    //  An idle link gets a resync after a while of its virtual time, which goes
+    //  by at once. So both operations are queued before the session starts, and
+    //  the resyncs are counted on its thread as the second one ends.
+    TEST_METHOD (AnOperationWithTheStreamRules_EndsWithOneIdle)
+    {
+        struct CountingSink : Sink
+        {
+            const FakeApple  * apple   = nullptr;
+            std::atomic<int>   resyncs = -1;
+
+            void  OnStateChanged (LinkState state) override
+            {
+                size_t  finished = 0;
+
+
+
+                {
+                    std::lock_guard<std::mutex>  guard (lock);
+
+                    finished = done.size();
+                }
+
+                if (state == LinkState::Ready && finished == 2 && resyncs == -1)
+                {
+                    resyncs = apple->resyncs.load();
+                }
+
+                Sink::OnStateChanged (state);
+            }
+        };
+
+        CountingSink  sink;
+        Rig           rig;
+
+
+
+        sink.apple  = &rig.apple;
+        rig.session = std::make_unique<CassoLinkSession> (rig.factory, rig.folder, rig.fileIo, sink);
+
+        rig.UseStreamRules();
+        rig.apple.startAsShim = true;
+
+        auto  first  = rig.session->Enumerate (1, FilePath());
+        auto  second = rig.session->Enumerate (2, FilePath());
+
+        rig.Start();
+        Assert::IsTrue (sink.WaitForDone (first) && sink.WaitForDone (second), L"both operations finish");
+        AssertSucceeded (first->result);
+        AssertSucceeded (second->result);
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready));
+        rig.session->Stop();
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::AreEqual ((size_t) 2, (size_t) std::count_if (rig.apple.idles.begin(), rig.apple.idles.end(), [] (const std::vector<Byte> & payload) { return payload.empty(); }));
+        Assert::AreEqual (0, sink.resyncs.load(), L"no reply was late");
+    }
+
+
+
+
+    TEST_METHOD (ALostRequestWithTheStreamRules_IsSentAgainAfterAResync)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.Start();
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        rig.apple.dropRequests = 1;
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (2, FilePath()))->result);
+        Assert::AreEqual (1, rig.apple.dropped.load());
+        Assert::IsTrue   (rig.apple.resyncs >= 1);
+        Assert::AreEqual (1u, rig.session->GetConnectionCount(), L"a request sent again isn't a new connection");
+    }
+
+
+
+    //  An idle program with the stream rules sends nothing, so the session
+    //  sends a resync after kReplyMs of that, and the link goes on after its Ready.
+    TEST_METHOD (AnIdleLinkWithTheStreamRules_StaysConnected)
+    {
+        static constexpr int   kResyncs = 10;
+        static constexpr auto  kLimit   = std::chrono::seconds (20);
+
+        Rig   rig;
+        auto  until = std::chrono::steady_clock::now() + kLimit;
+
+
+
+        rig.UseStreamRules();
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+
+        while (rig.apple.resyncs < kResyncs && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue  (rig.apple.resyncs >= kResyncs);
+        Assert::IsFalse (rig.sink.WaitForState (LinkState::Disconnected, 0, 0));
+        Assert::AreEqual (1u, rig.session->GetConnectionCount(), L"a resync isn't a new connection");
+    }
+
+
+
+
+    TEST_METHOD (AnIdleLinkWithNoReadyAfterThreeResyncs_IsDisconnected)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.resyncsMissed = 1000;
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Disconnected));
+
+        Assert::IsTrue (rig.apple.resyncs   >= CassoLinkHost::kMostResyncs);
+        Assert::IsTrue (rig.apple.heartbeats > 0, L"heartbeats sent don't count as the Apple's packets");
+    }
+
+
+
+    //  The Apple misses the resyncs that end its first connection, and replies
+    //  to the ones after it, so the second connection lasts.
+    TEST_METHOD (AnIdleLinkLostAndConnectedAgain_CountsOneMoreConnection)
+    {
+        static constexpr int   kResyncs = 2 * CassoLinkHost::kMostResyncs;
+        static constexpr auto  kLimit   = std::chrono::seconds (20);
+
+        Rig   rig;
+        auto  until = std::chrono::steady_clock::now() + kLimit;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.resyncsMissed = CassoLinkHost::kMostResyncs;
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Disconnected));
+
+        while ((rig.session->GetConnectionCount() < 2 || rig.apple.resyncs < kResyncs) && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue   (rig.apple.resyncs >= kResyncs, L"the second connection has had resyncs too");
+        Assert::AreEqual (2u, rig.session->GetConnectionCount());
+        Assert::AreEqual (2, rig.factory.connections.load());
+    }
 
 
 
@@ -2465,6 +2678,117 @@ public:
 
         Assert::IsTrue (read->state == LinkOperationState::Canceled);
         Assert::IsTrue (rig.fileIo.files.find ("canceled.dsk") == rig.fileIo.files.end());
+    }
+
+
+
+
+    //  No request is in progress at the Cancel, so no reply from the Apple ends
+    //  the read.
+    TEST_METHOD (ReadDisk_CanceledBetweenTracks_WritesNoFile_AndTheNextReadRuns)
+    {
+        for (bool hasStreamRules : { false, true })
+        {
+            Rig  rig;
+
+            if (hasStreamRules)
+            {
+                rig.UseStreamRules();
+            }
+
+            rig.Start();
+            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+            rig.CancelPast (0);
+
+            auto  read = rig.Finish (rig.session->ReadDisk (1, "canceled.dsk", false));
+            auto  next = rig.Finish (rig.session->ReadDisk (1, "whole.dsk", false));
+
+            Assert::IsTrue (read->state == LinkOperationState::Canceled, L"the read is canceled");
+            Assert::IsTrue (rig.fileIo.files.find ("canceled.dsk") == rig.fileIo.files.end());
+            Assert::IsTrue (next->state == LinkOperationState::Done, L"the next read is not");
+        }
+    }
+
+
+
+
+    TEST_METHOD (WriteDisk_CanceledBetweenTracks_WritesNoMoreTracks)
+    {
+        for (bool hasStreamRules : { false, true })
+        {
+            Rig                rig;
+            std::vector<Byte>  image = BuildProDos();
+            std::vector<Byte>  drive;
+
+            if (hasStreamRules)
+            {
+                rig.UseStreamRules();
+            }
+
+            std::fill (image.begin(), image.end(), (Byte) 0x5A);
+            rig.fileIo.files["new.dsk"] = image;
+            rig.Start();
+            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+            rig.CancelPast (0);
+
+            auto  write = rig.Finish (rig.session->WriteDisk (1, "new.dsk"));
+
+            drive = rig.Drive (1);
+            Assert::IsTrue (write->state == LinkOperationState::Canceled, L"the write is canceled");
+            Assert::IsTrue (drive.front() == 0x5A, L"the first track is written");
+            Assert::IsTrue (drive.back() != 0x5A, L"the last track is not");
+        }
+    }
+
+
+
+
+    //  Canceled as it starts, before its first request.
+    TEST_METHOD (AFileOperation_CanceledBeforeItsFirstRequest_EndsCanceled)
+    {
+        Rig                rig;
+        std::vector<Byte>  before;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        before = rig.Drive (1);
+
+        rig.CancelPast (-1);
+        Assert::IsTrue (rig.Finish (rig.session->ReadFile (1, FilePath::Parse ("HELLO")))->state == LinkOperationState::Canceled, L"the read");
+
+        rig.CancelPast (-1);
+        Assert::IsTrue (rig.Finish (rig.session->WriteFile (1, FilePath::Parse ("NEW"), Binary (Dos33Volume::kTypeBinary, 600, 9)))->state == LinkOperationState::Canceled, L"the write");
+        Assert::IsTrue (rig.Drive (1) == before, L"nothing is written");
+    }
+
+
+
+
+    TEST_METHOD (FullSend_CanceledBeforeItsFirstRequest_EndsTheSession)
+    {
+        Rig  rig;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        rig.CancelPast (-1);
+
+        auto  send = rig.Finish (rig.session->FullSend ("C:\\Box", "", ""));
+
+        Assert::IsTrue (send->state == LinkOperationState::Canceled);
+    }
+
+
+
+
+    TEST_METHOD (Cancel_WithNoOperation_LeavesTheNextOneAlone)
+    {
+        Rig  rig;
+
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        rig.session->Cancel();
+
+        Assert::IsTrue (rig.Finish (rig.session->ReadFile (1, FilePath::Parse ("HELLO")))->state == LinkOperationState::Done);
     }
 
 

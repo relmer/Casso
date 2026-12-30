@@ -3,7 +3,8 @@
 #include "Pch.h"
 
 #include "../TestHelpers.h"
-#include "FakeScc8530.h"
+#include "Machines/Apple2/Apple2eGs/Apple2eGs.h"
+#include "TimedScc8530.h"
 
 
 
@@ -14,7 +15,8 @@
 //  IigsTestCpu
 //
 //  A 6502 with flat memory and what the Apple side checks for a IIgs's
-//  ports: the fake 8530 at $C036 to $C03B, and an empty $C080 to $C0FF, so
+//  ports: the 8530 and the speed register at $C036 to $C03B, and an empty
+//  $C080 to $C0FF, so
 //  no slot has a 6551 or a network chip. SetUpIigs adds the enhanced //e's
 //  identification bytes and, for a IIgs, an ID call at $FE1F that clears
 //  the C flag; for an enhanced //e it is an RTS. Slots 1 and 2 have a port's
@@ -29,7 +31,13 @@
 class IigsTestCpu : public TestCpu
 {
 public:
-    FakeScc8530  scc;
+    TimedScc8530  scc;
+
+    //  An instruction, and its cycles on the 8530's clock.
+    void  Step()
+    {
+        scc.Tick (StepAndCountCycles());
+    }
 
     Byte  ReadByteSlow (Word address) override
     {
@@ -63,6 +71,10 @@ public:
 
     void  SetUpIigs (bool iigs = true)
     {
+        std::vector<Byte>  firmware = Apple2eGs::MakePortFirmware();
+
+
+
         Poke (0xFBB3, 0x06);
         Poke (0xFBC0, 0xE0);
         Poke (0xFE1F, iigs ? 0x18 : 0x60);          // CLC, or a //e's RTS
@@ -70,17 +82,10 @@ public:
 
         for (Word card : { (Word) 0xC100, (Word) 0xC200 })
         {
-            Poke ((Word) (card + 0x05), 0x38);
-            Poke ((Word) (card + 0x07), 0x18);
-            Poke ((Word) (card + 0x0B), 0x01);
-            Poke ((Word) (card + 0x0C), 0x31);
-
-            for (Word entry = 0x0D; entry <= 0x10; entry++)
+            for (size_t i = 0; i < firmware.size(); i++)
             {
-                Poke ((Word) (card + entry), 0x40);
+                Poke ((Word) (card + i), firmware[i]);
             }
-
-            Poke ((Word) (card + 0x40), 0x60);
         }
     }
 

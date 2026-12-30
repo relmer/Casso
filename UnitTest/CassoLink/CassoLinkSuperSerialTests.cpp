@@ -184,6 +184,22 @@ public:
     }
 
 
+    //  A CassoLink disk saved by a released Casso connects to this version,
+    //  and a disk is read. The whole program is loaded over the link.
+    TEST_METHOD (TheUniversalDiskOfCasso1342_Links_AndReadsADisk)
+    {
+        SscLinkRig  rig ({ .firmware = SscFirmware::MakeSignatureOnly() });
+
+
+
+        rig.BootToWaiting (SscLinkRig::ReadLinkDisk ("universal-1.34.2.dsk"));
+        AssertIsListed (rig, "SSC, SLOT 5, 115200");
+
+        AssertSucceeded (rig.host->PromptReady());
+        rig.AssertReadsWithTheCurrentProgram (kTrack, kSector);
+    }
+
+
     //  230,400 baud is a IIgs's port's alone: a Super Serial Card sends a NAK
     //  for it, its speed doesn't change, and a disk is read at that speed.
     TEST_METHOD (ASuperSerialCard_SendsANakForIIgsSpeed_AndReadsADisk)

@@ -174,7 +174,7 @@ namespace SerialAttachmentBuildTestNs
 
 
             Assert::AreEqual<size_t> (2, machine.GetSerialLinkReports().GetReports().size(), L"the scratch machine's case: nothing opened, both reported");
-            Assert::IsTrue ((machine.GetRefs().serialChips[0]->GetStatus() & Acia6551::kStatusDcd) != 0, L"DCD off");
+            Assert::IsFalse (machine.GetRefs().serialChips[0]->IsDcdTrue(), L"DCD off");
         }
 
 
@@ -248,7 +248,7 @@ namespace SerialAttachmentBuildTestNs
                 services.hostSerialPorts = &ports;
             });
             MachineConnectors                   & links   = machine.GetConnectors();
-            Acia6551                            & acia    = *machine.GetRefs().serialChips[0];
+            Acia6551                            & acia    = static_cast<Acia6551 &> (*machine.GetRefs().serialChips[0]);
 
 
 
@@ -313,7 +313,7 @@ namespace SerialAttachmentBuildTestNs
             snapshot.rules.push_back (rule);
             gate.Set (snapshot, program);
 
-            for (Acia6551 * acia : machine.GetRefs().serialChips)
+            for (ISerialChannel * acia : machine.GetRefs().serialChips)
             {
                 acia->Tick (Acia6551::kIdlePollCycles);
             }

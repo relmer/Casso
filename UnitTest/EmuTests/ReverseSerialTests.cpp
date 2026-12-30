@@ -344,13 +344,34 @@ public:
     }
 
 
+    //  The same for a port of the 8530, whose command register has CTS and
+    //  DCD.
+    TEST_METHOD (AnScc8530ModemLineChangeIsReplayed)
+    {
+        TestMachine        machine ("Apple2eGs", TestMachine::Slots::Empty);
+        CapturingEndpoint  capture;
+
+
+
+        PreparePoller (machine, 0xC039);
+        machine.GetRefs().serialChips[0]->SetEndpoint (&capture);
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            machine.GetRefs().serialChips[0]->SetModemInputs (slice % 3 != 0, true, slice % 5 < 3);
+        });
+
+        machine.GetRefs().serialChips[0]->SetEndpoint (nullptr);
+    }
+
+
     //  Behind live a line the attachment changes waits, as a byte does.
     TEST_METHOD (AModemLineChangedBehindLiveWaitsUntilLive)
     {
         TestMachine          machine    ("Apple2c");
         ReverseController    controller (machine);
         CapturingEndpoint    capture;
-        Acia6551           & acia       = *machine.GetRefs().serialChips[0];
+        Acia6551           & acia       = static_cast<Acia6551 &> (*machine.GetRefs().serialChips[0]);
         Sample               last;
         ReverseResult        result;
         HRESULT              hr         = S_OK;
@@ -395,7 +416,7 @@ public:
         TestMachine          machine    ("Apple2c");
         ReverseController    controller (machine);
         CapturingEndpoint    capture;
-        Acia6551           & acia       = *machine.GetRefs().serialChips[0];
+        Acia6551           & acia       = static_cast<Acia6551 &> (*machine.GetRefs().serialChips[0]);
         std::vector<Sample>  samples;
         ReverseResult        result;
         HRESULT              hr         = S_OK;

@@ -52,6 +52,9 @@ struct CassoLinkClient
     //  The model the bytes identify, as Apple //c (ROM 4); empty without them.
     std::wstring  GetModelName () const;
 
+    //  Whether the bytes identify a IIgs, by its ROM's ID call.
+    bool          IsIIgs       () const { return hasRomId && !isSos && romId[4] != 0; }
+
     //  True for a //e, //c or IIgs, whose screen has small letters; false
     //  for a ][ or ][+, and without the bytes.
     bool          HasLowercase () const;

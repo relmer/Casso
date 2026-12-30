@@ -6,7 +6,7 @@
 #include "Devices/Serial/SerialLineFormat.h"
 #include "Seams/IHostSerialPort.h"
 
-class Acia6551;
+class ISerialChannel;
 class SerialLinkReports;
 
 
@@ -17,7 +17,7 @@ class SerialLinkReports;
 //
 //  AciaComPortEndpoint
 //
-//  A 6551 attached to a PC serial port. Each poll writes what the guest sent
+//  A serial port attached to a PC serial port. Each poll writes what the guest sent
 //  and sets the port to the chip's format, at a fixed rate when one is given,
 //  and to its DTR, RTS and break. It then reads what arrived with the errors
 //  the driver latched, which go with the last byte read, and passes the
@@ -52,7 +52,7 @@ public:
     static constexpr double    kRateTolerance     = 0.02;
     static constexpr size_t    kOutgoingLimit     = 4096;     // bytes
 
-    AciaComPortEndpoint (Acia6551           & acia,
+    AciaComPortEndpoint (ISerialChannel     & channel,
                          IHostSerialPorts   * ports,
                          SerialLinkReports  & reports,
                          std::string          portTitle,
@@ -109,7 +109,7 @@ private:
     void          PassReceived  (const Byte * bytes, size_t count, const SerialPortErrors & errors);
     void          Report        (const std::string & text);
 
-    Acia6551                               & m_acia;
+    ISerialChannel                         & m_channel;
     IHostSerialPorts                       * m_ports              = nullptr;
     SerialLinkReports                      & m_reports;
     std::string                              m_portTitle;

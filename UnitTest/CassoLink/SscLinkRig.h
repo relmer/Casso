@@ -193,6 +193,31 @@ struct SscLinkRig : SscMachine
         Assert::IsTrue (data == GetImageSector (track, sector), what);
     }
 
+    //  A link disk of an earlier version of Casso. universal-1.34.2.dsk is the
+    //  universal disk built from the sources of v1.34.2, whose program is
+    //  version 126, and link-shim11-19200.dsk has version 11 of the shim.
+    static std::vector<Byte>  ReadLinkDisk (const char * name)
+    {
+        FixtureProvider       fixtures;
+        std::vector<uint8_t>  bytes;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (std::string ("CassoLink/") + name, bytes));
+        return std::vector<Byte> (bytes.begin(), bytes.end());
+    }
+
+    //  Drive 2 read by this version's program, loaded over the link by this
+    //  version's shim.
+    void  AssertReadsWithTheCurrentProgram (Byte track, Byte sector)
+    {
+        AssertReads (track, sector, L"drive 2's catalog over an older disk's link");
+
+        Assert::AreEqual<int> (LinkProgram::kProgramVersion, host->GetClient().programVersion, L"the current program is loaded");
+        Assert::AreEqual<int> (LinkProgram::kShimVersion, host->GetClient().shimVersion, L"over the current shim");
+        Assert::IsTrue (host->HasStreamRules());
+    }
+
     //  A physical sector of drive 2's image.
     std::vector<Byte>  GetImageSector (Byte track, Byte sector) const
     {

@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Serial/AciaModemEndpoint.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Serial/SerialLinkReports.h"
 #include "Devices/Serial/SerialLineFormat.h"
 #include "Devices/SerialPortDevice.h"
@@ -17,17 +17,17 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 AciaModemEndpoint::AciaModemEndpoint (
-    Acia6551           & acia,
+    ISerialChannel     & channel,
     IHostNetwork       * network,
     SerialLinkReports  & reports,
     std::string          portTitle,
     Settings             settings)
-    : m_acia      (acia),
+    : m_channel   (channel),
       m_network   (network),
       m_reports   (reports),
       m_portTitle (std::move (portTitle)),
       m_settings  (settings),
-      m_modem     (acia.GetCpuClockHz()),
+      m_modem     (channel.GetCpuClockHz()),
       m_link      (network)
 {
     m_link.SetTelnet (m_settings.isTelnet);
@@ -54,8 +54,8 @@ void AciaModemEndpoint::OnAttached()
 
 
 
-    m_notedDtr = m_acia.IsDtrOn();
-    m_acia.ApplyHostLinesNow (true, true, m_modem.GetDcd());
+    m_notedDtr = m_channel.IsDtrOn();
+    m_channel.ApplyHostLinesNow (true, true, m_modem.GetDcd());
 
     CBRF (m_network != nullptr, Report ("The PC's network is not available."));
     CBRF (isPortValid,          Report ("The modem's listen port must be from 1 to 65535."));
@@ -111,7 +111,7 @@ Error:
 
 void AciaModemEndpoint::OnByteTransmitted (Byte value)
 {
-    m_modem.ReceiveFromGuest (value, m_acia.GetElapsedCycles());
+    m_modem.ReceiveFromGuest (value, m_channel.GetElapsedCycles());
 }
 
 
@@ -134,17 +134,17 @@ void AciaModemEndpoint::OnByteTransmitted (Byte value)
 
 bool AciaModemEndpoint::Poll (uint64_t cycles)
 {
-    size_t                     queued       = m_acia.GetQueuedReceiveCount();
+    size_t                     queued       = m_channel.GetQueuedReceiveCount();
     size_t                     room         = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
     TcpSerialLink::PollResult  result;
     std::vector<Byte>          toRemote;
-    bool                       dtr          = m_acia.IsDtrOn();
+    bool                       dtr          = m_channel.IsDtrOn();
     bool                       isBusy       = false;
     bool                       isBacklogged = false;
 
 
 
-    m_modem.SetBaudRate (m_acia.GetLineFormat().baud);
+    m_modem.SetBaudRate (m_channel.GetLineFormat().baud);
 
     if (dtr != m_notedDtr)
     {
@@ -180,7 +180,7 @@ bool AciaModemEndpoint::Poll (uint64_t cycles)
     m_link.Send (toRemote);
 
     isBacklogged = m_modem.IsDataMode() && m_link.IsBacklogged();
-    m_acia.SetHostLines (!isBacklogged, true, m_modem.GetDcd());
+    m_channel.SetHostLines (!isBacklogged, true, m_modem.GetDcd());
 
     return isBusy || result.isBusy || !toRemote.empty() || m_modem.GetMode() == HayesModem::Mode::Dialing;
 }
@@ -201,7 +201,7 @@ bool AciaModemEndpoint::PassToGuest (const std::vector<Byte> & bytes)
 {
     for (Byte value : bytes)
     {
-        m_acia.ReceiveFromHost (value, 0);
+        m_channel.ReceiveFromHost (value, 0);
     }
 
     return !bytes.empty();
@@ -247,7 +247,7 @@ void AciaModemEndpoint::CarryOutRequests()
         case HayesModem::LinkRequestKind::HangUp:
             if (m_link.IsConnected())
             {
-                m_acia.NoteHostConnection (false, m_link.GetPeer());
+                m_channel.NoteHostConnection (false, m_link.GetPeer());
             }
 
             m_link.Close();
@@ -279,13 +279,13 @@ void AciaModemEndpoint::OnLinkEvents (
 
     if (result.isConnected)
     {
-        m_acia.NoteHostConnection (true, m_link.GetPeer());
+        m_channel.NoteHostConnection (true, m_link.GetPeer());
         m_modem.OnConnected (cycles);
     }
 
     if (result.isAccepted && canRing)
     {
-        m_acia.NoteHostConnection (true, m_link.GetPeer());
+        m_channel.NoteHostConnection (true, m_link.GetPeer());
         m_modem.OnIncomingCall (cycles);
     }
     else if (result.isAccepted)
@@ -300,7 +300,7 @@ void AciaModemEndpoint::OnLinkEvents (
 
     if (result.isClosed)
     {
-        m_acia.NoteHostConnection (false, m_link.GetPeer());
+        m_channel.NoteHostConnection (false, m_link.GetPeer());
         m_modem.OnRemoteClosed();
     }
 }
@@ -322,7 +322,7 @@ void AciaModemEndpoint::OnLinkEvents (
 
 void AciaModemEndpoint::DropConnection()
 {
-    bool  hadCarrier = m_acia.IsDcdTrue() && m_modem.DoesDcdFollowCarrier();
+    bool  hadCarrier = m_channel.IsDcdTrue() && m_modem.DoesDcdFollowCarrier();
 
 
 
@@ -332,10 +332,10 @@ void AciaModemEndpoint::DropConnection()
 
     for (Byte value : m_modem.TakeToGuest())
     {
-        m_acia.ReceiveFromHostNow (value, 0);
+        m_channel.ReceiveFromHostNow (value, 0);
     }
 
-    m_acia.ApplyHostLinesNow (true, true, m_modem.GetDcd());
+    m_channel.ApplyHostLinesNow (true, true, m_modem.GetDcd());
 }
 
 

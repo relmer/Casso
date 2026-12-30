@@ -47,8 +47,8 @@ namespace SerialAttachmentMachineTestNs
                 SetApple2cPort (config, kpszSerialPort2Name, kpszImageWriterDevice);
             });
             PrinterByteRing  & ring    = machine.GetPrinterRing();
-            Acia6551         & port1   = *machine.GetRefs().serialChips[0];
-            Acia6551         & port2   = *machine.GetRefs().serialChips[1];
+            ISerialChannel   & port1   = *machine.GetRefs().serialChips[0];
+            ISerialChannel   & port2   = *machine.GetRefs().serialChips[1];
             Byte               out     = 0;
             uint32_t           i       = 0;
 

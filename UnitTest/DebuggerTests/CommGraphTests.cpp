@@ -72,6 +72,28 @@ namespace DebuggerTests
         }
 
 
+        //  An 8530's events have a rate, which no 6551 control value can
+        //  select at 230,400.
+        TEST_METHOD (AnEventWithARate_HasBitsOfThatLength)
+        {
+            constexpr double       kBaud  = 230'400.0;
+            constexpr uint64_t     kSent  = 20'000;
+            constexpr uint64_t     kNear  = 100;     // a graph of a longer time has a byte at this rate in one piece
+            std::vector<IoLogRow>  rows   = { MakeSerial (IoEventKind::SerialSent, kSent, 0x01, 0) };
+            std::vector<CommLane>  lanes;
+            double                 perBit = CommGraph::kCpuClockHz / kBaud;
+
+
+
+            rows[0].event.baud = (uint32_t) kBaud;
+            CommGraph::BuildSerial (rows, 0, kSent - kNear, kSent + kNear, lanes);
+
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (0.5 * perBit)).find (L"start bit"), L"the start bit");
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (1.7 * perBit)).find (L"data bit 0"), L"the first data bit");
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (9.6 * perBit)).find (L"stop bit"), L"the stop bit");
+        }
+
+
         TEST_METHOD (AByteSentIsItsBitsOnTxdFromItsCycle)
         {
             std::vector<CommLane>  lanes;

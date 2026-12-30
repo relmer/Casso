@@ -233,6 +233,10 @@ public:
     //  file alone; sent is false for one received.
     virtual void  OnTrace        (bool sent, const std::string & text)                 { UNREFERENCED_PARAMETER (sent); UNREFERENCED_PARAMETER (text); }
 
+    //  An operation's bytes on the line each way, its time and the line's busy
+    //  share, for the log file alone.
+    virtual void  OnThroughput   (const std::string & text)                            { UNREFERENCED_PARAMETER (text); }
+
     //  An operation finished, for the log with the time it started.
     virtual void  OnFinished     (const LinkOperation & operation, const std::string & text) { UNREFERENCED_PARAMETER (operation); OnActivity (text); }
 

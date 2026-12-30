@@ -33,5 +33,10 @@ class MachineDeviceTypes
 {
 public:
 
-    static constexpr const char *  kMmu = "apple2e-family-mmu";
+    static constexpr const char *  kMmu      = "apple2e-family-mmu";
+
+    //  The IIgs's serial chip and CPU clock. Each is connected to more than
+    //  the bus, so the build constructs them directly too.
+    static constexpr const char *  kScc8530  = "scc8530";
+    static constexpr const char *  kFpiClock = "fpi-clock";
 };

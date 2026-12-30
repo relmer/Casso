@@ -222,33 +222,99 @@ public:
     }
 
 
-    //  Every build of the program ends below PAGEBUF, the page sendpage sends
-    //  a module's data from.
-    //  The timed loops of msfind and the player stay in one page in every
-    //  build, so none of their branches costs a cycle more. Their spans are
-    //  MSSPAN and PLAYSPAN in Program.s.
-    TEST_METHOD (TheTimedLoops_StayInOnePage)
+    //  The timed loops of msfind, msstep, and the player stay in one page in
+    //  every build, so none of their branches costs a cycle more. Their spans
+    //  are MSSPAN and STEPSPAN in Measure.s, and PLAYSPAN in Program.s. The
+    //  capture's cpstep is the same, to cpphase's end, with no span in
+    //  Capture.s: there is no room there to align it.
+    //  Each build has its tests, so that no one test assembles them all.
+    static void  AssertPlayerAndMeasureInOnePage (LinkChip chip)
     {
         std::unordered_map<std::string, Word>  symbols;
+        std::unordered_map<std::string, Word>  measure;
+        std::vector<Byte>                      module;
+        std::string                            errors;
         HRESULT                                hr      = S_OK;
 
 
 
-        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
-        {
-            symbols.clear();
-            hr = LinkProgram::GetProgramSymbols (chip, symbols);
-            Assert::IsTrue (SUCCEEDED (hr));
+        hr = LinkProgram::GetProgramSymbols (chip, symbols);
+        Assert::IsTrue (SUCCEEDED (hr));
 
-            Assert::AreEqual (symbols["msover"] - symbols["msfind"], (int) symbols["MSSPAN"], L"MSSPAN is msfind's bytes to msover");
-            Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
-            Assert::AreEqual (symbols["msfind"] >> 8, (symbols["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
-            Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());
+        hr = LinkProgram::AssembleModule (LinkProgram::GetMeasureModuleSource(), module, errors, chip, false, &measure);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+        Assert::AreEqual (measure["msover"] - measure["msfind"], (int) measure["MSSPAN"], L"MSSPAN is msfind's bytes to msover");
+        Assert::AreEqual (measure["msstend"] - measure["msstep"], (int) measure["STEPSPAN"], L"STEPSPAN is the bytes from msstep to msdelay's end");
+        Assert::AreEqual (measure["msstep"] >> 8, (measure["msstend"] - 1) >> 8, std::format (L"chip {}: msstep is in one page", (int) chip).c_str());
+        Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
+        Assert::AreEqual (measure["msfind"] >> 8, (measure["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
+        Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());
+    }
+
+
+    //  The raw write's search for a marker, rfind to its end, and its waits
+    //  between arcs, rgap to the last wait's end. RFSPAN and RGSPAN in
+    //  RawWrite.s are their spans.
+    static void  AssertRawWriteLoopsInOnePage (LinkChip chip)
+    {
+        std::unordered_map<std::string, Word>  raw;
+        std::vector<Byte>                      module;
+        std::string                            errors;
+        HRESULT                                hr     = S_OK;
+
+
+
+        hr = LinkProgram::AssembleModule (LinkProgram::GetRawWriteModuleSource(), module, errors, chip, false, &raw);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+        Assert::IsTrue   (raw["rplay"]   > raw["rfind"], L"the marker's search");
+        Assert::IsTrue   (raw["rgwrite"] > raw["rgap"],  L"the waits");
+        Assert::AreEqual (raw["rfind"] >> 8, (raw["rplay"] - 1) >> 8, std::format (L"chip {}: rfind, at ${:04X} to ${:04X}, is in one page", (int) chip, raw["rfind"], raw["rplay"]).c_str());
+        Assert::AreEqual (raw["rgap"] >> 8, raw["rgwrite"] >> 8, std::format (L"chip {}: rgap, at ${:04X} to ${:04X}, is in one page", (int) chip, raw["rgap"], raw["rgwrite"]).c_str());
+        Assert::AreEqual (raw["rplay"] - raw["rfind"], (int) raw["RFSPAN"], L"RFSPAN is rfind's bytes to rplay");
+        Assert::AreEqual (raw["rgwrite"] + 1 - raw["rgap"], (int) raw["RGSPAN"], L"RGSPAN is rgap's bytes to rgwrite's first");
+        Assert::IsTrue   (LinkProgram::kModuleAddress + module.size() <= raw["NBUF"], std::format (L"chip {}: {} bytes end below the stream", (int) chip, module.size()).c_str());
+    }
+
+
+    static void  AssertCaptureStepInOnePage (LinkChip chip)
+    {
+        std::vector<Byte>  module;
+        std::string        errors;
+        HRESULT            hr     = S_OK;
+
+
+
+        for (const std::string & source : { LinkProgram::GetCaptureModuleSource(), LinkProgram::GetCaptureCardModuleSource() })
+        {
+            std::unordered_map<std::string, Word>  capture;
+
+            hr = LinkProgram::AssembleModule (source, module, errors, chip, false, &capture);
+            Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+            Assert::IsTrue   (capture["cphasend"] > capture["cpstep"], L"the capture's step");
+            Assert::AreEqual (capture["cpstep"] >> 8, (capture["cphasend"] - 1) >> 8, std::format (L"chip {}: cpstep, at ${:04X} to ${:04X}, is in one page", (int) chip, capture["cpstep"], capture["cphasend"]).c_str());
         }
     }
 
 
+    TEST_METHOD (TheTimedLoops_StayInOnePage_Acia)              { AssertPlayerAndMeasureInOnePage (LinkChip::Acia); }
+    TEST_METHOD (TheTimedLoops_StayInOnePage_W5100)             { AssertPlayerAndMeasureInOnePage (LinkChip::W5100); }
+    TEST_METHOD (TheTimedLoops_StayInOnePage_Cassette)          { AssertPlayerAndMeasureInOnePage (LinkChip::Cassette); }
+    TEST_METHOD (TheTimedLoops_StayInOnePage_Network)           { AssertPlayerAndMeasureInOnePage (LinkChip::Network); }
+    TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_Acia)      { AssertCaptureStepInOnePage (LinkChip::Acia); }
+    TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_W5100)     { AssertCaptureStepInOnePage (LinkChip::W5100); }
+    TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_Cassette)  { AssertCaptureStepInOnePage (LinkChip::Cassette); }
+    TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_Network)   { AssertCaptureStepInOnePage (LinkChip::Network); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Acia)      { AssertRawWriteLoopsInOnePage (LinkChip::Acia); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_W5100)     { AssertRawWriteLoopsInOnePage (LinkChip::W5100); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Cassette)  { AssertRawWriteLoopsInOnePage (LinkChip::Cassette); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Network)   { AssertRawWriteLoopsInOnePage (LinkChip::Network); }
 
+
+    //  Every build of the program ends below PAGEBUF, the page sendpage sends
+    //  a module's data from.
     TEST_METHOD (TheProgram_EndsBelowItsPageBuffer)
     {
         static constexpr size_t  kPageBuffer = 0x3800;

@@ -26,9 +26,19 @@ static constexpr size_t  s_kDefaultIndex = 3;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::span<const StockMachine> StockMachines::GetAll()
+std::span<const StockMachine> StockMachines::GetAll (bool showExperimental)
 {
-    return kStockMachines;
+    std::span<const StockMachine>  all    = kStockMachines;
+    size_t                         listed = all.size();
+
+
+
+    while (!showExperimental && listed > 0 && all[listed - 1].isExperimental)
+    {
+        listed--;
+    }
+
+    return all.first (listed);
 }
 
 
@@ -88,8 +98,9 @@ const StockMachine * StockMachines::Find (std::string_view id)
 
 std::wstring StockMachines::FormatUnknown (std::string_view id)
 {
-    std::wstring  text  = std::format (L"Unknown machine '{}'. Expected ", TextEncoding::NarrowToWide (std::string (id)));
-    size_t        count = std::size (kStockMachines);
+    std::wstring                   text     = std::format (L"Unknown machine '{}'. Expected ", TextEncoding::NarrowToWide (std::string (id)));
+    std::span<const StockMachine>  machines = GetAll();
+    size_t                         count    = machines.size();
 
 
 
@@ -100,7 +111,7 @@ std::wstring StockMachines::FormatUnknown (std::string_view id)
             text += (i + 1 == count) ? L" or " : L", ";
         }
 
-        text += TextEncoding::NarrowToWide (kStockMachines[i].id);
+        text += TextEncoding::NarrowToWide (machines[i].id);
     }
 
     text += L".";

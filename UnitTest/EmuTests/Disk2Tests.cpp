@@ -352,6 +352,52 @@ public:
     }
 
 
+    //  The //c's SmartPort firmware enables a UniDisk 3.5 with phases 1 and 3,
+    //  turned on with drive 1 selected and its motor off. A drive that isn't
+    //  enabled has no power to its stepper, so its head doesn't move, not even
+    //  when the motor comes on with a phase already on.
+    TEST_METHOD (IwmPhasesWithTheMotorOffLeaveTheHeadInPlace)
+    {
+        constexpr Word  kPhases[] = { s_kPhase1On, s_kPhase3On };
+        constexpr int   kSteps    = 4;
+
+        unique_ptr<Disk2Controller>   disk   = make_unique<Disk2Controller> (6);
+        int                           before = 0;
+
+
+
+        disk->SetIwmMode (true);
+        disk->Read (s_kDrive1);
+        disk->Read (s_kMotorOn);
+
+        for (int step = 1; step <= kSteps; step++)
+        {
+            disk->Read ((Word) (s_kPhase0On + 2 * (step & 3)));
+            disk->Read ((Word) (s_kPhase0Off + 2 * ((step - 1) & 3)));
+        }
+
+        disk->Read (s_kPhase0Off);
+        before = disk->GetLines().GetQuarterTrack();
+        Assert::AreEqual (2 * kSteps, before, L"with the motor on, each phase steps the head");
+
+        disk->Read (s_kMotorOff);
+        disk->Tick (2'000'000);
+        Assert::IsFalse (disk->GetLines().IsMotorOn(), L"the motor is off");
+
+        for (Word phase : kPhases)
+        {
+            disk->Read (phase);
+        }
+
+        Assert::AreEqual (before, disk->GetLines().GetQuarterTrack(), L"with the motor off, no phase steps the head");
+
+        disk->Read (s_kMotorOn);
+        Assert::AreEqual (before, disk->GetLines().GetQuarterTrack(), L"nor does a phase already on when the motor starts");
+
+        disk->Read ((Word) (s_kPhase1On - 1));
+        Assert::AreEqual (before - 2, disk->GetLines().GetQuarterTrack(), L"with the motor on, the phase left on pulls the head");
+    }
+
     //  With the motor commanded on, the same switches are the //c's write of
     //  a data field, and the disk takes it.
     TEST_METHOD (IwmWriteWithTheMotorOnReachesTheDisk)

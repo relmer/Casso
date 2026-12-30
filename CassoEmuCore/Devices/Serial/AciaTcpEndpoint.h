@@ -5,7 +5,7 @@
 #include "Devices/IAciaEndpoint.h"
 #include "Devices/Serial/TcpSerialLink.h"
 
-class Acia6551;
+class ISerialChannel;
 class IHostNetwork;
 class SerialLinkReports;
 
@@ -17,14 +17,14 @@ class SerialLinkReports;
 //
 //  AciaTcpEndpoint
 //
-//  A 6551 attached to TCP: connected out to a host and port, or listening on
+//  A serial port attached to TCP: connected out to a host and port, or listening on
 //  a port for one connection at a time. DCD and DSR are on while a
 //  connection is open. CTS is off only while the data waiting to be sent is
 //  backlogged, as when the far end stops reading. A connect out that fails,
 //  or a connection the far end closes, starts again every kRetrySeconds of
 //  emulated time, as a cable plugged back in.
 //
-//  What is received is read from the PC no faster than the 6551 takes it:
+//  What is received is read from the PC no faster than the port takes it:
 //  at most kReceiveQueueLimit bytes wait in the chip, and the rest wait in
 //  the PC's socket buffer. Problems go to the machine's SerialLinkReports
 //  under the port's title.
@@ -46,7 +46,7 @@ public:
     static constexpr size_t    kReceiveQueueLimit = 64;
     static constexpr uint32_t  kRetrySeconds      = 5;
 
-    AciaTcpEndpoint (Acia6551           & acia,
+    AciaTcpEndpoint (ISerialChannel     & channel,
                      IHostNetwork       * network,
                      SerialLinkReports  & reports,
                      std::string          portTitle,
@@ -74,7 +74,7 @@ private:
     void  Report         (const std::string & text);
     void  ReportFailure  (const TcpSerialLink::PollResult & result);
 
-    Acia6551           & m_acia;
+    ISerialChannel     & m_channel;
     IHostNetwork       * m_network        = nullptr;
     SerialLinkReports  & m_reports;
     std::string          m_portTitle;

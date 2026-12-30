@@ -4,13 +4,13 @@
 
 #include "Seams/IHostFirewall.h"
 
-class Acia6551;
 class AciaBridgeEndpoint;
 class AciaPrinterEndpoint;
 class IAciaEndpoint;
 class IByteStream;
 class IHostNetwork;
 class IHostSerialPorts;
+class ISerialChannel;
 class ListenGate;
 class PrinterByteRing;
 class PrinterCard;
@@ -77,7 +77,7 @@ public:
     //  modem and a COM port report problems in their connections to the
     //  machine's SerialLinkReports as they occur.
     //  Called on the CPU thread.
-    void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false);
+    void     SetSerialPort      (int port, ISerialChannel * channel, bool onCard = false);
     HRESULT  ConnectSerialPort  (int port, const std::string & device, const std::string & path = std::string());
 
     //  The text a port reports for a device ConnectSerialPort could not
@@ -169,7 +169,7 @@ private:
     SerialLinkReports     & m_reports;
     HostServices            m_services;
 
-    std::array<Acia6551 *, kPortCount + 1>                        m_serialPorts     = {};
+    std::array<ISerialChannel *, kPortCount + 1>                  m_serialPorts     = {};
     std::array<std::unique_ptr<IAciaEndpoint>, kPortCount + 1>   m_serialEndpoints;
     std::array<AciaBridgeEndpoint *, kPortCount + 1>              m_serialBridges   = {};
     std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};

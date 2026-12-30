@@ -3,7 +3,7 @@
 #include "Debugger/IoEventLog.h"
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/Reply.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Ssi263.h"
 
 
@@ -415,17 +415,17 @@ std::string IoEventLog::FormatReceiveErrors (Byte errors)
 
 
 
-    if (errors & Acia6551::kRxErrorParity)
+    if (errors & ISerialChannel::kRxErrorParity)
     {
         names.push_back ("parity");
     }
 
-    if (errors & Acia6551::kRxErrorFraming)
+    if (errors & ISerialChannel::kRxErrorFraming)
     {
         names.push_back ("framing");
     }
 
-    if (errors & Acia6551::kRxErrorOverrun)
+    if (errors & ISerialChannel::kRxErrorOverrun)
     {
         names.push_back ("overrun");
     }
@@ -544,9 +544,9 @@ std::string IoEventLog::FormatSpeechWrite (const IoEvent & entry)
 
 std::string IoEventLog::GetSerialPortName (Byte port)
 {
-    if (port & Acia6551::kCommPortBuiltIn)
+    if (port & ISerialChannel::kCommPortBuiltIn)
     {
-        return std::format ("Port {}", port & ~Acia6551::kCommPortBuiltIn);
+        return std::format ("Port {}", port & ~ISerialChannel::kCommPortBuiltIn);
     }
 
     return std::format ("Slot {}", port);

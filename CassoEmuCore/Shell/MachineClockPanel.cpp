@@ -6,7 +6,7 @@
 #include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/IoEventLog.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -81,7 +81,7 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         m_parts.mmu.get(),
         (m_parts.mmu == nullptr) ? refs.languageCard : nullptr,
         m_memoryExpansion.HasDevices() ? &m_memoryExpansion : nullptr,
-        m_parts.accelerator.get(),
+        (m_parts.accelerator != nullptr) ? m_parts.accelerator->GetDiagnosticsProvider() : nullptr,
         refs.noSlotClock,
         refs.thunderClocks.empty() ? nullptr : refs.thunderClocks.front(),
         refs.speaker,
@@ -128,11 +128,11 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         }
     }
 
-    for (const Acia6551 * acia : refs.serialChips)
+    for (const ISerialChannel * port : refs.serialChips)
     {
-        if (!acia->GetDiagnosticsId().empty())
+        if (port->GetDiagnosticsProvider() != nullptr)
         {
-            providers.push_back (acia);
+            providers.push_back (port->GetDiagnosticsProvider());
         }
     }
 

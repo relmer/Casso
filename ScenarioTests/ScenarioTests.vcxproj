@@ -199,6 +199,9 @@
     <ClCompile Include="RdosTests.cpp" />
     <ClCompile Include="Dos32Tests.cpp" />
     <ClCompile Include="LargeVolumeTests.cpp" />
+    <ClCompile Include="CassoLinkFastGuestTests.cpp" />
+    <ClCompile Include="CassoLinkAcceleratorTests.cpp" />
+    <ClCompile Include="CassoLinkThroughputTests.cpp" />
     <ClCompile Include="CassoLinkBlockTests.cpp" />
     <ClCompile Include="CassoLinkAppleIIITests.cpp" />
     <ClCompile Include="CassoLinkIIgsTests.cpp" />
@@ -214,6 +217,7 @@
     <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="ProtectedDiskBootTests.cpp" />
+    <ClCompile Include="ProtectedDiskLinkTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
@@ -251,7 +255,6 @@
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
     <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
-    <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
     <ClCompile Include="CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="TcpStreamTests.cpp" />
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
@@ -320,6 +323,7 @@
     <ClInclude Include="DiskEventLog.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
+    <ClInclude Include="FastGuestRig.h" />
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="..\UnitTest\EmuTests\MachineLoan.h" />
     <ClInclude Include="MachineTime.h" />

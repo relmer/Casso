@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Serial/AciaTcpEndpoint.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/Serial/SerialLinkReports.h"
 
@@ -16,12 +16,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 AciaTcpEndpoint::AciaTcpEndpoint (
-    Acia6551           & acia,
+    ISerialChannel     & channel,
     IHostNetwork       * network,
     SerialLinkReports  & reports,
     std::string          portTitle,
     Settings             settings)
-    : m_acia      (acia),
+    : m_channel   (channel),
       m_network   (network),
       m_reports   (reports),
       m_portTitle (std::move (portTitle)),
@@ -53,7 +53,7 @@ void AciaTcpEndpoint::OnAttached()
 
 
 
-    m_acia.ApplyHostLinesNow (true, false, false);
+    m_channel.ApplyHostLinesNow (true, false, false);
 
     CBRF (m_network != nullptr, Report ("The PC's network is not available."));
     CBRF (isPortValid,          Report ("The TCP port must be from 1 to 65535."));
@@ -138,7 +138,7 @@ void AciaTcpEndpoint::OnByteTransmitted (Byte value)
 
 bool AciaTcpEndpoint::Poll (uint64_t cycles)
 {
-    size_t                     queued      = m_acia.GetQueuedReceiveCount();
+    size_t                     queued      = m_channel.GetQueuedReceiveCount();
     size_t                     room        = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
     TcpSerialLink::PollResult  result;
     bool                       isConnected = false;
@@ -156,13 +156,13 @@ bool AciaTcpEndpoint::Poll (uint64_t cycles)
 
     for (Byte value : m_received)
     {
-        m_acia.ReceiveFromHost (value, 0);
+        m_channel.ReceiveFromHost (value, 0);
     }
 
     OnLinkEvents (result, cycles);
 
     isConnected = m_link.IsConnected();
-    m_acia.SetHostLines (!m_link.IsBacklogged(), isConnected, isConnected);
+    m_channel.SetHostLines (!m_link.IsBacklogged(), isConnected, isConnected);
 
     isRetryDue = m_retryAt != 0 && cycles >= m_retryAt && m_link.GetState() == TcpSerialLink::State::Idle;
 
@@ -196,11 +196,11 @@ void AciaTcpEndpoint::DropConnection()
 
 
     m_link.Close();
-    m_acia.ApplyHostLinesNow (true, false, false);
+    m_channel.ApplyHostLinesNow (true, false, false);
 
     if (wasOpen && m_isUsable && !m_settings.isListen)
     {
-        m_retryAt = m_acia.GetElapsedCycles() + (uint64_t) kRetrySeconds * m_acia.GetCpuClockHz();
+        m_retryAt = m_channel.GetElapsedCycles() + (uint64_t) kRetrySeconds * m_channel.GetCpuClockHz();
     }
 }
 
@@ -244,19 +244,19 @@ void AciaTcpEndpoint::OnLinkEvents (
     const TcpSerialLink::PollResult  & result,
     uint64_t                           cycles)
 {
-    uint64_t  retry = cycles + (uint64_t) kRetrySeconds * m_acia.GetCpuClockHz();
+    uint64_t  retry = cycles + (uint64_t) kRetrySeconds * m_channel.GetCpuClockHz();
 
 
 
     if (result.isConnected || result.isAccepted)
     {
-        m_acia.NoteHostConnection (true, m_link.GetPeer());
+        m_channel.NoteHostConnection (true, m_link.GetPeer());
         Report ("");
     }
 
     if (result.isClosed)
     {
-        m_acia.NoteHostConnection (false, m_link.GetPeer());
+        m_channel.NoteHostConnection (false, m_link.GetPeer());
     }
 
     if (result.isFailed)

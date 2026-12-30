@@ -47,6 +47,20 @@ struct CassetteLinkRig
     static constexpr size_t  kSectorBytes = 256;
     static constexpr size_t  kTrackBytes  = (size_t) kSectors * kSectorBytes;
 
+    //  The PC's cassette stream, with the bytes written to it.
+    struct LoggedStream : CassetteByteStream
+    {
+        using CassetteByteStream::CassetteByteStream;
+
+        std::vector<Byte>  written;
+
+        HRESULT  Write (const Byte * data, size_t count) override
+        {
+            written.insert (written.end(), data, data + count);
+            return CassetteByteStream::Write (data, count);
+        }
+    };
+
     enum class Start
     {
         Placed,
@@ -55,7 +69,7 @@ struct CassetteLinkRig
 
     TestMachine                             machine;
     std::shared_ptr<EmulatedCassetteAudio>  audio;
-    std::shared_ptr<CassetteByteStream>     stream;
+    std::shared_ptr<LoggedStream>           stream;
     InMemoryCassoLinkFolder                 folder;
     std::unique_ptr<CassoLinkHost>          host;
     std::vector<Byte>                       disk;
@@ -119,7 +133,7 @@ struct CassetteLinkRig
         audio.reset();
 
         audio  = std::make_shared<EmulatedCassetteAudio> (machine, rate, faults);
-        stream = std::make_shared<CassetteByteStream> (audio);
+        stream = std::make_shared<LoggedStream> (audio);
         host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
         host->SetProgramChip (LinkChip::Cassette);
     }

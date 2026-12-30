@@ -68,19 +68,52 @@ void CommGraph::BuildSerial (
 
         if (event.kind == IoEventKind::SerialSent)
         {
-            AddBits (outLanes[kTxd], event.value, event.control, event.command, event.cycle, first, last);
+            AddBits (outLanes[kTxd], event, event.cycle, first, last);
         }
         else if (event.kind == IoEventKind::SerialReceived)
         {
             bits   = SerialWaveform::GetCharacterBits (event.control, event.command);
-            perBit = (double) kCpuClockHz / Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+            perBit = GetBitCycles (event);
             length = (uint64_t) std::llround (bits * perBit);
 
-            AddBits (outLanes[kRxd], event.value, event.control, event.command, (event.cycle > length) ? event.cycle - length : 0, first, last);
+            AddBits (outLanes[kRxd], event, (event.cycle > length) ? event.cycle - length : 0, first, last);
         }
     }
 
     AddLineLevels (outLanes, changes, initial.value_or (0), first, last);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::GetBaud
+//
+//  The event's rate, or the one its 6551 control register selects in an event
+//  that has no rate.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CommGraph::GetBaud (const IoEvent & event)
+{
+    return (event.baud != 0) ? (double) event.baud : Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::GetBitCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CommGraph::GetBitCycles (const IoEvent & event)
+{
+    return (double) kCpuClockHz / GetBaud (event);
 }
 
 
@@ -97,19 +130,17 @@ void CommGraph::BuildSerial (
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommGraph::AddBits (
-    CommLane  & lane,
-    Byte        value,
-    Byte        control,
-    Byte        command,
-    uint64_t    start,
-    uint64_t    first,
-    uint64_t    last)
+    CommLane       & lane,
+    const IoEvent  & event,
+    uint64_t         start,
+    uint64_t         first,
+    uint64_t         last)
 {
     std::vector<SerialBit>  bits;
-    double                  perBit = (double) kCpuClockHz / Acia6551::GetBaudRate (control & Acia6551::kControlBaudMask);
+    double                  perBit = GetBitCycles (event);
     uint64_t                from   = 0;
     uint64_t                to     = 0;
-    uint64_t                length = (uint64_t) std::llround (SerialWaveform::GetCharacterBits (control, command) * perBit);
+    uint64_t                length = (uint64_t) std::llround (SerialWaveform::GetCharacterBits (event.control, event.command) * perBit);
     std::wstring            what;
 
 
@@ -123,11 +154,11 @@ void CommGraph::AddBits (
 
     if (perBit < (double) (last - first) * kLeastBit)
     {
-        lane.segments.push_back ({ start, start + length, 0, std::format (L"${:02X}", value) });
+        lane.segments.push_back ({ start, start + length, 0, std::format (L"${:02X}", event.value) });
         return;
     }
 
-    SerialWaveform::LayOut (value, control, command, bits);
+    SerialWaveform::LayOut (event.value, event.control, event.command, bits);
 
     for (const SerialBit & bit : bits)
     {
@@ -147,7 +178,7 @@ void CommGraph::AddBits (
         case SerialBit::Kind::Stop:   what = L"stop bit";                             break;
         }
 
-        lane.segments.push_back ({ from, to, bit.isMark ? 1 : 0, std::format (L"{}, {} of ${:02X}", bit.isMark ? L"mark" : L"space", what, value) });
+        lane.segments.push_back ({ from, to, bit.isMark ? 1 : 0, std::format (L"{}, {} of ${:02X}", bit.isMark ? L"mark" : L"space", what, event.value) });
     }
 }
 
@@ -434,7 +465,7 @@ CommTimeScale CommGraph::FindTimeScale (
 
         if (!isNetwork && row.kind == DebugLogRowKind::Event && event.chip == port && isByte && (scale.baud == 0.0 || event.cycle < last))
         {
-            scale.baud = Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+            scale.baud = GetBaud (event);
         }
     }
 

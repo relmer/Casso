@@ -875,7 +875,7 @@ void EmulatorShell::ApplyLoadTurbo()
 
 void EmulatorShell::UpdateAcceleratorSlowdown()
 {
-    Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    ICpuClockScaler         * accelerator = m_machine.GetAccelerator();
     AcceleratorSpeedSample    sample;
 
 

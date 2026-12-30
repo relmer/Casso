@@ -19,7 +19,9 @@
 //  of its recorder. The PC's output is the cassette input, read as a
 //  comparator with a little hysteresis reads it; the output's toggles are
 //  the PC's input, a square wave. A Capture runs the machine for its wait,
-//  so the PC and the machine share the machine's clock.
+//  so the PC and the machine share the machine's clock. With SetWait, the
+//  function it is given runs the machine for the wait in its place, as when
+//  another line's clock runs the machine.
 //
 //  The faults of a real path are added on request: either direction
 //  inverted, and the PC's input weakened, filtered, hissing and offset.
@@ -57,6 +59,9 @@ public:
         m_machine.GetRefs().cassettePort->SetDeck (nullptr);
     }
 
+    //  `wait` runs the machine for a number of microseconds of its time.
+    void  SetWait (std::function<void (uint64_t us)> wait) { m_wait = std::move (wait); }
+
     uint32_t  GetSampleRate () const override { return m_rate; }
 
     HRESULT  Play (std::span<const float> samples) override
@@ -80,10 +85,17 @@ public:
 
     HRESULT  Capture (DWORD waitMs, std::vector<float> & outSamples) override
     {
-        uint64_t  cycles = (uint64_t) ((double) waitMs * m_clock / 1000.0);
+        static constexpr uint64_t  kUsPerMs = 1000;
+
+        uint64_t  cycles = m_wait ? 0 : (uint64_t) ((double) waitMs * m_clock / 1000.0);
         uint64_t  run    = 0;
 
 
+
+        if (m_wait)
+        {
+            m_wait (waitMs * kUsPerMs);
+        }
 
         while (run < cycles)
         {
@@ -213,4 +225,6 @@ private:
     uint64_t                m_rendered    = 0;
     bool                    m_outputLevel = false;
     double                  m_smoothed    = 0.0;
+
+    std::function<void (uint64_t us)>  m_wait;
 };
