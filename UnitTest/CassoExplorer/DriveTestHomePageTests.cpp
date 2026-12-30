@@ -70,7 +70,7 @@ public:
 
         rows = DriveTestHomeModel::Build (data.catalog, runs);
 
-        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::AreEqual ((size_t) 5, rows.size());
         Assert::IsTrue   (rows[0].IsComputer());
         Assert::AreEqual (std::wstring (L"Example Apple //c"), rows[0].label);
         Assert::AreEqual (std::string (DriveTestExample::kGoodDriveId), rows[1].driveId);
@@ -78,12 +78,14 @@ public:
         Assert::IsFalse  (rows[1].lastTest.empty());
         Assert::AreEqual (std::string (DriveTestExample::kSlowDriveId), rows[2].driveId);
         Assert::IsTrue   (rows[2].health == DriveHealth::Warning);
+        Assert::AreEqual (std::wstring (DriveTestHomeModel::kNotAttachedText), rows[3].label);
+        Assert::AreEqual (std::string (DriveTestExample::kSpareDriveId), rows[4].driveId);
 
         //  A tested drive on no computer is under Not attached.
         data.catalog.drives[1].computerId.clear();
         rows = DriveTestHomeModel::Build (data.catalog, runs);
 
-        Assert::AreEqual ((size_t) 4, rows.size());
+        Assert::AreEqual ((size_t) 5, rows.size());
         Assert::AreEqual (std::wstring (DriveTestHomeModel::kNotAttachedText), rows[2].label);
         Assert::AreEqual (std::string (DriveTestExample::kSlowDriveId), rows[3].driveId);
 

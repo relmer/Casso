@@ -19,7 +19,8 @@ enum class DriveTestKind;
 //  The computer in the drive test window's tour, with two drives, a disk, and
 //  their saved runs. The built-in drive is verified, the external drive runs
 //  slow and wrote a few sectors that don't read, and the disk has damage on two
-//  tracks. The runs have dates before `now`.
+//  tracks. A spare drive that was once on the computer is on no computer. The
+//  runs have dates before `now`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,6 +31,7 @@ public:
     static constexpr const char  * kComputerId     = "example-computer";
     static constexpr const char  * kGoodDriveId    = "example-drive-1";
     static constexpr const char  * kSlowDriveId    = "example-drive-2";
+    static constexpr const char  * kSpareDriveId   = "example-drive-3";
     static constexpr const char  * kDiskId         = "E0E0E0E0E0E0E0E0E0E0E0E0E0E0E0E0";
     static constexpr const char  * kReadWriteRunId = "example-run-5";
 

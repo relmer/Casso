@@ -18,6 +18,7 @@
 enum class DriveTestTourArea
 {
     Tree,
+    DriveTable,
     Summary,
     Tests,
     DriveTests,
@@ -43,7 +44,7 @@ enum class DriveTestTourArea
 class DriveTestWalkthrough
 {
 public:
-    enum class Node { Drive, Run, Disk };
+    enum class Node { Computer, Drive, Run, Disk };
 
     struct Step
     {

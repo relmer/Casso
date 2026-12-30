@@ -160,8 +160,8 @@ static const Step  s_kCassoLinkSteps[] =
       L"drives, read and written over the CassoLink connection. Choose the two images in the connection's settings." },
 
     { ExplorerArea::DriveTestNode, L"Drive Test",
-      L"If a disk doesn't read, Casso Drive Test helps you find out whether the problem is the disk or the drive. Choose Drive Test "
-      L"to open it or to take its tour." },
+      L"When a disk can't be read, Casso Drive Test finds whether the problem is the disk or the drive. Choose Drive Test to open it "
+      L"or take the tour." },
 };
 
 

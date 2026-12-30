@@ -561,14 +561,15 @@ RECT DriveTestWindow::GetTourRect (DriveTestTourArea area) const
 
     switch (area)
     {
-        case DriveTestTourArea::Tree:        rect = m_tree->GetBounds();              break;
-        case DriveTestTourArea::Summary:     rect = m_drivePage.GetSummaryRect();     break;
-        case DriveTestTourArea::Tests:       rect = m_drivePage.GetTestsRect();       break;
-        case DriveTestTourArea::DriveTests:  rect = m_drivePage.GetDriveTestsRect();  break;
-        case DriveTestTourArea::RunGrid:     rect = m_runPage.GetGridRect();          break;
-        case DriveTestTourArea::DiskPicture: rect = m_diskPage.GetPictureRect();      break;
-        case DriveTestTourArea::HelpLink:    rect = m_runPage.GetHelpLinkRect();      break;
-        case DriveTestTourArea::None:                                                 break;
+        case DriveTestTourArea::Tree:        rect = m_tree->GetBounds();                break;
+        case DriveTestTourArea::DriveTable:  rect = m_computerPage.GetDriveTableRect(); break;
+        case DriveTestTourArea::Summary:     rect = m_drivePage.GetSummaryRect();       break;
+        case DriveTestTourArea::Tests:       rect = m_drivePage.GetTestsRect();         break;
+        case DriveTestTourArea::DriveTests:  rect = m_drivePage.GetDriveTestsRect();    break;
+        case DriveTestTourArea::RunGrid:     rect = m_runPage.GetGridRect();            break;
+        case DriveTestTourArea::DiskPicture: rect = m_diskPage.GetPictureRect();        break;
+        case DriveTestTourArea::HelpLink:    rect = m_runPage.GetHelpLinkRect();        break;
+        case DriveTestTourArea::None:                                                   break;
     }
 
     return rect;

@@ -62,6 +62,9 @@ public:
     const std::string        & GetComputerId () const { return m_computerId; }
     const ComputerPageModel  & GetModel      () const { return m_model; }
 
+    //  The Drives heading and the table under it, as far as they are in view.
+    RECT  GetDriveTableRect () const;
+
     //  The effect of choosing an entry of a row's drop-down or of the list of
     //  other computers, as the controls' handlers have it.
     void  PickDrive    (size_t rowIndex, int optionIndex);

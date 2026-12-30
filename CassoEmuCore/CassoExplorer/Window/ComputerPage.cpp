@@ -403,6 +403,37 @@ void ComputerPage::PlaceRule (size_t index, int left, int right, int top)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComputerPage::GetDriveTableRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ComputerPage::GetDriveTableRect() const
+{
+    RECT  rect = {};
+    RECT  last = {};
+
+
+
+    if (m_drivesHeading != nullptr && !m_rows.empty())
+    {
+        rect = m_drivesHeading->GetBounds();
+        last = m_rows.back().lastTest->GetBounds();
+
+        rect.right  = last.right;
+        rect.bottom = last.bottom;
+
+        InflateRect (&rect, ToPx (kRowGapDip), ToPx (kRowGapDip));
+    }
+
+    return ClipToPanel (rect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComputerPage::EscapeAmpersands
 //
 //  A menu row with an ampersand in its text has no mnemonic.

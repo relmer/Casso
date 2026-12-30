@@ -92,8 +92,11 @@ public:
         diagnosis = DiskDiagnosis::Build (runs, catalog);
 
         Assert::AreEqual ((size_t) 1, catalog.computers.size());
-        Assert::AreEqual ((size_t) 2, catalog.drives.size());
+        Assert::AreEqual ((size_t) 3, catalog.drives.size());
         Assert::AreEqual (std::string (DriveTestExample::kGoodDriveId), catalog.drives[0].id);
+        Assert::AreEqual (std::string (DriveTestExample::kSpareDriveId), catalog.drives[2].id);
+        Assert::IsTrue   (catalog.drives[2].computerId.empty(), L"the spare drive is under Not attached");
+        Assert::IsFalse  (runs[DriveTestExample::kSpareDriveId].empty(), L"with a run from when it was attached");
 
         Assert::AreEqual (std::wstring (L"Example Apple //c (COM3)"), DriveTestTreeModel::GetComputerText (catalog.computers[0], data.link.link));
 

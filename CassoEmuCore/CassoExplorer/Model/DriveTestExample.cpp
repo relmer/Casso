@@ -22,6 +22,7 @@
 
 HRESULT DriveTestExample::Build (std::chrono::sys_seconds now, Data & outData)
 {
+    constexpr std::chrono::days  kDetached      { 120 };   // while the spare drive was on the computer
     constexpr std::chrono::days  kAdjusted      { 61 };    // before the speed was adjusted
     constexpr std::chrono::days  kVerified      { 3 };
     constexpr int                kFailedSectors = 5;
@@ -74,6 +75,12 @@ HRESULT DriveTestExample::Build (std::chrono::sys_seconds now, Data & outData)
     data.runs.back().diskId       = kDiskId;
     data.runs.back().isDiskPicked = true;
 
+    hr = BuildSpeedReport (kSlowNumber, kGoodRpm, speed);
+    CHR (hr);
+
+    hr = AddRun (now - kDetached, DiagnosticRunKind::Test, kSpareDriveId, { speed }, data);
+    CHR (hr);
+
     outData = std::move (data);
 
 Error:
@@ -89,6 +96,7 @@ Error:
 //  DriveTestExample::BuildCatalog
 //
 //  The computer is connected through a link that no CassoLink connection has.
+//  The spare drive is on no computer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,6 +104,7 @@ void DriveTestExample::BuildCatalog (std::chrono::sys_seconds now, Data & outDat
 {
     constexpr Byte  kBothDrives = DriveTestConnections::kFirstDriveBit | DriveTestConnections::kSecondDriveBit;
     Computer        computer;
+    Drive           spare;
     TestDisk        disk;
 
 
@@ -130,6 +139,12 @@ void DriveTestExample::BuildCatalog (std::chrono::sys_seconds now, Data & outDat
 
         outData.catalog.drives.push_back (drive);
     }
+
+    spare.id    = kSpareDriveId;
+    spare.label = "Spare drive";
+    spare.kind  = DriveKind::Apple525;
+
+    outData.catalog.drives.push_back (spare);
 
     disk.id       = kDiskId;
     disk.label    = "Example disk";

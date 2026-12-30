@@ -262,7 +262,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Tour`, the button at the top of the window | DriveTestWindow.cpp | awaiting approval |
 | `The tour can't start while a test is running. Try again when the test ends.` | DriveTestWindow.cpp | awaiting approval |
 | `How this test works` | DriveTestFormPane.h | awaiting approval |
-| `Example Apple //c`, `Example disk` | DriveTestExample.h | awaiting approval |
-| The nine steps of the tour | DriveTestWalkthrough.cpp | awaiting approval |
+| `Example Apple //c`, `Example disk`, `Spare drive` | DriveTestExample.cpp | awaiting approval |
+| The steps of the tour | DriveTestWalkthrough.cpp | awaiting approval |
 | The Drive Test step of the CassoLink walkthrough, and `Drive Test` under Walkthroughs | ExplorerWalkthroughTopics.cpp | awaiting approval |
 | The Casso Drive Test help page | DriveTestHelp.cpp | awaiting approval |
