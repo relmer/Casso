@@ -1,0 +1,547 @@
+# Feature Specification: Pascal Source-Level Debugging
+
+**Feature Branch**: `067-pascal-source-debugging`
+
+**Created**: 2026-12-29
+
+**Status**: Draft
+
+**Input**: User description: "We don't have source mode debugging for Pascal. Do it as a separate spec that can ship later."
+
+This feature builds on spec 035 (the debugger) and ships after the `Debugger`
+branch is on master. Its branch was cut from `Debugger`.
+
+## Background
+
+Casso debugs assembly, C, and Applesoft BASIC at the source level, but not
+Apple Pascal. Apple Pascal compiles to p-code, and a 6502 program, the
+interpreter, runs the p-code. In the debugger today, a Pascal program looks
+like the interpreter: every step is a 6502 instruction of Apple's code, the
+call stack is the interpreter's, and no pane has anything of the Pascal program
+in it.
+
+Two things in Casso already apply. Casso reads Apple Pascal disks, and Casso
+Explorer disassembles p-code.
+
+Apple Pascal has no debug file. The compiler's listing takes its place: with
+the listing option on, the compiler writes every source line beside its
+segment number, procedure number, and offset. That is enough for lines,
+procedures, and variables. A program with no listing, such as a commercial
+game, can be debugged at the p-code level.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Step and stop by Pascal line (Priority: P1)
+
+A developer compiles a Pascal program with the listing option on, runs it in
+Casso, and opens the debugger. The source view shows the program's Pascal text
+with a marker on the line that runs next. The developer sets a breakpoint on a
+line, runs to it, and steps into, over, and out of procedures a line at a time.
+
+**Why this priority**: Stopping on a line and stepping by line is the core of
+source debugging. Every other story depends on knowing which line is running.
+
+**Independent Test**: Run the fixture program with its listing loaded, set a
+breakpoint on a line inside a procedure, and compare the lines that each kind
+of step stops on with the expected list.
+
+**Acceptance Scenarios**:
+
+1. **Given** a running Pascal program with a listing, **When** the user pauses,
+   **Then** the source view shows the Pascal text with the marker on the line
+   that runs next, and the status bar shows the procedure and line.
+2. **Given** a breakpoint on a line, **When** the program gets to that line,
+   **Then** the machine stops before the line's first p-code instruction runs,
+   and the stop message has the procedure's name and the line number.
+3. **Given** a stop on a line that calls a procedure, **When** the user steps
+   over, **Then** the next stop is the following line of the same procedure;
+   **and when** the user steps into, **Then** the next stop is the first line
+   of the called procedure.
+4. **Given** a stop inside a procedure, **When** the user steps out, **Then**
+   the next stop is in the caller, after the call.
+5. **Given** a stop, **When** the user steps back by line with 035's history,
+   **Then** the marker moves to the line that ran before.
+6. **Given** a line with no code, such as a comment or a declaration, **When**
+   the user sets a breakpoint on it, **Then** the breakpoint moves to the next
+   line that has code, as 035's source breakpoints do.
+
+---
+
+### User Story 2 - See the Pascal call stack and variables (Priority: P1)
+
+At a stop, the Call stack pane lists the Pascal procedures that are active,
+innermost first. Locals shows the selected procedure's parameters and
+variables with Pascal types and values. Records, arrays, and pointers expand.
+Globals, and the variables of enclosing procedures, are available by name in
+Watches.
+
+**Why this priority**: A user at a stop wants to know two things: where the
+program is, and what its values are. Values with types need the same listing
+and the same knowledge of the p-machine as Story 1, so they ship together.
+
+**Independent Test**: Stop in the fixture's innermost procedure and compare
+every parameter, local, enclosing-procedure variable, and global with memory
+read directly.
+
+**Acceptance Scenarios**:
+
+1. **Given** a stop in a procedure that another procedure called, **Then** the
+   Call stack pane lists both, and the program's main body, each with the line
+   it is at.
+2. **Given** a recursive procedure stopped at its third activation, **Then**
+   the Call stack pane lists three frames for it, and selecting each one shows
+   that activation's parameters and locals.
+3. **Given** a stop, **Then** Locals lists each parameter and local variable
+   with its Pascal type and value: integers in decimal, `BOOLEAN` as `TRUE` or
+   `FALSE`, `CHAR` as a character, an enumeration as its identifier, `REAL` as
+   Pascal writes it, and a `STRING` as its text.
+4. **Given** a record, an array, a set, or a pointer in Locals, **When** the
+   user expands it, **Then** the record's fields, the array's elements, the
+   set's members, or the value the pointer points at appear, each with its
+   type.
+5. **Given** a `VAR` parameter, **Then** it shows the value of the variable it
+   refers to, and editing it changes that variable.
+6. **Given** a nested procedure, **Then** the variables of each enclosing
+   procedure are available as watches by name, with the values of the
+   activation that the nested procedure was called from.
+7. **Given** a variable in Locals or Watches, **When** the user edits its
+   value, **Then** the new value is written to memory and the next read shows
+   it.
+8. **Given** the pointer over a variable in the source view at a stop,
+   **Then** a tip shows its value.
+
+---
+
+### User Story 3 - Debug p-code with no listing (Priority: P1)
+
+A developer, or someone studying a commercial program written in Apple Pascal,
+has only the disk. With no listing, the debugger shows the p-code: a P-code
+pane lists the current procedure's instructions with a marker on the one that
+runs next, and panes show the p-machine's registers and evaluation stack. The
+user steps by p-code instruction, sets a breakpoint on an instruction, and
+reads the call stack by segment and procedure number.
+
+**Why this priority**: Most Apple Pascal programs in existence have no
+listing. This level also underlies Stories 1 and 2, since a line is a range of
+p-code.
+
+**Independent Test**: Run the fixture program with no listing loaded, stop in
+it, and compare the P-code pane, the registers, the stack, and the call stack
+with the code file's bytes and with memory.
+
+**Acceptance Scenarios**:
+
+1. **Given** a running Pascal program with no listing, **When** the user
+   pauses, **Then** the P-code pane lists the instructions of the procedure
+   that is running, with a marker on the next one, and the heading has the
+   segment's name and the procedure's number.
+2. **Given** a stop, **When** the user steps by p-code instruction, **Then**
+   one p-code instruction runs, however many 6502 instructions the interpreter
+   needs for it.
+3. **Given** a p-code instruction in the P-code pane, **When** the user sets a
+   breakpoint on it, **Then** the machine stops before that instruction runs.
+4. **Given** a stop, **Then** the Call stack pane lists each active procedure
+   by segment name and procedure number, with the offset it is at.
+5. **Given** a stop, **Then** the Pascal registers pane shows the p-machine's
+   registers, and the Pascal stack pane shows the words on the evaluation
+   stack, the top first.
+6. **Given** a stop in a procedure with no listing, **Then** Locals lists its
+   parameters and locals as words by offset, since no identifiers or types
+   are known.
+7. **Given** a program with a listing for some of its units only, **Then** the
+   units with a listing debug by line, and the others debug at the p-code
+   level.
+
+---
+
+### User Story 4 - Watch Pascal expressions and stop on a condition (Priority: P2)
+
+The user types a Pascal expression into Watches, such as `SCORES[I]` or
+`HEAD^.NEXT^.NAME`, and reads its value and type. A breakpoint's condition is a
+Pascal expression. A data breakpoint stops the program when a Pascal variable
+changes.
+
+**Why this priority**: Expressions make variables practical in a real
+program. They need Story 2's variables first.
+
+**Independent Test**: At a stop in the fixture program, evaluate a list of
+expressions and compare each with the expected value and type.
+
+**Acceptance Scenarios**:
+
+1. **Given** a stop, **When** the user adds a watch with an array index, a
+   field, a pointer dereference, arithmetic, a comparison, or a Boolean
+   operator, **Then** its value and type are as Pascal would compute them.
+2. **Given** a line breakpoint with the condition `I = 10`, **Then** the
+   machine stops on that line only while `I` is 10.
+3. **Given** a breakpoint on the variable `TOTAL` changing, **When** a line
+   assigns to it, **Then** the machine stops after that line, and the stop
+   message has the old value and the new one.
+4. **Given** an expression that cannot be evaluated, such as an index out of
+   range or a `NIL` pointer dereferenced, **Then** the watch shows the reason
+   in place of a value.
+5. **Given** an identifier that a local and a global share, **Then** the watch
+   reads the one in scope at the selected frame, as Pascal's scope rules do.
+
+---
+
+### User Story 5 - Stop on a Pascal execution error (Priority: P2)
+
+When a Pascal program divides by zero, indexes out of range, or fails an I/O
+check, the system prints an error with a segment, a procedure, and an offset,
+and the program ends. With this breakpoint on, the debugger stops at the
+failing line first, with the program's variables intact.
+
+**Why this priority**: An execution error is the most common reason to open a
+debugger on a Pascal program, and the system's message has three numbers
+that take a listing and patience to decode.
+
+**Independent Test**: Run the fixture program's error cases and compare each
+stop's line and message with the expected ones.
+
+**Acceptance Scenarios**:
+
+1. **Given** the breakpoint on Pascal execution errors, **When** a line fails
+   a range check, **Then** the machine stops with the marker on that line, and
+   the stop message has the error's text as Apple Pascal prints it.
+2. **Given** that stop, **Then** the call stack and variables are those of the
+   failing procedure, not the system's error handler.
+3. **Given** a program with no listing, **Then** the stop shows the failing
+   p-code instruction, with its segment, procedure, and offset.
+4. **Given** the breakpoint is off, **Then** the program fails as it does
+   with no debugger.
+
+---
+
+### User Story 6 - Debug programs with segments and units (Priority: P2)
+
+Larger Pascal programs use segment procedures, which load from disk when
+called, and units, which compile separately and can come from a library. The
+user loads a listing for each compilation, sets breakpoints anywhere, and the
+breakpoints work whether or not the segment is in memory at the time.
+
+**Why this priority**: Any program of real size uses these. Stories 1 to 3
+work on a one-segment program without them.
+
+**Independent Test**: Run the fixture with a segment procedure and a unit, set
+a breakpoint in each before it loads, and check that each stops.
+
+**Acceptance Scenarios**:
+
+1. **Given** a breakpoint on a line in a segment that is not in memory,
+   **When** the segment loads and the line runs, **Then** the machine stops.
+2. **Given** a program that uses a unit with a listing, **When** the user
+   steps into one of the unit's procedures, **Then** the source view shows the
+   unit's text.
+3. **Given** a program that calls a library unit with no listing, **When** the
+   user steps into it, **Then** the P-code pane shows the procedure; **and
+   when** the user steps over the call by line, **Then** the next stop is the
+   following line.
+4. **Given** two programs on a disk that use the same segment and procedure
+   numbers, **Then** a breakpoint in one does not stop the other.
+5. **Given** a procedure written in assembly, **When** the user steps into the
+   call, **Then** the next stop is the procedure's first 6502 instruction, and
+   035's disassembly and source views apply; **and when** it returns, **Then**
+   stepping by line continues in the Pascal caller.
+
+---
+
+### User Story 7 - Get the listing with no extra work (Priority: P2)
+
+The developer edits, compiles, and runs inside Apple Pascal in the emulator.
+The compiler writes the listing to the Pascal disk. Casso finds it there, so
+the debugger has the program's source after each compile, and the user loads
+no file. A listing on the host loads the way 035's debug files do.
+
+**Why this priority**: The edit, compile, and run loop happens inside the
+emulated machine, so a debug file that the user must copy out after every
+compile would make the feature tedious.
+
+**Independent Test**: Compile the fixture inside the emulator with a listing
+file on the disk, run it, and check that the source view has the new text.
+Change a line, compile again, and check again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a Pascal disk with a code file and the listing the same compile
+   wrote, **When** the program runs, **Then** the debugger uses the listing
+   with no action from the user.
+2. **Given** a listing in a host file, **When** the user loads it wherever
+   035 loads a debug file, **Then** the debugger uses it, and the debug
+   project includes it at the next launch.
+3. **Given** a listing that does not match the code that is running, because
+   the program was compiled again without one, **Then** the debugger does not
+   use it for lines or variables, an infobar shows the reason, and the program
+   debugs at the p-code level.
+4. **Given** the program is compiled again with a listing, **When** it runs,
+   **Then** the debugger uses the new listing, and each line breakpoint is on
+   the line number it was set on.
+
+---
+
+### User Story 8 - Profile by Pascal procedure (Priority: P3)
+
+The Profiler shows where a Pascal program spends its cycles by Pascal
+procedure, in place of the interpreter's 6502 routines.
+
+**Why this priority**: Without this, the profile of every Pascal program is a
+profile of Apple's interpreter, which is the same for all of them.
+
+**Independent Test**: Profile the fixture's two loops, one several times
+longer than the other, and compare the procedures' shares with the expected
+ones.
+
+**Acceptance Scenarios**:
+
+1. **Given** a profile of a running Pascal program, **Then** the routines are
+   the Pascal procedures, by name where a listing has them and by segment and
+   procedure number elsewhere, and the flame graph nests them by caller.
+2. **Given** that profile, **When** the user chooses 6502 routines from the
+   Profiler's bar, **Then** the profile is by the interpreter's 6502 routines,
+   as it is today.
+3. **Given** a procedure in the profile, **When** the user double-clicks it,
+   **Then** the source view or the P-code pane shows it.
+
+---
+
+### User Story 9 - Learn it from a walkthrough and a sample (Priority: P3)
+
+A user who has never debugged Pascal opens the debugger's walkthroughs and
+finds one for Pascal, with a sample program that it steps through.
+
+**Why this priority**: 053's walkthroughs are how the other source debuggers
+are taught, so Pascal gets one too. It depends on every other story.
+
+**Independent Test**: Run the walkthrough from start to finish and check each
+card's anchor and text on screen.
+
+**Acceptance Scenarios**:
+
+1. **Given** the walkthrough list, **Then** it has a Pascal tour, which opens
+   the sample program and visits the source view, the call stack, Locals, the
+   P-code pane, and the Pascal registers and stack panes.
+2. **Given** the checked-in sample's source, **When** the fixture script runs,
+   **Then** it produces the same code file and listing that are checked in.
+
+---
+
+### Edge Cases
+
+- A line with several statements has one position, so a step by line runs all
+  of them.
+- The compiler writes some of a statement's code after later lines, such as a
+  `FOR` loop's increment. A step from the loop's last line goes to the loop's
+  first line.
+- `EXIT` ends a procedure, or several, from anywhere inside. Step over and
+  step out stop in whichever procedure runs next.
+- A segment can load at a different address each time. Breakpoints and the
+  marker follow it.
+- On a 128K system, Apple Pascal 1.2 and 1.3 put code in auxiliary memory. The
+  P-code pane and breakpoints work there as in main memory.
+- The system's parts, such as the filer, the editor, and the compiler, are
+  p-code programs. They debug at the p-code level when one of them is running.
+- A variant record shows the fields of every variant.
+- A pointer that is `NIL`, or that points outside the heap, shows that in
+  place of the value it points at.
+- A packed record or packed array shows each field or element by the bits the
+  compiler packed it into.
+- A file variable shows whether the file is open, its end-of-file and
+  end-of-line states, and its buffer variable.
+- A state saved in the middle of a Pascal program restores with the marker,
+  call stack, and breakpoints as they were.
+- An include file's lines appear in the listing, so they appear in the source
+  view in the order the compiler read them.
+- Apple FORTRAN and Apple Pilot run on the same p-machine. Their programs
+  debug at the p-code level.
+- With an interpreter Casso does not recognize, the Pascal panes are empty, and
+  the console has one line with the reason.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Recognizing Pascal**
+
+- **FR-001**: Casso MUST recognize the Apple Pascal 1.1, 1.2, and 1.3
+  interpreters on every Apple II machine it emulates, in the 64K and 128K
+  versions, and find the p-machine's registers, the loaded segments, and the
+  p-code instruction that runs next.
+- **FR-002**: While no recognized interpreter is running, every pane, command,
+  and menu item of this feature MUST be disabled or empty, and 035 MUST work as
+  it does today.
+- **FR-003**: Casso MUST identify which code file each loaded segment came
+  from, so that listings and breakpoints apply to that program alone.
+
+**P-code level**
+
+- **FR-010**: A P-code pane MUST list the instructions of the procedure that
+  is running, each with its offset, bytes, mnemonic, and operand, with a marker
+  on the next one. The pane MUST follow the selected call stack frame.
+- **FR-011**: The step unit MUST have three choices while Pascal is running:
+  6502 instruction, p-code instruction, and source line. Step into, over, out,
+  and back MUST go by the chosen unit.
+- **FR-012**: A breakpoint MUST be settable on a p-code instruction by code
+  file, segment, procedure, and offset. It MUST stop before the instruction
+  runs.
+- **FR-013**: The Call stack pane MUST list the active Pascal procedures,
+  innermost first, from the p-machine's activation records.
+- **FR-014**: A Pascal registers pane MUST show the p-machine's registers, and
+  a Pascal stack pane MUST show the evaluation stack. Both MUST be editable, as
+  035's Registers and Stack panes are.
+- **FR-015**: Locals MUST list a procedure's parameter and local words by
+  offset when no listing has the procedure.
+- **FR-016**: A breakpoint in a segment that is not in memory MUST apply when
+  the segment loads.
+
+**Listings**
+
+- **FR-020**: Casso MUST read the listing the Apple Pascal compiler writes and
+  take from it each line's text, segment, procedure, and offset, and each
+  declaration's data offset.
+- **FR-021**: Casso MUST find a listing on a mounted Pascal disk and match it
+  to a code file, and MUST read it again after the file changes.
+- **FR-022**: A listing MUST also load from a host file wherever 035 loads a
+  debug file: the menu, the console, the debug project, and MCP.
+- **FR-023**: Casso MUST check a listing against the code it is matched to. A
+  listing that does not match MUST NOT be used, and an infobar MUST show the
+  reason.
+- **FR-024**: A program MAY have a listing for each compilation: the program
+  and each unit.
+
+**Source level**
+
+- **FR-030**: The source view MUST show a listing's Pascal text with syntax
+  coloring, with a marker on the line that runs next, and MUST follow the
+  selected call stack frame.
+- **FR-031**: A breakpoint MUST be settable on a source line. One on a line
+  with no code MUST move to the next line that has code.
+- **FR-032**: Step into, over, and out by source line MUST stop only at the
+  start of a line. Step over MUST run a called procedure to its return,
+  whether or not that procedure has a listing.
+- **FR-033**: The stop message, the status bar, the Call stack pane, and the
+  Breakpoints pane MUST show a Pascal position as procedure name and line
+  where a listing has it, and as segment, procedure number, and offset
+  elsewhere.
+
+**Variables**
+
+- **FR-040**: Casso MUST work out each variable's type and place from the
+  declarations in the listing: `INTEGER`, long integers, `REAL`, `BOOLEAN`,
+  `CHAR`, `STRING`, enumerations, subranges, sets, arrays, records with
+  variants, pointers, files, and the packed forms of arrays and records.
+- **FR-041**: Locals MUST list the selected frame's parameters and locals with
+  type and value. Records, arrays, sets, and pointers MUST expand.
+- **FR-042**: Globals, and the variables of each enclosing procedure, MUST be
+  available as watches by name.
+- **FR-043**: A `VAR` parameter MUST show, and edit, the variable it refers to.
+- **FR-044**: Editing a value MUST write memory in the variable's format.
+  Text that is not a value of the variable's type MUST NOT be written.
+- **FR-045**: Resting the pointer on a variable in the source view at a stop
+  MUST show its value in a tip.
+
+**Expressions and conditions**
+
+- **FR-050**: Watches and breakpoint conditions MUST accept Pascal
+  expressions: identifiers by Pascal's scope rules, array indexes, fields,
+  pointer dereferences, the arithmetic, comparison, set, and Boolean
+  operators, and constants as Pascal writes them.
+- **FR-051**: A data breakpoint MUST be settable on a Pascal variable, a
+  field, or an array element, and stop after the line that changes it, with
+  the old and new values in the stop message.
+- **FR-052**: An expression that cannot be evaluated MUST show the reason in
+  place of a value, and a condition that cannot be evaluated MUST stop the
+  machine once with that reason.
+
+**Execution errors**
+
+- **FR-060**: A breakpoint on Pascal execution errors MUST stop the machine at
+  the failing instruction, before the system's handler runs, with the error's
+  text in the stop message.
+
+**Profiler**
+
+- **FR-070**: The Profiler MUST be able to count by Pascal procedure while a
+  Pascal program runs, with the call tree and flame graph by Pascal caller,
+  and MUST offer the 6502 routines as the other choice.
+
+**The rest of the debugger**
+
+- **FR-080**: Every action of this feature MUST have a console command and be
+  available over MCP, as 035's actions are.
+- **FR-081**: History, reverse stepping, bookmarks, saved states, and the debug
+  project from 035 MUST work with every view this feature adds.
+- **FR-082**: Every pane and dialog of this feature MUST be usable with the
+  keyboard alone.
+- **FR-083**: The debugger's walkthroughs MUST include a Pascal tour with a
+  sample program, and the debugger reference MUST have a section on the
+  feature.
+- **FR-084**: With the debugger closed, or with no Pascal breakpoint set, a
+  Pascal program MUST run at the speed it does today.
+- **FR-085**: A fixture script MUST rebuild the checked-in sample's code file
+  and listing from its source.
+
+### Key Entities
+
+- **Code file**: an Apple Pascal `.CODE` file: its segments, and each
+  segment's procedures with their sizes.
+- **Listing**: the compiler's listing of one compilation: lines of source
+  text, each with a segment, a procedure, and an offset.
+- **Pascal position**: a code file, a segment, a procedure, and an offset;
+  with a listing, also a line.
+- **Frame**: one activation of a procedure, with its parameters and locals,
+  the frame that called it, and the frame of the enclosing procedure.
+- **Pascal variable**: an identifier with a type, a scope, and a place in a
+  frame, in the globals, or on the heap.
+- **Pascal breakpoint**: one of four triggers: a line, a p-code instruction, a
+  variable change, or an execution error.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: For the fixture programs, a step by line from the first line to
+  the last visits the expected lines in the expected order, with no line
+  missed and none added.
+- **SC-002**: For the fixture programs, the value of every variable of every
+  supported type equals the value read directly from memory, at every stop
+  the tests make.
+- **SC-003**: A user who compiles a program with a listing inside the emulator
+  gets Pascal source in the debugger with no step outside the emulator.
+- **SC-004**: No listing that fails to match its code is used, across the
+  mismatch cases the tests make, and every matching listing is used.
+- **SC-005**: A Pascal program with no breakpoint set runs within 1% of the
+  speed it has with this feature absent.
+- **SC-006**: A step over a line that calls a short procedure finishes in
+  under a tenth of a second.
+- **SC-007**: The system's filer, with no listing, can be paused, stepped by
+  p-code instruction, and resumed, and it then works normally.
+- **SC-008**: Every pane and command of this feature can be used with no
+  mouse.
+
+## Assumptions
+
+- **Apple Pascal 1.1, 1.2, and 1.3 on the Apple II are in scope.** Apple
+  Pascal 1.0, Apple /// Pascal under SOS, and other p-System versions are
+  not.
+- **Source debugging is for Pascal.** Apple FORTRAN and Apple Pilot get the
+  p-code level only.
+- **Compilers that write 6502 code are not in scope.** Kyan Pascal, ORCA/Pascal,
+  and modern cross-compilers would each need a separate reader, and none of
+  them is known to write debug info.
+- **The compiler's listing is the only source of lines and variables.** Casso
+  does not compile Pascal. A program compiled without a listing debugs at the
+  p-code level until it is compiled again with one.
+- **The listing's format is the one UCSD Pascal documents**: line, segment,
+  procedure, a `D` or a nesting level, and an offset. This is to be confirmed
+  against listings that Apple Pascal 1.1, 1.2, and 1.3 write, during planning.
+- **Positions are by line.** The listing has one offset per line, so there is
+  no step by statement within a line.
+- **Apple's system disks are not distributed with Casso.** The user supplies
+  them, as with ROMs. Tests that need them are scenario tests that run where
+  the disks are present.
+- **The checked-in sample has no Apple code in it.** It uses only what the
+  system provides at run time, so its code file is Casso's to distribute.
+- **Facts about the interpreter come from Apple's manuals and from reading the
+  interpreter.** No code is copied from Apple or from another emulator.
+- **The pane titles and the other text in this spec are proposals.** The owner
+  approves all user-facing text before it ships.
