@@ -8,6 +8,14 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso Explorer
+
+- Open a disk image's thumbnail at 100%. Press Space on the image, or click its
+  picture in the preview. Drag it to move it, and zoom it with the mouse wheel
+  or a two-finger swipe.
+
 ### Fixed
 
 #### Casso

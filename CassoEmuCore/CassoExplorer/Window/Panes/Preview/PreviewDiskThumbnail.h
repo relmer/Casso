@@ -256,6 +256,7 @@ public:
     int                   GetHeightPx   (int widthPx) const;
     bool                  IsOverPlatter (POINT pointPx) const;
     bool                  IsOverVerdict (POINT pointPx) const;
+    bool                  IsOverScreen  (POINT pointPx) const;
     const std::wstring  & GetPath       () const { return m_path; }
 
     //  The screen's picture as it is laid out, empty when it isn't drawn, and
@@ -377,4 +378,5 @@ private:
     bool                                  m_isStale          = false;   // the last image is shown until the next one is read
     bool                                  m_isBooting        = false;   // the image is being booted for its picture
     bool                                  m_isPlatterPressed = false;   // the left button went down over the platter or its infobar
+    bool                                  m_isScreenPressed  = false;   // the left button went down over the picture
 };

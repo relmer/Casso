@@ -23,6 +23,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkListActions.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
@@ -1135,6 +1136,7 @@ void ExplorerListPane::OnSelectionChanged()
     //  A double-click that opens a folder, disk image or archive leaves
     //  nothing selected, which hides the pane again.
     m_context.preview.FillPreview();
+    m_context.screenPopup.Refresh();
 
     //  An image selected on an A2Pico card may be offered as a drive.
     if (m_bars.Fill())

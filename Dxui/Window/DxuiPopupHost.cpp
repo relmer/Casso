@@ -47,6 +47,9 @@ struct DxuiPopupHost::Composition
 
 
 static constexpr UINT     s_kDefaultDpi          = 96;
+static constexpr UINT     s_kGrowReadyMessage    = WM_APP + 1;   // the compositor has the grow's first frame
+static constexpr UINT_PTR s_kGrowReadyTimer      = 1;            // uncloaks the popup if that message doesn't come
+static constexpr UINT     s_kGrowReadyTimeoutMs  = 100;
 
 std::atomic<uint32_t>  s_classSerial { 0 };
 
@@ -431,6 +434,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     m_open               = true;
     m_resultCode         = 0;
     m_swallowRelease     = false;
+    m_isDragging         = false;
 
     // Test mode: no HWND, no swap chain. The state set above is the entire
     // deliverable; tests inspect GetParams(), GetPlacedRectScreenPx(), and
@@ -462,6 +466,11 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // next. The HWND and swap chain are live from CreateHwndAndComposition;
     // visibility was never what they needed.
     RenderNow();
+
+    if (m_params.growMs > 0 && !IsRectEmpty (&m_params.growFromScreenPx) && !IsRectEmpty (&m_params.growPartPx))
+    {
+        StartGrow();
+    }
 
     // Arm the open animation and put the window into its FIRST frame before
     // it is ever shown. Starting the reveal after ShowWindow let the popup
@@ -565,6 +574,7 @@ void DxuiPopupHost::Close (int resultCode)
 
     m_resultCode = resultCode;
     m_open       = false;
+    m_isDragging = false;
 
     // These popups are pooled, so a reveal left running would be inherited by
     // whatever opens next in this window.
@@ -572,7 +582,10 @@ void DxuiPopupHost::Close (int resultCode)
     m_revealOut   = false;
     m_revealAlpha = 1.0f;
 
-    SetSlide (0.0f, nullptr);
+    if (!m_isGrown)
+    {
+        SetSlide (0.0f, nullptr);
+    }
 
     // Detach from chain bookkeeping.
     if (m_parent != nullptr && m_parent->m_activeChild == this)
@@ -594,6 +607,13 @@ void DxuiPopupHost::Close (int resultCode)
         SetSlideOpacity (1.0f);
         ShowWindow (m_hwnd, SW_HIDE);
 
+        //  After the window is hidden, so the content doesn't jump first.
+        if (m_isGrown)
+        {
+            KillTimer (m_hwnd, s_kGrowReadyTimer);
+            SetContentOffset (POINT {});
+        }
+
         //  A submenu took the mouse from the menu it opened from; closing hands
         //  it back, so a click outside still dismisses the menu left open.
         if (parent != nullptr && parent->m_open && parent->m_hwnd != nullptr && parent->m_params.grabsCapture)
@@ -606,7 +626,8 @@ void DxuiPopupHost::Close (int resultCode)
     // can clear its open/active state and return us to the pool. Close
     // early-exits on re-entry (m_open is already false), so a
     // ReleasePopup() from within onClosed does not recurse.
-    onClosed = m_params.onClosed;
+    m_isGrown = false;
+    onClosed  = m_params.onClosed;
     m_params.content.reset();
 
     if (m_completionPending)
@@ -762,6 +783,7 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     RECT     workArea   = {};
     RECT     placedRect = {};
     RECT     windowRect = {};
+    RECT     content    = {};
     RECT     priorRect  = m_windowRectScreenPx;
     bool     isSameSize = false;
     UINT     flags      = SWP_NOACTIVATE;
@@ -785,18 +807,33 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     windowRect.right  = placedRect.right  + m_shadowMarginPx;
     windowRect.bottom = placedRect.bottom + m_shadowMarginPx;
 
+    //  A window that grew out of a rect is larger than its content. It stays
+    //  that large, so its content isn't moved by the window and the
+    //  compositor in different frames.
+    content = windowRect;
+
+    if (m_isGrown)
+    {
+        UnionRect (&windowRect, &content, &priorRect);
+    }
+
     m_placedRectScreenPx = placedRect;
     m_windowRectScreenPx = windowRect;
 
     BAIL_OUT_IF (m_testMode, S_OK);
 
-    hr = ResizeSwapChain (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    hr = ResizeSwapChain (content.right - content.left, content.bottom - content.top);
     CHRA (hr);
 
     //  The composition's visuals are sized with the swap chain. Left at the
     //  old size, a tip updated in place to a longer string had its new text
     //  clipped at the old width.
-    SetCompositionSize (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
+    SetCompositionSize (content.right - content.left, content.bottom - content.top);
+
+    if (m_isGrown)
+    {
+        SetContentOffset (POINT { content.left - windowRect.left, content.top - windowRect.top });
+    }
 
     //  A tip that follows the pointer is moved every frame. A move without
     //  a change of size doesn't raise the window again, copy its old bits
@@ -823,6 +860,60 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BeginDrag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::BeginDrag (POINT screenPx)
+{
+    m_isDragging  = m_open && m_params.isDraggable;
+    m_dragPointPx = screenPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DragTo
+//
+//  Moves the window without a repaint: its content is composited from the swap
+//  chain, so it moves with it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::DragTo (POINT screenPx)
+{
+    int  dx = screenPx.x - m_dragPointPx.x;
+    int  dy = screenPx.y - m_dragPointPx.y;
+
+
+
+    if (!m_open || !m_isDragging || (dx == 0 && dy == 0))
+    {
+        return;
+    }
+
+    m_dragPointPx = screenPx;
+
+    OffsetRect (&m_params.anchorRectScreen, dx, dy);
+    OffsetRect (&m_placedRectScreenPx,      dx, dy);
+    OffsetRect (&m_windowRectScreenPx,      dx, dy);
+
+    if (m_hwnd != nullptr)
+    {
+        SetWindowPos (m_hwnd, nullptr, m_windowRectScreenPx.left, m_windowRectScreenPx.top, 0, 0,
+                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS | SWP_NOREDRAW);
+    }
 }
 
 
@@ -1139,6 +1230,14 @@ RECT DxuiPopupHost::GetContentClientRect() const
 
 
 
+    if (m_isGrown)
+    {
+        rc = m_placedRectScreenPx;
+        OffsetRect (&rc, -m_windowRectScreenPx.left, -m_windowRectScreenPx.top);
+
+        return rc;
+    }
+
     GetClientRect (m_hwnd, &rc);
     InflateRect   (&rc, -m_shadowMarginPx, -m_shadowMarginPx);
 
@@ -1187,7 +1286,7 @@ DxuiPopupHost * DxuiPopupHost::FindAncestorAt (POINT clientPx, POINT & outCardPx
 
         if (PtInRect (&card, local))
         {
-            outCardPx = POINT { local.x - ancestor->m_shadowMarginPx, local.y - ancestor->m_shadowMarginPx };
+            outCardPx = POINT { local.x - card.left, local.y - card.top };
             return ancestor;
         }
     }
@@ -1255,6 +1354,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
     switch (msg)
     {
         case WM_LBUTTONUP:
+            if (m_isDragging)
+            {
+                EndDrag();
+                claimed = true;
+                break;
+            }
+
             //  The release of a press that picked a row and closed the menu
             //  ends here, so the window under the pointer doesn't take it as
             //  a click.
@@ -1291,6 +1397,20 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
             break;
 
         case WM_MOUSEMOVE:
+            if (m_isDragging && (wp & MK_LBUTTON) != 0)
+            {
+                POINT  screen = pt;
+
+                ClientToScreen (m_hwnd, &screen);
+                DragTo (screen);
+                claimed = true;
+                break;
+            }
+
+            //  A move with the button up ends a drag whose release went to
+            //  another window.
+            EndDrag();
+
             // Hover routing (popup-local pixels). The consumer compares
             // against its current highlight and MarkDirty()s on change,
             // so this stays cheap despite firing on every move.
@@ -1300,7 +1420,7 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
                 if (PtInRect (&rc, pt))
                 {
-                    m_params.onMoveInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    m_params.onMoveInside (POINT { pt.x - rc.left, pt.y - rc.top });
                     break;
                 }
             }
@@ -1350,9 +1470,17 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                     SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
+                else if (inside && msg == WM_LBUTTONDOWN && m_params.isDraggable)
+                {
+                    POINT  screen = pt;
+
+                    ClientToScreen (m_hwnd, &screen);
+                    BeginDrag (screen);
+                    claimed = true;
+                }
                 else if (inside && msg == WM_LBUTTONDOWN && m_params.onClickInside)
                 {
-                    m_params.onClickInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    m_params.onClickInside (POINT { pt.x - rc.left, pt.y - rc.top });
                     SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
@@ -1443,6 +1571,17 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                 }
             }
 
+            break;
+
+        case s_kGrowReadyMessage:
+        case WM_TIMER:
+            if (msg == WM_TIMER || wp == m_growSerial)
+            {
+                KillTimer (m_hwnd, s_kGrowReadyTimer);
+                SetSlideCloaked (false);
+            }
+
+            claimed = true;
             break;
 
         case WM_MOUSELEAVE:
@@ -2485,6 +2624,165 @@ void DxuiPopupHost::StartCompositorFade()
         m_fadeLanded = std::make_shared<bool> (false);
 
         compositor.RequestCommitAsync().Completed ([landed = m_fadeLanded] (auto &&, auto &&) { *landed = true; });
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComputeGrowPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPopupHost::GrowPath DxuiPopupHost::ComputeGrowPath (const RECT & contentScreenPx, const RECT & partPx, const RECT & fromScreenPx)
+{
+    GrowPath  path;
+    float     left  = 0.0f;
+    float     top   = 0.0f;
+    RECT      start = {};
+
+
+
+    path.scaleX = (float) (fromScreenPx.right  - fromScreenPx.left) / (float) (std::max) (1L, partPx.right  - partPx.left);
+    path.scaleY = (float) (fromScreenPx.bottom - fromScreenPx.top)  / (float) (std::max) (1L, partPx.bottom - partPx.top);
+
+    left = (float) fromScreenPx.left - (float) partPx.left * path.scaleX;
+    top  = (float) fromScreenPx.top  - (float) partPx.top  * path.scaleY;
+
+    start.left   = (LONG) std::floor (left);
+    start.top    = (LONG) std::floor (top);
+    start.right  = (LONG) std::ceil  (left + (float) (contentScreenPx.right  - contentScreenPx.left) * path.scaleX);
+    start.bottom = (LONG) std::ceil  (top  + (float) (contentScreenPx.bottom - contentScreenPx.top)  * path.scaleY);
+
+    UnionRect (&path.window, &contentScreenPx, &start);
+
+    path.rest   = { contentScreenPx.left - path.window.left, contentScreenPx.top - path.window.top };
+    path.startX = left - (float) path.window.left;
+    path.startY = top  - (float) path.window.top;
+
+    return path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartGrow
+//
+//  Opens the popup at the rect it grows out of, and has the compositor move and
+//  scale it to its place. The window is as large as both for as long as it is
+//  open: the window and the compositor's visuals change in different frames, so
+//  fitting the window to the content afterward would make it jump.
+//
+//  The window is cloaked until the compositor has the first frame, as for a
+//  fade. Until then DWM draws the content where it last was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::StartGrow()
+{
+    HRESULT   hr   = S_OK;
+    RECT      part = m_params.growPartPx;
+    GrowPath  path;
+
+
+
+    if (!m_comp)
+    {
+        return;
+    }
+
+    OffsetRect (&part, m_shadowMarginPx, m_shadowMarginPx);
+
+    path                 = ComputeGrowPath (m_windowRectScreenPx, part, m_params.growFromScreenPx);
+    m_isGrown            = true;
+    m_windowRectScreenPx = path.window;
+    m_contentOffsetPx    = path.rest;
+    m_growSerial++;
+
+    SetWindowPos (m_hwnd, nullptr, path.window.left, path.window.top, path.window.right - path.window.left, path.window.bottom - path.window.top,
+                  SWP_NOZORDER | SWP_NOACTIVATE);
+
+    SetSlideCloaked (true);
+    SetTimer (m_hwnd, s_kGrowReadyTimer, s_kGrowReadyTimeoutMs, nullptr);
+
+    try
+    {
+        winrt::Windows::UI::Composition::Compositor                 compositor = m_comp->compositor;
+        winrt::Windows::UI::Composition::CubicBezierEasingFunction  decelerate = compositor.CreateCubicBezierEasingFunction ({ 0.1f, 0.9f }, { 0.2f, 1.0f });
+        winrt::Windows::UI::Composition::Vector3KeyFrameAnimation   offset     = compositor.CreateVector3KeyFrameAnimation();
+        winrt::Windows::UI::Composition::Vector3KeyFrameAnimation   scale      = compositor.CreateVector3KeyFrameAnimation();
+        winrt::Windows::Foundation::TimeSpan                        duration   = std::chrono::milliseconds (m_params.growMs);
+
+        offset.InsertKeyFrame (0.0f, { path.startX, path.startY, 0.0f });
+        offset.InsertKeyFrame (1.0f, { (float) path.rest.x, (float) path.rest.y, 0.0f }, decelerate);
+        offset.Duration       (duration);
+        scale.InsertKeyFrame  (0.0f, { path.scaleX, path.scaleY, 1.0f });
+        scale.InsertKeyFrame  (1.0f, { 1.0f, 1.0f, 1.0f }, decelerate);
+        scale.Duration        (duration);
+
+        m_comp->slide.Clip   (nullptr);
+        m_comp->slide.Offset ({ path.startX, path.startY, 0.0f });
+        m_comp->slide.Scale  ({ path.scaleX, path.scaleY, 1.0f });
+        m_comp->slide.StartAnimation (L"Offset", offset);
+        m_comp->slide.StartAnimation (L"Scale",  scale);
+
+        //  The callback can be on another thread, so it only posts.
+        compositor.RequestCommitAsync().Completed ([hwnd = m_hwnd, serial = m_growSerial] (auto &&, auto &&) { PostMessageW (hwnd, s_kGrowReadyMessage, serial, 0); });
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    if (FAILED (hr))
+    {
+        SetContentOffset (path.rest);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetContentOffset
+//
+//  Places the content in the window at full size, ending a grow in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SetContentOffset (POINT offsetPx)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_contentOffsetPx = offsetPx;
+
+    if (!m_comp)
+    {
+        return;
+    }
+
+    try
+    {
+        m_comp->slide.StopAnimation (L"Offset");
+        m_comp->slide.StopAnimation (L"Scale");
+        m_comp->slide.Offset ({ (float) offsetPx.x, (float) offsetPx.y, 0.0f });
+        m_comp->slide.Scale  ({ 1.0f, 1.0f, 1.0f });
     }
     catch (...)
     {
