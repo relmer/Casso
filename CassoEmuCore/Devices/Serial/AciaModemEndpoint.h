@@ -6,7 +6,7 @@
 #include "Devices/Serial/HayesModem.h"
 #include "Devices/Serial/TcpSerialLink.h"
 
-class Acia6551;
+class ISerialChannel;
 class IHostNetwork;
 class SerialLinkReports;
 
@@ -18,7 +18,7 @@ class SerialLinkReports;
 //
 //  AciaModemEndpoint
 //
-//  A 6551 attached to a Hayes-compatible modem that dials over TCP: a
+//  A serial port attached to a Hayes-compatible modem that dials over TCP: a
 //  HayesModem for the commands and results, and a TcpSerialLink for the
 //  call, dialed out or, with a listen port, taken in as a ring.
 //
@@ -46,7 +46,7 @@ public:
         uint32_t  listenAddress = 0;     // host byte order; 0 for every address
     };
 
-    AciaModemEndpoint (Acia6551           & acia,
+    AciaModemEndpoint (ISerialChannel     & channel,
                        IHostNetwork       * network,
                        SerialLinkReports  & reports,
                        std::string          portTitle,
@@ -76,7 +76,7 @@ private:
     void  OnLinkEvents     (const TcpSerialLink::PollResult & result, uint64_t cycles);
     void  Report           (const std::string & text);
 
-    Acia6551           & m_acia;
+    ISerialChannel     & m_channel;
     IHostNetwork       * m_network    = nullptr;
     SerialLinkReports  & m_reports;
     std::string          m_portTitle;

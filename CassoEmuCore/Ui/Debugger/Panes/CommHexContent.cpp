@@ -167,6 +167,8 @@ CommHexContent::PartLook CommHexContent::GetPartLook (ITransferFrame::Part part)
     case Part::End:         return { L"End",    L"End of the data",                kCheck };
     case Part::Checksum:    return { L"Sum",    L"Checksum",                       kCheck };
     case Part::Crc:         return { L"CRC",    L"CRC",                            kCheck };
+    case Part::LineEnd:     return { L"EOL",    L"End of the line",                kHead };
+    case Part::Xon:         return { L"XON",    L"Lets the other end resume sending", kHead };
     default:                return {};
     }
 }
@@ -312,7 +314,7 @@ void CommHexContent::SetWhole (bool isWhole)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice)
+bool CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice)
 {
     const CommHexSource::Rows  & rows       = m_model.GetRows().GetRows();
     bool                         isReplaced = m_isDue || m_buildCount != m_model.GetBuildCount() || rows.size() < m_rowCount;
@@ -327,7 +329,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
 
     if (!isReplaced && !isNewRows && isSelection == !m_lit.empty() && rows.size() == m_rowCount)
     {
-        return;
+        return false;
     }
 
     m_isMoving = true;
@@ -373,6 +375,7 @@ void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelectio
     }
 
     m_isMoving = false;
+    return true;
 }
 
 

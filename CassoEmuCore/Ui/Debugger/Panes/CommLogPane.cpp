@@ -276,11 +276,11 @@ std::wstring CommLogPane::FormatRun (
 CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
 {
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true        },
-             { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
-             { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
-             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, m_isNetwork ? 90 : 270, true },
-             { L"Length",    DxuiTextHAlign::Right,  60,  true        },
-             { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
+             { L"Cycle",     DxuiTextHAlign::Right, kFit, true        },
+             { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left,  kFit, true },
+             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left,  kFit, true },
+             { L"Length",    DxuiTextHAlign::Right, kFit, true        },
+             { L"Text",      DxuiTextHAlign::Left,  0,    true        } };
 }
 
 

@@ -26,6 +26,9 @@ Entries before versioning was introduced use dates only.
 - Add a registry setting that stops the walkthroughs in Casso Explorer and the
   debugger from opening by themselves in any build. The command is in the
   README, under Build.
+- Show "No reply" on a CassoLink Apple about a second after the PC stops
+  replying. Press Esc to end the operation. After about five seconds, turn off
+  the drive and mark a Full Send as incomplete.
 
 #### Debugger
 
@@ -71,6 +74,20 @@ Entries before versioning was introduced use dates only.
 - Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
+
+#### Casso Explorer
+
+- Run CassoLink at full speed on a //c Plus and a IIgs. On a //c Plus, disks
+  read about 15% faster and 5.25-inch disks write about 30% faster. On a IIgs,
+  3.5-inch disks read about 35% faster.
+- Use 230,400 baud for CassoLink on a IIgs when the PC's serial port has it.
+- Read and write 3.5-inch disks faster over CassoLink. On a //e or //c, writes
+  are about 30% faster and reads about 17%.
+- Send disks over an Uthernet II faster. On a //e, 5.25-inch disks read and
+  write about 40% faster, 3.5-inch disks read about 30% faster, and 3.5-inch
+  disks write in about a third of the time.
+- Send only the blocks in use on a ProDOS or HFS 3.5-inch disk in a Full Send,
+  so a mostly empty disk takes much less time.
 
 ### Fixed
 
@@ -126,6 +143,8 @@ Entries before versioning was introduced use dates only.
   indexed and read-modify-write instructions.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+- Fix 3.5-inch disk writes that could damage a sector.
+- Stop the //c's 5.25-inch drive arm from moving when a UniDisk 3.5 is used.
 - Redraw the windows after a graphics driver update or reset. They used to stay
   blank until Casso was restarted.
 - Changes to CRT effects, text color, printing, and screenshots in Settings are
@@ -141,6 +160,18 @@ Entries before versioning was introduced use dates only.
   another job starts after a failed read.
 - Accept a full or relative path, and more than 64 characters, in the "File
   name" box when saving an image.
+- Fix a pause of about 30 seconds when a link through a Wi-Fi modem first
+  loads its program.
+- Fix Cancel sometimes being ignored while CassoLink reads or writes a disk.
+- Stop CassoLink operations from failing, and good sectors from being marked
+  unreadable, when the PC replies late or the Apple is Casso at Maximum speed.
+- Recover from a byte lost or damaged on the CassoLink cable without ending the
+  operation.
+- Act at once on F, V, and Q pressed on the Apple while CassoLink is idle.
+- Fix copies of protected disks that didn't boot when CassoLink wrote them over
+  Ethernet.
+- Fix CassoLink not finding the drives of a UniDisk 3.5 card in a IIgs.
+- Fix a Full Send that could end with "The link failed" at a pause.
 
 #### CassoCli
 

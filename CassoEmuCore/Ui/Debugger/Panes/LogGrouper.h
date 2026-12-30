@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/DebugLogDelta.h"
+#include "Ui/Debugger/Panes/LogBlock.h"
 
 
 
@@ -116,6 +117,10 @@ public:
     //  another row.
     virtual void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const { (void) rows; (void) index; (void) out; }
 
+    //  What the blocks or sectors of a row's bytes are on their disk, where the
+    //  rows before it have that.
+    virtual std::vector<LogBlock>  GetBlocks (const Rows & rows, size_t index) const { (void) rows; (void) index; return {}; }
+
     //  The text of a group of two rows or more, in the cells of its first row.
     virtual void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const = 0;
 
@@ -127,6 +132,9 @@ protected:
     //  goes on past it. What was found from the rows before a stretch that
     //  can't be rebuilt may not be so after it.
     virtual void    EndGroups (bool isUnknown) { (void) isUnknown; Restart(); }
+
+    //  The text of a first row changed with no row added to its group.
+    void            NoteChanged (size_t first) { m_changed.push_back (first); }
 
     //  The first row of the group the row is in, or `index` to begin one.
     virtual size_t  FindGroup (const Rows & rows, size_t index) = 0;

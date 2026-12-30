@@ -10,6 +10,7 @@
 #include "Debugger/Events/DosCallDecoder.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/IIoEventSource.h"
+#include "Debugger/Events/InterruptFeed.h"
 #include "Debugger/Events/IoEventDecoder.h"
 #include "Debugger/IoEventLog.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -29,7 +30,7 @@ class ProgramStartMonitor;
 //
 //  MachineEventFeed
 //
-//  A machine's Disk II, input and I/O feeds as debug events, from the
+//  A machine's disk, input and I/O feeds as debug events, from the
 //  History slot: each call becomes a Disk2Event, an InputEvent, or an
 //  IoEvent of the log for its kind (IoEventLog::GetLog), stamped with the
 //  machine's position and cycle. IoEventDecoder makes the events of I/O
@@ -88,7 +89,8 @@ public:
     //  replay from it finds them, so both make the same entries.
     void  OnKeyframe      ();
 
-    //  An event of the Disk II card in a slot, from its DiskCardEvents.
+    //  An event of the Disk II card in a slot, from its DiskCardEvents, or of
+    //  another drive.
     void  EmitDisk        (Disk2EventType type, int slot, int drive, const Disk2Event::Payload & payload, std::span<const Byte> bytes = {});
 
     // IInputEventSink: the History slot reports the guest's reads alone.
@@ -110,18 +112,20 @@ public:
     // ICommEventSink
     void  OnCommEvent      (const IoEvent & event, std::span<const Byte> bytes) override;
 
-    // IBlockDeviceEventSink, IFloppy35EventSink: the drive log's entries. A
-    // 3.5-inch disk's address fields are left out; one passes the head for
+    // IBlockDeviceEventSink, IFloppy35EventSink: in the disk log with the
+    // Disk II's. A 3.5-inch disk's address fields are left out; one passes the head for
     // each sector, whichever the program is looking for.
     void  OnBlockDeviceEvent (const BlockDeviceEvent & event) override;
     void  OnFloppy35Event    (const Floppy35Event & event)    override;
 
     // ICpuCallSink
-    void  OnCall           (Word target)         override;
-    void  OnReturn         (Word pc)             override;
-    void  OnInterrupt      (Word pc, bool isNmi) override;
-    void  OnJump           (Word from, Word target) override;
-    void  OnBreak          (Word pc)             override;
+    void  OnCall            (Word target) override;
+    void  OnReturn          (Word pc) override;
+    void  OnInterrupt       (Word pc, bool isNmi) override;
+    void  OnJump            (Word from, Word target) override;
+    void  OnIrqMask         (bool isDisabled) override;
+    void  OnBreak           (bool wasDisabled) override;
+    void  OnInterruptReturn (bool wasDisabled, bool isDisabled) override;
 
 private:
     void                 Attach            (MachineHost & machine);
@@ -130,6 +134,7 @@ private:
     void                 ClearOutputs      ();
     void                 UpdateReturnWatch ();
     bool                 HasOutput         (IoLogKind kind) const;
+    bool                 HasDiskOutput     () const       { return m_diskCache != nullptr || m_diskOut != nullptr; }
     CpuFetchObservers  * GetCpuObservers   () const;
     bool                 IsRecording       () const { return *m_isRecording; }
     void                 EmitInput         (InputEventType type, Word address, Byte value, uint8_t flags);
@@ -151,6 +156,8 @@ private:
     IoAccessFilter                 m_ioFilter;
     DosCallDecoder                 m_dosDecoder;
     DosCallDecoder::Decoded        m_dosCall;
+
+    InterruptFeed                  m_interrupts;
 
     std::array<DebugEventCache<IoEvent> *, kIoLogCount>  m_ioCaches = {};
     std::array<std::vector<IoEntry> *, kIoLogCount>      m_ioOuts   = {};

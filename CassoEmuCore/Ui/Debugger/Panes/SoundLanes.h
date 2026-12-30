@@ -31,9 +31,9 @@ public:
     using Rows    = std::vector<IoLogRow>;
     using ChipKey = SoundLogGrouper::ChipKey;
 
-    //  The lanes over [first, last), from the rows near `anchor`, with the
-    //  sounds found in them.
-    static void  Build (const Rows & rows, const SoundLogGrouper & sounds, size_t anchor, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes);
+    //  The lanes over [first, last), from the rows before the machine's position
+    //  `before`, with the sounds found in them.
+    static void  Build (const Rows & rows, const SoundLogGrouper & sounds, uint64_t before, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes);
 
     //  A note's height in its lane, of kMaxLevel.
     static int   GetLevel (double hz);
@@ -80,6 +80,7 @@ private:
     static void   AddChip   (const VoiceKey & key, const SoundLogGrouper::Registers * earlier, std::map<VoiceKey, Chip> & chips);
     static void   AddNames  (std::map<VoiceKey, Chip> & chips, std::vector<CommLane> & lanes);
     static void   EndUpdate (Chip & chip, uint64_t first, CommLane * lanes);
+    static void   Silence   (Chip & chip, uint64_t first, uint64_t cycle, CommLane * lanes);
     static void   AddSound  (const Channel & channel, uint64_t first, uint64_t last, CommLane & lane);
 
     static void   AddSpeaker (const std::map<size_t, ToggleRuns::Run> & runs, std::pair<size_t, size_t> entries, uint64_t first, uint64_t last, CommLane & lane);

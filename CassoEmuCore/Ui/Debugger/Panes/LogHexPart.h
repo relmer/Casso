@@ -6,6 +6,7 @@
 #include "Ui/Debugger/Panes/ILogHexRows.h"
 
 class CommDataSplit;
+class DebuggerPaneLook;
 class LogHexSource;
 struct DebuggerPaneParts;
 
@@ -64,13 +65,16 @@ public:
     void                         SetTextZoom    (float zoom);
 
 private:
-    void  OnSplitterMoved (int positionDip);
+    void      OnSplitterMoved (int positionDip);
+    uint32_t  GetBoxColor     (size_t color) const;
+    bool      TryGetByteTipAt (POINT clientPx, DxuiTip & tip) const;
 
     DxuiWindow                      & m_window;
     IPaneLayout                     & m_layout;
     IPaneRouting                    & m_routing;
     IPaneFocus                      & m_focus;
     IPaneTips                       & m_tips;
+    const DebuggerPaneLook          & m_look;
     ChangeFn                          m_onChanged;
     DxuiListView                    * m_list     = nullptr;
     DxuiSplitter                    * m_splitter = nullptr;

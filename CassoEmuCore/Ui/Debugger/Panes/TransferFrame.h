@@ -99,6 +99,8 @@ public:
         End,            // the code that ends a run of data
         Checksum,
         Crc,
+        LineEnd,        // after a packet or a header
+        Xon,            // after the line end
     };
 
     virtual ~ITransferFrame() = default;

@@ -26,6 +26,7 @@ struct CommSegment
     uint64_t      last  = 0;
     int           level = 0;
     std::wstring  note;
+    uint32_t      argb  = 0;    // 0 for the lane's color
 };
 
 struct CommMark
@@ -37,13 +38,22 @@ struct CommMark
     uint64_t  receivedTotal = 0;
 };
 
-//  What the graph's times are worked out from: a cycle whose time of day is
-//  known, as a FILETIME, or 0 for none; and a serial port's baud rate, or 0.
-struct CommTimeScale
+//  What the graph's times are worked out from: entries across the graph, each
+//  with its cycle, its time of day as a FILETIME, or 0 for none, and the cycles
+//  history counted before the CPU's count began; a serial port's baud rate, or
+//  0; and where on the graph the machine's power was turned off and on.
+struct CommTime
 {
     uint64_t  cycle    = 0;
     uint64_t  wallTime = 0;
-    double    baud     = 0.0;
+    uint64_t  base     = 0;
+};
+
+struct CommTimeScale
+{
+    std::vector<CommTime>  times;
+    double                 baud = 0.0;
+    std::vector<uint64_t>  powerCycles;
 };
 
 //  A level is drawn at its part of `maxLevel` up the lane, and any level over
@@ -55,6 +65,8 @@ struct CommLane
     int                       restLevel = 1;
     int                       maxLevel  = 1;
     std::wstring              restNote;
+    bool                      isState   = false;   // each level is a socket's status, drawn as a band
+    uint32_t                  argb      = 0;       // 0 for a color by the lane's place in the graph
     std::vector<CommSegment>  segments;
     std::vector<CommMark>     marks;
 };
@@ -110,10 +122,10 @@ public:
     //  The first line has the time of day, where it is known, and the cycle.
     static std::wstring  GetTip (const std::vector<CommLane> & lanes, const std::vector<bool> & shown, uint64_t cycle, const CommTimeScale & scale = {});
 
-    //  The scale for a span of cycles, from the row with a time that is
-    //  nearest its start, since a pause or a speed other than the machine's
-    //  separates the two clocks. The baud rate is of the port's last byte
-    //  before `last`, or its first one.
+    //  The scale for a span of cycles, with the times of rows across it, since
+    //  a pause or a speed other than the machine's separates the two clocks.
+    //  The baud rate is of the port's last byte before `last`, or its first
+    //  one.
     static CommTimeScale  FindTimeScale (const std::vector<IoLogRow> & rows, bool isNetwork, Byte port, uint64_t first, uint64_t last);
 
     //  A cycle's time of day as the log's Time column has it, or empty; and
@@ -129,7 +141,14 @@ public:
     static const CommSegment *  FindSegment (const CommLane & lane, uint64_t cycle);
 
 private:
-    static void  AddBits       (CommLane & lane, Byte value, Byte control, Byte command, uint64_t start, uint64_t first, uint64_t last);
-    static void  AddLineLevels (std::vector<CommLane> & lanes, const std::vector<std::pair<uint64_t, Byte>> & changes, Byte initial, uint64_t first, uint64_t last);
-    static bool  IsSerial      (IoEventKind kind) { return kind < IoEventKind::SocketState; }
+    //  A byte is drawn as one low level where its bits would be too narrow.
+    static constexpr double  kLeastBit = 1.0 / 4000.0;     // of the graph
+
+    static const CommTime  * FindTime (const CommTimeScale & scale, uint64_t cycle);
+
+    static double  GetBaud       (const IoEvent & event);
+    static double  GetBitCycles  (const IoEvent & event);
+    static void    AddBits       (CommLane & lane, const IoEvent & event, uint64_t start, uint64_t first, uint64_t last);
+    static void    AddLineLevels (std::vector<CommLane> & lanes, const std::vector<std::pair<uint64_t, Byte>> & changes, Byte initial, uint64_t first, uint64_t last);
+    static bool    IsSerial      (IoEventKind kind) { return kind < IoEventKind::SocketState; }
 };

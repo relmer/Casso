@@ -10,28 +10,12 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SoundGraphPart::IsGraphRow
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SoundGraphPart::IsGraphRow (const IoLogRow & row) const
-{
-    return LogLanes::IsEntry (row, IoLogKind::Sound);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SoundGraphPart::AddLanes
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SoundGraphPart::AddLanes (
     const Rows             & rows,
-    size_t                   anchor,
     uint64_t                 before,
     uint64_t                 first,
     uint64_t                 last,
@@ -40,5 +24,5 @@ void SoundGraphPart::AddLanes (
 {
     (void) outShown;
 
-    SoundLanes::Build (rows, (m_sounds != nullptr) ? *m_sounds : SoundLogGrouper(), anchor, before, first, last, outLanes);
+    SoundLanes::Build (rows, (m_sounds != nullptr) ? *m_sounds : SoundLogGrouper(), before, first, last, outLanes);
 }

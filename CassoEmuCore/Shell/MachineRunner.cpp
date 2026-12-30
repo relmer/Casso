@@ -4,7 +4,7 @@
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Floppy35/DeviceCpu.h"
 #include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
@@ -360,7 +360,7 @@ __forceinline Byte MachineRunner::FinishStep()
 
 
 
-    //  The //c Plus's accelerator runs the CPU faster than the machine's
+    //  The //c Plus's or the IIgs's CPU runs faster than the machine's
     //  clock, so the instruction takes fewer of the machine's cycles.
     if (m_parts.accelerator != nullptr)
     {
@@ -384,9 +384,9 @@ __forceinline Byte MachineRunner::FinishStep()
         mockingboard->Tick (cycles);
     }
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * port : refs.serialChips)
     {
-        acia->Tick (cycles);
+        port->Tick (cycles);
     }
 
     m_connectors.Tick (cycles);

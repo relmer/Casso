@@ -1180,6 +1180,7 @@ void Cpu::PushByte (Byte value, Byte cycle)
 
 
     m_accessCycle = cycle;
+    m_lowestSp    = std::min (m_lowestSp, SP);
 
     if (m_fetchObservers.IsPushAt ((Byte) address))
     {

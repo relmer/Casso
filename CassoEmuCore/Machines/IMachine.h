@@ -97,6 +97,15 @@ public:
     //  zero for a machine the format has no bit for.
     virtual uint16_t  GetWozHardwareFlag () const = 0;
 
+    //  Whether the machine is for testing. An experimental machine is left
+    //  out of the lists of machines unless the user's preferences have
+    //  showExperimentalMachines on.
+    virtual bool  IsExperimental () const = 0;
+
+    //  Changes the machine makes to its ROM file's $D000 to $FFFF, for a
+    //  machine built around another one's ROM.
+    virtual void  PatchSystemRom (std::span<Byte> rom) const = 0;
+
     //  How many drives are built into the machine: one on the //c and the
     //  Apple ///, none on a machine whose drives are on a card.
     virtual int  GetBuiltInDriveCount () const { return HasBuiltInDrive() ? 1 : 0; }

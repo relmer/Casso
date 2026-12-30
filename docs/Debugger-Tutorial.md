@@ -236,14 +236,14 @@ and [BASIC in the window](Debugger-Reference.md#basic-in-the-window).
 
 ## 5. Following a disk loader
 
-**In this tutorial:** the Disk II log and panel, an RWTS breakpoint, and a
+**In this tutorial:** the disk log, the Disk II panel, an RWTS breakpoint, and a
 DOS 3.3 sector breakpoint, on the DOS 3.3 disk `Apple2/Demos/Joyport.do`.
 
 **Steps**
 
 1. Start Casso with the debugger open:
    `Casso.exe --machine Apple2e --debugger --disk1 Apple2\Demos\Joyport.do`.
-2. Open **View > Logs > Disk II log** (Ctrl+Alt+L, D) and
+2. Open **View > Logs > Disk log** (Ctrl+Alt+L, D) and
    **View > Device panels > Disk II** (or `PANEL disk`).
 3. Choose **Machine > Power cycle** to boot the disk again with the log open.
    The log lists the motor starting, the head stepping, the address fields and
@@ -266,8 +266,8 @@ DOS 3.3 sector breakpoint, on the DOS 3.3 disk `Apple2/Demos/Joyport.do`.
 
 **What you should see:** each stop's report begins with the breakpoint and the
 event. While DOS reads the catalog, the Disk II panel shows the head on track 17
-($11) with the motor lit, and the Disk II log's Track, Sector and Volume
-columns show each event's place.
+($11) with the motor lit, and the disk log's Location column shows each
+event's track and sector.
 
 **Reference:** [disk breakpoints](Debugger-Reference.md#disk-breakpoints),
 [Disk II](Debugger-Reference.md#disk-ii) and
@@ -338,8 +338,8 @@ way.
    double-click Top level to zoom out.
 6. On the timeline across the top of the pane, rest the pointer on a bar for
    that frame's routines, turn the wheel to zoom, and drag across frames to
-   profile only those frames. Alt+Left and Alt+Right step back and forward
-   through the zooms and selections.
+   profile only those frames. Double-click the frames you selected to zoom to
+   them. Alt+Left and Alt+Right step back and forward through the zooms.
 7. Time one routine: right-click its first instruction in the disassembly and
    choose **Start stopwatch here**, then **Stop stopwatch here** on its `RTS`.
    Press F5, let the game run, then break and type `STOPWATCH` for the laps.

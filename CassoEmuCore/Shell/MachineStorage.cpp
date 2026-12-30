@@ -5,6 +5,8 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/DiskFileChange.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -500,6 +502,11 @@ void MachineStorage::InsertStartupFloppies()
             ReportMovedImage (false, slot, index, path, newPath, reason, isInDrive);
         });
 
+        drive.SetLoadListener ([this, slot, index] (bool isLoaded, const std::string & path)
+        {
+            ReportDiskLoad ({ DiskLoad::Drive::Floppy35, slot, index, isLoaded, path });
+        });
+
         drive.SetEjectFailureListener ([this, slot, index, &drive]
         {
             ReportFailedEject (slot, index, drive.GetImagePath(), drive.IsInMemory());
@@ -598,6 +605,11 @@ HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const
     m_diskStore.NotifyMediaChanged();
 
 Error:
+    if (SUCCEEDED (hr))
+    {
+        ReportFileChange (isHardDisk, slot, drive, path, isHardDisk ? ChangeAction::Restart : ChangeAction::ReloadInPlace);
+    }
+
     return hr;
 }
 
@@ -686,6 +698,69 @@ void MachineStorage::NoteImageChanged (bool isHardDisk, int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::ReportDiskLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportDiskLoad (const DiskLoad & load)
+{
+    if (m_diskLoadListener)
+    {
+        m_diskLoadListener (load);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportFileChange
+//
+//  A file in an archive has the archive's time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportFileChange (bool isHardDisk, int slot, int drive, const std::string & path, ChangeAction action)
+{
+    const MachineRefs  & refs   = m_parts.refs;
+    DiskFileChange       change { isHardDisk ? DiskLoad::Drive::Scsi : DiskLoad::Drive::Floppy35, slot, drive, action, 0, path };
+    FileStamp            stamp;
+    HRESULT              hr     = S_OK;
+
+
+
+    if (!m_fileChangeListener)
+    {
+        return;
+    }
+
+    if (isHardDisk && std::ranges::any_of (refs.siderCards, [slot] (SiderCard * card) { return card->GetDrive().GetSlot() == slot; }))
+    {
+        change.type = DiskLoad::Drive::Sider;
+    }
+    else if (isHardDisk && std::ranges::any_of (refs.proFileCards, [slot] (ProFileCard * card) { return card->GetDrive().GetSlot() == slot; }))
+    {
+        change.type = DiskLoad::Drive::ProFile;
+    }
+
+    hr = GetBlockMediaFileIo().Stat (path.substr (0, path.find (ContainerPath::kPathSeparator)), stamp);
+
+    if (SUCCEEDED (hr))
+    {
+        change.modified = (uint64_t) stamp.modifiedUnix;
+    }
+
+    m_fileChangeListener (change);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::NoteAllImagesChanged
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -730,6 +805,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     std::string              newPath;
     ImageMoveReason          reason      = ImageMoveReason::FileChanged;
     std::wstring             ignored;
+    DiskLoad::Drive          type        = DiskLoad::Drive::Scsi;
 
 
 
@@ -738,6 +814,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
         {
             media = &card->GetTarget (drive).GetMedia();
+            type  = DiskLoad::Drive::Scsi;
         }
     }
 
@@ -747,6 +824,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         {
             media = &card->GetDrive ((size_t) drive).GetMedia();
             sider = card;
+            type  = DiskLoad::Drive::Sider;
         }
     }
 
@@ -756,6 +834,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         {
             media     = &card->GetDrive().GetMedia();
             maxBlocks = card->GetDrive().GetCapacity();
+            type      = DiskLoad::Drive::ProFile;
         }
     }
 
@@ -876,6 +955,13 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
 
     port->image = path;
     NoteImageChanged (true, slot, drive);
+
+    if (!original.empty() && !MountedImageState::IsSamePath (original, path))
+    {
+        ReportDiskLoad ({ type, slot, drive, false, original });
+    }
+
+    ReportDiskLoad ({ type, slot, drive, true, path });
 
     if (sider != nullptr && !notice.empty())
     {
@@ -1451,6 +1537,11 @@ void MachineStorage::ReportMovedImage (
     moved.found      = ChangeFound::WhileRunning;
     moved.isInDrive  = isInDrive;
     moved.isCut      = !m_discardedPaths.contains (path);
+
+    if (reason == ImageMoveReason::FileChanged)
+    {
+        ReportFileChange (isHardDisk, slot, drive, path, ChangeAction::PreserveCopy);
+    }
 
     ReportImage (moved);
 }

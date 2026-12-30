@@ -294,6 +294,7 @@
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
     <ClCompile Include="Debugger\Events\Apple3IoLabels.cpp" />
     <ClCompile Include="Debugger\Events\DosCallDecoder.cpp" />
+    <ClCompile Include="Debugger\Events\InterruptFeed.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
     <ClCompile Include="Debugger\Events\DiskCardEvents.cpp" />
     <ClCompile Include="Debugger\Events\MachineEventFeed.cpp" />
@@ -307,7 +308,9 @@
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameView.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogLanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogOverview.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SharedLogLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoGraphPart.cpp" />
@@ -541,6 +544,8 @@
     <ClCompile Include="Debugger\DeviceValueText.cpp" />
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
+    <ClCompile Include="Debugger\Reverse\DiskFileChange.cpp" />
+    <ClCompile Include="Debugger\Reverse\DiskLoad.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceDisassemblyMachine.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
@@ -599,11 +604,11 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogBlockFields.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogHexPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\LogInstructionText.cpp" />
-    <ClCompile Include="Ui\Debugger\Panes\LogRangeMark.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SocketEndpoints.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraphSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SerialModemLines.cpp" />
@@ -617,10 +622,17 @@
     <ClCompile Include="Ui\Debugger\Panes\SerialLogRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DiskLogText.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DiskLanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DiskGraphPart.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DosLogGrouper.cpp" />
-    <ClCompile Include="Ui\Debugger\Panes\DriveLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DoublePress.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DriveRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptLanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InterruptLogGrouper.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\InterruptTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\MemoryLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\NetworkLogGrouper.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ProDosFileMap.cpp" />
@@ -739,6 +751,8 @@
     <ClCompile Include="Machines\Apple2\Common\AppleSpeaker.cpp" />
     <ClCompile Include="Machines\Apple2\Common\LanguageCard.cpp" />
     <ClCompile Include="Devices\Acia6551.cpp" />
+    <ClCompile Include="Devices\Scc8530.cpp" />
+    <ClCompile Include="Devices\Scc8530Channel.cpp" />
     <ClCompile Include="Devices\AciaEndpoints.cpp" />
     <ClCompile Include="Seams\FaultInjectingByteStream.cpp" />
     <ClCompile Include="Seams\InProcessByteStream.cpp" />
@@ -772,9 +786,10 @@
     <ClCompile Include="CassoLink\CassoLinkHostBlocks.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostModules.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostProgram.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkHostStream.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostTextForm.cpp" />
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
-    <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
+    <ClCompile Include="CassoLink\Host\BlockOrderTuner.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -832,6 +847,7 @@
     <ClCompile Include="CassoLink\FullSend\FullSendProtection.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendStatus.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDriveCheck.cpp" />
+    <ClCompile Include="CassoLink\FullSend\FullSendUsedBlocks.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendBootResults.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendContext.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDiskSend.cpp" />
@@ -853,6 +869,7 @@
     <ClCompile Include="CassoLink\LinkAudioBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkFault.cpp" />
+    <ClCompile Include="CassoLink\LinkThroughput.cpp" />
     <ClCompile Include="Seams\Win32ProcessProbe.cpp" />
     <ClCompile Include="Devices\AciaByteSourceEndpoint.cpp" />
     <ClCompile Include="Devices\SerialByteQueue.cpp" />
@@ -2322,6 +2339,9 @@
     <ClCompile Include="Devices\Mm58167.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2gs\FpiClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2eGs\Apple2eGs.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2eGs\GsIoPage.cpp" />
     <ClCompile Include="Audio\AudioFileDecoder.cpp" />
     <ClCompile Include="Devices\BlockDevice\CassoBlockFirmware.cpp" />
     <ClCompile Include="Audio\Floppy35AudioSource.cpp" />
@@ -2477,6 +2497,7 @@
     <ClInclude Include="Core\JsonValue.h" />
     <ClInclude Include="Core\JsonWriter.h" />
     <ClInclude Include="Core\MemoryBus.h" />
+    <ClInclude Include="Core\ICpuClockScaler.h" />
     <ClInclude Include="Core\IIoAccessSink.h" />
     <ClInclude Include="Core\IWatchSink.h" />
     <ClInclude Include="Debugger\DebugHook.h" />
@@ -2535,6 +2556,7 @@
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
     <ClInclude Include="Debugger\Events\Apple3IoLabels.h" />
     <ClInclude Include="Debugger\Events\DosCallDecoder.h" />
+    <ClInclude Include="Debugger\Events\InterruptFeed.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
     <ClInclude Include="Debugger\Events\DiskCardEvents.h" />
     <ClInclude Include="Debugger\Events\MachineEventFeed.h" />
@@ -2655,7 +2677,9 @@
     <ClInclude Include="Ui\Debugger\Panes\VideoFrameView.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogLanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogOverview.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SharedLogLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\VideoGraphPart.h" />
@@ -2783,6 +2807,8 @@
     <ClInclude Include="Debugger\IoEventLog.h" />
     <ClInclude Include="Debugger\Reverse\HistoryRecorder.h" />
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
+    <ClInclude Include="Debugger\Reverse\DiskFileChange.h" />
+    <ClInclude Include="Debugger\Reverse\DiskLoad.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceDisassemblyMachine.h" />
@@ -2846,11 +2872,12 @@
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogHexRows.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogBlock.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogBlockFields.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogHexPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogInstructionText.h" />
-    <ClInclude Include="Ui\Debugger\Panes\LogRangeMark.h" />
     <ClInclude Include="Ui\Debugger\Panes\SocketEndpoints.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraphSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\SerialModemLines.h" />
@@ -2864,10 +2891,17 @@
     <ClInclude Include="Ui\Debugger\Panes\SerialLogRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\DeviceLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\DiskLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DiskLogText.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DiskLanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DiskGraphPart.h" />
     <ClInclude Include="Ui\Debugger\Panes\DosLogGrouper.h" />
-    <ClInclude Include="Ui\Debugger\Panes\DriveLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DoublePress.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DriveRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptLanes.h" />
     <ClInclude Include="Ui\Debugger\Panes\InterruptLogGrouper.h" />
+    <ClInclude Include="Ui\Debugger\Panes\InterruptTimeline.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\NetworkLogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\ProDosFileMap.h" />
@@ -2881,7 +2915,9 @@
     <ClInclude Include="Ui\Debugger\Panes\ZmodemData.h" />
     <ClInclude Include="Ui\Debugger\Panes\ZmodemEscape.h" />
     <ClInclude Include="Ui\Debugger\Panes\ZmodemHeader.h" />
+    <ClInclude Include="Ui\Debugger\Panes\GraphBuildPace.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogCycles.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ILogLaneSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\ILogGroups.h" />
     <ClInclude Include="Ui\Debugger\Panes\LogGrouper.h" />
     <ClInclude Include="Ui\Debugger\Panes\RepeatRuns.h" />
@@ -3692,6 +3728,8 @@
     <ClInclude Include="Machines\Apple2\Common\AppleSpeaker.h" />
     <ClInclude Include="Machines\Apple2\Common\LanguageCard.h" />
     <ClInclude Include="Devices\Acia6551.h" />
+    <ClInclude Include="Devices\Scc8530.h" />
+    <ClInclude Include="Devices\Scc8530Channel.h" />
     <ClInclude Include="Devices\AciaEndpoints.h" />
     <ClInclude Include="Seams\IByteStream.h" />
     <ClInclude Include="Seams\IByteStreamFactory.h" />
@@ -3727,7 +3765,7 @@
     <ClInclude Include="CassoLink\CassoLinkOfferFolder.h" />
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
-    <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
+    <ClInclude Include="CassoLink\Host\BlockOrderTuner.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />
     <ClInclude Include="CassoLink\CassoLinkProDosDisk.h" />
@@ -3789,6 +3827,7 @@
     <ClInclude Include="CassoLink\FullSend\FullSendContext.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDiskSend.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDriveCheck.h" />
+    <ClInclude Include="CassoLink\FullSend\FullSendUsedBlocks.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendFolder.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendLink.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendQuips.h" />
@@ -3810,6 +3849,7 @@
     <ClInclude Include="CassoLink\LinkAudioBootstrap.h" />
     <ClInclude Include="CassoLink\LinkBootstrap.h" />
     <ClInclude Include="CassoLink\LinkFault.h" />
+    <ClInclude Include="CassoLink\LinkThroughput.h" />
     <ClInclude Include="Seams\IProcessProbe.h" />
     <ClInclude Include="Machines\Apple2\Common\SectorReadObserver.h" />
     <ClInclude Include="Devices\AciaByteSourceEndpoint.h" />
@@ -3821,6 +3861,7 @@
     <ClInclude Include="Machines\Apple2\Common\MockingboardAudioSource.h" />
     <ClInclude Include="Machines\Apple2\Common\MockingboardCard.h" />
     <ClInclude Include="Devices\IAciaEndpoint.h" />
+    <ClInclude Include="Devices\ISerialChannel.h" />
     <ClInclude Include="Devices\SerialByteQueue.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2Controller.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2IwmPort.h" />
@@ -4467,6 +4508,9 @@
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlusAccelerator.h" />
+    <ClInclude Include="Machines\Apple2\Apple2gs\FpiClock.h" />
+    <ClInclude Include="Machines\Apple2\Apple2eGs\Apple2eGs.h" />
+    <ClInclude Include="Machines\Apple2\Apple2eGs\GsIoPage.h" />
     <ClInclude Include="Audio\AudioFileDecoder.h" />
     <ClInclude Include="Devices\BlockDevice\CassoBlockFirmware.h" />
     <ClInclude Include="Devices\BlockDevice\ICassoBlockUnit.h" />
@@ -4485,6 +4529,7 @@
     <None Include="CassoLink\Apple\SlotFinder.s" />
     <None Include="CassoLink\Apple\NetStack.s" />
     <None Include="CassoLink\Apple\Modules\Block.s" />
+    <None Include="CassoLink\Apple\Modules\Measure.s" />
     <None Include="CassoLink\Apple\Modules\RawWrite.s" />
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
     <None Include="CassoLink\Apple\Modules\Sider.s" />

@@ -363,7 +363,7 @@ private:
     ShellHistory                  m_history               { m_host, m_machine, m_cpuManager, m_settings, m_eventLogs, *this, m_viewModel };
     HistoryDivergence             m_divergence            { m_host, m_machine, m_cpuManager, m_history, *this, m_viewModel };
 
-    // The Disk II event log and the input log, recording from the start of
+    // The disk log and the input log, recording from the start of
     // the session on the History slot. Declared after the history it reads,
     // so it lets go of it first.
     DebugEventLogs                m_eventLogs             { m_machine };

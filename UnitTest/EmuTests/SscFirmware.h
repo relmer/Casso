@@ -62,6 +62,20 @@ public:
     }
 
 
+    //  The path of Apple's firmware, for a slot's configuration.
+    static std::string  RequirePath()
+    {
+        std::filesystem::path  path = std::filesystem::path (FixtureProvider().GetRoot()) / kpszFileName;
+
+
+
+        (void) Require();
+        path = std::filesystem::exists (path) ? path : PathResolver::GetDataFolder() / L"Devices" / L"SuperSerialCard" / kpszFileName;
+
+        return path.string();
+    }
+
+
     static std::vector<Byte>  MakeSignatureOnly (Byte id = kAppleId)
     {
         std::vector<Byte>  rom (SuperSerialCard::kFirmwareSize, 0xFF);

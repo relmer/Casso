@@ -26,7 +26,7 @@
 static constexpr Word  s_kScreenBlockMask     = 0x7F;
 static constexpr Word  s_kFirstScreenHoleByte = 0x78;
 
-// The soft switch page, the only one the I/O observer watches.
+// The soft switch page.
 static constexpr Word  s_kIoPage              = 0xC0;
 
 // The soft switches and the slots' space, where a write is I/O.
@@ -156,7 +156,7 @@ __declspec (noinline) Byte MemoryBus::ReadUnreported (Word address)
 
     m_ioAccesses += isIo ? 1 : 0;
 
-    return (isIo && m_ioObserver != nullptr) ? ReadObserved (address) : ReadUnobserved (address);
+    return IsObservedPage (address) ? ReadObserved (address) : ReadUnobserved (address);
 }
 
 
@@ -239,7 +239,7 @@ __declspec (noinline) Byte MemoryBus::ReadFromDevice (Word address)
 
     m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
 
-    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
+    if (IsObservedPage (address) && m_ioObserver->OnIoAccess (address, false, 0, value))
     {
         m_floatingBusValue = value;
         return value;
@@ -593,10 +593,29 @@ __declspec (noinline) void MemoryBus::WriteReported (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryBus::SetIoObserver
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetIoObserver (IIoAccessObserver * observer)
+{
+    constexpr Word  kLastSoftSwitch = 0xC0FF;
+
+
+
+    m_ioObserver   = observer;
+    m_lastObserved = (observer != nullptr && observer->IsSlotRomObserved()) ? kIoLast : kLastSoftSwitch;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsIoObserved
 //
-//  Whether the I/O observer took a write to the $C0xx page, so that no
-//  device sees it.
+//  Whether the I/O observer took a write, so that no device sees it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -606,7 +625,7 @@ bool MemoryBus::IsIoObserved (Word address, Byte value)
 
 
 
-    return m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, true, value, ignored);
+    return IsObservedPage (address) && m_ioObserver->OnIoAccess (address, true, value, ignored);
 }
 
 

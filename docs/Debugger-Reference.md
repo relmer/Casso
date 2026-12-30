@@ -67,10 +67,11 @@ do is documented here, with links there for the syntax.
 8. [Devices and logs](#devices-and-logs)
    - [Device panels](#device-panels)
    - [Disk II](#disk-ii)
+   - [The disk log](#the-disk-log)
    - [The Mockingboard](#the-mockingboard)
    - [Video and sound logs](#video-and-sound-logs)
    - [Serial and network logs](#serial-and-network-logs)
-   - [Drive, DOS, memory, interrupt, and device logs](#drive-dos-memory-interrupt-and-device-logs)
+   - [DOS, memory, interrupt, and device logs](#dos-memory-interrupt-and-device-logs)
    - [The input log](#the-input-log)
    - [The cassette deck](#the-cassette-deck)
 9. [Applesoft BASIC](#applesoft-basic)
@@ -851,7 +852,7 @@ work:
   constant taken from AppleWin's model, while real cards vary up to about three
   times as long, so the breakpoint would stop on an approximation.
 
-The [Disk II log](#disk-ii) lists the same events as they happen, whether or
+The [disk log](#the-disk-log) lists the same events as they happen, whether or
 not a breakpoint is set.
 
 ### Conditions
@@ -1951,13 +1952,14 @@ These rows put a device's state in words:
 The logs are in the **View > Logs** submenu, in the same sections as the device
 panels: the Disk II, input, video, sound, serial and network logs, and the
 [drive, DOS, memory, interrupt, and device
-logs](#drive-dos-memory-interrupt-and-device-logs).
+logs](#dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
-A chevron at the right of a heading opens the column's filter, as does Alt+Down
-on a heading that has the keyboard focus. Tab moves the focus from the list to
-its headings, and the Left and Right arrow keys move along them. Click a heading,
-or press Enter on it, to sort by its column. A column of a
+Point to a heading for a chevron at its right, which opens the column's filter.
+Tab moves the focus from the list to its headings, and the Left and Right arrow
+keys move along them. Alt+Down opens the filter of the heading with the focus.
+Click a heading, or press Enter on it, to sort by its column. An arrow at the top
+of the heading shows the order. A column of a
 few values, such as Source, Severity, Event or Track, lists each value its
 events show with a check box, and checking values lists only their rows. A
 column of numbers, such as Time, Cycle, Address or Interval, filters by Less
@@ -1984,25 +1986,64 @@ the last ending at the ruler's right edge. Only the selected drive's phases
 and motor are lit. In the rows under the drawing, the Head group lists the
 track, then the quarter track, then the phases in the same order.
 
-The **Disk II log** (Ctrl+Alt+L, D) shows an entry for each thing the controller
-does: the motor, a head step or bump, an address field, a sector read or
-written, the door and the drive selected, with a Severity of Info, Warning or
-Error. Its Slot and Drive columns show the card and its drive. Its Track,
-Sector and Volume columns show the event's place: the quarter
-track a step or a bump is at, an address or data field's numbers, and `?` for a
-number not read yet. Under the list, a hex view shows the bytes of the selected
-sectors, as in the [drive and DOS
-logs](#drive-dos-memory-interrupt-and-device-logs).
+The drives' reads, writes, and head movements are in [the disk
+log](#the-disk-log). To stop on them, see [disk
+breakpoints](#disk-breakpoints).
 
-The File column shows the file each sector is in. Casso finds it from the DOS
-3.3 catalog and track and sector lists, or the ProDOS directories and index
-blocks, that the program read or wrote before that sector, so a sector read
-ahead of them has no file. A seek is one row, from its first track to its last,
-and so are the address fields that pass on a track before the sector a program
-is waiting for. How to open these rows is in
-[one row for several entries](#one-row-for-several-entries).
+### The disk log
 
-To stop on these events, see [disk breakpoints](#disk-breakpoints).
+The **disk log** (Ctrl+Alt+L, D) lists what every drive does, in the order it
+happened: the Disk II's 5.25-inch drives, 3.5-inch drives, and hard disks. It
+also opens from the panels of those devices. Each row has a Severity of Info,
+Warning, or Error.
+
+- For a 5.25-inch drive, it shows the motor, a head step or bump, an address
+  field, a sector read or written, a disk inserted or ejected, and the drive
+  selected.
+- For a 3.5-inch drive, it shows the motor, a head step, a change of side, a
+  block read or written, and a disk inserted or ejected.
+- For a hard disk, it shows each block read or written and each other command,
+  such as a status check. If a command fails, its row shows the error. When you
+  change a drive's image, it shows a disk ejected and a disk attached.
+
+A row for a disk inserted, attached, or ejected shows the full path of the image
+file. If you insert a disk while another one is in the drive, a row for the disk
+that came out is first.
+
+The Drive column shows the drive, such as `5.25-inch drive 1`, `3.5-inch drive 2`,
+`SCSI ID 6`, or `ProFile`, and the Slot column shows its card. The Location column
+shows the place on the disk, such as `Track 17, sector 5`, `Track 17.25` for a
+head step to a quarter track, or `Block 412`. A `?` is a number not read yet.
+Sorting by Location puts tracks and sectors in order, and then blocks.
+
+The File column shows the file each sector or block is in. Casso finds it from
+the DOS 3.3 catalog and track and sector lists, or the ProDOS directories and
+index blocks, that the program read or wrote earlier. A sector or block
+read before them has no file.
+
+A seek is one row, from its first track to its last, and so are the address
+fields that pass on a track before the sector a program is waiting for. A file's
+blocks read one after another are one row, such as `Blocks 63-65`. How to open
+these rows is in [one row for several entries](#one-row-for-several-entries).
+
+When a program outside Casso changes the file of a disk that is in a drive, a
+row shows it, with the file's new date and what Casso did, such as
+`Work.dsk, saved 12/29/2026 3:41:04.417 PM. Casso loaded the new version.` For a
+hard disk or a 3.5-inch disk, Casso asks which version to use. Your answer
+starts the history again, so the log begins with a row that shows the answer.
+
+The graph over the list has a lane for each drive. The line is gray while a
+5.25-inch or 3.5-inch drive's motor is on, blue while it reads, and orange while it writes.
+Its height is the track or block, with the first one near the bottom and the last at the top. A drive that
+is off, or a hard disk that is idle, is at the very bottom. A mark across the lane is a
+disk inserted or ejected in green, a changed file in purple, a warning in
+yellow, or an error in red. Rest the pointer on a lane for the track, sector, or
+block. **Graph** on the bar hides it.
+
+Under the list, a hex view shows the bytes of the selected sectors and blocks.
+The parts of a DOS 3.3 VTOC, catalog sector, or track and sector list, and of a
+ProDOS directory or index block, are in labeled boxes, such as `Prev`, `Next`,
+and `Entry 3 HELLO`. Rest the pointer on a byte for its field.
 
 ### The Mockingboard
 
@@ -2096,16 +2137,16 @@ speech chip. A lane is up while its channel sounds, and higher for a higher
 note. A speech chip's lane is up from each phoneme to the next pause or power
 down, at the pitch its inflection sets. With more than one card, each lane
 shows the card's slot, such as `Slot 4 AY 1 A`. The tip shows each lane's note,
-noise, volume, or phoneme at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
-off with **Graph** on the bar.
+noise, volume, or phoneme at the pointer. Zoom the graph and select a region of
+it as you do in the serial log, and turn it off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
 of the display modes in one frame. The picture shows a band for each mode, with
 the blanking dimmed, and the frame's time under it. It is the frame at the
 pointer while you point to the graph, and otherwise the selected row's, with a
 mark at that row's place. Point to the picture for the mode, the scanline, and
-the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
-the bar hides both.
+the cycle. Zoom the graph and select a region of it as you do in the serial log.
+**Graph** on the bar hides both.
 
 Press Enter on a row, double-click it, or choose **Go to this point in history**
 from its menu to move the Wayback Machine to just after the access. The menu can
@@ -2135,22 +2176,51 @@ Each state is a band in its color with the state in it. A tick up is a send and
 a tick down is a receive.
 Sent bytes are orange and received bytes are blue in both logs.
 
-The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
-just after the newest row, or centers on the row the keyboard is on; the
-serial graph is of that row's port. Under the graph are the time it is at and
+The bar has a toggle for each lane, and Zoom in and Zoom out. The
+serial graph is of the selected row's port. Under the graph are the time it is at and
 how much time it is wide, with the number of bits that is at the port's baud
 rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
-horizontal wheel, or a drag with the middle button pans it. Drag across the
-graph to zoom to that part of it. The mouse's back and forward buttons, or
-Alt+Left and Alt+Right, move through the zooms. Zooming scrolls the list to the
-rows in that part of the graph and marks them in amber, with a bar at the left
-edge, a line above the first row and below the last, and a strip on the scroll
-bar. If there are no rows in that part, a line marks its place in the list. The
-graph has an amber bar under the same part. The
-marks stay while you select rows, until you zoom to another part of the graph or
-press Ctrl+0. Selecting a row outside them moves the graph to that row, and
-selecting one inside them moves it back. The graphs of the other logs do the
-same. Rest the pointer on the graph for the state
+horizontal wheel, or a drag with the middle button pans it. The mouse's back and
+forward buttons, or Alt+Left and Alt+Right, move through the zooms, and Ctrl+0
+resets the zoom. Selecting a row that isn't on the graph moves the graph to it.
+
+Drag across the graph to select a region, which is shown in amber. Drag either
+end of it to change its size, or drag anywhere else to select another. The region
+stays selected while you zoom, pan, and select rows. The list scrolls the
+region's first row to the top and marks the region's rows in amber, with a bar at
+the left edge, a line above the first row and below the last, and a strip on the
+scroll bar. If there are no rows in the region, a line marks its place in the
+list. Double-click the region, or choose **Zoom to region** on the bar, to fit it
+to the graph. **Clear region** on the bar, or Esc, clears it.
+
+From the keyboard, press Tab to get to the graph. The Left and Right arrow keys
+move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
+select a region from the cursor. Press Enter to zoom to the region.
+
+The graph shows the whole log until you zoom in. The **Timeline** strip over it
+always shows the whole log, with taller marks where there are more entries,
+and a window over the part that is on the graph. Drag the window to move the
+graph, or drag one of its ends to zoom. Click anywhere else on the strip to move
+the window there. Double-click the strip to show the whole log again. When the
+strip has the focus, Left and Right move the window, Up and Down zoom, Home and
+End go to the ends of the log, and Enter zooms out to all of it.
+
+The graphs of the other logs work the same way. To choose the lanes in one, use
+**Lanes** on its bar, or right-click a lane and choose **Hide**. **Show all lanes**
+brings them back. The serial and network logs also have **Hide** when you
+right-click a lane.
+
+To compare two logs, choose **Lanes from the sound log**, or another log, on the
+**Lanes** menu. The other log's lanes are drawn under this log's, over the same
+time. Rest the pointer on one for its state, or hide it as you do any other.
+Choose the command again to take them away. The lanes from a serial log are of
+the port with the newest row. A part of an added lane that is older than the
+rows Casso loaded for it is marked **not loaded**.
+
+To profile a region of a log, select it and choose **Show region in Profiler** on
+the bar. The Profiler opens with the region's cycles as its period.
+
+Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received. A line that is on, a byte in progress and an
@@ -2185,7 +2255,8 @@ the block's number, and whether the checksum or CRC is good:
 The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more `CAN`
 bytes are shown as `Transfer canceled`. A block that ends early is shown as
 `incomplete`. In the hex view, each field of a block is in a labeled box, such as
-`SOH`, `Blk`, `Data`, and `CRC`. Rest the pointer on a byte for its field's full
+`SOH`, `Blk`, `Data`, and `CRC`. The line ending and `XON` after a ZMODEM header
+are labeled `EOL` and `XON`. Rest the pointer on a byte for its field's full
 name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
 transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
@@ -2220,7 +2291,7 @@ themselves are in [Serial ports](Serial.md).
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
 
-### Drive, DOS, memory, interrupt, and device logs
+### DOS, memory, interrupt, and device logs
 
 Each of these opens from **View > Logs**, and all but the DOS and interrupt
 logs from their devices' panels too. A row shows the time, the cycle, the
@@ -2229,12 +2300,6 @@ follow a rewind or a seek as the other logs do, and go back as far as history.
 The memory, interrupt, and device logs also show the PC and the instruction there,
 where the program and not the hardware caused the entry.
 
-- The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
-  block, seeks, steps, ejects,
-  the motor, and errors. Rows for a 3.5-inch disk also show the track, side, and
-  sector. The File column shows the ProDOS file each block is in, from the
-  directories and index blocks the program read or wrote before it. A file's
-  blocks read one after another are one row, such as `Read blocks 63-65`.
 - The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
   calls: the call, its file, block, or track and sector, how long it took, and,
   if it fails, the error and what it means. A call for an open file shows the
@@ -2247,35 +2312,65 @@ where the program and not the hardware caused the entry.
   program reads and writes after the change. A change that one instruction makes again and again is one
   row with the number of times. The graph over the list has a lane for each
   language card switch, and for any other switch that was on in the time it
-  covers. Zoom, pan, and hide it as you do the sound log's.
-- The **interrupt log** shows each interrupt request a device makes and ends, and
-  each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
-  one row, with the cycles until the CPU took it, the cycles until it was cleared,
-  and how many the device makes a second. The Handler column shows the address
-  and symbol of the program's interrupt handler. That is the address in the
-  CPU's vector, or the one at `$03FE` when the vector is to Apple's ROM. The
-  ROM of a //c can end a mouse or serial interrupt without a jump to that
-  handler. A request for a movement of the mouse shows its directions.
+  covers. Zoom it, select a region of it, and hide it as you do the sound log's.
+- The **interrupt log** shows each interrupt a device requests, from the request to
+  the handler's RTI, in one row. It has [columns for the timing and a
+  graph](#the-interrupt-log).
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
   from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette,
   and a movement of the mouse are one row each.
 
+#### The interrupt log
+
+Each request is one row, with the instruction that was interrupted. Its Event is
+`Serviced`, `Not serviced` if the device ended the request first, or `Pending`.
+A request for a movement of the mouse shows its directions.
+
+| Column | What it shows |
+| ------ | ------------- |
+| Vector | The address the CPU's interrupt vector points to. |
+| Handler | The address and symbol of the program's interrupt handler. When the vector points to Apple's ROM, this is the address at `$03FE` for an IRQ, or `$03FC` for an NMI. |
+| Latency | Cycles from the request to the first instruction of the handler. Its tip shows how many of them were with interrupts disabled, to finish the instruction, for the CPU to start the interrupt, and in the ROM. |
+| Acknowledged | Cycles from the handler's first instruction until the handler clears the request. |
+| Handler time | Cycles from the handler's first instruction to the end of its RTI. When that RTI is to Apple's ROM, the tip shows how many more cycles the ROM ran before the interrupted program went on. |
+| Rate | How often the device requests an interrupt. |
+
+The ROM of a //c can end a mouse or serial interrupt without a jump to the
+program's handler. Turn off **Group entries** for a row for each step: the request, the
+handler's first instruction, the end of the request, and the RTI.
+
+The graph over the list has these lanes. Zoom it, select a region of it, and
+hide it as you do the sound log's.
+
+| Lane | What it shows |
+| ---- | ------------- |
+| One for each device | Up while the device requests an interrupt. |
+| Interrupts disabled | Up while the CPU's I flag is set, and yellow while an IRQ waits for it. |
+| In handler | Up while a handler runs, and higher for a handler inside another. The cycles in the ROM before and after the program's handler are gray. The label shows the part of the time on the graph that is spent in handlers. |
+| Handler stack size | The most bytes of the stack a handler uses. |
+| Latency | The latency of each interrupt, until the next one. The bottom of the lane is near the lowest latency on the graph and the top near the highest, and the label shows both, so small differences are visible. |
+| Scanline at handler start | The scanline the display is at when a handler starts. |
+| Warnings | A missed timer tick, a handler that ends without ending the request, and other problems. Rest the pointer on a mark for the text. |
+| BRK and reset | Each BRK and reset, when there are any. |
+
 #### One row for several entries
 
-In the Disk II, sound, input, network, drive, DOS, memory, interrupt, and device
+In the disk, sound, input, network, DOS, memory, interrupt, and device
 logs, entries that are parts of one thing are one row. Click its arrow, or press
 the Right arrow key, to show each entry under it, and the Left arrow key to hide
-them again. The row's tip shows the number of entries and the first of them.
+them again. The first entry is under the row too, so the bytes of the entries
+add up to the row's. The row's tip shows the number of entries and the first of
+them.
 Turn off **Group entries** on the bar to show every entry on a separate row.
 When a filter hides the row but not an entry under it, the log shows that entry
 on a row. In the DOS log, a call's row shows its result, so it has no arrow.
 
-Under the Disk II, drive, DOS, and device logs' lists, a hex view shows what the selected
+Under the disk, DOS, and device logs' lists, a hex view shows what the selected
 rows read, wrote, or printed, or the newest row's bytes when none is selected. They are
 the bytes at the time of the row, so two writes of the same block each show
 their data, also after a rewind or a seek. For a DOS call they are the bytes
-the program read or wrote, and the RWTS and drive rows after it show each
+the program read or wrote, and the rows of the disk log show each
 sector's or block's. A read or write that failed has no bytes. Drag the splitter
 to resize the hex view, and turn **Hex view** off on the bar to hide it.
 Right-click it to copy bytes.
@@ -2770,12 +2865,20 @@ the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, so its bars are single frames. A zoom into a period that was already
-profiled takes a moment at most. A drag across the timeline zooms in to
-exactly the time dragged over, and a drag with the middle button pans a zoomed
-timeline. The list and the flame graph always cover the time the timeline
-shows, whether the machine is paused or running. A profile counted by
-`PROFILE ON` with no history has only each frame's totals, so it can't be
-zoomed.
+profiled takes a moment at most. A drag with the middle button pans a zoomed
+timeline. The strip over the timeline shows the whole period, with a window over
+the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
+does.
+
+Drag across the timeline to select a region. The list and the flame graph then
+cover the region alone. Drag either end of it to change its size, or drag
+anywhere else to select another. The region stays selected while you zoom and
+pan. Double-click it, or choose **Zoom to region** on the bar, to fit it to the
+timeline. **Clear region** on the bar, or Esc, clears it. When no region is
+selected, the list and the flame graph cover the time on the timeline, whether the
+machine is paused or running. A profile counted by `PROFILE ON` with no
+history has only each frame's totals, so it can't be zoomed, and you can't select a
+region of it.
 
 The flame graph draws Top level across the top and each routine under its
 caller, as wide as its total: a click selects a routine, outlining its bar,
@@ -2788,7 +2891,10 @@ its period don't change.
 
 Ctrl+Plus, Ctrl+Minus, and Ctrl+0 zoom the timeline from anywhere in the pane.
 While the flame graph has the focus, from a click or Tab, they zoom it instead,
-around the selected bar. Left and Right pan whichever of the two has the focus.
+around the selected bar. On the timeline, Left and Right move a cursor, and
+with Ctrl they take bigger steps. Hold Shift to select a region from the
+cursor, and press Enter to zoom to it. On the flame graph, Left and Right pan it.
+Shift+Left and Shift+Right pan it from anywhere else in the pane.
 
 Each zoom and pan is a step that the mouse's back
 and forward buttons, or Alt+Left and Alt+Right, move through, as in a
@@ -3507,7 +3613,7 @@ second key may be pressed with the first key's Ctrl and Alt down.
 | Trace | Ctrl+Alt+T |
 | Heat map | Ctrl+Alt+H |
 | Heat map ranges | Ctrl+Alt+Shift+H |
-| Disk II log, Input log | Ctrl+Alt+L, D and Ctrl+Alt+L, I |
+| Disk log, Input log | Ctrl+Alt+L, D and Ctrl+Alt+L, I |
 | BASIC program | Ctrl+Alt+P, P |
 
 Bookmarks have Visual Studio's Ctrl+K chords in every scheme; see

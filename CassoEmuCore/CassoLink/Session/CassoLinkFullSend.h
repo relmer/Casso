@@ -21,8 +21,7 @@ class CassoLinkSession;
 //  CassoLinkFullSend
 //
 //  A Full Send as one operation on the session's thread: FullSendSession over
-//  the link. A flag here has Cancel between requests, as the host clears its
-//  flag when its next request starts.
+//  the link.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,12 +30,12 @@ class CassoLinkFullSend : public IFullSendLink
 public:
     explicit CassoLinkFullSend (CassoLinkSession & session);
 
-    HRESULT  Run           (LinkOperation & operation);
-    void     RequestCancel () { m_canceled = true; }
+    HRESULT  Run (LinkOperation & operation);
 
     bool                        HasDrive         (int drive) override;
     std::vector<FullSendDrive>  GetBlockDrives   () override;
     HRESULT                     ReadBlocks       (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError) override;
+    void                        SetBlockProgress (uint32_t done, uint32_t total) override { m_blocksDone = done; m_blocksTotal = total; }
     HRESULT                     GetBlockCount    (int drive, uint32_t & outBlocks) override;
     HRESULT                     ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
     HRESULT                     ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
@@ -98,12 +97,15 @@ private:
 
     CassoLinkSession   & m_session;
     LinkOperation      * m_operation = nullptr;
-    std::atomic<bool>    m_canceled  { false };
     bool                 m_verifying = false;
     bool                 m_measuring = false;
     bool                 m_barFull   = false;   // the next request draws the drive's bar full
     FullSendScreen       m_lastScreen;
     FullSendStatus       m_status    { GetSeconds, GetClockTime };
+
+    //  A 3.5-inch disk's read: the blocks before the next request, and in all.
+    uint32_t  m_blocksDone  = 0;
+    uint32_t  m_blocksTotal = 0;
 
     //  The 3.5-inch drives, by drive number from FullSendDrive::kFirstBlockDrive.
     std::map<int, CassoLinkBlockDevice>  m_disks35;

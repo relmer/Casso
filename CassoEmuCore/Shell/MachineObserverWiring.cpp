@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/MachineObserverWiring.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -107,9 +107,9 @@ void MachineObserverWiring::AttachCommEventSink (ICommEventSink * sink)
 {
     m_commSink = sink;
 
-    for (Acia6551 * acia : m_parts.refs.serialChips)
+    for (ISerialChannel * port : m_parts.refs.serialChips)
     {
-        acia->SetCommEventSink (sink);
+        port->SetCommEventSink (sink);
     }
 
     if (m_parts.refs.uthernet != nullptr)
@@ -175,17 +175,17 @@ void MachineObserverWiring::DescribeInterruptSources()
 
 
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * channel : refs.serialChips)
     {
-        port = acia->GetCommPort();
+        port = channel->GetCommPort();
 
-        if ((port & Acia6551::kCommPortBuiltIn) != 0)
+        if ((port & ISerialChannel::kCommPortBuiltIn) != 0)
         {
-            controller.DescribeSource (acia->GetIrqSource(), IrqDevice::Serial, 0, (Byte) (port & ~Acia6551::kCommPortBuiltIn));
+            controller.DescribeSource (channel->GetIrqSource(), IrqDevice::Serial, 0, (Byte) (port & ~ISerialChannel::kCommPortBuiltIn));
         }
         else
         {
-            controller.DescribeSource (acia->GetIrqSource(), IrqDevice::Serial, port, 0);
+            controller.DescribeSource (channel->GetIrqSource(), IrqDevice::Serial, port, 0);
         }
     }
 

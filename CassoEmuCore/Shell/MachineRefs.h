@@ -79,10 +79,10 @@ struct MachineRefs
     // the //e the CxxxRomRouter calls it.
     class ExpansionRomBus *       expansionRomBus  = nullptr;
 
-    // Every 6551 the machine has, the //c's built-in ports and any Super
-    // Serial Card's, ticked once per instruction so their character timing
+    // Every serial port the machine has, the //c's built-in ports and any
+    // Super Serial Card's, ticked once per instruction so their character timing
     // follows the CPU clock.
-    std::vector<class Acia6551 *> serialChips;
+    std::vector<class ISerialChannel *> serialChips;
 
     // Every parallel printer card and every Super Serial Card in a slot.
     // `superSerialCard` is the first of the second.
@@ -128,6 +128,7 @@ struct MachineRefs
     // it is -- everything downstream reads this rather than casting its way
     // back down the device vector looking for it.
     class LanguageCard *          languageCard     = nullptr;
+    class GsIoPage *              gsIoPage         = nullptr;    // Apple2eGs only
 
     // The //e-and-later halves of the two devices above: the same
     // objects as `softSwitches` / `keyboard` when the machine has the

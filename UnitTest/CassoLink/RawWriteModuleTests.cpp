@@ -13,6 +13,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -284,6 +285,57 @@ public:
             AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) position, stream, CassoLinkHost::GetTrackPercents ((Byte) (position / 4)), status));
             Assert::AreEqual ((Byte) 0, status.error);
             Assert::IsTrue (PlacedProgramRig::FindBits (bits, PlacedProgramRig::GetTrackBits (rig, position)) >= 0, std::format (L"Position {}'s bits", position).c_str());
+        }
+    }
+
+
+    //  A read or a write between two half tracks ends with the arm on the
+    //  half track the program has it on, so the next step down starts from the
+    //  phase below it, not from the one opposite, which pulls neither way. The
+    //  arm was then two tracks from where the next writes were meant to be.
+    TEST_METHOD (AReadOrWriteOfAQuarterTrack_LeavesTheArmOnItsHalfTrack)
+    {
+        static constexpr size_t  kBytes   = 200;
+        static constexpr int     kQuarter = 81;
+        static constexpr int     kNext    = 40;
+
+        for (bool isWrite : { false, true })
+        {
+            PlacedProgramRig   rig;
+            std::vector<Byte>  module;
+            std::vector<Byte>  bytes;
+            RawWriteStream     stream;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+            std::wstring       label  = isWrite ? L"A write" : L"A read";
+            Disk2Controller  & drive  = *rig.machine.GetRefs().diskController;
+
+
+
+            stream.values.assign (kBytes, 0xFF);
+            stream.zeros.assign  (kBytes, (Byte) RawWriteStream::kSyncZeros);
+            rig.SetDriveRunning();
+
+            if (isWrite)
+            {
+                AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+                AssertSucceeded (rig.host->EnsureModule (module));
+                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) kQuarter, stream, CassoLinkHost::GetTrackPercents ((Byte) (kQuarter / 4)), status));
+            }
+            else
+            {
+                AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+                AssertSucceeded (rig.host->EnsureModule (module));
+                AssertSucceeded (rig.host->CaptureQuarterTrack (1, (Byte) kQuarter, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
+            }
+
+            Assert::AreEqual ((Byte) 0, status.error, label.c_str());
+            Assert::AreEqual (kQuarter - 1, drive.GetLines().GetQuarterTrack(), (label + L" ends on the half track").c_str());
+
+            AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+            AssertSucceeded (rig.host->EnsureModule (module));
+            AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) kNext, stream, CassoLinkHost::GetTrackPercents ((Byte) (kNext / 4)), status));
+            Assert::AreEqual (kNext, drive.GetLines().GetQuarterTrack(), (label + L", and the write after it is on its track").c_str());
         }
     }
 

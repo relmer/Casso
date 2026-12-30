@@ -108,7 +108,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_HELP_CHECK_UPDATES,         MainMenuId::Help,    L"&Check for updates..."                              },
     { IDM_HELP_ABOUT,                 MainMenuId::Help,    L"&About Casso..."                                    },
     { IDM_MACHINE_STEP,               MainMenuId::Debug,   L"&Step"                                              },
-    { IDM_VIEW_DISK2_LOG,             MainMenuId::Debug,   L"&Disk II log"                                       },
+    { IDM_VIEW_DISK2_LOG,             MainMenuId::Debug,   L"&Disk log"                                          },
     { IDM_VIEW_INPUT_LOG,             MainMenuId::Debug,   L"&Input log"                                         },
     { IDM_VIEW_DEBUGGER,              MainMenuId::Debug,   L"Debugger..."                                        },
     { IDM_DEBUG_RESTART,              MainMenuId::Debug,   L"&Restart under debugger"                            },

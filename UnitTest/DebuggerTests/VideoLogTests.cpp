@@ -6,6 +6,7 @@
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 #include "Ui/Debugger/Panes/VideoFrameView.h"
 #include "Ui/Debugger/Panes/VideoGraphPart.h"
 #include "Ui/Debugger/Panes/VideoLogRuns.h"
@@ -249,6 +250,33 @@ namespace VideoLogTests
         }
 
 
+        //  A switch's line is the same wherever the row the graph is read from
+        //  is, and a reset ends it.
+        TEST_METHOD (AResetDoesntCutTheLanesShort)
+        {
+            constexpr size_t       kText = 0;
+            std::vector<IoLogRow>  rows  = MakeSplit (3);
+            std::vector<CommLane>  lanes;
+            IoLogRow               reset;
+            uint64_t               first = (uint64_t) kFrame;
+            uint64_t               last  = 5 * (uint64_t) kFrame;
+
+
+
+            reset.kind        = DebugLogRowKind::Reset;
+            reset.position    = 2 * (uint64_t) kFrame - 5;
+            reset.cycle       = reset.position;
+            reset.event.cycle = reset.position;
+            rows.insert (rows.begin() + 2, reset);
+
+            VideoGraphPart::BuildLanes (rows, UINT64_MAX, first, last, lanes);
+
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], first + 170 * kLine),     L"before the reset");
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], 3 * first + 170 * kLine), L"after it");
+            Assert::IsNotNull (CommGraph::FindSegment (lanes[kText], last - 1),                L"up to the end");
+        }
+
+
         TEST_METHOD (EachSwitchHasALane)
         {
             constexpr size_t       kText  = 0;
@@ -260,7 +288,7 @@ namespace VideoLogTests
 
 
 
-            VideoGraphPart::BuildLanes (rows, 3, UINT64_MAX, first, last, lanes);
+            VideoGraphPart::BuildLanes (rows, UINT64_MAX, first, last, lanes);
 
             Assert::AreEqual ((size_t) 8, lanes.size());
             Assert::AreEqual (std::wstring (L"TEXT"),  lanes[kText].name);
@@ -336,10 +364,14 @@ namespace VideoLogTests
 
             pane.OpenRepeats (1, true);
             pane.Refresh();
-            Assert::AreEqual ((size_t) 7, pane.GetView().size(), L"and the first one's other four");
+            Assert::AreEqual ((size_t) 8, pane.GetView().size(), L"and the first one's five");
 
             pane.ProvideRow (1, cells);
             Assert::IsTrue (cells[IoLogPane::kRepeats].twisty == DxuiListView::Cell::Twisty::Expanded);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[IoLogPane::kRepeats].twisty == DxuiListView::Cell::Twisty::None);
+            Assert::AreEqual (std::wstring(), cells[IoLogPane::kRepeats].text, L"the first of the five is one frame");
 
             pane.OpenRepeats (3, false);
             pane.Refresh();
@@ -481,7 +513,7 @@ namespace VideoLogTests
             picture = log->GetGraphPart()->GetFrameView().GetBounds();
             rows    = list->GetBounds();
 
-            Assert::IsTrue   (graph.right < picture.left && graph.top == picture.top && graph.bottom == picture.bottom, L"beside each other");
+            Assert::IsTrue   (graph.right < picture.left && graph.top == picture.top + LogOverview::kHeightDip && graph.bottom == picture.bottom, L"beside each other");
             Assert::IsTrue   (rows.top >= graph.bottom && rows.left == graph.left && rows.right == picture.right, L"with the list under both");
             Assert::AreEqual ((size_t) 3, log->GetGraphPart()->GetFrameView().GetSpans().size(), L"the last whole frame with no row selected");
             Assert::IsFalse  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
@@ -494,10 +526,10 @@ namespace VideoLogTests
 
             //  The frame at the pointer while it is on the graph, whose rows
             //  have no more in them than the frame's.
-            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { graph.right - 2, (graph.top + graph.bottom) / 2 } });
-            Assert::IsFalse (log->GetGraphPart()->GetFrameView().GetMark().has_value(), L"the pointer's frame and not the selected row's");
+            (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Move, .positionDip = { (graph.left + graph.right) / 2, (graph.top + graph.bottom) / 2 } });
+            Assert::AreEqual ((uint32_t) (log->GetGraphPart()->GetGraph().GetCycleAtX ((graph.left + graph.right) / 2) % kFrame), log->GetGraphPart()->GetFrameView().GetMark().value_or (0), L"the pointer's place in its frame");
             (void) log->RouteContentMouse ({ .kind = DxuiMouseEventKind::Leave });
-            Assert::IsTrue  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
+            Assert::AreEqual (160 * kLine, log->GetGraphPart()->GetFrameView().GetMark().value_or (0), L"the selected row's again");
 
             middle = { (picture.left + picture.right) / 2, (picture.top + picture.bottom) / 2 };
             Assert::IsTrue (log->GetGraphPart()->GetFrameView().TryGetTipAt (middle, tip));

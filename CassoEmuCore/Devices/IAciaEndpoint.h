@@ -12,22 +12,22 @@ struct SerialLineFormat;
 //
 //  IAciaEndpoint
 //
-//  Whatever is plugged into a 6551's serial connector: a host file, a
-//  loopback plug, a PC COM port, a TCP connection or a modem.
+//  Whatever is plugged into a serial chip's connector: a host file, a
+//  loopback plug, a PC COM port, a TCP connection, or a modem.
 //
-//  The 6551 calls these on the emulation thread. An endpoint that forwards
+//  The chip calls these on the emulation thread. An endpoint that forwards
 //  to another thread copies what it is passed and returns at once.
 //
-//  A byte source sends its bytes through Acia6551::EnqueueReceivedBytes, safe
-//  from any thread. A host link (IsHostLink) is polled by the chip on the
-//  emulation thread while the machine is live, and sends what it brings in
-//  through the chip's host-input methods (Acia6551::ReceiveFromHost,
+//  A byte source sends its bytes through ISerialChannel::EnqueueReceivedBytes,
+//  safe from any thread. A host link (IsHostLink) is polled by the chip on
+//  the emulation thread while the machine is live, and sends what it brings in
+//  through the port's host-input methods (ISerialChannel::ReceiveFromHost,
 //  SetHostLines, NoteHostConnection), which journal it. A host link treats
 //  OnModemControlChanged, OnBreakChanged and OnFormatChanged as the state to
 //  apply on its next poll, so a replay, which is never polled, changes
 //  nothing on the PC.
 //
-//  Endpoints are caller-owned; the ACIA never deletes its endpoint.
+//  Endpoints are caller-owned; the chip never deletes its endpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

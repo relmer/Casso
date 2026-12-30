@@ -26,12 +26,17 @@ public:
 
     void         Clear   ();
 
-    //  A sector by its number in its address field, and its bytes.
-    void         Add     (int track, int sector, std::span<const Byte> bytes);
+    //  A sector by its number in its address field, its bytes, and the log's
+    //  row that has them. Returns the row with the other half of its ProDOS
+    //  block, once the block is whole.
+    std::optional<size_t>  Add (int track, int sector, std::span<const Byte> bytes, size_t row = 0);
 
     //  "HELLO", "HELLO track and sector list", "Catalog", "/WORK/NET", or
     //  empty.
     std::string  GetName (int track, int sector) const;
+
+    //  What a sector is, without its place, or none if that isn't known.
+    std::optional<LogBlock>  GetBlock (int track, int sector) const;
 
 private:
     enum class Kind { Data, List, Catalog, Vtoc };
@@ -50,6 +55,13 @@ private:
         int       half  = 0;
     };
 
+    //  The bytes of half a block, and the log's row with them.
+    struct HalfBytes
+    {
+        std::vector<Byte>  bytes;
+        size_t             row = 0;
+    };
+
     static int   GetDosSector (int physical);
     static Half  GetHalf      (int track, int physical);
     static bool  IsVtoc       (Place place, std::span<const Byte> bytes);
@@ -58,9 +70,10 @@ private:
     void  AddDos      (Place place, std::span<const Byte> bytes);
     void  AddCatalog  (std::span<const Byte> bytes);
     void  AddList     (const std::string & name, std::span<const Byte> bytes);
-    void  AddHalf     (const Half & half, std::span<const Byte> bytes);
+
+    std::optional<size_t>  AddHalf (const Half & half, std::span<const Byte> bytes, size_t row);
 
     std::map<Place, Role>                                m_roles;
     ProDosFileMap                                        m_blocks;
-    std::map<uint32_t, std::array<std::vector<Byte>, 2>>  m_halves;     // the bytes of the blocks not whole yet
+    std::map<uint32_t, std::array<HalfBytes, 2>>         m_halves;     // the bytes of the blocks not whole yet
 };

@@ -77,6 +77,9 @@ public:
 //  before anything is pushed. It is apart from the opcode watch, so it can be
 //  on while history, which has the watch, is off.
 //
+//  For the interrupt log it also gets each CLI, SEI, and PLP that changes the I
+//  flag, each BRK before anything is pushed, and each RTI at its end.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ICpuCallSink
@@ -88,7 +91,10 @@ public:
     virtual void  OnReturn    (Word pc)              = 0;
     virtual void  OnInterrupt (Word pc, bool isNmi)  = 0;
     virtual void  OnJump      (Word, Word)           {}
-    virtual void  OnBreak     (Word)                 {}
+
+    virtual void  OnIrqMask         (bool isDisabled)                    { UNREFERENCED_PARAMETER (isDisabled); }
+    virtual void  OnBreak           (bool wasDisabled)                   { UNREFERENCED_PARAMETER (wasDisabled); }
+    virtual void  OnInterruptReturn (bool wasDisabled, bool isDisabled)  { UNREFERENCED_PARAMETER (wasDisabled); UNREFERENCED_PARAMETER (isDisabled); }
 };
 
 
@@ -102,7 +108,7 @@ public:
 //  What a CPU's opcode fetches go to: the opcode watch, the fetch sink and
 //  the trace. IsObserved is the one test the fetch path makes per
 //  instruction; it is false while none of them is on. The call sink is
-//  tested only by JSR, JMP, RTS, RTI, BRK and an interrupt.
+//  tested only by JSR, JMP, RTS, RTI, CLI, SEI, PLP, BRK, and an interrupt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -179,11 +185,28 @@ public:
         }
     }
 
-    __forceinline void  ObserveBreak (Word pc)
+    // The I flag before a CLI, SEI, or PLP and after it.
+    void  ObserveIrqMask (bool wasDisabled, bool isDisabled)
+    {
+        if (m_callSink != nullptr && wasDisabled != isDisabled)
+        {
+            m_callSink->OnIrqMask (isDisabled);
+        }
+    }
+
+    void  ObserveBreak (bool wasDisabled)
     {
         if (m_callSink != nullptr)
         {
-            m_callSink->OnBreak (pc);
+            m_callSink->OnBreak (wasDisabled);
+        }
+    }
+
+    void  ObserveInterruptReturn (bool wasDisabled, bool isDisabled)
+    {
+        if (m_callSink != nullptr)
+        {
+            m_callSink->OnInterruptReturn (wasDisabled, isDisabled);
         }
     }
 

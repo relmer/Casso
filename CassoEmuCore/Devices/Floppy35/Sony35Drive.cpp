@@ -134,6 +134,11 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
 
     m_diskSwitched = true;
 
+    if (m_onLoad)
+    {
+        m_onLoad (true, GetImagePath());
+    }
+
 Error:
     return hr;
 }
@@ -173,6 +178,11 @@ HRESULT Sony35Drive::Eject()
     if (!newPath.empty() && m_onMove)
     {
         m_onMove (path, newPath, reason, false);
+    }
+
+    if (m_onLoad)
+    {
+        m_onLoad (false, path);
     }
 
 Error:
@@ -647,10 +657,21 @@ void Sony35Drive::SetPhases (bool ca0, bool ca1, bool ca2, bool lstrb)
 //
 //  SetEnabled
 //
+//  The controller counts its cells from the time it enables the drive, so the
+//  part of a cell turned before that is dropped. Added to the controller's
+//  partial cell, it could make a whole one, and TurnUnread would then pass
+//  over a cell in the middle of a sector being read or written.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Sony35Drive::SetEnabled (bool isEnabled)
 {
+    if (isEnabled && !m_enabled)
+    {
+        TurnUnread();
+        m_unreadNs = 0;
+    }
+
     if (isEnabled)
     {
         m_offLeftNs = 0;

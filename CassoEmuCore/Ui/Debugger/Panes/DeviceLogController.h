@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 class DeviceLogPane;
+class InterruptGraphPart;
 class LogHexPart;
 
 
@@ -15,10 +16,10 @@ class LogHexPart;
 //
 //  DeviceLogController
 //
-//  The drive, DOS, memory, interrupt or device log. Its bar has Find; its
-//  columns' chevrons filter its rows. The drive, DOS and device logs also have
+//  The DOS, memory, interrupt or device log. Its bar has Find; its
+//  columns' chevrons filter its rows. The DOS and device logs also have
 //  a hex view of the bytes their selected rows read, wrote or printed, and the
-//  memory log has a graph of the map's switches.
+//  memory and interrupt logs have a graph.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -43,6 +44,7 @@ public:
     bool                          Tick                (int64_t nowMs) override;
     bool                          RouteContentMouse   (const DxuiMouseEvent & ev) override;
     void                          AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    void                          BuildLanes          (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
 
 protected:
     std::wstring       GetModelText     (bool isSelectedOnly) const override;
@@ -53,6 +55,7 @@ protected:
     size_t             GetTextColumn    () const override;
     void               SetMenus         () override {}
     IEventLogFilter  * GetColumnFilters () const override;
+    ILogCycles       * GetCycles        () const override;
 
 private:
     static const wchar_t *  GetPaneId    (DebugLogKind kind);
@@ -65,4 +68,5 @@ private:
     IPanePlaces                     & m_panePlaces;
     std::unique_ptr<DeviceLogPane>    m_model;
     std::unique_ptr<LogHexPart>       m_hex;
+    InterruptGraphPart              * m_interruptGraph = nullptr;     // m_laneGraph, in the interrupt log
 };

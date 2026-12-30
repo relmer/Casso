@@ -31,35 +31,19 @@ static constexpr LogLanes::Switch  s_kMemoryLanes[] =
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MemoryGraphPart::IsGraphRow
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MemoryGraphPart::IsGraphRow (const IoLogRow & row) const
-{
-    return LogLanes::IsEntry (row, IoLogKind::Memory);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  MemoryGraphPart::AddLanes
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryGraphPart::AddLanes (
     const Rows             & rows,
-    size_t                   anchor,
     uint64_t                 before,
     uint64_t                 first,
     uint64_t                 last,
     std::vector<CommLane>  & outLanes,
     std::vector<bool>      & outShown)
 {
-    LogLanes::BuildSwitches (rows, IoLogKind::Memory, s_kMemoryLanes, anchor, before, first, last, outLanes);
+    LogLanes::BuildSwitches (rows, IoLogKind::Memory, s_kMemoryLanes, before, first, last, outLanes);
 
     if (rows.empty())
     {

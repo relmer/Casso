@@ -635,6 +635,75 @@ public:
     }
 
 
+    //  A dense list has the sort arrow above the title, as a taller one does. A
+    //  filter button is there only under the pointer, with the keyboard, or
+    //  while its column is filtered.
+    TEST_METHOD (ADenseHeadingIsAsFileExplorersIs)
+    {
+        static constexpr float           kDenseFontDip   = 12.0f;
+        static constexpr int             kDenseHeaderDip = 22;
+        MockDxuiPainter                  painter;
+        MockDxuiTextRenderer             text;
+        MockDxuiTheme                    theme;
+        DxuiListView                     list;
+        DxuiDpiScaler                    scaler;
+        DxuiKeyEvent                     key;
+        DxuiMouseEvent                   mouse;
+        std::vector<RecordedPaintCall>   lines;
+        auto                             paint = [&]
+        {
+            painter.Reset();
+            lines.clear();
+            list.Paint (painter, text, theme);
+            std::ranges::copy_if (painter.Calls(), std::back_inserter (lines), [] (const RecordedPaintCall & call) { return call.kind == RecordedPaintKind::DrawLine; });
+
+            return lines.size();
+        };
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetFontSizeDip       (kDenseFontDip);
+        list.SetColumns           ({ DxuiListView::Column { L"Name", 200 }, DxuiListView::Column { L"Kind", 100 } });
+        list.SetShowHeader        (true);
+        list.SetHeaderHeightDip   (kDenseHeaderDip);
+        list.SetRows              ({ { DxuiListView::Cell { L"a", false }, DxuiListView::Cell { L"Memory", false } } });
+        list.SetColumnFilter      (1, true, false);
+        list.SetKeyboardColumnNav (true);
+        list.SetSortIndicator     (1, false);
+        list.Layout               (RECT { 0, 0, 600, 400 }, scaler);
+
+        Assert::AreEqual ((size_t) 2, paint(), L"the arrow's two strokes and no button");
+        Assert::AreEqual (250.0f, lines[0].x + lines[0].width, 0.6f, L"the arrow is at the heading's middle");
+        Assert::IsTrue   (lines[0].y + lines[0].height <= 4.0f, L"and at its top");
+
+        mouse.kind        = DxuiMouseEventKind::Move;
+        mouse.positionDip = { 220, kDenseHeaderDip / 2 };
+        (void) list.AsControl().OnMouse (mouse);
+        Assert::AreEqual ((size_t) 4, paint(), L"the button, under the pointer");
+
+        mouse.positionDip = { 220, 300 };
+        (void) list.AsControl().OnMouse (mouse);
+        Assert::AreEqual ((size_t) 2, paint());
+
+        key.kind = DxuiKeyEventKind::Down;
+        key.vk   = VK_TAB;
+        (void) list.OnKey (key);
+        (void) list.OnKey (key);
+        key.vk   = VK_RIGHT;
+        (void) list.OnKey (key);
+        Assert::AreEqual (1, list.GetFocusedHeaderColumn());
+        Assert::AreEqual ((size_t) 4, paint(), L"with the keyboard");
+
+        list.SetFocusedHeaderColumn (-1);
+        Assert::AreEqual ((size_t) 2, paint());
+
+        list.SetColumnFilter (1, true, true);
+        Assert::AreEqual ((size_t) 4, paint(), L"filtered");
+    }
+
+
     //  A column fitted by counting characters makes room for an icon ahead
     //  of a cell's text, as the trace's "next" row has the PC's marker, when
     //  that row comes after the column was first fitted.

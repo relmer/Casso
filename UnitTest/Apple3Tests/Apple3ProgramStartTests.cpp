@@ -179,6 +179,38 @@ public:
     }
 
 
+    TEST_METHOD (SosCall_IsLoggedWithTheHandlerOfTheBrkVector)
+    {
+        constexpr Word                                kBrkVector = 0xFFFE;
+        constexpr Word                                kSosEntry  = 0xEE00;
+        constexpr Word                                kPageThree = 0x03F0;
+        Rig                                           rig;
+        const DebugEventCache<IoEvent>              & cache      = rig.logs.GetIoCache (IoLogKind::Interrupt);
+        std::vector<DebugEventCache<IoEvent>::Entry>  entries;
+        size_t                                        count      = 0;
+
+
+
+        rig.Put (kBrkVector, { (Byte) kSosEntry, (Byte) (kSosEntry >> 8) });
+        rig.Put (kPageThree, { 0x34, 0x12 });
+        rig.Call (kOpenCall, ".D1/SOS.INTERP");
+
+        cache.CopySpan (0, UINT64_MAX, entries);
+
+        for (const DebugEventCache<IoEvent>::Entry & entry : entries)
+        {
+            if (entry.event.kind == IoEventKind::InterruptBreak)
+            {
+                count++;
+                Assert::AreEqual (kSosEntry, entry.event.turnedOn);
+                Assert::AreEqual (Word (0),  entry.event.turnedOff, L"an Apple II's vector on page $03 isn't one here");
+            }
+        }
+
+        Assert::AreEqual (size_t (1), count);
+    }
+
+
     TEST_METHOD (Interpreter_NotFound_DoesNotStart)
     {
         constexpr Byte  kFileNotFound = 0x46;

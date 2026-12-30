@@ -268,6 +268,8 @@ private:
     uint32_t  GetShiftPeriod () const;
     void      SetFlag        (Byte flag);
     void      SetFlagAt      (Byte flag, uint32_t cyclesAhead);
+    bool      IsFlagSet      (Byte flag) const { return (m_ifr & flag) != 0; }
+    void      NoteMissed     (Byte flag, uint32_t count);
     void      ClearFlag      (Byte flag);
     void      UpdateIrq      ();
     void      UpdateIrqAt    (uint32_t cyclesAhead);
@@ -361,6 +363,7 @@ __forceinline void Via6522::TickTimer1 (uint32_t cycles)
     int64_t   remaining      = cycles;
     int64_t   sinceUnderflow = 0;
     int64_t   into           = 0;
+    uint32_t  missed         = 0;
 
 
 
@@ -381,7 +384,10 @@ __forceinline void Via6522::TickTimer1 (uint32_t cycles)
 
         if (m_t1Armed)
         {
-            SetFlagAt (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
+            missed = (IsFlagSet (kIrqTimer1) ? 1 : 0) + (freeRun ? static_cast<uint32_t> (sinceUnderflow) / static_cast<uint32_t> (period) : 0);
+
+            NoteMissed (kIrqTimer1, missed);
+            SetFlagAt  (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
 
             if (!freeRun)
             {

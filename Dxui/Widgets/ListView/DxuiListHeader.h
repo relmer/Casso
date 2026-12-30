@@ -75,7 +75,7 @@ public:
     //  share of its font.
     static constexpr float  s_kFilterGlyphDip = 12.0f;
     static constexpr float  s_kSortGlyphDip   = 10.0f;
-    static constexpr float  s_kSortAboveDip   = 8.0f;
+    static constexpr float  s_kSortAboveDip   = 2.0f;
     static constexpr float  s_kTitleLineEm    = 1.3f;
 
     //  File Explorer's box in the name column's header, with item check

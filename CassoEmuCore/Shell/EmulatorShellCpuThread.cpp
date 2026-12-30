@@ -364,6 +364,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // history is found by its path. History starts again after the change.
     if (isSaved)
     {
+        m_machine.GetHostInput().DeferFileChanges();
         m_debugger->GetHistory().StopRecording();
     }
 
@@ -394,6 +395,11 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     if (isDiscard || isSaved)
     {
         m_debugger->GetHistory().StartRecording();
+    }
+
+    if (isSaved)
+    {
+        m_machine.GetHostInput().RecordDeferredFileChanges();
     }
 }
 
@@ -878,7 +884,7 @@ void EmulatorShell::ApplyLoadTurbo()
 
 void EmulatorShell::UpdateAcceleratorSlowdown()
 {
-    Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    ICpuClockScaler         * accelerator = m_machine.GetAccelerator();
     Apple3System            * apple3      = m_machine.GetApple3();
     const void              * source      = (accelerator != nullptr) ? static_cast<const void *> (accelerator) : apple3;
     AcceleratorSpeedSample    sample;

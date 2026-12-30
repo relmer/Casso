@@ -39,6 +39,9 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\RawWrite.s">
       <Symbol>s_kRawWriteModuleSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)Modules\Measure.s">
+      <Symbol>s_kMeasureModuleSource</Symbol>
+    </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)VirtualDrive.s">
       <Symbol>s_kVirtualDriveSource</Symbol>
     </CassoAppleSource>

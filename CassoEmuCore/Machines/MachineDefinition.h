@@ -68,6 +68,9 @@ struct MachineDefinition
 
     //  The machine's bit in a WOZ image's compatible-hardware field.
     uint16_t                     wozHardwareFlag = 0;
+
+    //  A machine for testing, left out of the lists of machines by default.
+    bool                         isExperimental = false;
     //  The drives built into the machine, and whether its RAM is banked
     //  behind a memory map, with the `memory` values it accepts and the
     //  external drives its drive port takes.

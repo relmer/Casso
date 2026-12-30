@@ -525,7 +525,7 @@ namespace SuperSerialCardMachineTestNs
         TEST_METHOD (APrinter_RaisesTheLinesADeviceBeforeItLeftLow)
         {
             TestMachine  machine ("Apple2c");
-            Acia6551   & acia    = *machine.GetRefs().serialChips[1];
+            Acia6551   & acia    = static_cast<Acia6551 &> (*machine.GetRefs().serialChips[1]);
 
 
 

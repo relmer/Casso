@@ -1,12 +1,20 @@
 ; Casso's CassoLink: the program.
 ;
-; Loaded at $0800 by the shim. It sends Ready, with its version, the shim's,
-; its drive map, the ROM's identification and a CRC of the program as loaded,
-; and the host's reply is the next operation:
+; Loaded at $0800 by the shim. It sends Ready once for each return to its main
+; loop, with its version, the shim's, its drive map, the ROM's identification
+; and a CRC of the program as loaded, and then waits as long as it takes for
+; the next operation. Ready isn't repeated during that wait, and a damaged
+; packet there is dropped with no reply. Until the PC's next packet starts,
+; there and in a write's wait for its data, the PC sends a heartbeat every
+; 50 ms:
 ;
-;   Idle            nothing to do; Ready again after 100 ms. With a byte,
-;                   the PC is at work between an operation's requests,
-;                   and the label and the motor stay.
+;   Hello           a new connection: a Full Send's screen ends, the label,
+;                   the bars and the error are cleared, and the measure of a
+;                   silent PC is back at its start
+;   Idle            the operation is over: the label is cleared, and the motor
+;                   stops after RUNON heartbeats. With a byte, the PC is at
+;                   work between an operation's requests, and the label and
+;                   the motor stay.
 ;   Set speed       a 6551 control byte; ACK, then the new speed
 ;   Read sectors    drive, track, count, sectors: Sector data for each, or
 ;                   Sector blank, its track, sector and value, for one whose
@@ -23,11 +31,6 @@
 ;   Time drive      drive, track, revolutions: $A5 the moment each pass of
 ;                   sector 0's address field after the first is read, so the
 ;                   PC times the drive's revolution
-;   Measure track   drive, track and the read's percentages: Track
-;                   measure with the nibbles read from the step from the track
-;                   before to sector 0's address field, the nibbles in a turn,
-;                   and the field's volume
-;   Cancel          during an operation: it stops, and Ready follows
 ;   Label           the user's operation, as text: drawn, and Ready again
 ;   Drive note      a drive, then text: drawn on the drive's row in place of
 ;                   IDLE or EMPTY until another note, and Ready again
@@ -45,8 +48,9 @@
 ;                   screen drawn again, and Ready again
 ;   Wait for key    a Full Send's pause, with the prompt's lines, each ending in a
 ;                   zero: drawn with the motor off,
-;                   Key with its code on Space, Q, 1 or 2, Key with 0 each
-;                   second until then; any byte from the host is taken as Cancel
+;                   Key with its code on Space, Q, 1 or 2, Key with 0 about
+;                   each second until then. A Cancel, a resync or a packet's
+;                   first byte ends it.
 ;   Krunch          drive, and the CRC-16 of the Apple Pascal directory the host
 ;                   checked, low byte first: the disk's files moved toward its
 ;                   start, all here, so a dropped link doesn't stop it partway;
@@ -54,10 +58,18 @@
 ;                   once the directory is read and after each part of a file;
 ;                   a Cancel is taken only between files
 ;
-; F on the standard screen sends Key with its code ahead of the next Ready,
-; and the host starts a Full Send. During a Full Send Q does the same, and the
-; session ends and returns to the standard screen; Escape is ignored, so that a
-; second press cannot end CassoLink.
+; Others, such as Measure track, are requests to the module loaded.
+;
+; Bytes $DC to $DF from the PC are reserved, and a packet's byte with one of
+; those values is sent as $DC and the byte EOR $20. $DD is a heartbeat. $DE is
+; a resync, for a reply that is late: a wait for a packet ends, in the middle
+; of one as well, and Ready follows. $DF is a Cancel: the operation stops, and
+; Ready follows. In the main loop there is none to stop, so it is dropped.
+;
+; F on the standard screen sends Key with its code at once, and the host starts
+; a Full Send. During a Full Send Q does the same, and the session ends and
+; returns to the standard screen; Escape is ignored, so that a second press
+; cannot end CassoLink.
 ;
 ; Read sectors, Write sectors, Format track and Write track end with two
 ; percentages, the part of the user's whole operation the request covers, so
@@ -68,13 +80,16 @@
 ; the number in its address field, the physical sector; the host maps DOS 3.3
 ; and ProDOS numbering onto it.
 ;
-; The status screen on the text page has the connection and the PC, connected
-; or how long since its last reply; the last Label; each drive's state and its
+; The status screen on the text page has the connection and whether the PC is
+; there; the last Label; each drive's state and its
 ; bar, one cell a track, with the track and sector over it; the last error,
 ; until an operation succeeds; and the history, the host's Log lines with the
 ; newest at the top. During a krunch a map of the disk's blocks is drawn over
 ; the history, which is drawn again when the krunch ends.
-; Ready is sent again after each second with no reply.
+; The PC is silent once SILENT heartbeats in a row are missing, by the time
+; between two of them that this Apple measured last, and gone once GONE are.
+; Neither ends a wait, except for the rest of a packet from a PC that is gone.
+; While the PC is silent, Escape ends an operation or a Full Send.
 ;
 ; The disk routines are Casso's own, from Apple's published description of
 ; the Disk II and the 6-and-2 encoding Casso's DiskFieldFormat writes: the
@@ -89,8 +104,8 @@
 ; own ends to Set speed, Load program and Exit; the rest is the same code.
 ; The shim has socket 0 connected to the PC: bytes to send go in the chip's
 ; transmit memory and are sent before each wait for a byte, or once 128 are
-; waiting. When the PC disconnects, the socket listens again, and the PC's
-; silence is reported as on a serial line. While the socket listens, an Apple
+; waiting. When the PC disconnects, the socket listens again within about a
+; second. While the socket listens, an Apple
 ; booted from the universal disk sends its announcement each second, so Casso
 ; Explorer finds it again. Set speed is acknowledged and
 ; changes nothing, and Exit disconnects the socket.
@@ -103,13 +118,20 @@
 ;
 ; A IIgs's modem and printer ports are driven the same way, with SHIMPAS at
 ; $C0: the shim's three jumps go to its 8530 routines rather than to the
-; firmware. Set speed sets the 8530 through the shim, and Load program
-; starts the shim at the speed set.
+; firmware, and packets are read from the 8530 and written to it directly.
+; Set speed sets the 8530 through the shim, and Load program
+; starts the shim at the speed set. The 8530 alone runs at 230,400 baud, which
+; it is set to only at 2.8 MHz, when a byte comes every 122 cycles. With the PC
+; gone, or sending at another speed, the port goes back to 115,200, where the
+; PC looks for it.
 ;
-; On a IIgs or a //c Plus the program runs at 1 MHz, as every wait here is
-; counted in cycles, until CassoLink ends, when the machine's speed is put
-; back. A serial build's shim slows it in its startup part, and the W5100
-; build's program slows a IIgs.
+; On a IIgs or a //c Plus the program runs at the fast speed. The disk loops,
+; the delays, and the tone are counted in cycles, so slow sets 1 MHz ahead of
+; each and fast ends it. A serial build's shim sets 1 MHz in its startup part,
+; and gsinit ends that. A IIgs also sets 1 MHz while a drive's motor is on in a
+; slot with its detector on. Slot 6's is off while the program runs, as the
+; motor is on between one track and the next. The machine's speed and the
+; detector as they were are put back when CassoLink ends.
 ;
 ; The cassette build, for a ][+ or //e with no serial card, is loaded from
 ; tape by the monitor and talks through the cassette ports in Casso's audio
@@ -117,10 +139,24 @@
 ; before each wait for a byte, or once TXBUF is full; a burst received goes
 ; into RXBUF whole, and the program reads it from there. Set speed is
 ; acknowledged and changes nothing, Load program returns to the main loop, and
-; a Cancel is taken only when the program next waits for a byte.
+; a Cancel is a packet, taken only when the program next waits for a byte. The
+; PC's bytes have no heartbeats, resyncs or reserved bytes, so each wait has a
+; timeout, Ready is sent again after each second with no reply, and an Idle is
+; followed by a Ready after 100 ms.
 
         ifndef PROGVER
 PROGVER = 1
+        endif
+
+; GSFAST: the build that sets a IIgs's port to 230,400 baud.
+        ifndef W5100
+        ifndef NETWORK
+        ifndef CASSETTE
+        ifndef FAULTS
+GSFAST   = 1
+        endif
+        endif
+        endif
         endif
         ifndef SHIMVER
 SHIMVER = 1
@@ -166,6 +202,7 @@ RDRF     = $08
 TDRE     = $10
 SCCBCMD  = $C038                ; a IIgs's 8530: channel B's command register,
 SCCBDATA = $C03A                ; and data register; channel A's are one higher
+SCCTBE   = $04                  ; its register 0, bit 2: the transmit buffer empty
 
         ifdef W5100
 ; The W5100, through slotx: slot * 16, $30 for slot 3.
@@ -310,7 +347,9 @@ SHIMGS    = SHIM + $43            ; 0 until slowed; then bit 0 for a IIgs, bit 1
 SHIMSCC   = SHIM + $44            ; the shim's setting of a IIgs's port to the speed in A
 CYAREG    = $C036                 ; a IIgs's speed register: bit 7 for its fast speed
 ZIPLOCK   = $C05A                 ; a //c Plus's accelerator: $5A four times unlocks it and $A5 locks it
-ZIPFAST   = $C05B                 ; $08 here turns the unlocked accelerator on
+ZIPCALL   = $C7C7                 ; its firmware: $05 reads its control word, $06 sets it
+ZIPPORT5  = $C0D0                 ; a port's I/O, which sets 1 MHz for about 50 ms
+DHIRESOFF = $C05F                 ; double high resolution off, which $06 can turn on
 ZPSAVE    = $3900                 ; the zero page the shim found, below the shim
 ACK       = $06
 NAK       = $15
@@ -391,7 +430,8 @@ misses   = $0A                  ; revolutions in a row with no address field
 revs     = $0B                  ; Time drive: passes left to report
 pages    = $0B                  ; readtrack: pages of nibbles left to read
 fgap     = $0C                  ; the gap after each sector, in self-sync bytes
-idles    = $0D                  ; Idle replies since the last operation
+idles    = $0D                  ; heartbeats left of the motor's run-on; in the
+                                ; cassette build, Idles since the last operation
 vflag    = $0E                  ; nonzero while a written track is read back
 fsmode   = $0F                  ; nonzero during a Full Send
 diskx    = $E0
@@ -429,7 +469,6 @@ txwr     = $28                  ; and $29: where the next byte goes, as Sn_TX_WR
 txn      = $2A                  ; bytes put since the last SEND
 wsavy    = $2B                  ; getbt and putb: Y as it came
 wbyte    = $2C                  ; putb: the byte; putword: a difference
-wrel     = $2D                  ; getbt: each second's rounds of 256 polls
 wnum     = $2E                  ; and $2F: putword's value
 wdig     = $30                  ; putword: the digit
 wlead    = $31                  ; putword: nonzero once a digit is drawn
@@ -442,6 +481,43 @@ wbyte    = $2C                  ; putword: a difference
 wnum     = $2E                  ; and $2F: putword's value
 wdig     = $30                  ; putword: the digit
 wlead    = $31                  ; putword: nonzero once a digit is drawn
+        endif
+        ifndef CASSETTE
+el       = $D0                  ; and $D1: gbround: the rounds of the gap being counted
+periods  = $D2                  ; and the gaps before it with no byte
+gap      = $D3                  ; and $D4: the rounds between two heartbeats, measured
+quietn   = $D5                  ; and $D6: the rounds since the last byte
+waited   = $D7                  ; nonzero once a wait for a byte has lasted a round
+beat     = $D8                  ; nonzero after a heartbeat of this wait
+inpkt    = $D9                  ; nonzero from a packet's first byte to the next wait
+                                ; for a packet, and without bit 7 in a pause for a key
+busy     = $DA                  ; nonzero while the PC is at work between requests
+
+RUNON    = 40                   ; the heartbeats the motor runs on for
+SILENT   = 20                   ; the gaps with no byte before the PC is silent
+GONE     = 100                  ; and before it is gone
+FASTEST  = 100                  ; the fastest Apple, as a multiple of 1 MHz
+
+; FLOOR: the rounds of 256 polls in 50 ms at 1 MHz, by getbt's cycles a poll.
+; WKROUNDS: wkwait's rounds in about a second.
+        ifdef NETWORK
+FLOOR    = 10                   ; about 160 cycles, each counted as PASPOLLS
+WKROUNDS = 24
+        else
+        ifdef W5100
+FLOOR    = 3                    ; about 70 cycles
+WKROUNDS = 48
+        else
+FLOOR    = 12                   ; 16 cycles
+WKROUNDS = 52
+WKPAS    = 3                    ; wkwait: PASPOLLS, for its longer poll
+WKPOLLS  = 4                    ; and the polls of getbt's loop in one of its
+        endif
+        endif
+PASPOLLS = 8                    ; a poll through a card's firmware or the network
+                                ; shim takes the time of this many of the 6551
+        else
+WKROUNDS = 100                  ; of 10 ms
         endif
         ifdef CASSETTE
 rxptr    = $24                  ; and $25: the next byte of RXBUF to read
@@ -462,103 +538,6 @@ wsavy    = $31                  ; getbt and putb: Y as it came
 
 ; The timed loops come first, ahead of every FAULTS hook, so they are at the
 ; same addresses in every build.
-
-; msfind's loop has few cycles to spare for each nibble, so none of its
-; branches may cross a page, which costs a cycle more. MSSPAN is its bytes to
-; msover, and it starts at a page boundary only when they would cross one
-; where it is. A unit test checks the span.
-MSSPAN   = $C4
-        if (* & $FF) > ($100 - MSSPAN)
-        .align 256
-        endif
-
-; msfind: the nibbles read counted in mcnt until sector 0's address field on
-; `track` is read through its sector number, with the field's volume in mvol.
-; Each nibble is compared as it arrives, so none is missed while another is
-; decoded. C is set when the count is $5000, about three turns.
-msfind: lda track
-        lsr a
-        ora #$AA
-        sta mtodd
-        lda track
-        ora #$AA
-        sta mteven
-        ldx diskx
-msread: lda Q6L,x
-        bpl msread
-        inc mcnt
-        bne msd5
-        inc mcnt+1
-        ldy mcnt+1
-        cpy #$50
-        bcc msd5
-        jmp msover
-msd5:   cmp #$D5
-        bne msread
-msr1:   lda Q6L,x
-        bpl msr1
-        inc mcnt
-        bne msaa
-        inc mcnt+1
-msaa:   cmp #$AA
-        bne msd5
-msr2:   lda Q6L,x
-        bpl msr2
-        inc mcnt
-        bne ms96
-        inc mcnt+1
-ms96:   cmp #$96
-        bne msd5
-msv1:   lda Q6L,x
-        bpl msv1
-        inc mcnt
-        bne msv1s
-        inc mcnt+1
-msv1s:  sta mvodd
-msv2:   lda Q6L,x
-        bpl msv2
-        inc mcnt
-        bne msv2s
-        inc mcnt+1
-msv2s:  sta mveven
-mst1:   lda Q6L,x
-        bpl mst1
-        inc mcnt
-        bne mst1c
-        inc mcnt+1
-mst1c:  cmp mtodd
-        bne msd5
-mst2:   lda Q6L,x
-        bpl mst2
-        inc mcnt
-        bne mst2c
-        inc mcnt+1
-mst2c:  cmp mteven
-        bne msmiss
-mss1:   lda Q6L,x
-        bpl mss1
-        inc mcnt
-        bne mss1c
-        inc mcnt+1
-mss1c:  cmp #$AA                ; sector 0's odd bits
-        bne msmiss
-mss2:   lda Q6L,x
-        bpl mss2
-        inc mcnt
-        bne mss2c
-        inc mcnt+1
-mss2c:  cmp #$AA                ; and its even bits
-        bne msmiss
-        lda mvodd
-        sec
-        rol a
-        and mveven
-        sta mvol
-        clc
-        rts
-msmiss: jmp msd5                ; out of a branch's range
-msover: sec
-        rts
 
 ; The player's cycle counts are exact only while none of its branches crosses a
 ; page, which costs a cycle more. PLAYSPAN is its bytes to dly12's end, and it
@@ -686,6 +665,8 @@ slotok:
         sta pkdst+1             ; putblk's stores
         sta pkdst1+1
         endif
+        sta guload+1            ; getrun's reads
+        sta guesc+1
         sta wzput+1             ; each write of the data is absolute, as an
         jsr wzsync              ; indexed store reads it first, which would
                                 ; advance the pointer
@@ -709,9 +690,24 @@ slotok:
         sec
         adc #<SCCBCMD+2
         sta gzstat+1
+        sta pzstat+1
+        sta spreg+1
+        sta spmode+1
         clc
         adc #2
         sta gzdata+1
+        sta pzdata+1
+        bit SHIMPAS             ; and written by sendsector and sendpage in
+        bvc stchip              ; place of the 6551
+        sta sdsta+1
+        sta pgsta+1
+        lda gzstat+1
+        sta sdwait+1
+        sta pgwait+1
+        lda #SCCTBE
+        sta sdmask+1
+        sta pgmask+1
+stchip:
         endif
         endif
         endif
@@ -734,25 +730,34 @@ slotok:
         sta count
         sta idles
         sta pcflag
-        sta silent
         sta spinning
+        ifdef CASSETTE
+        sta silent
+        else
+        sta busy
+        endif
         sta fdata
         sta vflag
         sta fsmode
+        ifdef CASSETTE
         lda #3
         sta tmolen
+        else
+        jsr setgap
+        endif
+        jsr readid
+        ifndef CASSETTE
+        jsr gsinit              ; ahead of the reset vector, as exitlink restores the speed
+        endif
         lda #<exitlink          ; Control-Reset ends CassoLink cleanly
         sta $03F2
         lda #>exitlink
         sta $03F3
         eor #$A5
         sta $03F4
-        ifdef W5100
-        jsr gsslow
-        endif
         jsr probe
         jsr lccheck
-        jsr readid
+        jsr ridsum
         jsr drawscreen
 
 main:
@@ -766,6 +771,12 @@ main:
         sta fltdone
 mnarmed:
         endif
+        ifndef CASSETTE
+        lda #1                  ; the fast speed, wherever a wait's end left it
+        sta nslow
+        jsr fast
+        endif
+        ifdef CASSETTE
         lda $C000               ; Escape on the Apple ends CassoLink
         cmp #$9B
         beq mnesc
@@ -819,14 +830,9 @@ mnokey: lda #OPIDLE
         jsr motoroff            ; between reads does, finds it spinning
 mnspin: jmp main
 mreply: jsr getpayload
-        ifdef FAULTS
         bcc mrgot               ; main is out of a branch's range
         jmp main
-mrgot:
-        else
-        bcs mnspin              ; main is out of a branch's range
-        endif
-        jsr pcok
+mrgot:  jsr pcok
         lda envcmd
         cmp #CMDIDLE
         bne notidle
@@ -842,6 +848,34 @@ mnidle: inc idles
 mnwait: lda #100
         jsr delayms
         jmp main
+        else
+        lda #OPIDLE
+        sta op
+        jsr showop
+        jsr pollcancel          ; stale resyncs dropped
+        lda fsmode              ; a Full Send's key is sent ahead of Ready, as the
+        beq mnready             ; PC's next request follows Ready at once, and a
+        lda $C000               ; 6551 loses bytes received during a send
+        bpl mnready
+        jsr grfkey
+mnready: jsr sendready
+mnwait: jsr getenvt
+        jsr getpayload
+        bcs mnwait              ; damaged: the PC sends a resync
+        jsr pcback
+        lda #0
+        sta busy
+        lda envcmd
+        cmp #CMDIDLE
+        bne notidle
+        lda lenlo               ; an Idle with a byte is the PC at work between
+        sta busy                ; an operation's requests: the label and motor stay
+        bne mnidle
+        jsr clrlabel            ; the user's operation is over
+        lda #RUNON              ; and the motor runs on for the next one
+        sta idles
+mnidle: jmp main
+        endif
 notidle: cmp #CMDSPEED
         bne notspeed
         jmp dospeed
@@ -869,10 +903,7 @@ notlog: cmp #CMDNOTE
 notnote: cmp #CMDTIME
         bne nottime
         jmp dotime
-nottime: cmp #CMDMEASURE
-        bne notmeasure
-        jmp domeasure
-notmeasure: cmp #CMDLOAD
+nottime: cmp #CMDLOAD
         bne notload
         jmp doload
 notload: cmp #CMDEXIT
@@ -1043,6 +1074,7 @@ dotime: jsr modoff           ; the disk buffers, and the module on them
         bcs tmdone
         lda #0
         sta sector
+        jsr slow                ; to opdone, as main ends it
         jsr findsector
         bcs tmdone
 tmloop: jsr findsector
@@ -1055,105 +1087,6 @@ tmloop: jsr findsector
         dec revs
         bne tmloop
 tmdone: jmp opdone
-
-; Measure track: on the track before `track`, sector 0's address field found;
-; the arm stepped to `track` by stepto, whose time is always the same; and the
-; nibbles read counted until sector 0's address field on it is read through
-; its sector number, then on to its next pass. Every nibble read is counted,
-; so a count is a time. Track measure has the first count, the second less
-; the field's nine nibbles, so a turn's, each low byte first, and the field's
-; volume; then the status. On track 0 the first count is 0.
-domeasure: jsr modoff           ; the disk buffers, and the module on them
-        lda PKTBUF+1
-        sta mtrack
-        lda PKTBUF+3            ; the percentages, after the sector count begin takes,
-        sta PKTBUF+4            ; so the bar is drawn with the read's share
-        lda PKTBUF+2
-        sta PKTBUF+3
-        lda #0
-        sta PKTBUF+2            ; no sector count for begin
-        sta mfirst
-        sta mfirst+1
-        lda mtrack
-        beq msbegin
-        dec PKTBUF+1            ; begun on the track before
-msbegin: lda #OPREAD
-        jsr begin
-        bcs msdone
-        lda #0
-        sta mcnt
-        sta mcnt+1
-        lda mtrack
-        beq msturn
-        lda #0
-        sta sector
-        jsr findsector
-        bcs msdone
-        lda mtrack
-        sta track
-        asl a
-        sta target
-        jsr stepto
-        jsr msfind
-        bcs msnone
-        lda mcnt
-        sta mfirst
-        lda mcnt+1
-        sta mfirst+1
-        jmp msagain
-msturn: jsr msfind
-        bcs msnone
-msagain: lda #9                 ; the field's nibbles read so far
-        sta mcnt
-        lda #0
-        sta mcnt+1
-        jsr msfind
-        bcs msnone
-        sec
-        lda mcnt
-        sbc #9
-        sta mcnt
-        lda mcnt+1
-        sbc #0
-        sta mcnt+1
-        jsr sendmeasure
-        jmp msdone
-msnone: lda #ERRNOTFND
-        sta err
-msdone: jmp opdone
-
-; sendmeasure: Track measure, with mfirst, mcnt and mvol.
-sendmeasure: ldx #0
-mshead: lda mshdr,x
-        jsr putb
-        inx
-        cpx #mshend-mshdr
-        bne mshead
-        lda #0
-        sta peor
-        lda mfirst
-        jsr putpe
-        lda mfirst+1
-        jsr putpe
-        lda mcnt
-        jsr putpe
-        lda mcnt+1
-        jsr putpe
-        lda mvol
-        jsr putpe
-        lda peor
-        jmp putb
-
-mshdr:  .byte $C1, $05, $00, CMDMEASURED, $C1 ^ $05 ^ $00 ^ CMDMEASURED
-mshend:
-mtrack: .byte 0                 ; the track measured
-mfirst: .byte 0, 0              ; the nibbles from the step to sector 0
-mcnt:   .byte 0, 0              ; the nibbles counted
-mvol:   .byte 0                 ; sector 0's address field's volume
-mvodd:  .byte 0                 ; and its two nibbles
-mveven: .byte 0
-mtodd:  .byte 0                 ; the track's two nibbles
-mteven: .byte 0
 
 ; getgap: fgap from the request's byte after its percentages, or 10 when the
 ; request has none or it is outside 4 to 40.
@@ -1177,6 +1110,7 @@ ggdone: rts
         ifdef NETWORK
 doload: jsr col40
         jsr flush
+        jsr slow                ; the shim runs at 1 MHz
         jmp SHIM
         else
         ifdef CASSETTE
@@ -1186,9 +1120,11 @@ doload: jmp main                ; the program came from the cassette input, with
 doload: jsr col40
         jsr flush
         jsr rxdone
+        jsr slow                ; the shim runs at 1 MHz
         jmp SHIM
         else
 doload: jsr col40
+        jsr gsload
         bit SHIMPAS             ; the firmware's card has no 6551 speed to set,
         bpl dlacia              ; and a IIgs's port has its speed in the shim
         bvs dlgs
@@ -1410,11 +1346,39 @@ modjmp: jmp main                ; modfind sets the entry
 cancel: jsr motoroff
         jsr kmapoff             ; the history again, after a krunch's block map
         lda fsmode              ; a Full Send's pause ended by the PC: no prompt
-        beq cnfull
+        beq resync
         jsr fsclear
-cnfull: ldx #$FF
+; resync: whatever waits for a byte ends, and the loop starts again. The motor
+; and the screen stay as they are.
+resync: ldx #$FF
         txs
         jmp main
+
+        ifndef CASSETTE
+; dohello: a new connection. A Full Send's session ends, and the label, the
+; bars and the error row are cleared.
+dohello: ldx #$FF
+        txs
+        jsr setgap
+        lda #0
+        sta op
+        sta err
+        sta busy
+        sta pcflag
+        sta barpct
+        sta barpct+1
+        sta barfail
+        sta barfail+1
+        jsr kmapoff             ; a krunch's block map
+        lda fsmode
+        beq hlclear
+        jsr fsleave
+hlclear: jsr stplain
+        jsr clrlabel
+        jsr showerr
+        jsr pcback
+        jmp main
+        endif
 
 
 ; ---------------------------------------------------------------------------
@@ -1426,10 +1390,14 @@ dospeed: lda #OPSPEED
         sta op
         jsr showop
         ifndef BUFFERED
-        lda PKTBUF              ; 230,400 baud, rate 1, gets a NAK, and the
-        and #$0F                ; speed doesn't change: a 6551 doesn't run at
-        cmp #$01                ; it, and a IIgs's 8530 at 1 MHz can't be read
-        bne spdack              ; fast enough, a byte every 44 cycles
+        lda PKTBUF              ; 230,400 baud, rate 1, is a IIgs's port's
+        and #$0F                ; alone. On another it gets a NAK, and the speed
+        cmp #$01                ; doesn't change. A build with faults reads the
+        bne spdack              ; port through the shim, which is too slow for it
+        ifndef FAULTS
+        bit SHIMPAS
+        bvs spdack
+        endif
         lda #NAK
         ldx #0
         ldy #0
@@ -1448,7 +1416,20 @@ spdack:
         bpl spdacia             ; IIgs's port does, once the ACK is sent
         bvc spddone
         lda PKTBUF
-        jsr SHIMSCC
+        jsr SHIMSCC             ; rate 1 is 115,200 there, RTxC divided by 32
+        ifndef FAULTS
+        lda PKTBUF
+        and #$0F
+        cmp #$01
+        bne spdshow
+        lda #4                  ; the 8530's register 4: RTxC divided by 16,
+spreg:  sta SCCBCMD             ; one stop bit and no parity
+        lda #$44
+spmode: sta SCCBCMD
+        lda #0
+        sta strays
+spdshow:
+        endif
         jsr showconn
 spddone: jmp main
 spdacia: ldx slotx
@@ -1712,7 +1693,9 @@ wrask:  ldx sector
         jsr sendack
         jsr getnibs
         bcc wrgot
+        ifdef CASSETTE
         jsr drain
+        endif
         dec tries
         beq wrlink
         lda #NAK
@@ -1725,6 +1708,7 @@ wrgot:  jsr frameslot
         lda index
         cmp count
         bne wrnext
+        jsr motoron             ; stopped by grgone if the PC was gone
         jsr writepass
         bcs wrdone
         jsr startverify
@@ -1750,7 +1734,7 @@ doformat: jsr modoff           ; the disk buffers, and the module on them
         jsr buildformat
         lda #>FSTREAM
         ldy #0
-        jsr play
+        jsr slowplay
         jsr readall
         bcs fmtdone
         lda #1
@@ -1788,7 +1772,9 @@ wtask:  ldx sector
         jsr sendack
         jsr getsector
         bcc wtgot
+        ifdef CASSETTE
         jsr drain
+        endif
         dec tries
         beq wtlink
         lda #NAK
@@ -1807,9 +1793,10 @@ wtgot:  jsr encpage
         jsr buildformat
         lda #0
         sta fdata
+        jsr motoron             ; as in dowrite
         lda #>FSTREAM
         ldy #0
-        jsr play
+        jsr slowplay
         jsr startverify
         jsr verifytrack
         jsr endverify
@@ -1931,7 +1918,9 @@ bgarmed:
         sta err
         lda #0
         sta index
+        ifdef CASSETTE
         sta idles
+        endif
         sta misses
         sta wpbit
         sta saw13
@@ -2017,7 +2006,7 @@ readychk: .byte 0
 readyend:
 
 ; readid: the ROM's identification bytes into Ready, as Apple's technical
-; notes list them, and Ready's EOR. A IIgs and an enhanced //e have the same
+; notes list them. A IIgs and an enhanced //e have the same
 ; bytes; the IIgs's ID call at $FE1F clears the carry, where on a //e that address
 ; is an RTS. Earlier machines have other code there, so it is called only
 ; on an enhanced //e's bytes.
@@ -2038,15 +2027,19 @@ ridcaps: lda $FBC0
         sta readyrom+4
         lda readyrom
         cmp #$06
-        bne ridsum
+        bne riddone
         lda readyrom+1
         cmp #$E0
-        bne ridsum
+        bne riddone
         sec
         jsr $FE1F
-        bcs ridsum
+        bcs riddone
         lda #1
         sta readyrom+4
+riddone: rts
+
+; ridsum: each slot's bytes into Ready, and Ready's EOR, once probe and lccheck
+; have set readymap.
 ridsum: jsr readslots
         lda #<PROGVER ^ >PROGVER ^ READYVER
         eor readymap
@@ -2086,17 +2079,13 @@ rsbyte: lda (ptr),y
 probe:  ldx diskx
         lda #0
         sta readymap
-        lda $FBB3               ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
-        cmp #$06                ; and ROM 05 at $FBBF
-        bne prone
-        lda $FBC0
-        bne prone
-        lda $FBBF
-        cmp #$05
-        bne prone
+        ifndef BUFFERED
+        bit fastm
+        bvc prone
         lda DRIVE1,x
         jsr prdrive
         bcc prtwo
+        endif
 prone:  lda #$01
         sta readymap
 prtwo:  lda DRIVE2,x
@@ -2142,10 +2131,15 @@ prnext: dec tmp
 prfound: lda MOTOROFF,x
         sec
         rts
-; sendack: Acknowledge with the kind in A, then X and Y.
+; sendack: Acknowledge with the kind in A, then X and Y. The PC doesn't send a
+; packet before it, so the bytes already received are stale resyncs or a Cancel.
 sendack: sta tmp
         stx tmp2
         sty acky
+        ifndef CASSETTE
+        jsr pollcancel
+        jsr pcback              ; a write's packets have a silence's end drawn here
+        endif
         ldx #0
 saloop: lda ackhdr,x
         jsr putb
@@ -2239,6 +2233,11 @@ sdloop: lda datahdr,x
         jsr putpe
         lda sector
         jsr putpe
+        ifdef W5100
+        ifndef FAULTS
+        jsr pageput
+        endif
+        endif
         ldy #0
         lda #<AUXA0
         sta sdora+1
@@ -2251,10 +2250,13 @@ sddata: lda (dstp),y             ; the byte: the value << 2 | its two bits
 sdora:  ora AUXA0,x             ; the third's array, set before each pass
         sta sbyte
         ifdef BUFFERED
-        jsr putb
+ssput:  jsr putb                ; or wzput, as pageput sets it
         else
         bit SHIMPAS             ; through putb for a card run through its firmware
         bpl sdacia
+        ifndef FAULTS
+        bvs sdacia              ; but not a IIgs's 8530
+        endif
         lda sbyte
         jsr putb
         jmp sdpdone
@@ -2267,7 +2269,7 @@ sdacia:
         jmp sdsent
         endif
 sdwait: lda ACIASTAT            ; set for the port at startup
-        and #TDRE
+sdmask: and #TDRE               ; and the chip
         beq sdwait
         lda sbyte
 sdsta:  sta ACIADATA            ; set for the port at startup
@@ -2334,11 +2336,19 @@ pghead: lda pghdr,x
         lda pgseq
         sta peor
         jsr putb
+        ifdef W5100
+        ifndef FAULTS
+        jsr pageput
+        endif
+        endif
         ldy #0
         sty crclo
         sty crchi
         ifndef BUFFERED
         bit SHIMPAS             ; through putb for a card run through its firmware
+        ifndef FAULTS
+        bvs pgfast              ; but not a IIgs's 8530
+        endif
         bmi pgslow
         ifdef FAULTS
         lda fltact              ; and while a fault is armed
@@ -2346,7 +2356,7 @@ pghead: lda pghdr,x
         endif
 pgfast: ldx PAGEBUF,y
 pgwait: lda ACIASTAT            ; set for the port at startup
-        and #TDRE
+pgmask: and #TDRE               ; and the chip
         beq pgwait
 pgsta:  stx ACIADATA            ; set for the port at startup
         txa
@@ -2356,7 +2366,7 @@ pgsta:  stx ACIADATA            ; set for the port at startup
         beq pgtail
         endif
 pgslow: lda PAGEBUF,y
-        jsr putb
+pgput:  jsr putb                ; or wzput, as pageput sets it
         lda PAGEBUF,y
         jsr pgsum
         iny
@@ -2431,28 +2441,41 @@ fillend:
 fillv:  .byte 0                 ; isfill and sendfill: the value
 
 ; getsector: the host's Sector data into SECBUF. The carry is set when it
-; times out, is not Sector data, is for another sector or fails its CRC.
+; fails its CRC, and in the cassette build on a timeout. Any other packet, or
+; one for another sector, is dropped.
 getsector: jsr getenvt
+        ifdef CASSETTE
         bcs gsfail
         cmp #CMDCANCEL
         bne gsdatacmd
         jmp cancel
-gsdatacmd: cmp #CMDBLANK
+gsdatacmd:
+        endif
+        cmp #CMDBLANK
         beq gsblank
         cmp #CMDDATA
-        bne gsfail
+        bne gsother
         jsr getbtq              ; track
         bcs gsfail
         jsr getbtq              ; sector
         bcs gsfail
         cmp sector
-        bne gsfail
+        bne gsother
         ldy #0
+        ifdef W5100
+        lda #<SECBUF
+        sta ptr
+        lda #>SECBUF
+        sta ptr+1
+        tya
+        jsr getrun
+        else
 gsdata: jsr getbtq
         bcs gsfail
         sta SECBUF,y
         iny
         bne gsdata
+        endif
         jsr getbtq
         bcs gsfail
         sta tmp
@@ -2476,6 +2499,10 @@ gscrc:  lda SECBUF,y
         bne gsfail
         clc
         rts
+gsother:
+        ifndef CASSETTE
+        jmp getsector
+        endif
 gsfail: sec
         rts
 
@@ -2486,7 +2513,7 @@ gsblank: jsr getbtq             ; track
         jsr getbtq              ; sector
         bcs gsfail
         cmp sector
-        bne gsfail
+        bne gsother
         jsr getbtq              ; the value
         bcs gsfail
         sta fillv
@@ -2500,6 +2527,7 @@ gsfill: sta SECBUF,y
         clc
         rts
 
+        ifdef CASSETTE
 ; getenvt: an envelope, with a timeout. A and envcmd are the command and
 ; lenlo and lenhi the payload length, with the carry clear; the carry is set
 ; on a timeout or a bad check. The host sends a packet in one piece, so after
@@ -2513,6 +2541,26 @@ geskip: cmp #$C1
         jsr getbtq
         bcs gefail
         jmp geskip
+        else
+; getenvt: an envelope, however long it takes to arrive. A and envcmd are the
+; command and lenlo and lenhi the payload length, with the carry clear. Bytes
+; that aren't an envelope with a good check are dropped. A Hello is taken here,
+; as a new connection can start at any wait for a packet.
+getenvt: lda #0
+        sta inpkt
+        sta beat
+geskip: jsr getbt
+        cmp #$C1
+        ifndef GSFAST
+        bne geskip
+        else
+        beq gefound
+        jsr stray
+        jmp geskip
+gefound:
+        endif
+        sta inpkt
+        endif
 gestart: sta tmp
         jsr getbtq
         bcs gefail
@@ -2532,6 +2580,7 @@ gestart: sta tmp
         jsr getbtq
         bcs gefail
         cmp tmp
+        ifdef CASSETTE
         bne gefail
         lda envcmd
         clc
@@ -2547,9 +2596,23 @@ gefail: sec
 drain:  jsr getbtq
         bcc drain
         rts
+        else
+        bne getenvt
+        ifdef GSFAST
+        lda #0
+        sta strays
+        endif
+        lda envcmd
+        cmp #CMDHELLO
+        bne gefail
+        jmp dohello
+gefail: clc
+        rts
+        endif
 
 ; getpayload: a command's payload, at most 255 bytes, into PKTBUF, and its
-; EOR. The carry is set on a timeout, a bad EOR or a longer payload.
+; EOR. The carry is set on a bad EOR or a longer payload, and in the cassette
+; build on a timeout.
 getpayload: lda lenhi
         bne gpfail
         lda lenlo
@@ -2573,55 +2636,18 @@ gpdone: clc
 gpfail: sec
         rts
 
-; pollcancel: a Cancel the host sent during a read. The host sends nothing
-; else then, and while the program is busy with the drive the 6551 has room
-; for only the packet's first byte, so any byte is taken as Cancel. A W5100
-; takes the one byte the same way.
+; pollcancel: the bytes received so far. A Cancel ends the operation, and with
+; none it is dropped, as is any other byte: a resync here is for a reply that
+; follows. A Cancel to the cassette build is a packet, read with the others.
 pollcancel:
-        ifdef NETWORK
-        lda rxn
-        ora rxn+1
-        bne pcany
-        lda #0                  ; the card checked once
-        jsr SHIMRECV
-        bcs pcdone
-        jsr gbload
-        lda rxn
-        ora rxn+1
-        beq pcdone
-pcany:  jsr getbtq
-        jmp cancel
-        else
-        ifdef CASSETTE
-        rts
-        else
-        ifdef W5100
-        lda rxn
-        ora rxn+1
-        bne pcany
-        ldy #SKRXRSR
-        jsr wzsock
-        lda WZDATA,x
-        ora WZDATA,x
-        beq pcdone
-pcany:  jsr getbtq
-        jmp cancel
-        else
-        bit SHIMPAS
-        bpl pcacia
-        lda #1                  ; input ready
-        jsr SHIMPSTAT
+        ifndef CASSETTE
+        jsr pollbyte
         bcc pcdone
-        jsr SHIMPREAD
+        cmp #$DF
+        bne pollcancel
+        lda op
+        beq pollcancel
         jmp cancel
-pcacia: ldx slotx
-        lda ACIASTAT,x
-        and #RDRF
-        beq pcdone
-        lda ACIADATA,x
-        jmp cancel
-        endif
-        endif
         endif
 pcdone: rts
 
@@ -2678,23 +2704,18 @@ slfend: cpy #<progend
         rts
 
         ifdef NETWORK
-; getbt: a byte of the last datagram's payload, or with none left, the bytes
-; put sent and the next datagram received, waiting tmolen seconds. The carry
-; is set on a timeout. X and Y are saved and restored. getbtq waits a second,
-; for a byte inside a packet that came in more than one datagram.
-getbt:  stx savex
-        sty wsavy
-        lda tmolen
-gbwait: sta gbsecs
-gbnext: lda rxn
+; pollbyte: a byte of the last datagram's payload, or with none left, the
+; card checked once for the next datagram. The byte is in A with the carry
+; set; the carry is clear with none. X and Y are changed.
+pollbyte: lda rxn
         ora rxn+1
         bne gbtake
-        jsr flush
-        lda gbsecs
-        jsr SHIMRECV
+        jsr SHIMRECV            ; with A at 0, one check
         bcs gbnone
         jsr gbload
-        jmp gbnext              ; a datagram with no payload is passed over
+        lda rxn                 ; a datagram with no payload is passed over
+        ora rxn+1
+        beq gbnone
 gbtake:
 gbld:   lda RXDATA
         inc gbld+1
@@ -2706,18 +2727,10 @@ gbcount: pha
         dec rxn+1
 gbdec:  dec rxn
         pla
-        ldx savex
-        ldy wsavy
-        clc
-        rts
-gbnone: ldx savex
-        ldy wsavy
         sec
         rts
-getbtq: stx savex
-        sty wsavy
-        lda #1
-        bne gbwait              ; always
+gbnone: clc
+        rts
 
 ; gbload: rxn and gbld set for the datagram the shim received.
 gbload: lda SHIMRXLEN
@@ -2729,8 +2742,6 @@ gbload: lda SHIMRXLEN
         lda #>RXDATA
         sta gbld+2
         rts
-
-gbsecs: .byte 0                 ; getbt: the seconds to wait
 
 ; putraw: A after the bytes put, sent with the next wait for a byte, or at
 ; once when LINKMAX bytes are waiting. A, X and Y are saved and restored.
@@ -3075,32 +3086,12 @@ climit: .word 0                 ; and its limit, in units of 256 rounds
 
         else
         ifdef W5100
-; getbt: a byte from the W5100, waiting tmolen seconds; the bytes put are
-; sent first. The carry is set on a timeout, after which a socket that has
-; stopped listening, as when the PC disconnects, listens again. X and Y are saved
-; and restored. getbtq waits about a tenth of a second, for a byte inside a
-; packet. A poll of the chip takes about 58 cycles, so a second is 71
-; rounds of 256 polls.
-getbt:  stx savex
-        sty wsavy
-        lda tmolen
-        sta tmo+2
-        lda #$B9
-        bne gbset               ; always
-getbtq: stx savex
-        sty wsavy
-        lda #1
-        sta tmo+2
-        lda #$F7                ; 9 rounds
-gbset:  sta wrel
-        sta tmo+1
-        lda #0
-        sta tmo
-        lda rxn
+; pollbyte: a byte from the W5100, in A with the carry set, or the carry clear
+; with none received. X and Y are changed.
+pollbyte: lda rxn
         ora rxn+1
         bne gbread
-        jsr flush
-gbpoll: ldy #SKRXRSR
+        ldy #SKRXRSR
         jsr wzsock
         lda WZDATA,x
         sta rxn+1
@@ -3108,32 +3099,9 @@ gbpoll: ldy #SKRXRSR
         sta rxn
         ora rxn+1
         bne gbread
-        inc tmo
-        bne gbpoll
-        inc tmo+1
-        bne gbpoll
-        lda wrel
-        sta tmo+1
-        dec tmo+2
-        bne gbpoll
-        jsr wzstat
-        cmp #STESTAB
-        beq gbnone
-        cmp #STLISTEN
-        beq gbann
-        cmp #STSYNRCV
-        beq gbnone
-        jsr wzlisten
-gbann:  jsr announce
-gbnone: ldx savex
-        ldy wsavy
-        sec
+        clc
         rts
-gbread: lda rxrd+1              ; at $6000 + (Sn_RX_RD & $1FFF)
-        and #$1F
-        ora #RXMEM
-        ldy rxrd
-        jsr wzptr
+gbread: jsr rxpoint
         lda WZDATA,x
         sta wbyte
         inc rxrd
@@ -3148,10 +3116,110 @@ gbcount: dec rxn
         bne gbgot
         jsr rxdone
 gbgot:  lda wbyte
-        ldx savex
-        ldy wsavy
-        clc
+        sec
         rts
+
+; rxpoint: the pointer at the next byte received, at $6000 + (Sn_RX_RD &
+; $1FFF). X is slotx.
+rxpoint: lda rxrd+1
+        and #$1F
+        ora #RXMEM
+        ldy rxrd
+        jmp wzptr
+
+; getrun: the PC's bytes into the page at ptr, from offset Y up to the one in
+; A, or to the page's end for 0. Y is A's offset after, and X is changed. The
+; pointer is set once for the bytes received on a page of the chip's memory,
+; 255 at most, and an escaped byte is put back as it was here. getbtq has
+; the wait for bytes, any other reserved byte, and an escape whose second
+; byte isn't in the run. tmp and tmp2 are changed.
+getrun: sta guend+1
+gunext: sty wsavy
+        lda rxn
+        ora rxn+1
+        beq guone
+        lda rxrd                ; one less than the bytes to the page's end
+        bne gupage
+        lda #1
+gupage: eor #$FF
+        ldx rxn+1
+        bne guwant
+        cmp rxn                 ; or received
+        bcc guwant
+        lda rxn
+        sbc #1
+guwant: sta tmp
+        lda guend+1             ; or left to store
+        clc
+        sbc wsavy
+        cmp tmp
+        bcs guset
+        sta tmp
+guset:  inc tmp
+        jsr rxpoint
+        ldx tmp
+        ldy wsavy
+guload: lda WZDATA              ; its address, and guesc's, set at startup
+        cmp #$DC
+        bcs guhigh
+guput:  sta (ptr),y
+        iny
+        dex
+        bne guload
+        beq gucount             ; always
+guhigh: cmp #$E0
+        bcs guput
+        cmp #$DC
+        bne gucount
+        dex
+        beq gulast
+guesc:  lda WZDATA
+        eor #$20
+        bne guput               ; always
+gulast: inx
+gucount: stx tmp2               ; the bytes of the run not used
+        sty wsavy
+        lda tmp
+        sec
+        sbc tmp2
+        sta tmp
+        clc
+        adc rxrd
+        sta rxrd
+        bcc guless
+        inc rxrd+1
+guless: lda rxn
+        sec
+        sbc tmp
+        sta rxn
+        bcs guleft
+        dec rxn+1
+guleft: ora rxn+1
+        bne gumore
+        jsr rxdone
+gumore: ldy wsavy
+        lda tmp2
+        beq guend
+guone:  jsr getbtq
+        sta (ptr),y
+        iny
+guend:  cpy #0                  ; A's offset
+        beq guret
+        jmp gunext
+guret:  rts
+
+; wzcheck: a socket that has stopped listening, as when the PC disconnects,
+; listens again, and one that listens sends the announcement.
+wzcheck: jsr wzstat
+        cmp #STESTAB
+        beq wzcdone
+        cmp #STSYNRCV
+        beq wzcdone
+        cmp #STLISTEN
+        beq wzcann
+        jsr wzlisten
+wzcann: jmp announce
+wzcdone: rts
 
 ; putraw: A into the chip's transmit memory, sent with the next wait for a
 ; byte, or once 128 bytes are waiting. A, X and Y are saved and restored.
@@ -3175,6 +3243,33 @@ pbdone: lda wbyte
         ldx savex
         ldy wsavy
         rts
+
+        ifndef FAULTS
+; pageput: how sendsector and sendpage put a packet's 256 bytes. Each goes to
+; the data port, with the pointer set once here, and the packet is sent
+; with the three bytes after them. Where the 256 would wrap the ring they go
+; through putb.
+pageput: lda txwr+1
+        and #$0F
+        cmp #$0F
+        bcs ppslow
+        ora #TXMEM
+        ldy txwr
+        jsr wzptr
+        inc txwr+1
+        lda #128-3
+        sta txn
+        lda #<wzput
+        ldy #>wzput
+        bne ppset               ; always
+ppslow: lda #<putb
+        ldy #>putb
+ppset:  sta ssput+1
+        sty ssput+2
+        sta pgput+1
+        sty pgput+2
+        rts
+        endif
 
 ; flush: the bytes put, sent, once the chip has sent them all; with no PC
 ; they are dropped.
@@ -3379,90 +3474,120 @@ wzput:  sta WZDATA
         rts
 
         else
-; gsccl and gsccq: getbt and getbtq on a IIgs's port, its 8530 read
-; directly with the timeouts counted as the 6551's: the firmware calls take
-; about 130 cycles a byte at 1 MHz, and a byte comes every 89 at 115,200
+; pollbyte: a byte received, in A with the carry set, or the carry clear with
+; none. X and Y are changed. A IIgs's port is read through the shim here.
+pollbyte: bit SHIMPAS
+        bpl pbacia
+        lda #1                  ; input ready
+        jsr SHIMPSTAT
+        bcc pbnone
+        jsr SHIMPREAD
+        sec
+        rts
+pbacia: ldx slotx
+        lda ACIASTAT,x
+        and #RDRF
+        beq pbnone
+        lda ACIADATA,x
+        sec
+        rts
+pbnone: clc
+        rts
+
+; gscc: getbt on a IIgs's port, its 8530 read directly: the firmware calls
+; take about 130 cycles a byte at 1 MHz, and a byte comes every 89 at 115,200
 ; baud. The reads are absolute, set for the port at entry. A build with
 ; faults has no room for them, and reads a IIgs's port through the shim,
 ; which is fast enough at 19,200 baud or slower.
         ifndef FAULTS
-gsccl:  lda #0
-        sta tmo
-        sta tmo+1
-        lda tmolen
-        bne gzset               ; always: tmolen is 1 or more
-gsccq:  lda #0
-        sta tmo
-        lda #$E0                ; 32 of the 256 rounds
-        sta tmo+1
-        lda #1
-gzset:  sta tmo+2
-gzwait:
+gscc:
 gzstat: lda SCCBCMD
         lsr a                   ; register 0, bit 0: a byte received
-        bcs gzgot
+        bcs gzdata
         inc tmo
-        bne gzwait
-        inc tmo+1
-        bne gzwait
-        dec tmo+2
-        bne gzwait
-        ldx savex
-        sec
-        rts
-gzgot:
+        bne gscc
+        jsr gbround
+        jmp gscc
 gzdata: lda SCCBDATA
-        ldx savex
-        clc
-        rts
+        jmp gbgot
         endif
 
-; getbt: a byte through the 6551, waiting about three seconds. The carry is
-; set on a timeout. X and Y are saved and restored. getbtq waits about a
-; tenth of a second, for a byte inside a packet the host sends in one
-; piece: a byte lost on the line then costs a tenth of a second before the
-; NAK, not three. A USB serial adapter can hold bytes for 16 ms.
-getbt:  stx savex
+        ifdef GSFAST
+; stray: a byte that isn't a packet's start. The PC sends at 115,200 baud after
+; it starts again or 230,400 fails, and a byte read at twice its speed is
+; never $C1 or a reserved byte: its bit 0 is the rest of the start bit, and
+; each bit after it is read twice, so bits 1 and 2 are the same, and so are bits
+; 5 and 6. After three groups of such bytes with a pause ahead of each, and no
+; packet, the port goes back to 115,200.
+stray:  lda waited
+        beq sydone
+        inc strays
+        lda strays
+        cmp #3
+        bcc sydone
+
+; spdown: a IIgs's port from 230,400 baud back to 115,200; nothing at another
+; speed. A, X, and Y are changed.
+spdown: lda SHIMSPEED
+        and #$0F
+        cmp #$01
+        bne sydone
+        eor SHIMSPEED
+        jsr SHIMSCC
+        jmp showconn
+sydone: rts
+
+strays: .byte 0                 ; the groups since the last packet
+        endif
+
+; gbpas: getbt through the card's firmware.
+gbpas:  sty pasavy
+gpwait: lda #1                  ; input ready
+        jsr SHIMPSTAT
+        bcs gpgot
+        lda tmo
+        adc #PASPOLLS
+        sta tmo
+        bcc gpwait
+        jsr gbround
+        jmp gpwait
+gpgot:  jsr SHIMPREAD
+        ldy pasavy
+        jmp gbgot
+
+; getbt: the next byte of a packet, waited for as long as it takes. The PC's
+; reserved bytes are handled here: an escaped byte is put back as it was, a
+; heartbeat is counted, and a resync or a Cancel ends the wait and what it is
+; for. The carry is clear, X and Y are saved and restored, and getbtq is the
+; same routine, as a timeout is the cassette build's alone. At 115,200 baud a
+; byte comes every 89 cycles at 1 MHz, so the way to a byte already received
+; is short.
+getbt:
+getbtq: stx savex
+        ldx #0
+        stx tmo
+        stx waited
         bit SHIMPAS
         ifndef FAULTS
-        bvs gsccl
+        bvs gscc
         endif
         bmi gbpas
-        ldx slotx
-        lda #0
-        sta tmo
-        sta tmo+1
-        lda tmolen
-        bne gbset               ; always: tmolen is 1 or more
-getbtq: stx savex
-        bit SHIMPAS
-        ifndef FAULTS
-        bvs gsccq
-        endif
-        bmi gbpasq
-        ldx slotx
-        lda #0
-        sta tmo
-        lda #$E0                ; 32 of the 256 rounds
-        sta tmo+1
-        lda #1
-gbset:  sta tmo+2
+gbslot: ldx slotx
 gbwait: lda ACIASTAT,x
         and #RDRF
-        bne gbgot
+        bne gbread
         inc tmo
         bne gbwait
-        inc tmo+1
-        bne gbwait
-        dec tmo+2
-        bne gbwait
-        ldx savex
-        sec
-        rts
-gbgot:  lda ACIADATA,x
-        ldx savex
+        jsr gbround
+        jmp gbslot
+gbread: lda ACIADATA,x
+gbgot:  ldx savex
+        cmp #$DC
+        bcc gbdone
+        cmp #$E0
+        bcc gbres
         clc
-        rts
+gbdone: rts
 
 ; putraw: a byte through the 6551. X and Y are saved and restored. The store
 ; is absolute, set for the port at startup: an indexed store reads its
@@ -3504,46 +3629,21 @@ pbsta:  sta ACIADATA
 
 txstuck: .byte 0                ; a byte was dropped, and the 6551 hasn't sent since
 
-; gbpas and gbpasq: getbt and getbtq through the card's firmware, about
-; 10,000 status calls a second; pwpas, putraw through it. A status call takes
-; about 100 cycles, so a round of tmo and tmo+1 is counted from PASROUND.
-PASROUND = $10000 - 10000
-gbpas:  lda tmolen
-        bne gpset               ; always
-gbpasq: lda #1                  ; about a tenth of a second: 1,000 calls
-        sta tmo+2
-        lda #<($10000 - 1000)
-        sta tmo
-        lda #>($10000 - 1000)
-        sta tmo+1
-        bne gpwait              ; always
-gpset:  sta tmo+2
-gpround: lda #<PASROUND
-        sta tmo
-        lda #>PASROUND
-        sta tmo+1
-gpwait: sty pasavy
-        lda #1                  ; input ready
-        jsr SHIMPSTAT
-        ldy pasavy
-        bcs gpgot
-        inc tmo
-        bne gpwait
-        inc tmo+1
-        bne gpwait
-        dec tmo+2
-        bne gpround
-        ldx savex
-        sec
+; pwpas: putraw through the card's firmware, or on a IIgs's port, to its 8530
+; directly, as gscc reads it.
+pwpas:
+        ifndef FAULTS
+        bvc pwcard
+        pha
+pzstat: lda SCCBCMD
+        and #SCCTBE
+        beq pzstat
+        pla
+pzdata: sta SCCBDATA
         rts
-gpgot:  sty pasavy
-        jsr SHIMPREAD
-        ldy pasavy
-        ldx savex
-        clc
-        rts
-
-pwpas:  sty pasavy
+pwcard:
+        endif
+        sty pasavy
         pha
 pwwait: lda #0                  ; ready for output
         jsr SHIMPSTAT
@@ -3562,65 +3662,477 @@ pasavy: .byte 0                 ; Y across a firmware call
         endif
 
         ifndef CASSETTE
-        ifdef W5100
-; gsslow: a IIgs at 1 MHz; a serial build's shim does this in its startup
-; part. Its speed register's bit 7, plus 1, is stored in SHIMGS once, by the
-; first program to start. Other machines have the speaker at $C036, so it is
-; touched only on a IIgs.
-gsslow: lda $FBB3
-        cmp #$06
-        bne gsno
-        lda $FBC0
+        ifdef BUFFERED
+; getbt: the next byte of a packet, waited for as long as it takes, with the
+; bytes put sent first. The PC's reserved bytes are handled here: an escaped
+; byte is put back as it was, a heartbeat is counted, and a resync or a Cancel
+; ends the wait and what it is for. The carry is clear, X and Y are saved and
+; restored, and getbtq is the same routine, as a timeout is the cassette
+; build's alone.
+getbt:
+getbtq: stx savex
+        sty wsavy
+        lda #0
+        sta tmo
+        sta waited
+        lda rxn
+        ora rxn+1
+        bne gbwait
+        jsr flush
+gbwait: jsr pollbyte
+        bcs gbhave
+        ifdef NETWORK
+        lda tmo
+        adc #PASPOLLS
+        sta tmo
+        bcc gbwait
+        else
+        inc tmo
+        bne gbwait
+        endif
+        jsr gbround
+        jmp gbwait
+gbhave: ldx savex
+        ldy wsavy
+        cmp #$DC
+        bcc gbdone
         cmp #$E0
-        bne gsno
-        sec
-        jsr $FE1F
-        bcs gsno
+        bcc gbres
+        clc
+gbdone: rts
+        endif
+
+; gbres: a reserved byte, with X and Y as getbt was given them. A heartbeat
+; counts the motor's run-on in the wait at main, unless the PC is at work,
+; and ends a gap; the first of a wait starts one. A heartbeat that was
+; received before getbt looked for it is not used, as part of its time was
+; not counted. This work ends before the byte after a heartbeat is lost, at
+; 115,200 baud and 1 MHz.
+gbres:  cmp #$DD
+        beq gbbeat
+        bcc gbesc
+        cmp #$DF
+        bne gbsync
+        lda op                  ; with no operation, a Cancel is dropped
+        beq gbagain
+        jmp cancel
+gbsync: jsr pcback
+        jmp resync
+gbesc:  jsr getbt
+        eor #$20
+        clc
+        rts
+gbbeat: lda beat
+        beq gbfirst
+        lda waited
+        beq gbrun
+        lda quietn+1
+        sta gap+1
+        bne gblong
+        lda quietn
+        cmp #FLOOR
+        bcs gbgap
+        lda #FLOOR
+        bne gbgap               ; always
+gblong: lda quietn
+gbgap:  sta gap
+gbfirst: lda #1
+        sta beat
+gbrun:  lda op
+        ora inpkt
+        ora busy
+        bne gbagain
+        lda idles
+        beq gbagain
+        dec idles
+        bne gbagain
+        jsr motoroff
+gbagain: jmp getbt
+
+; setgap: the measure's starting value, 50 ms on the fastest Apple. Too long
+; is safe, as silence is then found late; too short would report a PC gone
+; that isn't.
+setgap: lda #<(FLOOR * FASTEST)
+        sta gap
+        lda #>(FLOOR * FASTEST)
+        sta gap+1
+        rts
+
+; gbround: a round of 256 polls with no byte. The first of a wait clears the
+; counts, and with a silent PC it follows a byte, so the PC is back. The rest
+; of a packet can follow that byte at any time, and the row for the PC takes
+; longer to draw than a byte to arrive, so pcback draws it later. X and Y
+; are saved unless a key is sent, which happens where getbt's caller needs
+; neither.
+;
+; The 6551 stores one byte, and at 115,200 baud and 1 MHz the next replaces it
+; 88 cycles later. So with the 6551 read directly, the work is in parts of
+; about 50 cycles, and a byte received by the end of one ends the round. X is
+; slotx then.
+gbround: lda waited
+        bne grcount
+        sta el+1
+        sta periods
+        sta quietn+1
+        lda #1
+        sta el
+        sta quietn
+        sta waited
+        lda pcflag
+        cmp #PCSILENT
+        bcc grquiet
+        dec pcflag              ; from PCENDED to PCSILENT when no byte came
+grquiet: rts
+grcount: inc quietn
+        bne grgap
+        inc quietn+1
+        bne grgap
+        dec quietn+1            ; the most it counts
+grgap:  inc el
+        bne grcmp
+        inc el+1
+grcmp:
+        ifndef BUFFERED
+        lda SHIMPAS
+        bne grtest
+        lda ACIASTAT,x
+        and #RDRF
+        bne grback
+grtest:
+        endif
+        lda el
+        cmp gap
+        bne grkey
+        lda el+1
+        cmp gap+1
+        bne grkey
+        lda #0
+        sta el
+        sta el+1
+        inc periods
+        lda periods
+        cmp #SILENT
+        beq grsilent
+        cmp #GONE
+        beq grgone
+        ifndef BUFFERED
+        lda SHIMPAS
+        bne grkey
+        lda ACIASTAT,x
+        and #RDRF
+        bne grback
+        endif
+grkey:
+        ifdef W5100
+        lda quietn              ; the socket checked about each second
+        and #$3F
+        bne grkeys
+        jsr wzcheck
+grkeys:
+        endif
+        lda op                  ; the keys, in the wait at main alone, apart
+        ora inpkt               ; from Escape with a silent PC
+        bne gresc
+        lda $C000
+        bpl grback
+        ldx fsmode
+        bne grfull
+        cmp #$9B                ; Escape ends CassoLink
+        bne grsend
+        sta $C010
+        jmp exitlink
+grfull: ldx beat                ; after a heartbeat alone, as a request comes
+        beq gresc               ; soon after Ready
+grfkey: and #$DF                ; V turns a Full Send's verification on or off,
+        cmp #$D6                ; and Q ends it
+        beq grkeyed
+        cmp #$D1
+        beq grkeyed
+gresc:  lda $C000
+        cmp #$9B
+        bne grback
+        lda pcflag
+        cmp #PCSILENT
+        bcc grback
+        jmp escape
+grback: rts
+grsend: and #$DF                ; F requests a Full Send
+        cmp #$C6
+        bne grback
+grkeyed: sta $C010
+        jsr sendkey
+        ifdef BUFFERED
+        jmp flush
+        else
+        rts
+        endif
+
+; grsilent: the PC silent. The row for the PC has it until pcback. With no
+; packet received yet the row reads that the program waits for one. In the
+; middle of a packet, whose rest can arrive while the row is drawn, it is drawn
+; only once the packet is dropped.
+grsilent: lda pcflag
+        beq grback
+        cmp #PCSILENT
+        bcs grback
+        lda #PCSILENT
+        sta pcflag
+        lda #0
+        sta pclost
+        bit inpkt
+        bpl grdraw
+        rts
+
+; grgone: the PC gone. The motor stops, and the history has it once, or a Full
+; Send's screen. The label and the bars stay, and so does the wait; but a
+; packet cut off here has no resync coming, so it is dropped, and Ready
+; follows.
+grgone: lda pclost
+        bne grdrop
+        inc pclost
+        jsr grdraw
+grdrop: lda inpkt
+        beq grback
+grend:  lda pcflag
+        beq grready
+        lda #PCENDED
+        sta pcflag
+        jsr showpc
+grready: jmp resync
+
+; escape: Escape with a silent PC: the operation ends, or a Full Send, and the
+; standard screen is drawn.
+escape: sta $C010
+        jsr motoroff
+        jsr kmapoff
+        lda fsmode
+        beq grend
+        jsr fsleave
+        jmp grend
+
+; grdraw: the row for the PC drawn, or with the PC gone, what grlost does. X, Y,
+; and the zero page both use are saved, for getbt's callers and sendack.
+grdraw: txa
+        pha
+        tya
+        pha
+        ldx #grzpend-grzp-1
+gdsave: ldy grzp,x
+        lda $0000,y
+        pha
+        dex
+        bpl gdsave
+        lda pclost
+        bne gdlost
+        jsr showpc
+        jmp gdback
+gdlost: jsr grlost
+gdback: ldx #0
+gdload: ldy grzp,x
+        pla
+        sta $0000,y
+        inx
+        cpx #grzpend-grzp
+        bne gdload
+        pla
+        tay
+        pla
+        tax
+        rts
+grzp:   .byte ptr, ptr+1, scr, scr+1, tmp, tmp2
+grzpend:
+
+; grlost: the motor off, and the line for a lost link. While a Full Send or a
+; krunch's block map is on the history's rows, the line is drawn once they are
+; the history again. A Full Send's screen has its end instead of a pause's
+; prompt.
+grlost: jsr motoroff
+        ifdef GSFAST
+        jsr spdown
+        endif
+        lda pcflag
+        beq gldone
+        lda fsmode
+        ora kmapon
+        bne gllater
+        jmp lostlog
+gllater: sta lostdue
+        lda fsmode
+        beq gldone
+        jsr fsclear
+        ldx #FSPROMPT
+        jsr fsrow
+        ldx #<fslost
+        lda #>fslost
+        jmp textat
+gldone: rts
+
+pclost: .byte 0                 ; nonzero once a PC that is gone has been reported
+lostdue: .byte 0                ; nonzero while the history's line for it is not drawn
+wkpolls: .byte 0                ; wkwait: its polls, in parts of a getbt round
+        endif
+
+        ifdef CASSETTE
+slow:                           ; no machine with a fast speed has a cassette port
+fast:   rts
+fastm:  .byte 0
+        else
+; slow: 1 MHz on a IIgs or a //c Plus, for code counted in cycles; fast: the
+; fast speed again. The calls nest, and nslow counts them, so delayms can be
+; called at 1 MHz. A IIgs's bits 0 to 3 of its speed register don't change. A
+; //c Plus runs at 1 MHz for about 50 ms after each access to its drive or to
+; ZIPPORT5, so fast has nothing to do there, and a loop with no such access
+; calls cpslow on each round. A, X, Y, and the carry are saved.
+slow:   inc nslow
+        ifndef BUFFERED
+        jsr cpslow
+        endif
+        bit fastm
+        bpl sldone
+        pha
+        lda CYAREG
+        and #$7F
+        sta CYAREG
+        pla
+sldone: rts
+
+fast:   dec nslow
+        bne sldone
+        bit fastm
+        bpl sldone
+        pha
+        lda CYAREG
+        ora #$80
+        sta CYAREG
+        pla
+        rts
+
+fastm:  .byte 0                 ; bit 7 set on a IIgs, bit 6 on a //c Plus
+nslow:  .byte 0                 ; slow's calls not yet ended by fast
+
+; gsinit: the machine's kind in fastm, from readid's bytes. On a IIgs the
+; speed the shim didn't store is stored in SHIMGS, with bit 0 set, and slot 6's
+; motor detector in bit 2, which is then turned off, and the machine is at
+; 1 MHz until main. A //c Plus's control word is stored, and the
+; accelerator turned on with the serial port's bit clear, so its I/O doesn't
+; set 1 MHz, and the bits of ports 5 and 6 set. Other machines have the speaker
+; at $C036, so it is accessed only on a IIgs.
+gsinit: lda readyrom+4
+        beq gicp
+        lda #$80
+        sta fastm
         lda SHIMGS
-        bne scset
+        bne giset
         lda CYAREG
         and #$80
         ora #1
-        sta SHIMGS
-scset:  lda CYAREG
-        and #$7F
-        sta CYAREG
-gsno:   rts
-        endif
-
-; gsrestore: the IIgs's or the //c Plus's speed as it was before it ran at
-; 1 MHz; nothing on other machines. X is changed.
-gsrestore: lda SHIMGS
-        beq grdone
-        ifndef W5100
-        lsr a
-        bcc grcp
-        lda SHIMGS
-        endif
-        and #$80
-        sta tmp
+giset:  sta SHIMGS
         lda CYAREG
-        and #$7F
-        ora tmp
+        and #$04
+        ora SHIMGS
+        sta SHIMGS
+        lda CYAREG
+        and #$FB
         sta CYAREG
-        ifndef W5100
-        bcs grclear             ; C is set for a IIgs
-grcp:   bit SHIMGS
-        bpl grclear             ; it was off
+        jmp slow
+gicp:
+        ifndef BUFFERED
+        lda readyrom            ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
+        eor #$06                ; and ROM 05 at $FBBF
+        ora readyrom+1
+        bne gino
+        lda readyrom+2
+        cmp #$05
+        bne gino
+        lda #$40
+        sta fastm
+        lda #>cpword
+        pha
+        lda #<cpword
+        pha
+        lda #$05
+        pha
+        jsr ZIPCALL
+        lda slotx               ; bit 1 for port 1 and bit 2 for port 2
+        lsr a
+        lsr a
+        lsr a
+        eor #$FF
+        and cpword
+        ora #$60
+; cpset: a //c Plus's control word set, its low byte in A, which also turns the
+; accelerator on. The call takes the word itself on the stack.
+cpset:  tax
+        lda cpword+1
+        pha
+        txa
+        pha
+        lda #$06
+        pha
+        jsr ZIPCALL
+        sta DHIRESOFF
+        endif
+gino:   rts
+
+        ifndef BUFFERED
+cpword: .word 0                 ; a //c Plus's control word as the program found it
+
+; cpslow: 1 MHz on a //c Plus for about 50 ms from here.
+cpslow: bit fastm
+        bvc csdone
+        bit ZIPPORT5
+csdone: rts
+
+; gsload: the speed the shim expects: 1 MHz, with a //c Plus's control word as
+; the program found it. cpoff: that word, and the accelerator off.
+gsload: jsr slow
+        bit fastm
+        bvc csdone
+cpoff:  lda cpword
+        jsr cpset
         lda #$5A                ; $5A four times unlocks the accelerator
         ldx #4
 gropen: sta ZIPLOCK
         dex
         bne gropen
-        lda #$08                ; on
-        sta ZIPFAST
+        lda #$02                ; off
+        sta ZIPLOCK
         lda #$A5                ; locked
         sta ZIPLOCK
+        rts
+        endif
+
+; gsrestore: a IIgs's or a //c Plus's speed as it was ahead of CassoLink;
+; nothing on other machines. X is changed.
+gsrestore: lda SHIMGS
+        bit fastm
+        bpl grcp
+        and #$84
+        sta tmp
+        lda CYAREG
+        and #$7B
+        ora tmp
+        sta CYAREG
+        jmp grclear
+grcp:
+        ifndef BUFFERED
+        bvc grdone
+        asl a                   ; the carry clear when it was off
+        bcs grcpon
+        jsr cpoff
+        jmp grclear
+grcpon: lda cpword
+        jsr cpset
         endif
 grclear: lda #0
         sta SHIMGS
 grdone: rts
         endif
+
+; slowplay: play at 1 MHz.
+slowplay: jsr slow
+        jsr play
+        jmp fast
 
 ; putb: a byte through the chip. In Debug builds, the fault armed for the
 ; operation is applied to it first. A, X and Y are saved and restored.
@@ -4056,7 +4568,12 @@ swap2:  .byte $00, $02, $01, $03
 
 ; motoron: select the drive, start its motor, read mode, and wait for it to
 ; come up to speed, unless that drive's motor is running already.
-motoron: ldx diskx
+motoron:
+        ifndef CASSETTE
+        lda #RUNON
+        sta idles
+        endif
+        ldx diskx
         lda drive
         cmp spinning
         bne monstart
@@ -4088,7 +4605,8 @@ motoroff: ldx diskx
 ; another track, as DOS also allows for, it steps on from there. On a track
 ; with no address fields, such as an unformatted one, the arm is not moved
 ; further.
-seek:   jsr seekto
+seek:   jsr slow
+        jsr seekto
         lda #3
         sta vtries
 skcheck: jsr rdaddr
@@ -4102,7 +4620,7 @@ skcheck: jsr rdaddr
         jsr seekto
 sknext: dec vtries
         bne skcheck
-skdone: rts
+skdone: jmp fast
 
 seekto: ldx drive
         lda curhalf-1,x
@@ -4337,7 +4855,8 @@ rrbad:  sec
 ; readtrack: each requested sector of `track` into RAWBUF, raw, two pages per
 ; physical sector, taken as its address field passes. The carry is set, with
 ; err, when some are not read after several revolutions.
-readtrack: ldx #15
+readtrack: jsr slow
+        ldx #15
         lda #0
 rtclear: sta PENDING,x
         dex
@@ -4402,9 +4921,9 @@ rtnone: jsr firstpend
         lda #ERRNOTFND
         sta err
         sec
-        rts
+        jmp fast
 rtdone: clc
-        rts
+        jmp fast
 
 ; charge: the pages of nibbles rdaddr read to find an address field, whole
 ; or damaged, taken from pages, with the carry clear once they run out. A
@@ -4467,7 +4986,8 @@ rawslot: lda sector
 ; first, so writing can start the moment an address field has passed. The
 ; carry is set, with err and sector, when some are not written after several
 ; revolutions.
-writepass: ldx #15
+writepass: jsr slow
+        ldx #15
         lda #0
 wpclear: sta PENDING,x
         dex
@@ -4516,7 +5036,7 @@ wpnext: dec tries
         bne wploop
 wpnone: jmp rtnone              ; the first sector not written, for the error
 wpdone: clc
-        rts
+        jmp fast
 
 ; encode: SECBUF as 6-and-2: WRAUX's 86 two-bit groups, then WRPRI's 256
 ; six-bit values, as DiskFieldFormat lays them out; the last two groups
@@ -4559,24 +5079,35 @@ slotpage: lda sector
 
 ; getnibs: the host's Sector nibbles into `sector`'s stream in WSLOTS, at
 ; its data field's place, from NIBSTART on the first page to NIBEND on the
-; second. The carry is set when it times out, is not Sector nibbles, is for
-; another sector or fails its CRC. The nibbles are stored as they arrive: at
-; 115,200 baud a byte comes every 89 cycles, too few for the CRC as well.
+; second. The carry is set when it fails its CRC, and in the cassette build
+; on a timeout. Any other packet, or one for another sector, is dropped. The
+; nibbles are stored as they arrive: at 115,200 baud a byte comes every 89
+; cycles, too few for the CRC as well.
 getnibs: jsr getenvt
+        ifdef CASSETTE
         bcs gnfail
         cmp #CMDCANCEL
         bne gncmd
         jmp cancel
-gncmd:  cmp #CMDNIBS
-        bne gnfail
+gncmd:
+        endif
+        cmp #CMDNIBS
+        bne gnother
         jsr getbtq              ; track
         bcs gnfail
         jsr getbtq              ; sector
         bcs gnfail
         cmp sector
-        bne gnfail
+        bne gnother
         jsr slotpage
         ldy #<NIBSTART
+        ifdef W5100
+        lda #0
+        jsr getrun
+        inc ptr+1
+        lda #NIBEND
+        jsr getrun
+        else
 gnfirst: jsr getbtq
         bcs gnfail
         sta (ptr),y
@@ -4589,6 +5120,7 @@ gnsecond: jsr getbtq
         iny
         cpy #NIBEND
         bne gnsecond
+        endif
         jsr getbtq
         bcs gnfail
         sta tmp
@@ -4620,6 +5152,10 @@ gncrc2: lda (ptr),y
         bne gnfail
         clc
         rts
+gnother:
+        ifndef CASSETTE
+        jmp getnibs
+        endif
 gnfail: sec
         rts
 
@@ -4891,14 +5427,21 @@ put44:  sta tmp
 ; delayms: about A milliseconds at the //c's 1.02 MHz. Y is saved and
 ; restored, and X is not used.
 delayms: sty savex
-dlouter: ldy #203
+        jsr slow
+dlouter:
+        ifdef BUFFERED
+        ldy #203
+        else
+        jsr cpslow              ; 19 cycles, in place of four rounds
+        ldy #199
+        endif
 dlinner: dey
         bne dlinner
         sec
         sbc #1
         bne dlouter
         ldy savex
-        rts
+        jmp fast
 
 
 ; ---------------------------------------------------------------------------
@@ -4920,15 +5463,23 @@ BARCELLS = 35                   ; one a track
 ROWKEYS = $07D0                 ; row 23: the keys
 KEYSCOL = 4                     ; centered on the standard screen
 FSKEYSCOL = 3                   ; and in a Full Send
+        ifdef CASSETTE
 PCGONE = 5                      ; seconds with no reply before the PC is gone
 IDLEOFF = 18                    ; Idles, 110 ms apart, before the motor stops
+silent = $18                    ; seconds since the PC's last reply
+tmolen = $19                    ; getbt's timeout, in about seconds
+        endif
 FIELD = 12
 scr = $13                       ; and $14: the field being drawn
 vtries = $15                    ; seek: address fields left to check
 acky = $16                      ; sendack: its third byte
 pcflag = $17                    ; nonzero once the PC has replied
-silent = $18                    ; seconds since its last reply
-tmolen = $19                    ; getbt's timeout, in about seconds
+        ifndef CASSETTE
+PCHERE = 1                      ; pcflag: the PC is there
+PCROW = 2                       ; it is back, and its row isn't drawn yet
+PCSILENT = 3                    ; it is silent
+PCENDED = 4                     ; it is silent, and a wait ended with no byte from it
+        endif
 left = $1A                      ; readtrack: sectors not yet read
 spinning = $1B                  ; the drive whose motor is running, or 0
 dst = $1C                       ; and $1D: a raw sector's 86 groups
@@ -4942,7 +5493,20 @@ pcsum = $22                     ; and $23: percent's running sum
 ; port's settings and the 80-column mode, in both memories. Clearing them
 ; breaks the port and DOS after CassoLink ends.
 drawscreen: lda #$A0
-        ldy #$77
+        jsr dspage
+        bit wide
+        bpl dsmain
+        sta PAGE2ON
+        jsr dspage
+        sta PAGE2OFF
+dsmain:
+dsdone: jsr fschrome
+        jsr showconn
+        jsr showaddr
+        jmp showstatus
+
+; dspage: the rows of one memory's page filled with A.
+dspage: ldy #$77
 dsclear: sta $0400,y
         sta $0480,y
         sta $0500,y
@@ -4953,26 +5517,7 @@ dsclear: sta $0400,y
         sta $0780,y
         dey
         bpl dsclear
-        bit wide
-        bpl dsmain
-        sta PAGE2ON
-        ldy #$77
-dsaux:  sta $0400,y
-        sta $0480,y
-        sta $0500,y
-        sta $0580,y
-        sta $0600,y
-        sta $0680,y
-        sta $0700,y
-        sta $0780,y
-        dey
-        bpl dsaux
-        sta PAGE2OFF
-dsmain:
-dsdone: jsr fschrome
-        jsr showconn
-        jsr showaddr
-        jmp showstatus
+        rts
 
 titletxt: .text "CassoLink"
         .byte 0
@@ -5042,6 +5587,11 @@ dcdraw: lda #$FF
         sta bardrawn+1
         jsr drawscreen
         jmp main
+
+; textat: puttext for the text whose address is in X (low) and A (high).
+textat: stx ptr
+        sta ptr+1
+        ; falls through
 
 ; puttext: the 0-terminated text at (ptr) into the field from Y.
 puttext: sty tmp
@@ -5214,33 +5764,19 @@ cdname: sta ptr+1
         bit SHIMPAS             ; a card run through its firmware: Pascal
         bpl cdacia              ; firmware card, slot 3
         bvs cdgs
-        lda #<connpas
-        sta ptr
+        ldx #<connpas
         lda #>connpas
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda slotx
         lsr a
         lsr a
         lsr a
         lsr a
         jmp putdec
-cdgs:   lda #<connport          ; a IIgs's port: Serial port 2, and its speed
-        sta ptr
+cdgs:   ldx #<connport          ; a IIgs's port: Serial port 2, and its speed
         lda #>connport
-        sta ptr+1
-        jsr puttext
-        lda slotx
-        lsr a
-        lsr a
-        lsr a
-        lsr a
-        jsr putdec
-        lda #<conncomma
-        sta ptr
-        lda #>conncomma
-        sta ptr+1
-        jsr puttext
+        jsr textat
+        jsr cdslot
         lda SHIMSPEED
         jmp cdspeed
 cdacia: ldx #0                  ; what the 6551 is: a card or a //c's port,
@@ -5258,17 +5794,7 @@ scname: lda connnames,x
         lda connnames+1,x
         sta ptr+1
         jsr puttext
-        lda slotx
-        lsr a
-        lsr a
-        lsr a
-        lsr a
-        jsr putdec
-        lda #<conncomma
-        sta ptr
-        lda #>conncomma
-        sta ptr+1
-        jsr puttext
+        jsr cdslot
         ldx slotx
         lda ACIACTL,x
 cdspeed: and #$0F
@@ -5285,6 +5811,17 @@ scfound: lda speeds+1,x
         lda speeds+2,x
         sta ptr+1
         jmp puttext
+
+; cdslot: the slot's number, and the comma ahead of a speed.
+cdslot: lda slotx
+        lsr a
+        lsr a
+        lsr a
+        lsr a
+        jsr putdec
+        ldx #<conncomma
+        lda #>conncomma
+        jmp textat
         endif
         endif
 
@@ -5417,11 +5954,9 @@ saport: lda #':'
 sahas:  ldx #<ROW2
         lda #>ROW2
         jsr fullrow
-        lda #<addrlabel
-        sta ptr
+        ldx #<addrlabel
         lda #>addrlabel
-        sta ptr+1
-        jsr puttext
+        jsr textat
         ldy #FIELD
         ldx #4
 saskip: lda SHIMDIAL,x
@@ -5601,11 +6136,9 @@ sdop:   lda pcsum+1
         lda #>overify
         sta ptr+1
 sdput:  jmp puttext
-sdcapt: lda #<ocapt
-        sta ptr
+sdcapt: ldx #<ocapt
         lda #>ocapt
-        sta ptr+1
-        jmp puttext
+        jmp textat
 
 ; drawbar: drive X + 1's bar, with the track and sector over it when A is
 ; nonzero, or FAILED after the drive's operation failed, and the percentage
@@ -5698,11 +6231,9 @@ dbpct2: jsr putdec
 ; T07, or T07 S05.
 bartext: lda barfail,x
         beq bttrack
-        lda #<ofailed
-        sta ptr
+        ldx #<ofailed
         lda #>ofailed
-        sta ptr+1
-        jmp puttext
+        jmp textat
 bttrack: lda bardrv
         beq btdisk
         lda #'B'
@@ -5972,28 +6503,24 @@ showpc: lda #<ROW0
         lda #>ROW0
         sta scr+1
         ldy #0
-        lda #<titletxt
-        sta ptr
+        ldx #<titletxt
         lda #>titletxt
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda #$3A
         jsr putch
         lda #' '
         jsr putch
+        ifdef CASSETTE
         lda silent
         bne spquiet
-        lda #<pcconn
-        sta ptr
-        lda #>pcconn
-        sta ptr+1
-        lda pcflag
-        bne sptext
-        lda #<pcwait
-        sta ptr
-        lda #>pcwait
-        sta ptr+1
-sptext: jsr puttext
+        endif
+        ldx pcflag
+        lda pctexthi,x
+        pha
+        lda pctextlo,x
+        tax
+        pla
+        jsr textat
 ; spblank: the row at scr blank from Y to pcend.
 spblank: cpy pcend
         bcs spdone
@@ -6002,17 +6529,21 @@ spblank: cpy pcend
         jmp spblank
 spdone: rts
 
-spquiet: lda #<pcnone
-        sta ptr
+        ifdef CASSETTE
+spquiet: ldx #<pcnone
         lda #>pcnone
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda silent
         jsr putdec
         lda #'S'
         jsr putch
         jmp spblank
+        endif
 
+pctextlo: .byte <pcwait, <pcconn, <pcconn, <pcnone, <pcnone
+pctexthi: .byte >pcwait, >pcconn, >pcconn, >pcnone, >pcnone
+
+        ifdef CASSETTE
 ; pcok: a reply arrived. The line is drawn again only when it changes, as a
 ; command's reply follows. A first reply, or one after a silence, is a new
 ; connection, which starts with no error. A first reply also starts with empty
@@ -6061,32 +6592,44 @@ nopc:   lda pcflag
         jsr fsleave
 nplog:  jsr lostlog             ; and the history has the PC's leaving
 npdraw: jmp showpc
+        else
+
+; pcback: a packet or a resync arrived, so the PC is there. The row is drawn
+; only when that is new. It is called where the PC doesn't send, as a byte
+; that arrives during the drawing is lost: after a packet, a resync, or a
+; Hello, ahead of each Acknowledge, and in a pause.
+pcback: lda pcflag
+        cmp #PCHERE
+        beq pcsame
+        lda #PCHERE
+        sta pcflag
+        lda #0
+        sta pclost
+        jmp grdraw
+pcsame: rts
+        endif
 
 ; lostlog: the history's line for a PC that stopped replying, with --:-- for
-; the time, as the Apple has no clock.
-lostlog: ldx #0
-llcopy: lda losttxt,x
-        beq llend
-        sta PKTBUF+2,x
-        inx
-        bne llcopy
-llend:  inx
-        inx
-        stx lenlo
-        lda #$FF
-        sta PKTBUF
-        sta PKTBUF+1
-        jmp logdraw
+; the time, as the Apple has no clock. It is drawn from here, as PKTBUF can
+; have a request being served.
+lostlog: jsr logroll
+        ldx #<losttxt
+        lda #>losttxt
+        jmp textat
 
-losttxt: .text "Link lost: no reply from the PC"
+losttxt: .text "--:-- Link lost: no reply from the PC"
         .byte 0
 
 pcwait: .text "Waiting"
         .byte 0
 pcconn: .text "Connected"
         .byte 0
-pcnone: .text "No reply "
+pcnone: .text "No reply "       ; and the seconds in the cassette build
         .byte 0
+        ifndef CASSETTE
+fslost: .text "Send ended incomplete"
+        .byte 0
+        endif
 
 ; showerr: the last operation's error, as ERROR: WRITE-PROTECTED DISK IN D2 or
 ; ERROR: BAD DATA D2, T17, S5, or the row cleared when it succeeded. During a
@@ -6098,11 +6641,9 @@ showerr: lda fsmode
         jsr fullrow
         lda err
         beq sedone
-        lda #<ertext
-        sta ptr
+        ldx #<ertext
         lda #>ertext
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda err
         lsr a
         lsr a
@@ -6125,25 +6666,19 @@ senotwp: cmp #ERRNOTFND          ; a sector that cannot be read or verified:
         bcc sedone              ; where it is, as the status row has it
         cmp #ERRLINK
         bcs sedone
-        lda #<stdrive
-        sta ptr
+        ldx #<stdrive
         lda #>stdrive
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda drive
         jsr putdec
-        lda #<sttrack
-        sta ptr
+        ldx #<sttrack
         lda #>sttrack
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda track
         jsr putdec2
-        lda #<stsector
-        sta ptr
+        ldx #<stsector
         lda #>stsector
-        sta ptr+1
-        jsr puttext
+        jsr textat
         lda sector
         jmp putdec
 sedone: rts
@@ -6239,17 +6774,35 @@ dolog:  jsr logdraw
 lgmain: jmp main
 
 ; logdraw: the history moved down a row, its last line dropped, and the line
-; in PKTBUF at its top: the time as HH:MM, or --:-- for an hour of $FF, then
-; the text to lenlo.
-logdraw: ldx #LOGROWS-1
+; in PKTBUF at its top: the time as HH:MM, then the text to lenlo.
+logdraw: jsr logroll
+        lda PKTBUF
+        jsr put2
+        lda #':'
+        jsr putch
+        lda PKTBUF+1
+        jsr put2
+        lda #' '
+        jsr putch
+        ldx #2
+lgtext: cpx lenlo
+        beq lgdone
+        cpy rowwidth
+        beq lgdone
+        lda PKTBUF,x
+        jsr putch
+        inx
+        bne lgtext
+lgdone: rts
+
+; logroll: the history moved down a row and its top row cleared, with scr at
+; it and Y 0.
+logroll: ldx #LOGROWS-1
 lgscroll: lda logrowlo-1,x
         sta ptr
         lda logrowhi-1,x
         sta ptr+1
-        lda logrowlo,x
-        sta scr
-        lda logrowhi,x
-        sta scr+1
+        jsr rowat
         ldy #39
 lgcopy: lda (ptr),y
         sta (scr),y
@@ -6269,38 +6822,7 @@ lgnext:
         bne lgscroll
         ldx logrowlo
         lda logrowhi
-        jsr fullrow
-        lda PKTBUF
-        cmp #$FF
-        bne lgclock
-        lda #'-'
-        jsr putch
-        lda #'-'
-        jsr putch
-        lda #':'
-        jsr putch
-        lda #'-'
-        jsr putch
-        lda #'-'
-        jsr putch
-        jmp lgsep
-lgclock: jsr put2
-        lda #':'
-        jsr putch
-        lda PKTBUF+1
-        jsr put2
-lgsep:  lda #' '
-        jsr putch
-        ldx #2
-lgtext: cpx lenlo
-        beq lgdone
-        cpy rowwidth
-        beq lgdone
-        lda PKTBUF,x
-        jsr putch
-        inx
-        bne lgtext
-lgdone: rts
+        jmp fullrow
 
 ; put2: A, 0 to 99, as two digits from Y. X is overwritten.
 put2:   ldx #0
@@ -6366,6 +6888,9 @@ dowaitkey: jsr motoroff
         sta $C010
         lda PKTBUF
         sta wkany
+        ifndef CASSETTE
+        lsr inpkt
+        endif
         lda #1
         sta left
         lda #FSPROMPT
@@ -6382,11 +6907,19 @@ wkchar: ldx left
         jmp wkchar
 wknext: inc sbyte
         jmp wkline
-wksec:  lda #100
+wksec:  lda #WKROUNDS
         sta tries
-wkpoll: lda $C000
-        bpl wkhost
-        sta $C010
+wkagain: jsr wkwait
+        bcc wknone
+        ifndef CASSETTE
+        cmp #$9B
+        bne wknoesc
+        ldx pcflag
+        cpx #PCSILENT
+        bcc wknoesc
+        jmp escape
+wknoesc:
+        endif
         ldx wkany
         bne wkkey
         cmp #$A0
@@ -6411,15 +6944,10 @@ wkquitq:
         cmp #$F1
         beq wkquit
         cmp #$D1
-        bne wkhost
+        bne wkagain
 wkquit: lda #$D1
         bne wkkey
-wkhost: jsr pollcancel
-        lda #10
-        jsr delayms
-        dec tries
-        bne wkpoll
-        lda #0
+wknone: lda #0
         jsr sendkey
         ifdef BUFFERED
         jsr flush
@@ -6428,6 +6956,84 @@ wkhost: jsr pollcancel
 wkkey:  jsr sendkey
         jsr fsclear
         jmp main
+
+; wkwait: the keyboard and the PC, for `tries` rounds: a key in A with the
+; carry set, or the carry clear with none. The PC doesn't send a packet in a
+; pause, so a packet's first byte is a new connection's, and the pause ends as
+; for a Hello. A resync ends it with a Ready, and a Cancel as elsewhere.
+wkwait: lda $C000
+        bpl wkhost
+        sta $C010
+        sec
+        rts
+wkhost:
+        ifdef CASSETTE
+        lda #10
+        jsr delayms
+        else
+        jsr pollbyte
+        bcc wkidle
+        cmp #$DF
+        bne wkncan
+        jmp cancel
+wkncan: cmp #$DE
+        beq wkend
+        cmp #$C1
+        beq wkhello
+        jsr pcback              ; a heartbeat starts the PC's silence again
+        lda #0
+        sta waited
+        beq wkwait              ; always
+wkhello: jsr fsclear
+        jmp dohello
+wkend:  jsr fsclear
+        jmp resync
+wkidle:
+        ifdef NETWORK
+        lda #PASPOLLS
+        else
+        ifdef W5100
+        lda #1
+        else
+        lda #WKPOLLS
+        bit SHIMPAS
+        bpl wkquiet
+        lda #PASPOLLS
+wkquiet:
+        endif
+        endif
+        clc
+        adc wkpolls
+        sta wkpolls
+        bcc wkcount
+        ldx slotx
+        jsr gbround
+wkcount:
+        ifdef BUFFERED
+        inc tmo
+        bne wkwait
+        else
+        lda #1
+        bit SHIMPAS
+        bpl wkadd
+        lda #WKPAS
+wkadd:  clc
+        adc tmo
+        sta tmo
+        bcc wkwait
+        endif
+        ifdef W5100
+        lda tries
+        and #$1F
+        bne wkround
+        jsr wzcheck
+wkround:
+        endif
+        endif
+        dec tries
+        bne wkwait
+        clc
+        rts
 
 wkany:  .byte 0                 ; nonzero while a line is typed
 
@@ -6504,8 +7110,7 @@ fcclear: jsr fsrow
 ; drives drawn, with the bars empty.
 fsleave: lda fssaved
         beq flnosave
-        lda #1
-        jsr khcopy
+        jsr khshow
 flnosave: lda #0
         sta fssaved
         sta fsmode
@@ -6535,11 +7140,9 @@ fschrome: lda fsmode
         ldx #<ROWHIST
         lda #>ROWHIST
         jsr fullrow
-        lda #<histtxt
-        sta ptr
+        ldx #<histtxt
         lda #>histtxt
-        sta ptr+1
-        jsr puttext
+        jsr textat
 fcnohead: ldx #<ROWKEYS
         lda #>ROWKEYS
         jsr fullrow
@@ -6579,11 +7182,15 @@ fskeystxt: .text "V"
         .byte 0
 
 ; fsrow: scr at the history row of index X, and the row cleared. Y is 0.
-fsrow:  lda logrowlo,x
+fsrow:  jsr rowat
+        jmp clrscr
+
+; rowat: scr at the history row of index X.
+rowat:  lda logrowlo,x
         sta scr
         lda logrowhi,x
         sta scr+1
-        jmp clrscr
+        rts
 
 ; fssound: the tone, by $C030, with the request's byte: one note for a finished
 ; disk, two for a duplicate, a low pair for bad sectors, four rising for an
@@ -6648,7 +7255,15 @@ fsnfail: lda #200               ; a low buzz, then a lower one, for an image tha
 ; beep: X half-cycles of about 9 times A CPU cycles each.
 beep:   stx tmp
         sta tmp2
-bpcycle: lda $C030
+        jsr slow
+bpcycle:
+        ifndef BUFFERED
+        bit fastm
+        bvc bpclick
+        bit ZIPPORT5
+bpclick:
+        endif
+        lda $C030
         ldy tmp2
 bpwait: nop
         nop
@@ -6656,7 +7271,7 @@ bpwait: nop
         bne bpwait
         dec tmp
         bne bpcycle
-        rts
+        jmp fast
 
 
 ; ---------------------------------------------------------------------------
@@ -7379,11 +7994,9 @@ kmsprim:
         ldx #<ROWHIST
         lda #>ROWHIST
         jsr fullrow
-        lda #<kmaptxt
-        sta ptr
+        ldx #<kmaptxt
         lda #>kmaptxt
-        sta ptr+1
-        jsr puttext
+        jsr textat
         jsr fsclear
         lda #0                  ; free up to the volume's end, and blank past it
         sta kcfrom
@@ -7459,8 +8072,19 @@ kmapoff: lda kmapon
         bpl kmoprim
         sta ALTCHARON
 kmoprim: jsr fschrome
-        lda #1
-        jmp khcopy
+        ; falls through
+
+; khshow: the history's rows drawn from KHIST, and the line for a lost link
+; that came while they weren't on the screen.
+khshow: lda #1
+        jsr khcopy
+        ifndef CASSETTE
+        lda lostdue
+        beq kmodone
+        lda #0
+        sta lostdue
+        jmp lostlog
+        endif
 kmodone: rts
 
 ; khcopy: the history's rows copied to KHIST when A is 0, or from it back onto
@@ -7489,10 +8113,7 @@ khback: lda khbuf               ; onto the screen
         sta ptr
         lda khbuf+1
         sta ptr+1
-        lda logrowlo,x
-        sta scr
-        lda logrowhi,x
-        sta scr+1
+        jsr rowat
 khbytes: ldy #39
         bit khaux
         bpl khbyte
@@ -7620,10 +8241,7 @@ kcsub:  sec
         cpx #KMAPROWS
         bne kcdiv
         rts
-kcput:  lda logrowlo,x
-        sta scr
-        lda logrowhi,x
-        sta scr+1
+kcput:  jsr rowat
         lda kcch
         sta kcode
         sta kcright

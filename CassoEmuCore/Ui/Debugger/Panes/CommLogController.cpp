@@ -11,6 +11,8 @@
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/LogLanes.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 
 
 
@@ -45,7 +47,7 @@ CommLogController::CommLogController (const DebuggerPaneParts & parts, DebugLogK
     m_paneFocus (parts.focus),
     m_paneTips (parts.tips),
     m_panePlaces (parts.places),
-    m_navigator ([this] { OnNavigated(); })
+    m_navigator ([this] { OnNavigated(); }, [this] { OnRegionChanged(); })
 {
 }
 
@@ -75,13 +77,16 @@ void CommLogController::CreateControls()
 {
     CreateListAndBar();
 
-    m_graph = m_paneWindow.CreateChild<CommSignalGraph>();
+    m_overview = m_paneWindow.CreateChild<LogOverview>();
+    m_graph    = m_paneWindow.CreateChild<CommSignalGraph>();
     m_graph->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
 
     if (IsNetwork())
     {
         m_graph->SetLabels (CommSignalGraph::kSocketLabelDip, L"");
     }
+
+    m_overview->SetLabelDip (IsNetwork() ? CommSignalGraph::kSocketLabelDip : CommSignalGraph::kLabelDip);
 
     m_model = std::make_unique<CommLogPane> (m_list, [this] (const DebugLogRequest & request)
     {
@@ -100,7 +105,7 @@ void CommLogController::CreateControls()
     m_splitter   = m_paneWindow.CreateChild<DxuiSplitter>();
     m_hex        = m_paneWindow.CreateChild<DxuiHexView>();
     m_split      = std::make_unique<CommDataSplit> (m_list, m_splitter, m_hex, kMinListDip);
-    m_graphSplit = std::make_unique<CommGraphSplit> (m_graph, m_graphSplitter, m_split.get(), [this] { return m_split->GetMinimumDip(); });
+    m_graphSplit = std::make_unique<CommGraphSplit> (m_overview, m_graph, m_graphSplitter, m_split.get(), [this] { return m_split->GetMinimumDip(); });
     m_hexContent = std::make_unique<CommHexContent> (*m_hex, *m_model, m_look);
 
     m_model->SetModemColorFn ([this] { return m_hexContent->GetModemColor(); });
@@ -108,6 +113,7 @@ void CommLogController::CreateControls()
     m_hex->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetByteTipAt (clientPx, tip); });
 
     m_navigator.SetGraph          (m_graph);
+    m_navigator.SetOverview       (m_overview);
     m_graphSplitter->SetOnMoved   ([this] (int positionDip) { OnGraphSplitterMoved (positionDip); });
     m_splitter->SetOnMoved        ([this] (int positionDip) { OnSplitterMoved (positionDip); });
     m_hexContent->SetOnByteChosen ([this] (size_t row)      { OnByteChosen (row); });
@@ -173,7 +179,7 @@ void CommLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> CommLogController::GetControls() const
 {
-    return { m_bar.GetSlot(), m_graph, m_graphSplitter, m_list, m_splitter, m_hex, m_bar.GetBar() };
+    return { m_bar.GetSlot(), m_overview, m_graph, m_graphSplitter, m_list, m_splitter, m_hex, m_bar.GetBar() };
 }
 
 
@@ -219,7 +225,9 @@ void CommLogController::SetBarEntries()
     command->dispatch = [this] { Zoom (false); };
     entries.back().iconOnly = true;
 
-    AddHexEntries     (entries);
+    AddRegionEntries (entries, kZoomToRegion, m_navigator);
+    AddLaneEntry     (entries, L"Add the other logs' lanes to the graph");
+    AddHexEntries    (entries);
 
     if (IsNetwork())
     {
@@ -229,6 +237,21 @@ void CommLogController::SetBarEntries()
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
     m_bar.GetBar()->SetEntries (std::move (entries));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::GetSpan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t CommLogController::GetSpan() const
+{
+    return m_graph->GetLast() - m_graph->GetFirst();
 }
 
 
@@ -259,13 +282,49 @@ void CommLogController::Zoom (bool isIn)
 void CommLogController::OnNavigated()
 {
     m_isGraphDue = true;
-    m_range.OnNavigated (m_navigator.GetZoom().GetState());
 
     UpdateGraph();
+    m_paneLayout.Repaint();
+}
 
-    if (m_navigator.GetZoom().GetState().first.has_value())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowRegion()
+{
+    m_graph->SetRegion    (m_navigator.GetRegion());
+    m_overview->SetRegion (m_navigator.GetRegion());
+
+    if (m_look.GetTheme() != nullptr)
     {
-        m_model->ShowCycles ({ m_graph->GetFirst(), m_graph->GetLast() });
+        m_model->SetMarkedCycles (m_navigator.GetRegion(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::OnRegionChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::OnRegionChanged()
+{
+    ShowRegion();
+
+    if (m_navigator.GetRegion().has_value())
+    {
+        m_model->ShowCycles (*m_navigator.GetRegion());
     }
 
     m_paneLayout.Repaint();
@@ -315,13 +374,7 @@ bool CommLogController::ResetContentZoom()
         return false;
     }
 
-    //  With the graph away from the range, the mark's removal can be the only
-    //  change.
-    m_range.Clear();
-    m_isGraphDue = true;
     m_navigator.Reset();
-    UpdateGraph();
-    m_paneLayout.Repaint();
     return true;
 }
 
@@ -340,6 +393,21 @@ bool CommLogController::ResetContentZoom()
 void CommLogController::ShowLane (size_t lane, bool isShown)
 {
     m_model->SetLaneShown (lane, isShown);
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::OnLanesChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::OnLanesChanged()
+{
     m_isGraphDue = true;
 
     UpdateGraph();
@@ -347,6 +415,171 @@ void CommLogController::ShowLane (size_t lane, bool isShown)
     SaveOptions();
     m_paneLayout.RelayoutDock();
     m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowMenuLane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowMenuLane (const std::wstring & name, bool isShown)
+{
+    if (isShown)
+    {
+        m_hiddenAdded.erase (name);
+    }
+    else
+    {
+        m_hiddenAdded.insert (name);
+    }
+
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::HasHiddenLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommLogController::HasHiddenLanes() const
+{
+    size_t  count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+    bool    isAny = !m_hiddenAdded.empty();
+
+
+
+    for (size_t lane = 0; lane < count; lane++)
+    {
+        isAny = isAny || !m_model->IsLaneShown (lane);
+    }
+
+    return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowAllLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowAllLanes()
+{
+    size_t  count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+
+
+
+    m_hiddenAdded.clear();
+
+    for (size_t lane = 0; lane < count; lane++)
+    {
+        m_model->SetLaneShown (lane, true);
+    }
+
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddLog (const ILogLaneSource & source, bool isAdded)
+{
+    m_shared->Add (source, isAdded);
+    OnLanesChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddSharedLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddSharedLanes (const CommGraphZoom::Range & range, std::vector<CommLane> & lanes, std::vector<bool> & shown)
+{
+    shown.resize (lanes.size(), true);
+    m_addedNames.clear();
+    m_shared->AddLanes (range.first, range.second, lanes);
+
+    for (size_t lane = shown.size(); lane < lanes.size(); lane++)
+    {
+        m_addedNames.push_back (lanes[lane].name);
+        shown.push_back        (IsMenuLaneShown (lanes[lane].name));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::BuildLanes
+//
+//  The serial log's are of the newest row's port, as its graph is while it
+//  follows new rows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    const std::vector<IoLogRow>  & all   = m_model->GetRows().GetRows();
+    size_t                         shown = all.size();
+    Byte                           port  = 0;
+    std::vector<IoLogRow>          before;
+
+
+
+    while (shown > 0 && all[shown - 1].position >= m_shownBefore)
+    {
+        shown--;
+    }
+
+    for (size_t i = shown; i > 0; i--)
+    {
+        if (all[i - 1].kind == DebugLogRowKind::Event)
+        {
+            port = all[i - 1].event.chip;
+            break;
+        }
+    }
+
+    if (shown < all.size())
+    {
+        before.assign (all.begin(), all.begin() + (ptrdiff_t) shown);
+    }
+
+    if (IsNetwork())
+    {
+        CommGraph::BuildNetwork ((shown < all.size()) ? before : all, first, last, outLanes);
+    }
+    else
+    {
+        CommGraph::BuildSerial ((shown < all.size()) ? before : all, port, first, last, outLanes);
+    }
 }
 
 
@@ -366,12 +599,13 @@ void CommLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
         m_model->Apply (delta);
     }
 
-    m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
+    m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
 
     UpdateGraph();
+    SetLaneMenu();
     UpdateHex (false);
 }
 
@@ -421,7 +655,10 @@ std::vector<size_t> CommLogController::GetSelectedRows() const
 
     for (int row : m_list->GetSelectedRows())
     {
-        if (row >= 0 && (size_t) row < view.size() && view[(size_t) row] >= 0)
+        bool  isListed = row >= 0 && (size_t) row < view.size() && view[(size_t) row] >= 0;
+
+        //  An open group and its first entry are the same row of the log.
+        if (isListed && (rows.empty() || rows.back() != (size_t) view[(size_t) row]))
         {
             rows.push_back ((size_t) view[(size_t) row]);
         }
@@ -451,7 +688,7 @@ std::optional<CommLogController::RowKey> CommLogController::GetRowKey (std::opti
         return std::nullopt;
     }
 
-    return RowKey { rows[*row].position, rows[*row].cycle };
+    return RowKey { rows[*row].position, rows[*row].event.cycle };
 }
 
 
@@ -462,10 +699,10 @@ std::optional<CommLogController::RowKey> CommLogController::GetRowKey (std::opti
 //
 //  CommLogController::FollowRows
 //
-//  A row selected in the list has the graph, unless the row is in the cycles
-//  the user zoomed to.
-//  New rows take the graph back while the list is at its newest row, unless a
-//  zoom has it at cycles from before the newest row.
+//  A row selected in the list has the graph, unless the row is on a zoomed graph
+//  already. New rows take the graph back while the list is at its newest row,
+//  unless there is a region or a zoom has the graph at cycles from before the
+//  newest row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -482,21 +719,19 @@ void CommLogController::FollowRows (const std::optional<RowKey> & selected, cons
     {
         m_isAtNewest = !selected.has_value();
         m_markedCycle.reset();
-        state = m_range.Follow (state, selected.has_value() ? std::optional<uint64_t> (selected->cycle) : std::nullopt);
+        m_navigator.FollowRow (selected.has_value() ? std::optional<uint64_t> (selected->cycle) : std::nullopt);
     }
-    else if (isNewRows && m_list->IsAtBottom() && !isPast)
+    else if (isNewRows && m_list->IsAtBottom() && !isPast && m_navigator.IsFollowingRows())
     {
         m_isAtNewest = true;
         m_markedCycle.reset();
-        state = m_range.Follow (state, std::nullopt);
+        m_navigator.FollowRow (std::nullopt);
     }
 
     if (!newest.has_value())
     {
-        m_range.Clear();
+        m_navigator.DropRegion();
     }
-
-    m_navigator.GetZoom().Replace (state);
 }
 
 
@@ -520,14 +755,18 @@ void CommLogController::UpdateGraph()
     std::optional<size_t>          selected = GetSelectedIndex();
     std::optional<size_t>          newest;
     std::optional<size_t>          anchor;
+    std::optional<uint64_t>        marked   = m_markedCycle;
     std::vector<IoLogRow>          before;
     std::vector<CommLane>          lanes;
-    CommGraphZoom::State           state;
-    uint64_t                       first    = 0;
-    uint64_t                       last     = 0;
+    CommGraphZoom::Extent          extent;
+    CommGraphZoom::Range           range;
+    IoLogKind                      log      = IsNetwork() ? IoLogKind::Network : IoLogKind::Serial;
+    size_t                         oldest   = 0;
     uint64_t                       cycle    = 0;
     Byte                           port     = 0;
     size_t                         shown    = all.size();
+    std::vector<bool>              areShown = m_model->GetLanesShown();
+    size_t                         added    = m_addedNames.size();
 
 
 
@@ -542,10 +781,17 @@ void CommLogController::UpdateGraph()
     }
 
     if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && GetRowKey (newest) == m_graphedNewest &&
-        all.size() == m_graphedCount && m_shownBefore == m_graphedBefore)
+        all.size() == m_graphedCount && m_shownBefore == m_graphedBefore && !m_shared->IsChanged())
     {
         return;
     }
+
+    if (!m_isGraphDue && GetRowKey (selected) == m_graphedSelected && m_shownBefore == m_graphedBefore && !m_pace.IsDue (all.size()))
+    {
+        return;
+    }
+
+    m_pace.Begin();
 
     FollowRows (GetRowKey (selected), GetRowKey (newest));
 
@@ -562,42 +808,55 @@ void CommLogController::UpdateGraph()
 
     const std::vector<IoLogRow>  & rows = (shown < all.size()) ? before : all;
 
-    state  = m_navigator.GetZoom().GetState();
     anchor = (m_isAtNewest || !selected.has_value()) ? newest : selected;
-    last   = state.span;
+    oldest = LogLanes::FindNextEntry (rows, log, 0, rows.size());
 
     if (anchor.has_value())
     {
         port  = all[*anchor].event.chip;
         cycle = m_isAtNewest ? all[*anchor].event.cycle : m_markedCycle.value_or (all[*anchor].event.cycle);
-        last  = cycle + (m_isAtNewest ? state.span / 20 : state.span / 2);
-        first = (last > state.span) ? last - state.span : 0;
     }
 
-    if (state.first.has_value())
+    if (newest.has_value() && oldest < rows.size())
     {
-        first = *state.first;
-        last  = first + state.span;
+        extent = CommGraphZoom::GetExtent (rows[oldest].event.cycle, rows[*newest].event.cycle);
+    }
+
+    range = CommGraphZoom::GetRange (m_navigator.GetZoom().GetState(), extent, cycle, m_isAtNewest);
+    m_navigator.SetExtent (extent);
+
+    //  The selected row can be anywhere on a zoomed graph.
+    if (!marked.has_value() && !m_isAtNewest && selected.has_value())
+    {
+        marked = all[*selected].event.cycle;
     }
 
     if (IsNetwork())
     {
-        CommGraph::BuildNetwork (rows, first, last, lanes);
+        CommGraph::BuildNetwork (rows, range.first, range.second, lanes);
     }
     else
     {
-        CommGraph::BuildSerial (rows, port, first, last, lanes);
+        CommGraph::BuildSerial (rows, port, range.first, range.second, lanes);
     }
 
-    m_graph->SetLanes       (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
-    m_graph->SetTimeScale   (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
-    m_graph->SetMarker      (m_markedCycle);
-    m_graph->SetMarkedRange (m_range.Get());
+    AddSharedLanes (range, lanes, areShown);
 
-    if (m_look.GetTheme() != nullptr)
+    m_graph->SetLanes       (std::move (lanes), std::move (areShown), range.first, range.second, IsNetwork());
+    m_graph->SetTimeScale   (CommGraph::FindTimeScale (rows, IsNetwork(), port, range.first, range.second));
+    m_graph->SetMarker      (marked);
+    m_overview->SetTimeline ({ extent.first, extent.last }, range, LogLanes::CountParts (rows, log, UINT64_MAX, extent.first, extent.last, LogOverview::kParts));
+    m_pace.End              ();
+
+    ShowRegion();
+
+    if (added != m_addedNames.size())
     {
-        m_model->SetMarkedCycles (m_range.Get(), CommSignalGraph::GetRowMarkArgb (*m_look.GetTheme()));
+        UpdateMinimum();
+        m_paneLayout.RelayoutDock();
     }
+
+    m_paneLayout.Repaint();
 }
 
 
@@ -637,7 +896,12 @@ void CommLogController::UpdateHex (bool isByteChoice)
         }
     }
 
-    m_hexContent->Update (chosen, isSelection, isByteChoice);
+    //  This is called while a frame is drawn, so the view would have the rows of
+    //  the frame before until something else is drawn.
+    if (m_hexContent->Update (chosen, isSelection, isByteChoice))
+    {
+        m_paneLayout.Repaint();
+    }
 }
 
 
@@ -656,10 +920,8 @@ void CommLogController::UpdateHex (bool isByteChoice)
 
 void CommLogController::OnByteChosen (size_t row)
 {
-    const std::vector<int>            & view  = m_model->GetView();
-    const std::vector<IoLogRow>       & rows  = m_model->GetRows().GetRows();
-    std::vector<int>::const_iterator    found = std::ranges::find (view, (int) m_model->GetListedRow (row));
-    CommGraphZoom::State                state = m_navigator.GetZoom().GetState();
+    const std::vector<IoLogRow>  & rows  = m_model->GetRows().GetRows();
+    int                            found = m_model->FindViewRow (m_model->GetListedRow (row));
 
 
 
@@ -668,9 +930,9 @@ void CommLogController::OnByteChosen (size_t row)
         return;
     }
 
-    if (found != view.end() && (m_hexContent->IsWhole() || m_list->GetSelectedRows().size() <= 1))
+    if (found >= 0 && (m_hexContent->IsWhole() || m_list->GetSelectedRows().size() <= 1))
     {
-        m_list->SetSelectedRow ((int) std::distance (view.begin(), found));
+        m_list->SetSelectedRow (found);
     }
 
     //  The mark's cycle is on the graph, at its middle when the graph has to
@@ -680,16 +942,7 @@ void CommLogController::OnByteChosen (size_t row)
     m_isAtNewest      = !m_graphedSelected.has_value();
     m_isGraphDue      = true;
 
-    if (*m_markedCycle >= m_graph->GetFirst() && *m_markedCycle < m_graph->GetLast())
-    {
-        state.first = m_graph->GetFirst();
-    }
-    else
-    {
-        state.first = CommGraphZoom::ZoomAround ({ state.span, *m_markedCycle - std::min (*m_markedCycle, state.span / 2) }, *m_markedCycle, 1.0).first;
-    }
-
-    m_navigator.GetZoom().Replace (state);
+    m_navigator.ShowCycle (*m_markedCycle);
 
     UpdateGraph();
     UpdateHex (true);
@@ -767,7 +1020,7 @@ bool CommLogController::RouteEarlyMouse (const DxuiMouseEvent & ev)
 
 
 
-    if (isRoutable && ev.kind == DxuiMouseEventKind::Wheel && m_navigator.IsOver (ev.positionDip))
+    if (isRoutable && ev.kind == DxuiMouseEventKind::Wheel && m_navigator.IsOverAny (ev.positionDip))
     {
         m_navigator.RouteWheel (ev);
         return true;
@@ -812,7 +1065,27 @@ bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    return (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev)) || m_navigator.RouteDrag (ev) || m_split->RouteMouse (ev, m_paneLayout, m_paneFocus, m_paneTips);
+    if (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && m_overview->IsOver (ev.positionDip))
+    {
+        m_paneFocus.FocusControl (m_overview);
+    }
+
+    if (m_overview->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (isOver && ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        m_paneFocus.FocusControl (m_graph);
+    }
+
+    return m_navigator.RouteDrag (ev) || m_split->RouteMouse (ev, m_paneLayout, m_paneFocus, m_paneTips);
 }
 
 
@@ -843,19 +1116,13 @@ bool CommLogController::RouteMiddleMouse (const DxuiMouseEvent & ev)
 bool CommLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 {
     std::vector<IDxuiControl *>  controls = GetControls();
-    bool                         isAlt    = ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && !ev.shift;
     bool                         isInPane = focused != nullptr && std::ranges::find (controls, focused) != controls.end();
 
 
 
-    if (isAlt && isInPane && ev.vk == VK_LEFT)
+    if (isInPane && m_graph != nullptr && m_paneRouting.IsRoutable (m_graph) && m_navigator.RouteKey (ev, focused == m_graph, focused == m_list))
     {
-        return m_navigator.GoBack();
-    }
-
-    if (isAlt && isInPane && ev.vk == VK_RIGHT)
-    {
-        return m_navigator.GoForward();
+        return true;
     }
 
     return EventLogController::RouteEditKey (ev, focused);
@@ -876,6 +1143,56 @@ void CommLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & ite
     if (m_paneRouting.IsRoutable (m_hex))
     {
         m_split->AddMenuItems (clientPx, m_paneLayout, items);
+    }
+
+    if (m_paneRouting.IsRoutable (m_graph))
+    {
+        AddLaneMenuItems (m_graph->GetLaneAt (clientPx), items);
+        AddProfileItem   (m_navigator, items);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::AddLaneMenuItems
+//
+//  Hide, and Show all lanes with one hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::AddLaneMenuItems (std::optional<size_t> lane, PaneMenuItems & items)
+{
+    size_t        count = IsNetwork() ? CommGraph::kSocketCount : CommGraph::kSerialLaneCount;
+    std::wstring  name;
+
+
+
+    if (!lane.has_value())
+    {
+        return;
+    }
+
+    name = m_graph->GetLaneName (*lane);
+
+    items.emplace_back (L"Hide " + name, [this, lane = *lane, name, count]
+    {
+        if (lane < count)
+        {
+            ShowLane (lane, false);
+        }
+        else
+        {
+            ShowMenuLane (name, false);
+        }
+    });
+
+    if (HasHiddenLanes())
+    {
+        items.emplace_back (L"Show all lanes", [this] { ShowAllLanes(); });
     }
 }
 
@@ -1076,7 +1393,17 @@ void CommLogController::ShowWhole (bool isWhole)
 
 std::string CommLogController::GetOptionsText() const
 {
-    return std::format ("{};hex={};allBytes={};hexHeight={};laneHeight={:.2f}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip(), m_graph->GetLaneDip());
+    std::set<std::string>  hidden;
+
+
+
+    for (const std::wstring & name : m_hiddenAdded)
+    {
+        hidden.insert (TextEncoding::WideToNarrow (name));
+    }
+
+    return std::format ("{};hex={};allBytes={};hexHeight={};laneHeight={:.2f}{}{}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip(),
+                        m_graph->GetLaneDip(), SharedLogLanes::FormatNames (SharedLogLanes::kHiddenKey, hidden), m_shared->GetOptionsText());
 }
 
 
@@ -1099,7 +1426,14 @@ void CommLogController::SetOptionsText (const std::string & text)
 
 
 
-    m_model->SetOptionsText (text);
+    m_model->SetOptionsText  (text);
+    m_shared->SetOptionsText (text);
+    m_hiddenAdded.clear();
+
+    for (const std::string & name : SharedLogLanes::ParseNames (SharedLogLanes::kHiddenKey, text))
+    {
+        m_hiddenAdded.insert (TextEncoding::NarrowToWide (name));
+    }
 
     m_split->SetHexShown   (text.find (";hex=0") == std::string::npos);
     m_split->SetHexDip     ((height != std::string::npos) ? std::atoi (text.c_str() + height + std::size (";hexHeight=") - 1) : CommDataSplit::kDefaultHexDip);
@@ -1121,3 +1455,4 @@ std::wstring CommLogController::GetModelText (bool isSelectedOnly) const  { retu
 void         CommLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
 size_t       CommLogController::GetTextColumn() const                     { return CommLogPane::kText; }
 IEventLogFilter * CommLogController::GetColumnFilters() const { return m_model.get(); }
+ILogCycles      * CommLogController::GetCycles() const        { return m_model.get(); }

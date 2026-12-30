@@ -45,6 +45,8 @@ public:
     int   GetMaxExternalDrives    () const override { return (3); }
     int   GetDiskPortFloppyCount  () const override { return (0); }
     int   GetDiskPortApple35Count () const override { return (0); }
+    bool  IsExperimental          () const override { return (false); }
+    void  PatchSystemRom          (std::span<Byte> rom) const override { UNREFERENCED_PARAMETER (rom); }
 
     uint16_t  GetWozHardwareFlag () const override { return (WozCompatibility::kApple3); }
 };

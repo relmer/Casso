@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockWriteLog.h"
@@ -56,11 +57,17 @@ public:
         AddFile (io, kOldPath, kHardDiskBlocks);
         AddFile (io, kNewPath, kHardDiskBlocks);
 
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        TestMachine            machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        std::vector<DiskLoad>  loads;
+
+        machine.GetStorage().SetDiskLoadListener ([&loads] (const DiskLoad & load) { loads.push_back (load); });
 
         hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
 
         AssertSucceeded (hr);
+        Assert::AreEqual ((size_t) 2, loads.size());
+        Assert::IsTrue   (!loads[0].isLoaded && loads[0].path == kOldPath);
+        Assert::IsTrue   (loads[1].isLoaded  && loads[1].path == kNewPath && loads[1].type == DiskLoad::Drive::Scsi && loads[1].slot == kScsiSlot);
         Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath());
         Assert::AreEqual (std::string (kNewPath), FindPort (machine, kScsiSlot, 0).image, L"the configuration has the new image");
 
@@ -407,6 +414,52 @@ public:
         Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath(), L"the new image is in the drive again");
         AssertSucceeded (Target (machine).GetMedia().ReadBlock (0, block));
         Assert::AreEqual (kNewMark, block[0], L"with the new image's blocks");
+    }
+
+
+    //  THE JOURNAL HAS THE FULL PATH of the image that came out and of the one
+    //  that went in, for paths relative to the working directory.
+    TEST_METHOD (History_HasTheFullPathOfEachImage)
+    {
+        FakeDiskFileIo         io;
+        std::wstring           error;
+        ReverseSettings        settings;
+        HRESULT                hr      = S_OK;
+        DiskLoad               load;
+        std::vector<DiskLoad>  loads;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+        AddFile (io, kNewPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        settings.keyframes.budgetBytes = kHistoryBudgetBytes;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().StepOne();
+
+        hr = machine.GetStorage().AttachHardDisk (kScsiSlot, 0, kNewPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        const InputJournal  & journal = machine.GetHostInput().GetJournal();
+
+        for (size_t i = journal.GetBeginIndex(); i < journal.GetEndIndex(); i++)
+        {
+            if (DiskLoad::TryRead (journal.GetRecord (i), load))
+            {
+                loads.push_back (load);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 2, loads.size());
+        Assert::AreEqual (io.workingDirectory + "\\" + kOldPath, loads[0].path);
+        Assert::AreEqual (io.workingDirectory + "\\" + kNewPath, loads[1].path);
+        Assert::IsTrue   (!loads[0].isLoaded && loads[1].isLoaded);
     }
 
 

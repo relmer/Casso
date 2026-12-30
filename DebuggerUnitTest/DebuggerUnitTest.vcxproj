@@ -253,7 +253,9 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialWaveformTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommGraphTests.cpp" />
-    <ClCompile Include="..\UnitTest\DebuggerTests\LogRangeMarkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommGraphNavigatorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LogOverviewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\InterruptTimelineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\LogGrouperTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommLogHexTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\LogHexTests.cpp" />
@@ -390,6 +392,8 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolPanesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\FileTransferLogTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialLogRunsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskLanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SharedLogLanesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialModemLinesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMenuTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneListTests.cpp" />

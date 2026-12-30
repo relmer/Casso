@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The host against a scripted Casso client: the test sends and checks the
 //  Apple's end of the line packet by packet, while the host's operation runs
-//  on its own thread.
+//  on another thread. The client is a program before the stream rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +42,7 @@ public:
 
             host = std::make_unique<CassoLinkHost> (hostEnd, folder, [] () { return std::array<Byte, 4> {}; });
             host->SetOperationTimeout (5000);
+            host->SetStreamRulesVersion (LinkProgram::kProgramVersion + 1);
         }
 
         void  Send (std::span<const Byte> bytes)
@@ -246,6 +247,34 @@ public:
 
             client.SendStatus (0, 1, 2, 0, CassoLinkHost::kErrorNotFound);
             client.Finish (capturing);
+        }
+    }
+
+
+
+
+    //  A Status for another track is the reply to a request damaged on the
+    //  line, whether the Apple read that track or it has no such track.
+    TEST_METHOD (Capture_WithAnotherTracksStatus_Fails)
+    {
+        static constexpr Byte  kPosition = 88;
+
+        for (Byte error : { CassoLinkHost::kErrorNone, CassoLinkHost::kErrorDrive })
+        {
+            Client             client;
+            std::vector<Byte>  bytes;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+
+
+
+            auto  capturing = std::async (std::launch::async, [&] () { return client.host->CaptureQuarterTrack (2, kPosition, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            Assert::AreEqual<int> (CassoLinkCodec::kCapture, client.ReceivePacket().command);
+            client.SendStatus (0, 2, (kPosition | 0x80) / 4, 0, error);
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CRC), client.Finish (capturing));
         }
     }
 

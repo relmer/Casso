@@ -7,7 +7,6 @@
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/DeviceLogGrouper.h"
 #include "Ui/Debugger/Panes/DosLogGrouper.h"
-#include "Ui/Debugger/Panes/DriveLogGrouper.h"
 #include "Ui/Debugger/Panes/InterruptLogGrouper.h"
 #include "Ui/Debugger/Panes/MemoryLogGrouper.h"
 
@@ -47,7 +46,6 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 {
     switch (kind)
     {
-    case IoLogKind::Drive:     return std::make_unique<DriveLogGrouper>();
     case IoLogKind::Dos:       return std::make_unique<DosLogGrouper>();
     case IoLogKind::Memory:    return std::make_unique<MemoryLogGrouper>();
     case IoLogKind::Interrupt: return std::make_unique<InterruptLogGrouper> (symbol);
@@ -67,21 +65,83 @@ std::unique_ptr<DeviceLogPane::Grouper> DeviceLogPane::MakeGrouper (IoLogKind ki
 
 std::optional<uint64_t> DeviceLogPane::GetFilterKey (const Row & row, size_t column) const
 {
-    const DriveLogGrouper  * drive = dynamic_cast<const DriveLogGrouper *> (GetGrouper());
-
-
-
     if (column == kMemory)
     {
         return row.event.length;
     }
 
-    if (column == kFile && drive != nullptr)
-    {
-        return std::hash<std::string>() (drive->GetFile ((size_t) (&row - GetRows().GetRows().data())));
-    }
-
     return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::GetInterrupts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const InterruptTimeline * DeviceLogPane::GetInterrupts() const
+{
+    const InterruptLogGrouper  * interrupts = dynamic_cast<const InterruptLogGrouper *> (GetGrouper());
+
+
+
+    return (interrupts != nullptr) ? &interrupts->GetTimeline() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::GetSortNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> DeviceLogPane::GetSortNumber (const Row & row, size_t index, size_t column) const
+{
+    const InterruptLogGrouper  * interrupts = dynamic_cast<const InterruptLogGrouper *> (GetGrouper());
+
+
+
+    return (interrupts != nullptr && row.kind == DebugLogRowKind::Event) ? interrupts->GetSortNumber (index, column) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::Matches
+//
+//  The entries that only add to another row aren't in the list. An
+//  interrupt's jump to its handler, its RTI, and its missed tick are under its
+//  row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceLogPane::Matches (const Row & row, size_t index) const
+{
+    switch (row.event.kind)
+    {
+    case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
+    case IoEventKind::InterruptMask:
+        return false;
+
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMissed:
+        return GetGrouper() != nullptr && !GetGrouper()->IsFirst (index);
+
+    default:
+        return true;
+    }
 }
 
 
@@ -130,9 +190,10 @@ DeviceLogPane::Bytes DeviceLogPane::GetPrintedBytes (size_t index) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
+std::vector<DeviceLogPane::Part> DeviceLogPane::GetHexParts (int viewRow) const
 {
-    const std::vector<int>  & view = GetView();
+    const std::vector<int>  & view  = GetView();
+    size_t                    index = 0;
 
 
 
@@ -146,7 +207,14 @@ std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
         return {};
     }
 
-    return { GetPrintedBytes ((size_t) view[(size_t) viewRow]) };
+    index = (size_t) view[(size_t) viewRow];
+
+    if (IsFirstEntryRow (viewRow) && GetRows().GetRows()[index].event.kind == IoEventKind::PrinterByte)
+    {
+        return { { std::make_shared<const std::vector<Byte>> (1, GetRows().GetRows()[index].event.value), {} } };
+    }
+
+    return { { GetPrintedBytes (index), {} } };
 }
 
 
@@ -155,11 +223,11 @@ std::vector<DeviceLogPane::Bytes> DeviceLogPane::GetHexParts (int viewRow) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DeviceLogPane::GetNewestBytes
+//  DeviceLogPane::GetNewestPart
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DeviceLogPane::Bytes DeviceLogPane::GetNewestBytes() const
+DeviceLogPane::Part DeviceLogPane::GetNewestPart() const
 {
     const std::vector<Row>  & rows = GetRows().GetRows();
 
@@ -167,18 +235,18 @@ DeviceLogPane::Bytes DeviceLogPane::GetNewestBytes() const
 
     if (m_kind != IoLogKind::Device)
     {
-        return EventLogPane::GetNewestBytes();
+        return EventLogPane::GetNewestPart();
     }
 
     for (size_t i = rows.size(); i > 0; i--)
     {
         if (rows[i - 1].position < GetShownBefore() && rows[i - 1].event.kind == IoEventKind::PrinterByte && IsLetThrough (GetListedIndex (i - 1)))
         {
-            return GetPrintedBytes (GetGrouper()->GetFirst (i - 1));
+            return { GetPrintedBytes (GetGrouper()->GetFirst (i - 1)), {} };
         }
     }
 
-    return nullptr;
+    return {};
 }
 
 
@@ -237,25 +305,30 @@ void DeviceLogPane::SetOptionsText (const std::string & text)
 
 DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
 {
-    bool  hasAddress     = m_kind != IoLogKind::Drive;
     bool  hasSlot        = m_kind != IoLogKind::Dos && m_kind != IoLogKind::Memory;
     bool  hasSource      = m_kind != IoLogKind::Memory;
-    bool  hasFile        = m_kind == IoLogKind::Drive || m_kind == IoLogKind::Dos;
+    bool  hasFile        = m_kind == IoLogKind::Dos;
+    bool  isInterrupt    = m_kind == IoLogKind::Interrupt;
     bool  hasInstruction = m_kind == IoLogKind::Memory || m_kind == IoLogKind::Interrupt || m_kind == IoLogKind::Device;
 
 
 
     return { { L"Time",    DxuiTextHAlign::Left,  kFit, true,       L"The host's clock at the entry" },
-             { L"Cycle",   DxuiTextHAlign::Right, 110,  true,       L"The CPU's cycle count since the last power cycle" },
-             { L"Address", DxuiTextHAlign::Left,   70,  hasAddress, L"The address the CPU accessed or called" },
-             { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
-             { L"Source",  DxuiTextHAlign::Left,  185,  hasSource,  L"The device or program the entry is from" },
-             { L"PC",      DxuiTextHAlign::Left,  130,  hasInstruction, L"The address of the instruction, and the symbol there" },
-             { L"Instruction", DxuiTextHAlign::Left, 120, hasInstruction, L"The instruction at the PC" },
-             { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
-             { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
-             { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file read or written. Blank until the program reads the directory." },
-             { L"Event",   DxuiTextHAlign::Left,    0,  true,       L"What happened" } };
+             { L"Cycle",   DxuiTextHAlign::Right, kFit, true,       L"The CPU's cycle count since the last power cycle" },
+             { L"Address", DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU accessed or called" },
+             { L"Slot",    DxuiTextHAlign::Right, kFit, hasSlot,    L"The slot of the card" },
+             { L"Source",  DxuiTextHAlign::Left,  kFit, hasSource,  L"The device or program the entry is from" },
+             { L"PC",      DxuiTextHAlign::Left,  kFit, hasInstruction, L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, hasInstruction, L"The instruction at the PC" },
+             { L"Vector",  DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address the CPU's interrupt vector points to" },
+             { L"Handler", DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
+             { L"Latency", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the request to the first instruction of the program's handler" },
+             { L"Acknowledged", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction until the handler clears the request" },
+             { L"Handler time", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction to the end of its RTI" },
+             { L"Rate",    DxuiTextHAlign::Right, kFit, isInterrupt, L"How often the device requests an interrupt" },
+             { L"Memory",  DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
+             { L"File",    DxuiTextHAlign::Left,  kFit, hasFile,    L"The file read or written. Blank until the program reads the directory." },
+             { L"Event",   DxuiTextHAlign::Left,  0,    true,       L"What happened" } };
 }
 
 

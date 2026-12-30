@@ -26,7 +26,7 @@ namespace DebugEventLogRebuildTests
     //
     //  DebugEventLogRebuildTests
     //
-    //  A DOS 3.3 boot on the real master, with the Disk II log cached from
+    //  A DOS 3.3 boot on the real master, with the disk log cached from
     //  the start: the same log rebuilt from history, every stretch of it, has
     //  the same events, in the same order, at the same positions and cycles,
     //  with the same sector bytes.

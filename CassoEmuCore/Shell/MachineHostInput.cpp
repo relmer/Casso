@@ -4,8 +4,9 @@
 #include "Core/IMachineState.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -71,6 +72,72 @@ void MachineHostInput::Record (
     }
 
     m_journal.Record (cycle, kind, value, detail, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDiskLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskLoad (const DiskLoad & load)
+{
+    Record (InputKind::DiskLoaded, static_cast<Byte> (load.drive), load.GetDetail(), load.path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDiskFileChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskFileChange (const DiskFileChange & change)
+{
+    InputRecord  record;
+
+
+
+    if (m_isDeferring)
+    {
+        m_deferredChanges.push_back (change);
+        return;
+    }
+
+    change.Write (record);
+
+    Record (record.kind, record.value, record.detail, record.payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDeferredFileChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDeferredFileChanges()
+{
+    std::vector<DiskFileChange>  changes = std::exchange (m_deferredChanges, {});
+
+
+
+    m_isDeferring = false;
+
+    for (const DiskFileChange & change : changes)
+    {
+        RecordDiskFileChange (change);
+    }
 }
 
 
@@ -296,9 +363,9 @@ void MachineHostInput::DropConnections()
         m_parts.refs.uthernet->DropHostConnections();
     }
 
-    for (Acia6551 * acia : m_parts.refs.serialChips)
+    for (ISerialChannel * port : m_parts.refs.serialChips)
     {
-        acia->DropConnection();
+        port->DropConnection();
     }
 }
 
@@ -365,9 +432,9 @@ bool MachineHostInput::UseCurrentPlugs()
 
 
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * port : refs.serialChips)
     {
-        isChanged = acia->UseCurrentAttachment() || isChanged;
+        isChanged = port->UseCurrentAttachment() || isChanged;
     }
 
     for (PrinterCard * card : refs.printerCards)

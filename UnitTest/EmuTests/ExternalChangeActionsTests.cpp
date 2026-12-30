@@ -171,6 +171,36 @@ public:
     }
 
 
+    //  The disk log's row has the drive, the file's time, and what was done.
+    TEST_METHOD (ReloadInPlace_CallsTheFileChangeSink)
+    {
+        Rig             rig;
+        ImageIdentity   identity;
+        ChangeAction    done     = ChangeAction::Ignore;
+        uint64_t        time     = 0;
+        string          changed;
+
+
+
+        identity.recorded           = true;
+        identity.stamp.modifiedUnix = 1234;
+
+        rig.Mount();
+        rig.hooks.fileChangeSink = [&] (int, int, const string & path, uint64_t modified, ChangeAction action)
+        {
+            changed = path;
+            time    = modified;
+            done    = action;
+        };
+
+        rig.actions.CarryOutChangeAction (kSlot, kDrive, ChangeAction::ReloadInPlace, vector<Byte> (4, 0), ChangeAuthor::AnotherProgram, identity);
+
+        Assert::AreEqual (string (kImagePath), changed);
+        Assert::AreEqual<uint64_t> (1234, time);
+        Assert::IsTrue (done == ChangeAction::ReloadInPlace);
+    }
+
+
     TEST_METHOD (Restart_ReloadsAndRestartsTheMachine)
     {
         Rig  rig;

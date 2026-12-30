@@ -513,8 +513,9 @@ void FlameGraphView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     for (const Bar & bar : m_bars)
     {
-        float     top   = GetRowTop (bar.row);
-        uint32_t  fill  = GetRoutineColor (m_tree[bar.node].routine);
+        float     top     = GetRowTop (bar.row);
+        size_t    routine = m_tree[bar.node].routine;
+        uint32_t  fill    = GetRoutineColor (m_routines[routine].colorIndex.value_or (routine));
 
         if (top >= (float) m_boundsDip.bottom)
         {
@@ -528,7 +529,7 @@ void FlameGraphView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
             continue;
         }
 
-        name = TextEncoding::NarrowToWide (m_routines[m_tree[bar.node].routine].GetName());
+        name = TextEncoding::NarrowToWide (m_routines[routine].GetName());
 
         hr = text.PushClipRect (bar.x, top, bar.width - 1.0f, row - 1.0f);
         IGNORE_RETURN_VALUE (hr, S_OK);

@@ -780,6 +780,11 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
         }
     }
 
+    if (!isReload)
+    {
+        storage.ReportFileChange (isHardDisk, slot, drive, path, saved.empty() ? ChangeAction::KeepHeld : ChangeAction::PreserveCopy);
+    }
+
     if (target->IsInMemory())
     {
         ReportImageInMemory (isHardDisk, slot, drive, path);

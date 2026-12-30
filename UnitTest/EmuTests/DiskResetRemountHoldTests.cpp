@@ -1114,9 +1114,10 @@ private:
     {
         TestMachine         machine  ("Apple2e");
         auto                shell    = std::make_unique<Shell>();
+        auto                loaded   = std::make_unique<DiskImageStore>();
         DiskImageStore    & store    = machine.GetDiskStore();
+        DiskImageStore    & reloaded = *loaded;
         FileMap             map;
-        DiskImageStore      reloaded;
         uint8_t             written  = 0;
 
 

@@ -425,6 +425,31 @@ public:
 
 
 
+    //  The disk log's report of a mount, of a mount over another disk, and of an
+    //  eject, each with its file's path. A mount of the file that is in the drive
+    //  isn't reported.
+    TEST_METHOD (EachDiskThatGoesInOrComesOutIsReportedWithItsPath)
+    {
+        static constexpr const char *  kOther = "C:\\Disks\\Other.dsk";
+        auto                           rig    = std::make_unique<SharedImageRig>();
+        std::string                    loads;
+
+
+
+        rig->WriteImage (kImagePath, 0x11);
+        rig->WriteImage (kOther,     0x22);
+
+        rig->store.SetDiskLoadSink ([&loads] (int, int, bool isLoaded, const std::string & path) { loads += (isLoaded ? "in " : "out ") + path + ", "; });
+
+        AssertSucceeded (rig->store.Mount (kSlot, kDrive, kImagePath));
+        AssertSucceeded (rig->store.Mount (kSlot, kDrive, kOther));
+        AssertSucceeded (rig->store.Mount (kSlot, kDrive, kOther));
+        rig->store.Eject (kSlot, kDrive);
+
+        Assert::AreEqual (std::format ("in {0}, out {0}, in {1}, out {1}, ", kImagePath, kOther), loads);
+    }
+
+
     //  THE ONE SIGNAL EVERY PATH FIRES. The shell turns a bay change into the
     //  drive door, its sounds, the debug event and the controller pointer, in
     //  one handler -- so every path that can move a disk has to announce it,

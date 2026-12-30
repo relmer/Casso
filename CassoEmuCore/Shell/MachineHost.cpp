@@ -1,7 +1,10 @@
 #include "Pch.h"
 
 #include "Shell/MachineHost.h"
+#include "Core/PathResolver.h"
 #include "Core/Prng.h"
+#include "Debugger/Reverse/DiskFileChange.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/IAciaEndpoint.h"
@@ -58,6 +61,15 @@ MachineHost::MachineHost() :
             m_storage.ConnectDiskToController (slot, drive);
         }
     });
+
+    //  The disk log has a row for each disk that goes in or comes out.
+    m_diskStore->SetDiskLoadSink ([this] (int slot, int drive, bool isLoaded, const std::string & path)
+    {
+        RecordDiskLoad ({ DiskLoad::Drive::Floppy525, slot, drive, isLoaded, path });
+    });
+
+    m_storage.SetDiskLoadListener   ([this] (const DiskLoad & load)         { RecordDiskLoad (load); });
+    m_storage.SetFileChangeListener ([this] (const DiskFileChange & change) { m_hostInput.RecordDiskFileChange (change); });
 
     m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
     {
@@ -123,6 +135,25 @@ void MachineHost::OnMediaChanged()
     {
         recorder->OnMediaChanged (*this);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::RecordDiskLoad
+//
+//  A path from the command line or the machine's settings can be relative.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::RecordDiskLoad (DiskLoad load)
+{
+    load.path = PathResolver::MakeAbsolutePath (load.path, m_storage.GetBlockMediaFileIo().GetWorkingDirectory());
+
+    m_hostInput.RecordDiskLoad (load);
 }
 
 
@@ -238,7 +269,7 @@ void MachineHost::SetMouse (std::unique_ptr<AppleMouse> mouse)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accelerator)
+void MachineHost::SetAccelerator (std::unique_ptr<ICpuClockScaler> accelerator)
 {
     m_parts.memoryBus->SetIoObserver (accelerator.get());
     m_parts.accelerator = std::move (accelerator);

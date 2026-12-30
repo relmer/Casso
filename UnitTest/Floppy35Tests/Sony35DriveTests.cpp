@@ -205,6 +205,25 @@ public:
     }
 
 
+    //  An insert and an eject by the guest each report the image's path.
+    TEST_METHOD (LoadListener_GetsThePathOfEachDisk)
+    {
+        FakeDiskFileIo            io;
+        Sony35Drive               drive (0);
+        std::vector<std::string>  loads;
+
+
+
+        drive.SetLoadListener ([&loads] (bool isLoaded, const std::string & path) { loads.push_back ((isLoaded ? "in " : "out ") + path); });
+
+        Insert  (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdEject);
+        drive.Advance (kSecondNs);
+
+        Assert::IsTrue (loads == std::vector<std::string> { std::string ("in ") + kPath, std::string ("out ") + kPath });
+    }
+
+
     TEST_METHOD (Insert_RejectsOtherSizes)
     {
         FakeDiskFileIo     io;
@@ -537,6 +556,52 @@ public:
         next = drive.ReadCell (0);
 
         Assert::AreEqual (track[kCells], next);
+    }
+
+
+    //  THE CONTROLLER'S CELLS ARE CONSECUTIVE: the controller starts its cells
+    //  when it enables the drive, partway through one of the turning disk's,
+    //  and no cell is passed over between two of them.
+    TEST_METHOD (Advance_AfterAnEnablePartwayThroughACell_PassesOverNoCell)
+    {
+        constexpr size_t    kCells  = 500;
+        constexpr uint64_t  kSpanNs = 1500;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        std::vector<Byte>  read;
+        uint64_t           carry = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        //  A whole turn, which leaves the head where it started.
+        for (Byte & bit : track)
+        {
+            bit = drive.ReadCell (0);
+        }
+
+        drive.SetEnabled (false);
+        drive.Advance (kSpanNs);
+        drive.SetEnabled (true);
+
+        while (read.size() < kCells)
+        {
+            drive.Advance (kSpanNs);
+            carry += kSpanNs;
+
+            if (carry >= Sony35Drive::kCellNs)
+            {
+                carry -= Sony35Drive::kCellNs;
+                read.push_back (drive.ReadCell (0));
+            }
+        }
+
+        track.resize (kCells);
+        Assert::IsTrue (read == track);
     }
 
 

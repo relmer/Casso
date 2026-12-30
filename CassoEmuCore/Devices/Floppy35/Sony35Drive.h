@@ -90,6 +90,12 @@ public:
 
     void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
 
+    //  Called when a disk goes in or comes out, by the host or the guest, with
+    //  its path; not when a keyframe puts a disk back.
+    using LoadListener = std::function<void (bool isLoaded, const std::string & path)>;
+
+    void     SetLoadListener (LoadListener listener) { m_onLoad = std::move (listener); }
+
     //  Called when the guest ejects the disk and it stays in the drive, since
     //  its changes couldn't be saved.
     void     SetEjectFailureListener (std::function<void ()> listener) { m_onEjectFailed = std::move (listener); }
@@ -311,6 +317,7 @@ private:
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
     uint64_t                                    m_fileVersion  = 0;
     MoveListener                                m_onMove;
+    LoadListener                                m_onLoad;
     std::function<void ()>                      m_onEjectFailed;
     std::unique_ptr<SetAsideDisk>               m_setAside;
 };

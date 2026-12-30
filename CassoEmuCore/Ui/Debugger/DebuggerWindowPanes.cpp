@@ -65,6 +65,7 @@ void DebuggerWindow::CreatePanes()
     std::unique_ptr<BreakpointsPane>         bps      = std::make_unique<BreakpointsPane>        (parts);
     std::unique_ptr<TracePaneController>     trace    = std::make_unique<TracePaneController>    (parts);
     std::unique_ptr<BasicProgramController>  basic    = std::make_unique<BasicProgramController> (parts);
+    std::vector<ILogLaneSource *>            sources;
 
 
 
@@ -123,7 +124,7 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Serial));
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Network));
 
-    for (DebugLogKind kind : { DebugLogKind::Drive, DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
+    for (DebugLogKind kind : { DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
     {
         m_panes.push_back (std::make_unique<DeviceLogController> (parts, kind));
     }
@@ -152,6 +153,19 @@ void DebuggerWindow::CreatePanes()
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
     {
         pane->CreateControls();
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (pane->GetLaneSource() != nullptr)
+        {
+            sources.push_back (pane->GetLaneSource());
+        }
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        pane->SetLaneSources (sources);
     }
 }
 
@@ -202,7 +216,6 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
     case DebugLogKind::Sound:   ShowPane (DebuggerLayout::kSoundLog);   break;
     case DebugLogKind::Serial:  ShowPane (DebuggerLayout::kSerialLog);  break;
     case DebugLogKind::Network: ShowPane (DebuggerLayout::kNetworkLog); break;
-    case DebugLogKind::Drive: ShowPane (DebuggerLayout::kDriveLog); break;
     case DebugLogKind::Dos: ShowPane (DebuggerLayout::kDosLog); break;
     case DebugLogKind::Memory: ShowPane (DebuggerLayout::kMemoryLog); break;
     case DebugLogKind::Interrupt: ShowPane (DebuggerLayout::kInterruptLog); break;
@@ -378,11 +391,14 @@ bool DebuggerWindow::IsSameTabGroup (const std::wstring & a, const std::wstring 
 //
 //  DebuggerWindow::RelayoutDock
 //
+//  The panes in the window and those that float.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::RelayoutDock()
 {
     m_dockSite->Relayout();
+    m_floating->RelayoutWindows();
 }
 
 
@@ -554,6 +570,24 @@ void DebuggerWindow::ShowMemoryAddress (Word address)
 void DebuggerWindow::ShowBasicLine (Word line)
 {
     m_basicProgram->ShowLine (line, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ShowProfile
+//
+//  Requested first, so opening the pane doesn't build the period in its menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ShowProfile (uint64_t first, uint64_t last)
+{
+    m_profilerPane->ShowCycles (first, last);
+    OpenPane (DebuggerLayout::kProfiler, true);
 }
 
 

@@ -342,8 +342,9 @@
 #define IDR_MACHINE_APPLE2C         203
 #define IDR_MACHINE_APPLE2E_ENHANCED 204
 #define IDR_MACHINE_APPLE2C_PLUS    205
-#define IDR_MACHINE_APPLE3          206
-#define IDR_MACHINE_APPLE3_PLUS     207
+#define IDR_MACHINE_APPLE2E_GS      206
+#define IDR_MACHINE_APPLE3          207
+#define IDR_MACHINE_APPLE3_PLUS     208
 
 // Embedded built-in theme files (RCDATA). Per spec 007-ui-overhaul
 // The three built-in themes are extracted to

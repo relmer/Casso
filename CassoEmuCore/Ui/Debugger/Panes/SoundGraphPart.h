@@ -23,18 +23,15 @@
 class SoundGraphPart : public LogGraphPart
 {
 public:
-    explicit SoundGraphPart (const DebuggerPaneParts & parts) : LogGraphPart (parts, L"Sound graph", kSpan) {}
+    explicit SoundGraphPart (const DebuggerPaneParts & parts) : LogGraphPart (parts, IoLogKind::Sound, L"Sound graph") {}
 
     //  The log's sounds, from its pane.
     void  SetSounds  (const SoundLogGrouper * sounds) { m_sounds = sounds; }
 
 protected:
-    bool  IsGraphRow (const IoLogRow & row) const override;
-    void  AddLanes   (const Rows & rows, size_t anchor, uint64_t before, uint64_t first, uint64_t last,
+    void  AddLanes   (const Rows & rows, uint64_t before, uint64_t first, uint64_t last,
                       std::vector<CommLane> & outLanes, std::vector<bool> & outShown) override;
 
 private:
-    static constexpr uint64_t  kSpan = 2'000'000;     // about two seconds
-
     const SoundLogGrouper  * m_sounds = nullptr;
 };

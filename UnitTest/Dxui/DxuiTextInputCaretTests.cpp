@@ -192,4 +192,40 @@ public:
 
         Assert::AreEqual (1, CountFills (text));
     }
+
+
+    TEST_METHOD (TheCaretReturnsWhenTheWindowsFocusDoes)
+    {
+        struct TestWindow : public DxuiWindow
+        {
+            using DxuiWindow::GetSource;
+        };
+
+        TestWindow                window;
+        DxuiWindow::CreateParams  params;
+        DxuiTextInput           * input    = nullptr;
+        MockDxuiPainter           painter;
+        MockDxuiTextRenderer      lost;
+        MockDxuiTextRenderer      regained;
+        HRESULT                   hr       = S_OK;
+
+
+
+        params.initialSizeDip = { 400, 300 };
+
+        hr = window.CreateHeadless (params);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        input = window.CreateChild<DxuiTextInput>();
+        input->SetRect    (RECT { 0, 0, 200, 24 });
+        input->SetFocused (true);
+
+        (void) window.GetSource()->SendClientMessageForTest (WM_KILLFOCUS, 0, 0);
+        input->Paint (painter, lost);
+        Assert::AreEqual (0, CountFills (lost));
+
+        (void) window.GetSource()->SendClientMessageForTest (WM_SETFOCUS, 0, 0);
+        input->Paint (painter, regained);
+        Assert::AreEqual (1, CountFills (regained));
+    }
 };

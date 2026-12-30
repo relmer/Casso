@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 4    ; raw write, version 4
+        .byte 'C', 'M', 4, 8    ; raw write, version 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -150,24 +150,40 @@ nstrack: lda nhalf
         jmp p_stepto
 
 ; getnib: a piece of the stream, RPIECE pages of Nibble data, at its place in
-; NBUF. C is set on a timeout, a packet that isn't Nibble data or a failed
-; CRC. At 115,200 baud a byte comes every 89 cycles, too few for the CRC as
-; well, so the bytes are stored as they arrive and checked after.
+; NBUF. C is set on a failed CRC, and in the cassette build on a timeout. Any
+; other packet is dropped. At 115,200 baud a byte comes every 89 cycles, too
+; few for the CRC as well, so the bytes are stored as they arrive and checked
+; after.
 getnib: jsr p_getenvt
+        ifdef p_CASSETTE
         bcs gnlost
         cmp #CMDCANCEL
         bne gncmd
         jmp p_cancel
-gncmd:  cmp #CMDNIBDATA
+gncmd:
+        endif
+        cmp #CMDNIBDATA
         beq gnread
+        ifndef p_CASSETTE
+        jmp getnib
+        endif
 gnlost: sec
         rts
 gnread: jsr gnstart
-gnpage: jsr p_getbtq
+gnpage:
+        ifdef p_W5100
+        stx gnleft
+        jsr gnptr
+        lda #0
+        jsr p_getrun
+        ldx gnleft
+        else
+        jsr p_getbtq
         bcs gnlost
         sta (nsrc),y
         iny
         bne gnpage
+        endif
         inc nsrc+1
         dex
         bne gnpage
@@ -199,6 +215,16 @@ gnspage: lda (nsrc),y
         clc
         rts
 
+        ifdef p_W5100
+; gnptr: getrun's page at nsrc.
+gnptr:  lda nsrc
+        sta p_ptr
+        lda nsrc+1
+        sta p_ptr+1
+        rts
+gnleft: .byte 0                 ; the pages left, across getrun
+        endif
+
 ; gnstart: nsrc at piece npiece of NBUF, Y 0, and X the pages of a piece.
 gnstart: lda #0
         sta nsrc
@@ -226,7 +252,9 @@ naloop: ldx npiece
         jsr p_sendack
         jsr getnib
         bcc nagot
+        ifdef p_CASSETTE
         jsr p_drain
+        endif
         dec ntry
         beq nafail
         lda #p_NAK
@@ -281,11 +309,14 @@ wrseek: lsr a
         jmp p_opdone
 wrgot:  jsr rbuild
         jsr rconv
+        jsr p_motoron           ; stopped if the PC was gone during nask
         lda wmlen
         beq wrnone
         php                     ; no interrupt from the marker to the track's end
         sei
+        jsr p_slow
         jsr rfind
+        jsr p_fast
         plp
         jmp wrok
 wrnone: lda wpos
@@ -294,7 +325,9 @@ wrnone: lda wpos
         jsr rquarter
 wrplay: php                     ; no interrupt while the track is written
         sei
+        jsr p_slow
         jsr rplay
+        jsr p_fast
         plp
         lda wpos
         and #1
@@ -344,7 +377,14 @@ rmbad:  sec
 ; the arm to the track and wait, then write mode. Without the marker in
 ; RFTURNS rounds of 256 nibbles, wmiss is set and the stream starts anyway.
 ; Each path of the loop is under the 32 cycles of a nibble. A round's end
-; drops a nibble and starts the marker again.
+; drops a nibble and starts the marker again. A branch that crosses a page
+; costs a cycle more, so rfind is in one page: RFSPAN is its bytes to rplay,
+; and it starts at a page boundary only when it would cross one where it is.
+; A unit test checks the span.
+RFSPAN   = $53
+        if (* & $FF) > ($100 - RFSPAN)
+        .align 256
+        endif
 rfind:  lda #0
         sta wmiss
         lda p_diskx             ; the read's address is the slot's
@@ -409,8 +449,13 @@ rpload: sta p_Q7H,x
         jmp RCODE               ; 3, and 9 in the copy to its store: 40
 
 ; rbuild: a copy of wlmpl for each page at RCODE, RCOPY bytes apart, with
-; the page's values and zeros, the address of the jump in it, and the next copy.
-rbuild: lda #<RCODE
+; the page's values and zeros, the address of the jump in it, and the next
+; copy; and the slot's switch in rgap's wait.
+rbuild: lda p_diskx
+        clc
+        adc #<p_Q7L
+        sta rgtouch+1
+        lda #<RCODE
         sta wptr
         lda #>RCODE
         sta wptr+1
@@ -531,16 +576,17 @@ rslotlo: asl a
         rts
 
 ; rquarter: the half track's phase and the next one's on, and a pause while
-; the arm settles between them; rqoff: both off.
+; the arm settles between them; rqoff: both off, the upper one first, so the
+; arm ends on or just above the half track in curhalf (Capture.s, cpoff).
 rquarter: jsr rqfirst
         lda p_PHASEON,x
         jsr rqsecond
         lda p_PHASEON,x
         lda #25
         jmp p_delayms
-rqoff:  jsr rqfirst
+rqoff:  jsr rqsecond
         lda p_PHASEOFF,x
-        jsr rqsecond
+        jsr rqfirst
         lda p_PHASEOFF,x
         rts
 rqfirst: ldx p_drive
@@ -561,7 +607,14 @@ rqphase: and #3
 ; cycles after the store of the stretch's byte, so that byte and the one
 ; before it are out of the //c's IWM. Each wait is 5 cycles for each round
 ; of one, 256 for a count of 0, and 1284 for each round of 256, of which
-; there is one at least, less 2.
+; there is one at least, less 2. A //c Plus is at 1 MHz for only about 50 ms
+; after an access to its drive, and a wait can be longer than a turn, so each
+; round of 256 reads the switch for read mode, which is already set. RGSPAN is
+; the bytes to the last branch's target, all in one page, as RFSPAN's are.
+RGSPAN   = $6A
+        if (* & $FF) > ($100 - RGSPAN)
+        .align 256
+        endif
 rgap:   tsx                     ; 23 cycles from the store to here
         lda $0102,x
         sta gptr+1
@@ -592,10 +645,14 @@ rgseg:  lda (vptr),y            ; the rounds of 256
         ldx ghi
 rgone:  dey
         bne rgone
-rglong: dey
-        bne rglong
-        dex
-        bne rglong
+rglong: ldy #254                ; 2     1284 cycles a round
+rginner: dey                    ; 2
+        bne rginner             ; 3, 2 at the end: 1269 for the loop
+rgtouch: lda p_Q7L              ; 4     the slot's, set by rbuild
+        nop                     ; 2
+        nop                     ; 2
+        dex                     ; 2
+        bne rglong              ; 3
         ldy gy
         lda (vptr),y            ; what follows the wait
         iny

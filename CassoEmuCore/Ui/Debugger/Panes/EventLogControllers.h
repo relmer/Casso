@@ -4,10 +4,13 @@
 #include "Ui/Debugger/PaneBarSlot.h"
 #include "Ui/Debugger/Panes/EventLogPane.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/Panes/SharedLogLanes.h"
 
+class DiskGraphPart;
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
+class CommGraphNavigator;
 class LogGraphPart;
 class LogHexPart;
 class SoundGraphPart;
@@ -28,7 +31,7 @@ class VideoGraphPart;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class EventLogController : public IDebuggerPane
+class EventLogController : public IDebuggerPane, public ILogLaneSource
 {
 public:
     //  The least height a log's list opens at: its headings and several rows.
@@ -62,8 +65,25 @@ public:
     bool                              ZoomContent          (float notches, std::optional<POINT> clientPx) override;
     bool                              ResetContentZoom     () override;
     bool                              AddMenuItems         (DxuiListView * list, int row, PaneMenuItems & items) override;
+    void                              AddContentMenuItems  (POINT clientPx, PaneMenuItems & items) override;
     bool                              AddColumnMenuItems   (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
     std::vector<DxuiPopupMenuItem>    GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
+
+    //  ILogLaneSource, for a log with a graph.
+    ILogLaneSource                  * GetLaneSource        () override;
+    void                              SetLaneSources       (const std::vector<ILogLaneSource *> & sources) override;
+    const char                      * GetLaneLogName       () const override;
+    std::wstring                      GetLaneLogTitle      () const override;
+    void                              UseLanes             (const void * user, bool isUsed) override;
+    uint64_t                          GetLaneRevision      () const override;
+    std::optional<uint64_t>           GetFirstLaneCycle    () const override;
+    void                              RequestLanes         (uint64_t first) override;
+    void                              BuildLanes           (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override { (void) first; (void) last; (void) outLanes; }
+
+    //  The other logs' lanes in the graph, or null in a log without one; and a
+    //  log's lanes added to it or removed.
+    virtual SharedLogLanes          * GetSharedLanes       () const;
+    virtual void                      AddLog               (const ILogLaneSource & source, bool isAdded);
 
     //  The graph over the list of a log with one LogGraphPart draws, or null.
     LogGraphPart               * GetLaneGraph       () const { return m_laneGraph.get(); }
@@ -117,6 +137,34 @@ protected:
     //  the graph's changes.
     void                         AddGraphEntries    (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
     void                         OnGraphChanged     ();
+
+    //  The rows of the Lanes menu, again when the graph has other lanes: a check
+    //  box for each lane, and one for each other log whose lanes can be added.
+    void                         SetLaneMenu        ();
+    void                         AddLaneEntry       (std::vector<DxuiToolbar::Entry> & entries, const wchar_t * tip);
+
+    //  The lanes in the menu, and the ones hidden.
+    virtual std::vector<std::wstring>  GetMenuLanes    () const;
+    virtual bool                       IsMenuLaneShown (const std::wstring & name) const;
+    virtual void                       ShowMenuLane    (const std::wstring & name, bool isShown);
+    virtual bool                       HasHiddenLanes  () const;
+    virtual void                       ShowAllLanes    ();
+    virtual bool                       IsGraphShown    () const;
+
+    //  The model of a log with a graph, or null.
+    virtual ILogCycles               * GetCycles       () const { return nullptr; }
+
+    //  Whether the model's rows are used: in its pane, or in another log's graph.
+    //  Also marks the logs this one's graph has lanes from as in use.
+    bool                         UpdateUse          (bool isWindowVisible, bool isPaneOpen);
+
+    //  A menu row that opens the Profiler with the region selected on the graph.
+    void                         AddProfileItem     (const CommGraphNavigator & navigator, PaneMenuItems & items);
+
+    //  The buttons for the region selected on a graph, the first with the id
+    //  `firstId`.
+    void                         AddRegionEntries   (std::vector<DxuiToolbar::Entry> & entries, int firstId, CommGraphNavigator & navigator);
+
     virtual int                  GetMinimumDip      () const;
     void                         UpdateMinimum      ();
 
@@ -135,6 +183,7 @@ protected:
     IPaneDialogs                               & m_paneDialogs;
     IPaneLayout                                & m_paneLayout;
     IPaneRouting                               & m_paneRouting;
+    IPaneNavigator                             & m_paneNavigator;
     const DebuggerPaneLook                     & m_look;
     IDebuggerWindowHost * const                & m_windowHost;
     std::wstring                                 m_id;
@@ -146,13 +195,16 @@ protected:
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
     ILogGroups                                 * m_groups         = nullptr;
     std::unique_ptr<LogGraphPart>                m_laneGraph;
+    std::vector<std::wstring>                    m_menuLanes;        // the lanes in the Lanes menu
+    bool                                         m_isLaneMenuDue  = false;
+    std::set<const void *>                       m_laneUsers;        // the graphs with this log's lanes
     std::shared_ptr<const SymbolTable>           m_symbols;
     std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
     bool                                         m_isOpened       = false;
 
     //  From the last snapshot: the position the machine has been taken back
     //  to, none while live; whether the machine is a //c; and whether it has
-    //  a Disk II controller.
+    //  a disk drive.
     uint64_t                                     m_shownBefore = UINT64_MAX;
     bool                                         m_isTwoC      = false;
     bool                                         m_isApple3    = false;
@@ -167,9 +219,9 @@ protected:
 //
 //  DiskLogController
 //
-//  The Disk II event log: its columns' chevrons filter its rows, and a line
-//  under its bar indicates a machine with no Disk II controller. Under the
-//  list is a hex view of the sectors its selected rows read or wrote.
+//  The disk log: its columns' chevrons filter its rows, and a line under its
+//  bar indicates a machine with no disk drives. Under the list is a hex view of
+//  the sectors or blocks its selected rows read or wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -193,8 +245,10 @@ public:
     bool                              Tick                (int64_t nowMs) override;
     bool                              RouteContentMouse   (const DxuiMouseEvent & ev) override;
     void                              AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    void                              BuildLanes          (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
 
 protected:
+    ILogCycles                      * GetCycles        () const override;
     std::wstring                      GetModelText     (bool isSelectedOnly) const override;
     std::string                       GetOptionsText   () const override;
     void                              SetOptionsText   (const std::string & text) override;
@@ -206,8 +260,9 @@ protected:
 private:
     static constexpr int  kErrorDip = 20;
 
-    void  SetBarEntries ();
-    void  OnHexChanged  ();
+    void                   SetBarEntries ();
+    void                   OnHexChanged  ();
+    std::optional<size_t>  GetRowIndex   (int row) const;
 
     DxuiWindow                    & m_paneWindow;
     IPaneBars                     & m_paneBars;
@@ -216,6 +271,7 @@ private:
     std::unique_ptr<DiskLogPane>    m_model;
     std::unique_ptr<LogHexPart>     m_hex;
     DxuiLabel                     * m_error       = nullptr;
+    DiskGraphPart                 * m_diskGraph   = nullptr;     // m_laneGraph
 };
 
 
@@ -299,6 +355,8 @@ public:
     //  Moves the machine to just after a row's instruction in its history.
     void                          GoToRow        (int row);
 
+    void                          BuildLanes     (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes) override;
+
     //  What Clear and Save run, for the log this pane shows.
     void                          Clear          ();
     void                          Save           ();
@@ -310,6 +368,7 @@ protected:
     void               SetModelShown    (bool isShown) override;
     size_t             GetTextColumn    () const override;
     void               SetMenus         () override {}
+    ILogCycles       * GetCycles        () const override;
     IEventLogFilter  * GetColumnFilters () const override;
 
 private:

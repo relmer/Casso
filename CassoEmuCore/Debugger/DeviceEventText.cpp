@@ -3,8 +3,6 @@
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
 #include "Debugger/RegisterChangeSpec.h"
-#include "Devices/BlockDevice/BlockDeviceEvent.h"
-#include "Devices/Floppy35/Floppy35Event.h"
 #include "Devices/Network/W5100Registers.h"
 
 
@@ -284,12 +282,6 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
     case IoEventKind::NetworkDhcp:
         return FormatDhcp (entry);
 
-    case IoEventKind::BlockDrive:
-        return FormatBlockDrive (entry);
-
-    case IoEventKind::Floppy35:
-        return FormatFloppy35 (entry);
-
     case IoEventKind::ProDosCall:
         return FormatProDosCall (entry, name);
 
@@ -329,7 +321,20 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
         return "Ended the request";
 
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptBreak:
         return FormatTaken (entry);
+
+    case IoEventKind::InterruptMissed:
+        return "Missed a timer tick";
+
+    case IoEventKind::InterruptHandler:
+        return std::format ("Handler at ${:04X}", entry.address);
+
+    case IoEventKind::InterruptReturn:
+        return std::format ("RTI to ${:04X}", entry.address);
+
+    case IoEventKind::InterruptMask:
+        return (entry.value != 0) ? "Interrupts disabled" : "Interrupts enabled";
 
     case IoEventKind::PrinterByte:
         return (ascii >= kFirstPrintable && ascii <= kLastPrintable) ? std::format ("Wrote ${:02X}, {}", entry.value, static_cast<char> (ascii))
@@ -427,11 +432,26 @@ Word DeviceEventText::GetHandler (const IoEvent & entry)
 
 std::string DeviceEventText::FormatTaken (const IoEvent & entry)
 {
-    std::string  text = std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+    std::string  text = std::format ("{} at ${:04X}", GetInterruptName (entry), entry.address);
 
 
 
     return (GetHandler (entry) != 0) ? text + std::format (", handler ${:04X}", GetHandler (entry)) : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::GetInterruptName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * DeviceEventText::GetInterruptName (const IoEvent & entry)
+{
+    return (entry.kind == IoEventKind::InterruptBreak) ? "BRK" : (entry.value != 0) ? "NMI" : "IRQ";
 }
 
 
@@ -454,18 +474,6 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
 
     switch (entry.kind)
     {
-    case IoEventKind::BlockDrive:
-        switch (static_cast<BlockDeviceKind> (entry.control))
-        {
-        case BlockDeviceKind::Scsi:    return std::format ("SCSI ID {}", entry.chip);
-        case BlockDeviceKind::ProFile: return "ProFile";
-        case BlockDeviceKind::Sider:   return std::format ("Sider drive {}", entry.chip + 1);
-        default:                       return std::format ("SmartPort unit {}", entry.chip);
-        }
-
-    case IoEventKind::Floppy35:
-        return std::format ("3.5-inch drive {}", entry.chip + 1);
-
     case IoEventKind::ProDosCall:
     case IoEventKind::ProDosError:
         return "ProDOS";
@@ -485,6 +493,7 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
 
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
+    case IoEventKind::InterruptMissed:
         switch (static_cast<IrqDevice> (entry.chip))
         {
         case IrqDevice::Serial:        return (entry.slot > 0) ? "Serial card" : (entry.reg > 0) ? std::format ("Serial port {}", entry.reg) : "Serial port";
@@ -497,6 +506,10 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
         }
 
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptBreak:
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
         return "CPU";
 
     case IoEventKind::PrinterByte:
@@ -556,6 +569,8 @@ bool DeviceEventText::HasInstruction (const IoEvent & entry)
     {
     case IoEventKind::MemorySwitch:
     case IoEventKind::InterruptOff:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
     case IoEventKind::PrinterByte:
     case IoEventKind::MouseInterrupts:
     case IoEventKind::TapeOut:
@@ -602,42 +617,6 @@ std::string DeviceEventText::GetNetworkRegister (uint32_t address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DeviceEventText::FormatBlockDrive
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string DeviceEventText::FormatBlockDrive (const IoEvent & entry)
-{
-    static constexpr const char *  kOps[]   = { "Status", "Read", "Write", "Format", "Control", "Initialize", "Spin up", "Seek", "Attach", "Eject" };
-    BlockDeviceOp                  op       = static_cast<BlockDeviceOp> (entry.reg);
-    bool                           hasBlock = op == BlockDeviceOp::Read || op == BlockDeviceOp::Write || op == BlockDeviceOp::Seek;
-    std::string                    text     = (entry.reg < std::size (kOps)) ? kOps[entry.reg] : "Unknown";
-
-
-
-    if (hasBlock && entry.length > 1)
-    {
-        text += std::format (" blocks {}-{}", entry.block, entry.block + entry.length - 1);
-    }
-    else if (hasBlock)
-    {
-        text += std::format (" block {}", entry.block);
-    }
-
-    if (entry.value != 0)
-    {
-        text += std::format (", error ${:02X}", entry.value);
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DeviceEventText::GetFloppyBlock
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -657,38 +636,6 @@ uint32_t DeviceEventText::GetFloppyBlock (int track, int side, int sector)
     }
 
     return (uint32_t) (block + side * (kOuterSectors - track / kZoneTracks) + sector);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DeviceEventText::FormatFloppy35
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
-{
-    std::string  place = std::format ("block {} (track {}, side {}, sector {})", GetFloppyBlock (entry.value, entry.lines, entry.command), entry.value, entry.lines, entry.command);
-
-
-
-    switch (static_cast<Floppy35Op> (entry.reg))
-    {
-    case Floppy35Op::MotorOn:     return "Motor on";
-    case Floppy35Op::MotorOff:    return "Motor off";
-    case Floppy35Op::Step:        return std::format ("Step to track {}", entry.value);
-    case Floppy35Op::Side:        return std::format ("Select side {}", entry.lines);
-    case Floppy35Op::Eject:       return "Eject";
-    case Floppy35Op::Insert:      return "Insert";
-    case Floppy35Op::AddressMark: return "Passed " + place;
-    case Floppy35Op::DataRead:    return "Read " + place;
-    case Floppy35Op::DataWrite:   return "Write " + place;
-    }
-
-    return std::string();
 }
 
 

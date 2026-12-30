@@ -233,7 +233,7 @@ namespace DebuggerViewCascadeTests
             window.OnCreate();
             window.SetWindowMenus();
 
-            AssertCascade (GetView (window), L"Logs",         { L"Memory log", L"Interrupt log", L"", L"Disk II log", L"Drive log", L"DOS log", L"", L"Input log", L"",
+            AssertCascade (GetView (window), L"Logs",         { L"Memory log", L"Interrupt log", L"", L"Disk log", L"DOS log", L"", L"Input log", L"",
                                                                 L"Video log", L"", L"Sound log", L"", L"Serial log", L"Network log", L"", L"Device log" });
             AssertCascade (GetView (window), L"Source files", { L"BASIC program" });
 

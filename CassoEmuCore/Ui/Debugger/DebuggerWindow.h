@@ -986,6 +986,7 @@ private:
     void                 GoToBookmark           (bool isBackward);
 
     void                 ShowBasicLine          (Word line) override;
+    void                 ShowProfile            (uint64_t first, uint64_t last) override;
 
     bool                         ShowColumnMenu      (DxuiListView * list, POINT clientPx);
     bool                         HasOwnColumnWidths  (const DxuiListView * list) const;

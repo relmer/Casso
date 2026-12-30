@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/LogGrouper.h"
+#include "Ui/Debugger/Panes/SectorFileMap.h"
 
 
 
@@ -27,6 +28,8 @@ public:
     void  AddRowCells   (const Rows & rows, size_t index, Cells & out) const override;
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override { (void) rows; (void) first; (void) out; }
 
+    std::vector<LogBlock>  GetBlocks (const Rows & rows, size_t index) const override;
+
     //  A call's result is in its row, so there is nothing to open.
     bool  CanOpen       () const override { return false; }
 
@@ -48,9 +51,14 @@ private:
 
     std::string  FindFile  (const IoEvent & call) const;
     void         AddResult (const IoLogRow & row, const IoLogRow & callRow, Call & call);
+    LogBlock     AddData   (const IoLogRow & row, const IoEvent & call, const std::string & file);
 
     std::map<size_t, Call>         m_calls;
     std::map<IoEventKind, size_t>  m_open;      // the call in progress of each kind
     std::map<Byte, std::string>    m_files;     // ProDOS's open files, by reference number
     std::vector<std::string>       m_dosFiles;
+    std::map<size_t, LogBlock>     m_blocks;    // by a call's row, and by the row of its bytes
+
+    std::map<Byte, ProDosFileMap>                   m_units;       // by a ProDOS unit number
+    std::map<std::pair<Byte, Byte>, SectorFileMap>  m_drives;      // by a DOS 3.3 slot and drive
 };

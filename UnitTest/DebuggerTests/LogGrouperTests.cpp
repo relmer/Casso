@@ -9,7 +9,6 @@
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
-#include "Ui/Debugger/Panes/DriveLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
 #include "Ui/Debugger/Panes/MemoryLogGrouper.h"
@@ -139,20 +138,39 @@ namespace LogGrouperTests
     }
 
 
-    static IoEvent  MakeBlock (uint64_t cycle, BlockDeviceOp op, uint32_t block, uint32_t count = 1)
+    static DiskLogRow  MakeBlock (uint64_t position, BlockDeviceOp op, uint32_t block, Bytes bytes = {})
     {
-        IoEvent  event;
+        DiskLogRow  row;
 
 
 
-        event.kind   = IoEventKind::BlockDrive;
-        event.cycle  = cycle;
-        event.slot   = 5;
-        event.reg    = (Byte) op;
-        event.block  = block;
-        event.length = (uint16_t) count;
+        row.position            = position;
+        row.cycle               = position * 100;
+        row.event.type          = Disk2EventType::BlockDrive;
+        row.event.cycle         = row.cycle;
+        row.event.slot          = 5;
+        row.event.drive         = -1;
+        row.event.payload.block = { block, 1, 6, BlockDeviceKind::Scsi, op, 0 };
+        row.data                = bytes.empty() ? nullptr : std::make_shared<const std::vector<Byte>> (std::move (bytes));
 
-        return event;
+        return row;
+    }
+
+
+    static DiskLogRow  MakeFloppy (uint64_t position, Floppy35Op op, uint8_t track, uint8_t side, uint8_t sector)
+    {
+        DiskLogRow  row;
+
+
+
+        row.position               = position;
+        row.cycle                  = position * 1000;
+        row.event.type             = Disk2EventType::Floppy35;
+        row.event.cycle            = row.cycle;
+        row.event.drive            = 0;
+        row.event.payload.floppy35 = { op, track, side, sector };
+
+        return row;
     }
 
 
@@ -185,7 +203,7 @@ namespace LogGrouperTests
 
             pane.OpenGroup (1, true);
             pane.Refresh();
-            Assert::AreEqual ((size_t) 101, pane.GetView().size(), L"an open row has its toggles under it");
+            Assert::AreEqual ((size_t) 102, pane.GetView().size(), L"an open row has each of its toggles under it");
 
             pane.OpenGroup (1, false);
             pane.Refresh();
@@ -253,7 +271,7 @@ namespace LogGrouperTests
             }
 
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 200'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 200'000, lanes);
 
             Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::AreEqual (std::wstring (L"AY 1 A"), lanes[kA].name);
@@ -269,11 +287,11 @@ namespace LogGrouperTests
             Assert::AreEqual ((uint64_t) 100'000, lanes[kSpeaker].segments[0].first);
             Assert::IsTrue   (lanes[kSpeaker].segments[0].note.starts_with (L"440 Hz (A4"));
 
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 50'000, 55'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 50'000, 55'000, lanes);
             Assert::AreEqual ((size_t) 1, lanes[kA].segments.size(), L"the note goes on through a span with no writes");
 
             earlier.Build     (rows, rows[1].position, true);
-            SoundLanes::Build (rows, earlier, 0, rows[1].position, 0, 200'000, lanes);
+            SoundLanes::Build (rows, earlier, rows[1].position, 0, 200'000, lanes);
             Assert::AreEqual ((size_t) 4, lanes.size());
             Assert::IsTrue   (lanes[kA].segments.empty(), L"the machine is before the note");
 
@@ -316,7 +334,7 @@ namespace LogGrouperTests
             write (60'000, 5, Ssi263::kRegDurationPhoneme, Ssi263::kPausePhoneme);
 
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 100'000, lanes);
 
             Assert::AreEqual ((size_t) 6, lanes.size());
             Assert::AreEqual (std::wstring (L"Slot 4 SSI-263"), lanes[1].name);
@@ -335,7 +353,7 @@ namespace LogGrouperTests
 
             rows.back().event.chip = 1;
             sounds.Build      (rows, UINT64_MAX, true);
-            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+            SoundLanes::Build (rows, sounds, UINT64_MAX, 10'000, 100'000, lanes);
             Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #1"), lanes[5].name);
             Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #2"), lanes[6].name);
         }
@@ -382,7 +400,7 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Serviced"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kPc)[1]);
             Assert::AreEqual (std::wstring (L"BNE $0C10"),      GetColumn (pane, DeviceLogPane::kInstruction)[1]);
         }
@@ -404,10 +422,10 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 2000, .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .turnedOn = 0x7000, .value = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, cleared 412 cycles later, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Serviced, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$6000 TICK"),     GetColumn (pane, DeviceLogPane::kHandler)[1]);
             Assert::AreEqual (std::wstring (L"Mouse movement"), GetColumn (pane, DeviceLogPane::kSource)[1]);
-            Assert::AreEqual (std::wstring (L"Took an NMI"),    GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"NMI"),            GetColumn (pane, DeviceLogPane::kEvent)[2]);
             Assert::AreEqual (std::wstring (L"$7000"),          GetColumn (pane, DeviceLogPane::kHandler)[2]);
         }
 
@@ -499,21 +517,21 @@ namespace LogGrouperTests
 
             pane.OpenGroup (1, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 1 }, L"the other switch's row is after them");
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 1 }, L"the first entry is under the row too, and the other switch's row is after them");
 
             //  Newer entries of both, with the first one's row open.
             delta.newer = MakeTurns (6, 3);
             pane.Apply (delta);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 6, 8, 1 });
 
-            pane.OpenGroup (6, true);
+            pane.OpenGroup (7, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1, 3, 5, 7 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 6, 8, 1, 1, 3, 5, 7 });
 
             pane.OpenGroup (1, false);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1, 3, 5, 7 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1, 1, 3, 5, 7 });
         }
 
 
@@ -533,7 +551,7 @@ namespace LogGrouperTests
 
             pane.OpenGroup (0, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 3, 5, 0 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 1, 3, 5, 0 });
         }
 
 
@@ -549,14 +567,95 @@ namespace LogGrouperTests
             Show (pane, MakeTurns (0, 6));
             pane.OpenGroup (1, true);
             pane.Refresh();
-            list.SetSelectedRow (4);
+            list.SetSelectedRow (5);
 
             delta.newer = MakeTurns (6, 1);
             pane.Apply (delta);
             pane.Refresh();
 
-            Assert::AreEqual (5, list.GetSelectedRow());
-            Assert::AreEqual (1, pane.GetView()[5]);
+            Assert::AreEqual (6, list.GetSelectedRow());
+            Assert::AreEqual (1, pane.GetView()[6]);
+        }
+
+
+        //  The first of the three blocks has a row too, so the rows' bytes add up
+        //  to the group's. The hex view has the group's bytes once, whether or
+        //  not the group is open.
+        TEST_METHOD (AnOpenRowsBytesAreThoseOfTheRowsUnderIt)
+        {
+            DxuiListView                     list;
+            DiskLogPane                      pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<DiskLogRow>          rows;
+            DiskLogDelta                     delta;
+            std::vector<DxuiListView::Cell>  cells;
+
+
+
+            for (uint32_t i = 0; i < 3; i++)
+            {
+                rows.push_back (MakeBlock (i + 1, BlockDeviceOp::Read, 6 + i, Bytes (ProDosFileMap::kBlockBytes, (Byte) i)));
+            }
+
+            Show (pane, rows);
+            Assert::AreEqual (std::wstring (L"1,536 bytes"), GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual ((size_t) 3, pane.GetHexParts (1).size());
+
+            pane.OpenGroup (1, true);
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 5, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Blocks 6-8"), GetColumn (pane, DiskLogPane::kLocation)[1]);
+
+            for (int i = 0; i < 3; i++)
+            {
+                pane.ProvideRow (2 + i, cells);
+                Assert::AreEqual (std::format (L"Block {}", 6 + i), cells[DiskLogPane::kLocation].text);
+                Assert::IsTrue   (cells[DiskLogPane::kDetail].text.starts_with (L"512 bytes"), cells[DiskLogPane::kDetail].text.c_str());
+                Assert::AreEqual (1, cells[DiskLogPane::kDetail].treeDepth);
+                Assert::IsTrue   (cells[DiskLogPane::kDetail].twisty == DxuiListView::Cell::Twisty::None);
+
+                Assert::AreEqual ((size_t) 1, pane.GetHexParts (2 + i).size());
+                Assert::AreEqual ((Byte) i,   pane.GetHexParts (2 + i).front().bytes->front());
+                Assert::IsTrue   (pane.IsUnderRow (2 + i, 1));
+            }
+
+            Assert::AreEqual ((size_t) 3, pane.GetHexParts (1).size());
+            Assert::IsFalse  (pane.IsUnderRow (1, 2));
+
+            //  The first entry stays selected, and not the group's row.
+            list.SetSelectedRow (2);
+            delta.newer = { MakeBlock (4, BlockDeviceOp::Read, 9, Bytes (ProDosFileMap::kBlockBytes, 3)) };
+            pane.Apply (delta);
+            pane.Refresh();
+            Assert::IsTrue (list.GetSelectedRows() == std::vector<int> { 2 });
+
+            pane.OpenGroup (2, false);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"closed from its first entry");
+        }
+
+
+        //  A column's filter is on the first entry's text for its row, and on the
+        //  group's for the group's row.
+        TEST_METHOD (AFilterHidesTheFirstEntryUnderAnOpenRow)
+        {
+            DxuiListView             list;
+            DiskLogPane              pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<DiskLogRow>  rows;
+
+
+
+            for (uint32_t i = 0; i < 3; i++)
+            {
+                rows.push_back (MakeBlock (i + 1, BlockDeviceOp::Read, 6 + i, Bytes (ProDosFileMap::kBlockBytes, (Byte) i)));
+            }
+
+            Show (pane, rows);
+            pane.OpenGroup    (1, true);
+            pane.SetTextMatch (DiskLogPane::kLocation, { L"8", false });
+            pane.Refresh();
+
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DiskLogPane::kTopRow, 0, 2 }, L"\"Blocks 6-8\" and \"Block 8\"");
         }
 
 
@@ -581,13 +680,13 @@ namespace LogGrouperTests
             Assert::AreEqual (std::wstring (L"Printed \"BYE\""),   GetColumn (pane, DeviceLogPane::kEvent)[2]);
 
             Assert::AreEqual ((size_t) 1, pane.GetHexParts (2).size());
-            Assert::IsTrue   (*pane.GetHexParts (2).front() == Bytes { 'B', 'Y', 'E', '\r', '\n' });
-            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetHexParts (2).front().bytes == Bytes { 'B', 'Y', 'E', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetNewestPart().bytes         == Bytes { 'B', 'Y', 'E', '\r', '\n' });
 
             //  The newest row a filter lets through.
             pane.SetTextMatch (DeviceLogPane::kEvent, { L"hello", false });
             pane.Refresh();
-            Assert::IsTrue   (*pane.GetNewestBytes()        == Bytes { 'H', 'E', 'L', 'L', 'O', '\r', '\n' });
+            Assert::IsTrue   (*pane.GetNewestPart().bytes         == Bytes { 'H', 'E', 'L', 'L', 'O', '\r', '\n' });
         }
 
 
@@ -596,7 +695,7 @@ namespace LogGrouperTests
         TEST_METHOD (BlocksOneAfterAnotherAreOneRowWithTheirFile)
         {
             DxuiListView   list;
-            DeviceLogPane  pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             Bytes          index (ProDosFileMap::kBlockBytes, 0);
             Bytes          data  (ProDosFileMap::kBlockBytes, 1);
 
@@ -606,20 +705,44 @@ namespace LogGrouperTests
             index[1] = 64;
             index[2] = 65;
 
-            Show (pane, std::vector<IoLogRow> {
-                MakeIo (1, MakeBlock (100, BlockDeviceOp::Read, 2),  MakeDirectory ("SCSI", "NET", 2, 62)),
-                MakeIo (2, MakeBlock (200, BlockDeviceOp::Read, 62), index),
-                MakeIo (3, MakeBlock (300, BlockDeviceOp::Read, 63), data),
-                MakeIo (4, MakeBlock (400, BlockDeviceOp::Read, 64), data),
-                MakeIo (5, MakeBlock (500, BlockDeviceOp::Read, 65), data),
-                MakeIo (6, MakeBlock (600, BlockDeviceOp::Read, 90), data) });
+            Show (pane, std::vector<DiskLogRow> {
+                MakeBlock (1, BlockDeviceOp::Read, 2, MakeDirectory ("SCSI", "NET", 2, 62)),
+                MakeBlock (2, BlockDeviceOp::Read, 62, index),
+                MakeBlock (3, BlockDeviceOp::Read, 63, data),
+                MakeBlock (4, BlockDeviceOp::Read, 64, data),
+                MakeBlock (5, BlockDeviceOp::Read, 65, data),
+                MakeBlock (6, BlockDeviceOp::Read, 90, data) });
 
             Assert::AreEqual ((size_t) 5, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"/SCSI directory"),   GetColumn (pane, DeviceLogPane::kFile)[1]);
-            Assert::AreEqual (std::wstring (L"/SCSI/NET index"),   GetColumn (pane, DeviceLogPane::kFile)[2]);
-            Assert::AreEqual (std::wstring (L"/SCSI/NET"),         GetColumn (pane, DeviceLogPane::kFile)[3]);
-            Assert::AreEqual (std::wstring (L"Read blocks 63-65"), GetColumn (pane, DeviceLogPane::kEvent)[3]);
-            Assert::AreEqual (std::wstring (L""), GetColumn (pane, DeviceLogPane::kFile)[4], L"no directory read has the block");
+            Assert::AreEqual (std::wstring (L"/SCSI directory"), GetColumn (pane, DiskLogPane::kFile)[1]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET index"), GetColumn (pane, DiskLogPane::kFile)[2]);
+            Assert::AreEqual (std::wstring (L"/SCSI/NET"),       GetColumn (pane, DiskLogPane::kFile)[3]);
+            Assert::AreEqual (std::wstring (L"Block read"),      GetColumn (pane, DiskLogPane::kEvent)[3]);
+            Assert::AreEqual (std::wstring (L"Blocks 63-65"),    GetColumn (pane, DiskLogPane::kLocation)[3]);
+            Assert::AreEqual (std::wstring (L"1,536 bytes"),     GetColumn (pane, DiskLogPane::kDetail)[3]);
+            Assert::AreEqual (std::wstring(),                    GetColumn (pane, DiskLogPane::kFile)[4], L"no directory read has the block");
+        }
+
+
+        //  A Disk II's event between two blocks ends their row.
+        TEST_METHOD (AnotherDrivesEventEndsARunOfBlocks)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane  (&list, [] (const DebugLogRequest &) {});
+            DiskLogRow     motor = MakeBlock (3, BlockDeviceOp::Read, 0);
+
+
+
+            motor.event.type    = Disk2EventType::MotorEngaged;
+            motor.event.slot    = 6;
+            motor.event.drive   = 0;
+
+            Show (pane, std::vector<DiskLogRow> { MakeBlock (1, BlockDeviceOp::Read, 10), MakeBlock (2, BlockDeviceOp::Read, 11), motor, MakeBlock (4, BlockDeviceOp::Read, 12) });
+
+            Assert::AreEqual ((size_t) 4, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Blocks 10-11"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"5.25-inch drive 1"), GetColumn (pane, DiskLogPane::kDrive)[2]);
+            Assert::AreEqual (std::wstring (L"Block 12"),          GetColumn (pane, DiskLogPane::kLocation)[3]);
         }
 
 
@@ -652,23 +775,22 @@ namespace LogGrouperTests
 
         TEST_METHOD (AFloppysSeekShowsTheBlocksItPassed)
         {
-            constexpr Byte  kStep = (Byte) Floppy35Op::Step;
-            constexpr Byte  kMark = (Byte) Floppy35Op::AddressMark;
-            constexpr Byte  kRead = (Byte) Floppy35Op::DataRead;
-            DxuiListView    list;
-            DeviceLogPane   pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Drive);
+            DxuiListView  list;
+            DiskLogPane   pane (&list, [] (const DebugLogRequest &) {});
 
 
 
-            Show (pane, std::vector<IoLogRow> {
-                MakeIo (1, { .cycle = 1000, .kind = IoEventKind::Floppy35, .reg = kStep, .value = 18, .lines = 1 }),
-                MakeIo (2, { .cycle = 2000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 1, .lines = 1 }),
-                MakeIo (3, { .cycle = 3000, .kind = IoEventKind::Floppy35, .reg = kMark, .value = 18, .command = 2, .lines = 1 }),
-                MakeIo (4, { .cycle = 4000, .kind = IoEventKind::Floppy35, .reg = kRead, .value = 18, .command = 3, .lines = 1 }) });
+            Show (pane, std::vector<DiskLogRow> {
+                MakeFloppy (1, Floppy35Op::Step,        18, 1, 0),
+                MakeFloppy (2, Floppy35Op::AddressMark, 18, 1, 1),
+                MakeFloppy (3, Floppy35Op::AddressMark, 18, 1, 2),
+                MakeFloppy (4, Floppy35Op::DataRead,    18, 1, 3) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Seek to track 18, side 1, 2 blocks passed, ending at block 441"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"Read block 442 (track 18, side 1, sector 3)"),                    GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"Seek"),                                    GetColumn (pane, DiskLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Track 18, side 1"),                        GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"2 blocks passed, ending at block 441"),    GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"Block 442"),                               GetColumn (pane, DiskLogPane::kLocation)[2]);
         }
 
 
@@ -795,7 +917,7 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 2, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"Seek"),         GetColumn (pane, DiskLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"from track 0"), GetColumn (pane, DiskLogPane::kDetail)[1]);
-            Assert::AreEqual (std::wstring (L"2"),            GetColumn (pane, DiskLogPane::kTrack)[1]);
+            Assert::AreEqual (std::wstring (L"Track 2"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
         }
 
 

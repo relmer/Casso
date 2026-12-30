@@ -198,6 +198,22 @@ namespace DebuggerTests
         }
 
 
+        //  A PERIOD SINCE THE START OF HISTORY IS FROM CYCLE 0, so a new
+        //  profile's cycles are the ones its frames cover, but never more than
+        //  the period.
+        TEST_METHOD (AProfilesCyclesAreTheOnesItsFramesCover)
+        {
+            std::vector<ProfileFrameEntry>  frames = { { 400, {}, 0, 10 }, { 410, {}, 0, 10 } };
+            uint64_t                        cycles = (uint64_t) kFrame;
+
+
+
+            Assert::IsTrue (ProfileZoom::GetExtent ({ 0, 500 * cycles }, frames, cycles) == Range { 400 * kFrame, 420 * kFrame });
+            Assert::IsTrue (ProfileZoom::GetExtent ({ 400 * cycles + 5, 419 * cycles }, frames, cycles) == Range { 400 * kFrame + 5, 419 * kFrame }, L"within the period");
+            Assert::IsTrue (ProfileZoom::GetExtent ({ 5, 500 }, {}, cycles) == Range { 5, 500 }, L"no frames");
+        }
+
+
         //  A zoom in by a step from a view a drag made, narrower than the
         //  steps go to, doesn't widen it.
         TEST_METHOD (AZoomInNeverWidensTheView)

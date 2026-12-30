@@ -6,6 +6,7 @@
 #include "Core/IInterruptController.h"
 #include "Core/IMachineState.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/SerialByteQueue.h"
 
 class MemoryBus;
@@ -64,7 +65,7 @@ enum class IoEventKind : uint8_t;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Acia6551 : public MemoryDevice, public IMachineState, public IDiagnosticsProvider
+class Acia6551 : public MemoryDevice, public ISerialChannel, public IMachineState, public IDiagnosticsProvider
 {
 public:
     // Slot I/O geometry: slot n decodes $C080 + n*16; the ACIA sits at
@@ -79,10 +80,6 @@ public:
     static constexpr Word  kRegControl    = 3;
     static constexpr Word  kRegisterCount = 4;
 
-    // The serial log's port: a card's slot number, or a built-in port's
-    // number with this bit set. The bit alone is the Apple ///'s one port.
-    static constexpr Byte  kCommPortBuiltIn = 0x80;
-
     // Status register bits.
     static constexpr Byte    kStatusParityError  = 0x01;
     static constexpr Byte    kStatusFramingError = 0x02;
@@ -92,11 +89,6 @@ public:
     static constexpr Byte    kStatusDcd          = 0x20;
     static constexpr Byte    kStatusDsr          = 0x40;
     static constexpr Byte    kStatusIrq          = 0x80;
-
-    // Receive errors a byte arrives with, in the status register's positions.
-    static constexpr Byte    kRxErrorParity      = kStatusParityError;
-    static constexpr Byte    kRxErrorFraming     = kStatusFramingError;
-    static constexpr Byte    kRxErrorOverrun     = kStatusOverrun;
 
     // Command register bits.
     static constexpr Byte    kCommandDtr           = 0x01;
@@ -122,11 +114,6 @@ public:
     static constexpr uint32_t  kCrystalHz         = 1843200;
     static constexpr uint32_t  kDefaultCpuClockHz = 1020484;
 
-    // How often a host link is polled: after a poll that moved something,
-    // and after one that did not.
-    static constexpr uint32_t  kActivePollCycles  = 1024;
-    static constexpr uint32_t  kIdlePollCycles    = 8192;
-
     explicit                 Acia6551 (Word baseAddress);
 
     // MemoryDevice
@@ -144,60 +131,49 @@ public:
     HRESULT AttachInterruptController (IInterruptController * ic);
 
     // The source it registered with the controller.
-    IrqSourceId  GetIrqSource () const { return m_irqSource; }
+    IrqSourceId  GetIrqSource () const override { return m_irqSource; }
 
     // Whether the IRQ latch drives the CPU's IRQ line. Defaults to true.
     void    SetIrqConnected (bool connected);
 
-    // Timing. Tick advances the shift register and receive delivery; the
-    // machine calls it once per instruction with the cycles it took.
-    void      SetCpuClockHz (uint32_t hz);
-    uint32_t  GetCpuClockHz () const { return m_cpuClockHz; }
-    void      Tick          (uint32_t cycles);
+    void    SetCpuClockHz   (uint32_t hz);
+    void    SetCommPort     (Byte port) { m_commPort = port; }
 
-    // Route transmitted bytes. Caller-owned; pass nullptr to detach. Any
-    // change empties the receive queue and restores CTS, DSR and DCD to true.
-    // Emulation thread only.
-    void             SetEndpoint (IAciaEndpoint * endpoint);
-    IAciaEndpoint *  GetEndpoint () const { return m_endpoint; }
+    // ISerialChannel
+    void              Tick                       (uint32_t cycles) override;
+    void              SetEndpoint                (IAciaEndpoint * endpoint) override;
+    IAciaEndpoint *   GetEndpoint                () const override { return m_endpoint; }
+    void              DropConnection             () override;
+    void              SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
+    void              EnqueueReceivedBytes       (const Byte * bytes, size_t count) override;
+    void              EnqueueLoopedBackByte      (Byte value) override;
+    void              SetModemInputs             (bool cts, bool dsr, bool dcd) override;
+    size_t            GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
+    void              ReceiveFromHost            (Byte value, Byte errors) override;
+    void              SetHostLines               (bool cts, bool dsr, bool dcd) override;
+    void              NoteHostConnection         (bool isOpen, std::string_view peer) override;
+    void              ReceiveFromHostNow         (Byte value, Byte errors) override;
+    void              ApplyHostLinesNow          (bool cts, bool dsr, bool dcd) override;
+    uint64_t          GetElapsedCycles           () const override { return m_elapsedCycles; }
+    uint32_t          GetCpuClockHz              () const override { return m_cpuClockHz; }
+    SerialLineFormat  GetLineFormat              () const override;
+    double            GetTransmitCharacterCycles () const override;
+    bool              HasUnreadByte              () const override { return (m_status & kStatusRxFull) != 0; }
+    bool              IsCtsTrue                  () const override { return m_cts; }
+    bool              IsDcdTrue                  () const override { return m_dcd; }
+    bool              IsDtrOn                    () const override { return (m_command & kCommandDtr) != 0; }
+    bool              IsRtsOn                    () const override;
+    bool              IsBreakOn                  () const override { return (m_command & kCommandTicMask) == kCommandTicBreak; }
+    void              SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
+    void              SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
+    bool              ApplyInput                 (const InputRecord & record) override;
+    void              RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
+    bool              UseCurrentAttachment       () override;
+    void              SetCommEventSink           (ICommEventSink * sink) override;
+    void              SetTrafficLog              (TrafficLogFn log) override { m_trafficLog = std::move (log); }
+    Byte              GetCommPort                () const override { return m_commPort; }
 
-    // The machine is live again at a point in the past: the attachment
-    // closes its connection. Emulation thread.
-    void    DropConnection ();
-
-    // While muted, as in a replay of what was sent live, transmitted bytes
-    // go to the receiver only, and only where the port had a loopback plug.
-    // Emulation thread.
-    void    SetOutputMuted (bool isMuted) { m_isOutputMuted = isMuted; }
-
-    // Called by an attachment, from any thread.
-    void    EnqueueReceivedBytes  (const Byte * bytes, size_t count);
-    void    SetModemInputs        (bool cts, bool dsr, bool dcd);
-    size_t  GetQueuedReceiveCount () const { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
-
-    // Called by a loopback plug, on the emulation thread, with a byte the
-    // chip itself sent.
-    void    EnqueueLoopedBackByte (Byte value);
-
-    // Called by a host link from its poll, on the emulation thread: a byte
-    // with its receive errors, the levels of CTS, DSR and DCD, and a
-    // connection opening or closing, with the far end's address. Each is
-    // journaled, while the journal is attached, as made during the
-    // instruction just run; the lines when Tick applies them, and only when
-    // they differ from the chip's.
-    void    ReceiveFromHost       (Byte value, Byte errors);
-    void    SetHostLines          (bool cts, bool dsr, bool dcd);
-    void    NoteHostConnection    (bool isOpen, std::string_view peer);
-
-    // The same, put straight into the chip without journaling: for an
-    // attachment's state at build time and when the machine drops its
-    // connections. Emulation thread.
-    void    ReceiveFromHostNow    (Byte value, Byte errors);
-    void    ApplyHostLinesNow     (bool cts, bool dsr, bool dcd);
-
-    // Emulated cycles ticked since the chip was built, never rewound: a host
-    // link's clock.
-    uint64_t  GetElapsedCycles () const { return m_elapsedCycles; }
+    const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
 
     // Whether a tick does more than count the cycles: a byte or a modem line
     // is moving or pending, or a host link is polled. Otherwise the cycles of
@@ -210,55 +186,12 @@ public:
 
     void      SkipIdle         (uint32_t cycles) { m_elapsedCycles += cycles; }
 
-    // A resume from the past, on the emulation thread: the bytes the chip
-    // took from its attachment after the point go to the receiver again,
-    // behind the ones restored with the point.
-    void    RequeueReceivedBytes  (std::span<const Byte> bytes) { m_rxQueue.Push (bytes.data(), bytes.size()); }
-
-    // Reverse execution: the journal for the bytes taken from an attachment,
-    // or null, with this chip's index among the machine's serial chips; the
-    // gate checked before they are taken; and, in a replay, a journaled byte
-    // put back into the receive queue. The modem lines go through the same
-    // journal and gate. Emulation thread.
-    void    SetInputJournal  (InputJournal * journal, uint16_t chipIndex);
-    void    SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
-    bool    ApplyInput       (const InputRecord & record);
-
-    // The machine is live again at a point in the past, or a state file was
-    // loaded: the port has the attachment connected now, not the one it had
-    // then. True when the two differ. Emulation thread.
-    bool    UseCurrentAttachment ();
-
-    // The debugger's serial log: settings, line changes, each byte sent and
-    // received and each overrun go to `sink`, or nowhere when it is null,
-    // as this chip's port. Emulation thread.
-    void    SetCommEventSink (ICommEventSink * sink);
-    void    SetCommPort      (Byte port) { m_commPort = port; }
-    Byte    GetCommPort      () const    { return m_commPort; }
-
-    // The --serial-log capture: each byte sent, except while muted, and each
-    // byte received, with the elapsed cycle count, or nowhere when empty.
-    // Emulation thread.
-    using TrafficLogFn = std::function<void (bool fromGuest, Byte value, uint64_t cycle)>;
-
-    void    SetTrafficLog    (TrafficLogFn log) { m_trafficLog = std::move (log); }
-
     // Inspectors for tests and board wiring.
     Byte  GetStatus         () const { return m_status; }
     Byte  GetCommand        () const { return m_command; }
     Byte  GetControl        () const { return m_control; }
     int   GetWordLengthBits () const;
     Byte  GetWordMask       () const;
-    bool  IsCtsTrue         () const { return m_cts; }
-    bool  IsDcdTrue         () const { return m_dcd; }
-    bool  IsDtrOn           () const { return (m_command & kCommandDtr) != 0; }
-    bool  IsRtsOn           () const;
-
-    // The format the control and command registers select.
-    SerialLineFormat  GetLineFormat () const;
-
-    // Character time in CPU cycles for the transmitter's current format.
-    double  GetTransmitCharacterCycles () const;
 
     // Bits per second for a control-register baud code, 0 being crystal / 16.
     static double  GetBaudRate (int code);
@@ -387,7 +320,7 @@ private:
     optional<string>          m_closedPeer;                 // of one closed outside a poll, for the next live tick to log
 
     InputJournal         *    m_inputJournal = nullptr;
-    uint16_t                  m_chipIndex    = 0;
+    uint16_t                  m_portIndex    = 0;
     const HostInputGate  *    m_inputGate    = nullptr;
 
     ICommEventSink       *    m_commSink     = nullptr;

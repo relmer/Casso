@@ -24,6 +24,7 @@ class Apple2eMmu;
 class Apple3System;
 class AppleMouse;
 class CharacterRomData;
+struct DiskLoad;
 class HeldInputWatch;
 class Prng;
 class SiriusJoyport;
@@ -104,7 +105,7 @@ public:
     Apple2eMmu              * GetMmu            () noexcept { return m_parts.mmu.get(); }
     Apple2cRomBank          * GetApple2cRomBank () noexcept { return m_parts.apple2cRomBank.get(); }
     AppleMouse              * GetMouse          () noexcept { return m_parts.mouse.get(); }
-    Apple2cPlusAccelerator  * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
+    ICpuClockScaler         * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
     SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
     Apple3System            * GetApple3         () noexcept { return m_parts.apple3.get(); }
@@ -123,7 +124,7 @@ public:
     void  SetMmu            (std::unique_ptr<Apple2eMmu>             mmu);
     void  SetApple2cRomBank (std::unique_ptr<Apple2cRomBank>         romBank);
     void  SetMouse          (std::unique_ptr<AppleMouse>             mouse);
-    void  SetAccelerator    (std::unique_ptr<Apple2cPlusAccelerator> accelerator);
+    void  SetAccelerator    (std::unique_ptr<ICpuClockScaler> accelerator);
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>          joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
     void  SetApple3         (std::unique_ptr<Apple3System>           apple3);
@@ -287,6 +288,7 @@ private:
     void    BindDiskDrives () override       { m_storage.BindDiskDrives(); }
 
     void  OnMediaChanged        ();
+    void  RecordDiskLoad        (DiskLoad load);
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();
     void  ResetDevices          ();

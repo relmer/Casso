@@ -86,7 +86,8 @@ Error:
 //  Non-blocking for every socket. A UDP socket also stops reporting an
 //  ICMP port-unreachable from an earlier send as a reset on its next
 //  receive, which Windows does by default and which would read as the
-//  socket failing.
+//  socket failing. A TCP socket sends each write at once, with no wait for
+//  an acknowledgment of the one before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,6 +100,7 @@ HRESULT Win32HostSocket::PrepareSocket (
     HRESULT          hr               = S_OK;
     u_long           nonBlocking      = 1;
     BOOL             reportReset      = FALSE;
+    BOOL             noDelay          = TRUE;
     DWORD            returned         = 0;
     int              result           = 0;
 
@@ -120,9 +122,35 @@ HRESULT Win32HostSocket::PrepareSocket (
                            nullptr);
         CBREx (result == 0, GetLastSocketError());
     }
+    else
+    {
+        result = ::setsockopt (handle, IPPROTO_TCP, TCP_NODELAY, (const char *) &noDelay, sizeof (noDelay));
+        CBREx (result == 0, GetLastSocketError());
+    }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32HostSocket::IsNoDelay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32HostSocket::IsNoDelay() const
+{
+    BOOL  noDelay = FALSE;
+    int   size    = sizeof (noDelay);
+    int   result  = ::getsockopt (m_handle, IPPROTO_TCP, TCP_NODELAY, (char *) &noDelay, &size);
+
+
+
+    return result == 0 && noDelay != FALSE;
 }
 
 

@@ -38,6 +38,7 @@ public:
     size_t   GetReadableCount () override;
     bool     IsClosed         () const override;
     void     Close            () override;
+    bool     HasRealClock     () const override { return true; }
 
 private:
     HRESULT  StartWinsock ();

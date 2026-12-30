@@ -8,6 +8,7 @@
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Debugger/Events/IIoEventSource.h"
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Shell/ScratchEventReplayer.h"
 #include "Shell/ProfileHistory.h"
@@ -24,7 +25,7 @@ class ReverseController;
 //
 //  DebugEventLogs
 //
-//  The Disk II event log, the input log, and the I/O logs (IoLogKind): each
+//  The disk log, the input log, and the I/O logs (IoLogKind): each
 //  an event cache the running machine's History slot feeds from the start of
 //  the session, a rebuild of older stretches on a scratch machine, and what
 //  was sent to its pane. VIDEOLOG and SOUNDLOG also list the video and sound
@@ -167,15 +168,17 @@ private:
     template <typename T>
     uint64_t  GetOldestOf  (const Log<T> & log) const { return std::max (GetOldest(), log.floor); }
 
-    void      OnKeyframe   (uint64_t position);
-    void      OnLive       (uint64_t position);
-    void      EndAt        (uint64_t position);
-    void      FollowRewind ();
-    void      OnDrop       (KeyframeDrop drop);
-    uint64_t  GetWallTime  (uint64_t position, uint64_t historyCycle) const;
-    uint64_t  GetCycleBase () const;
-    uint64_t  GetCycleBase (size_t journalIndex) const;
-    uint64_t  GetOldest    () const;
+    void      OnKeyframe      (uint64_t position);
+    void      OnLive          (uint64_t position);
+    void      EndAt           (uint64_t position);
+    void      FollowRewind    ();
+    void      OnDrop          (KeyframeDrop drop);
+    uint64_t  GetWallTime     (uint64_t position, uint64_t historyCycle) const;
+    uint64_t  GetCycleBase    () const;
+    uint64_t  GetCycleBase    (size_t journalIndex) const;
+    uint64_t  GetCycleBaseAt  (uint64_t position);
+    void      ScanPowerCycles ();
+    uint64_t  GetOldest       () const;
 
     template <typename T>
     void      CutBack      (Log<T> & log, uint64_t position);
@@ -193,11 +196,16 @@ private:
     void      MergeJournal (std::vector<DebugLogRow<T>> & rows, uint64_t from, uint64_t to, size_t firstIndex, size_t endIndex);
 
     template <typename T>
-    void      AppendEntries (const std::vector<DebugEventEntry<T>> & entries, std::vector<DebugLogRow<T>> & rows) const;
+    void      AppendEntries (const std::vector<DebugEventEntry<T>> & entries, std::vector<DebugLogRow<T>> & rows);
 
     static bool  TryMakeRow (const InputRecord & record, DiskLogRow & outRow);
+    static void  MakeRow    (const InputRecord & record, const DiskLoad & load, DiskLogRow & outRow);
+    static void  MakeRow    (const InputRecord & record, const DiskFileChange & change, DiskLogRow & outRow);
     bool         TryMakeRow (const InputRecord & record, InputLogRow & outRow) const;
     static bool  TryMakeRow (const InputRecord & record, IoLogRow & outRow);
+
+    //  A hard disk's; SCSI for a floppy drive.
+    static BlockDeviceKind  GetBlockKind (DiskLoad::Drive type);
 
     template <typename T>
     static bool  TryMakeResetRow (const InputRecord & record, DebugLogRow<T> & outRow);
@@ -206,8 +214,21 @@ private:
 
     HRESULT   RebuildIoBefore  (Log<IoEvent> & log, uint64_t from, uint64_t before, size_t targetCount, IoLogEntries & ioEntries);
 
+    //  A power cycle in the journal: its position, and the cycles in history's
+    //  count before it.
+    struct PowerCycle
+    {
+        uint64_t  position = 0;
+        uint64_t  cycle    = 0;
+    };
+
     MachineHost        & m_machine;
     ReverseController  * m_controller     = nullptr;
+
+    //  Those in the journal's entries before m_scannedTo.
+    std::vector<PowerCycle>  m_powerCycles;
+    size_t                   m_scannedTo = 0;
+
     bool                 m_isStarted      = false;
     DebugEventHistory    m_history;
     MachineEventFeed     m_feed;

@@ -251,7 +251,7 @@ namespace DebuggerViewMenuTests
             std::vector<std::wstring>  panes;
             std::vector<std::wstring>  order  = { DebuggerLayout::kConsole, DebuggerLayout::kTrace, DebuggerLayout::kProfiler,
                                                   DebuggerLayout::kMemoryLog, DebuggerLayout::kInterruptLog, DebuggerLayout::kDiskLog,
-                                                  DebuggerLayout::kDriveLog, DebuggerLayout::kDosLog, DebuggerLayout::kInputLog,
+                                                  DebuggerLayout::kDosLog, DebuggerLayout::kInputLog,
                                                   DebuggerLayout::kVideoLog, DebuggerLayout::kSoundLog, DebuggerLayout::kSerialLog,
                                                   DebuggerLayout::kNetworkLog, DebuggerLayout::kDeviceLog };
             auto                       begin  = panes.end();

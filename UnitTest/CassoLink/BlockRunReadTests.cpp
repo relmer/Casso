@@ -14,9 +14,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  BlockRunReadTests
 //
-//  The block module's read of a run on an emulated 6502, with the firmware
-//  call replaced by a stub that logs each block requested and puts the
-//  block number's low byte first in the block's buffer, or fails one block.
+//  The block module's read, write and comparison of a run on an emulated
+//  6502, with the firmware call replaced by a stub that logs each block
+//  requested and puts the block number's low byte first in the block's
+//  buffer, or fails one block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,9 +39,9 @@ public:
         uint32_t           block = 0;
     };
 
-    //  readrun for count blocks from first at stride, the block whose low
-    //  byte is fail failing.
-    static Run  ReadRun (uint32_t first, Byte count, Byte stride, Byte fail = kNoFail)
+    //  readrun for count blocks from first in order, the block whose low byte
+    //  is fail failing.
+    static Run  ReadRun (uint32_t first, Byte count, const std::vector<Byte> & order, Byte fail = kNoFail, bool isVerified = false)
     {
         CaptureModuleCpu  cpu;
         Run               run;
@@ -76,8 +77,14 @@ public:
         cpu.Poke (kLogCount, 0);
         cpu.Poke (cpu.GetProgramSymbol ("count"), count);
         cpu.Poke (cpu.GetProgramSymbol ("index"), 0);
-        cpu.Poke (cpu.GetModuleSymbol ("bvfy"), 0);
-        cpu.Poke (cpu.GetModuleSymbol ("bstep"), stride);
+        cpu.Poke (cpu.GetModuleSymbol ("bvfy"), isVerified ? 1 : 0);
+        cpu.Poke (cpu.GetModuleSymbol ("bon"), (Byte) order.size());
+
+        for (size_t at = 0; at < order.size(); at++)
+        {
+            cpu.Poke ((Word) (cpu.GetModuleSymbol ("bord") + at), order[at]);
+        }
+
         cpu.Poke ((Word) (cpu.GetModuleSymbol ("bblk") + 0), (Byte) (first & 0xFF));
         cpu.Poke ((Word) (cpu.GetModuleSymbol ("bblk") + 1), (Byte) ((first >> 8) & 0xFF));
         cpu.Poke ((Word) (cpu.GetModuleSymbol ("bblk") + 2), (Byte) ((first >> 16) & 0xFF));
@@ -143,9 +150,9 @@ public:
 
 
 
-    TEST_METHOD (ReadRun_AtStrideOne_ReadsTheBlocksInOrder)
+    TEST_METHOD (ReadRun_WithNoOrder_ReadsTheBlocksAsNumbered)
     {
-        Run  run = ReadRun (0x1FE, 10, 1);
+        Run  run = ReadRun (0x1FE, 10, {});
 
 
 
@@ -158,14 +165,14 @@ public:
 
 
 
-    //  Passes of every third block, each to its place in the run's buffer.
-    TEST_METHOD (ReadRun_AtStrideThree_ReadsEveryThirdBlockInPasses)
+    //  Each block goes to its place in the run's buffer, whatever its turn.
+    TEST_METHOD (ReadRun_WithAnOrder_ReadsTheBlocksInIt)
     {
-        Run  run = ReadRun (0x1FE, 10, 3);
+        Run  run = ReadRun (0x1FE, 10, { 0, 5, 3, 8, 1, 6, 4, 9, 2, 7 });
 
 
 
-        Assert::IsTrue (run.order == Blocks (0x1FE, { 0, 3, 6, 9, 1, 4, 7, 2, 5, 8 }), FormatRun (run).c_str());
+        Assert::IsTrue (run.order == Blocks (0x1FE, { 0, 5, 3, 8, 1, 6, 4, 9, 2, 7 }), FormatRun (run).c_str());
         Assert::IsTrue (run.places == Blocks (0x1FE, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }), FormatRun (run).c_str());
         Assert::AreEqual<int> (10, run.got);
         Assert::AreEqual<int> (0, run.error);
@@ -174,11 +181,23 @@ public:
 
 
 
-    //  A block that fails at a stride above 1 has the run read again in
-    //  order, so the blocks read are the ones before it.
-    TEST_METHOD (ReadRun_AFailureAtAStride_ReadsTheRunAgainInOrder)
+    //  An order for another number of blocks isn't the run's.
+    TEST_METHOD (ReadRun_WithAnOrderOfAnotherLength_ReadsTheBlocksAsNumbered)
     {
-        Run  run = ReadRun (40, 10, 3, 44);
+        Run  run = ReadRun (40, 4, { 2, 0, 1 });
+
+
+
+        Assert::IsTrue (run.order == Blocks (40, { 0, 1, 2, 3 }), FormatRun (run).c_str());
+    }
+
+
+
+    //  A block that fails has the run read again as it is numbered, so the
+    //  blocks read are the ones before it.
+    TEST_METHOD (ReadRun_AFailureInAnOrder_ReadsTheRunAgainAsNumbered)
+    {
+        Run  run = ReadRun (40, 10, { 0, 3, 6, 9, 1, 4, 7, 2, 5, 8 }, 44);
 
 
 
@@ -186,5 +205,19 @@ public:
         Assert::AreEqual<int> (4, run.got);
         Assert::AreEqual<int> (kIoError, run.error);
         Assert::AreEqual<uint32_t> (40, run.block);
+    }
+
+
+
+    //  With verify, the run is read again after all of it has been read. The
+    //  stub's blocks differ after the first byte, as it fills in one alone.
+    TEST_METHOD (ReadRun_Verified_ComparesTheRunOnceItIsRead)
+    {
+        Run  run = ReadRun (40, 3, { 0, 2, 1 }, kNoFail, true);
+
+
+
+        Assert::IsTrue (run.order.size() > 3 && std::equal (run.order.begin(), run.order.begin() + 3, Blocks (40, { 0, 2, 1 }).begin()), FormatRun (run).c_str());
+        Assert::AreEqual<int> (40, run.order[3], L"the comparison starts once the run is read");
     }
 };

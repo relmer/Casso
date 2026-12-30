@@ -956,7 +956,7 @@ namespace DebuggerTests
             Assert::IsTrue   (window.Press ('D'), L"then D");
             (void) window.OnKey (typed);
 
-            Assert::IsTrue   (window.IsPaneShown (DebuggerLayout::kDiskLog), L"the Disk II log");
+            Assert::IsTrue   (window.IsPaneShown (DebuggerLayout::kDiskLog), L"the disk log");
             Assert::IsTrue   (window.GetConsolePane().GetCommandLine().GetBox()->GetText().empty(), L"and the D typed nothing");
         }
     };

@@ -50,6 +50,10 @@ struct DiskBay
     //  For a kept disk, the position at which it left its bay.
     uint64_t               retiredAt = 0;
 
+    //  The path of the disk that left the bay, until its bay change is
+    //  reported.
+    string                 removedPath;
+
     //  Whether the disk is out of the drive while its eject's save or a
     //  conflict's copy runs, and the position at which it left the drive.
     bool                   isOutOfDrive = false;

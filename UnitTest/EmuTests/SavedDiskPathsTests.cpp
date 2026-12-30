@@ -97,7 +97,8 @@ public:
 
     TEST_METHOD (AnEject_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 
@@ -111,7 +112,8 @@ public:
     {
         for (BenchStep answer : { BenchStep::SaveAs, BenchStep::Discard })
         {
-            Rig  rig;
+            std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+            Rig                   & rig   = *owner;
 
 
 
@@ -132,7 +134,8 @@ public:
 
     TEST_METHOD (ADiscardedDiskWhoseFileIsGone_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 
@@ -163,22 +166,22 @@ public:
 
         for (i = 0; i < kMoves.size(); i++)
         {
-            Rig           rig;
-            std::string   path;
-            std::wstring  problem;
+            std::unique_ptr<Rig>  rig     = std::make_unique<Rig>();
+            std::string           path;
+            std::wstring          problem;
 
 
 
             for (BenchStep step : kMoves[i])
             {
-                rig.Do (step);
+                rig->Do (step);
             }
 
-            path = rig.bench.rig.store.GetSourcePath (kSlot, kDrive);
+            path = rig->bench.rig.store.GetSourcePath (kSlot, kDrive);
 
-            if (path != rig.GetSaved())
+            if (path != rig->GetSaved())
             {
-                problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
+                problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig->GetSaved()));
             }
 
             failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), RowMark::None, problem);
@@ -191,7 +194,8 @@ public:
     //  An eject with a changed file saves the guest's disk to a copy first.
     TEST_METHOD (AnEjectThatMovesTheDiskFirst_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 

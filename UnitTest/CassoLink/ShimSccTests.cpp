@@ -18,7 +18,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  ShimSccTests
 //
 //  The shim's 8530 routines on a IIgs's ports, on a bare CPU: the assembled
-//  shim at $3A00 in flat memory, a fake 8530 at $C036 to $C03B, and the
+//  shim at $3A00 in flat memory, an 8530 at $C038 to $C03B, and the
 //  bytes the shim checks for a IIgs. Those are the enhanced //e's
 //  identification bytes, an ID call at $FE1F that clears the C flag, and a
 //  port's firmware in slots 1 and 2 with the Pascal signature, the Super
@@ -100,7 +100,7 @@ public:
         cpu.RegPC() = kStub;
         cpu.RegSP() = 0xFF;
 
-        Assert::IsTrue (cpu.RunUntil ((Word) (kStub + 3), kCallSteps) == TestCpu::StopReason::ReachedTarget, L"the call returns");
+        Assert::IsTrue (cpu.StepUntil ([&cpu] () { return cpu.RegPC() == kStub + 3; }, kCallSteps), L"the call returns");
     }
 
 
@@ -124,7 +124,7 @@ public:
         Assert::AreEqual ((Byte) 0xD2, (*sent)[3], L"Ready's command");
         Assert::AreEqual (0, cpu.scc.GetGarbled (channel), L"every byte at the line's rate");
         Assert::IsTrue (cpu.scc.GetSent (other).empty(), L"nothing on the other port");
-        Assert::AreEqual ((Byte) 0, cpu.scc.GetRegister (other, 11), L"the other port's clocks left as they were");
+        Assert::AreEqual (TimedScc8530::kNoClocks, cpu.scc.GetRegister (other, 11), L"the other port's clocks left as they were");
     }
 
 
@@ -132,13 +132,13 @@ public:
 
     TEST_METHOD (OnPort1_TheShimUsesChannelA_AndSendsReady)
     {
-        SendsReadyOn (1, FakeScc8530::kA, FakeScc8530::kB);
+        SendsReadyOn (1, TimedScc8530::kA, TimedScc8530::kB);
     }
 
 
     TEST_METHOD (OnPort2_TheShimUsesChannelB_AndSendsReady)
     {
-        SendsReadyOn (2, FakeScc8530::kB, FakeScc8530::kA);
+        SendsReadyOn (2, TimedScc8530::kB, TimedScc8530::kA);
     }
 
 
@@ -151,9 +151,9 @@ public:
 
 
         Load (cpu, 2);
-        StartUntilSent (cpu, FakeScc8530::kB, 4);
+        StartUntilSent (cpu, TimedScc8530::kB, 4);
 
-        Assert::AreEqual ((Byte) 0x80, (Byte) (cpu.scc.GetRegister (FakeScc8530::kB, 11) & 0x80));
+        Assert::AreEqual ((Byte) 0x80, (Byte) (cpu.scc.GetRegister (TimedScc8530::kB, 11) & 0x80));
     }
 
 
@@ -175,8 +175,8 @@ public:
         }
 
         Assert::AreEqual (kFirmware, cpu.Peek (kMode));
-        Assert::AreEqual ((Byte) 0, cpu.scc.GetRegister (FakeScc8530::kA, 11));
-        Assert::AreEqual ((Byte) 0, cpu.scc.GetRegister (FakeScc8530::kB, 11));
+        Assert::AreEqual (TimedScc8530::kNoClocks, cpu.scc.GetRegister (TimedScc8530::kA, 11));
+        Assert::AreEqual (TimedScc8530::kNoClocks, cpu.scc.GetRegister (TimedScc8530::kB, 11));
     }
 
 
@@ -190,24 +190,27 @@ public:
 
 
         Load (cpu, 1);
-        StartUntilSent (cpu, FakeScc8530::kA, 4);
+        StartUntilSent (cpu, TimedScc8530::kA, 4);
 
         Call (cpu, kStatus, 1);
         Assert::IsFalse (cpu.Status().flags.carry != 0, L"no byte yet");
 
-        cpu.scc.Receive (FakeScc8530::kA, { 0x5A });
+        cpu.scc.Receive (TimedScc8530::kA, { 0x5A });
+        cpu.scc.RunUntilReceived (TimedScc8530::kA);
         Call (cpu, kStatus, 1);
         Assert::IsTrue (cpu.Status().flags.carry != 0, L"a byte arrived");
 
         Call (cpu, kRead, 0);
         Assert::AreEqual ((Byte) 0x5A, cpu.RegA());
 
+        cpu.scc.RunUntilSent (TimedScc8530::kA);
         Call (cpu, kStatus, 0);
         Assert::IsTrue (cpu.Status().flags.carry != 0, L"the transmitter ready");
 
         Call (cpu, kWrite, 0xA5);
-        Assert::AreEqual ((Byte) 0xA5, cpu.scc.GetSent (FakeScc8530::kA).back());
-        Assert::IsTrue (cpu.scc.GetSent (FakeScc8530::kB).empty());
+        cpu.scc.RunUntilSent (TimedScc8530::kA);
+        Assert::AreEqual ((Byte) 0xA5, cpu.scc.GetSent (TimedScc8530::kA).back());
+        Assert::IsTrue (cpu.scc.GetSent (TimedScc8530::kB).empty());
     }
 
 
@@ -234,19 +237,22 @@ public:
 
 
         Load (cpu, 2);
-        StartUntilSent (cpu, FakeScc8530::kB, 4);
+        StartUntilSent (cpu, TimedScc8530::kB, 4);
+
+        cpu.scc.RunUntilSent (TimedScc8530::kB);
 
         for (const Rate & rate : kRates)
         {
             Call (cpu, kSetSpeed, rate.control);
-            Assert::AreEqual (rate.baud, cpu.scc.GetBaud (FakeScc8530::kB), std::format (L"control byte {:02X}", rate.control).c_str());
+            Assert::AreEqual (rate.baud, cpu.scc.GetBaud (TimedScc8530::kB), std::format (L"control byte {:02X}", rate.control).c_str());
 
             cpu.scc.SetLineBaud (rate.baud);
             Call (cpu, kWrite, rate.control);
-            Assert::AreEqual (rate.control, cpu.scc.GetSent (FakeScc8530::kB).back(), std::format (L"a byte at {}", rate.baud).c_str());
+            cpu.scc.RunUntilSent (TimedScc8530::kB);
+            Assert::AreEqual (rate.control, cpu.scc.GetSent (TimedScc8530::kB).back(), std::format (L"a byte at {}", rate.baud).c_str());
         }
 
-        Assert::AreEqual (0, cpu.scc.GetGarbled (FakeScc8530::kB));
+        Assert::AreEqual (0, cpu.scc.GetGarbled (TimedScc8530::kB));
     }
 
 
@@ -265,7 +271,7 @@ public:
         std::vector<Byte>  loader;
         std::vector<Byte>  transfer;
         std::string        errors;
-        Word               command = channel == FakeScc8530::kB ? FakeScc8530::kBCommand : FakeScc8530::kACommand;
+        Word               command = channel == TimedScc8530::kB ? TimedScc8530::kBCommand : TimedScc8530::kACommand;
 
 
 
@@ -307,6 +313,6 @@ public:
 
     TEST_METHOD (TheSerialLoader_OnTheModemPort_StartsTheShim)
     {
-        LoaderRunsTheShimOn (2, FakeScc8530::kB);
+        LoaderRunsTheShimOn (2, TimedScc8530::kB);
     }
 };

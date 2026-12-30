@@ -72,7 +72,7 @@ public:
 //
 //  EventLogPane
 //
-//  What the Disk II event log and the input log share: the rows from the
+//  What the disk log and the input log share: the rows from the
 //  machine's deltas, filtered, in position order or sorted by a column, in a
 //  virtual list. In position order a row is above the oldest: where history
 //  begins, or a note that older rows are being rebuilt, or that scrolling
@@ -128,6 +128,16 @@ public:
         const wchar_t   * tip      = L"";
     };
 
+    //  A row of the list by its index in the pane's rows, and whether it is
+    //  the first entry of an open group and not the group.
+    struct ListedRow
+    {
+        size_t  index   = 0;
+        bool    isEntry = false;
+
+        auto  operator<=> (const ListedRow &) const = default;
+    };
+
     static constexpr int     kTopRow       = -1;
     static constexpr int     kFit          = -1;
     static constexpr size_t  kTimeColumn   = 0;
@@ -135,6 +145,7 @@ public:
     static constexpr size_t  kMaxRows      = 200000;
     static constexpr size_t  kRetainedRows = 150000;
     static constexpr size_t  kHardMaxRows  = 2 * kMaxRows;
+    static constexpr size_t  kMostForLanes = kRetainedRows / 2;
 
     EventLogPane (DxuiListView * list, RequestFn request) :
         m_list    (list),
@@ -171,6 +182,7 @@ public:
         m_list->SetMultiSelect       (true);
         m_list->SetKeyboardColumnNav (true);
         m_list->SetOnSortColumn      ([this] (int column) { SortBy (column); });
+        m_list->SetSortIndicator     (m_sortColumn, m_isSortDescending);
 
         for (const wchar_t * label : { EventLogText::GetUnavailableLabel(), EventLogText::GetResetLabel(), EventLogText::GetPowerCycleLabel() })
         {
@@ -203,6 +215,8 @@ public:
 
     bool  IsShown () const { return m_isShown; }
 
+    uint64_t  GetRevision () const override { return m_revision; }
+
     void  Apply (const DebugLogDelta<T> & delta)
     {
         bool                   isAtTail  = m_list->IsAtBottom();
@@ -215,8 +229,19 @@ public:
             index = (index.has_value() && *index + prepended >= dropped && *index + prepended - dropped < count)
                   ? std::optional<size_t> (*index + prepended - dropped) : std::nullopt;
         };
+        auto                   moveRowOn = [&] (std::optional<ListedRow> & row)
+        {
+            std::optional<size_t>  index = row.has_value() ? std::optional<size_t> (row->index) : std::nullopt;
 
 
+
+            moveOn (index);
+            row = (row.has_value() && index.has_value()) ? std::optional<ListedRow> ({ *index, row->isEntry }) : std::nullopt;
+        };
+
+
+
+        m_revision++;
 
         TakeSelection();
 
@@ -248,15 +273,15 @@ public:
             m_isTopKept = false;
         }
 
-        std::erase_if (m_selected, [&] (size_t index) { return index + prepended < dropped || index + prepended - dropped >= count; });
+        std::erase_if (m_selected, [&] (const ListedRow & row) { return row.index + prepended < dropped || row.index + prepended - dropped >= count; });
 
-        for (size_t & index : m_selected)
+        for (ListedRow & row : m_selected)
         {
-            index = index + prepended - dropped;
+            row.index = row.index + prepended - dropped;
         }
 
-        moveOn (m_anchor);
-        moveOn (m_keyboardRow);
+        moveRowOn (m_anchor);
+        moveRowOn (m_keyboardRow);
 
         //  The top row is moved on through every delta since the view was
         //  built, as the selection is, and Refresh scrolls back to it when any
@@ -276,6 +301,7 @@ public:
         {
             m_shownBefore    = position;
             m_isDirty        = true;
+            m_revision++;
             m_isFullBuildDue = true;
         }
     }
@@ -334,7 +360,6 @@ public:
 
     void  ShowCycles (Range cycles) override
     {
-        constexpr int          kRowsAbove = 2;    // so the range's first row has the end of what is before it above it
         std::optional<size_t>  found;
         std::optional<size_t>  after;
 
@@ -355,7 +380,7 @@ public:
 
         if (found.has_value())
         {
-            m_list->SetTopRow (std::max ((int) *found - kRowsAbove, 0));
+            m_list->SetTopRow ((int) *found);
         }
         else if (!m_view.empty())
         {
@@ -402,11 +427,21 @@ public:
             }
 
             lastKey = key;
-            MakeEventCells (row, cells);
 
-            if (column < cells.size() && !cells[column].text.empty())
+            //  A group's first entry has a row too, once the group is open.
+            for (bool isEntry : { false, true })
             {
-                values.insert (GetFilterValue (row, column, cells));
+                if (isEntry && !IsGroupRow (row))
+                {
+                    break;
+                }
+
+                MakeEventCells (row, cells, isEntry);
+
+                if (column < cells.size() && !cells[column].text.empty())
+                {
+                    values.insert (GetFilterValue (row, column, cells));
+                }
             }
         }
 
@@ -727,7 +762,7 @@ public:
         //  the view's rows stay where they were, and so does the selection.
         m_isRowInserted = false;
 
-        if (!m_isFullBuildDue && m_sortColumn < 0 && m_shownBefore == UINT64_MAX)
+        if (!m_isFullBuildDue && IsInPositionOrder() && m_shownBefore == UINT64_MAX)
         {
             isExtended = ExtendView();
         }
@@ -749,7 +784,7 @@ public:
 
         //  Only newer rows came to a sorted view: each goes in its place, and
         //  the row at the top stays at the top.
-        if (!m_isFullBuildDue && m_sortColumn >= 0 && m_shownBefore == UINT64_MAX && ExtendSortedView())
+        if (!m_isFullBuildDue && !IsInPositionOrder() && m_shownBefore == UINT64_MAX && ExtendSortedView())
         {
             isExtended = true;
             m_keepTop  = m_keepTop.has_value() ? m_keepTop : m_viewTop;
@@ -765,18 +800,20 @@ public:
 
         for (i = 0; i < m_view.size(); i++)
         {
-            if (m_view[i] == kTopRow)
+            std::optional<ListedRow>  listed = GetListedRow ((int) i);
+
+            if (!listed.has_value())
             {
                 continue;
             }
 
-            if (std::ranges::binary_search (m_selected, (size_t) m_view[i]))
+            if (std::ranges::binary_search (m_selected, *listed))
             {
                 rows.push_back ((int) i);
             }
 
-            anchor      = (m_anchor      == (size_t) m_view[i]) ? (int) i : anchor;
-            keyboardRow = (m_keyboardRow == (size_t) m_view[i]) ? (int) i : keyboardRow;
+            anchor      = (m_anchor      == listed) ? (int) i : anchor;
+            keyboardRow = (m_keyboardRow == listed) ? (int) i : keyboardRow;
         }
 
         m_list->RestoreSelectedRows (std::move (rows), anchor, keyboardRow);
@@ -796,7 +833,7 @@ public:
     //  the rows before it, once for each oldest row.
     void  FollowScroll()
     {
-        bool  isTopShown = m_sortColumn < 0 && m_list->IsVisible() && m_list->GetTopRow() == 0;
+        bool  isTopShown = IsInPositionOrder() && m_list->IsVisible() && m_list->GetTopRow() == 0;
 
 
 
@@ -808,8 +845,48 @@ public:
         }
     }
 
-    //  A header press: sorts by the column, then the other way, then back to
-    //  position order.
+    //  The machine's request for the rows before the oldest one, while that one is
+    //  after a cycle. Another log's graph makes it, up to kMostForLanes rows.
+    void  RequestFrom (uint64_t cycle) override
+    {
+        bool  isShort = m_rows.GetRows().size() < kMostForLanes && GetFirstCycle().value_or (0) > cycle;
+
+
+
+        if (isShort && m_isShown && !m_rows.IsRebuilding() && m_rows.GetHeldFrom() != m_requestedAt)
+        {
+            m_requestedAt      = m_rows.GetHeldFrom();
+            m_isEarlierPending = true;
+            m_request ({ DebugLogRequest::Kind::Earlier });
+        }
+    }
+
+    //  The cycle of the oldest row in a graph, 0 when no older one can be
+    //  requested, or none with no rows.
+    std::optional<uint64_t>  GetFirstCycle () const override
+    {
+        const std::vector<Row>  & rows = m_rows.GetRows();
+
+
+
+        if (m_rows.IsAtStart())
+        {
+            return 0;
+        }
+
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            if (rows[i].kind == DebugLogRowKind::Event)
+            {
+                return GetGraphCycle (i);
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    //  A header press: sorts by the column, then the other way, then by the
+    //  time again.
     void  SortBy (int column)
     {
         if (column != m_sortColumn)
@@ -823,7 +900,8 @@ public:
         }
         else
         {
-            m_sortColumn = -1;
+            m_sortColumn       = (int) kTimeColumn;
+            m_isSortDescending = false;
         }
 
         m_list->SetSortIndicator (m_sortColumn, m_isSortDescending);
@@ -832,6 +910,10 @@ public:
     }
 
     int   GetSortColumn     () const { return m_sortColumn; }
+
+    //  The rows are stored in position order, which is their order by time and
+    //  then by cycle.
+    bool  IsInPositionOrder () const { return m_sortColumn == (int) kTimeColumn && !m_isSortDescending; }
     bool  IsSortDescending  () const { return m_isSortDescending; }
 
     void  SetColumnShown (size_t column, bool isShown) { m_list->SetColumnVisible (column, isShown); }
@@ -936,21 +1018,10 @@ public:
     Stamp  GetHexStamp() const override { return { m_buildCount, m_rows.GetRows().size(), m_shownBefore }; }
 
     //  The bytes a hex view under the list displays for a row in the list's
-    //  order.
-    Bytes  GetHexBytes (int viewRow) const override
+    //  order, and for a group's row, those of its every entry.
+    std::vector<Part>  GetHexParts (int viewRow) const override
     {
-        if (viewRow < 0 || (size_t) viewRow >= m_view.size() || m_view[(size_t) viewRow] == kTopRow)
-        {
-            return nullptr;
-        }
-
-        return FindHexBytes ((size_t) m_view[(size_t) viewRow]);
-    }
-
-    //  The same of every entry of a group whose row isn't open.
-    std::vector<Bytes>  GetHexParts (int viewRow) const override
-    {
-        std::vector<Bytes>     parts;
+        std::vector<Part>      parts;
         std::optional<size_t>  index = GetIndexOf (viewRow);
         size_t                 at    = 0;
 
@@ -961,22 +1032,32 @@ public:
             return parts;
         }
 
-        if (!IsClosedGroup (*index))
+        if (IsFirstEntryRow (viewRow) || !IsGroupRow (m_rows.GetRows()[*index]))
         {
-            return { FindHexBytes (*index) };
+            return { FindHexPart (*index) };
         }
 
         for (at = *index; at != Grouper::kNone; at = m_grouper->GetNext (at))
         {
-            parts.push_back (FindHexBytes (at));
+            parts.push_back (FindHexPart (at));
         }
 
         return parts;
     }
 
+    bool  IsUnderRow (int viewRow, int groupRow) const override
+    {
+        std::optional<size_t>  index = GetIndexOf (viewRow);
+        std::optional<size_t>  first = GetIndexOf (groupRow);
+
+
+
+        return viewRow != groupRow && index.has_value() && first.has_value() && !IsFirstEntryRow (groupRow) && GetGroupFirst (*index) == *first;
+    }
+
     //  Those of the newest row before the machine's position that has any and
     //  that the filters let through.
-    Bytes  GetNewestBytes() const override
+    Part  GetNewestPart() const override
     {
         const std::vector<Row>  & rows = m_rows.GetRows();
 
@@ -986,15 +1067,17 @@ public:
         {
             if (rows[i - 1].position < m_shownBefore && rows[i - 1].data != nullptr && HasHexBytes (rows[i - 1]) && IsLetThrough (GetListedIndex (i - 1)))
             {
-                return rows[i - 1].data;
+                return { rows[i - 1].data, FindHexBlocks (i - 1) };
             }
         }
 
-        return nullptr;
+        return {};
     }
 
     //  Whether the filters let the pane's row at `index` through.
     bool  IsLetThrough (size_t index) const { return PassesFilters (m_rows.GetRows()[index], index); }
+
+    const Row &  GetViewRow (int viewRow) const { return m_rows.GetRows()[(size_t) m_view[(size_t) viewRow]]; }
 
     //  The bytes the row in the list's order has, as a sector's; null for
     //  none.
@@ -1005,12 +1088,26 @@ public:
             return nullptr;
         }
 
-        return m_rows.GetRows()[(size_t) m_view[(size_t) viewRow]].data;
+        return HasHexBytes (GetViewRow (viewRow)) ? GetViewRow (viewRow).data : nullptr;
     }
 
     //  The rows behind the list, in the list's order: indices into the
-    //  pane's rows, kTopRow for the row above the oldest.
-    const std::vector<int>  & GetView       () const { return m_view; }
+    //  pane's rows, kTopRow for the row above the oldest. An open group's index
+    //  is there twice, for its row and then for its first entry.
+    const std::vector<int>  & GetView         () const { return m_view; }
+    bool                      IsFirstEntryRow (int viewRow) const { return viewRow > 0 && (size_t) viewRow < m_view.size() && m_view[(size_t) viewRow] == m_view[(size_t) viewRow - 1]; }
+
+    //  The row of the list that a row of the pane is in, or -1: for the first
+    //  entry of an open group, the entry's and not the group's.
+    int  FindViewRow (size_t index) const
+    {
+        std::vector<int>::const_reverse_iterator  found = std::ranges::find (m_view.rbegin(), m_view.rend(), (int) index);
+
+
+
+        return (found != m_view.rend()) ? (int) std::distance (found, m_view.rend()) - 1 : -1;
+    }
+
     const EventLogRows<T>   & GetRows       () const { return m_rows; }
     size_t                    GetBuildCount () const { return m_buildCount; }
 
@@ -1022,7 +1119,7 @@ public:
             return;
         }
 
-        MakeRowCells (m_view[(size_t) viewRow], out);
+        MakeRowCells (m_view[(size_t) viewRow], out, IsFirstEntryRow (viewRow));
 
         if (m_textColors && GetInstructionColumns().has_value())
         {
@@ -1031,8 +1128,8 @@ public:
     }
 
     //  The cells of the row at `index` in the pane's rows, or of the row
-    //  above the oldest for kTopRow.
-    void  MakeRowCells (int index, Cells & out) const
+    //  above the oldest for kTopRow. With isEntry, a group's first entry alone.
+    void  MakeRowCells (int index, Cells & out, bool isEntry = false) const
     {
         const ColumnSpecs  & specs = GetSpecs();
         const Row          * row   = nullptr;
@@ -1054,7 +1151,7 @@ public:
 
         if (row->kind == DebugLogRowKind::Event)
         {
-            MakeEventCells (*row, out);
+            MakeEventCells (*row, out, isEntry);
             SetRowTips     (index, out);
             return;
         }
@@ -1082,7 +1179,7 @@ public:
     }
 
     //  An event row's cells before the row's tip is added to them.
-    void  MakeEventCells (const Row & row, Cells & out) const
+    void  MakeEventCells (const Row & row, Cells & out, bool isEntry = false) const
     {
         out.assign (GetSpecs().size(), DxuiListView::Cell());
 
@@ -1093,7 +1190,11 @@ public:
 
         if (m_grouper != nullptr)
         {
-            AddGroupCells (row, out);
+            AddGroupCells (row, out, isEntry);
+        }
+        else if (isEntry)
+        {
+            ClearGroupCells (out);
         }
     }
 
@@ -1106,7 +1207,7 @@ public:
         const Row          & row      = m_rows.GetRows()[(size_t) index];
         const Row          * previous = nullptr;
         std::wstring         tip;
-        std::wstring         missing  = GetMissingText();
+        std::wstring         missing  = GetMissingText (row);
 
 
 
@@ -1193,7 +1294,7 @@ protected:
 
     //  A line for a row's tip about what the events of this log lack, or
     //  none.
-    virtual std::wstring  GetMissingText () const { return std::wstring(); }
+    virtual std::wstring  GetMissingText (const Row & row) const { (void) row; return std::wstring(); }
 
     virtual ColumnSpecs  GetColumnSpecs () const = 0;
 
@@ -1210,9 +1311,10 @@ protected:
     //  Whether a row is one for several entries, and isn't open.
     bool            IsClosedGroup   (size_t index) const { return m_grouper != nullptr && !m_isEveryRowShown && m_grouper->IsFirst (index) && !m_openGroups.contains (GetGroupKey (index)); }
 
-    //  The first row of the group a row is in, whether that group is open, and
-    //  whether any is. The grouper's, unless a pane has other groups.
+    //  The first and last rows of the group a row is in, whether that group is
+    //  open, and whether any is. The grouper's, unless a pane has other groups.
     virtual size_t  GetGroupFirst   (size_t index) const { return (m_grouper != nullptr && !m_isEveryRowShown) ? m_grouper->GetFirst (index) : index; }
+    virtual size_t  GetGroupLast    (size_t first) const { return (m_grouper != nullptr && !m_isEveryRowShown) ? m_grouper->GetLast (first) : first; }
     virtual bool    IsGroupOpen     (size_t first) const { return m_openGroups.contains (GetGroupKey (first)); }
     virtual bool    HasOpenGroups   () const { return !m_openGroups.empty(); }
 
@@ -1227,7 +1329,16 @@ protected:
     //  bytes for a row, which can be another row's.
     virtual bool    HasHexBytes     (const Row & row) const { (void) row; return true; }
     virtual Bytes   FindHexBytes    (size_t index) const { return m_rows.GetRows()[index].data; }
+
+    //  What the blocks or sectors of a row's bytes are on their disk, if known.
+    std::vector<LogBlock>  FindHexBlocks (size_t index) const { return (m_grouper != nullptr) ? m_grouper->GetBlocks (m_rows.GetRows(), index) : std::vector<LogBlock>(); }
+    Part                   FindHexPart   (size_t index) const { return { FindHexBytes (index), FindHexBlocks (index) }; }
+
     virtual void    MakeCells       (const Row & row, Cells & out) const = 0;
+
+    //  Takes the group's text out of the cells of its first entry, for a pane
+    //  whose groups aren't the grouper's.
+    virtual void    ClearGroupCells (Cells & out) const { (void) out; }
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;
 
@@ -1296,7 +1407,7 @@ private:
             isJoined             = true;
         }
 
-        if (ranges.empty() && m_markedCycles.has_value() && m_sortColumn < 0 && !m_view.empty())
+        if (ranges.empty() && m_markedCycles.has_value() && IsInPositionOrder() && !m_view.empty())
         {
             int  place = (int) FindRowAfter (m_markedCycles->second);
 
@@ -1369,7 +1480,7 @@ private:
 
     //  The grouper's cells, with the arrow of a row that opens in the text
     //  column. The entry the row begins with is in that cell's tip.
-    void  AddGroupCells (const Row & row, Cells & out) const
+    void  AddGroupCells (const Row & row, Cells & out, bool isEntry) const
     {
         using Twisty = DxuiListView::Cell::Twisty;
 
@@ -1391,6 +1502,12 @@ private:
 
         if (m_isEveryRowShown)
         {
+            return;
+        }
+
+        if (isEntry)
+        {
+            cell.treeDepth = 1;
             return;
         }
 
@@ -1444,16 +1561,37 @@ private:
         return (first != index && IsGroupOpen (first) && PassesFilters (m_rows.GetRows()[first], first)) ? std::optional<size_t> (first) : std::nullopt;
     }
 
-    //  The entries of the open rows added below them, each in position order.
-    //  The view has the rows that are under no other, in any order, and
-    //  `opened` the entries by the row they are under.
+    //  Whether a group's row is open and its first entry is let through by the
+    //  column filters, with that entry's text and not the group's.
+    bool  IsFirstEntryShown (size_t first) const
+    {
+        Cells  cells;
+
+
+
+        if (!HasOpenGroups() || GetGroupFirst (first) != first || GetGroupLast (first) == first || !IsGroupOpen (first))
+        {
+            return false;
+        }
+
+        if (HasColumnFilters())
+        {
+            MakeRowCells ((int) first, cells, true);
+        }
+
+        return !HasColumnFilters() || PassesColumnFilters (first, cells);
+    }
+
+    //  The entries of the open rows added below them, each in position order,
+    //  the group's first one first. The view has the rows that are under no
+    //  other, in any order, and `opened` the entries by the row they are under.
     void  AddOpenedRows (const std::unordered_map<size_t, std::vector<int>> & opened)
     {
         std::vector<int>  view;
 
 
 
-        if (opened.empty())
+        if (!HasOpenGroups())
         {
             return;
         }
@@ -1465,6 +1603,11 @@ private:
             auto  found = (index == kTopRow) ? opened.end() : opened.find ((size_t) index);
 
             view.push_back (index);
+
+            if (index != kTopRow && IsFirstEntryShown ((size_t) index))
+            {
+                view.push_back (index);
+            }
 
             if (found != opened.end())
             {
@@ -1503,7 +1646,7 @@ private:
 
 
 
-        if (found == m_view.end() && m_sortColumn < 0)
+        if (found == m_view.end() && IsInPositionOrder())
         {
             found = std::ranges::find_if (m_view, [this] (int index) { return index != kTopRow && (size_t) index >= *m_keepTop; });
         }
@@ -1587,9 +1730,16 @@ private:
             m_verdicts.resize (index + 1, Verdict::Unknown);
         }
 
-        m_verdicts[index] = Verdict::Hidden;
-
         MakeRowCells ((int) index, cells);
+
+        m_verdicts[index] = PassesColumnFilters (index, cells) ? Verdict::Shown : Verdict::Hidden;
+
+        return m_verdicts[index] == Verdict::Shown;
+    }
+
+    //  Whether the column filters let a row with these cells through.
+    bool  PassesColumnFilters (size_t index, const Cells & cells) const
+    {
 
         for (const auto & [column, checked] : m_valueFilters)
         {
@@ -1618,8 +1768,6 @@ private:
                 return false;
             }
         }
-
-        m_verdicts[index] = Verdict::Shown;
 
         return true;
     }
@@ -1654,8 +1802,10 @@ private:
         }
     }
 
+    //  Where one column is both, it has the text, or the label with no text.
     void  SetMarkCells (Cells & out, const wchar_t * label, const wchar_t * text) const
     {
+        bool  isOneColumn  = GetTextColumn() == GetLabelColumn();
         bool  isLabelShown = GetSpecs()[GetLabelColumn()].isShown;
         bool  hasText      = text[0] != L'\0';
 
@@ -1663,7 +1813,7 @@ private:
 
         //  A log with no column for the label has it in the text's column.
         out[GetTextColumn()].text  = (isLabelShown || hasText) ? text : label;
-        out[GetLabelColumn()].text = label;
+        out[GetLabelColumn()].text = (isOneColumn && hasText)  ? text : label;
         out[GetLabelColumn()].dim  = true;
         out[GetTextColumn()].dim   = true;
     }
@@ -1684,7 +1834,7 @@ private:
         m_view.clear();
         m_buildCount++;
 
-        if (m_sortColumn < 0)
+        if (IsInPositionOrder())
         {
             m_view.push_back (kTopRow);
         }
@@ -1705,7 +1855,7 @@ private:
 
         m_viewRowCount = rows.size();
 
-        if (m_sortColumn >= 0)
+        if (!IsInPositionOrder())
         {
             SortView();
         }
@@ -1824,8 +1974,8 @@ private:
         return dropped;
     }
 
-    //  The time and cycle columns sort by number, the others by their text;
-    //  rows that tie stay in position order.
+    //  The cycle column sorts by number, the time column by position, and the
+    //  others by their text. Rows that tie stay in position order.
     void  SortView()
     {
         m_sortKeys.assign    (m_rows.GetRows().size(), std::wstring());
@@ -1875,7 +2025,7 @@ private:
 
         if (column == kTimeColumn)
         {
-            return m_isSortDescending ? right.wallTime < left.wallTime : left.wallTime < right.wallTime;
+            return m_isSortDescending ? b < a : a < b;
         }
 
         //  Rows with a number go first, by number, and the rest by text, so
@@ -1911,16 +2061,16 @@ private:
 
         for (int row : m_list->GetSelectedRows())
         {
-            if (std::optional<size_t> index = GetIndexOf (row); index.has_value())
+            if (std::optional<ListedRow> listed = GetListedRow (row); listed.has_value())
             {
-                m_selected.push_back (*index);
+                m_selected.push_back (*listed);
             }
         }
 
         std::ranges::sort (m_selected);
 
-        m_anchor           = GetIndexOf (m_list->GetAnchorRow());
-        m_keyboardRow      = GetIndexOf (m_list->GetSelectedRow());
+        m_anchor           = GetListedRow (m_list->GetAnchorRow());
+        m_keyboardRow      = GetListedRow (m_list->GetSelectedRow());
         m_isSelectionTaken = true;
     }
 
@@ -1932,6 +2082,15 @@ private:
         }
 
         return (size_t) m_view[(size_t) viewRow];
+    }
+
+    std::optional<ListedRow>  GetListedRow (int viewRow) const
+    {
+        std::optional<size_t>  index = GetIndexOf (viewRow);
+
+
+
+        return index.has_value() ? std::optional<ListedRow> ({ *index, IsFirstEntryRow (viewRow) }) : std::nullopt;
     }
 
     std::optional<size_t>  GetTopIndex() const
@@ -1963,9 +2122,9 @@ private:
     TextColorsFn                            m_textColors;
     std::optional<Range>                    m_markedCycles;
     mutable ColumnSpecs                     m_specs;
-    std::vector<size_t>                     m_selected;
-    std::optional<size_t>                   m_anchor;
-    std::optional<size_t>                   m_keyboardRow;
+    std::vector<ListedRow>                  m_selected;
+    std::optional<ListedRow>                m_anchor;
+    std::optional<ListedRow>                m_keyboardRow;
     std::optional<size_t>                   m_keepTop;
     std::optional<size_t>                   m_viewTop;   // the top row's index, moved on by each delta since the view was built
     bool                                    m_isTopKept        = false;   // a delta since the view was built put rows in front or dropped rows above
@@ -1973,9 +2132,10 @@ private:
     uint64_t                                m_shownBefore      = UINT64_MAX;
     size_t                                  m_viewRowCount     = 0;        // the rows the view was built over
     uint64_t                                m_requestedAt      = UINT64_MAX;
-    int                                     m_sortColumn       = -1;
+    int                                     m_sortColumn       = (int) kTimeColumn;
     bool                                    m_isSortDescending = false;
     bool                                    m_isShown          = false;
+    uint64_t                                m_revision         = 0;
     bool                                    m_isDirty          = true;
     bool                                    m_isSelectionTaken = false;
     bool                                    m_isFullBuildDue   = true;

@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Serial/AciaComPortEndpoint.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Serial/SerialLinkReports.h"
 
 
@@ -15,13 +15,13 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 AciaComPortEndpoint::AciaComPortEndpoint (
-    Acia6551           & acia,
+    ISerialChannel     & channel,
     IHostSerialPorts   * ports,
     SerialLinkReports  & reports,
     std::string          portTitle,
     std::string          portName,
     uint32_t             fixedBaud)
-    : m_acia      (acia),
+    : m_channel   (channel),
       m_ports     (ports),
       m_reports   (reports),
       m_portTitle (std::move (portTitle)),
@@ -56,7 +56,7 @@ void AciaComPortEndpoint::OnAttached()
     m_reopenAt      = 0;
     m_pendingErrors = 0;
 
-    m_acia.ApplyHostLinesNow (true, false, false);
+    m_channel.ApplyHostLinesNow (true, false, false);
 
     CBRF (m_ports != nullptr, Report ("The PC's serial ports are not available."));
     CBRF (hasName,            Report ("No COM port is selected."));
@@ -88,7 +88,7 @@ void AciaComPortEndpoint::OnByteTransmitted (Byte value)
         return;
     }
 
-    QueueLine (m_acia.GetElapsedCycles());
+    QueueLine (m_channel.GetElapsedCycles());
 
     if (m_outgoingBytes >= kOutgoingLimit)
     {
@@ -220,7 +220,7 @@ void AciaComPortEndpoint::CollectOpen()
 Error:
     if (FAILED (hr))
     {
-        m_reopenAt = m_acia.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_acia.GetCpuClockHz();
+        m_reopenAt = m_channel.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_channel.GetCpuClockHz();
     }
 
     return;
@@ -244,10 +244,10 @@ void AciaComPortEndpoint::Close (const std::string & problem)
     m_port.reset();
     DiscardOutput();
     m_isSet    = false;
-    m_reopenAt = m_acia.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_acia.GetCpuClockHz();
+    m_reopenAt = m_channel.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_channel.GetCpuClockHz();
 
     Report (problem);
-    m_acia.SetHostLines (true, false, false);
+    m_channel.SetHostLines (true, false, false);
 }
 
 
@@ -266,10 +266,10 @@ AciaComPortEndpoint::LineSettings AciaComPortEndpoint::GetChipLine() const
 
 
 
-    line.format  = m_acia.GetLineFormat();
-    line.dtr     = m_acia.IsDtrOn();
-    line.rts     = m_acia.IsRtsOn();
-    line.isBreak = (m_acia.GetCommand() & Acia6551::kCommandTicMask) == Acia6551::kCommandTicBreak;
+    line.format  = m_channel.GetLineFormat();
+    line.dtr     = m_channel.IsDtrOn();
+    line.rts     = m_channel.IsRtsOn();
+    line.isBreak = m_channel.IsBreakOn();
 
     return line;
 }
@@ -404,11 +404,11 @@ HRESULT AciaComPortEndpoint::CanApply (
     bool               & outCanApply)
 {
     HRESULT   hr           = S_OK;
-    uint64_t  longest      = (uint64_t) kLongestCatchUpSeconds * m_acia.GetCpuClockHz();
+    uint64_t  longest      = (uint64_t) kLongestCatchUpSeconds * m_channel.GetCpuClockHz();
     uint64_t  inChip       = std::min (run.cycle - m_lineCycle, longest);
     uint64_t  inPort       = cycles - m_lineAppliedAt;
     bool      isSendDone   = true;
-    bool      isLongEnough = !m_isSet || inPort + Acia6551::kIdlePollCycles >= inChip;
+    bool      isLongEnough = !m_isSet || inPort + ISerialChannel::kIdlePollCycles >= inChip;
 
 
 
@@ -551,7 +551,7 @@ HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
 {
     HRESULT                                 hr      = S_OK;
     std::array<Byte, kReceiveQueueLimit>    buffer  = {};
-    size_t                                  queued  = m_acia.GetQueuedReceiveCount();
+    size_t                                  queued  = m_channel.GetQueuedReceiveCount();
     size_t                                  room    = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
     size_t                                  read    = 0;
     SerialPortErrors                        errors;
@@ -570,7 +570,7 @@ HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
     hr = m_port->GetLines (lines);
     CHR (hr);
 
-    m_acia.SetHostLines (lines.cts, lines.dsr, lines.dcd);
+    m_channel.SetHostLines (lines.cts, lines.dsr, lines.dcd);
 
     outIsBusy = outIsBusy || read != 0;
 
@@ -604,9 +604,9 @@ void AciaComPortEndpoint::PassReceived (
 
 
 
-    errorBits |= errors.isFraming ? Acia6551::kRxErrorFraming : 0;
-    errorBits |= errors.isParity  ? Acia6551::kRxErrorParity  : 0;
-    errorBits |= errors.isOverrun ? Acia6551::kRxErrorOverrun : 0;
+    errorBits |= errors.isFraming ? ISerialChannel::kRxErrorFraming : 0;
+    errorBits |= errors.isParity  ? ISerialChannel::kRxErrorParity  : 0;
+    errorBits |= errors.isOverrun ? ISerialChannel::kRxErrorOverrun : 0;
 
     m_pendingErrors = 0;
 
@@ -618,12 +618,12 @@ void AciaComPortEndpoint::PassReceived (
 
     for (i = 0; i < count; i++)
     {
-        m_acia.ReceiveFromHost (bytes[i], (i + 1 == count) ? errorBits : 0);
+        m_channel.ReceiveFromHost (bytes[i], (i + 1 == count) ? errorBits : 0);
     }
 
     if (errors.isBreak)
     {
-        m_acia.ReceiveFromHost (0, ((count == 0) ? errorBits : 0) | Acia6551::kRxErrorFraming);
+        m_channel.ReceiveFromHost (0, ((count == 0) ? errorBits : 0) | ISerialChannel::kRxErrorFraming);
     }
 }
 

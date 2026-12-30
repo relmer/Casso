@@ -11,6 +11,14 @@
 
 
 
+//  The notches of the wheel that Up and Down on the strip zoom by, to about half
+//  or twice as many cycles.
+static constexpr float  kStripNotches = 3.0f;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  ProfileTimelineNavigator::ProfileTimelineNavigator
@@ -38,10 +46,21 @@ ProfileTimelineNavigator::ProfileTimelineNavigator (const DebuggerPaneParts & pa
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::SetControls (ProfileTimeline * timeline, FlameGraphView * flameGraph)
+void ProfileTimelineNavigator::SetControls (LogOverview * overview, ProfileTimeline * timeline, FlameGraphView * flameGraph)
 {
+    m_overview   = overview;
     m_timeline   = timeline;
     m_flameGraph = flameGraph;
+
+    m_overview->SetOnWhole  ([this] { ShowWhole(); });
+    m_overview->SetOnZoom   ([this] (bool isIn) { (void) ZoomContent (isIn ? kStripNotches : -kStripNotches, std::nullopt); });
+    m_overview->SetOnWindow ([this] (const LogOverview::Range & window, bool isNewState)
+    {
+        if (m_wholeRange.has_value())
+        {
+            ChangeView (ProfileZoom::Fit ({ (int64_t) window.first, (int64_t) window.second }, *m_wholeRange), isNewState);
+        }
+    });
 }
 
 
@@ -91,11 +110,14 @@ void ProfileTimelineNavigator::Reset()
 {
     m_zoomDueMs.reset();
     m_dragFromX.reset();
-    m_dragRange.reset();
+    m_keyAnchor.reset();
+    m_region.reset();
     m_pan.reset();
     m_zoom.Reset();
     m_timeline->ResetView();
     m_timeline->SetSelection (std::nullopt);
+
+    UpdateOverview();
 }
 
 
@@ -132,7 +154,8 @@ void ProfileTimelineNavigator::Clear()
     m_wholeRange.reset();
     m_isFlameDue = false;
 
-    SetProfiles ({}, std::nullopt);
+    SetTimeline (std::nullopt, std::nullopt);
+    SetLists    ({},           std::nullopt);
 }
 
 
@@ -298,7 +321,8 @@ bool ProfileTimelineNavigator::IsNewWheel()
 //
 //  ProfileTimelineNavigator::Tick
 //
-//  The profile of a zoomed view is built once the wheel has stopped.
+//  The profile of a zoomed view, or of a region, is built once the wheel, the
+//  drag, or the key has stopped.
 //  Returns true while that build waits.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -328,7 +352,8 @@ bool ProfileTimelineNavigator::Tick (int64_t nowMs)
 //
 //  ProfileTimelineNavigator::Take
 //
-//  A whole new profile has no zoom. Each range's profile is stored in
+//  A whole new profile has no zoom and no region. Any other goes to the
+//  timeline, the lists, or both, by its range. Each range's profile is stored in
 //  m_built, so a move back or forward doesn't start a build.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -353,14 +378,20 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
 
     if (target == Target::Whole)
     {
+        if (range.has_value())
+        {
+            range = ProfileZoom::GetExtent (*profiles.byOpcode->historyRange, profiles.byOpcode->frames, profiles.byOpcode->frameCycles);
+        }
+
         m_built.clear();
+        m_requestedRange.reset();
         m_wholeRange = range;
         m_isFlameDue = false;
         m_zoomDueMs.reset();
         m_dragFromX.reset();
-        m_dragRange.reset();
+        m_keyAnchor.reset();
+        m_region.reset();
         m_pan.reset();
-        m_timeline->SetSelection (std::nullopt);
         m_timeline->ResetView();
         m_timeline->SetSelection (std::nullopt);
     }
@@ -369,7 +400,10 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
     //  that one is built again on its next request.
     if (range.has_value() && !m_built.contains (*range) && m_built.size() >= kMaxBuilt)
     {
-        auto  spare = std::find_if (m_built.begin(), m_built.end(), [this] (const auto & built) { return built.first != m_listsRange && built.first != m_wholeRange; });
+        auto  spare = std::find_if (m_built.begin(), m_built.end(), [this] (const auto & built)
+        {
+            return built.first != m_listsRange && built.first != m_timelineRange && built.first != m_wholeRange;
+        });
 
         if (spare != m_built.end())
         {
@@ -382,7 +416,22 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
         m_built[*range] = profiles;
     }
 
-    SetProfiles (profiles, range);
+    if (target == Target::Whole || range == GetViewRange())
+    {
+        SetTimeline (profiles.byOpcode, range);
+    }
+
+    if (target == Target::Whole || range == GetListsRange())
+    {
+        SetLists (profiles, range);
+    }
+
+    UpdateOverview();
+
+    if (target == Target::View && !m_zoomDueMs.has_value())
+    {
+        RequestDue();
+    }
 }
 
 
@@ -391,7 +440,95 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileTimelineNavigator::SetProfiles
+//  ProfileTimelineNavigator::SetTimeline
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetTimeline (const std::optional<ProfileData> & profile, const std::optional<Range> & range)
+{
+    m_timelineRange = range;
+    m_timeline->SetData (profile);
+
+    //  The lists are in the colors of the timeline's new profile.
+    if (m_lists.byOpcode.has_value())
+    {
+        SetColors();
+        m_flameGraph->SetData (m_lists.byOpcode);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::GetTimelineProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::optional<ProfileData> & ProfileTimelineNavigator::GetTimelineProfile() const
+{
+    std::map<Range, Profiles>::const_iterator  found = m_timelineRange.has_value() ? m_built.find (*m_timelineRange) : m_built.end();
+
+
+
+    return (found != m_built.end()) ? found->second.byOpcode : m_lists.byOpcode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetColors
+//
+//  A region's hottest routines aren't always the timeline's, so each routine in
+//  the lists has the color it has on the timeline.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetColors()
+{
+    const std::optional<ProfileData>                 & timeline = GetTimelineProfile();
+    std::map<std::pair<RoutineKind, Word>, size_t>     places;
+
+
+
+    if (!m_lists.byOpcode.has_value() || !timeline.has_value())
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < timeline->routines.size(); i++)
+    {
+        places.emplace (std::pair (timeline->routines[i].kind, timeline->routines[i].address), i);
+    }
+
+    for (size_t i = 0; i < m_lists.byOpcode->routines.size(); i++)
+    {
+        ProfileRoutineEntry  & routine = m_lists.byOpcode->routines[i];
+        auto                   place   = places.find ({ routine.kind, routine.address });
+
+
+
+        routine.colorIndex.reset();
+
+        if (m_listsRange != m_timelineRange)
+        {
+            routine.colorIndex = (place != places.end()) ? place->second : timeline->routines.size() + i;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetLists
 //
 //  The flame graph zooms to the same routine in the new profile, by its
 //  path from Top level, unless a move back or forward sets the state's zoom.
@@ -399,7 +536,7 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::SetProfiles (const Profiles & profiles, const std::optional<Range> & range)
+void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::optional<Range> & range)
 {
     ProfileZoom::State  state;
 
@@ -409,7 +546,7 @@ void ProfileTimelineNavigator::SetProfiles (const Profiles & profiles, const std
     m_lists.byAddress = profiles.byAddress;
     m_listsRange      = range;
 
-    m_timeline->SetData   (m_lists.byOpcode);
+    SetColors();
     m_flameGraph->SetData (m_lists.byOpcode);
 
     if (m_isFlameDue)
@@ -456,6 +593,13 @@ void ProfileTimelineNavigator::Request (const Range & range)
         return;
     }
 
+    //  A second request for the cycles being built would start the build over.
+    if (m_owner.IsBuilding() && m_requestedRange == range)
+    {
+        return;
+    }
+
+    m_requestedRange = range;
     m_owner.RunProfile (std::format ("HISTORY CYCLES {} {}", range.first, range.second).c_str());
 }
 
@@ -467,16 +611,15 @@ void ProfileTimelineNavigator::Request (const Range & range)
 //
 //  ProfileTimelineNavigator::ApplyState
 //
-//  Brings the timeline, the lists and the flame graph to the zoom's state:
-//  the view at once, then its profile, from those built or built from
-//  history.
+//  Brings the timeline, the lists and the flame graph to the zoom's state and
+//  the region: the view at once, then their profiles, from those built or built
+//  from history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ProfileTimelineNavigator::ApplyState (bool isFlameZoomSet)
 {
     ProfileZoom::State  state = m_zoom.GetState();
-    Range               view;
 
 
 
@@ -485,23 +628,106 @@ void ProfileTimelineNavigator::ApplyState (bool isFlameZoomSet)
         return;
     }
 
-    view = state.view.value_or (*m_wholeRange);
-
     SetView (state.view);
 
     m_isFlameDue = isFlameZoomSet;
 
-    if (m_listsRange != view)
-    {
-        Request (view);
-    }
-    else if (m_isFlameDue)
+    if (m_isFlameDue && m_listsRange == GetListsRange())
     {
         SetFlame (state);
         m_isFlameDue = false;
     }
 
+    RequestDue();
+
     m_owner.Refresh();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::RequestDue
+//
+//  One build at a time: the timeline's, and once it is in, the lists'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::RequestDue()
+{
+    if (m_timelineRange != GetViewRange())
+    {
+        Request (GetViewRange());
+    }
+    else if (m_listsRange != GetListsRange())
+    {
+        Request (GetListsRange());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::UpdateOverview
+//
+//  A profile counted as the machine runs has no zoom, so the strip has the
+//  timeline's cycles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::UpdateOverview()
+{
+    auto                              toStrip = [] (const Range & range) { return LogOverview::Range { (uint64_t) std::max<int64_t> (range.first, 0), (uint64_t) std::max<int64_t> (range.second, 1) }; };
+    Range                             view    = m_timeline->GetView();
+    std::optional<LogOverview::Range> region;
+
+
+
+    if (m_region.has_value())
+    {
+        region = toStrip (*m_region);
+    }
+
+    m_overview->SetTimeline (toStrip (m_wholeRange.value_or (view)), toStrip (view), {});
+    m_overview->SetRegion   (region);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::ChangeView
+//
+//  Another view of the timeline, whose profile is built once the views stop
+//  changing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::ChangeView (const std::optional<Range> & view, bool isNew)
+{
+    ProfileZoom::State  state = m_zoom.GetState();
+
+
+
+    if (view == state.view)
+    {
+        return;
+    }
+
+    state.view = view;
+
+    StoreState (state, isNew);
+    SetView    (view);
+
+    m_zoomDueMs = (int64_t) GetTickCount64() + kZoomSettleMs;
     m_paneLayout.Repaint();
 }
 
@@ -525,6 +751,8 @@ void ProfileTimelineNavigator::SetView (const std::optional<Range> & view)
     {
         m_timeline->ResetView();
     }
+
+    UpdateOverview();
 }
 
 
@@ -601,15 +829,13 @@ bool ProfileTimelineNavigator::GoForward()
 
 bool ProfileTimelineNavigator::ZoomAt (const DxuiMouseEvent & ev)
 {
-    int64_t             now          = (int64_t) GetTickCount64();
-    bool                isNewGesture = now - m_lastWheelMs > kWheelGestureMs;
-    ProfileZoom::State  state        = m_zoom.GetState();
-    Range               view         = m_timeline->GetView();
-    double              width        = (double) (view.second - view.first);
+    bool                  isNew  = IsNewWheel();
+    Range                 view   = m_timeline->GetView();
+    double                step   = (double) (view.second - view.first) * kPanPerNotch * (double) ev.wheelDelta;
+    int64_t               anchor = m_timeline->GetCycleAt (ev.positionDip.x);
+    std::optional<Range>  next;
 
 
-
-    m_lastWheelMs = now;
 
     if (!m_wholeRange.has_value() || ev.wheelDelta == 0.0f)
     {
@@ -618,27 +844,23 @@ bool ProfileTimelineNavigator::ZoomAt (const DxuiMouseEvent & ev)
 
     if (ev.wheelHorizontal)
     {
-        state.view = ProfileZoom::Pan (view, (int64_t) (width * ev.wheelDelta / 10.0), *m_wholeRange);
+        next = ProfileZoom::Pan (view, (int64_t) step, *m_wholeRange);
     }
     else if (ev.shift)
     {
-        state.view = ProfileZoom::Pan (view, (int64_t) (-width * ev.wheelDelta / 10.0), *m_wholeRange);
+        next = ProfileZoom::Pan (view, (int64_t) -step, *m_wholeRange);
     }
     else
     {
-        state.view = ProfileZoom::ZoomAround (view, m_timeline->GetCycleAt (ev.positionDip.x), std::pow (kZoomPerNotch, (double) ev.wheelDelta), *m_wholeRange);
+        if (IsOverOverview (ev.positionDip))
+        {
+            anchor = std::clamp ((int64_t) m_overview->GetCycleAtX (ev.positionDip.x), view.first, view.second);
+        }
+
+        next = ProfileZoom::ZoomAround (view, anchor, std::pow (kZoomPerNotch, (double) ev.wheelDelta), *m_wholeRange);
     }
 
-    if (state.view == m_zoom.GetState().view)
-    {
-        return true;
-    }
-
-    StoreState (state, isNewGesture);
-    SetView    (state.view);
-
-    m_zoomDueMs = now + kZoomSettleMs;
-    m_paneLayout.Repaint();
+    ChangeView (next, isNew);
     return true;
 }
 
@@ -703,10 +925,6 @@ bool ProfileTimelineNavigator::ZoomContent (float notches, std::optional<POINT> 
 
 bool ProfileTimelineNavigator::ResetContentZoom()
 {
-    ProfileZoom::State  state = m_zoom.GetState();
-
-
-
     if (!IsShown())
     {
         return false;
@@ -716,7 +934,31 @@ bool ProfileTimelineNavigator::ResetContentZoom()
     {
         (void) ZoomFlameTo (FlameGraphView::kWholeView, true);
     }
-    else if (state.view.has_value())
+    else
+    {
+        ShowWhole();
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::ShowWhole
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::ShowWhole()
+{
+    ProfileZoom::State  state = m_zoom.GetState();
+
+
+
+    if (state.view.has_value())
     {
         state.view.reset();
 
@@ -724,8 +966,6 @@ bool ProfileTimelineNavigator::ResetContentZoom()
         PushState (state);
         m_paneLayout.Repaint();
     }
-
-    return true;
 }
 
 
@@ -749,18 +989,160 @@ bool ProfileTimelineNavigator::IsOverTimeline (POINT positionDip) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileTimelineNavigator::IsOverOverview
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::IsOverOverview (POINT positionDip) const
+{
+    return IsShown() && m_overview->IsOver (positionDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetRegion
+//
+//  Its profile is built once the drag or the key rests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetRegion (int64_t from, int64_t to)
+{
+    std::optional<Range>  next = ProfileZoom::GetCyclesBetween (from, to, *m_wholeRange);
+
+
+
+    if (next == m_region)
+    {
+        return;
+    }
+
+    m_region    = next;
+    m_zoomDueMs = (int64_t) GetTickCount64() + kZoomSettleMs;
+
+    m_timeline->SetSelection (m_region);
+    UpdateOverview();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::ClearRegion
+//
+//  The lists and the flame graph are of the timeline's cycles again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::ClearRegion()
+{
+    if (!m_region.has_value())
+    {
+        return false;
+    }
+
+    m_region.reset();
+    m_dragFromX.reset();
+    m_keyAnchor.reset();
+    m_zoomDueMs.reset();
+    m_timeline->SetSelection (std::nullopt);
+
+    ApplyState (false);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::ZoomToRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::ZoomToRegion()
+{
+    ProfileZoom::State  state = m_zoom.GetState();
+
+
+
+    if (!m_region.has_value())
+    {
+        return false;
+    }
+
+    state.view = ProfileZoom::Fit (*m_region, *m_wholeRange);
+
+    if (state.view != m_zoom.GetState().view)
+    {
+        m_lastWheelMs = 0;
+        m_zoomDueMs.reset();
+        PushState (state);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::PressTimeline
+//
+//  A press near an end of the region is on that end. A press anywhere else
+//  is where a new region starts once the pointer moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::PressTimeline (const DxuiMouseEvent & ev)
+{
+    using Edge = ProfileTimeline::Edge;
+
+    std::optional<Edge>  edge = m_timeline->GetSelectionEdgeAt (ev.positionDip);
+
+
+
+    m_dragFromX   = ev.positionDip.x;
+    m_dragAnchor  = m_timeline->GetCycleAt (ev.positionDip.x);
+    m_dragOffset  = 0;
+    m_isDragMoved = false;
+    m_keyAnchor.reset();
+
+    if (edge.has_value() && m_region.has_value())
+    {
+        m_dragAnchor = (*edge == Edge::First) ? m_region->second : m_region->first;
+        m_dragOffset = (int) std::lround (m_timeline->GetCycleX ((*edge == Edge::First) ? m_region->first : m_region->second)) - ev.positionDip.x;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileTimelineNavigator::RouteDrag
 //
-//  A press on the timeline starts a drag that marks the cycles it crosses,
-//  and has the mouse until the button comes up, which zooms to them. A click
-//  with no drag does nothing.
+//  A press on the timeline has the mouse until the button comes up, and the
+//  region follows the pointer. A click with no drag does nothing, and a
+//  double-click in the region zooms to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ProfileTimelineNavigator::RouteDrag (const DxuiMouseEvent & ev)
 {
-    ProfileZoom::State  state = m_zoom.GetState();
-    bool                isEnd = ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != DxuiMouseButton::Left);
+    bool     isEnd = ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != DxuiMouseButton::Left);
+    int64_t  cycle = 0;
 
 
 
@@ -771,39 +1153,43 @@ bool ProfileTimelineNavigator::RouteDrag (const DxuiMouseEvent & ev)
             return false;
         }
 
-        m_dragFromX = ev.positionDip.x;
-        m_dragRange.reset();
+        cycle = m_timeline->GetCycleAt (ev.positionDip.x);
+
+        if (m_double.Press (ev) && m_region.has_value() && cycle >= m_region->first && cycle < m_region->second)
+        {
+            return ZoomToRegion();
+        }
+
+        PressTimeline (ev);
         return true;
     }
 
-    if (ev.kind == DxuiMouseEventKind::Move && !isEnd)
+    if (isEnd)
     {
-        if (m_dragRange.has_value() || std::abs (ev.positionDip.x - *m_dragFromX) >= kDragDip)
+        m_dragFromX.reset();
+
+        if (m_isDragMoved)
         {
-            m_dragRange = ProfileZoom::GetCyclesBetween (m_timeline->GetCycleAt (*m_dragFromX), m_timeline->GetCycleAt (ev.positionDip.x), *m_wholeRange);
-            m_timeline->SetSelection (m_dragRange);
-            m_paneLayout.Repaint();
+            m_zoomDueMs.reset();
+            ApplyState (false);
         }
 
         return true;
     }
 
-    if (!isEnd)
+    if (ev.kind != DxuiMouseEventKind::Move)
     {
         return true;
     }
 
-    if (m_dragRange.has_value())
+    m_isDragMoved = m_isDragMoved || std::abs (ev.positionDip.x - *m_dragFromX) >= kDragDip;
+
+    if (m_isDragMoved)
     {
-        state.view    = m_dragRange;
-        m_lastWheelMs = 0;
-        m_zoomDueMs.reset();
-        m_timeline->SetSelection (std::nullopt);
-        PushState (state);
+        m_double.Reset();
+        SetRegion (m_dragAnchor, m_timeline->GetCycleAt (ev.positionDip.x + m_dragOffset));
     }
 
-    m_dragFromX.reset();
-    m_dragRange.reset();
     return true;
 }
 
@@ -838,7 +1224,7 @@ bool ProfileTimelineNavigator::RoutePan (const DxuiMouseEvent & ev)
             return false;
         }
 
-        m_pan = PanDrag { isFlame, ev.button, ev.positionDip.x, m_timeline->GetView(), m_zoom.GetState(), m_flameGraph->GetView(), false, false };
+        m_pan = PanDrag { isFlame, ev.button, ev.positionDip.x, m_timeline->GetView(), m_flameGraph->GetView(), false, false };
 
         //  A turn of the wheel after the drag is a separate state.
         m_lastWheelMs = 0;
@@ -879,7 +1265,6 @@ void ProfileTimelineNavigator::MovePan (int x)
     double                share   = (double) (m_pan->fromX - x) / (double) std::max<LONG> (bounds.right - bounds.left, 1);
     double                span    = m_pan->flameView.second - m_pan->flameView.first;
     double                first   = std::clamp (m_pan->flameView.first + share * span, 0.0, 1.0 - span);
-    ProfileZoom::State    state   = m_pan->state;
     std::optional<Range>  view;
 
 
@@ -896,13 +1281,8 @@ void ProfileTimelineNavigator::MovePan (int x)
 
     if (view.has_value() && view != m_zoom.GetState().view)
     {
-        state.view = view;
-        StoreState (state, !m_pan->isStored);
-        SetView    (view);
-
+        ChangeView (view, !m_pan->isStored);
         m_pan->isStored = true;
-        m_zoomDueMs     = (int64_t) GetTickCount64() + kZoomSettleMs;
-        m_paneLayout.Repaint();
     }
 }
 
@@ -953,7 +1333,7 @@ void ProfileTimelineNavigator::SetSymbols (const SymbolTable & symbols)
 
     set (m_lists);
 
-    m_timeline->SetData   (m_lists.byOpcode);
+    m_timeline->SetData   (GetTimelineProfile());
     m_flameGraph->SetData (m_lists.byOpcode);
 }
 
@@ -1008,31 +1388,98 @@ bool ProfileTimelineNavigator::IsShown() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileTimelineNavigator::PanFocused
+//  ProfileTimelineNavigator::MoveCursor
+//
+//  A step is a part of the cycles on the timeline, which moves with a cursor
+//  that goes off its end. While selecting, the end of the region at the cursor
+//  moves with it, and with no end there the region starts at the cursor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ProfileTimelineNavigator::PanFocused (float notches)
+void ProfileTimelineNavigator::MoveCursor (int steps, bool isBig, bool isSelecting)
 {
-    DxuiMouseEvent  wheel;
+    Range    view   = m_timeline->GetView();
+    int64_t  width  = view.second - view.first;
+    int64_t  cursor = m_timeline->GetCursorOrDefault();
+    int64_t  step   = std::max<int64_t> (1, width / (isBig ? kCursorBigSteps : kCursorSteps));
+    int64_t  next   = std::clamp (cursor + steps * step, m_wholeRange->first, m_wholeRange->second);
 
 
 
-    if (IsFlameFocused())
+    if (next < view.first || next > view.second)
     {
-        return PanFlame (notches);
+        ChangeView (ProfileZoom::Pan (view, (next < view.first) ? next - view.first : next - view.second, *m_wholeRange), IsNewWheel());
     }
 
-    if (!IsShown() || m_paneFocus.GetFocusedControl() != m_timeline || !m_zoom.GetState().view.has_value())
+    m_timeline->SetCursor (next);
+
+    if (!isSelecting)
+    {
+        m_keyAnchor.reset();
+    }
+    else
+    {
+        if (!m_keyAnchor.has_value())
+        {
+            m_keyAnchor = cursor;
+
+            if (m_region.has_value() && (cursor == m_region->first || cursor == m_region->second))
+            {
+                m_keyAnchor = (cursor == m_region->first) ? m_region->second : m_region->first;
+            }
+        }
+
+        SetRegion (*m_keyAnchor, next);
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::RouteKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::RouteKey (const DxuiKeyEvent & ev, const IDxuiControl * focused)
+{
+    bool  isArrow = ev.vk == VK_LEFT || ev.vk == VK_RIGHT;
+    int   step    = (ev.vk == VK_LEFT) ? -1 : 1;
+    bool  isTimes = IsShown() && focused == m_timeline && m_wholeRange.has_value();
+
+
+
+    if (ev.alt)
+    {
+        return isArrow && !ev.ctrl && !ev.shift && ((step < 0) ? GoBack() : GoForward());
+    }
+
+    if (ev.vk == VK_ESCAPE && !ev.ctrl && !ev.shift)
+    {
+        return ClearRegion();
+    }
+
+    if (ev.vk == VK_RETURN && !ev.ctrl && !ev.shift)
+    {
+        return isTimes && ZoomToRegion();
+    }
+
+    if (!isArrow)
     {
         return false;
     }
 
-    wheel.kind            = DxuiMouseEventKind::Wheel;
-    wheel.wheelHorizontal = true;
-    wheel.wheelDelta      = notches;
+    if (isTimes)
+    {
+        MoveCursor (step, ev.ctrl, ev.shift);
+        return true;
+    }
 
-    return ZoomAt (wheel);
+    return !ev.ctrl && focused != m_overview && (ev.shift || IsFlameFocused()) && PanFlame ((float) step);
 }
 
 

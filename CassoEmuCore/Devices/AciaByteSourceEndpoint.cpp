@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/AciaByteSourceEndpoint.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 
 
 
@@ -13,8 +13,8 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-AciaByteSourceEndpoint::AciaByteSourceEndpoint (Acia6551 * acia, vector<Byte> bytes)
-    : m_acia  (acia),
+AciaByteSourceEndpoint::AciaByteSourceEndpoint (ISerialChannel * port, vector<Byte> bytes)
+    : m_port  (port),
       m_bytes (move (bytes))
 {
 }
@@ -31,9 +31,9 @@ AciaByteSourceEndpoint::AciaByteSourceEndpoint (Acia6551 * acia, vector<Byte> by
 
 void AciaByteSourceEndpoint::Start()
 {
-    if (m_acia != nullptr)
+    if (m_port != nullptr)
     {
-        m_acia->EnqueueReceivedBytes (m_bytes.data(), m_bytes.size());
+        m_port->EnqueueReceivedBytes (m_bytes.data(), m_bytes.size());
     }
 }
 

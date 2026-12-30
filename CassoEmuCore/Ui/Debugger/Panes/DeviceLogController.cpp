@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Ui/Debugger/Panes/InterruptGraphPart.h"
 #include "Ui/Debugger/Panes/LogHexPart.h"
 #include "Ui/Debugger/Panes/MemoryGraphPart.h"
 
@@ -21,7 +22,6 @@ const wchar_t * DeviceLogController::GetPaneId (DebugLogKind kind)
 {
     switch (kind)
     {
-    case DebugLogKind::Drive:     return DebuggerLayout::kDriveLog;
     case DebugLogKind::Dos:       return DebuggerLayout::kDosLog;
     case DebugLogKind::Memory:    return DebuggerLayout::kMemoryLog;
     case DebugLogKind::Interrupt: return DebuggerLayout::kInterruptLog;
@@ -43,7 +43,6 @@ const wchar_t * DeviceLogController::GetPaneTitle (DebugLogKind kind)
 {
     switch (kind)
     {
-    case DebugLogKind::Drive:     return L"Drive log";
     case DebugLogKind::Dos:       return L"DOS log";
     case DebugLogKind::Memory:    return L"Memory log";
     case DebugLogKind::Interrupt: return L"Interrupt log";
@@ -66,7 +65,7 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     m_paneBars         (parts.bars),
     m_panePlaces       (parts.places)
 {
-    if (kind == DebugLogKind::Drive || kind == DebugLogKind::Dos || kind == DebugLogKind::Device)
+    if (kind == DebugLogKind::Dos || kind == DebugLogKind::Device)
     {
         m_hex = std::make_unique<LogHexPart> (parts);
     }
@@ -74,6 +73,11 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     if (kind == DebugLogKind::Memory)
     {
         m_laneGraph = std::make_unique<MemoryGraphPart> (parts);
+    }
+
+    if (kind == DebugLogKind::Interrupt)
+    {
+        m_interruptGraph = static_cast<InterruptGraphPart *> ((m_laneGraph = std::make_unique<InterruptGraphPart> (parts)).get());
     }
 }
 
@@ -120,6 +124,11 @@ void DeviceLogController::CreateControls()
         m_hex->Create (m_list, kMinListDip, [this] { OnHexChanged(); });
     }
 
+    if (m_interruptGraph != nullptr)
+    {
+        m_interruptGraph->SetTimeline (m_model->GetInterrupts());
+    }
+
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->Create (m_list, kMinListDip, [this] { OnGraphChanged(); });
@@ -163,7 +172,7 @@ void DeviceLogController::Configure()
 
     if (m_laneGraph != nullptr)
     {
-        AddGraphEntries (entries, L"Show a graph of the memory map switches");
+        AddGraphEntries (entries, (m_interruptGraph != nullptr) ? L"Show a graph of the interrupts" : L"Show a graph of the memory map switches");
     }
 
     AddGroupEntry (entries);
@@ -242,7 +251,7 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
         m_model->Apply (delta);
     }
 
-    m_model->SetShown       (isWindowVisible && m_panePlaces.IsPaneOpen (m_id));
+    m_model->SetShown       (UpdateUse (isWindowVisible, m_panePlaces.IsPaneOpen (m_id)));
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
@@ -255,6 +264,7 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
     if (m_laneGraph != nullptr)
     {
         m_laneGraph->Update (m_model->GetRows().GetRows(), GetRowIndex (m_list->GetSelectedRow()), m_shownBefore, m_list->IsAtBottom());
+        SetLaneMenu();
     }
 
     RepaintGroups();
@@ -380,6 +390,8 @@ void DeviceLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & i
     {
         m_hex->AddMenuItems (clientPx, items);
     }
+
+    EventLogController::AddContentMenuItems (clientPx, items);
 }
 
 
@@ -431,5 +443,21 @@ void DeviceLogController::SetOptionsText (const std::string & text)
 
 std::wstring      DeviceLogController::GetModelText     (bool isSelectedOnly) const { return m_model->GetText (isSelectedOnly); }
 void              DeviceLogController::SetModelShown    (bool isShown)              { m_model->SetShown (isShown); }
+ILogCycles      * DeviceLogController::GetCycles        () const                    { return (m_laneGraph != nullptr) ? m_model.get() : nullptr; }
 size_t            DeviceLogController::GetTextColumn() const                    { return DeviceLogPane::kEvent; }
 IEventLogFilter * DeviceLogController::GetColumnFilters() const                    { return m_model.get(); }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::BuildLanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::BuildLanes (uint64_t first, uint64_t last, std::vector<CommLane> & outLanes)
+{
+    m_laneGraph->BuildLanes (m_model->GetRows().GetRows(), m_shownBefore, first, last, outLanes);
+}

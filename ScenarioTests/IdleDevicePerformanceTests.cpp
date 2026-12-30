@@ -163,11 +163,10 @@ public:
 
         for (const TestMachine::BlockCard & card : cards)
         {
-            FakeDiskFileIo                       oneIo;
-            std::vector<TestMachine::BlockCard>  oneCard  = { card };
-            std::unique_ptr<TestMachine>         one      = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, oneCard, oneIo);
-            double                               alone    = 0.0;
-            double                               oneRatio = CompareRuns (*without, *one, bare, alone);
+            FakeDiskFileIo                oneIo;
+            std::unique_ptr<TestMachine>  one      = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, std::vector<TestMachine::BlockCard> { card }, oneIo);
+            double                        alone    = 0.0;
+            double                        oneRatio = CompareRuns (*without, *one, bare, alone);
 
 
 

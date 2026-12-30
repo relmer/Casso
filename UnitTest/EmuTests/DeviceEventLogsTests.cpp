@@ -7,6 +7,7 @@
 #include "EmuTests/ReverseSessionRig.h"
 #include "Assembler.h"
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Panes/InterruptTimeline.h"
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/RegisterChangeSpec.h"
 #include "Debugger/Events/ICommEventSink.h"
@@ -18,6 +19,7 @@
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Shell/DebugEventLogs.h"
+#include "Ui/Debugger/Panes/DiskLogText.h"
 #include "../TestHelpers.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -30,7 +32,8 @@ namespace DeviceEventLogsTests
 {
     static constexpr uint64_t  kFrameCycles = 17030;
 
-    using Entry = DebugEventEntry<IoEvent>;
+    using Entry     = DebugEventEntry<IoEvent>;
+    using DiskEntry = DebugEventEntry<Disk2Event>;
 
 
 
@@ -349,6 +352,25 @@ done:   CLC
             return entries;
         }
 
+        //  The same for the disk log.
+        std::vector<DiskEntry>  GetRebuiltDisks()
+        {
+            std::vector<DiskEntry>  entries;
+            size_t                  count = 0;
+            HRESULT                 hr    = controller.GetKeyframes().WaitForPending();
+
+
+
+            AssertSucceeded (hr, L"WaitForPending");
+
+            EventCacheRebuild::AssertMatches<Disk2Event> (machine, controller, logs->GetDiskCache(), std::make_unique<DiskEventProbe>(), count);
+
+            logs->GetDiskCache().CopySpan (0, UINT64_MAX, entries);
+            Assert::IsTrue (count > 0, L"history has some of the entries");
+
+            return entries;
+        }
+
         TestMachine                      & machine;
         ReverseController                  controller;
         InlineWorkQueue                    queue;
@@ -444,7 +466,7 @@ wait:   DEX
 
     //  The disk that copies its block 0 to block 5: the read and the write have
     //  the same bytes, block 0's.
-    static void  AssertCopiesBlock0 (const std::vector<Entry> & entries)
+    static void  AssertCopiesBlock0 (const std::vector<DiskEntry> & entries)
     {
         constexpr size_t                          kBlock = 512;
         std::shared_ptr<const std::vector<Byte>>  read;
@@ -452,14 +474,23 @@ wait:   DEX
 
 
 
-        for (const Entry & entry : entries)
+        for (const DiskEntry & entry : entries)
         {
-            if (entry.event.reg == static_cast<Byte> (BlockDeviceOp::Read) && entry.event.block == 0)
+            const Disk2Event::BlockPayload  & block = entry.event.payload.block;
+
+
+
+            if (entry.event.type != Disk2EventType::BlockDrive)
+            {
+                continue;
+            }
+
+            if (block.op == BlockDeviceOp::Read && block.block == 0)
             {
                 read = entry.data;
             }
 
-            if (entry.event.reg == static_cast<Byte> (BlockDeviceOp::Write) && entry.event.block == 5)
+            if (block.op == BlockDeviceOp::Write && block.block == 5)
             {
                 written = entry.data;
             }
@@ -467,6 +498,34 @@ wait:   DEX
 
         Assert::IsTrue (read != nullptr && read->size() == kBlock, L"the read has block 0's bytes");
         Assert::IsTrue (written != nullptr && *written == *read, L"the write has the same bytes");
+    }
+
+
+    //  Whether an entry of the disk log has the drive, event and place.
+    static void  AssertHasDisk (const std::vector<DiskEntry> & entries, const std::wstring & drive, const std::wstring & text)
+    {
+        constexpr size_t  kMaxText = 2000;
+        std::wstring      all;
+        std::wstring      line;
+
+
+
+        for (const DiskEntry & entry : entries)
+        {
+            line = std::format (L"{}: {} {}", DiskLogText::GetDrive (entry.event), DiskLogText::GetEventLabel (entry.event), DiskLogText::GetLocation (entry.event));
+
+            if (line == drive + L": " + text)
+            {
+                return;
+            }
+
+            if (all.size() < kMaxText)
+            {
+                all += line + L"\n";
+            }
+        }
+
+        Assert::Fail (std::format (L"no \"{}: {}\" in:\n{}", drive, text, all).c_str());
     }
 
 
@@ -624,6 +683,48 @@ wait:   DEX
         }
 
 
+        //  Each interrupt goes through the ROM to the program's handler, which
+        //  ends the request and returns to where it was called.
+        static void  AssertInterruptsAreWhole (const std::vector<Entry> & entries)
+        {
+            constexpr uint64_t     kMostInRom = 200;
+            std::vector<IoLogRow>  rows;
+            InterruptTimeline      timeline;
+            size_t                 whole      = 0;
+
+
+
+            for (const Entry & entry : entries)
+            {
+                rows.push_back ({ .position = rows.size() + 1, .cycle = entry.event.cycle, .event = entry.event });
+                (void) timeline.Add (rows, rows.size() - 1);
+            }
+
+            for (const InterruptRequest & request : timeline.GetRequests())
+            {
+                const InterruptService  * service = timeline.GetService (request);
+
+                if (service == nullptr || !service->returned.has_value())
+                {
+                    continue;
+                }
+
+                whole++;
+                Assert::IsTrue (*service->handler > service->entered + InterruptTimeline::kEntryCycles, L"the ROM has a part");
+                Assert::IsTrue (*service->handler < service->entered + kMostInRom,                      L"and a short one");
+                Assert::IsTrue (timeline.GetAcknowledged (request).has_value(),                         L"the handler ends the request");
+                Assert::IsTrue (*timeline.GetAcknowledged (request) > 0,                                L"at the access, after the handler starts");
+                Assert::IsTrue (*InterruptTimeline::GetHandlerTime (*service) > *timeline.GetAcknowledged (request));
+                Assert::IsTrue (*service->returned >= *service->finished);
+                Assert::IsTrue (*service->returned > *request.ended);
+                Assert::IsTrue (service->stackBytes >= 3,                                               L"the CPU pushes three bytes");
+                Assert::AreEqual ((int) 0, (int) service->warnings);
+            }
+
+            Assert::IsTrue (whole > 1, L"the program's interrupts return");
+        }
+
+
         TEST_METHOD (TheLogsOfOneProgramMatchARebuild)
         {
             constexpr uint32_t  kLoop    = 0x0800;
@@ -671,6 +772,8 @@ wait:   DEX
                 Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || entry.event.turnedOn >= kRom,                                           L"the vector is to the ROM");
                 Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || (entry.event.turnedOff >= kLoop && entry.event.turnedOff < kLoopEnd), L"the program's handler");
             }
+
+            AssertInterruptsAreWhole (entries);
 
             entries = session.GetRebuilt (IoLogKind::Device);
             AssertHas (entries, "Printer",  "Wrote $C1, A");
@@ -814,10 +917,10 @@ path:   .byte 2,"/A"
         }
 
 
-        TEST_METHOD (ABootFromAScsiDiskIsInTheDriveLog)
+        TEST_METHOD (ABootFromAScsiDiskIsInTheDiskLog)
         {
-            FakeDiskFileIo      io;
-            std::vector<Entry>  entries;
+            FakeDiskFileIo          io;
+            std::vector<DiskEntry>  entries;
 
 
 
@@ -832,19 +935,19 @@ path:   .byte 2,"/A"
 
                 GuestRun::RunUntilPc (machine, CardBootRig::kSelfCopyLoop, CardBootRig::kBootCap, L"the disk boots and copies its block");
 
-                entries = session.GetRebuilt (IoLogKind::Drive);
-                AssertHas (entries, "SCSI ID 6", "Read block 0");
-                AssertHas (entries, "SCSI ID 6", "Write block 5");
+                entries = session.GetRebuiltDisks();
+                AssertHasDisk (entries, L"SCSI ID 6", L"Block read Block 0");
+                AssertHasDisk (entries, L"SCSI ID 6", L"Block write Block 5");
                 AssertCopiesBlock0 (entries);
                 Assert::AreEqual ((Byte) CardBootRig::kScsiSlot, entries.back().event.slot);
             }
         }
 
 
-        TEST_METHOD (ABootFromAProFileIsInTheDriveLog)
+        TEST_METHOD (ABootFromAProFileIsInTheDiskLog)
         {
-            FakeDiskFileIo      io;
-            std::vector<Entry>  entries;
+            FakeDiskFileIo          io;
+            std::vector<DiskEntry>  entries;
 
 
 
@@ -859,20 +962,20 @@ path:   .byte 2,"/A"
 
                 GuestRun::RunUntilPc (machine, CardBootRig::kSelfCopyLoop, CardBootRig::kBootCap, L"the disk boots and copies its block");
 
-                entries = session.GetRebuilt (IoLogKind::Drive);
-                AssertHas (entries, "ProFile", "Read block 0");
-                AssertHas (entries, "ProFile", "Write block 5");
+                entries = session.GetRebuiltDisks();
+                AssertHasDisk (entries, L"ProFile", L"Block read Block 0");
+                AssertHasDisk (entries, L"ProFile", L"Block write Block 5");
                 AssertCopiesBlock0 (entries);
             }
         }
 
 
-        TEST_METHOD (ABootFromAUniDiskIsInTheDriveLog)
+        TEST_METHOD (ABootFromAUniDiskIsInTheDiskLog)
         {
-            BootPayloadRig      rig;
-            std::string         path    = rig.AddDisk (BootPayloadRig::MakeMarkerDisk (BootPayloadRig::kBytes800K));
-            TestMachine       & machine = rig.BuildWithCard ("Apple2eEnhanced", 5, kpszLironCardDevice, { BootPayloadRig::MakeDrive (kpszUniDisk35Device, path) });
-            std::vector<Entry>  entries;
+            BootPayloadRig          rig;
+            std::string             path    = rig.AddDisk (BootPayloadRig::MakeMarkerDisk (BootPayloadRig::kBytes800K));
+            TestMachine           & machine = rig.BuildWithCard ("Apple2eEnhanced", 5, kpszLironCardDevice, { BootPayloadRig::MakeDrive (kpszUniDisk35Device, path) });
+            std::vector<DiskEntry>  entries;
 
 
 
@@ -882,10 +985,10 @@ path:   .byte 2,"/A"
 
             rig.RunUntilDone (L"the UniDisk boots");
 
-            entries = session.GetRebuilt (IoLogKind::Drive);
-            AssertHas (entries, "3.5-inch drive 1", "Motor on");
-            AssertHas (entries, "3.5-inch drive 1", "Read block 0 (track 0, side 0, sector 0)");
-            Assert::IsTrue (std::ranges::all_of (entries, [] (const Entry & e) { return e.event.reg != static_cast<Byte> (Floppy35Op::DataRead) || (e.data != nullptr && e.data->size() == Gcr35Track::kDataBytes); }),
+            entries = session.GetRebuiltDisks();
+            AssertHasDisk (entries, L"3.5-inch drive 1", L"Motor on ");
+            AssertHasDisk (entries, L"3.5-inch drive 1", L"Block read Block 0");
+            Assert::IsTrue (std::ranges::all_of (entries, [] (const DiskEntry & e) { return e.event.type != Disk2EventType::Floppy35 || e.event.payload.floppy35.op != Floppy35Op::DataRead || (e.data != nullptr && e.data->size() == Gcr35Track::kDataBytes); }),
                             L"every sector read has its bytes");
         }
 

@@ -975,6 +975,27 @@ void Via6522::SetFlagAt (Byte flag, uint32_t cyclesAhead)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NoteMissed
+//
+//  For the debugger: a timer ran out `count` times with its flag set, so the
+//  program gets no interrupt for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::NoteMissed (Byte flag, uint32_t count)
+{
+    if (count > 0 && m_irqBound && m_ic != nullptr && (m_ier & flag) != 0)
+    {
+        m_ic->NoteMissed (m_irqSource, count);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ClearFlag
 //
 //  For a register access. The flag is clear at the end of the access's cycle,

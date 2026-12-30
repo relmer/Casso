@@ -281,6 +281,26 @@ namespace FloatingPanesRoutingTests
         }
 
 
+        //  A pane whose parts change size while it floats is laid out again.
+        TEST_METHOD (AFloatingPaneIsLaidOutAgain)
+        {
+            DockingHost    host;
+            FloatingPanes  floats (host);
+            int            before = 0;
+
+
+
+            host.floats = &floats;
+
+            floats.MarkSyncNeeded();
+            floats.Sync();
+            before = host.regs->layoutCount;
+
+            floats.RelayoutWindows();
+            Assert::IsTrue (host.regs->layoutCount > before);
+        }
+
+
         //  Docking a floating window calls OnFocusChanged (false) on its
         //  pane's focused control, so the control does not draw as focused
         //  in the debugger window.
