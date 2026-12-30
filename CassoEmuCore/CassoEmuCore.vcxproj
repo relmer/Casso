@@ -737,6 +737,7 @@
     <ClCompile Include="Devices\Oki6242.cpp" />
     <ClCompile Include="Devices\RomDevice.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleGamePort.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\PaddleTimers.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SiriusJoyport.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleSoftSwitchBank.cpp" />
@@ -1103,6 +1104,7 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPreviewManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPreviewOutput.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerScreenPopup.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerThumbnails.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerCollectionTools.cpp" />
     <ClCompile Include="CassoExplorer\Window\ExplorerWindowParts.cpp" />
@@ -1151,6 +1153,7 @@
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
     <ClCompile Include="CassoExplorer\Model\TypedPathHistory.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderWatch.cpp" />
+    <ClCompile Include="CassoExplorer\Model\FolderWatchPause.cpp" />
     <ClCompile Include="CassoExplorer\Model\RefreshAnchor.cpp" />
     <ClCompile Include="Seams\Win32FolderWatcher.cpp" />
     <ClCompile Include="CassoExplorer\Model\CatalogModel.cpp" />
@@ -1221,6 +1224,7 @@
     <ClCompile Include="Seams\ShellVerbs\Win32RecycleBin.cpp" />
     <ClCompile Include="Seams\ShellVerbs\Win32ShellMenus.cpp" />
     <ClCompile Include="Seams\ShellVerbs\Win32ShellNamespace.cpp" />
+    <ClCompile Include="Seams\ShellVerbs\SearchJobs.cpp" />
     <ClCompile Include="Seams\ShellVerbs\Win32SearchSources.cpp" />
     <ClCompile Include="Seams\ShellVerbs\Win32ShellSearch.cpp" />
     <ClCompile Include="Seams\ShellVerbs\Win32ShareSheet.cpp" />
@@ -1869,6 +1873,7 @@
     <ClCompile Include="Config\Win32FileSystem.cpp" />
     <ClCompile Include="Config\WindowPlacementProfile.cpp" />
     <ClCompile Include="Config\UserConfigStore.cpp" />
+    <ClCompile Include="Config\PrefsMerge.cpp" />
     <ClCompile Include="Config\GlobalUserPrefs.cpp" />
     <ClCompile Include="Config\MachineInputPrefs.cpp" />
     <ClCompile Include="Config\CrtResolver.cpp" />
@@ -2206,6 +2211,7 @@
     <ClCompile Include="Shell\Components\ShellSettings.cpp" />
     <ClCompile Include="Shell\EmulatorShellDebug.cpp" />
     <ClCompile Include="WasapiAudio.cpp" />
+    <ClCompile Include="Gui\CrashDumps.cpp" />
     <ClCompile Include="Gui\GuiMain.cpp" />
     <ClCompile Include="Cli\CliEntry.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2\Apple2.cpp" />
@@ -2373,6 +2379,7 @@
     <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
     <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
+    <ClInclude Include="Ui\Chrome\FocusOutline.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />
     <ClInclude Include="Devices\Tape\MfTapeAudioDecoder.h" />
@@ -3233,6 +3240,7 @@
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPreviewManager.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPreviewOutput.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerScreenPopup.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerThumbnails.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerCollectionTools.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\Preview\PreviewArchiveView.h" />
@@ -3283,6 +3291,7 @@
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
     <ClInclude Include="CassoExplorer\Model\TypedPathHistory.h" />
     <ClInclude Include="CassoExplorer\Model\FolderWatch.h" />
+    <ClInclude Include="CassoExplorer\Model\FolderWatchPause.h" />
     <ClInclude Include="CassoExplorer\Model\RefreshAnchor.h" />
     <ClInclude Include="CassoExplorer\Model\IFolderWatcher.h" />
     <ClInclude Include="Seams\Win32FolderWatcher.h" />
@@ -3365,6 +3374,7 @@
     <ClInclude Include="Seams\ShellVerbs\Win32RecycleBin.h" />
     <ClInclude Include="Seams\ShellVerbs\Win32ShellMenus.h" />
     <ClInclude Include="Seams\ShellVerbs\Win32ShellNamespace.h" />
+    <ClInclude Include="Seams\ShellVerbs\SearchJobs.h" />
     <ClInclude Include="Seams\ShellVerbs\Win32SearchSources.h" />
     <ClInclude Include="Seams\ShellVerbs\Win32ShellSearch.h" />
     <ClInclude Include="Seams\ShellVerbs\Win32ShareSheet.h" />
@@ -3667,6 +3677,7 @@
     <ClInclude Include="Devices\RomDevice.h" />
     <ClInclude Include="Devices\RomGeneration.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleGamePort.h" />
+    <ClInclude Include="Machines\Apple2\Common\PaddleTimers.h" />
     <ClInclude Include="Machines\Apple2\Common\SiriusJoyport.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleSoftSwitchBank.h" />
@@ -3914,6 +3925,7 @@
     <ClInclude Include="Config\Win32FileSystem.h" />
     <ClInclude Include="Config\WindowPlacementProfile.h" />
     <ClInclude Include="Config\UserConfigStore.h" />
+    <ClInclude Include="Config\PrefsMerge.h" />
     <ClInclude Include="Config\GlobalUserPrefs.h" />
     <ClInclude Include="Config\MachineInputPrefs.h" />
     <ClInclude Include="Config\CrtTypes.h" />
@@ -4304,6 +4316,8 @@
     <ClInclude Include="Shell\AudioSampleBudget.h" />
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
+    <ClInclude Include="Gui\CrashDumps.h" />
+    <ClInclude Include="Shell\Input\ChromeFocusOrder.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\IKeyboardLayoutInfo.h" />
     <ClInclude Include="Shell\Input\EmulatorShortcuts.h" />

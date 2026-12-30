@@ -74,6 +74,12 @@ public:
         LONG       & outX,
         LONG       & outY);
 
+    static RECT  GetRestoredRect (
+        const SIZE & client,
+        int          framePx,
+        const RECT & monitor,
+        const RECT & work);
+
     static HRESULT  LoadIconAsPremulBgra (
         HINSTANCE               hInstance,
         int                     iconResourceId,
@@ -149,6 +155,8 @@ public:
 
 
 private:
+    void    SetRestoredClientSize (const SIZE & client);
+
     EmulatorShell  & m_shell;
 
     HACCEL     m_accelTable            = nullptr;

@@ -431,11 +431,11 @@ void ExplorerBootWorker::WaitUntilIdle()
 
 ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path, const std::string & model)
 {
-    HRESULT                hr       = S_OK;
+    HRESULT                hr         = S_OK;
     Result                 result;
-    std::filesystem::path  file     = path;
-    std::string            narrow   = TextEncoding::WideToNarrow (path);
-    DiskFormat             format   = DiskFormat::Dsk;
+    std::filesystem::path  file       = path;
+    std::string            narrow     = TextEncoding::WideToNarrow (path);
+    DiskFormat             format     = DiskFormat::Dsk;
     std::vector<Byte>      bytes;
     std::vector<Byte>      disk;
     std::vector<Byte>      png;
@@ -443,9 +443,10 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     ThumbnailRecord        record;
     BootProbe::Limits      limits;
     Win32DiskFileIo        hostIo;
-    IDiskFileIo          * fileIo   = nullptr;
-    GivenNames           * given    = nullptr;
-    bool                   isKnown  = false;
+    IDiskFileIo          * fileIo     = nullptr;
+    GivenNames           * given      = nullptr;
+    bool                   isKnown    = false;
+    bool                   hasPicture = false;
 
 
 
@@ -478,7 +479,7 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     if (IsCpmDataDisk (bytes, narrow))
     {
         report.verdict = BootVerdict::NotBootable;
-        report.reason  = "The disk is a CP/M data disk, with no system on tracks 0 to 2.";
+        report.reason  = BootProbe::kpszCpmDataDisk;
     }
     else
     {
@@ -491,15 +492,18 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     result.reason    = report.reason;
 
     //  A disk that doesn't boot and has a saved game has the save for its
-    //  thumbnail, drawn as a text screen. A disk that wasn't booted, as a
-    //  CP/M data disk or one for hardware Casso doesn't emulate, has no
-    //  thumbnail, and its record is stored alone.
+    //  thumbnail, drawn as a text screen. With no save, a disk with no boot
+    //  code has no thumbnail, as its screen is from the Apple's ROM. Neither
+    //  does a disk that wasn't booted, as a CP/M data disk or one for hardware
+    //  Casso doesn't emulate. The record is stored alone.
     if (report.verdict != BootVerdict::Booted && report.verdict != BootVerdict::NotTested)
     {
-        DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
+        record.isSavedGame = DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
     }
 
-    if (report.verdict != BootVerdict::NotTested && !report.frame.empty())
+    hasPicture = report.verdict != BootVerdict::NotTested && !report.frame.empty() && (record.isSavedGame || !ThumbnailStore::IsNoBootCode (report.reason));
+
+    if (hasPicture)
     {
         hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
         CHR (hr);

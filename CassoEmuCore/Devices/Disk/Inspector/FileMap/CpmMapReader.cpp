@@ -166,13 +166,17 @@ void CpmMapReader::Read (const SectorSource & source, FileMap & outMap)
     int                               badSector = -1;
     int                               cell      = 0;
     bool                              isInUse   = false;
+    vector<Byte>                      sectors   = ReadSectors (source);
+    bool                              hasFiles  = CpmVolume::HasFilesOnBootTracks (sectors);
+    int                               bootCells = hasFiles ? 0 : s_kSystemTracks * SectorSource::kSectors;
+    int                               blockEnd  = hasFiles ? kSystemBlocks : kVolumeBlocks;
 
 
 
     outMap.volumeName = L"CP/M volume";
-    outMap.isReadOnly = CpmVolume::IsReadOnly (ReadSectors (source));
+    outMap.isReadOnly = CpmVolume::IsReadOnly (sectors);
 
-    for (cell = 0; cell < s_kSystemTracks * SectorSource::kSectors; cell++)
+    for (cell = 0; cell < bootCells; cell++)
     {
         writer.SetStructure (cell, SectorRole::BootArea);
     }
@@ -260,7 +264,7 @@ void CpmMapReader::Read (const SectorSource & source, FileMap & outMap)
 
             for (int i = 0; i < std::min (blocks, s_kBlocks); i++)
             {
-                if (entry.blocks[i] == 0 || entry.blocks[i] >= kVolumeBlocks)
+                if (entry.blocks[i] == 0 || entry.blocks[i] >= blockEnd)
                 {
                     writer.AddHole (index);
                     continue;
@@ -325,8 +329,8 @@ bool CpmMapReader::ReadDirectory (const SectorSource & source, vector<Byte> & ou
 //  CpmMapReader::IsValid
 //
 //  A user number of 0 to 31, an extent and record count CP/M 2.2 allows, no
-//  control character in the name, and blocks inside the volume, except on
-//  the system entry of user 31.
+//  control character in the name, and blocks on the disk. A data disk's
+//  files and the system entry of user 31 can have blocks on tracks 0 to 2.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -345,7 +349,7 @@ bool CpmMapReader::IsValid (const Byte * entry, bool & outIsInUse)
 
     for (i = 0; isValid && i < s_kBlocks; i++)
     {
-        isValid = entry[s_kBlocks + i] < kVolumeBlocks || (user == s_kUserMax && entry[s_kBlocks + i] < kSystemBlocks);
+        isValid = entry[s_kBlocks + i] < kSystemBlocks;
     }
 
     outIsInUse = isValid;
@@ -463,7 +467,7 @@ std::wstring CpmMapReader::DescribeInvalid (const Byte * entry)
 
     for (i = 0; text.empty() && i < s_kBlocks; i++)
     {
-        text = (entry[s_kBlocks + i] >= kVolumeBlocks) ? std::format (L"block {} is past the end of the volume", entry[s_kBlocks + i]) : text;
+        text = (entry[s_kBlocks + i] >= kSystemBlocks) ? std::format (L"block {} is past the end of the volume", entry[s_kBlocks + i]) : text;
     }
 
     return text;

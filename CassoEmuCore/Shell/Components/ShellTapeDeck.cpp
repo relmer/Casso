@@ -865,32 +865,25 @@ void ShellTapeDeck::EjectTape()
 
 void ShellTapeDeck::ApplyMachinePrefs (const JsonValue & uiPrefs)
 {
-    HRESULT  hrOpt   = S_OK;
-    bool     enabled = false;
+    HRESULT  hrOpt       = S_OK;
+    bool     fastLoading = true;
+    bool     autoStop    = true;
+    bool     idleStop    = true;
+    bool     eightBit    = false;
 
 
 
-    hrOpt = uiPrefs.GetBool ("fastTapeLoading", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetFastTapeLoading (enabled);
-    }
+    hrOpt = uiPrefs.GetBool ("fastTapeLoading", fastLoading);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeAutoStop", autoStop);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeIdleStop", idleStop);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    hrOpt = uiPrefs.GetBool ("tapeEightBit", eightBit);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
 
-    hrOpt = uiPrefs.GetBool ("tapeAutoStop", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeAutoStop (enabled);
-    }
-
-    hrOpt = uiPrefs.GetBool ("tapeIdleStop", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeIdleStop (enabled);
-    }
-
-    hrOpt = uiPrefs.GetBool ("tapeEightBit", enabled);
-    if (SUCCEEDED (hrOpt))
-    {
-        SetTapeEightBit (enabled);
-    }
+    SetFastTapeLoading (fastLoading);
+    SetTapeAutoStop    (autoStop);
+    SetTapeIdleStop    (idleStop);
+    SetTapeEightBit    (eightBit);
 }

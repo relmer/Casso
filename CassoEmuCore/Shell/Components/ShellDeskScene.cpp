@@ -1846,6 +1846,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
     }
 
     SyncStripTapeLabels (comp, onStrip, fullNames);
+    SyncFocusOutline();
 
     if (inScene)
     {
@@ -1916,6 +1917,48 @@ void ShellDeskScene::SyncStripTapeLabels (const DeskSceneComposition            
         m_stripTapeLabel[i].Layout         (rc, m_shell.m_scaler);
         m_stripTapeLabel[i].SetVisible     (!name.empty() && !IsBelowStripArea (rc, onStrip));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::SyncFocusOutline
+//
+//  The scene draws the drives and the recorder, so no control paints a focus
+//  mark on them. A docked device is a flat widget, which paints its focus
+//  mark itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::SyncFocusOutline()
+{
+    bool                          stripOn = m_shell.AreDrivesOnStrip();
+    bool                          onStrip = stripOn && m_stripRectPx.bottom > m_stripRectPx.top;
+    const DeskSceneComposition &  comp    = onStrip ? m_stripComp : m_deskScene.Composition();
+    ChromeFocusOrder              order   = m_shell.GetChromeFocusOrder();
+    int                           stop    = m_shell.m_chromeFocusIndex;
+    int                           drive   = order.GetDrive (stop);
+    RECT                          rc      = {};
+
+
+
+    if (m_shell.DeskSceneActive() && (!stripOn || onStrip))
+    {
+        if (drive >= 0 && drive < comp.driveCount)
+        {
+            rc = comp.driveRectPx[drive];
+        }
+        else if (order.IsTape (stop) && comp.hasRecorder != 0 && m_shell.m_tapeDeck->IsRecorderOnDesk())
+        {
+            rc = comp.recorderRectPx;
+        }
+    }
+
+    m_focusOutline.Layout     (rc, m_shell.m_scaler);
+    m_focusOutline.SetVisible (!IsRectEmpty (&rc));
 }
 
 
@@ -4711,6 +4754,7 @@ void ShellDeskScene::AdoptOverlays (DxuiPanel & root)
     root.Adopt (m_stripTapeLabel[0]);
     root.Adopt (m_stripTapeLabel[1]);
     root.Adopt (m_stripTapeLabel[2]);
+    root.Adopt (m_focusOutline);
     root.Adopt (m_sceneCompass);
     root.Adopt (m_compassHint);
 
@@ -5209,7 +5253,9 @@ void ShellDeskScene::TickStrip()
                                          (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
         }
 
-        inputs.hotkey        = m_stripHotkeyPending;
+        // Keyboard focus on a drive raises the strip, or its outline would be
+        // on a drive that is off the screen.
+        inputs.hotkey        = m_stripHotkeyPending || (m_shell.IsDriveRowFocused() && m_stripState.Mode() == StripMode::Hidden);
         m_stripHotkeyPending = false;
 
         // A drive's menu pins the strip too, or the drive it was opened on
@@ -5218,6 +5264,7 @@ void ShellDeskScene::TickStrip()
         // The status bar doesn't pin the strip: a pointer on it is not on the
         // drives.
         inputs.pinned        = m_shell.m_window->IsInSizeMove() || m_stripBrowseOpen || m_shell.m_chrome->IsDriveTooltipVisible() ||
+                               m_shell.IsDriveRowFocused() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest

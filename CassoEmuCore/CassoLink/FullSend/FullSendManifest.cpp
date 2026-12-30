@@ -17,6 +17,7 @@ static constexpr std::string_view  s_kLegacyHeader  = "sequence,file,drive,finge
 static constexpr std::string_view  s_kComment       = "# Casso Full Send manifest. Do not edit, rename or move this file.\r\n"
                                                       "# Casso uses it to recognize disks already received in this folder.\r\n"
                                                       "# Changing it can make disks get skipped or read again.\r\n";
+static constexpr std::string_view  s_kVersionComment = "# Fingerprint version: ";
 
 
 
@@ -43,15 +44,23 @@ HRESULT FullSendManifest::Parse (std::span<const Byte> bytes)
     std::vector<std::string>    cells;
     std::vector<FullSendRow>    rows;
     FullSendRow                 row;
+    std::string_view            comment;
 
 
 
     m_rows.clear();
+    m_fingerprintVersion = 0;
 
     while (at < view.size() && view[at] == '#')
     {
-        end = view.find ('\n', at);
-        at  = end == std::string_view::npos ? view.size() : end + 1;
+        end     = view.find ('\n', at);
+        comment = view.substr (at, end == std::string_view::npos ? end : end - at);
+        at      = end == std::string_view::npos ? view.size() : end + 1;
+
+        if (comment.starts_with (s_kVersionComment))
+        {
+            std::from_chars (comment.data() + s_kVersionComment.size(), comment.data() + comment.size(), m_fingerprintVersion);
+        }
     }
 
     end   = view.find_first_of ("\r\n", at);
@@ -323,9 +332,16 @@ std::string FullSendManifest::QuoteCell (const std::string & cell)
 
 std::vector<Byte> FullSendManifest::Format() const
 {
-    std::string  text = std::string (s_kComment) + std::string (s_kHeader) + "\r\n";
+    std::string  text = std::string (s_kComment);
 
 
+
+    if (m_fingerprintVersion > 0)
+    {
+        text += std::format ("{}{}\r\n", s_kVersionComment, m_fingerprintVersion);
+    }
+
+    text += std::string (s_kHeader) + "\r\n";
 
     for (const FullSendRow & row : m_rows)
     {
@@ -413,6 +429,34 @@ const FullSendRow * FullSendManifest::FindImageByHash (const std::string & hash)
 
 
     return found == m_rows.end() ? nullptr : &*found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifest::SetFingerprint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendManifest::SetFingerprint (const std::string & name, const std::string & fingerprint)
+{
+    bool  changed = false;
+
+
+
+    for (FullSendRow & row : m_rows)
+    {
+        if (!row.file.empty() && _stricmp (row.file.c_str(), name.c_str()) == 0 && row.fingerprint != fingerprint)
+        {
+            row.fingerprint = fingerprint;
+            changed         = true;
+        }
+    }
+
+    return changed;
 }
 
 
@@ -654,7 +698,8 @@ FullSendImageRows FullSendManifest::GetImageRows (const std::string & name) cons
         return image;
     }
 
-    image.rows = rest.RemoveImage (name).removed;
+    image.rows               = rest.RemoveImage (name).removed;
+    image.fingerprintVersion = m_fingerprintVersion;
 
     for (const FullSendRow & row : image.rows)
     {
@@ -691,12 +736,19 @@ FullSendImageRows FullSendManifest::GetImageRows (const std::string & name) cons
 //  FullSendManifest::AddImageRows
 //
 //  A row's sequence stays the same when no row has it, since the image's file
-//  name often starts with it. Otherwise it is the next one.
+//  name often starts with it. Otherwise it is the next one. The fingerprint
+//  version becomes the older of the two manifests', so rows with older
+//  fingerprints are computed again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void FullSendManifest::AddImageRows (const FullSendImageRows & image, const std::string & name, const std::string & original)
 {
+    if (!image.IsEmpty())
+    {
+        m_fingerprintVersion = std::min (m_fingerprintVersion, image.fingerprintVersion);
+    }
+
     for (FullSendRow row : image.rows)
     {
         bool  isTaken = std::any_of (m_rows.begin(), m_rows.end(), [&row] (const FullSendRow & other) { return other.sequence == row.sequence; });

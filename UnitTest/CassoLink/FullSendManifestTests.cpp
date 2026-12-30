@@ -89,6 +89,92 @@ public:
         Assert::AreEqual ((size_t) 1, read.GetRows().size());
     }
 
+    TEST_METHOD (Manifest_WithoutAFingerprintVersion_IsNotCurrent_UntilSet)
+    {
+        FullSendManifest  manifest;
+        FullSendManifest  older;
+        FullSendManifest  saved;
+
+        manifest.Add (Row (1, "0001.dsk"));
+
+        AssertSucceeded (older.Parse (FormatWithoutVersion (manifest)));
+        Assert::IsFalse (older.HasCurrentFingerprints());
+
+        AssertSucceeded (saved.Parse (older.Format()));
+        Assert::IsFalse (saved.HasCurrentFingerprints(), L"saving it doesn't make it current");
+
+        saved.SetFingerprintsCurrent();
+        AssertSucceeded (older.Parse (saved.Format()));
+        Assert::IsTrue (older.HasCurrentFingerprints());
+    }
+
+    TEST_METHOD (Manifest_RowsFromAnOlderManifest_MakeItNotCurrent)
+    {
+        FullSendManifest  source;
+        FullSendManifest  older;
+        FullSendManifest  target;
+
+        source.Add (Row (1, "0001.dsk"));
+        AssertSucceeded (older.Parse (FormatWithoutVersion (source)));
+
+        target.AddImageRows (source.GetImageRows ("0001.dsk"), "0001.dsk", "");
+        Assert::IsTrue (target.HasCurrentFingerprints());
+
+        target.AddImageRows (older.GetImageRows ("0001.dsk"), "0002.dsk", "");
+        Assert::IsFalse (target.HasCurrentFingerprints());
+    }
+
+    //  The older row of the disk has its fingerprint and no file.
+    TEST_METHOD (Session_ADiskWhoseDuplicateHasNoFile_IsNotReadAgain)
+    {
+        Rig               rig;
+        FullSendManifest  manifest;
+        FullSendRow       first = SentRow (1, "0001.dsk", Other (1));
+        FullSendRow       copy  = SentRow (2, "",         Other (1));
+
+        first.fingerprint = std::string (64, 'c');
+        copy.status       = FullSendManifest::kStatusDuplicate;
+        copy.duplicateOf  = "0001.dsk";
+
+        manifest.Add (first);
+        manifest.Add (copy);
+
+        rig.io.files["C:\\Box\\manifest.fullsend"] = manifest.Format();
+        rig.io.files["C:\\Box\\0001.dsk"]          = Other (1);
+        rig.link.drives[0]  = Other (1);
+        rig.link.present[1] = false;
+
+        rig.Run();
+
+        Assert::IsTrue (rig.link.diskReads.empty());
+    }
+
+    TEST_METHOD (Session_ADuplicateFoundByItsHash_GivesTheEarlierImageItsFingerprint)
+    {
+        Rig               rig;
+        FullSendManifest  manifest;
+        FullSendManifest  written;
+        FullSendRow       first   = SentRow (1, "0001.dsk", Other (1));
+        std::string       current = first.fingerprint;
+
+        first.fingerprint = std::string (64, 'c');
+        manifest.Add (first);
+
+        rig.io.files["C:\\Box\\manifest.fullsend"] = manifest.Format();
+        rig.io.files["C:\\Box\\0001.dsk"]          = Other (1);
+        rig.link.drives[0]  = Other (1);
+        rig.link.present[1] = false;
+
+        rig.Run();
+
+        Assert::IsTrue (rig.link.diskReads == std::vector<int> ({ 1 }));
+
+        AssertSucceeded (written.Parse (rig.io.files["C:\\Box\\manifest.fullsend"]));
+        Assert::AreEqual ((size_t) 2, written.GetRows().size());
+        Assert::AreEqual (std::string (FullSendManifest::kStatusDuplicate), written.GetRows()[1].status);
+        Assert::AreEqual (current, written.GetRows()[0].fingerprint);
+    }
+
     TEST_METHOD (Session_Space_PrefersANewDisk_OverARepeatInTheOtherDrive)
     {
         Rig  rig;

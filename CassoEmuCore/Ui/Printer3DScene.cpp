@@ -1116,7 +1116,7 @@ HRESULT Printer3DScene::RenderOcclusion (const Frame & frame)
     CHRA (hr);
 
     hr    = DrawCasters (frame.mvp, frame.viewport, false);
-    hrEnd = m_renderer.EndOcclusionPass (frame.proj, invProj);
+    hrEnd = m_renderer.EndOcclusionPass (frame.viewport, frame.proj, invProj);
     CHRA (hr);
     CHRA (hrEnd);
 

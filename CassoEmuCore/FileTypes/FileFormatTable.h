@@ -93,6 +93,9 @@ public:
     static FileFormat       GetBySuffix        (const std::wstring & hostName);
     static bool             IsIigsFormat       (FileFormat format);
 
+    //  Whether a format's files are pictures, whose copies are PNGs.
+    static bool             IsPicture          (FileFormat format);
+
     //  Whether a format's text is read in the character set of the options.
     static bool             HasCharsetChoice   (FileFormat format);
 

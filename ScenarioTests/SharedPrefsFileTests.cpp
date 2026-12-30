@@ -96,4 +96,62 @@ public:
                                                                 (unsigned) firstFailedHr, firstFailedSize).c_str());
         Assert::AreEqual (0, writeFailures.load(), L"replaces that failed");
     }
+
+
+    //  Each thread reads a count and writes it back one higher. Without the
+    //  lock, two threads read the same count and one increment is lost.
+    TEST_METHOD (RunLocked_ConcurrentReadModifyWrites_LoseNothing)
+    {
+        constexpr int  kThreads    = 4;
+        constexpr int  kIncrements = 25;
+
+        Win32FileSystem           fs;
+        std::error_code           ec;
+        std::filesystem::path     dir      = std::filesystem::temp_directory_path (ec)
+                                             / std::format (L"casso-locked-prefs-{}-{}", GetCurrentProcessId(), GetTickCount64());
+        std::wstring              path     = (dir / L"UserPrefs.json").wstring();
+        std::atomic<int>          failures { 0 };
+        std::vector<std::thread>  threads;
+        std::string               content;
+
+
+
+        std::filesystem::create_directories (dir, ec);
+        AssertSucceeded (fs.WriteAllText (path, "0"));
+
+        for (int i = 0; i < kThreads; i++)
+        {
+            threads.emplace_back ([&] ()
+            {
+                for (int n = 0; n < kIncrements; n++)
+                {
+                    HRESULT  hr = fs.RunLocked (path, [&] ()
+                    {
+                        std::string  text;
+                        HRESULT      hrWork = fs.ReadAllText (path, text);
+
+                        if (SUCCEEDED (hrWork))
+                        {
+                            hrWork = fs.WriteAllText (path, std::to_string (std::atoi (text.c_str()) + 1));
+                        }
+
+                        return hrWork;
+                    });
+
+                    failures += FAILED (hr) ? 1 : 0;
+                }
+            });
+        }
+
+        for (std::thread & thread : threads)
+        {
+            thread.join();
+        }
+
+        AssertSucceeded (fs.ReadAllText (path, content));
+        std::filesystem::remove_all (dir, ec);
+
+        Assert::AreEqual (0, failures.load());
+        Assert::AreEqual (std::to_string (kThreads * kIncrements), content);
+    }
 };

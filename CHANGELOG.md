@@ -41,6 +41,9 @@ Entries before versioning was introduced use dates only.
 - Show "No reply" on a CassoLink Apple about a second after the PC stops
   replying. Press Esc to end the operation. After about five seconds, turn off
   the drive and mark a Full Send as incomplete.
+- Open a disk image's thumbnail at 100%. Press Space on the image, or click its
+  picture in the preview. Drag it to move it, and zoom it with the mouse wheel
+  or a two-finger swipe.
 
 #### Debugger
 
@@ -165,6 +168,24 @@ Entries before versioning was introduced use dates only.
 - After a failed save at OK in Settings, the machine is not power cycled or
   switched, since it would start without the changes. A theme that can't be
   saved is now reported.
+- GH #165: Fix settings being lost when several Cassos run at once. Saving one
+  Casso's settings put old values back over changes made in another.
+- GH #96: Fix saved settings that a machine switch ignored until the next launch:
+  drive sounds, tape settings, write protection, fast disk loading and the //c
+  80/40 and keyboard switches.
+- GH #192: Fix paddle and joystick readings in programs that trigger the paddle
+  timers again before all of them finish.
+- GH #173: Fix keyboard focus in the main window. Tab includes the Power
+  button and the cassette recorder, and a focused drive on the desk or the
+  fullscreen strip has an outline.
+- GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
+  double hi-res are white wherever they start, and hi-res colors are correct
+  where a byte of one palette is next to a byte of the other.
+- GH #145: Write a crash dump for more kinds of crash. Each release includes the
+  debugging symbols for its dumps.
+- Fix the window opening at about half its normal size when the first launch
+  starts minimized.
+- Fix shadow alignment on the 3D monitor.
 
 #### Casso Explorer
 
@@ -184,6 +205,23 @@ Entries before versioning was introduced use dates only.
   Ethernet.
 - Fix CassoLink not finding the drives of a UniDisk 3.5 card in a IIgs.
 - Fix a Full Send that could end with "The link failed" at a pause.
+- Fix "access denied" when deleting, renaming or moving a folder while one of
+  its subfolders is open in Casso Explorer.
+- Fix damaged sectors on some protected disks that CassoLink wrote in a real
+  drive.
+- Fix a CassoLink capture that could stop with a read error when the cable
+  damaged a request.
+- Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
+  with an Uthernet II.
+- Fix Full Send reading some CP/M and other disks again that were already in the
+  folder, when an older version of Casso captured them.
+- Fix Full Send capturing some full CP/M data disks as copy-protected.
+- Fix full CP/M data disks that opened read-only with files missing from the
+  list.
+- Speed up search. Files that match by name are listed first, and matches inside
+  disk images and zips are added as they are found.
+- Stop saving a thumbnail for a disk with no boot code, and remove the ones
+  already saved.
 
 #### CassoCli
 

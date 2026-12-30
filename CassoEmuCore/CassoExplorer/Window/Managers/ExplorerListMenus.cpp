@@ -10,6 +10,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/Model/CollectionQuery.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Window/Managers/ExplorerCollectionTools.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -984,6 +985,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
         m_context.menus.AddMenuEnd (items, [this, screen]()
         {
             std::vector<std::wstring>  paths;
+            FolderWatchPause           pause;
             HRESULT                    hr = S_OK;
 
             if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
@@ -994,6 +996,9 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
             }
             else if (m_context.browser.GetSelection().TryGetSelectedShellIds (paths))
             {
+                //  The menu has Delete.
+                pause.Start (paths);
+
                 hr = m_context.shellVerbs.ShowShellMenu (m_context.window.GetHwnd(), paths, screen, [this]() { m_context.verbs.RunVerb (CassoExplorerActions::Verb::Rename); });
             }
 

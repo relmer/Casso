@@ -1188,6 +1188,48 @@ bool ShellDisks::IsWriteProtectToggleOffered (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::ApplyMachinePrefs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::ApplyMachinePrefs (const JsonValue & uiPrefs)
+{
+    HRESULT            hrOpt        = S_OK;
+    bool               fastFloppies = true;
+    const JsonValue  * saved        = nullptr;
+
+
+
+    hrOpt = uiPrefs.GetBool ("fastFloppyLoading", fastFloppies);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+    SetFastFloppyLoading (fastFloppies);
+
+    hrOpt = uiPrefs.GetArray ("writeProtect", saved);
+    IGNORE_RETURN_VALUE (hrOpt, S_OK);
+
+    for (size_t drive = 0; drive < m_userWriteProtect.size(); drive++)
+    {
+        bool  hasDisk     = !m_shell.m_machine.GetDiskStore().GetSourcePath (6, (int) drive).empty();
+        bool  isProtected = hasDisk && m_userWriteProtect[drive];
+
+
+        if (saved != nullptr && drive < saved->GetArraySize())
+        {
+            const JsonValue  & entry = saved->GetArrayElement (drive);
+
+            isProtected = isProtected || (entry.GetType() == JsonType::Bool && entry.GetBool());
+        }
+
+        m_userWriteProtect[drive] = isProtected;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetDriveUserWriteProtect
 //
 ////////////////////////////////////////////////////////////////////////////////

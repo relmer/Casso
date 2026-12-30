@@ -24,7 +24,8 @@
 //  ThumbnailStore::IsCurrent, so the rest aren't booted again.
 //
 //  A disk the boot check didn't test, as one for hardware Casso doesn't
-//  emulate, has a record and no thumbnail.
+//  emulate, has a record and no thumbnail. So does a disk with no boot code,
+//  unless the picture is of a saved game on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,7 +38,8 @@ struct ThumbnailRecord
     std::string  machine;
     std::string  reason;
     std::string  title;
-    int          version = kVersion;
+    int          version     = kVersion;
+    bool         isSavedGame = false;     // the picture is of a saved game, not a boot
 };
 
 
@@ -88,7 +90,8 @@ public:
 
     //  outPng is empty with no thumbnail in the cache or the stream. A
     //  current record stored with no thumbnail is returned with an empty
-    //  outPng; otherwise outRecord has no verdict.
+    //  outPng; otherwise outRecord has no verdict, and has the machine of an
+    //  earlier check so the image is booted on it again.
     HRESULT  Find             (const std::filesystem::path & image, std::vector<Byte> & outPng, ThumbnailRecord & outRecord, bool & outIsUserSet);
 
     //  The thumbnail made by booting, and its record. An empty PNG stores
@@ -124,6 +127,15 @@ public:
     //  for a Z-80 card. A thumbnail the user set has no boot result, so its
     //  record is always current.
     static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
+
+    //  Whether a not-bootable result's reason is that the disk has no working
+    //  boot code. The screen is then from the Apple's ROM, and isn't a
+    //  thumbnail. A data disk whose boot code prints a message has boot code.
+    static bool     IsNoBootCode (std::string_view reason);
+
+    //  Whether a picture is the screen of a disk with no boot code, which an
+    //  earlier version of Casso saved. The image is checked again.
+    static bool     IsUnwanted   (const ThumbnailRecord & record, bool isUserSet, std::span<const Byte> png);
 
     //  A record from the cache or the stream. A record with no version is
     //  from before versions, which is version 0.

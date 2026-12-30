@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Tape/TapeDeck.h"
+#include "Ui/Chrome/FocusOutline.h"
 #include "Ui/Scene/DeskScene.h"
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneHitTester.h"
@@ -442,6 +443,10 @@ public:
     float  GetSceneLabelScrollPx  (int drive, int64_t nowMs);
     bool   SyncRecorderKeys       (int64_t nowMs);
     void   SyncSceneTapeLabel     ();
+
+    // Puts the keyboard focus outline around the drive or recorder that has
+    // the focus, where the scene draws it.
+    void   SyncFocusOutline       ();
     bool   GetRecorderLabelAnchor (const DeskSceneComposition & comp, int key, float anchor[3]);
     void    SyncStripTapeLabels    (const DeskSceneComposition & comp, bool onStrip,
                                     const std::array<std::wstring, s_kSceneLabelCount> & names);
@@ -614,6 +619,8 @@ private:
     // chrome. A control of its own because the glyph needs the icon font and
     // a label has one face. On the desk the icon is baked with the names.
     std::array<DxuiShadowedText, 2>  m_sceneDriveInfoIcon;
+
+    FocusOutline                     m_focusOutline;
 
     // The recorder's tape name, counter and key name on the fullscreen strip,
     // chrome there for the same reason the strip's drive names are.

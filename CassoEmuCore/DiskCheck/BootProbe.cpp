@@ -21,6 +21,8 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
@@ -215,11 +217,18 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
     {
         outReport.verdict = BootVerdict::NotBootable;
-        outReport.reason  = "This hard disk has no boot loader in its first block.";
+        outReport.reason  = kpszNoBootLoader;
     }
     else if (isHard && trace.driveStarted < 0)
     {
         outReport.reason = "The screen never changed after the hard disk was attached.";
+    }
+
+    //  A program that crashes at the same address as an empty boot sector.
+    if (outReport.reason == kpszNoBootSector && !IsBootSectorEmpty (image, path))
+    {
+        outReport.verdict = BootVerdict::DidNotBoot;
+        outReport.reason  = s_kpszAtMonitor;
     }
 
     //  A real 6502 stops at a JAM until a reset, so the disk didn't boot.
@@ -312,6 +321,29 @@ bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
 
 
     return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBootSectorEmpty
+//
+//  The disk's ROM loads the boot sector at $800 and jumps to $801.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBootSectorEmpty (const std::vector<Byte> & image, const std::string & path)
+{
+    std::vector<Byte>   sectors;
+    SectorDecodeReport  decoded;
+    HRESULT             hr      = VolumeImage::Load (image, path, sectors, decoded);
+
+
+
+    return FAILED (hr) || sectors.size() <= s_kBootEntry || sectors[s_kBootEntry] == 0;
 }
 
 
@@ -900,7 +932,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         //  boot code it can load, a blank or a data disk, and the //c Plus
         //  ROM prints the last.
         verdict   = BootVerdict::NotBootable;
-        outReason = "The disk has no boot code on it.";
+        outReason = kpszNoBootCode;
     }
     else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
     {
@@ -922,12 +954,12 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         //  A first sector of zeros is a BRK at $801, so the monitor prints
         //  the registers at $803: a blank or data disk with no boot code.
         verdict   = BootVerdict::NotBootable;
-        outReason = "The disk has no boot code in its first sector.";
+        outReason = kpszNoBootSector;
     }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
         verdict   = BootVerdict::DidNotBoot;
-        outReason = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
+        outReason = s_kpszAtMonitor;
     }
     else if (trace.isTextMode && HasMonitorError (trace.rows))
     {
