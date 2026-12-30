@@ -238,7 +238,6 @@ public:
     static constexpr const char *  kpszNoApple3          = "Apple /// not available";
     static constexpr const char *  kpszNoIIgs            = "Apple IIgs not available";
     static constexpr const char *  kpszNoZ80             = "Z-80 card not available";
-    static constexpr const char *  kpszNoPremiumSoftCard = "Premium SoftCard //e not available";
 
 private:
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);

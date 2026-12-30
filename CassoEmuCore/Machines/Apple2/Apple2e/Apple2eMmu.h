@@ -80,6 +80,18 @@ public:
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
 
+    // A card in the auxiliary slot with a processor that uses the auxiliary
+    // memory. The language card's auxiliary RAM is then at $C000 of
+    // GetAuxBuffer, so that the buffer is the processor's 64 KB. `underText` is
+    // the card's, 1 KB for the processor's $0400-$07FF, where the buffer has
+    // the display's text page.
+    void  ConnectAuxProcessor  (Byte * underText);
+
+    // What the 6502 accesses at an auxiliary address outside the text page:
+    // with `isInverted`, the byte $8000 away, and with `isRunning`, `value` on
+    // every read and nothing on a write.
+    void  SetAuxProcessorState (bool isInverted, bool isRunning, Byte value);
+
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
     // owns the CxxxRomRouter device that is registered on the bus.
@@ -102,15 +114,17 @@ public:
     void               SetLanguageCard       (LanguageCard * lc) { m_lc = lc; }
 
 private:
-    void    RebindPageTable   ();
-    void    ResolveZeroPage   ();
-    void    ResolveMain02_BF  ();
-    void    ResolveText04_07  ();
-    void    ResolveHires20_3F ();
-    Byte  * SelectMainRead    (int page);
-    Byte  * SelectMainWrite   (int page);
-    Byte  * GetAuxReadPage    (int page);
-    Byte  * GetAuxWritePage   (int page);
+    void    RebindPageTable     ();
+    void    ResolveZeroPage     ();
+    void    ResolveMain02_BF    ();
+    void    ResolveText04_07    ();
+    void    ResolveHires20_3F   ();
+    Byte  * SelectMainRead      (int page);
+    Byte  * SelectMainWrite     (int page);
+    Byte  * GetAuxReadPage      (int page);
+    Byte  * GetAuxWritePage     (int page);
+    Byte  * GetProcessorPage    (int page);
+    void    BindProcessorMemory ();
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;
@@ -126,6 +140,15 @@ private:
     Byte                 *   m_auxBase     = nullptr;
     vector<Byte>             m_noRam;
     vector<Byte>             m_droppedPage;
+
+    // For a card with a processor in the auxiliary slot; m_underText is null
+    // with any other card. The 6502 reads m_processorValue while the processor
+    // runs. Every byte in it has the same value, and its size is the language
+    // card's window.
+    Byte                 *   m_underText          = nullptr;
+    vector<Byte>             m_processorValue;
+    bool                     m_isAuxInverted      = false;
+    bool                     m_isProcessorRunning = false;
 
     CxxxRomRouter            m_cxxxRouter;
 

@@ -30,7 +30,7 @@
 
 struct ThumbnailRecord
 {
-    static constexpr int  kVersion       = 3;
+    static constexpr int  kVersion       = 4;
     static constexpr int  kVersionNoZ80s = 2;     // the last boot check with no machine that has a Z-80 card
 
     std::string  verdict;

@@ -6,11 +6,13 @@
 #include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
 
 #include "Core/ICoprocessor.h"
+#include "Core/IParallelProcessor.h"
 #include "Core/Prng.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -318,6 +320,30 @@ void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::SetPremiumSoftCard
+//
+//  The card watches $C07E through the memory bus. No other device of a //e
+//  uses the observer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard> card)
+{
+    if (card != nullptr || m_premiumSoftCard != nullptr)
+    {
+        m_memoryBus->SetIoObserver (card.get());
+    }
+
+    m_refs.parallelProcessor = card.get();
+    m_premiumSoftCard        = std::move (card);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::SetJoyport
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -461,6 +487,11 @@ Byte MachineHost::StepOne()
     }
 
     m_cpu->AddCycles (cycles);
+
+    if (m_refs.parallelProcessor != nullptr)
+    {
+        m_refs.parallelProcessor->Advance (cycles);
+    }
 
     for (Disk2Controller * controller : m_refs.diskControllers)
     {
@@ -1259,6 +1290,11 @@ void MachineHost::PowerCycle()
     if (m_zram != nullptr)
     {
         m_zram->PowerCycle();
+    }
+
+    if (m_premiumSoftCard != nullptr)
+    {
+        m_premiumSoftCard->PowerCycle (*m_prng);
     }
 
     if (m_accelerator != nullptr)

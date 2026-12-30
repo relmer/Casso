@@ -24,6 +24,7 @@ class Acia6551;
 class AciaBridgeEndpoint;
 class AciaPrinterEndpoint;
 class Apple2cRomBank;
+class PremiumSoftCard;
 class ZRam;
 class IByteStream;
 class Apple2eMmu;
@@ -140,15 +141,16 @@ public:
     //  scratch on every machine switch. Null is a real answer for all but
     //  the CPU and the Prng: a ][ has no MMU, only a //c has the firmware
     //  bank and the IOU mouse.
-    EmuCpu                  * GetCpu            () noexcept { return m_cpu.get(); }
-    Prng                    * GetPrng           () noexcept { return m_prng.get(); }
-    Apple2eMmu              * GetMmu            () noexcept { return m_mmu.get(); }
-    Apple2cRomBank          * GetApple2cRomBank () noexcept { return m_apple2cRomBank.get(); }
-    AppleMouse              * GetMouse          () noexcept { return m_mouse.get(); }
-    Apple2cPlusAccelerator  * GetAccelerator    () noexcept { return m_accelerator.get(); }
-    SiriusJoyport           * GetJoyport        () noexcept { return m_joyport.get(); }
-    ZRam                    * GetZRam           () noexcept { return m_zram.get(); }
-    VideoTiming             * GetVideoTiming    () noexcept { return m_videoTiming.get(); }
+    EmuCpu                  * GetCpu             () noexcept { return m_cpu.get(); }
+    Prng                    * GetPrng            () noexcept { return m_prng.get(); }
+    Apple2eMmu              * GetMmu             () noexcept { return m_mmu.get(); }
+    Apple2cRomBank          * GetApple2cRomBank  () noexcept { return m_apple2cRomBank.get(); }
+    AppleMouse              * GetMouse           () noexcept { return m_mouse.get(); }
+    Apple2cPlusAccelerator  * GetAccelerator     () noexcept { return m_accelerator.get(); }
+    SiriusJoyport           * GetJoyport         () noexcept { return m_joyport.get(); }
+    ZRam                    * GetZRam            () noexcept { return m_zram.get(); }
+    PremiumSoftCard         * GetPremiumSoftCard () noexcept { return m_premiumSoftCard.get(); }
+    VideoTiming             * GetVideoTiming     () noexcept { return m_videoTiming.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_cpu.get(); }
     const Prng            *  GetPrng           () const noexcept { return m_prng.get(); }
@@ -171,7 +173,10 @@ public:
 
     //  The Applied Engineering board in a //c; null on every other machine.
     void  SetZRam           (std::unique_ptr<ZRam>            zram);
-    void  SetVideoTiming    (std::unique_ptr<VideoTiming>     videoTiming);
+
+    //  The card in a //e's auxiliary slot; null for Apple's.
+    void  SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard> card);
+    void  SetVideoTiming     (std::unique_ptr<VideoTiming>     videoTiming);
 
     //  Replaces the memory bus with an empty one for a machine switch.
     void  ResetMemoryBus    ();
@@ -473,6 +478,7 @@ private:
     std::unique_ptr<Apple2cPlusAccelerator>  m_accelerator;
     std::unique_ptr<SiriusJoyport>           m_joyport;
     std::unique_ptr<ZRam>                    m_zram;
+    std::unique_ptr<PremiumSoftCard>         m_premiumSoftCard;
     std::unique_ptr<VideoTiming>             m_videoTiming;
 
     // On the heap: together they are most of the host's size, and a test

@@ -22,13 +22,10 @@
 //  can't run. Apple IIgs: a ProDOS volume whose block 0 loads the PRODOS
 //  file, and that file prints that GS/OS requires a IIgs.
 //
-//  Premium SoftCard //e: a CP/M disk with that card's version of CP/M. The
-//  card goes in the auxiliary slot, and its CP/M doesn't run on another Z-80
-//  card.
-//
-//  Any other CP/M disk needs a Z-80 card that Casso emulates, so the boot
-//  check builds machines that have one for it. It is found here from a CP/M
-//  directory on track 3, and CP/M's name in the system on tracks 0 to 2.
+//  A CP/M disk needs a Z-80 card, which Casso emulates, so the boot check
+//  builds machines that have one for it. It is found here from a CP/M
+//  directory on track 3, and CP/M's name in the system on tracks 0 to 2. The
+//  CP/M for the Premium SoftCard //e doesn't run on another Z-80 card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,8 +51,9 @@ public:
     //  Whether a 5.25-inch sector image is a CP/M disk with its system.
     static bool         IsCpmSystem (const std::vector<Byte> & sectors);
 
-    //  Whether a CP/M system disk is for the Premium SoftCard //e.
-    static bool         IsPremiumSoftCard (const std::vector<Byte> & sectors);
+    //  Whether the disk, as BootImage::GetDisk returns it, has the CP/M for
+    //  the Premium SoftCard //e; false for one whose sectors can't be read.
+    static bool         IsPremiumSoftCardDisk (const std::vector<Byte> & disk, DiskFormat format);
 
     //  Whether a ProDOS volume boots the GS/OS loader, which stops on a
     //  machine that isn't a IIgs.

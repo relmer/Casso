@@ -208,6 +208,11 @@ static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
 static constexpr const char *  kpszZRamModelKey = "zramModel";
 static constexpr const char *  kpszZRamKBKey    = "zramKB";
 
+// The top-level key for the card in a //e's auxiliary slot, and its values. No
+// key is Apple's extended 80-column card.
+static constexpr const char *  kpszAuxCardKey      = "auxCard";
+static constexpr const char *  kpszPremiumSoftCard = "premium-softcard";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -432,6 +437,11 @@ struct MachineConfig
     // space in a //c, so with a Z-RAM the memory expansion isn't installed.
     int                         zramModel         = 0;
     int                         zramKB            = 0;
+
+    // The card in a //e's auxiliary slot, from the document's top-level
+    // "auxCard"; empty for Apple's extended 80-column card. Other machines
+    // ignore it.
+    std::string                 auxCard;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.

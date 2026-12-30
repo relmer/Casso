@@ -22,6 +22,7 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Core/TextEncoding.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDeviceTypes.h"
@@ -120,6 +121,8 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     CHR (hr);
 
     WireLanguageCard();
+
+    WirePremiumSoftCard (config);
 
     // //c banked ROM: layer the $C028 bank-switch coordinator + no-slots
     // $Cxxx routing on top of the flat bank-0 split WireLanguageCard just
@@ -1053,6 +1056,33 @@ void MachineBuilder::WireZRam (const MachineConfig & config)
 
         m_host.GetRefs().coprocessor = zram->GetZ80Card();
         m_host.SetZRam (std::move (zram));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WirePremiumSoftCard
+//
+//  The //e is the only machine with an auxiliary slot. The card changes where
+//  the language card's auxiliary RAM is, so the language card is wired first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WirePremiumSoftCard (const MachineConfig & config)
+{
+    const std::wstring  & machine = m_host.GetCurrentMachineName();
+    Apple2eMmu          * mmu     = m_host.GetMmu();
+    bool                  isIIe   = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
+
+
+
+    if (config.auxCard == kpszPremiumSoftCard && mmu != nullptr && isIIe)
+    {
+        m_host.SetPremiumSoftCard (std::make_unique<PremiumSoftCard> (config.clockSpeed, m_host.GetMemoryBus(), *mmu));
     }
 }
 

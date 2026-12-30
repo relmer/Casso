@@ -132,10 +132,6 @@ std::string UnemulatedHardware::FindInSectors (const std::vector<Byte> & sectors
     {
         reason = BootProbe::kpszNoIIgs;
     }
-    else if (IsPremiumSoftCard (sectors))
-    {
-        reason = BootProbe::kpszNoPremiumSoftCard;
-    }
 
     return reason;
 }
@@ -254,15 +250,27 @@ bool UnemulatedHardware::IsCpmSystem (const std::vector<Byte> & sectors)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UnemulatedHardware::IsPremiumSoftCard
+//  UnemulatedHardware::IsPremiumSoftCardDisk
 //
 //  The card's CP/M prints "Softcard //e CP/M" when it starts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool UnemulatedHardware::IsPremiumSoftCard (const std::vector<Byte> & sectors)
+bool UnemulatedHardware::IsPremiumSoftCardDisk (const std::vector<Byte> & disk, DiskFormat format)
 {
-    return IsCpmSystem (sectors) && HasText (std::span<const Byte> (sectors.data(), s_kCpmSystemBytes), "Softcard //e");
+    HRESULT            hr        = S_OK;
+    std::vector<Byte>  sectors;
+    bool               isPremium = false;
+
+
+
+    hr = LoadSectors (disk, format, sectors);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    isPremium = IsCpmSystem (sectors) && HasText (std::span<const Byte> (sectors.data(), s_kCpmSystemBytes), "Softcard //e");
+
+Error:
+    return isPremium;
 }
 
 

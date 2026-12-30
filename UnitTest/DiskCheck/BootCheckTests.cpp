@@ -129,6 +129,8 @@ public:
         std::vector<std::string>  fromNone  = { "Apple2eEnhanced/z80", "Apple2c/z80" };
         MachineConfig             twoE;
         MachineConfig             twoC;
+        MachineConfig             premium;
+        MachineConfig             none;
 
 
 
@@ -137,15 +139,27 @@ public:
         Assert::IsTrue (BootCheck::GetCpmMachines ("") == fromNone);
         Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c Plus") == fromNone, L"A //c Plus has no Z-80 card");
 
-        Assert::AreEqual (std::string ("enhanced Apple //e with a SoftCard"), BootCheck::GetMachineName ("Apple2eEnhanced/z80"));
-        Assert::AreEqual (std::string ("Apple //c with a Z-RAM II"),          BootCheck::GetMachineName ("Apple2c/z80"));
+        Assert::IsTrue (BootCheck::GetCpmMachines ("",                  true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c (ROM 3)", true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //e",         true) == std::vector<std::string> { "Apple2e/premium" });
 
-        BootMachine::AddZ80Card ("Apple2eEnhanced", twoE);
+        Assert::AreEqual (std::string ("enhanced Apple //e with a SoftCard"),         BootCheck::GetMachineName ("Apple2eEnhanced/z80"));
+        Assert::AreEqual (std::string ("Apple //c with a Z-RAM II"),                  BootCheck::GetMachineName ("Apple2c/z80"));
+        Assert::AreEqual (std::string ("enhanced Apple //e with a Premium SoftCard"), BootCheck::GetMachineName ("Apple2eEnhanced/premium"));
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced", none);
+        Assert::IsTrue (none.slots.empty() && none.auxCard.empty() && none.zramModel == 0);
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced/premium", premium);
+        Assert::IsTrue   (premium.slots.empty());
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), premium.auxCard);
+
+        BootMachine::AddZ80Card ("Apple2eEnhanced/z80", twoE);
         Assert::AreEqual ((size_t) 1, twoE.slots.size());
         Assert::AreEqual (4, twoE.slots[0].slot);
         Assert::AreEqual (std::string (kpszSoftCardDevice), twoE.slots[0].device);
 
-        BootMachine::AddZ80Card ("Apple2c", twoC);
+        BootMachine::AddZ80Card ("Apple2c/z80", twoC);
         Assert::IsTrue (twoC.slots.empty());
         Assert::AreEqual (4, twoC.zramModel, L"The Z-RAM II");
 
@@ -177,15 +191,12 @@ public:
             built.push_back (id);
             outError.clear();
 
-            host = std::make_shared<TestMachine> (id.substr (0, slash), [&id, slash] (MachineConfig & config)
+            host = std::make_shared<TestMachine> (id.substr (0, slash), [&id] (MachineConfig & config)
             {
                 //  As BootMachine builds one, with no other card.
                 std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
 
-                if (slash != std::string::npos)
-                {
-                    BootMachine::AddZ80Card (id.substr (0, slash), config);
-                }
+                BootMachine::AddZ80Card (id, config);
             });
 
             outBuilt.builder = &host->GetBuilder();

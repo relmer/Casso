@@ -545,6 +545,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
         outPrefs.zramKB    = ZRam::GetNearestSizeKB (zramModel, GetIntOpt (mergedJson, kpszZRamKBKey, 0));
     }
 
+    outPrefs.premiumSoftCard = GetStringOpt (mergedJson, kpszAuxCardKey, "") == kpszPremiumSoftCard;
+
     // No $cassoUiPrefs in the file -- struct defaults stand.
     BAIL_OUT_IF (!hasUiPrefs, S_OK);
 
@@ -1473,7 +1475,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszZRamModelKey || key == kpszZRamKBKey || key == kpszAuxCardKey)
         {
             continue;
         }
@@ -1806,6 +1808,11 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszZRamKBKey,    JsonValue ((double) prefs.zramKB));
     }
 
+    if (prefs.premiumSoftCard)
+    {
+        root.emplace_back (kpszAuxCardKey, JsonValue (std::string (kpszPremiumSoftCard)));
+    }
+
     if (!prefs.accelerator)
     {
         root.emplace_back (kpszAcceleratorKey, JsonValue (false));
@@ -1909,6 +1916,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.zramModel              == b.zramModel
         && a.zramKB                 == b.zramKB
+        && a.premiumSoftCard        == b.premiumSoftCard
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

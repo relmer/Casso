@@ -140,15 +140,18 @@ public:
 
     //  CP/M for the Premium SoftCard //e, which goes in the auxiliary slot,
     //  doesn't run on a SoftCard or a Z-RAM.
-    TEST_METHOD (Find_APremiumSoftCardDisk)
+    TEST_METHOD (IsPremiumSoftCardDisk_IsADiskWithThatCardsCpm)
     {
         std::vector<Byte>  premium = MakeCpm ("Softcard //e CP/M  64K  Version 2.25");
         std::vector<Byte>  regular = MakeCpm ("SOFTCARD CP/M 56K VER 2.23");
 
 
 
-        Assert::AreEqual (std::string (BootProbe::kpszNoPremiumSoftCard), UnemulatedHardware::Find (premium, DiskFormat::Dsk));
-        Assert::AreEqual (std::string(),                                  UnemulatedHardware::Find (regular, DiskFormat::Dsk));
+        Assert::IsTrue   (UnemulatedHardware::IsPremiumSoftCardDisk (premium, DiskFormat::Dsk));
+        Assert::IsFalse  (UnemulatedHardware::IsPremiumSoftCardDisk (regular, DiskFormat::Dsk));
+        Assert::IsFalse  (UnemulatedHardware::IsPremiumSoftCardDisk ({},      DiskFormat::Dsk));
+        Assert::IsTrue   (UnemulatedHardware::IsCpmDisk (premium, DiskFormat::Dsk));
+        Assert::AreEqual (std::string(), UnemulatedHardware::Find (premium, DiskFormat::Dsk));
     }
 
     //  A CP/M disk with its system on tracks 0 to 2 is a disk that Casso can

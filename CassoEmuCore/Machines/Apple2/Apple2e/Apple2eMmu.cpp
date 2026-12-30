@@ -35,6 +35,26 @@ static constexpr int  kHires20_3FLast     = 0x3F;
 static constexpr int  kMain02_BFFirst     = 0x02;
 static constexpr int  kMain02_BFLast      = 0xBF;
 
+//  Where the language card's auxiliary RAM is in the buffer when a card's
+//  processor uses it, and the page bit that the card can invert.
+static constexpr int  kProcessorLcOffset  = 0xC000;
+static constexpr int  kInvertedPageBit    = 0x80;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTextPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsTextPage (int page)
+{
+    return page >= kText04_07First && page <= kText04_07Last;
+}
+
 
 
 
@@ -574,7 +594,7 @@ Byte * Apple2eMmu::SelectMainWrite (int page)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Apple2eMmu::GetAuxReadPage / GetAuxWritePage
+//  Apple2eMmu::GetAuxReadPage
 //
 //  A page of the selected auxiliary bank. A null page in the bus's table would
 //  send the access to the device list, where main RAM is, so a bank that isn't
@@ -584,14 +604,135 @@ Byte * Apple2eMmu::SelectMainWrite (int page)
 
 Byte * Apple2eMmu::GetAuxReadPage (int page)
 {
+    if (m_underText != nullptr)
+    {
+        return m_isProcessorRunning && !IsTextPage (page) ? m_processorValue.data() : GetProcessorPage (page);
+    }
+
     return m_auxBase != nullptr ? m_auxBase + (page * kPageSize) : m_noRam.data();
 }
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetAuxWritePage
+//
+////////////////////////////////////////////////////////////////////////////////
+
 Byte * Apple2eMmu::GetAuxWritePage (int page)
 {
+    if (m_underText != nullptr)
+    {
+        return m_isProcessorRunning && !IsTextPage (page) ? m_droppedPage.data() : GetProcessorPage (page);
+    }
+
     return m_auxBase != nullptr ? m_auxBase + (page * kPageSize) : m_droppedPage.data();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetProcessorPage
+//
+//  The page of the auxiliary slot's card at a 6502 address. The text page is
+//  the display's whether or not the address is inverted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * Apple2eMmu::GetProcessorPage (int page)
+{
+    int     inverted = m_isAuxInverted && !IsTextPage (page) ? page ^ kInvertedPageBit : page;
+    Byte  * memory   = m_auxRam.data() + (inverted * kPageSize);
+
+
+
+    if (inverted != page && IsTextPage (inverted))
+    {
+        memory = m_underText + ((inverted - kText04_07First) * kPageSize);
+    }
+
+    return memory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::ConnectAuxProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::ConnectAuxProcessor (Byte * underText)
+{
+    m_underText          = underText;
+    m_isAuxInverted      = false;
+    m_isProcessorRunning = false;
+
+    m_processorValue.assign (LanguageCard::kAuxRamSize, 0);
+
+    BindProcessorMemory();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::SetAuxProcessorState
+//
+//  The value changes twice for each character that a CP/M program displays, and
+//  it is stored in place, so the pages are pointed again only for the others.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SetAuxProcessorState (bool isInverted, bool isRunning, Byte value)
+{
+    if (m_processorValue[0] != value)
+    {
+        std::fill (m_processorValue.begin(), m_processorValue.end(), value);
+    }
+
+    if (m_isAuxInverted != isInverted || m_isProcessorRunning != isRunning)
+    {
+        m_isAuxInverted      = isInverted;
+        m_isProcessorRunning = isRunning;
+
+        BindProcessorMemory();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::BindProcessorMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::BindProcessorMemory()
+{
+    int     lcOffset = m_isAuxInverted ? kProcessorLcOffset ^ (kInvertedPageBit * kPageSize) : kProcessorLcOffset;
+    Byte  * lcWindow = m_isProcessorRunning ? m_processorValue.data() : m_auxRam.data() + lcOffset;
+
+
+
+    RebindPageTable();
+
+    if (m_lc != nullptr)
+    {
+        m_lc->SelectAuxRam (lcWindow, !m_isProcessorRunning);
+    }
 }
 
 
