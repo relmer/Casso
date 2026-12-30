@@ -177,20 +177,30 @@ private:
     //  An Apple /// disk's first sector is the SOS loader or code that
     //  addresses $A000, where the Apple /// loads it. Code that addresses
     //  $0800 as well is an Apple II's, as is a sector that begins with the
-    //  sector count 1, whose text reads as $A0xx.
+    //  sector count 1, whose text reads as $A0xx. A store to the environment
+    //  register is enough by itself.
     TEST_METHOD (IsAppleIIIBoot_FindsSosAndAppleIIICode)
     {
         std::vector<Byte>  sos       (NibbleFormat::kImageByteSize, 0);
         std::vector<Byte>  appleIII  (NibbleFormat::kImageByteSize, 0);
         std::vector<Byte>  appleII   (NibbleFormat::kImageByteSize, 0);
         std::vector<Byte>  sideB     (NibbleFormat::kImageByteSize, 0);
-        const Byte         kSos[]    = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
-        const Byte         kIII[]    = { 0x78, 0xD8, 0x8D, 0x25, 0xA0, 0x20, 0x26, 0xA0 };
-        const Byte         kII[]     = { 0x78, 0xA5, 0x27, 0xAD, 0xFE, 0x08, 0x20, 0x26, 0xA0, 0x8D, 0x25, 0xA0 };
-        const Byte         kSideB[]  = { 0x01, 0x20, 0x89, 0xFE, 0x6C, 0x10, 0x00, 0x8D, 0x8D, 0xA0, 0xA0, 0x8D, 0xA0, 0xA0 };
+        std::vector<Byte>  register3 (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  romLoad   (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  romAndII  (NibbleFormat::kImageByteSize, 0);
+        const Byte  kSos[]      = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        const Byte  kIII[]      = { 0x78, 0xD8, 0x8D, 0x25, 0xA0, 0x20, 0x26, 0xA0 };
+        const Byte  kII[]       = { 0x78, 0xA5, 0x27, 0xAD, 0xFE, 0x08, 0x20, 0x26, 0xA0, 0x8D, 0x25, 0xA0 };
+        const Byte  kSideB[]    = { 0x01, 0x20, 0x89, 0xFE, 0x6C, 0x10, 0x00, 0x8D, 0x8D, 0xA0, 0xA0, 0x8D, 0xA0, 0xA0 };
+        const Byte  kRegister[] = { 0x78, 0xD8, 0xA9, 0x77, 0x8D, 0xDF, 0xFF, 0x20, 0x79, 0xF4 };
+        const Byte  kRomLoad[]  = { 0x78, 0xD8, 0xAD, 0xDF, 0xFF, 0x20, 0x79, 0xF4 };
+        const Byte  kRomAndII[] = { 0x78, 0x8D, 0xDF, 0xFF, 0x4C, 0x20, 0x08 };
 
 
 
+        std::copy (std::begin (kRegister), std::end (kRegister), register3.begin());
+        std::copy (std::begin (kRomLoad),  std::end (kRomLoad),  romLoad.begin());
+        std::copy (std::begin (kRomAndII), std::end (kRomAndII), romAndII.begin());
         std::copy (std::begin (kSos), std::end (kSos), sos.begin());
         std::copy (std::begin (kIII), std::end (kIII), appleIII.begin());
         std::copy (std::begin (kII),  std::end (kII),  appleII.begin());
@@ -200,6 +210,9 @@ private:
         Assert::IsTrue  (BootImage::IsAppleIIIBoot (appleIII), L"Code that addresses $A000");
         Assert::IsFalse (BootImage::IsAppleIIIBoot (appleII),  L"Code that addresses $0800 as well");
         Assert::IsFalse (BootImage::IsAppleIIIBoot (sideB),    L"An Apple II sector with text");
+        Assert::IsTrue  (BootImage::IsAppleIIIBoot (register3), L"Code that sets the environment register");
+        Assert::IsFalse (BootImage::IsAppleIIIBoot (romLoad),   L"Code that loads from an Apple II's ROM");
+        Assert::IsFalse (BootImage::IsAppleIIIBoot (romAndII),  L"A store to $FFDF in code at $0800");
         Assert::IsFalse (BootImage::IsAppleIIIBoot ({}),       L"No sectors");
 
         Assert::IsTrue  (BootImage::IsAppleIII (sos,     DiskFormat::Dsk));

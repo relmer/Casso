@@ -867,6 +867,27 @@ public:
 
 
 
+    //  An Apple /// disk's message has its file system, which is the first
+    //  detail and the only one.
+    TEST_METHOD (Details_AppleIIIDisk_HasItsBootSectorAsTheFileSystem)
+    {
+        std::vector<std::pair<std::wstring, std::wstring>>  details;
+        std::string                                         message;
+
+        message = "C:\\disks\\x.dsk: does not have a recognized file system\n"
+                + DiskImageSession::FormatDetailLine ("geometry", "35 tracks, 16 sectors, 256 bytes per sector")
+                + DiskImageSession::FormatDetailLine (DiskImageSession::kFileSystemLabel, "none (Apple /// boot sector)")
+                + DiskImageSession::FormatDetailLine ("boot sector", "this disk is bootable (sector 0 contains boot code)");
+
+        Assert::IsTrue   (PreviewDecoder::ParseDetails (message, details));
+        Assert::AreEqual ((size_t) 3, details.size());
+        Assert::AreEqual (std::wstring (L"File system"), details[0].first);
+        Assert::AreEqual (std::wstring (L"None (Apple /// boot sector)"), details[0].second);
+        Assert::AreEqual (std::wstring (L"Geometry"), details[1].first);
+    }
+
+
+
     //  Under the custom keys' heading, a key and its value are as the image
     //  has them, with no capital added and no underscore changed.
     TEST_METHOD (Details_CustomKeys_AreAsStored)

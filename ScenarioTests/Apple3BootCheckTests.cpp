@@ -148,6 +148,24 @@ public:
     }
 
 
+    //  A disk with no file system whose boot code sets the environment register
+    //  and reads two blocks with the ROM is booted on an Apple /// alone.
+    TEST_METHOD (AppleIIICodeWithNoFileSystem_IsCheckedOnTheAppleIII)
+    {
+        const Byte         kCode[] = { 0x78, 0xD8, 0xA9, 0x77, 0x8D, 0xDF, 0xFF, 0xA9, 0x00, 0x85, 0x85, 0xA9, 0x04, 0x85, 0x86, 0xA9, 0x01, 0xA2, 0x00, 0x20, 0x79, 0xF4,
+                                       0xE6, 0x86, 0xE6, 0x86, 0xA9, 0x02, 0xA2, 0x00, 0x20, 0x79, 0xF4, 0xAD, 0x40, 0xC0 };
+        std::vector<Byte>  disk    (Guest::kDiskBytes);
+        std::vector<Case>  cases;
+
+
+
+        std::copy (std::begin (kCode), std::end (kCode), disk.begin());
+        cases.push_back ({ "The Confidence Program's test diskette", disk, BootVerdict::DidNotBoot });
+
+        CheckAll (cases);
+    }
+
+
     TEST_METHOD (SosDisksThatCantStart_DoNotBoot)
     {
         constexpr size_t   kTrackBytes = NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;

@@ -1403,6 +1403,35 @@ std::wstring PreviewDecoder::FormatProDosDate (const FileEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewDecoder::ExtractFileSystem
+//
+//  Removes the file system's line and returns its value. A message without
+//  one is for a disk whose boot code has no known machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring PreviewDecoder::ExtractFileSystem (std::vector<std::pair<std::wstring, std::wstring>> & ioDetails)
+{
+    std::wstring  text  = L"Not DOS 3.3 or ProDOS";
+    auto          found = std::find_if (ioDetails.begin(), ioDetails.end(), [] (const auto & detail) { return detail.first == L"File system"; });
+
+
+
+    if (found != ioDetails.end())
+    {
+        text = found->second;
+        ioDetails.erase (found);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewDecoder::ParseDetails
 //
 //  A detail line is two spaces, a label, and its value from column 16, or
@@ -1490,17 +1519,18 @@ bool PreviewDecoder::ParseDetails (const std::string & message, std::vector<std:
     }
 
     //  The file system is analysis, so it starts the last section when there
-    //  are sections.
+    //  are sections. An Apple /// disk's is in the message.
     if (!outDetails.empty())
     {
-        auto  at = outDetails.begin();
+        std::wstring  fileSystem = ExtractFileSystem (outDetails);
+        auto          at         = outDetails.begin();
 
         for (auto entry = outDetails.begin(); hasHeading && entry != outDetails.end(); ++entry)
         {
             at = entry->second.empty() ? entry + 1 : at;
         }
 
-        outDetails.insert (at, std::make_pair (std::wstring (L"File system"), std::wstring (L"Not DOS 3.3 or ProDOS")));
+        outDetails.insert (at, std::make_pair (std::wstring (L"File system"), fileSystem));
     }
 
     return !outDetails.empty();

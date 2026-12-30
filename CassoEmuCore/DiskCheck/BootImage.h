@@ -45,9 +45,8 @@ public:
     //  copy-protected disk often can't, isn't one.
     static bool     IsAppleIII       (const std::vector<Byte> & disk, DiskFormat format);
 
-    //  Whether a sector image's first sector is Apple /// boot code: the SOS
-    //  loader, or code that addresses $A000 to $A1FF, where the Apple ///
-    //  loads it, and not $0800 to $08FF, where an Apple II loads it.
+    //  Whether a 5.25-inch sector image's first sector is Apple /// boot code,
+    //  as AppleIIIBootSector finds it.
     static bool     IsAppleIIIBoot   (const std::vector<Byte> & sectors);
 
     //  The disk's sectors, as the disk tools read a file of its format. A

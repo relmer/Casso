@@ -1,11 +1,11 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootImage.h"
+#include "Devices/Disk/AppleIIIBootSector.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/DiskImageConverter.h"
-#include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -268,68 +268,16 @@ bool BootImage::IsAppleIII (const std::vector<Byte> & disk, DiskFormat format)
 //  BootImage::IsAppleIIIBoot
 //
 //  A flat sector image's first 256 bytes are its first sector in DOS and
-//  ProDOS order alike. The scan reads each byte as an opcode, so it finds
-//  the absolute addresses of most instructions in the first kScanBytes.
-//
-//  An Apple II starts the sector at its second byte, and its first is the
-//  count of sectors to load, 1 on every Apple II disk. The Apple /// starts
-//  at the first byte, so a sector that begins with 1 is an Apple II's, even
-//  when the text after its code has bytes that read as $A0xx addresses.
+//  ProDOS order alike.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BootImage::IsAppleIIIBoot (const std::vector<Byte> & sectors)
 {
-    constexpr size_t  kSectorBytes   = 256;
-    constexpr size_t  kScanBytes     = 64;
-    constexpr Byte    kSectorCount   = 0x01;
-    constexpr Byte    kJsr           = 0x20;
-    constexpr Byte    kJmp           = 0x4C;
-    constexpr Byte    kLdaAbsolute   = 0xAD;
-    constexpr Byte    kLdaAbsoluteX  = 0xBD;
-    constexpr Byte    kLdaAbsoluteY  = 0xB9;
-    constexpr Byte    kStaAbsolute   = 0x8D;
-    constexpr Byte    kStaAbsoluteX  = 0x9D;
-    constexpr Byte    kStaAbsoluteY  = 0x99;
-    constexpr Byte    kAppleIIIFirst = 0xA0;
-    constexpr Byte    kAppleIIILast  = 0xA1;
-    constexpr Byte    kAppleIIPage   = 0x08;
-    constexpr int     kMinAddresses  = 2;
-    int               appleIII       = 0;
-    int               appleII        = 0;
+    constexpr size_t  kSectorBytes = 256;
 
 
 
-    if (sectors.size() != s_k525Bytes)
-    {
-        return false;
-    }
-
-    if (ProDosStartup::IsSosLoader (std::span<const Byte> (sectors.data(), kSectorBytes)))
-    {
-        return true;
-    }
-
-    if (sectors[0] == kSectorCount)
-    {
-        return false;
-    }
-
-    for (size_t at = 0; at + 2 < kScanBytes; at++)
-    {
-        Byte  op         = sectors[at];
-        Byte  high       = sectors[at + 2];
-        bool  isAbsolute = op == kJsr || op == kJmp || op == kLdaAbsolute || op == kLdaAbsoluteX || op == kLdaAbsoluteY
-                           || op == kStaAbsolute || op == kStaAbsoluteX || op == kStaAbsoluteY;
-
-        if (!isAbsolute)
-        {
-            continue;
-        }
-
-        appleIII += (high >= kAppleIIIFirst && high <= kAppleIIILast) ? 1 : 0;
-        appleII  += (high == kAppleIIPage) ? 1 : 0;
-    }
-
-    return appleIII >= kMinAddresses && appleII == 0;
+    return sectors.size() == s_k525Bytes
+        && AppleIIIBootSector::GetKind (std::span<const Byte> (sectors.data(), kSectorBytes)) != BootSectorKind::Other;
 }
