@@ -115,6 +115,53 @@ int DxuiTooltip::ComputeVisibleMs (size_t textLength, int systemMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChooseWrapWidth
+//
+//  The width to wrap a tip at. A tip that fits in the maximum width isn't
+//  wrapped. A tip that is a little wider grows to its longest line. A longer
+//  tip is wrapped into lines of about the same length, so its last line is
+//  never a word or two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::ChooseWrapWidth (const std::vector<float> & lineWidths, float maxWidth)
+{
+    float  widest        = 0.0f;
+    float  widestFitting = 0.0f;
+    float  lineCount     = 0.0f;
+    float  balanced      = 0.0f;
+
+
+
+    for (float width : lineWidths)
+    {
+        widest        = (std::max) (widest, width);
+        widestFitting = (width <= maxWidth) ? (std::max) (widestFitting, width) : widestFitting;
+    }
+
+    if (widest <= maxWidth || maxWidth <= 0.0f)
+    {
+        return maxWidth;
+    }
+
+    //  One more pixel than the text, so rounding can't wrap its last word.
+    if (widest <= maxWidth * kNoWrapGrowth)
+    {
+        return std::ceil (widest) + 1.0f;
+    }
+
+    lineCount = std::ceil (widest / maxWidth);
+    balanced  = widest / lineCount * kBalanceSlack;
+
+    return (std::min) (maxWidth, (std::max) (balanced, widestFitting));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasurePointerExtent
 //
 //  The rows of the current pointer's image that draw anything, measured from
@@ -935,6 +982,70 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FitWrapWidth
+//
+//  The width in pixels to wrap the active popup's text at, from the measured
+//  width of each line. The maximum width is returned when the text can't be
+//  measured, or when a narrower width would add a line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::FitWrapWidth (float fontPx, float maxWidthPx)
+{
+    HRESULT             hr         = S_OK;
+    float               unwrapPx   = m_scaler.ToPxf (s_kMaxSwatchTextWidthDip);
+    float               fitPx      = maxWidthPx;
+    float               widthPx    = 0.0f;
+    float               heightPx   = 0.0f;
+    float               fitHPx     = 0.0f;
+    float               maxHPx     = 0.0f;
+    size_t              start      = 0;
+    size_t              end        = 0;
+    std::wstring        line;
+    std::vector<float>  lineWidths;
+
+
+
+    while (start < m_text.size())
+    {
+        end  = m_text.find (L'\n', start);
+        end  = (end == std::wstring::npos) ? m_text.size() : end;
+        line = m_text.substr (start, end - start);
+
+        if (!line.empty())
+        {
+            hr = m_activePopup->MeasureTextWrapped (line.c_str(), fontPx, GetFace(), unwrapPx, widthPx, heightPx);
+            CHR (hr);
+
+            lineWidths.push_back (widthPx);
+        }
+
+        start = end + 1;
+    }
+
+    fitPx = ChooseWrapWidth (lineWidths, maxWidthPx);
+
+    if (fitPx < maxWidthPx)
+    {
+        hr = m_activePopup->MeasureTextWrapped (m_text.c_str(), fontPx, GetFace(), fitPx, widthPx, fitHPx);
+        CHR (hr);
+
+        hr = m_activePopup->MeasureTextWrapped (m_text.c_str(), fontPx, GetFace(), maxWidthPx, widthPx, maxHPx);
+        CHR (hr);
+
+        fitPx = (fitHPx > maxHPx) ? maxWidthPx : fitPx;
+    }
+
+Error:
+    return FAILED (hr) ? maxWidthPx : fitPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasureBox
 //
 //  The balloon's size in DIPs and the anchor in screen pixels, for the
@@ -970,6 +1081,11 @@ void DxuiTooltip::MeasureBox (RECT & outAnchorScreen, SIZE & outSizeDip)
 
 
     dpi = (dpi == 0) ? (UINT) DxuiDpiScaler::kBaseDpi : dpi;
+
+    if (m_swatches.empty() && m_lineArgbs.empty())
+    {
+        maxWPx = FitWrapWidth (fontPx, maxWPx);
+    }
 
 
     // MEASURED IN THE PIXELS IT WILL BE DRAWN IN, not in DIPs. RenderPopup
