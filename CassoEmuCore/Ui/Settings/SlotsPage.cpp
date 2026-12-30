@@ -31,7 +31,7 @@ static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a sep
                                                    L"the cards for slots 1 to 7.";
 static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
 static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds the same 64K of RAM and 80-column display, plus a Z-80 for CP/M.";
-static constexpr LPCWSTR  s_kpszRamWorksNote     = L"The RamWorks III adds the same 80-column display, plus up to 3 MB of RAM for programs written to use it.";
+static constexpr LPCWSTR  s_kpszRamWorksNote     = L"The RamWorks III adds up to 3 MB of RAM and the 80-column display. Only programs written for it use more than the first 64K.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 

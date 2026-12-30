@@ -19,7 +19,7 @@ None of these strings is approved yet.
 | Slots tab, //e | Row label | "Auxiliary:" |
 | Slots tab, //e | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z-80)", "RamWorks III" |
 | Slots tab, any auxiliary card | First note | "The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not the cards for slots 1 to 7." |
-| Slots tab, RamWorks selected | Second note | "The RamWorks III adds the same 80-column display, plus up to 3 MB of RAM for programs written to use it." |
+| Slots tab, RamWorks selected | Second note | "The RamWorks III adds up to 3 MB of RAM and the 80-column display. Only programs written for it use more than the first 64K." |
 | Slots tab, RamWorks selected | "Memory:" list | "256 KB", "512 KB", "1 MB", "1.5 MB", "3 MB" |
 | Saved state card differences | Place | "Auxiliary slot" |
 | Saved state card differences | Card | "RamWorks III (1 MB)", and the same for each size |
