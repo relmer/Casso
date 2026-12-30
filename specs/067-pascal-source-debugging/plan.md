@@ -153,46 +153,44 @@ Exact file splits follow `docs/class-design.md` during tasks.
 
 ## Phases
 
-All phases ship together.
+All phases ship together. The numbers are the phases of tasks.md.
 
-1. **Facts and fixtures**: add each Apple II version's system disks to
+1. **Setup**: add each Apple II version's system disks to
    `FetchStockDisks.ps1`. Write `BuildPascalFixtures.ps1` and the fixture
-   programs (a loop and arithmetic program, one with nested procedures and
-   every type, one with segments and a unit, one with an assembly procedure,
-   one with execution errors, the walkthrough sample). Compile each with
-   every Apple II version and check in the listings and code files. Read each
-   interpreter, including the run-time builds and the ones on the Wizardry
-   disks, and fill `PascalInterpreterTable`. Resolve every **Confirm** item
-   in research.md that has no later phase listed, and record the answer
-   there. The Apple /// disks, fixtures, and facts are phase 11's.
-2. **Code image and dialects** (FR-001 to FR-001b): `PascalCodeImage`,
-   `PCodeDialect`, `PascalMachine`, `PascalSegmentTable`.
-3. **P-code debugging** (US3): `PascalStopMonitor` at the fetch address, the
-   third step unit, the three panes, `pascal` commands. Measure the armed and
-   unarmed cost.
-4. **Listings** (US1, US7): reader, declaration parser, types, the match
-   check, the finder, `PascalSourceMap`, line breakpoints and line steps,
-   pending breakpoints for segments not loaded, the infobars.
-5. **Frames and variables** (US2): `PascalFrameWalker`, Call stack, Locals,
-   Watches, value text and edits for every type.
-6. **Decompiler** (US3a): flow graph, expression builder, structurer, type
-   inference, writer, the fallback reasons, the round trip check in
-   `BuildPascalFixtures.ps1`, the checked-in expected text, Casso Explorer's
-   Pascal view. Decompile Wizardry I, II, and III for SC-010.
-7. **Labels**: `PascalUserLabels`, the label commands and UI, the debug
-   project.
-8. **Expressions and breakpoints** (US4, US5): parser, evaluator, conditions,
-   variable-change breakpoints, execution error stops.
-9. **Segments, units, assembly** (US6): steps across segment loads, unit
-   listings, 6502 procedures.
-10. **Profiler** (US8): `PascalProfileObserver`, procedure identifiers in the
-    list, call tree, and flame graph.
+   programs. Compile each with every Apple II version and check in the
+   listings and code files. Read each interpreter, including the run-time
+   builds and the ones on the Wizardry disks. Resolve every **Confirm** item
+   in research.md that has no later phase listed. The Apple /// disks,
+   fixtures, and facts are phase 11's.
+2. **Foundational** (FR-001 to FR-003): `PCodeDialect`, `PascalCodeImage`,
+   `PascalInterpreterTable`, `PascalInterpreterSearch`, `PascalMachine`,
+   `PascalSegmentTable`.
+3. **P-code level** (US3): `PascalStopMonitor` at the fetch address, the
+   third step unit, `PascalFrameWalker`, the three panes, the `pascal`
+   commands. Measure the armed and unarmed cost.
+4. **Lines** (US1): listing reader, the match check's first three checks,
+   `PascalSourceMap`, line breakpoints and line steps, pending breakpoints,
+   host listing files.
+5. **Call stack and variables** (US2): `PascalType`, the declaration parser,
+   Call stack, Locals, Watches, value text and edits for every type.
+6. **Decompiled Pascal and labels** (US3a): flow graph, expression builder,
+   structurer, type inference, writer, the fallback reasons, the round trip
+   check in `BuildPascalFixtures.ps1`, the checked-in expected text, the
+   listing check's fourth check, Wizardry for SC-010, Casso Explorer's Pascal
+   view, `PascalUserLabels` with its commands and dialog.
+7. **Expressions and conditions** (US4): parser, evaluator, conditions,
+   variable-change breakpoints.
+8. **Execution errors** (US5).
+9. **Segments, units, assembly** (US6).
+10. **Listing on the disk** (US7): `PascalListingFinder` and the infobars.
 11. **Apple ///** (US9): merge `050-Apple-III`, add the disks of
     Apple /// Pascal 1.0, 1.1, and 1.2 to `FetchStockDisks.ps1`, compile the
-    fixtures with each, add each interpreter's row and the dialect, run every scenario test on it.
-12. **Walkthrough, reference, and text** (US10): the Pascal tour, a Pascal
-    chapter in `docs/Debugger-Reference.md`, the owner's approval of every
-    string.
+    fixtures with each, add each interpreter's row and the dialect, run every
+    scenario test on each.
+12. **Profiler** (US8): `PascalProfileObserver`.
+13. **Walkthrough** (US10): the Pascal tour and its sample.
+14. **Polish**: MCP, saved states, the reference chapter, the owner's
+    approval of every string, the merge gate.
 
 ## Risks
 

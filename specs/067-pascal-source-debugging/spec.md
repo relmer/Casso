@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft
+**Status**: Ready for implementation
 
 **Input**: User description: "We don't have source mode debugging for Pascal. Do it as a separate spec that can ship later."
 
@@ -745,8 +745,8 @@ card's anchor and text on screen.
   programs and in Wizardry I, II, and III decompiles. Each
   procedure that shows as p-code has one of FR-095a's reasons, and none stops
   the rest from decompiling.
-- **SC-011**: A code file the size of a large commercial program decompiles
-  in under two seconds.
+- **SC-011**: The largest code file on the Wizardry I, II, and III disks
+  decompiles in under two seconds.
 - **SC-012**: The scenario tests pass on a machine that has the downloaded
   disks and has never run a Pascal compiler.
 
