@@ -1050,7 +1050,17 @@ const char * VolumeImage::GetSystemName (VolumeKind kind)
 
 const char * VolumeImage::GetSystemName (VolumeKind kind, const VolumeListing & listing)
 {
-    return (kind == VolumeKind::Dos33 && listing.isDos32) ? "DOS 3.2" : GetSystemName (kind);
+    if (kind == VolumeKind::Dos33 && listing.isDos32)
+    {
+        return "DOS 3.2";
+    }
+
+    if (kind == VolumeKind::ProDos && listing.isSos)
+    {
+        return "SOS";
+    }
+
+    return GetSystemName (kind);
 }
 
 

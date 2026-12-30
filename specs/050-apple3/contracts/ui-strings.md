@@ -114,4 +114,6 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Settings, Keyboard tab, Apple /// layout choice (replaces the Keyboard map dialog's check box) | Apple keys: Same as Apple II; Apple /// positions | approved 2026-12-29 |
 | Casso Explorer and disk inspector chip, Apple /// disk with no file system | Apple /// | approved 2026-12-29 |
 | Casso Explorer and `CassoCli disk`, File system of an Apple /// disk with none | None (SOS boot sector), None (Apple /// boot sector) | approved 2026-12-29 |
-| Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | awaiting approval |
+| Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | approved 2026-12-30 |
+| Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
+| Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | awaiting approval |
