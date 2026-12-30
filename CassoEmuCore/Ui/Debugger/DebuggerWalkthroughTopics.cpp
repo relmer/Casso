@@ -91,7 +91,7 @@ static constexpr LPCWSTR  s_kpszDevicesBody    =
 
 static constexpr LPCWSTR  s_kpszLogsTitle      = L"Logs";
 static constexpr LPCWSTR  s_kpszLogsBody       =
-    L"View > Logs shows the log for each kind of event: memory switches, interrupts, disk, drives, DOS calls, input, video, sound, "
+    L"View > Logs shows the log for each kind of event: memory switches, interrupts, disks, DOS calls, input, video, sound, "
     L"serial, network, and other devices.";
 
 static constexpr LPCWSTR  s_kpszProfilerTitle  = L"The profiler";
@@ -295,8 +295,8 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
       L"The strip across the top covers the period you chose. Each bar is one frame of video, about 1/60 of a second, "
       L"divided into the colors of its busiest routines. For a long period, each bar shows several frames. Hover over a bar for its "
       L"routines.\n\n"
-      L"Drag across bars to zoom in to that time, and turn the wheel to zoom in or out. Alt+Left and Alt+Right, or the mouse's "
-      L"back and forward buttons, go back and forward through zooms.",
+      L"Drag across bars to select a region, and double-click the region to zoom in to it. The wheel zooms in and out too. "
+      L"Alt+Left and Alt+Right, or the mouse's back and forward buttons, go back and forward through zooms.",
       DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::ProfilerView, L"Views",

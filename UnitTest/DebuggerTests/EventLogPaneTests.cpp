@@ -1029,7 +1029,7 @@ namespace EventLogPaneTests
 
 
         //  The Location column has a step's quarter track, an address or data
-        //  field's track and sector with "?" for one not read yet, a block, and
+        //  field's track and sector with "unknown" for one not read yet, a block, and
         //  nothing for an event without a place.
         TEST_METHOD (TheLocationColumnHasTheEventsPlace)
         {
@@ -1044,7 +1044,7 @@ namespace EventLogPaneTests
 
             event.type                     = Disk2EventType::DataRead;
             event.payload.dataMark         = { -1, 3, -1, 256 };
-            Assert::AreEqual (std::wstring (L"Track ?, sector 3"), DiskLogText::GetLocation (event), L"a data field read before any address field");
+            Assert::AreEqual (std::wstring (L"Sector 3, track unknown"), DiskLogText::GetLocation (event), L"a data field read before any address field");
 
             event.payload.dataMark.sector  = -1;
             Assert::AreEqual (std::wstring(), DiskLogText::GetLocation (event));

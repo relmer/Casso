@@ -606,11 +606,12 @@ std::wstring DiskLogText::FormatBytes (size_t count, const std::vector<Byte> * b
 
 std::wstring DiskLogText::FormatPlace (int track, int sector)
 {
-    auto  format = [] (int value) { return (value < 0) ? std::wstring (L"?") : std::format (L"{}", value); };
+    if (track < 0)
+    {
+        return (sector < 0) ? std::wstring() : std::format (L"Sector {}, track unknown", sector);
+    }
 
-
-
-    return (track < 0 && sector < 0) ? std::wstring() : std::format (L"Track {}, sector {}", format (track), format (sector));
+    return (sector < 0) ? std::format (L"Track {}, sector unknown", track) : std::format (L"Track {}, sector {}", track, sector);
 }
 
 

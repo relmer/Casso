@@ -2005,7 +2005,8 @@ that came out is first.
 The Drive column shows the drive, such as `5.25-inch drive 1`, `3.5-inch drive 2`,
 `SCSI ID 6`, or `ProFile`, and the Slot column shows its card. The Location column
 shows the place on the disk, such as `Track 17, sector 5`, `Track 17.25` for a
-head step to a quarter track, or `Block 412`. A `?` is a number not read yet.
+head step to a quarter track, or `Block 412`. If the program hasn't read the track
+number yet, it shows `Sector 3, track unknown`.
 Sorting by Location puts tracks and sectors in order, and then blocks.
 
 The File column shows the file each sector or block is in. Casso finds it from
@@ -2035,7 +2036,7 @@ block. **Graph** on the bar hides it.
 Under the list, a hex view shows the bytes of the selected sectors and blocks.
 The parts of a DOS 3.3 VTOC, catalog sector, or track and sector list, and of a
 ProDOS directory or index block, are in labeled boxes, such as `Prev`, `Next`,
-and `Entry 3 HELLO`. Rest the pointer on a byte for its field.
+and `Entry 3: HELLO`. Rest the pointer on a byte for its field.
 
 ### The Mockingboard
 
@@ -2100,8 +2101,8 @@ the display mode after the access. The PC column shows the address and symbol of
 the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction column
 shows the instruction, such as `STA $C057`. It is the instruction at the time,
 even if the program has changed that memory since. The sound log's Interval
-column shows the cycles between an entry and the one before it from the same
-source, the speaker or any Mockingboard. The log also shows the Mockingboard's slot
+column shows the cycles since the last event from the same source, in any sort
+order. All the Mockingboards count as one source. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
@@ -2250,8 +2251,8 @@ The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are shown by name. Two or more
 bytes are shown as `Transfer canceled`. A block that ends early is shown as
 `incomplete`. In the hex view, each field of a block is in a labeled box, such as
 `SOH`, `Blk`, `Data`, and `CRC`. The line ending and `XON` after a ZMODEM header
-are labeled `EOL` and `XON`. Rest the pointer on a byte for its field's full
-name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
+are labeled `EOL` and `XON`. If a label is an abbreviation, rest the pointer on
+one of the field's bytes for the full name. When the log begins in the middle of a YMODEM, SEAlink, or Telink
 transfer, the blocks are shown as XMODEM, because only block 0 is different.
 
 The AT commands a program sends to a modem and the modem's replies are purple,

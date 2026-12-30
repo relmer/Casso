@@ -543,7 +543,7 @@ void CommLogPane::SetDirectionCell (
     if (isAllLost)
     {
         text                = isModemLine ? L"From modem, dropped (overrun)" : L"Dropped (overrun)";
-        out[kDirection].tip = L"An overrun: each byte arrived before the program read the one before it, so the serial port dropped it";
+        out[kDirection].tip = L"Overrun: the program hadn't read the previous byte when this one arrived, so the serial port dropped this one";
     }
     else if (IsSerialArrival (event))
     {
@@ -554,7 +554,7 @@ void CommLogPane::SetDirectionCell (
 
     if (arrivals.lost > 0 && !isAllLost)
     {
-        out[kDirection].tip = std::format (L"An overrun: {} of {} bytes arrived before the program read the one before it, so the serial port dropped them",
+        out[kDirection].tip = std::format (L"Overrun: the serial port dropped {} of {} bytes. Each arrived before the program read the previous byte.",
                                            DebuggerStatusText::FormatCount (arrivals.lost), DebuggerStatusText::FormatCount (arrivals.lost + arrivals.received));
     }
 
