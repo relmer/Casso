@@ -178,7 +178,7 @@ public:
             AssertSucceeded  (BootCheck::Run (image, DiskFormat::Dsk, capturedFrom, BootProbe::Limits(), BuildFromFixtures, report, ranOn, missing));
             Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
             Assert::AreEqual (std::string (machine), ranOn);
-            Assert::AreEqual (std::string ("CP/M started and is at its A> prompt."), report.reason);
+            Assert::AreEqual (std::string ("CP/M booted to the A> prompt."), report.reason);
         }
     }
 

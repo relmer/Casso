@@ -698,7 +698,7 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
     {
         { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
         { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
-        { kpszSoftCardDevice,                        L"Casso runs one SoftCard, and it's in slot {}."                           },
+        { kpszSoftCardDevice,                        L"Only one SoftCard can be installed, and it's in slot {}."               },
     };
 
 
