@@ -787,10 +787,29 @@ namespace LogGrouperTests
                 MakeFloppy (4, Floppy35Op::DataRead,    18, 1, 3) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Seek"),                                    GetColumn (pane, DiskLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"Track 18, side 1"),                        GetColumn (pane, DiskLogPane::kLocation)[1]);
-            Assert::AreEqual (std::wstring (L"head passed 2 blocks, ending at block 441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
-            Assert::AreEqual (std::wstring (L"Block 442"),                               GetColumn (pane, DiskLogPane::kLocation)[2]);
+            Assert::AreEqual (std::wstring (L"Seek"),                  GetColumn (pane, DiskLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Track 18, side 1"),      GetColumn (pane, DiskLogPane::kLocation)[1]);
+            Assert::AreEqual (std::wstring (L"passed blocks 440-441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"Block 442"),             GetColumn (pane, DiskLogPane::kLocation)[2]);
+        }
+
+
+        //  Interleaved sectors, so the blocks aren't one after another.
+        TEST_METHOD (AFloppysSeekOverBlocksOutOfOrderShowsTheLastOne)
+        {
+            DxuiListView  list;
+            DiskLogPane   pane (&list, [] (const DebugLogRequest &) {});
+
+
+
+            Show (pane, std::vector<DiskLogRow> {
+                MakeFloppy (1, Floppy35Op::Step,        18, 1, 0),
+                MakeFloppy (2, Floppy35Op::AddressMark, 18, 1, 1),
+                MakeFloppy (3, Floppy35Op::AddressMark, 18, 1, 7),
+                MakeFloppy (4, Floppy35Op::AddressMark, 18, 1, 2),
+                MakeFloppy (5, Floppy35Op::DataRead,    18, 1, 8) });
+
+            Assert::AreEqual (std::wstring (L"passed 3 blocks, the last was block 441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
         }
 
 

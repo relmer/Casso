@@ -543,7 +543,7 @@ void CommLogPane::SetDirectionCell (
     if (isAllLost)
     {
         text                = isModemLine ? L"From modem, dropped (overrun)" : L"Dropped (overrun)";
-        out[kDirection].tip = L"Overrun: the program hadn't read the previous byte when this one arrived, so the serial port dropped this one";
+        out[kDirection].tip = L"Overrun: this byte arrived before the program read the previous one, so the serial port dropped it.";
     }
     else if (IsSerialArrival (event))
     {

@@ -339,7 +339,7 @@ way.
 6. On the timeline across the top of the pane, rest the pointer on a bar for
    that frame's routines, turn the wheel to zoom, and drag across frames to
    profile only those frames. Double-click the frames you selected to zoom to
-   them. Alt+Left and Alt+Right step back and forward through the zooms.
+   them. Alt+Left and Alt+Right step back and forward through the zoom levels.
 7. Time one routine: right-click its first instruction in the disassembly and
    choose **Start stopwatch here**, then **Stop stopwatch here** on its `RTS`.
    Press F5, let the game run, then break and type `STOPWATCH` for the laps.

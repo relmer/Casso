@@ -24,7 +24,7 @@ LogOverview::LogOverview()
             return false;
         }
 
-        tip.text      = L"The whole log. Drag the window to move the graph, or drag one of its ends to zoom.\nDouble-click to show everything.";
+        tip.text      = L"The whole log. Drag the highlighted part to move the graph, or drag one of its edges to zoom.\nDouble-click to show everything.";
         tip.placement = DxuiTip::Placement::FollowPointer;
         tip.isDelayed = true;
         return true;
