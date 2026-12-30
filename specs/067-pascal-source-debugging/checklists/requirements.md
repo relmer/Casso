@@ -32,6 +32,8 @@
 ## Notes
 
 - The spec depends on spec 035, on the `Debugger` branch, and ships after it.
+- User Story 9 depends on the `050-Apple-III` branch.
+- `/speckit-clarify` ran on 2026-12-29.
 - The listing's format is an assumption from UCSD Pascal's documentation. Confirm it
-  against listings from Apple Pascal 1.1, 1.2, and 1.3 in `/speckit-plan`'s research.
+  against listings from every version in scope in `/speckit-plan`'s research.
 - The pane titles and other UI text in the spec are proposals, not approved.

@@ -9,7 +9,17 @@
 **Input**: User description: "We don't have source mode debugging for Pascal. Do it as a separate spec that can ship later."
 
 This feature builds on spec 035 (the debugger) and ships after the `Debugger`
-branch is on master. Its branch was cut from `Debugger`.
+branch is on master. Its branch was cut from `Debugger`. The Apple /// part
+also builds on spec 050 (the Apple ///), on the `050-Apple-III` branch.
+
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: Which Apple Pascal versions are in scope? → A: Apple Pascal 1.0, 1.1, 1.2, and 1.3 on the Apple II, and Apple /// Pascal under SOS.
+- Q: Where does the debugger show p-code? → A: In a separate P-code pane. The Disassembly pane stays 6502, and the step unit gets a third choice: 6502 instruction, p-code instruction, or source line.
+- Q: For a program with no listing, can the user add names? → A: Yes. The user can label a procedure, and give a variable word a name and a Pascal type. The labels are saved in the debug project.
+- Q: Is profiling by Pascal procedure part of this spec? → A: Yes.
 
 ## Background
 
@@ -151,6 +161,15 @@ with the code file's bytes and with memory.
 7. **Given** a program with a listing for some of its units only, **Then** the
    units with a listing debug by line, and the others debug at the p-code
    level.
+8. **Given** a procedure with no listing, **When** the user gives it a label,
+   **Then** the P-code pane, the Call stack pane, the Breakpoints pane, the
+   Profiler, and stop messages show the label in place of the procedure's
+   number.
+9. **Given** a parameter or local word in Locals, or a global word, **When**
+   the user gives it a name and a Pascal type, **Then** it shows under that
+   name with a value of that type, and Watches accepts the name.
+10. **Given** labels the user added, **When** Casso closes and the same program
+    runs again, **Then** the labels are there, from the debug project.
 
 ---
 
@@ -304,7 +323,32 @@ ones.
 
 ---
 
-### User Story 9 - Learn it from a walkthrough and a sample (Priority: P3)
+### User Story 9 - Debug Pascal on the Apple /// (Priority: P2)
+
+A developer runs Apple /// Pascal under SOS on Casso's Apple ///. Everything
+in Stories 1 to 8 works there as on the Apple II.
+
+**Why this priority**: Apple /// Pascal was that machine's main development
+system, so a debugger for the Apple /// is incomplete without it. It depends on
+050's machine, which is why it is not P1.
+
+**Independent Test**: Run the Apple /// fixture program with its listing,
+and repeat Story 1's, Story 2's, and Story 3's tests on it.
+
+**Acceptance Scenarios**:
+
+1. **Given** Apple /// Pascal running a program with a listing, **Then**
+   breakpoints, steps by line, the call stack, and variables work as in
+   Stories 1 and 2.
+2. **Given** a program with no listing, **Then** the P-code pane, the Pascal
+   registers pane, and the Pascal stack pane work as in Story 3, with the
+   Apple /// p-machine's instructions and registers.
+3. **Given** a program whose code or data is in the Apple ///'s extended
+   memory, **Then** the panes read it there.
+
+---
+
+### User Story 10 - Learn it from a walkthrough and a sample (Priority: P3)
 
 A user who has never debugged Pascal opens the debugger's walkthroughs and
 finds one for Pascal, with a sample program that it steps through.
@@ -362,10 +406,14 @@ card's anchor and text on screen.
 
 **Recognizing Pascal**
 
-- **FR-001**: Casso MUST recognize the Apple Pascal 1.1, 1.2, and 1.3
+- **FR-001**: Casso MUST recognize the Apple Pascal 1.0, 1.1, 1.2, and 1.3
   interpreters on every Apple II machine it emulates, in the 64K and 128K
   versions, and find the p-machine's registers, the loaded segments, and the
   p-code instruction that runs next.
+- **FR-001a**: Casso MUST do the same for the Apple /// Pascal interpreter
+  under SOS on the Apple ///, including code and data in extended memory.
+- **FR-001b**: The P-code pane MUST disassemble each version's p-code with
+  that version's instructions.
 - **FR-002**: While no recognized interpreter is running, every pane, command,
   and menu item of this feature MUST be disabled or empty, and 035 MUST work as
   it does today.
@@ -392,6 +440,14 @@ card's anchor and text on screen.
   offset when no listing has the procedure.
 - **FR-016**: A breakpoint in a segment that is not in memory MUST apply when
   the segment loads.
+- **FR-017**: The user MUST be able to label a procedure that no listing has.
+  Every place that shows the procedure MUST show the label.
+- **FR-018**: The user MUST be able to give a parameter word, a local word, or
+  a global word a name and a Pascal type. Locals and Watches MUST then treat it
+  as a variable of that type.
+- **FR-019**: The user's labels MUST be saved in the debug project, by code
+  file, and MUST be editable and removable. A listing's names take their
+  place when a listing loads.
 
 **Listings**
 
@@ -492,6 +548,8 @@ card's anchor and text on screen.
   the frame that called it, and the frame of the enclosing procedure.
 - **Pascal variable**: an identifier with a type, a scope, and a place in a
   frame, in the globals, or on the heap.
+- **User label**: a name the user gave a procedure, or a name and type the
+  user gave a variable word, in a code file with no listing.
 - **Pascal breakpoint**: one of four triggers: a line, a p-code instruction, a
   variable change, or an execution error.
 
@@ -520,9 +578,14 @@ card's anchor and text on screen.
 
 ## Assumptions
 
-- **Apple Pascal 1.1, 1.2, and 1.3 on the Apple II are in scope.** Apple
-  Pascal 1.0, Apple /// Pascal under SOS, and other p-System versions are
-  not.
+- **Apple Pascal 1.0, 1.1, 1.2, and 1.3 on the Apple II, and Apple /// Pascal
+  under SOS, are in scope.** Other p-System versions are not.
+- **The Apple /// part needs spec 050's machine.** If 050 is not on master
+  when the rest is ready, the branch merges `050-Apple-III` first, or the
+  feature waits for it. Everything ships together.
+- **Casso's p-code disassembler is for Apple Pascal 1.1 to 1.3 today.** The
+  instructions of 1.0 and of Apple /// Pascal are to be confirmed from Apple's
+  manuals during planning.
 - **Source debugging is for Pascal.** Apple FORTRAN and Apple Pilot get the
   p-code level only.
 - **Compilers that write 6502 code are not in scope.** Kyan Pascal, ORCA/Pascal,
@@ -533,7 +596,7 @@ card's anchor and text on screen.
   p-code level until it is compiled again with one.
 - **The listing's format is the one UCSD Pascal documents**: line, segment,
   procedure, a `D` or a nesting level, and an offset. This is to be confirmed
-  against listings that Apple Pascal 1.1, 1.2, and 1.3 write, during planning.
+  against listings that each version in scope writes, during planning.
 - **Positions are by line.** The listing has one offset per line, so there is
   no step by statement within a line.
 - **Apple's system disks are not distributed with Casso.** The user supplies
