@@ -1004,20 +1004,20 @@ DxuiMessageResult DebuggerWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 //
 //  DebuggerWindow::ResetPaneLayout
 //
-//  Puts every pane back where the window first had it, reopening the ones
-//  closed from their close buttons, returns the columns to fitting their
-//  text, and saves that.
+//  Puts every pane back where the window first had it, opens and closes the
+//  panes to match, returns the columns to fitting their text, and saves that.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::ResetPaneLayout()
 {
-    DxuiPaneLayout  layout = DebuggerLayout::MakeDefault (GetOrientation());
+    DxuiPaneLayout  layout  = DebuggerLayout::MakeDefault (GetOrientation());
+    std::wstring    focused = GetPaneOfFocus();
 
 
 
     layout.PlaceOnMonitors (GetMonitors());
-    m_closedPanes.clear();
+    ResetOpenPanes();
     m_dockSite->SetPaneLayout (layout);
     m_floating->MarkSyncNeeded();
     m_dockSite->Relayout();
@@ -1047,8 +1047,66 @@ void DebuggerWindow::ResetPaneLayout()
     m_timelineHost.ResetDock (DebuggerLayout::GetTimelineDock   (L""));
     LayoutWidgets();
 
+    //  The focus doesn't stay on a pane the reset closed.
+    if (DebuggerLayout::StartsClosed (focused))
+    {
+        FocusPane (DebuggerLayout::kCode);
+    }
+
     SetWindowMenus();
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ResetOpenPanes
+//
+//  Opens the panes a new window has open, and closes the ones that start
+//  closed. The machine closes a device panel or an extra memory or disassembly
+//  view, so its pane goes at the next snapshot. A log or the heat map's ranges
+//  are only hidden, and their settings are not changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ResetOpenPanes()
+{
+    DebuggerAction  close;
+    std::string     panel;
+
+
+
+    m_closedPanes.clear();
+    m_basicOpened.clear();
+
+    for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
+    {
+        const std::wstring  & pane = each->GetId();
+
+        if (!DebuggerLayout::StartsClosed (pane) || !IsPaneShown (pane))
+        {
+            continue;
+        }
+
+        if (each->IsFixed())
+        {
+            m_closedPanes.insert (pane);
+        }
+        else if (DebuggerLayout::TryGetDiagnosticsId (pane, panel))
+        {
+            //  The user did not type this, so it has no console line.
+            close       = SessionActions::GetPanel (panel, false, GetMode());
+            close.quiet = true;
+            RunAction (close);
+        }
+        else
+        {
+            (void) each->RequestClose();
+        }
+    }
 }
 
 

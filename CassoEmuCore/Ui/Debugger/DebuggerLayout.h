@@ -80,6 +80,7 @@ public:
     //  is.
     static bool                    IsBasicPane       (const std::wstring & pane);
     static bool                    IsOpenedLater     (const std::wstring & pane);
+    static bool                    StartsClosed      (const std::wstring & pane);
     static std::string             FormatBasicOpened (const std::set<std::wstring> & opened);
     static std::set<std::wstring>  ParseBasicOpened  (const std::string & text);
 

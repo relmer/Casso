@@ -556,6 +556,7 @@ private:
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();
+    void                          ResetOpenPanes       ();
     void                          OpenSourceFile       ();
     void                          OpenOptions          ();
     void                          LoadFileIntoMemory   () override;

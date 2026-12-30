@@ -433,14 +433,15 @@ back; the tab is marked when its pane has new output. A slid-out pane has a
 title bar: its pin docks the pane back where it was, and dragging it docks the
 pane wherever it is dropped. The arrangement, including floating windows and
 the monitor each is on, is saved between sessions, and **View > Reset window
-layout** puts back the default arrangement.
+layout** puts back the default arrangement. It also closes the panes that are
+closed in a new installation, such as the logs.
 
 There are two default arrangements. On a landscape monitor, the logs open in a
 column between the Disassembly and the memory windows. On a portrait monitor, or
 in a window taller than it is wide, they open in a band across the bottom. The
-large device panels, such as **Mockingboard** and **Video**, open as tabs beside
-the logs. The small ones, such as **Speaker**, open in a strip under the
-Disassembly.
+large device panels, such as **Mockingboard** and **Video**, and the
+**Profiler** open as tabs beside the logs. The small ones, such as **Speaker**,
+open in a strip under the Disassembly.
 
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to

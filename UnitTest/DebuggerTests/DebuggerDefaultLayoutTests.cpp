@@ -88,8 +88,7 @@ namespace DebuggerDefaultLayoutTests
         }
 
 
-        //  Every pane but the profiler is docked, and each group's panes are
-        //  together, in both.
+        //  Every pane is docked, and each group's panes are together, in both.
         TEST_METHOD (EachDefaultHasEveryPaneInItsGroup)
         {
             for (DebuggerLayout::Orientation orientation : { DebuggerLayout::Orientation::Landscape, DebuggerLayout::Orientation::Portrait })
@@ -101,9 +100,9 @@ namespace DebuggerDefaultLayoutTests
 
                 for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
                 {
-                    Assert::IsTrue (pane == DebuggerLayout::kProfiler ? layout.IsFloating (pane) : layout.IsDocked (pane), pane.c_str());
+                    Assert::IsTrue (layout.IsDocked (pane), pane.c_str());
 
-                    if (DebuggerLayout::IsLog (pane) || DebuggerLayout::IsTallPanel (pane))
+                    if (DebuggerLayout::IsLog (pane) || DebuggerLayout::IsTallPanel (pane) || pane == DebuggerLayout::kProfiler)
                     {
                         Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kDiskLog, pane), pane.c_str());
                     }

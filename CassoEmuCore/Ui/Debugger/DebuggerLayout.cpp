@@ -295,15 +295,15 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
 
         successor = GetDefaultTabSuccessor (layout, pane);
         host      = GetDefaultTabHost (layout, pane);
-        front     = (pane == kBasicVariables || IsLog (pane) || pane.starts_with (s_kpszDiagnosticsPrefix)) ? layout.GetActive (host) : std::wstring();
+        front     = (pane == kBasicVariables || StartsClosed (pane)) ? layout.GetActive (host) : std::wstring();
 
         if (successor.empty() || !layout.AddBefore (pane, successor))
         {
             layout.Add (pane, host);
         }
 
-        //  The BASIC variables open at a stop, behind the tab in front, and a
-        //  log or a device panel is closed until the user opens it.
+        //  The BASIC variables open at a stop, behind the tab in front, and
+        //  the others are closed until the user opens them.
         if (!front.empty())
         {
             layout.Activate (front);
@@ -324,7 +324,7 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
 
 
 
-////
+////////////////////////////////////////////////////////////////////////////////
 //
 //  DebuggerLayout::FixVariableTabOrder
 //
@@ -485,7 +485,7 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kSource;
     }
 
-    if (IsLog (pane) || pane.starts_with (s_kpszDiagnosticsPrefix))
+    if (IsLog (pane) || pane == kProfiler || pane.starts_with (s_kpszDiagnosticsPrefix))
     {
         return GetToolGroupHost (layout, pane);
     }
@@ -523,11 +523,6 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kCode;
     }
 
-    if (pane == kProfiler && layout.Contains (kConsole))
-    {
-        return kConsole;
-    }
-
     if ((pane == kSymbols || pane == kMachineSymbols || pane == kBookmarks || pane == kStepFilters || pane == kDataBlocks) && layout.Contains (kBreakpoints))
     {
         return kBreakpoints;
@@ -544,15 +539,15 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
 //
 //  DebuggerLayout::GetToolGroupHost
 //
-//  A log or a device panel goes with the first pane of its kind that has a
-//  place: a short panel with the short ones, and a tall panel or a log with
-//  either of those two. With none placed it is a tab of the console.
+//  A log, a device panel, or the profiler goes with the first pane of its kind
+//  that has a place: a short panel with the short ones, and any other with the
+//  logs and the tall panels. With none placed it is a tab of the console.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DebuggerLayout::GetToolGroupHost (const DxuiPaneLayout & layout, const std::wstring & pane)
 {
-    bool  isShort = !IsLog (pane) && !IsTallPanel (pane);
+    bool  isShort = !IsLog (pane) && !IsTallPanel (pane) && pane != kProfiler;
 
 
 
@@ -895,6 +890,30 @@ bool DebuggerLayout::IsOpenedLater (const std::wstring & pane)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerLayout::StartsClosed
+//
+//  Whether a new layout has the pane closed until the user opens it. The panes
+//  that open with a debug file, such as the source and the locals, are not
+//  among these.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::StartsClosed (const std::wstring & pane)
+{
+    bool  isExtraCode   = pane.starts_with (kCode) && pane != kCode;
+    bool  isExtraMemory = pane.starts_with (L"memory") && !IsLog (pane) && pane != GetMemoryPaneId (1);
+
+
+
+    return IsOpenedLater (pane) || IsLog (pane) || pane == kHeatRanges || isExtraCode || isExtraMemory || pane.starts_with (s_kpszDiagnosticsPrefix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerLayout::FormatBasicOpened
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1090,9 +1109,9 @@ DebuggerLayout::Orientation DebuggerLayout::GetOrientation (SIZE window, SIZE mo
 //  Each split is a fraction of its parent, so it fits a monitor of any size.
 //  A group with no pane open is hidden, and its neighbor fills the space.
 //
-//  Landscape has three columns, with the logs and the tall device panels in
-//  the middle one. Portrait has two, with those panes in a band across the
-//  bottom. The short device panels are in a strip under the code in both.
+//  Landscape has three columns, with the logs, the tall device panels, and the
+//  profiler in the middle one. Portrait has two, with those panes in a band
+//  across the bottom. The short device panels are in a strip under the code in both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1153,11 +1172,6 @@ DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
     }
 
     AddMissing (layout);
-
-    //  The profiler floats over the middle of the window, where it has room
-    //  for its columns; FloatingPanes::GetDefaultRect places it.
-    (void) layout.Float (kProfiler, std::wstring(), RECT {});
-
     return layout;
 }
 
@@ -1165,7 +1179,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
 
 
 
-////
+////////////////////////////////////////////////////////////////////////////////
 //
 //  DebuggerLayout::GetCommandBarDock
 //

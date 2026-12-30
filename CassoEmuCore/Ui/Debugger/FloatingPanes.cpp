@@ -1199,8 +1199,7 @@ std::wstring IFloatingPanesHost::GetMonitorKey (const RECT & rectPx) const
 //  FloatingPanes::GetDefaultRect
 //
 //  A floating window with no saved place opens over the middle of the
-//  debugger window, in proportion to it: the owner's arrangement of
-//  2026-12-18 for the profiler.
+//  debugger window, in proportion to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1270,7 +1269,7 @@ void FloatingPanes::Float (const std::wstring & key)
         rect = (floating.window == key) ? floating.rectDip : rect;
     }
 
-    //  A window the default layout floats has no saved place yet.
+    //  A floating window can have no saved place yet.
     if (rect.right <= rect.left || rect.bottom <= rect.top)
     {
         rect = GetDefaultRect();
