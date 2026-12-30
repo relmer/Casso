@@ -31,11 +31,11 @@ public:
 
     PrinterCardRom (int slot, PrinterCard & card);
 
-    Byte  Read     (Word address) override;
-    void  Write    (Word address, Byte value) override;
-    Word  GetStart () const override { return m_start; }
-    Word  GetEnd   () const override { return (Word) (m_start + kPageSize - 1); }
-    void  Reset    () override {}
+    Byte  Read      (Word address) override;
+    void  Write     (Word address, Byte value) override;
+    Word  GetStart  () const override { return m_start; }
+    Word  GetEnd    () const override { return (Word) (m_start + kPageSize - 1); }
+    void  Reset     () override {}
     bool  TryPeekIo (Word address, Byte & value) override;
 
 private:

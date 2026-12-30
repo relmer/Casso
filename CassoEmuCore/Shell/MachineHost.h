@@ -101,16 +101,16 @@ public:
 
     //  The parts a machine may or may not have, rebuilt on every machine
     //  switch. Null is a real answer for all but the CPU and the Prng.
-    EmuCpu                  * GetCpu            () noexcept { return m_parts.cpu.get(); }
-    Prng                    * GetPrng           () noexcept { return m_parts.prng.get(); }
-    Apple2eMmu              * GetMmu            () noexcept { return m_parts.mmu.get(); }
-    Apple2cRomBank          * GetApple2cRomBank () noexcept { return m_parts.apple2cRomBank.get(); }
-    AppleMouse              * GetMouse          () noexcept { return m_parts.mouse.get(); }
-    ICpuClockScaler         * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
-    SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
-    ZRam                    * GetZRam           () noexcept { return m_parts.zram.get(); }
-    PremiumSoftCard         * GetPremiumSoftCard () noexcept { return m_parts.premiumSoftCard.get(); }
-    VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
+    EmuCpu           * GetCpu             () noexcept { return m_parts.cpu.get(); }
+    Prng             * GetPrng            () noexcept { return m_parts.prng.get(); }
+    Apple2eMmu       * GetMmu             () noexcept { return m_parts.mmu.get(); }
+    Apple2cRomBank   * GetApple2cRomBank  () noexcept { return m_parts.apple2cRomBank.get(); }
+    AppleMouse       * GetMouse           () noexcept { return m_parts.mouse.get(); }
+    ICpuClockScaler  * GetAccelerator     () noexcept { return m_parts.accelerator.get(); }
+    SiriusJoyport    * GetJoyport         () noexcept { return m_parts.joyport.get(); }
+    ZRam             * GetZRam            () noexcept { return m_parts.zram.get(); }
+    PremiumSoftCard  * GetPremiumSoftCard () noexcept { return m_parts.premiumSoftCard.get(); }
+    VideoTiming      * GetVideoTiming     () noexcept { return m_parts.videoTiming.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_parts.cpu.get(); }
     const Prng            *  GetPrng           () const noexcept { return m_parts.prng.get(); }
@@ -133,7 +133,7 @@ public:
 
     //  The card in a //e's auxiliary slot; null for Apple's.
     void  SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard>       card);
-    void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
+    void  SetVideoTiming     (std::unique_ptr<VideoTiming>           videoTiming);
 
     //  Replaces the memory bus with an empty one for a machine switch.
     void  ResetMemoryBus    ();
