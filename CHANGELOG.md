@@ -24,6 +24,7 @@ Entries before versioning was introduced use dates only.
 
 - Boot CP/M disks for their thumbnails and boot results, on an Apple with a
   SoftCard or a Z-RAM.
+- Mark CP/M data disks as not bootable without booting them.
 
 ### Fixed
 

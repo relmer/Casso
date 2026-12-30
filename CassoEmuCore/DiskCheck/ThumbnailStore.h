@@ -20,6 +20,8 @@
 //  The version is the boot check's revision when the record was written.
 //  Raise kVersion when a change to the boot check changes the verdict for
 //  some images; a booted thumbnail with an older record is then booted again.
+//  When only the images with one verdict can change, add a rule for them to
+//  ThumbnailStore::IsCurrent, so the rest aren't booted again.
 //
 //  A disk the boot check didn't test, as one for hardware Casso doesn't
 //  emulate, has a record and no thumbnail.
@@ -28,7 +30,8 @@
 
 struct ThumbnailRecord
 {
-    static constexpr int  kVersion = 3;
+    static constexpr int  kVersion       = 3;
+    static constexpr int  kVersionNoZ80s = 2;     // the last boot check with no machine that has a Z-80 card
 
     std::string  verdict;
     std::string  machine;
@@ -116,8 +119,10 @@ public:
     //  thumbnail is written only by the process that has it in view.
     static bool     IsUserChange (const std::filesystem::path & file);
 
-    //  Whether a record is from the current boot check. A thumbnail the
-    //  user set has no boot result, so its record is always current.
+    //  Whether a record is from the current boot check, or from the one
+    //  before it with a result that hasn't changed: any but that of a disk
+    //  for a Z-80 card. A thumbnail the user set has no boot result, so its
+    //  record is always current.
     static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
 
     //  A record from the cache or the stream. A record with no version is

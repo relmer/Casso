@@ -7,6 +7,7 @@
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
+#include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -23,8 +24,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  stores, and the file-system check of each image a Full Send saves. A disk
 //  with bookkeeping damage that boots has the verdict Bad in its manifest
 //  row, the window and the activity line, and has a repaired copy with the
-//  verdict OK. A raw capture has no verdict of damage. A copy-protected disk
-//  that boots has no standard file system and counts as complete.
+//  verdict OK. A CP/M data disk is not booted. A raw capture has no verdict
+//  of damage. A copy-protected disk that boots has no standard file system
+//  and counts as complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -209,6 +211,52 @@ public:
         Assert::IsTrue  (analysis.verdict == FileSystemVerdict::Ok, FileSystemCheck::FormatVerdict (analysis.verdict).c_str());
     }
 
+
+    //  A CP/M data disk has nothing to boot, so no machine is built, and its
+    //  result is stored with no thumbnail.
+    TEST_METHOD (ACpmDataDisk_IsNotBootable_WithNoMachineBuilt)
+    {
+        BootWorkerRig               rig;
+        int                         builds    = 0;
+        ExplorerBootWorker          worker    (rig.store, [&builds] (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+        {
+            builds++;
+
+            return BootWorkerRig::BuildFromFixtures (machineId, outBuilt, outError);
+        });
+        std::wstring                path      = TextEncoding::NarrowToWide (BootWorkerRig::GetPath ("0001.dsk"));
+        std::vector<Byte>           blank;
+        std::vector<Byte>           disk;
+        std::vector<Byte>           png;
+        FilePayload                 payload;
+        ThumbnailRecord             record;
+        ExplorerBootWorker::Result  result;
+        bool                        isUserSet = false;
+
+
+
+        CpmVolume::WriteBlank (blank);
+        payload.bytes.assign (128, 'A');
+        AssertSucceeded (CpmVolume (blank).Write (FilePath::Parse ("NOTES.TXT"), payload, disk));
+
+        rig.AddImage         ("0001.dsk", disk);
+        rig.AddManifest      ("0001.dsk", FullSendManifest::kStatusSent);
+        worker.SetLimits     (BootWorkerRig::MakeLimits());
+        worker.SetManifestIo (&rig.io);
+
+        result = worker.Check (path, "Apple //c (ROM 0)");
+
+        Assert::AreEqual (0, builds, L"No machine is built");
+        Assert::IsTrue   (result.hasReport);
+        Assert::IsTrue   (result.verdict == BootVerdict::NotBootable);
+        Assert::IsTrue   (result.isComplete, L"No failure sound");
+        Assert::AreEqual (std::string (BootProbe::GetVerdictName (BootVerdict::NotBootable)), rig.ReadRow().boot);
+
+        AssertSucceeded  (rig.store.Find (path, png, record, isUserSet));
+        Assert::IsTrue   (png.empty());
+        Assert::AreEqual (std::string (BootProbe::GetVerdictName (BootVerdict::NotBootable)), record.verdict);
+        Assert::AreEqual (std::string ("The disk is a CP/M data disk, with no system on tracks 0 to 2."), record.reason);
+    }
 
     //  The same damage on a raw capture, as a copy-protected disk's odd DOS
     //  bookkeeping is: the capture has no verdict of damage, and is
