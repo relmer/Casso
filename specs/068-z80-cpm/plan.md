@@ -137,7 +137,7 @@ scripts/GenerateZ80Vectors.py, RunHarteTests.ps1 -Cpu z80, RunZ80Exercisers.ps1
 
 ### Boot check
 
-- `UnemulatedHardware::Find` stops returning the Z-80 reason for a CP/M system disk.
+- `UnemulatedHardware::Find` stops returning the Z80 reason for a CP/M system disk.
 - The boot check builds a machine with a Z80 card for a disk `IsCpmSystem` accepts: a //e with a SoftCard, or a //c with a Z-RAM Ultra 3 when the check is for a //c.
 - `BootProbe::Judge` reports booted for a text screen whose last line is a CP/M prompt.
 
@@ -197,7 +197,8 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 - `Breakpoint` gets `processor`, `M6502` by default. A saved breakpoint has `"cpu": "z80"` for the Z80 and no key for the 6502 (FR-061).
 - `BreakpointTable` gets a second address bitmap for Z80 breakpoints. `IsAddressHit` and `TryMatchBeforeInstruction` have Z80 versions, so the 6502's check is the same one load.
 - `BP 0100` sets a breakpoint for the current processor. `BP Z80:0100` and `BP MAIN:0100` select the processor whichever is current. The list, the dialog, and the gutter have the processor for each entry.
-- The kinds for the Z80 are the address breakpoint and the register condition. Opcode, `BRK`, interrupt, disk, and Applesoft BASIC breakpoints are the 6502's.
+- The kinds for the Z80 are the address breakpoint, the register condition, and the opcode breakpoint. `BRK`, interrupt, disk, and Applesoft BASIC breakpoints are the 6502's.
+- A Z80 opcode breakpoint is one opcode with its prefix: `76`, `CB 46`, `ED B0`, `DD 21`, `FD 21`, `DD CB 46`, or `FD CB 46`. For the last two the opcode is the fourth byte of the instruction. `BreakpointTable` gets a 256-bit set for each of the seven prefix groups, and a Z80 instruction is checked against the set for its prefix. `BPO Z80:ED B0` sets one, and the Breakpoint dialog's opcode field takes the same bytes when the processor is the Z80.
 - In a condition, a log message, and an action, a register is one of the breakpoint's processor. The Z80's are `A F B C D E H L`, `AF BC DE HL`, `AF' BC' DE' HL'`, `IX IY SP PC`, `I R`, `IM`, `IFF1`, `IFF2`, and the flags `SF ZF HF PF NF CF`. `X`, `Y`, and `P` in a Z80 condition are an error, reported once as for any condition that can't be evaluated.
 - A memory breakpoint or watchpoint is at an Apple address and stops for either processor (FR-062). One set with a `Z80:` address is stored at the translated Apple address. On a Premium SoftCard IIe a `Z80:` address is in auxiliary memory, and the card reports its reads and writes to the watch sink, because they don't go through `MemoryBus`.
 - `StopEvent` gets `processor`, so the stop text and the channel's reply have the processor that ran the instruction.
@@ -209,7 +210,7 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 - Step over on a call, a restart, or a repeating block instruction ends when the Z80's PC is the address after the instruction and the stack pointer is back at its level.
 - Step into ends before the next instruction of the current processor. On an exclusive card it also ends before the first instruction of the other processor when control passes, and the current processor changes to that one (FR-064). On a Premium SoftCard IIe the other processor's instructions run through, which is the advance by the time the step took (FR-065). If the current processor stops, as the Z80 does at a load of I, the step ends at the other one's next instruction.
 - Step over on the write that passes control runs the other processor's turn and ends at the instruction after the write (FR-064).
-- The call-stack record is the 6502's. A Z80 step out ends on the stack pointer, as a 6502 step out does where the record has no frame.
+- A Z80 step out ends on the stack pointer, as a 6502 step out does where the call-stack record has no frame.
 - A step by source line, the step filter, and the C steps are for the 6502. A step from Z80 code is by instruction.
 - `RunRequest` gets `processor`, used for `untilPc` and the skip range.
 
@@ -220,7 +221,7 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 - `ReplayStep` and `TraceRecord` get the processor and the Z80's registers. `TraceRowText` writes a Z80 row with the Z80 disassembly and the register columns `AF BC DE HL SP IX IY`. `TraceFinder` matches the Z80's registers on Z80 rows.
 - The rows of the two processors are in one trace, in the order the instructions ran. With a SoftCard or a Z-RAM they are in blocks, because one processor runs at a time. With a Premium SoftCard IIe each 6502 row is followed by the Z80 rows that ran in that instruction's time.
 - `TraceEntryFilter` gets a processor choice of both, 6502, or Z80, applied before the skipped routines and the condition. The skipped routines are followed on 6502 rows only, and a Z80 row inside one passes. `TraceRowMap` maps the rows that pass, as it does for a condition today, and `TraceFinder` searches only those rows. A saved trace has the rows the pane lists.
-- The Trace pane gets a list labeled "Show:" with "Both processors", "6502" or "65C02", and "Z-80". It is hidden when `HasZ80` is false, and the choice is saved with the pane's layout. The labels go to the owner with T084.
+- The Trace pane gets a list labeled "Show:" with "Both processors", "6502" or "65C02", and "Z80". It is hidden when `HasZ80` is false, and the choice is saved with the pane's layout. The labels go to the owner with T084.
 - `TraceLookahead` for the Z80 disassembles forward from the PC and ends at the first jump, call, or return that it can't follow without running. It doesn't simulate.
 
 #### History
@@ -232,13 +233,14 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 #### Panes
 
 - `DebuggerViewSnapshot` is built for the current processor. For the Z80:
-  - Disassembly: lines from `Z80Disassembler` over the Z80 image, with branch arrows from the targets and the breakpoint gutter for Z80 breakpoints. No symbols, source lines, operand tips, or instruction effects, because those tables are for Apple addresses and the 6502 (FR-068).
+  - Disassembly: lines from `Z80Disassembler` over the Z80 image, with branch arrows from the targets, the breakpoint gutter for Z80 breakpoints, labels and operand names from the Z80's symbols, operand tips, and the effect of the instruction at the PC. No source lines, because the source maps are for 6502 programs (FR-068).
   - Registers: `AF BC DE HL`, `AF' BC' DE' HL'`, `IX IY SP PC`, `I R IM IFF1 IFF2`, each editable, with the changed-value color from a history for each processor.
   - Flags: `S Z Y H X P/V N C`. `Y` and `X` are bits 5 and 3.
   - Stack: words from the Z80's `SP` up, in the Z80 space, with no call annotations.
 - The memory panes are Apple addresses as today, and their bank list gets `Z80`.
-- Call Stack, Source, Applesoft BASIC, C, and the soft registers are as for a 6502 stop outside such a program (FR-068).
-- The control: a list labeled "Processor:" with "6502" or "65C02", and "Z-80", on the debugger's toolbar. It is hidden when `HasZ80` is false. A command in the Debug menu and a key change it, and the status bar has the processor that has control. The labels go to the owner with T084.
+- Call Stack has the current processor's frames.
+- Source, Applesoft BASIC, C, and the soft registers are as for a 6502 stop outside such a program (FR-068).
+- The control: a list labeled "Processor:" with "6502" or "65C02", and "Z80", on the debugger's toolbar. It is hidden when `HasZ80` is false. A command in the Debug menu and a key change it, and the status bar has the processor that has control. The labels go to the owner with T084.
 
 #### Console and channel
 
@@ -250,21 +252,42 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 
 - `Z80Card`, `ZRam`, and `PremiumSoftCard` implement `IDiagnosticsProvider`: which processor has control, the turns and instructions of each, the control page, the Z-RAM's bank register and clock registers, and the Premium card's register.
 
+#### Symbols
+
+- `DebugSession` gets a second `SymbolTable` for Z80 addresses. The console's symbol commands, the Symbols pane, the Add symbol dialog, and a name in an expression use the table of the current processor. A name in a breakpoint's condition uses the table of the breakpoint's processor.
+- The Z80's table has a built-in set for CP/M's page zero and entry points: `WBOOT` 0000, `IOBYTE` 0003, `CDISK` 0004, `BDOS` 0005, `FCB` 005C, `FCB2` 006C, `DBUFF` 0080, and `TPA` 0100. The entries of the BIOS jump table are added when CP/M is in memory, from the address in the jump at 0000: `BOOT`, `WBOOT`, `CONST`, `CONIN`, `CONOUT`, `LIST`, `PUNCH`, `READER`, `HOME`, `SELDSK`, `SETTRK`, `SETSEC`, `SETDMA`, `READ`, `WRITE`, `LISTST`, and `SECTRAN`.
+- `SymbolFileReader` gets the `.SYM` file that Digital Research's MAC, RMAC, and LINK write and Microsoft's L80 can write: pairs of a four-digit hex address and a name. The format is checked against a file made by each tool before the reader is written. A symbol file loaded while the current processor is the Z80 goes into the Z80's table.
+- A Z80 symbol file is not looked for beside a disk image. The user loads it.
+
+#### Call stack
+
+- `Z80CallStackRecorder` makes the Z80's frames from the instructions `MachineRunner::StepOneCoprocessor` runs: a frame for `CALL`, a conditional `CALL` that is taken, `RST`, and an interrupt that is taken, removed by a `RET` of any kind when the stack pointer is above the frame's. A load of `SP`, and a `POP` or an `EX (SP),HL` that removes or replaces a return address, are handled as `CallStackRecorder` handles the 6502's.
+- `CallStackHistory` and the rebuild job get the processor, so the Z80's stack is right after a step back or a move in the history.
+- A frame's text is the Z80 address and the name from the Z80's symbols. A click on a frame goes to that address in the Disassembly pane.
+- On a SoftCard or a Z-RAM, the bottom of the Z80's stack is a frame for the 6502 code that passed control, and a 6502 turn that CP/M calls is a frame on the 6502's stack. The pane lists the current processor's stack.
+
+#### Operand tips and instruction effects
+
+- `ShadowZ80` runs one instruction on a copy of the Z80's registers with the machine's Z80 core, over the Z80's memory image, and collects the writes, the reads, and the port accesses without changing the machine, as `ShadowCpu` does for the 6502.
+- `InstructionEffect` gets a Z80 `Format`: the registers and flags that changed, the memory written, a push with its value and return address, and the new `PC` for a jump, a call, or a return. A repeating block instruction has the effect of one repetition.
+- An operand tip for a memory operand, `(HL)`, `(BC)`, `(DE)`, `(IX+d)`, `(IY+d)`, `(nn)`, or `(SP)`, has the address, its symbol, and the byte or word there. A tip for a jump or a call has the target and its symbol. A tip for `IN` or `OUT` has the port number only, because a read would change the device.
+
+#### Heat map
+
+- A fetch by the Z80 is counted as an execution at the address its memory is at: the translated Apple address on a SoftCard or a Z-RAM, and auxiliary memory on a Premium SoftCard IIe. The card reports each fetch to `IFetchSink`.
+- The heat map's bank list gets `Z80`, which lists the same counts in the order of Z80 addresses, with names from the Z80's symbols.
+
 #### Not in this feature
 
-- Symbols and labels for Z80 addresses.
-- A call stack for Z80 code.
-- Operand tips and instruction effects for Z80 instructions.
-- Opcode breakpoints for the Z80.
-- The heat map's execution counts by Z80 address. Reads and writes by a SoftCard's or a Z-RAM's Z80 are counted at their Apple addresses today.
+- Source lines for Z80 code.
 
 #### Decisions for the owner
 
 1. The Premium SoftCard IIe's Z80 runs one instruction for each machine step, in place of a batch inside the 6502's step.
 2. `Z80:` is the address prefix, an address with no prefix is the current processor's, and a register in a condition is one of the breakpoint's processor.
 3. The trace has the Z80's main registers and not the alternates, `I`, or `R`.
-4. The list under "Not in this feature".
-5. The command is `CPU`, and the control's label is "Processor:".
+4. The Z80 gets symbols, a call stack, operand tips, instruction effects, opcode breakpoints, and execution counts in the heat map, which the owner asked for 2026-12-30.
+5. The command is `CPU`, and the control's label is "Processor:". The processor is written "Z80" in every label, with no hyphen.
 6. The Trace pane's processor list, which the owner approved 2026-12-30: one trace with the rows of both processors, and a "Show:" list to limit it to one.
 
 ## Risks
