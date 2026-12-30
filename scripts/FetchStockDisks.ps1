@@ -14,8 +14,8 @@
     for the scenario case that runs Kermit. It is not Apple's, but it contains
     ProDOS, so it is not committed either.
 
-    Commercial disks of third parties, Gutenberg, Jr., the Wizardry scenario
-    disks and Zork I, are fetched outside the tree, into
+    Commercial disks of third parties, Gutenberg, Jr., the Wizardry disks and
+    Zork I, and the Apple Pascal disks are fetched outside the tree, into
     `%USERPROFILE%\Downloads\Casso\TestDisks` or the folder CASSO_TEST_DISKS is
     set to, where the scenario cases read them.
 
@@ -191,6 +191,176 @@ $assets = @(
        Size      = 143360
        Sha1      = '8BBF47DCE65AB672928AC16FE31E883AFCF36F8A'
        Desc      = 'Apple Pascal 1.3, APPLE1: boot disk' },
+
+    #  The rest of the Apple Pascal disks, for the Pascal debugging cases and
+    #  BuildPascalFixtures.ps1. The archive's 1.2 boot disk has a damaged
+    #  editor, so this is the repaired copy beside it, whose editor equals the
+    #  one on APPLE0:. The 1.0 boot disk has a past user's work file on it.
+    @{ RepoName  = 'apple-pascal-1.0-apple0.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.0_0.DSK'
+       Size      = 143360
+       Sha1      = '8073548CB53E2F84C0FC94F9ADB98E1F77701F5C'
+       Desc      = 'Apple Pascal 1.0, APPLE0: compiler disk' },
+
+    @{ RepoName  = 'apple-pascal-1.0-apple1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.0_1.DSK'
+       Size      = 143360
+       Sha1      = '27156D55C42CC5C0A4D64BB4A38C3AA75300D905'
+       Desc      = 'Apple Pascal 1.0, APPLE1: boot disk' },
+
+    @{ RepoName  = 'apple-pascal-1.0-apple2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.0_2.DSK'
+       Size      = 143360
+       Sha1      = 'CAF7A075E5046E2C291D048E053406E645179780'
+       Desc      = 'Apple Pascal 1.0, APPLE2: assembler and linker disk' },
+
+    @{ RepoName  = 'apple-pascal-1.0-apple3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.0_3.DSK'
+       Size      = 143360
+       Sha1      = '345F6CDCA1E65F8DACF88BBBD2F62AAAEBF0F8B7'
+       Desc      = 'Apple Pascal 1.0, APPLE3: utilities disk' },
+
+    @{ RepoName  = 'apple-pascal-1.1-apple0.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.1_0.dsk'
+       Size      = 143360
+       Sha1      = '4BB99D9D91F2486EEF8964A36B467C69BD35727E'
+       Desc      = 'Apple Pascal 1.1, APPLE0: compiler disk' },
+
+    @{ RepoName  = 'apple-pascal-1.1-apple1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.1_1.dsk'
+       Size      = 143360
+       Sha1      = '1CBB3BFC0D1157D0AA9442A2E0702C4B17F8FD40'
+       Desc      = 'Apple Pascal 1.1, APPLE1: boot disk' },
+
+    @{ RepoName  = 'apple-pascal-1.1-apple2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.1_2.dsk'
+       Size      = 143360
+       Sha1      = '6AA55B582AFA91ABB950EC57ACA7A0A2FEB2752B'
+       Desc      = 'Apple Pascal 1.1, APPLE2: assembler and linker disk' },
+
+    @{ RepoName  = 'apple-pascal-1.1-apple3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.1_3.dsk'
+       Size      = 143360
+       Sha1      = '11EE20129E7CDC08B36DE6D50F3048E8DD4637A0'
+       Desc      = 'Apple Pascal 1.1, APPLE3: utilities disk' },
+
+    @{ RepoName  = 'apple-pascal-1.2-apple0.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.2_0.DSK'
+       Size      = 143360
+       Sha1      = 'B9088C9B6763C33F55367478F572232D44EA9C0B'
+       Desc      = 'Apple Pascal 1.2, APPLE0: compiler disk' },
+
+    @{ RepoName  = 'apple-pascal-1.2-apple1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.2_1%20Patched.DSK'
+       Size      = 143360
+       Sha1      = '6876D52486962E53B72523F6BAC64F495B30A8FD'
+       Desc      = 'Apple Pascal 1.2, APPLE1: boot disk' },
+
+    @{ RepoName  = 'apple-pascal-1.2-apple2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.2_2.DSK'
+       Size      = 143360
+       Sha1      = '28E109E508F73CB03BFE7A13258B170E286F3E64'
+       Desc      = 'Apple Pascal 1.2, APPLE2: assembler and linker disk' },
+
+    @{ RepoName  = 'apple-pascal-1.2-apple3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/programming/pascal/ucsd/UCSD%20Pascal%201.2_3.DSK'
+       Size      = 143360
+       Sha1      = '0068FF3A198DD7B50A0995C15BFDE068D9FE6656'
+       Desc      = 'Apple Pascal 1.2, APPLE3: utilities disk' },
+
+    #  This image has seven damaged bytes in SYSTEM.COMPILER, and the compiler
+    #  reports errors in correct programs. APPLE2's copy is not damaged.
+    @{ RepoName  = 'apple-pascal-1.3-apple0.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za'
+       UrlPath   = '/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE0%3A%20680-0282-A.dsk'
+       Size      = 143360
+       Sha1      = '58023A7E41623250213B9AB60B47798DCAB00031'
+       Desc      = 'Apple Pascal 1.3, APPLE0: compiler disk' },
+
+    @{ RepoName  = 'apple-pascal-1.3-apple2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za'
+       UrlPath   = '/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE2%3A%20680-0284-A.dsk'
+       Size      = 143360
+       Sha1      = 'F46B04BDA181CB0B6C79088D0F9EFA8DD5B1DB83'
+       Desc      = 'Apple Pascal 1.3, APPLE2: assembler and linker disk' },
+
+    @{ RepoName  = 'apple-pascal-1.3-apple3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za'
+       UrlPath   = '/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE3%3A%20680-0290-A.dsk'
+       Size      = 143360
+       Sha1      = '10D2187111A1CCAB8ED5B8141DB81329E3E30768'
+       Desc      = 'Apple Pascal 1.3, APPLE3: utilities disk' },
+
+    #  The Wizardry I to III boot disks, which have Apple's run-time Pascal
+    #  interpreter.
+    @{ RepoName  = 'wizardry1-boot.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/games/rpg/wizardry/wizardry_I/Wizardry-Proving-Grounds-Original-Boot.dsk'
+       Size      = 143360
+       Sha1      = '06F1ED7820857E88F5270F91C755FF53E2FED5E4'
+       Desc      = 'Wizardry I boot disk' },
+
+    @{ RepoName  = 'wizardry2-boot.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/games/rpg/wizardry/wizardry_II/wizardry_ii_1.dsk'
+       Size      = 143360
+       Sha1      = 'B921B3233AA98EF315A1AAFE00117F8324C2AAB1'
+       Desc      = 'Wizardry II boot disk' },
+
+    @{ RepoName  = 'wizardry3-boot.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/games/rpg/wizardry/wizardry_III/wizardry_iii_1.dsk'
+       Size      = 143360
+       Sha1      = 'CE30D1AE61929BE762DC4C94D3ECEA65C4BB459D'
+       Desc      = 'Wizardry III boot disk' },
 
     #  SOS 1.1 for the Apple ///, for the SOS scenario cases. System Utilities
     #  is the disk the emulator downloads for SOS; System Demo has directory

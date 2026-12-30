@@ -46,6 +46,35 @@ them. Phase 1 reads each interpreter's code in Casso's disassembler and writes
 the row, with the disk it was read from. Casso does not include the
 interpreters.
 
+**Settled** (2026-12-30), from the files on the disks of R-012, read with a
+disassembler, and from fixtures run on 1.0, 1.1, and 1.3. The registers are at
+the same zero-page locations in every Apple II build: BASE $50, MP $52, JTAB
+$54, SEG $56, IPC $58, NP $5A, KP $5C. SP is the 6502's stack pointer, and the
+evaluation stack is page 1.
+
+| Build | File | Fetch | Error, code in A | Segment loader | Segment table | Code |
+|-------|------|-------|------------------|----------------|---------------|------|
+| 1.0 | SYSTEM.APPLE | $D245 | $D1BB | $E426 | $BD9E | main |
+| 1.1 | SYSTEM.APPLE | $D255 | $D1FB | $E4A5 | $BD9E | main |
+| 1.2 | SYSTEM.APPLE | $D266 | $D1FB | $E4BA | $BD9E | main |
+| 1.2, 128K | 128K.APPLE on APPLE3 | $D284 | $D210 | $E77B | $BC9E | auxiliary |
+| 1.3 | SYSTEM.APPLE | $D28F, $D27C | $D213 | $E500 | $BD9E | main |
+| 1.3, 128K | 128K.APPLE on APPLE3 | $D2B9, $D2A0 | $D231 | $E7CD | $BC9E | auxiliary |
+| run-time | RTSTRP.APPLE on Wizardry I, II, III | $9895 | $97FB | $A6F6 | $948A | main |
+
+- The fetch is `LDA ($58),Y` with Y zero. A byte under $80 is a short constant
+  and stays in the loop. 1.3 has a second fetch for the byte after a short
+  constant, so a row has one or two fetch addresses.
+- The opcode table is one page of words at $D000, or at $9600 in the run-time
+  build. The search (FR-001d) finds the table by its two runs of 16 equal
+  entries, SLDL and SLDO, and reads the rest from the handlers: MP from SLDL,
+  BASE from SLDO, the segment table from LDE, the loader from CXP, and the
+  error routine from the short branches before it.
+- The Wizardry disks have Apple's run-time interpreter and not a changed copy.
+  II and III have the same file. I's differs from it only in filler past the
+  code. One row matches all three.
+- The table on the 1.0 boot disk's interpreter is the same as APPLE3's.
+
 ## R-002 Stopping at p-code and line boundaries
 
 **Decision**: `PascalStopMonitor` tests breakpoints and steps at the fetch
@@ -79,6 +108,27 @@ option. An execution error reports the same segment, procedure, and offset.
 **Confirm**: column positions, the page headings the `P` option inserts, and
 how an include file and a unit's interface section appear, for each compiler
 in scope. Phase 1 compiles the fixtures with each and checks in the listings.
+
+**Settled** (2026-12-30) from the listings of every fixture and version, which
+are the same in 1.0 to 1.3 except where the code differs. A line is: the line
+number in columns 1 to 6, the segment in 7 to 10, the procedure in 11 to 15, a
+colon, `D` or the nesting level, the offset right-aligned in 17 to 22, a space,
+and the text.
+
+- A listing starts at the line where `L+` takes effect, so its first line
+  number can be more than 1.
+- A unit's interface section is repeated in the listing of a program that uses
+  it, with the unit's segment number, before the line with the `USES`.
+- An included file's lines are numbered with the program's. The line with the
+  `I` option comes before them and again after them, and the first copy has the
+  line number of the line before it.
+- A compile without `P` options has no page headings.
+- The lead in R-016 is confirmed: `TOTAL := TOTAL + SUM MOD 1000` is at 32 and
+  the `END` after it at 34, but the statement's code goes on to 43.
+- A declaration's offset is the first word of its variables. A program's first
+  variable is at word 3, and a function's first parameter is at word 3, after
+  its result.
+- With `L+`, the listing is SYSTEM.LST.TEXT on the boot volume.
 
 ## R-004 Variables from a listing
 
@@ -205,6 +255,11 @@ point in history.
 **Confirm**: the mark stack's field order in each interpreter. The UCSD
 manual's figure lists MSSTAT, MSDYN, MSJTAB, MSSEG, MSIPC, and MSSP.
 
+**Settled** (2026-12-30): the same in every Apple II build. From MP, in bytes:
+static link 0, dynamic link 2, caller's JTAB 4, caller's SEG 6, caller's IPC 8,
+caller's SP 10. The word at offset n is at MP + 10 + 2n, for a local and for a
+global from BASE.
+
 ## R-009 Versions
 
 **Decision**: `PCodeDisassembler` takes a dialect: Apple II (1.0 to 1.3) or
@@ -216,6 +271,13 @@ that is running select the dialect.
 1.0 and of Apple /// Pascal are read from Apple's manuals in phase 1. If 1.0
 equals 1.1 at the p-code level, both use one table.
 
+**Settled** (2026-12-30): the code of 1.1, 1.2, and 1.3 is the same for every
+fixture, byte for byte. 1.0 has the same opcodes. Its code differs where the
+standard procedures or the call that starts a unit do, and in the bytes past
+the end of a procedure. One table serves all four. From 1.1 on, a segment's
+place in the dictionary is not its number, which is in the low byte of the
+segment information word.
+
 ## R-010 Segments in memory
 
 **Decision**: `PascalSegmentTable` lists the loaded segments from the
@@ -224,6 +286,13 @@ procedure dictionary at its end. The 128K builds are read in auxiliary memory
 and the Apple /// in extended memory, through the target's bank access.
 
 **Confirm**: where each interpreter records a loaded segment's address.
+
+**Settled** (2026-12-30): the table has one word per segment number at the
+address in R-001's table. The word is the address of the segment's last word,
+which has the segment number and the procedure count. A released segment's
+address stays in the table, so the count at the table's address less 128 has to
+be nonzero for the segment to be loaded. SYSCOM's table of units, blocks, and
+lengths is at $BE40 on 1.1.
 
 ## R-011 User labels
 
@@ -273,6 +342,28 @@ can't fail for lack of a compiler.
 version, that is written here and the owner chooses whether the version
 stays in scope.
 
+**Settled** (2026-12-30): every version has an address.
+
+| Version | Source |
+|---------|--------|
+| 1.0, 1.1, 1.2 | `images/programming/pascal/ucsd/` on the Asimov archive's mirror, `UCSD Pascal 1.x_n` |
+| 1.3 | `Apple II Diskware/Pascal/` on mirrors.apple2.org.za |
+| Wizardry I, II, III | `images/games/rpg/wizardry/` on the same mirror |
+| Apple /// 1.0, 1.1, 1.2 | `images/apple3/programming/pascal/` on the same mirror (for T105) |
+
+- 1.1 on both archives is the same, bytes for bytes.
+- 1.2's APPLE1 has a damaged editor. The repaired copy beside it is used.
+- 1.3's APPLE0 has seven damaged bytes in SYSTEM.COMPILER, at $8135, and
+  reports errors in correct programs. APPLE2's copy is not damaged.
+- 1.3's 64K system compiles the fixtures with the `S+` option. Without it the
+  compiler's stack overflows.
+- 1.0's compile with a listing does write the code file, so R-016's lead is not
+  confirmed, and FR-088 has no exception.
+- No code file has a segment from Apple's library in it.
+- `CassoCli debug` types with `KEY` and waits for a prompt with a conditional
+  `BPMW` on the screen's cells, on an Apple2Plus with 40 columns. A compile is
+  about 5 seconds in a Release build.
+
 ## R-013 Profiler
 
 **Decision**: `PascalProfileObserver` attributes cycles to the Pascal
@@ -309,6 +400,11 @@ the file: it misses a segment loaded before the debugger opened.
 
 **Confirm**: that a p-code segment's bytes in memory equal the file's, and
 which bytes the loader changes in a segment with an assembly procedure.
+
+**Settled** (2026-12-30): the bytes in memory equal the file's for every loaded
+segment of `loops`, `asmcall`, and `segments` on 1.0, 1.1, and 1.3. An assembly
+procedure with no relocation entries is equal too. A segment has to be
+hashed while it is loaded: `SETUP`'s memory has `REPORT`'s code after it ends.
 
 A segment that doesn't match a file on a mounted volume, such as one whose disk was
 removed, is identified by its hash alone and debugs as decompiled Pascal from
@@ -348,9 +444,8 @@ not a settled fact.
 **Compiling the fixtures (T004, T005)**
 
 - On 1.0, a compile with a listing does not close the code file, so there is
-  no code file from that compile. If Casso sees the same, 1.0 has no listing
-  and debugs as decompiled Pascal only. **Open, for the owner** if confirmed:
-  FR-088 would need an exception for 1.0's listings.
+  no code file from that compile. **Not confirmed**: with the code file typed
+  at the prompt and `L+` in the source, 1.0 writes both, and the programs run.
 - A Pascal file name is at most 15 characters with its suffix, so a listing
   is `LOOPS.LST.TEXT`, not a longer name. 1.3's compiler asks for a listing
   file even with `$L` in the source.

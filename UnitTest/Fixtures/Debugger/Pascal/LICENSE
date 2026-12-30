@@ -1,0 +1,7 @@
+The programs in this folder were written for Casso's test suite and are under
+the repository's license.
+
+The code files and listings in the version folders were made from them by
+Apple Pascal's compiler, assembler, and linker, with
+scripts/BuildPascalFixtures.ps1. They are tool output. No code file has a
+segment from Apple's library in it, and none of Apple's software is here.

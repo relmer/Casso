@@ -783,8 +783,9 @@ card's anchor and text on screen.
 - **Decompiled text of a commercial program is the user's to read.** Casso
   does not distribute any.
 - **The listing's format is the one UCSD Pascal documents**: line, segment,
-  procedure, a `D` or a nesting level, and an offset. This is to be confirmed
-  against listings that each version in scope writes, during planning.
+  procedure, a `D` or a nesting level, and an offset. The listings of Apple
+  Pascal 1.0 to 1.3 have this format. The Apple /// versions are to be checked
+  when their fixtures are built.
 - **Positions are by line.** The listing has one offset per line, so there is
   no step by statement within a line.
 - **Apple's system disks are not distributed with Casso.**

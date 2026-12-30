@@ -1,0 +1,164 @@
+(*$S+,L+*)
+PROGRAM TYPES;
+CONST NAMELEN = 12;
+      LOW = -5;
+TYPE COLOR = (RED, GREEN, BLUE, WHITE);
+     SMALL = 0..15;
+     COLORS = SET OF COLOR;
+     NAME = STRING[NAMELEN];
+     VECTOR = ARRAY[1..5] OF INTEGER;
+     GRID = ARRAY[0..2, 1..4] OF INTEGER;
+     LETTERS = PACKED ARRAY[0..7] OF CHAR;
+     FLAGS = PACKED ARRAY[0..15] OF BOOLEAN;
+     KIND = (CIRCLE, OBLONG);
+     FIGURE = RECORD
+                TITLE : NAME;
+                CASE WHAT : KIND OF
+                  CIRCLE : (RADIUS : REAL);
+                  OBLONG : (WIDTH, HEIGHT : INTEGER)
+              END;
+     PACKDATE = PACKED RECORD
+                  MONTH : 0..12;
+                  DAY : 0..31;
+                  YEAR : 0..100
+                END;
+     LINK = ^NODE;
+     NODE = RECORD
+              VALUE : INTEGER;
+              NEXT : LINK
+            END;
+VAR WHOLE : INTEGER;
+    HUGE : INTEGER[12];
+    RATIO : REAL;
+    READY : BOOLEAN;
+    LETTER : CHAR;
+    TITLE : NAME;
+    HUE : COLOR;
+    NIBBLE : SMALL;
+    PALETTE : COLORS;
+    DIGITS : SET OF CHAR;
+    SCORES : VECTOR;
+    TABLE : GRID;
+    WORD8 : LETTERS;
+    BITS : FLAGS;
+    SHAPE : FIGURE;
+    TODAY : PACKDATE;
+    HEAD : LINK;
+    NOTES : FILE OF INTEGER;
+    PRINTED : TEXT;
+
+PROCEDURE SWAP (VAR A, B : INTEGER);
+VAR T : INTEGER;
+BEGIN
+  T := A;
+  A := B;
+  B := T
+END;
+
+FUNCTION FACT (N : INTEGER) : INTEGER;
+BEGIN
+  IF N <= 1 THEN
+    FACT := 1
+  ELSE
+    FACT := N * FACT (N - 1)
+END;
+
+PROCEDURE OUTER (DEPTH : INTEGER);
+VAR LEVEL : INTEGER;
+    TAG : NAME;
+
+  PROCEDURE INNER (STEP : INTEGER);
+  VAR LOCAL : INTEGER;
+  BEGIN
+    LOCAL := LEVEL + STEP;
+    LEVEL := LOCAL * 2;
+    WHOLE := WHOLE + LOCAL;
+    IF STEP > 0 THEN INNER (STEP - 1)
+  END;
+
+BEGIN
+  LEVEL := DEPTH;
+  TAG := 'OUTER';
+  INNER (2);
+  WRITELN (TAG, ' ', LEVEL)
+END;
+
+PROCEDURE BUILDLIST (COUNT : INTEGER);
+VAR I : INTEGER;
+    ITEM : LINK;
+BEGIN
+  HEAD := NIL;
+  FOR I := 1 TO COUNT DO
+    BEGIN
+      NEW (ITEM);
+      ITEM^.VALUE := I * I;
+      ITEM^.NEXT := HEAD;
+      HEAD := ITEM
+    END
+END;
+
+PROCEDURE SHOWLIST;
+VAR ITEM : LINK;
+BEGIN
+  ITEM := HEAD;
+  WHILE ITEM <> NIL DO
+    WITH ITEM^ DO
+      BEGIN
+        WRITE (VALUE, ' ');
+        ITEM := NEXT
+      END;
+  WRITELN
+END;
+
+PROCEDURE FILLARRAYS;
+VAR I, J : INTEGER;
+BEGIN
+  FOR I := 1 TO 5 DO SCORES[I] := I * 10;
+  FOR I := 0 TO 2 DO
+    FOR J := 1 TO 4 DO
+      TABLE[I, J] := I * 10 + J;
+  WORD8 := 'PASCAL  ';
+  WORD8[7] := '!';
+  FOR I := 0 TO 15 DO BITS[I] := ODD (I)
+END;
+
+BEGIN
+  WHOLE := LOW;
+  HUGE := 123456789012;
+  HUGE := HUGE + 1;
+  RATIO := 3.25;
+  RATIO := RATIO * 2.0 + WHOLE;
+  READY := TRUE;
+  LETTER := 'Q';
+  TITLE := 'CASSO';
+  TITLE := CONCAT (TITLE, ' ', 'II');
+  HUE := BLUE;
+  NIBBLE := 9;
+  PALETTE := [RED, BLUE];
+  IF HUE IN PALETTE THEN PALETTE := PALETTE + [WHITE];
+  DIGITS := ['0'..'9'];
+  READY := LETTER IN DIGITS;
+  FILLARRAYS;
+  WITH SHAPE DO
+    BEGIN
+      TITLE := 'BOX';
+      WHAT := OBLONG;
+      WIDTH := 30;
+      HEIGHT := 40
+    END;
+  TODAY.MONTH := 12;
+  TODAY.DAY := 30;
+  TODAY.YEAR := 82;
+  SWAP (SCORES[1], SCORES[5]);
+  WHOLE := WHOLE + FACT (5);
+  OUTER (3);
+  BUILDLIST (4);
+  SHOWLIST;
+  REWRITE (PRINTED, 'CONSOLE:');
+  WRITELN (PRINTED, TITLE, ' ', RATIO);
+  CLOSE (PRINTED);
+  WRITELN (WHOLE, ' ', HUGE, ' ', ORD (HUE), ' ', NIBBLE);
+  WRITELN (TODAY.MONTH, '/', TODAY.DAY, '/', TODAY.YEAR);
+  WRITELN (SHAPE.TITLE, ' ', SHAPE.WIDTH * SHAPE.HEIGHT);
+  WRITELN ('TYPES DONE')
+END.
