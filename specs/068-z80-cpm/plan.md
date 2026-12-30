@@ -1,6 +1,6 @@
 # Implementation Plan: Z80 and CP/M
 
-**Branch**: `claude/z80-cpm-1d4c01` | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
+**Branch**: `claude/z80-cpm-debugger` | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md)
 
 ## Summary
 
@@ -42,7 +42,7 @@ No violations. The check was repeated after the design below, with the same resu
 ### Documentation (this feature)
 
 ```text
-specs/066-z80-cpm/
+specs/068-z80-cpm/
 ├── spec.md
 ├── plan.md
 ├── research.md

@@ -62,9 +62,8 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
 
 ## R10. Debugger
 
-- **Decision**: No Z80 debugger views. A step executes one Z80 instruction through `StepOne`. The 6502 views read the 6502, which is stopped. The execution trace has 6502 instructions only.
-- **Rationale**: The debugger's current work is on the `Debugger` branch, which this branch doesn't merge. `IZ80DebugInfo` is the seam for a later spec.
-- **When `Debugger` merges** (read at `origin/Debugger` `4c869e49e`):
+- **Decision**: A step executes one Z80 instruction through `StepOne`. The debugger's Z80 views are User Story 8, and `IZ80DebugInfo` is the interface they start from. Until then the 6502 views read the 6502, which is stopped, and the trace has 6502 instructions only.
+- **What moving to `Debugger` needed** (read at `origin/Debugger` `4c869e49e`, moved onto `a63cc17d2`):
   - Its CPU steps are in `MachineRunner`: `StepOne`, `StepOneInstrumented`, `StepOneControlled`, `StepOneWithHook`, `StepOneAsked`, and `StepOneMoved`. Each needs the coprocessor branch from this branch's `MachineHost::StepOne`. `FinishStep` takes the cycles from `cpu.GetLastInstructionCycles()`, which is the 6502's last instruction and not the Z80's.
   - Its breakpoint hook compares the 6502's PC before each step. While the Z80 runs, that PC doesn't change, so a breakpoint there would stop the machine at every step. The hook must be skipped while the Z80 runs.
   - Its saved machine state comes from `IMachineState` on each device. The Z80, `SoftCard`, `ZRam` with its banks, and `Oki6242` need `SaveState` and `LoadState`.
@@ -72,6 +71,8 @@ The hardware facts and where each came from are in [spec.md](spec.md), under Sou
   - `Debugger/Events/MachineEventFeed`, `IoEventLog`, and `HistoryTimeline` are where the switch events, the log, and the processor band go (FR-044). A CP/M boot to `A>` has 72 Z80 turns with a SoftCard and 92 with a Z-RAM II, and the Z80 runs for 0.14 of 4.7 seconds and 0.34 of 6.5, so a band needs a minimum width for a turn.
   - `MemoryBus` is mostly rewritten there. `ReadDevice` and the coprocessor's bus cycles need to be added to it again.
   - `ThumbnailRecord::kVersion` is 3 here. If `Debugger` raised its value too, raise it once more at the merge.
+  - A saved state has a hash of the installed ROMs, so the printer card's firmware is installed as a ROM although reads go to the card.
+  - `Oki6242::PowerCycle` reads the time only when HOLD or REST was set, because a power cycle is journaled before it runs. If a program sets the clock under HOLD or REST and the machine is then power cycled, a replay over that moment can use the wrong clock reading once.
   - `BootCheck::Run` calls `ClaimDiskOwnership` and `ReleaseDiskOwnership` around its threads. Here that code is in `RunOn`.
 
 ## R11. Clean room

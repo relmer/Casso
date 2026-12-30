@@ -1,6 +1,6 @@
 # Feature Specification: Z80 and CP/M
 
-**Feature Branch**: `claude/z80-cpm-1d4c01`
+**Feature Branch**: `claude/z80-cpm-debugger`, based on `Debugger`
 
 **Created**: 2026-12-28
 
@@ -33,6 +33,7 @@ The owner's decisions:
 ### Session 2026-12-30
 
 - Q: Is the Premium SoftCard //e in scope? → A: Yes. The owner's WordStar and FORTRAN-80 disks have its CP/M, so the owner added the card (User Story 7).
+- Q: Which branch is the feature based on? → A: `Debugger`, because Z80 code has to be debuggable. Z80 debugging is now in this spec (User Story 8). `claude/z80-cpm-1d4c01` has the cards on master, without the debugger.
 - Q: What is the tip for a second SoftCard? → A: "Only one SoftCard can be installed." The card works in any free slot, so the tip doesn't mention one.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -151,6 +152,23 @@ A user selects the Premium SoftCard //e for the auxiliary slot of a //e and rest
 3. **Given** a //e with the card, **When** a ProDOS or DOS 3.3 disk boots, **Then** auxiliary memory, 80-column text, and double hi-res work as with an extended 80-column card.
 4. **Given** a //e with the card and a SoftCard in a slot, **When** a CP/M 2.23 disk boots, **Then** it runs on the SoftCard as it does without the Premium SoftCard.
 
+### User Story 8 - Debug Z80 code (Priority: P2)
+
+A user debugs a CP/M program as they debug a 6502 program. When the machine stops while the Z80 has control, the Disassembly pane has Z80 instructions at the Z80's program counter, and the Registers pane has the Z80's registers. The user sets a breakpoint on a Z80 address, steps, and can tell where one processor passes control to the other.
+
+**Why this priority**: CP/M programs run without it, but nobody can find a fault in one without seeing the code that runs.
+
+**Independent Test**: Boot CP/M with a SoftCard, set a Z80 breakpoint at $0100, start `STAT`, and step into its first instructions with the registers and the disassembly on the screen.
+
+**Acceptance Scenarios**:
+
+1. **Given** a machine stopped while the Z80 has control, **When** the user looks at the Disassembly and Registers panes, **Then** they have the Z80's instructions and registers.
+2. **Given** a Z80 breakpoint at $0100, **When** a CP/M program starts, **Then** the machine stops before the program's first instruction. A 6502 instruction at $0100 doesn't stop it.
+3. **Given** the Z80 stopped at a `CALL`, **When** the user steps over, **Then** the machine stops at the instruction after it, also when the 6502 ran during the call.
+4. **Given** the Z80 stopped at the write that passes control, **When** the user steps, **Then** the machine stops at the 6502's next instruction, and the panes change to the 6502.
+5. **Given** history is on, **When** the user steps back from Z80 code, **Then** the registers, memory, and disassembly are those of the moment before.
+6. **Given** a Premium SoftCard //e, where both processors run, **When** the Z80 stops at a breakpoint, **Then** the 6502 stops too, and the user can change the panes to either one.
+
 ### Edge Cases
 
 - A program writes to the SoftCard's slot page while the 6502 runs and no Z80 program is loaded: the Z80 starts where it stopped, or at address 0 after a reset, and runs whatever is there. A reset returns control to the 6502.
@@ -254,11 +272,24 @@ A user selects the Premium SoftCard //e for the auxiliary slot of a //e and rest
 
 #### Debugger, disk check, and settings
 
-- **FR-034**: While the Z80 runs, pause, resume, single-step, and reset MUST work, and a step MUST execute one Z80 instruction. The debugger's 6502 views MUST contain the stopped 6502's state. 6502 breakpoints MUST NOT fire on Z80 addresses. Z80 registers, disassembly, and breakpoints are a later spec.
-- **FR-044**: On a machine with a Z80 card, the debugger MUST have a timeline and a log of the two processors, once `Debugger` is on master (Phase 9):
+- **FR-034**: While the Z80 runs, pause, resume, single-step, and reset MUST work, and a step MUST execute one Z80 instruction. The debugger's 6502 views MUST contain the stopped 6502's state. 6502 breakpoints MUST NOT fire on Z80 addresses. Z80 registers, disassembly, and breakpoints are FR-057 to FR-068.
+- **FR-044**: On a machine with a Z80 card, the debugger MUST have a timeline and a log of the two processors:
   - A band along the history timeline, colored by the processor that ran, with each processor's share of the visible range as a percentage.
   - A log with one line for each switch: the time, how long the turn lasted, the address of the write that caused it, and the reason for a 6502 turn, such as a disk read or screen output, where it can be determined.
   - A click on the band or on a line of the log moves the history to that moment.
+- **FR-057**: Casso MUST disassemble every Z80 instruction, documented and undocumented, in Zilog's mnemonics, with its bytes and its length.
+- **FR-058**: The debugger MUST have a current processor. It is the one that has control when the machine stops, and the user MUST be able to change it. On a machine with no Z80 card there is no choice to make and no control for it.
+- **FR-059**: The Disassembly, Registers, Stack, and Flags views MUST be those of the current processor. The Z80's registers are AF, BC, DE, HL, their alternates, IX, IY, SP, PC, I, R, the interrupt mode, IFF1, and IFF2, and each MUST be editable where the 6502's are.
+- **FR-060**: An address in a Z80 view MUST be the Z80's. The memory panes and the console MUST have a memory space for Z80 addresses, translated as the card translates it. On a Premium SoftCard //e it is the card's 64 KB.
+- **FR-061**: A breakpoint MUST be for one processor. A Z80 breakpoint MUST stop the machine before the Z80 executes the instruction at its address, and its condition and actions MUST be able to use the Z80's registers. A saved breakpoint with no processor is the 6502's.
+- **FR-062**: A memory breakpoint MUST stop the machine for an access by either processor, and the stop MUST indicate which one it was. One that is set at a Z80 address is at the Apple address that the card translates it to.
+- **FR-063**: Step into, step over, step out, and run to cursor MUST work on Z80 code. A step over a `CALL`, an `RST`, or a repeating block instruction MUST stop at the instruction after it. A 6502 turn during a step over or out MUST NOT end it.
+- **FR-064**: A step over the instruction that passes control MUST run the other processor's turn and stop when control returns. A step into it MUST stop at the other processor's next instruction.
+- **FR-065**: On a Premium SoftCard //e, a step MUST execute one instruction of the current processor, and the other processor MUST advance by the time it took.
+- **FR-066**: The trace MUST have the Z80's instructions with its registers, in the order the two processors ran.
+- **FR-067**: Step back, reverse run, and moving the history MUST work through Z80 code.
+- **FR-068**: Where a view is only for 6502 programs, such as Applesoft BASIC or C source, it MUST be empty or as it is for a 6502 stop outside such a program. It MUST NOT have values made from Z80 memory.
+- **FR-069**: Tests MUST compare the disassembler with the text in the published per-instruction vectors or a table made from Zilog's manual, and MUST cover breakpoints, each kind of step across a control change, trace, and history on each card. With no Z80 card, the debugger's speed MUST be within 2% of its speed before the change.
 - **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z-80 card not available" for a disk it can now test.
 - **FR-036**: The card choices MUST be saved with the machine's other settings and MUST take effect at the restart that Casso offers for hardware changes.
 - **FR-037**: Every new control MUST be reachable and usable from the keyboard.
@@ -290,6 +321,7 @@ A user selects the Premium SoftCard //e for the auxiliary slot of a //e and rest
 - **SC-005**: At each Z-RAM Ultra size, the manual's bank-finding routine reports the banks in the manual's chart.
 - **SC-006**: With no Z80 card, every existing suite passes and the 6502's speed at full throttle is within 2% of the speed measured before the change.
 - **SC-008**: A CP/M 2.25 disk for the Premium SoftCard //e boots to `A>` on a //e with the card, and WordStar's first menu appears.
+- **SC-009**: With a Z80 breakpoint at $0100, each program on the stock CP/M 2.23 disk stops at its first instruction, with its disassembly and registers in the panes.
 - **SC-007**: Each stock disk boots to `A>` within 30 seconds of emulated time.
 
 ## Sources and Unknowns
@@ -351,6 +383,6 @@ This is a clean-room implementation. No other emulator's source was read for it,
 - CP/M 2.23 on a ][+ needs a language card, which Casso's ][+ has.
 - The clock's interrupt output isn't connected. AE's driver polls the clock.
 - The Z-80 Plus, Z-80c, the original Z-RAM, and the SoftCard II are out of scope. The loader evidence suggests the Z-80 Plus would work as the SoftCard does.
-- Z80 debugging (registers, disassembly, breakpoints, stepping views), except for the processor timeline in FR-044, is a later spec, because the debugger's current work is on the `Debugger` branch and is 6502-only.
+- Symbols and source for Z80 programs are out of scope. Casso's assembler doesn't assemble Z80 code.
 - CP/M disks come from the stock disk downloads Casso already has, or from the user.
 - The per-instruction vectors are the SingleStepTests Z80 set, if its license allows keeping a subset in the repo as a subset of the 6502 set is. ZEXDOC and ZEXALL are GPL, so they are fetched for a run and never committed.
