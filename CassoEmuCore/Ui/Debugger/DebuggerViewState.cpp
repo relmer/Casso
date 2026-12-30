@@ -870,8 +870,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
                 continue;
             }
 
-            touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now,
-                                                first, (Word) line->instruction.bytes.size());
+            touches = InstructionTouches::FindInSession (session, now, first, (Word) line->instruction.bytes.size());
 
             if (first == snapshot.pc)
             {
@@ -889,8 +888,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         //  The instructions in every range each of those lines produced.
         if (atPcLine.has_value() && atPcLine->instruction.hasTarget)
         {
-            touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now,
-                                                snapshot.pc, (Word) atPcLine->instruction.bytes.size());
+            touches = InstructionTouches::FindInSession (session, now, snapshot.pc, (Word) atPcLine->instruction.bytes.size());
 
             state.pcTarget        = atPcLine->instruction.target;
             state.isPcTargetTaken = !touches.isKnown || touches.after.pc == atPcLine->instruction.target;

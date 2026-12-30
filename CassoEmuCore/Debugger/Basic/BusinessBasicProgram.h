@@ -65,6 +65,10 @@ public:
     static bool         IsPresent       (const PeekView & view);
     static bool         IsPresentInBank (const PeekBank & bank);
 
+    //  The bytes IsPresent compares at kNewStt and at kError.
+    static std::span<const Byte>  GetStatementSignature ();
+    static std::span<const Byte>  GetErrorSignature     ();
+
     //  The word for a token: a statement word, or with isEscape the word
     //  after $FF; null for an unused token.
     static const char * GetKeyword   (Byte token, bool isEscape);

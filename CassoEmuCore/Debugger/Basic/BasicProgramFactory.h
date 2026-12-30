@@ -27,6 +27,11 @@ public:
 
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
 
+    //  True on a machine with banks beyond its 64K view while Applesoft
+    //  BASIC is out of view: an Apple /// outside Apple II emulation, where
+    //  an Applesoft program's pointers are other software's memory.
+    static bool  IsBankedWithoutApplesoft (const IDebugExpressionContext & context);
+
     //  A command's short error for a reason from Create.
     static const char *  GetMissingLabel (const std::string & reason);
 

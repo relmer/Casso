@@ -1,10 +1,15 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
+#include "Debugger/AppleWinFormatter.h"
 #include "Debugger/DebugAddress.h"
 #include "Debugger/DisassemblyLineList.h"
 #include "Debugger/MachineDebugTarget.h"
+#include "Debugger/MonitorFormatter.h"
 #include "Debugger/Reply.h"
+#include "Debugger/ReplyJson.h"
 #include "Debugger/TraceDisassemblyMachine.h"
+#include "Debugger/WinDbgFormatter.h"
 #include "Disassembler.h"
 #include "IDisassemblyMachine.h"
 #include "Machines/Apple3/Apple3DisassemblyMachine.h"
@@ -160,6 +165,51 @@ namespace DebuggerTests
 
             Assert::AreEqual (S_OK, disassembler.DisassembleOne (0x3042, bytes, line));
             Assert::IsTrue   (line.comment.empty(), L"another address");
+        }
+
+
+        TEST_METHOD (ResolvedAccess_EndsItsLineInAListing)
+        {
+            DisassemblyData  data;
+            DisassemblyLine  line;
+            Reply            appleWin;
+            Reply            monitor;
+            Reply            winDbg;
+            std::string      json;
+
+
+
+            line.instruction.address  = 0x3040;
+            line.instruction.bytes    = { 0xB1, 0x50 };
+            line.instruction.mnemonic = "LDA";
+            line.instruction.operand  = "($50),Y";
+            line.instruction.comment  = "-> BANK3:4A10";
+            data.lines.push_back (line);
+
+            line.instruction.comment.clear();
+            data.lines.push_back (line);
+
+            appleWin.data = data;
+            monitor.data  = data;
+            winDbg.data   = data;
+
+            AppleWinFormatter::Format (appleWin);
+            MonitorFormatter::Format  (monitor);
+            WinDbgFormatter::Format   (winDbg);
+
+            for (const Reply * reply : { &appleWin, &monitor, &winDbg })
+            {
+                Assert::AreEqual ((size_t) 2, reply->text.size());
+                Assert::IsTrue   (reply->text[0].ends_with ("  ; -> BANK3:4A10"), TextEncoding::NarrowToWide (reply->text[0]).c_str());
+                Assert::IsFalse  (reply->text[1].contains (';'), TextEncoding::NarrowToWide (reply->text[1]).c_str());
+            }
+
+            //  The JSON line has the comment as a member, and a line without
+            //  one has no such member.
+            json = ReplyJson::WriteReply (appleWin, 1);
+
+            Assert::IsTrue   (json.find ("\"comment\"") == json.rfind ("\"comment\""), TextEncoding::NarrowToWide (json).c_str());
+            Assert::IsTrue   (json.contains ("\"comment\":\"-> BANK3:4A10\""), TextEncoding::NarrowToWide (json).c_str());
         }
 
 

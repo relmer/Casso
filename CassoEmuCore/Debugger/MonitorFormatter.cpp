@@ -153,7 +153,7 @@ void MonitorFormatter::FormatDisassembly (const DisassemblyData & data, Lines & 
             text.pop_back();
         }
 
-        lines.push_back (text);
+        lines.push_back (text + line.GetShownComment());
     }
 }
 

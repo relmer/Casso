@@ -38,7 +38,7 @@ void AutoWatchBuilder::UpdateLastStop (DebugSession & session, DebuggerViewSnaps
 {
     const Cpu6502Registers      & now     = session.GetTarget().GetRegisters();
     Word                          length  = InstructionLookup::GetInstructionLength (session, now.pc);
-    InstructionTouches::Result    current = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(), now, now.pc, length);
+    InstructionTouches::Result    current = InstructionTouches::FindInSession (session, now, now.pc, length);
     bool                          isStep  = false;
     Word                          from    = 0;
     DisassemblyData               transfer;

@@ -187,6 +187,13 @@ struct DisassemblyLine
             ? Disassembler::SubstituteSymbol (instruction.operand, instruction.operandAddress, operandSymbol)
             : instruction.operand;
     }
+
+    //  The instruction's comment as a listing ends its line with it: the
+    //  bank and address an Apple /// extension byte sends the access to.
+    std::string  GetShownComment() const
+    {
+        return instruction.comment.empty() ? std::string() : "  ; " + instruction.comment;
+    }
 };
 
 struct DisassemblyData

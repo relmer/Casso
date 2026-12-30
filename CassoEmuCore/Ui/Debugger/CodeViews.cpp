@@ -329,9 +329,8 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
         if (snapshot.isPaused && row.isMapped && line.dataOrigin == DataOrigin::None)
         {
             const Cpu6502Registers    & now     = session.GetTarget().GetRegisters();
-            InstructionTouches::Result  touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(),
-                                                                            now, line.instruction.address,
-                                                                            (Word) line.instruction.bytes.size());
+            InstructionTouches::Result  touches = InstructionTouches::FindInSession (session, now, line.instruction.address,
+                                                                                     (Word) line.instruction.bytes.size());
 
             row.annotationParts = CodeAnnotations::GetAnnotationParts (session, line, now, touches);
             row.annotation      = CodeAnnotations::ComposeAnnotation (row.annotationParts, true, false);

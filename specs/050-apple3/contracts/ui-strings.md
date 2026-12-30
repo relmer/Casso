@@ -117,3 +117,11 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | approved 2026-12-30 |
 | Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
+| `BASICLOAD` error on an Apple /// outside Apple II emulation | not supported: BASICLOAD loads an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation. | awaiting approval |
+| `BASICCLEAR` error on an Apple /// outside Apple II emulation | not supported: BASICCLEAR clears an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation. | awaiting approval |
+| `BASICSAVE` reply for a Business BASIC program | Saved the BASIC program, 4 lines to C:\Work\out.bas. | awaiting approval |
+| Notice for a BASIC listing dropped on an Apple /// outside Apple II emulation | %1 was not loaded: an Apple /// runs Applesoft BASIC only in Apple II emulation. | awaiting approval |
+| `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |
+| Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | awaiting approval |
+| `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | awaiting approval |
+| Disassembly Operand and result, the line at the stop with an extended access | BANK0:289C=00 in place of $089C=00 | awaiting approval |

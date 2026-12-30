@@ -75,6 +75,9 @@ private:
     static bool  IsCiderPressBasic (const std::string & name);
     static bool  TryGetPackedBasic (const std::string & name, std::string & content, std::vector<Byte> & bytes, Reply & reply);
     static void  SaveBasic         (DebugSession & session, const DebugCommand & command, Reply & reply);
+
+    //  BASICSAVE for a Business BASIC program: the rows LIST prints.
+    static void  SaveBusinessBasic (DebugSession & session, const std::string & name, Reply & reply);
     static void  ClearBasic        (DebugSession & session, Reply & reply);
     static bool  TryPokeWord       (IDebugTarget & target, Word address, Word value, Reply & reply);
     static bool  TryPeekWord       (IDebugTarget & target, Word address, Word & value, Reply & reply);

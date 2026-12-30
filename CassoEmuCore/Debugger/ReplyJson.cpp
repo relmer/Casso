@@ -1363,6 +1363,7 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
     for (const DisassemblyLine & line : data.lines)
     {
         std::vector<JsonValue>  bytes;
+        Members                 members;
 
 
 
@@ -1371,15 +1372,23 @@ JsonValue ReplyJson::MakeDisassembly (const DisassemblyData & data)
             bytes.push_back (MakeNumber (b));
         }
 
-        lines.push_back (JsonValue (Members { { "address",        MakeNumber (line.instruction.address) },
-                                              { "bytes",          JsonValue (std::move (bytes)) },
-                                              { "mnemonic",       MakeString (line.instruction.mnemonic) },
-                                              { "operand",        MakeString (line.instruction.operand) },
-                                              { "operandAddress", line.instruction.hasOperandAddress ? MakeNumber (line.instruction.operandAddress) : JsonValue (nullptr) },
-                                              { "operandSymbol",  line.operandSymbol.empty() ? JsonValue (nullptr) : MakeString (line.operandSymbol) },
-                                              { "target",         line.instruction.hasTarget ? MakeNumber (line.instruction.target) : JsonValue (nullptr) },
-                                              { "label",          line.label.empty() ? JsonValue (nullptr) : MakeString (line.label) },
-                                              { "documented",     JsonValue (line.instruction.documented) } }));
+        members = Members { { "address",        MakeNumber (line.instruction.address) },
+                            { "bytes",          JsonValue (std::move (bytes)) },
+                            { "mnemonic",       MakeString (line.instruction.mnemonic) },
+                            { "operand",        MakeString (line.instruction.operand) },
+                            { "operandAddress", line.instruction.hasOperandAddress ? MakeNumber (line.instruction.operandAddress) : JsonValue (nullptr) },
+                            { "operandSymbol",  line.operandSymbol.empty() ? JsonValue (nullptr) : MakeString (line.operandSymbol) },
+                            { "target",         line.instruction.hasTarget ? MakeNumber (line.instruction.target) : JsonValue (nullptr) },
+                            { "label",          line.label.empty() ? JsonValue (nullptr) : MakeString (line.label) },
+                            { "documented",     JsonValue (line.instruction.documented) } };
+
+        //  A line has a comment only at a stop, for its resolved access.
+        if (!line.instruction.comment.empty())
+        {
+            members.emplace_back ("comment", MakeString (line.instruction.comment));
+        }
+
+        lines.push_back (JsonValue (std::move (members)));
     }
 
     return JsonValue (Members { { "kind", MakeString ("disassembly") }, { "lines", JsonValue (std::move (lines)) } });

@@ -426,6 +426,20 @@ public:
     }
 
 
+    TEST_METHOD (Disk_AnEmptyDriveHasNoDisk)
+    {
+        Apple3DiskController  controller;
+        DiagnosticsSnapshot   snapshot = Snapshot (controller);
+
+
+
+        Assert::AreEqual (std::string ("Drive 1"),       snapshot.groups[1].title);
+        Assert::AreEqual (std::string ("Disk in drive"), snapshot.groups[1].rows[3].label);
+        Assert::AreEqual (std::string ("off"),           snapshot.groups[1].rows[3].value);
+        Assert::AreEqual (std::string ("off"),           snapshot.groups[1].rows[4].value, L"nor a write-protected one");
+    }
+
+
     TEST_METHOD (Sound_SpeakerBeeperAndDac)
     {
         Apple3Sound                  sound;

@@ -1245,11 +1245,14 @@ bool DebugSession::TryPeek (Word address, Byte & value) const
 //
 //  DebugSession::TryPeekBank
 //
+//  A bank's first byte is at $2000 of the 64K view.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::TryPeekBank (Byte bank, Word address, Byte & value) const
 {
-    DebugAddress  at = (bank == kSystemBank) ? DebugAddress::MakeSystem (address) : DebugAddress::MakeBank (bank, address);
+    DebugAddress  at = (bank == kSystemBank) ? DebugAddress::MakeSystem (address)
+                                             : DebugAddress::MakeBank   (bank, static_cast<Word> (DebugAddress::kFirstBanked + address));
 
 
 

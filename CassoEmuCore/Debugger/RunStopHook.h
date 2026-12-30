@@ -95,6 +95,7 @@ public:
 
 private:
     static constexpr Byte             kJsr             = 0x20;
+    static constexpr Byte             kBrk             = 0x00;
     //  Recorded for an interrupt taken in place of an instruction: neither a
     //  call nor a return.
     static constexpr Byte             kNoOpcode        = 0x00;
@@ -109,6 +110,7 @@ private:
     static bool  IsReturn               (Byte opcode);
     bool         IsBackInCaller         (Word pc) const;
     Byte         PeekOpcode             (Word pc) const;
+    bool         IsInlineCall           (Word pc) const;
     bool         IsInterruptDue         () const;
     bool         IsRunThroughInterrupts () const;
     bool         HasLeftInterrupt       (Byte sp) const;
@@ -147,6 +149,10 @@ private:
     //  it is inside one, and the line the step began on.
     std::optional<Byte>                  m_callSp;
     DebugAddress                         m_callStack;
+
+    //  The address of the inline call a step over began on, as the Apple
+    //  ///'s SOS calls are, until its BRK has run.
+    std::optional<Word>                  m_inlineCallPc;
 
     //  Inside that call: the calls made and not yet returned from, where the
     //  call returns to, the routine it called, and the address of the last

@@ -40,6 +40,10 @@ namespace DebuggerTests
         static constexpr Byte  kTxs         = 0x9A;
         static constexpr Byte  kSta         = 0x8D;
         static constexpr Byte  kRti         = 0x40;
+        static constexpr Byte  kBrk         = 0x00;
+        static constexpr Byte  kTsx         = 0xBA;
+        static constexpr Byte  kIncAbsX     = 0xFE;
+        static constexpr Byte  kSosOpen     = 0xC8;
         static constexpr Byte  kIrq         = 0x00;    // the CPU reports an interrupt as opcode $00
         static constexpr Byte  kValue       = 0x5C;
         static constexpr Byte  kRomFill     = 0xA5;
@@ -164,6 +168,75 @@ namespace DebuggerTests
 
             Assert::AreEqual ((Word) 0xB003, pc, L"the step stopped after the call");
             Assert::AreEqual ((Byte) 0xF0, rig.host.GetCpu()->GetCpu6502()->GetRegisters().sp);
+        }
+
+
+        //  Steps over the instruction at $B000 and returns where the step
+        //  stopped.
+        static Word StepOverFromB000 (Rig & rig)
+        {
+            static constexpr int  kStepLimit = 32;
+            RunStopHook           hook (rig.host, rig.view);
+            RunRequest            request;
+            Word                  pc         = 0;
+
+
+
+            rig.SetPcAndSp (0xB000, 0xF0);
+
+            request.kind = RunKind::StepOver;
+            hook.Begin (request);
+
+            for (int steps = 0; steps < kStepLimit; steps++)
+            {
+                pc = rig.host.GetCpu()->GetPC();
+
+                if (hook.ShouldStopBefore (pc))
+                {
+                    break;
+                }
+
+                rig.host.GetCpu()->StepOne();
+            }
+
+            return pc;
+        }
+
+
+        TEST_METHOD (StepOver_RunsASosCall)
+        {
+            //  A SOS OPEN at $B000. The handler at the BRK vector's address
+            //  moves the return address past the call's bytes, as SOS does,
+            //  and returns.
+            Rig   rig;
+            Word  handler = 0;
+
+
+
+            handler = (Word) (rig.host.GetMemoryBus().ReadByte (0xFFFE) | (rig.host.GetMemoryBus().ReadByte (0xFFFF) << 8));
+
+            rig.Load (0xB000,  { kBrk, kSosOpen, 0x40, 0xB0, kNop });
+            rig.Load (handler, { kTsx, kIncAbsX, 0x02, 0x01, kIncAbsX, 0x02, 0x01, kRti });
+
+            Assert::AreEqual ((Word) 0xB004, StepOverFromB000 (rig), L"the step stopped after the call's bytes");
+            Assert::AreEqual ((Byte) 0xF0, rig.host.GetCpu()->GetCpu6502()->GetRegisters().sp);
+        }
+
+
+        TEST_METHOD (StepOver_ABrkThatIsNotASosCall_IsOneStep)
+        {
+            static constexpr Byte  kNotACall = 0x01;
+            Rig                    rig;
+            Word                   handler   = 0;
+
+
+
+            handler = (Word) (rig.host.GetMemoryBus().ReadByte (0xFFFE) | (rig.host.GetMemoryBus().ReadByte (0xFFFF) << 8));
+
+            rig.Load (0xB000,  { kBrk, kNotACall, kNop, kNop });
+            rig.Load (handler, { kRti });
+
+            Assert::AreEqual (handler, StepOverFromB000 (rig), L"the step stopped in the handler");
         }
 
 

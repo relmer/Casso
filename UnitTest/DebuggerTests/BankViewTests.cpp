@@ -11,8 +11,11 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/BreakpointActions.h"
+#include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/GoToAddressText.h"
+#include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/InstructionTouches.h"
 #include "Ui/Debugger/MemoryActions.h"
 #include "Ui/Debugger/MemoryBarCommands.h"
 #include "Ui/Debugger/Panes/DisassemblyViewPane.h"
@@ -304,6 +307,34 @@ namespace BankViewTests
         //  sends the access to bank 1. The watches for the instruction have
         //  bank 1's byte and symbol, and the line has the resolved access, as
         //  the live machine lists it.
+        TEST_METHOD (ASessionReadsABankFromItsFirstByte)
+        {
+            constexpr Word             kOffset = 0x0201;
+            constexpr Word             kSystem = 0xA000;
+            constexpr Byte             kValue  = 0x5A;
+            TestMachine                machine { "Apple3" };
+            MachineDebugTarget         live    { machine };
+            RecordingNotificationSink  sink;
+            DebugSession               session { live, sink, RunState::Paused };
+            Byte                       value   = 0;
+
+
+
+            machine.PowerCycle();
+
+            Assert::IsTrue   (live.TryPoke (DebugAddress::MakeBank (0, (Word) (DebugAddress::kFirstBanked + kOffset)), kValue));
+            Assert::IsTrue   (live.TryPoke (DebugAddress::MakeSystem (kSystem), (Byte) (kValue + 1)));
+
+            Assert::IsTrue   (session.TryPeekBank (0, kOffset, value));
+            Assert::AreEqual (kValue, value, L"the offset counts from the bank's first byte");
+
+            Assert::IsTrue   (session.TryPeekBank (IDebugExpressionContext::kSystemBank, kSystem, value));
+            Assert::AreEqual ((Byte) (kValue + 1), value, L"the system bank is read at its address");
+
+            Assert::IsFalse  (session.TryPeekBank (14, kOffset, value), L"a bank the machine doesn't have");
+        }
+
+
         TEST_METHOD (AnExtendedAccessIsWatchedInItsBank)
         {
             static constexpr Byte  kZeroPage  = 0x1A;
@@ -345,6 +376,63 @@ namespace BankViewTests
             Assert::AreEqual (std::string ("INBANK1 BANK1:$6A10"), found->label);
             Assert::AreEqual (std::string ("5C"), found->value);
             Assert::IsTrue   (std::ranges::any_of (snapshot.autoWatches, [] (const DebuggerViewSnapshot::AutoWatchLine & line) { return line.key == "M:0050"; }), L"the pointer");
+        }
+
+        //  The code line at the stop has the bank's address and byte, and its
+        //  result is the one the machine will produce: the load reads bank 1's
+        //  byte and the store writes there.
+        TEST_METHOD (AnExtendedAccessIsOnItsCodeLine)
+        {
+            static constexpr Byte                  kZeroPage  = 0x1A;
+            static constexpr Word                  kPointer   = 0x1A50;      // $50 in the zero page in use
+            static constexpr Word                  kExtension = 0x1651;
+            static constexpr Byte                  kInBank1   = 0x5C;
+            static constexpr Byte                  kInBank0   = 0x11;
+            static constexpr Byte                  kLoad      = 0xB1;        // LDA ($50),Y
+            static constexpr Byte                  kStore     = 0x91;        // STA ($50),Y
+            CaptureRig                             rig;
+            Cpu6502Registers                       registers;
+            InstructionTouches::Result             touches;
+            std::optional<DisassemblyLine>         line;
+            DebuggerViewSnapshot::AnnotationParts  parts;
+            std::string                            effect;
+            auto                                   poke       = [&rig] (const DebugAddress & at, Byte value) { Assert::IsTrue (rig.live.TryPoke (at, value)); };
+
+
+
+            rig.machine.GetApple3()->GetMmu().SetZeroPage (kZeroPage);
+            poke (DebugAddress::MakeBank   (0, kInBank),                kLoad);
+            poke (DebugAddress::MakeBank   (0, (Word) (kInBank + 1)),   0x50);
+            poke (DebugAddress::MakeSystem (kPointer),                  0x10);
+            poke (DebugAddress::MakeSystem ((Word) (kPointer + 1)),     0x4A);
+            poke (DebugAddress::MakeSystem (kExtension),                0x81);
+            poke (DebugAddress::MakeBank   (1, 0x6A10),                 kInBank1);
+            poke (DebugAddress::MakeBank   (0, 0x4A10),                 kInBank0);
+            rig.Take();
+
+            registers = rig.captured.GetRegisters();
+            touches   = InstructionTouches::FindInSession (rig.session, registers, kInBank, 2);
+            line      = InstructionLookup::GetInstructionAt (rig.session, kInBank);
+
+            Assert::IsTrue   (touches.extendedAt.has_value() && *touches.extendedAt == DebugAddress::MakeBank (1, 0x6A10));
+            Assert::AreEqual (kInBank1, touches.after.a, L"the load reads bank 1's byte");
+            Assert::IsTrue   (line.has_value());
+
+            parts = CodeAnnotations::GetAnnotationParts (rig.session, *line, registers, touches);
+            Assert::AreEqual (std::string ("BANK1:6A10=5C"), parts.operandValue);
+
+            //  An instruction that isn't at the PC is listed in the current view.
+            touches = InstructionTouches::FindInSession (rig.session, registers, (Word) (kInBank + 2), 2);
+            Assert::IsFalse  (touches.extendedAt.has_value());
+
+            poke (DebugAddress::MakeBank (0, kInBank), kStore);
+            rig.Take();
+
+            touches = InstructionTouches::FindInSession (rig.session, registers, kInBank, 2);
+            effect  = CodeAnnotations::GetEffect (rig.session, registers, touches, (Word) (kInBank + 2));
+
+            Assert::IsTrue   (effect.find (std::format ("BANK1:6A10={:02X}", registers.a)) != std::string::npos, TextEncoding::NarrowToWide (effect).c_str());
+            Assert::IsTrue   (effect.find ("$4A10") == std::string::npos, TextEncoding::NarrowToWide (effect).c_str());
         }
 
         //  A breakpoint in a bank that isn't mapped has its bank's symbol, and

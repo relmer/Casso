@@ -465,7 +465,7 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
             text.pop_back();
         }
 
-        lines.push_back (text);
+        lines.push_back (text + line.GetShownComment());
     }
 }
 

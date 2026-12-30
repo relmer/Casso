@@ -747,6 +747,7 @@ void Apple3DiskController::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     {
         DriveActivity     activity = GetDriveActivity (drive);
         const DiskImage * disk     = GetDisk (drive);
+        bool              hasDisk  = disk != nullptr && disk->IsLoaded();
         DiagnosticsGroup  group    { std::format ("Drive {}", drive + 1), {} };
 
 
@@ -754,8 +755,8 @@ void Apple3DiskController::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
         group.rows.push_back (P::MakeFlagRow ("Present",        drive <= m_externalCount));
         group.rows.push_back (P::MakeTextRow ("Quarter track",  (activity.quarterTrack < 0) ? std::string ("?") : std::format ("{}", activity.quarterTrack)));
         group.rows.push_back (P::MakeFlagRow ("Motor",          activity.isMotorOn));
-        group.rows.push_back (P::MakeFlagRow ("Disk in drive",  disk != nullptr));
-        group.rows.push_back (P::MakeFlagRow ("Write protect",  disk != nullptr && disk->IsWriteProtected()));
+        group.rows.push_back (P::MakeFlagRow ("Disk in drive",  hasDisk));
+        group.rows.push_back (P::MakeFlagRow ("Write protect",  hasDisk && disk->IsWriteProtected()));
         group.rows.push_back (P::MakeTextRow ("Nibbles read",    std::format ("{}", activity.readNibbles)));
         group.rows.push_back (P::MakeTextRow ("Nibbles written", std::format ("{}", activity.writeNibbles)));
 

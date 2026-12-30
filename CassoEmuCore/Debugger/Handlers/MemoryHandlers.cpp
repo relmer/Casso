@@ -7,6 +7,8 @@
 #include "ApplesoftTokenizer.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/BinaryImageReader.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/MemoryMap.h"
@@ -806,7 +808,9 @@ std::string MemoryHandlers::DescribeListingError (const ApplesoftListingError & 
 //  from the top of memory down. Nothing is written when the listing does not
 //  tokenize. An AppleSingle file, or one whose name has its ProDOS type as
 //  CiderPress writes it ("HELLO#fc0801"), is loaded as the emulator window
-//  loads it when dropped (DroppedFiles::TryGetBasicProgram).
+//  loads it when dropped (DroppedFiles::TryGetBasicProgram). On an Apple ///
+//  outside Apple II emulation those addresses are other software's memory,
+//  and the command fails.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -828,6 +832,12 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
     if (name.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", "Type a file name after BASICLOAD.");
+        return;
+    }
+
+    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    {
+        reply.SetError (CommandStatus::Error, "not supported", "BASICLOAD loads an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
         return;
     }
 
@@ -977,6 +987,12 @@ void MemoryHandlers::ClearBasic (DebugSession & session, Reply & reply)
 
 
 
+    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    {
+        reply.SetError (CommandStatus::Error, "not supported", "BASICCLEAR clears an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
+        return;
+    }
+
     if (!TryPeekWord (target, ApplesoftProgram::kTxtTab, start, reply) || !TryPeekWord (target, kMemSiz, top, reply))
     {
         return;
@@ -1034,6 +1050,12 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
         return;
     }
 
+    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    {
+        SaveBusinessBasic (session, name, reply);
+        return;
+    }
+
     if (!TryGetFiles (session, reply, files) || !TryPeekWord (target, ApplesoftProgram::kTxtTab, first, reply) ||
         !TryPeekWord (target, ApplesoftProgram::kVarTab, end, reply))
     {
@@ -1078,6 +1100,60 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
     }
 
     reply.data = MessageData { { std::format ("Saved the BASIC program, {} bytes{}.", bytes.size(), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::SaveBusinessBasic
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryHandlers::SaveBusinessBasic (DebugSession & session, const std::string & name, Reply & reply)
+{
+    IFileSystem                     * files   = nullptr;
+    std::string                       reason;
+    std::unique_ptr<IBasicProgram>    program = BasicProgramFactory::Create (session, reason);
+    std::vector<BasicLine>            lines;
+    std::string                       listing;
+    HRESULT                           hr      = S_OK;
+
+
+
+    if (program == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (reason), reason);
+        return;
+    }
+
+    if (!TryGetFiles (session, reply, files))
+    {
+        return;
+    }
+
+    if (!program->TryGetListing (lines) || lines.empty())
+    {
+        reply.SetError (CommandStatus::Error, "no program", "There is no BASIC program in memory.");
+        return;
+    }
+
+    for (const std::string & row : BusinessBasicProgram::GetListRows (lines))
+    {
+        listing += row + "\n";
+    }
+
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (name), listing);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    reply.data = MessageData { { std::format ("Saved the BASIC program, {} {}{}.", lines.size(), Utils::GetSingularOrPluralForm ((long long) lines.size(), "line", "lines"), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
 }
 
 

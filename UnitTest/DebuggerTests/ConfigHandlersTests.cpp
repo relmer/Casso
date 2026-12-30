@@ -787,6 +787,27 @@ namespace DebuggerTests
 
 
 
+        //  An Apple ///'s drives are on its disk port, so they have no slot.
+        TEST_METHOD (DISK_OnAnApple3_ListsItsDrivesWithoutASlot)
+        {
+            Rig                       rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.target.machineInfo.machineId = "Apple3";
+            rig.target.machineInfo.disks     = { "C:\\a.dsk", "", "", "" };
+
+            lines = rig.RunOk ("DISK").text;
+            Assert::AreEqual ((size_t) 4, lines.size());
+            Assert::AreEqual (std::string ("Drive 1: C:\\a.dsk"), lines[0]);
+            Assert::AreEqual (std::string ("Drive 4: empty"),     lines[3]);
+            Assert::AreEqual (std::string ("No Disk II card."), rig.RunOk ("DISK SLOT").text.at (0));
+        }
+
+
+
+
         TEST_METHOD (DISK_ASecondCardsDrivesAreListedAfterTheMainCards)
         {
             TestMachine               machine ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)

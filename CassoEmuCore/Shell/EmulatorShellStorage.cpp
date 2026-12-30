@@ -36,6 +36,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "resource.h"
 
 
@@ -175,6 +176,13 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
     if (!file.good() && !file.eof())
     {
         m_chrome->ShowNotice (name + L" could not be read.");
+        return;
+    }
+
+    //  Applesoft's addresses are other software's memory on an Apple ///.
+    if (m_machine.GetApple3() != nullptr && !m_machine.GetApple3()->GetVideo().IsEmulationMode())
+    {
+        m_chrome->ShowNotice (name + L" was not loaded: an Apple /// runs Applesoft BASIC only in Apple II emulation.");
         return;
     }
 

@@ -1,10 +1,13 @@
 #include "Pch.h"
 
 #include "ApplesoftTokenizer.h"
+#include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/MonitorHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "HandlerTestRig.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Core/TextEncoding.h"
 #include "Core/AppleSingleCodec.h"
 
@@ -423,6 +426,99 @@ namespace DebuggerTests
 
         //  A listing loads at $0801 as the program, with Applesoft's pointers
         //  set as its LOAD sets them, and saves back as the same listing.
+        //  10 A=6 and 20 PRINT A, as Business BASIC release 1.23 stores them at
+        //  the start of bank 0, on an Apple /// with the interpreter's two
+        //  routines in view, in bank 0 too.
+        static void PutBusinessBasicProgram (MachineHandlerRig<MemoryHandlers> & rig)
+        {
+            constexpr Word          kProgram  = 0x0201;
+            constexpr Byte          kBankZero = 0x80;
+            const std::vector<Byte> program   = { 0x07, 0x0A, 0x00, 'A', '=', '6', 0x00,
+                                                  0x06, 0x14, 0x00, 0xD9, 'A', 0x00,
+                                                  0x00, 0x00, 0x00 };
+            Word                    end       = (Word) (kProgram + program.size());
+            Word                    at        = 0;
+
+
+
+            rig.machine.GetApple3()->GetMmu().SetBank (0);
+
+            at = BusinessBasicProgram::kNewStt;
+
+            for (Byte b : BusinessBasicProgram::GetStatementSignature())
+            {
+                Assert::IsTrue (rig.target.TryPoke (at++, b));
+            }
+
+            at = BusinessBasicProgram::kError;
+
+            for (Byte b : BusinessBasicProgram::GetErrorSignature())
+            {
+                Assert::IsTrue (rig.target.TryPoke (at++, b));
+            }
+
+            for (size_t i = 0; i < program.size(); i++)
+            {
+                Assert::IsTrue (rig.target.TryPoke (DebugAddress::MakeBank (0, (Word) (DebugAddress::kFirstBanked + kProgram + i)), program[i]));
+            }
+
+            for (Byte pointer : { BusinessBasicProgram::kTxtTab, BusinessBasicProgram::kVarTab, BusinessBasicProgram::kAryTab, BusinessBasicProgram::kStrEnd })
+            {
+                Word  value = (pointer == BusinessBasicProgram::kTxtTab) ? kProgram : end;
+
+
+
+                rig.target.TryPoke ((Word) (BusinessBasicProgram::kZeroPage  + pointer),     (Byte) (value & 0xFF));
+                rig.target.TryPoke ((Word) (BusinessBasicProgram::kZeroPage  + pointer + 1), (Byte) (value >> 8));
+                rig.target.TryPoke ((Word) (BusinessBasicProgram::kExtension + pointer + 1), kBankZero);
+            }
+        }
+
+
+        TEST_METHOD (BASICSAVE_OnAnApple3_WritesTheRowsListPrints)
+        {
+            MachineHandlerRig<MemoryHandlers>  rig ("Apple3");
+            Reply                              reply;
+
+
+
+            rig.RunFails ("BASICSAVE out.bas", "no Business BASIC");
+
+            PutBusinessBasicProgram (rig);
+
+            reply = rig.RunOk ("BASICSAVE out.bas");
+            Assert::AreEqual (std::string (" 10   A=6\n 20   PRINT A\n"), rig.files.PeekContent (L"C:\\Work\\out.bas"));
+            Assert::AreEqual (std::string ("Saved the BASIC program, 2 lines to C:\\Work\\out.bas."), reply.text.at (0));
+        }
+
+
+        TEST_METHOD (BASICLOAD_And_BASICCLEAR_OnAnApple3_WriteNothing)
+        {
+            constexpr Word                     kApplesoftProgram = 0x0801;
+            constexpr Byte                     kMarker           = 0x5A;
+            MachineHandlerRig<MemoryHandlers>  rig ("Apple3");
+            Byte                               value             = 0;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.bas", "10 PRINT \"HI\"\n");
+
+            for (Word at : { kApplesoftProgram, ApplesoftProgram::kTxtTab, ApplesoftProgram::kVarTab })
+            {
+                Assert::IsTrue (rig.target.TryPoke (at, kMarker));
+            }
+
+            rig.RunFails ("BASICLOAD prog.bas", "not supported");
+            rig.RunFails ("BASICCLEAR",         "not supported");
+
+            for (Word at : { kApplesoftProgram, ApplesoftProgram::kTxtTab, ApplesoftProgram::kVarTab })
+            {
+                Assert::IsTrue   (rig.target.TryPeek (at, value));
+                Assert::AreEqual (kMarker, value, L"SOS memory at Applesoft's addresses");
+            }
+        }
+
+
         TEST_METHOD (BASICLOAD_BASICSAVE_RoundTrip)
         {
             Rig                    rig;

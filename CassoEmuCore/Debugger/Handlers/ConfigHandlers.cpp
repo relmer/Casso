@@ -476,6 +476,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     std::string         verb;
     DebugMachineInfo    info = session.GetTarget().GetMachineInfo();
     MessageData         message;
+    bool                hasDiskPort = info.machineId.starts_with ("Apple3");      // its drives are on its disk port, not on a card in a slot
 
 
 
@@ -485,7 +486,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     {
         reply.data = MessageData { { "No disk drives." } };
     }
-    else if (verb == "SLOT" && info.disks.empty())
+    else if (verb == "SLOT" && (info.disks.empty() || hasDiskPort))
     {
         reply.data = MessageData { { "No Disk II card." } };
     }
@@ -493,7 +494,10 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     {
         for (size_t drive = 0; drive < info.disks.size(); ++drive)
         {
-            message.lines.push_back (std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, info.disks[drive].empty() ? "empty" : info.disks[drive]));
+            std::string  disk = info.disks[drive].empty() ? "empty" : info.disks[drive];
+
+            message.lines.push_back (hasDiskPort ? std::format ("Drive {}: {}", drive + 1, disk)
+                                                 : std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, disk));
         }
 
         for (const DebugSecondCardDisk & disk : info.secondCardDisks)
