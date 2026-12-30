@@ -312,3 +312,97 @@ which bytes the loader changes in a segment with an assembly procedure.
 A segment that doesn't match a file on a mounted volume, such as one whose disk was
 removed, is identified by its hash alone and debugs as decompiled Pascal from
 memory.
+
+## R-016 Prior work: Retrocore
+
+**Source**: https://github.com/JeremyKuhne/Retrocore (MIT), `docs/Pascal.md`,
+read 2026-12-30. Retrocore debugs Apple Pascal by line from a compiler
+listing, and decompiles a code file to Pascal that Apple's compiler compiles
+to the same p-code. It does this for the sample programs on the 1.1 disks and
+for Apple's compilers of 1.0 to 1.3 and of Apple /// Pascal, so FR-096's exact
+round trip is known to be possible.
+
+**Rule**: read it for facts. No code is copied from it, and Casso's comments
+do not describe Casso's code as a port of it.
+
+Each item below is a lead to confirm with Casso's fixtures in the task given,
+not a settled fact.
+
+**Disks and versions**
+
+- Its tests get the disks from the Asimov mirror, the Internet Archive
+  (`211` to `214_Apple_II_Pascal_1.3_*`, `wozaday_Apple_Pascal_v13`), and
+  apple3.org. Its `docs/Pascal.md` has a SHA-256 for each image (T001, T105).
+- Apple /// Pascal has three versions, 1.0, 1.1, and 1.2, and the SOS System
+  Utilities disks have builds of the interpreter too. The spec has "Apple ///
+  Pascal" as one version. **Open, for the owner**: which of the three are in
+  scope (T105, T106).
+- It runs 1.3's APPLE1 only on a 128K //e, which prints `128K MEMORY
+  REQUIRED` on a II Plus. R-001's list of 64K and 128K builds is to be
+  checked against the disks (T008).
+- 1.3 puts code in the auxiliary 64K and the stack and variables in main
+  memory.
+
+**Compiling the fixtures (T004, T005)**
+
+- On 1.0, a compile with a listing does not close the code file, so there is
+  no code file from that compile. If Casso sees the same, 1.0 has no listing
+  and debugs as decompiled Pascal only. **Open, for the owner** if confirmed:
+  FR-088 would need an exception for 1.0's listings.
+- A Pascal file name is at most 15 characters with its suffix, so a listing
+  is `LOOPS.LST.TEXT`, not a longer name. 1.3's compiler asks for a listing
+  file even with `$L` in the source.
+
+**Listings (T007, T044, T079)**
+
+- A listing places a line's code where the compiler was when it read the
+  line. Code that needs the next line's first word to finish, such as a call
+  at the end of a line, is counted in the next line. `PascalSourceMap` and
+  R-005's check 4 have to allow for a statement's tail in the next line's
+  range: check 4 compares per statement where a line's range starts with
+  another statement's tail.
+
+**Segments (R-015, T021)**
+
+- It identifies a segment in memory by the bytes at its end, which equal the
+  end of the code file's segment. This supports matching by content.
+
+**Decompiler (R-006, T067 to T078)**
+
+- The byte the compiler skips to put the words of an `LDC` or an `XJP` on a
+  word boundary has whatever was in the compiler's buffer, and so does the
+  byte after a procedure's last p-code on 1.0. The round trip compare has to
+  leave those bytes out. They are the same in the file and in memory, so
+  R-015's hash is not affected.
+- Options seen in code: `$I-`, `$R-`, `$G+`, and `$V-`, and `(*$R ...*)` for a
+  procedure that loads and releases segments.
+- A negative constant that was a `CONST` compiles to other p-code than one
+  written in place, so the text needs a `CONST` for it.
+- Declarations are one variable to a line in offset order, with padding for a
+  word the code never uses, and files grouped so they open in the same order.
+- `ORD`, `CHR`, `ODD`, `SUCC`, and `PRED` compile to no code, so they can
+  settle a use that disagrees with a variable's type. A word used both as an
+  integer and as a pointer is a variant record.
+- An assembly procedure is declared `EXTERNAL`, with its parameters taken
+  from its first call.
+- The compiler reads the first eight characters of an identifier. Generated
+  identifiers and user labels have to differ in those eight, and a label may
+  not be a reserved or predeclared word or a unit's identifier. This is added
+  to `UserLabel`'s rules in data-model.md (T083).
+- A program compiled as part of the system (`$U-`), such as the filer, the
+  editor, and the compiler, is the system's outer block with other numbering
+  rules. The edge case that the system's parts debug as decompiled Pascal
+  depends on handling this.
+- What it does not decompile yet, in Apple's unaltered code: a unit's
+  variables (`LDE`, `LAE`, `STE`), a jump to a place that is not the start of
+  a statement (in LIBRARY and the Linker), and a condition's jump that leaves
+  its statement (in LIBMAP). FR-095 requires each of these to decompile, the
+  jumps as `GOTO` at the least. They are the hardest known cases (T067, T080).
+
+**Interpreters (T008, T106)**
+
+- It has labeled disassemblies of 1.1's `SYSTEM.APPLE` and of six builds of
+  `SOS.INTERP`, each of which assembles to the disk's bytes. They are a
+  reference for the register locations, the fetch loop, and the mark stack.
+  Casso's table is filled from its own reading and checked against them.
+

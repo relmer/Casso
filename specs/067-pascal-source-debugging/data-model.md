@@ -66,7 +66,9 @@ fixture script's round trip (R-006).
 `PascalCodeFileId`, kind (procedure, variable, or field), target (segment and
 procedure; plus place and offset; plus field offset), identifier, and an
 optional `PascalType`. Saved in the debug project. Identifiers are unique in
-their scope and are valid Pascal identifiers.
+their scope in their first eight characters, which are all the compiler reads,
+are valid Pascal identifiers, and are not reserved or predeclared words
+(R-016).
 
 ## PascalFrame
 
