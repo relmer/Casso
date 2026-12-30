@@ -17,7 +17,7 @@ p-machine through `IDebugTarget` with the row that matches.
 **Rationale**: `BasicStopMonitor` finds Applesoft BASIC the same way, by a
 signature and fixed addresses, and costs nothing while the signature is absent.
 The interpreters are few: the development builds of 1.0 and 1.1, of 1.2 and
-1.3 in 64K and 128K, and of Apple /// Pascal; the run-time builds Apple
+1.3 in 64K and 128K, and of Apple /// Pascal 1.0, 1.1, and 1.2; the run-time builds Apple
 licensed for distribution with a program; and the interpreters on the
 Wizardry I, II, and III disks (FR-001c).
 
@@ -240,7 +240,8 @@ applied to code they were not made for.
 **Decision**:
 
 - `scripts/FetchStockDisks.ps1` downloads the system disks of Apple Pascal
-  1.0, 1.1, 1.2, 1.3, and Apple /// Pascal, each with a pinned size and SHA-1,
+  1.0, 1.1, 1.2, 1.3, and Apple /// Pascal 1.0, 1.1, and 1.2, each with a
+  pinned size and SHA-1,
   into the test disks folder. It has the 1.3 boot disk and the three Wizardry
   disks today.
 - Checked in under `UnitTest/Fixtures/Debugger/Pascal/`, for each fixture
@@ -286,8 +287,8 @@ far more work per instruction for the same answer.
 
 **Decision**: The Apple /// rows of R-001 and the dialect of R-009 are built
 on 050's machine. The 067 branch merges `050-Apple-III` before that phase
-starts. If 050 is not ready, the phase waits and nothing ships. The Apple ///
-fixtures are compiled, and the Apple /// **Confirm** items settled, in that
+starts. If 050 is not ready, the phase waits and nothing ships. The fixtures for
+Apple /// Pascal 1.0, 1.1, and 1.2 are compiled, and the Apple /// **Confirm** items settled, in that
 phase and not in phase 1, since both need the machine.
 
 ## R-015 Which code file a loaded segment came from
@@ -333,10 +334,11 @@ not a settled fact.
 - Its tests get the disks from the Asimov mirror, the Internet Archive
   (`211` to `214_Apple_II_Pascal_1.3_*`, `wozaday_Apple_Pascal_v13`), and
   apple3.org. Its `docs/Pascal.md` has a SHA-256 for each image (T001, T105).
-- Apple /// Pascal has three versions, 1.0, 1.1, and 1.2, and the SOS System
-  Utilities disks have builds of the interpreter too. The spec has "Apple ///
-  Pascal" as one version. **Open, for the owner**: which of the three are in
-  scope (T105, T106).
+- Apple /// Pascal has three versions, 1.0, 1.1, and 1.2. The owner put all
+  three in scope on 2026-12-30, each with fixtures (T105, T106). Retrocore
+  builds 1.2's disks from 1.1's and an update's, and its 1.0 disk has a
+  damaged Filer, so a clean 1.0 image is to be found. The SOS System
+  Utilities disks have builds of the interpreter too, which are not in scope.
 - It runs 1.3's APPLE1 only on a 128K //e, which prints `128K MEMORY
   REQUIRED` on a II Plus. R-001's list of 64K and 128K builds is to be
   checked against the disks (T008).

@@ -7,7 +7,7 @@ search found (FR-001d) is built in memory and has no signature.
 
 | Field | Meaning |
 |-------|---------|
-| version | 1.0, 1.1, 1.2, 1.3, or Apple /// |
+| version | Apple II 1.0, 1.1, 1.2, or 1.3, or Apple /// 1.0, 1.1, or 1.2 |
 | build | development, Apple's run-time, or a publisher's copy, with the program |
 | is128K | the 128K build |
 | signatureAddress, signature | bytes that identify the build |

@@ -4,7 +4,8 @@
 
 - `scripts/FetchRoms.ps1` run in the worktree.
 - `scripts/FetchStockDisks.ps1` run, which downloads the system disks of Apple
-  Pascal 1.0, 1.1, 1.2, 1.3, and Apple /// Pascal, and the Wizardry disks. A
+  Pascal 1.0, 1.1, 1.2, 1.3, and Apple /// Pascal 1.0, 1.1, and 1.2, and the
+  Wizardry disks. A
   scenario run does this first.
 
 ## Build the fixtures

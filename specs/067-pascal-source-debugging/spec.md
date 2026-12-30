@@ -32,6 +32,7 @@ also builds on spec 050 (the Apple ///), on the `050-Apple-III` branch.
 - Q: How far does the check of a listing against its code go? → A: After the length, offset, and date checks, Casso compares each listing line with the p-code it maps to: its constants, the variables it reads and writes, and the procedures it calls. A line that disagrees fails the listing.
 - Q: Which fixture programs are compiled with which versions? → A: Every fixture program with every version in scope, and every scenario test runs on each.
 - Q: What does the Pascal tour need when the machine has no Apple Pascal system disk? → A: Nothing. The tour opens the first time the user stops in a Pascal program, so that program's interpreter is running. From Help > Walkthroughs with no Pascal program stopped, the sample is put in the panes as 053's other samples are, and nothing runs.
+- Q: Which Apple /// Pascal versions are in scope? → A: All three: 1.0, 1.1, and 1.2, each with fixtures from its compiler.
 
 ## Background
 
@@ -401,7 +402,7 @@ ones.
 
 ### User Story 9 - Debug Pascal on the Apple /// (Priority: P2)
 
-A developer runs Apple /// Pascal under SOS on Casso's Apple ///. Everything
+A developer runs Apple /// Pascal 1.0, 1.1, and 1.2 under SOS on Casso's Apple ///. Everything
 in Stories 1 to 8 works there as on the Apple II.
 
 **Why this priority**: Apple /// Pascal was that machine's main development
@@ -413,7 +414,8 @@ and repeat Story 1's, Story 2's, and Story 3's tests on it.
 
 **Acceptance Scenarios**:
 
-1. **Given** Apple /// Pascal running a program with a listing, **Then**
+1. **Given** any of the three Apple /// Pascal versions running a program
+   with a listing, **Then**
    breakpoints, steps by line, the call stack, and variables work as in
    Stories 1 and 2.
 2. **Given** a program with no listing, **Then** the P-code pane, the Pascal
@@ -499,8 +501,9 @@ card's anchor and text on screen.
   interpreters on every Apple II machine it emulates, in the 64K and 128K
   versions, and find the p-machine's registers, the loaded segments, and the
   p-code instruction that runs next.
-- **FR-001a**: Casso MUST do the same for the Apple /// Pascal interpreter
-  under SOS on the Apple ///, including code and data in extended memory.
+- **FR-001a**: Casso MUST do the same for the interpreters of Apple /// Pascal
+  1.0, 1.1, and 1.2 under SOS on the Apple ///, including code and data in
+  extended memory.
 - **FR-001b**: The P-code pane MUST disassemble each version's p-code with
   that version's instructions.
 - **FR-001c**: Casso MUST also recognize the run-time interpreters that Apple
@@ -750,7 +753,9 @@ card's anchor and text on screen.
 ## Assumptions
 
 - **Apple Pascal 1.0, 1.1, 1.2, and 1.3 on the Apple II, and Apple /// Pascal
-  under SOS, are in scope.** Other p-System versions are not.
+  1.0, 1.1, and 1.2 under SOS, are in scope.** Other p-System versions are
+  not. The interpreters on the SOS System Utilities disks are not Pascal
+  development systems and are not in scope.
 - **The Apple /// part needs spec 050's machine.** If 050 is not on master
   when the rest is ready, the branch merges `050-Apple-III` first, or the
   feature waits for it. Everything ships together.

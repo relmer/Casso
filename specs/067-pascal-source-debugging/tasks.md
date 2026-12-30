@@ -17,7 +17,7 @@ when the disk is absent.
 dependency on an unfinished task.
 
 **Fixture layout**: `UnitTest/Fixtures/Debugger/Pascal/` has each program's
-source. Each version folder (`1.0`, `1.1`, `1.2`, `1.3`, `Apple3`) has, per
+source. Each version folder (`1.0`, `1.1`, `1.2`, `1.3`, `Apple3-1.0`, `Apple3-1.1`, `Apple3-1.2`) has, per
 program, `<program>.code`, `<program>.listing.txt`, and
 `<program>.expected.pas`.
 
@@ -201,15 +201,15 @@ written and mark it unapproved where it is added. T126 gets the approval.
 
 ## Phase 11: User Story 9 - Debug Pascal on the Apple /// (P2)
 
-**Goal**: everything in the other stories on Apple /// Pascal under SOS.
+**Goal**: everything in the other stories on Apple /// Pascal 1.0, 1.1, and 1.2 under SOS.
 
 **Independent test**: repeat US1's, US2's, and US3's tests with the Apple /// fixtures.
 
 - [ ] T104 [US9] Merge `050-Apple-III` into this branch, or master once 050 is on it, and fix the call sites the merge breaks (see CLAUDE.md's merge hazard). If 050 is not ready, stop here: nothing ships without this phase (R-014)
-- [ ] T105 [US9] Get the owner's answer on which Apple /// Pascal versions are in scope (R-016). Add the Apple /// Pascal disks to `scripts/FetchStockDisks.ps1` with sizes and SHA-1s, add the Apple /// to `scripts/BuildPascalFixtures.ps1`, and check in the `Apple3` folder's listings, code files, and expected decompiled text for every fixture (FR-086, FR-088)
-- [ ] T106 [US9] Read the Apple /// Pascal interpreter as in T008, settle its **Confirm** items (R-001, R-003, R-008, R-009, R-010, R-015) in research.md, and add its row to `PascalInterpreterTable.cpp` and its dialect to `PCodeDialect.cpp` (FR-001a, FR-001b)
+- [ ] T105 [US9] Add the disks of Apple /// Pascal 1.0, 1.1, and 1.2 to `scripts/FetchStockDisks.ps1` with sizes and SHA-1s, starting from R-016's sources; 1.2 may need building from 1.1's disks and the update's, and 1.0 needs an image with an undamaged Filer. Add the three versions to `scripts/BuildPascalFixtures.ps1`, and check in the `Apple3-1.0`, `Apple3-1.1`, and `Apple3-1.2` folders' listings, code files, and expected decompiled text for every fixture (FR-086, FR-088)
+- [ ] T106 [US9] Read the interpreter (`SOS.INTERP`) of each of the three Apple /// Pascal versions as in T008, settle their **Confirm** items (R-001, R-003, R-008, R-009, R-010, R-015) in research.md with what differs between the three, and add a row for each to `PascalInterpreterTable.cpp` and the Apple /// dialect to `PCodeDialect.cpp` (FR-001a, FR-001b)
 - [ ] T107 [US9] Read code and data in the Apple ///'s extended memory through the target's bank access in `PascalMachine.cpp`, `PascalSegmentTable.cpp`, and `PascalWatchContext.cpp`, with unit tests on a built Apple /// image in each class's test file (US9 scenario 3)
-- [ ] T108 [US9] Run every scenario test of Phases 2 to 10 on the Apple /// by adding it to each test's version list in `ScenarioTests/PascalDebuggingTests.cpp`, `PascalDecompileTests.cpp`, and `PascalFixtureTests.cpp`
+- [ ] T108 [US9] Run every scenario test of Phases 2 to 10 on Apple /// Pascal 1.0, 1.1, and 1.2 by adding the three to each test's version list in `ScenarioTests/PascalDebuggingTests.cpp`, `PascalDecompileTests.cpp`, and `PascalFixtureTests.cpp`
 
 ## Phase 12: User Story 8 - Profile by Pascal procedure (P3)
 

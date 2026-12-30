@@ -16,7 +16,7 @@ sources feed one map from a Pascal position to a line, which 035's source view
 uses while the stop is in Pascal. New panes show p-code, the p-machine's
 registers, and the evaluation stack. User labels are saved in the debug
 project. The Profiler attributes cycles to Pascal procedures. Everything works
-for Apple Pascal 1.0 to 1.3 and Apple /// Pascal.
+for Apple Pascal 1.0 to 1.3 and Apple /// Pascal 1.0 to 1.2.
 
 ## Technical Context
 
@@ -52,7 +52,8 @@ Apple's interpreters and system disks are not in the repository; clean-room
 rule for the interpreter facts (addresses and layouts only, no code copied).
 
 **Scale/Scope**: code files up to 16 segments and a few hundred procedures;
-five interpreter versions, two of them in 64K and 128K builds, plus Apple's
+four Apple II versions, two of them in 64K and 128K builds, three Apple ///
+versions, plus Apple's
 run-time builds and the Wizardry interpreters (R-001).
 
 ## Constitution Check
@@ -186,9 +187,9 @@ All phases ship together.
    listings, 6502 procedures.
 10. **Profiler** (US8): `PascalProfileObserver`, procedure identifiers in the
     list, call tree, and flame graph.
-11. **Apple ///** (US9): merge `050-Apple-III`, add its disks to
-    `FetchStockDisks.ps1`, compile its fixtures, add its interpreter row and
-    dialect, run every scenario test on it.
+11. **Apple ///** (US9): merge `050-Apple-III`, add the disks of
+    Apple /// Pascal 1.0, 1.1, and 1.2 to `FetchStockDisks.ps1`, compile the
+    fixtures with each, add each interpreter's row and the dialect, run every scenario test on it.
 12. **Walkthrough, reference, and text** (US10): the Pascal tour, a Pascal
     chapter in `docs/Debugger-Reference.md`, the owner's approval of every
     string.
