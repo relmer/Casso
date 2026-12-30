@@ -357,7 +357,7 @@ namespace LogHexTests
             Assert::AreEqual (std::wstring (L"Prev"),          GetBox (view, 0));
             Assert::AreEqual (std::wstring (L"Next"),          GetBox (view, 2));
             Assert::AreEqual (std::wstring (L"Volume header"), GetBox (view, 4));
-            Assert::AreEqual (std::wstring (L"Entry 2 NET"),   GetBox (view, 0x2B));
+            Assert::AreEqual (std::wstring (L"Entry 2: NET"),  GetBox (view, 0x2B));
             Assert::AreEqual (std::wstring(),                  GetBox (view, 0x52), L"an entry not in use");
             Assert::IsTrue   (GetTip (view, 0x3B).starts_with (L"Block 2\nEntry 2 NET: file type: $04"), GetTip (view, 0x3B).c_str());
         }
@@ -388,13 +388,13 @@ namespace LogHexTests
             deltas.disk.push_back (delta);
             disk.log->ApplyLogDeltas (deltas, true);
 
-            Assert::AreEqual (std::wstring (L"Entry 7 GO"), GetBox (view, 0), L"the end of an entry that begins in the other half");
+            Assert::AreEqual (std::wstring (L"Entry 7: GO"), GetBox (view, 0), L"the end of an entry that begins in the other half");
             Assert::AreEqual (std::wstring(),               GetBox (view, 0x40));
 
             disk.Select ({ 1 });
 
             Assert::AreEqual (std::wstring (L"Volume header"), GetBox (view, 4));
-            Assert::AreEqual (std::wstring (L"Entry 7 GO"),    GetBox (view, 0xEE));
+            Assert::AreEqual (std::wstring (L"Entry 7: GO"),   GetBox (view, 0xEE));
             Assert::IsTrue   (GetTip (view, 4).starts_with (std::format (L"Track {}, sector {}\nVolume header: ", track, first)), GetTip (view, 4).c_str());
         }
 
@@ -449,8 +449,8 @@ namespace LogHexTests
             list[0x11] = 12;
 
             Assert::AreEqual (std::wstring (L"Next"),               get (BlockStructure::Dos33Catalog, catalog, 1));
-            Assert::AreEqual (std::wstring (L"Entry 1 HI"),         get (BlockStructure::Dos33Catalog, catalog, 0x0B));
-            Assert::AreEqual (std::wstring (L"Entry 1 HI"),         get (BlockStructure::Dos33Catalog, catalog, 0x2D));
+            Assert::AreEqual (std::wstring (L"Entry 1: HI"),        get (BlockStructure::Dos33Catalog, catalog, 0x0B));
+            Assert::AreEqual (std::wstring (L"Entry 1: HI"),        get (BlockStructure::Dos33Catalog, catalog, 0x2D));
             Assert::AreEqual (std::wstring(),                       get (BlockStructure::Dos33Catalog, catalog, 0x2E));
             Assert::AreEqual (std::wstring (L"Offset"),             get (BlockStructure::Dos33TsList,  list,    5));
             Assert::AreEqual (std::wstring (L"Tracks and sectors"), get (BlockStructure::Dos33TsList,  list,    0x0E), L"a sector never written between two");

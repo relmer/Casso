@@ -789,7 +789,7 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"Seek"),                                    GetColumn (pane, DiskLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"Track 18, side 1"),                        GetColumn (pane, DiskLogPane::kLocation)[1]);
-            Assert::AreEqual (std::wstring (L"passed over 2 blocks, the last one block 441"),    GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual (std::wstring (L"head passed 2 blocks, ending at block 441"), GetColumn (pane, DiskLogPane::kDetail)[1]);
             Assert::AreEqual (std::wstring (L"Block 442"),                               GetColumn (pane, DiskLogPane::kLocation)[2]);
         }
 

@@ -223,7 +223,7 @@ std::wstring VideoFrameView::GetNearText (POINT point, const VideoFrameModes::Sp
 
         if (&other != &span && bottom - top < slack && (float) point.y >= top - slack && (float) point.y <= bottom + slack)
         {
-            text += L"\n\nBeside it: " + GetSpanText (other);
+            text += L"\n\nThin band beside it: " + GetSpanText (other);
         }
     }
 
@@ -246,6 +246,7 @@ std::wstring VideoFrameView::GetAreaText (POINT point, uint32_t cycle) const
     const VideoFrameModes::Span  * span        = VideoFrameModes::Find (m_frame.spans, cycle);
     uint32_t                       line        = cycle / s_kCyclesPerLine;
     uint32_t                       across      = cycle % s_kCyclesPerLine;
+    std::wstring                   beam;
 
 
 
@@ -253,8 +254,11 @@ std::wstring VideoFrameView::GetAreaText (POINT point, uint32_t cycle) const
     {
         line   = *m_frame.mark / s_kCyclesPerLine;
         across = *m_frame.mark % s_kCyclesPerLine;
+        beam   = VideoLogText::GetBeam (line, across);
 
-        return std::format (L"The beam at {}\nScanline {}, cycle {}: {}", m_frame.isMarkAtPointer ? L"the pointer on the graph" : L"the selected row", line, across, VideoLogText::GetBeam (line, across));
+        beam[0] = (wchar_t) towlower (beam[0]);
+
+        return std::format (L"The beam at {}\nScanline {}, cycle {}: {}", m_frame.isMarkAtPointer ? L"the pointer on the graph" : L"the selected row", line, across, beam);
     }
 
     if (line >= VideoTiming::kVblankStartScanline)
@@ -279,7 +283,7 @@ std::wstring VideoFrameView::GetAreaText (POINT point, uint32_t cycle) const
 //
 //  VideoFrameView::TryGetTipAt
 //
-//  What is at the pointer, the pointer's place, and what the picture is of.
+//  What is at the pointer, and the pointer's place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -294,8 +298,7 @@ bool VideoFrameView::TryGetTipAt (POINT point, std::wstring & text) const
         return false;
     }
 
-    text = std::format (L"{}\n\nPointer: scanline {}, cycle {}\nA map of the display modes in one frame{}, not the screen itself", GetAreaText (point, *cycle), *cycle / s_kCyclesPerLine, *cycle % s_kCyclesPerLine,
-                        m_frame.time.empty() ? L"" : L" at " + m_frame.time);
+    text = std::format (L"{}\n\nPointer: scanline {}, cycle {}", GetAreaText (point, *cycle), *cycle / s_kCyclesPerLine, *cycle % s_kCyclesPerLine);
     return true;
 }
 
@@ -384,7 +387,7 @@ void VideoFrameView::PaintLabel (IDxuiTextRenderer & text, const IDxuiTheme & th
 
 
 
-    PaintFit (text, theme, left, top, GetX (s_kCyclesPerLine) - left, bottom - top, VideoLogText::GetMode (span.modeBits), VideoLogText::GetName (VideoLogText::GetScreen (span.modeBits)), kInk);
+    PaintFitBand (text, theme, left, top, GetX (s_kCyclesPerLine) - left, bottom - top, VideoLogText::GetMode (span.modeBits), VideoLogText::GetName (VideoLogText::GetScreen (span.modeBits)), kInk);
 }
 
 
@@ -408,19 +411,13 @@ void VideoFrameView::PaintFit (
     const std::wstring  & shorter,
     uint32_t              color) const
 {
-    constexpr float  kLeastLines = 1.4f;
-    DxuiFontHandle   font        = theme.BodyFont();
-    float            size        = m_scaler.ToPxf (font.sizeDip);
-    float            measured    = 0.0f;
-    float            tall        = 0.0f;
-    HRESULT          hr          = S_OK;
+    DxuiFontHandle  font     = theme.BodyFont();
+    float           size     = m_scaler.ToPxf (font.sizeDip);
+    float           measured = 0.0f;
+    float           tall     = 0.0f;
+    HRESULT         hr       = S_OK;
 
 
-
-    if (height < size * kLeastLines)
-    {
-        return;
-    }
 
     hr = text.MeasureString (longer.c_str(), size, font.face, measured, tall);
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -428,6 +425,37 @@ void VideoFrameView::PaintFit (
     hr = text.DrawString ((measured <= width) ? longer.c_str() : shorter.c_str(), left, top, width, height, color, size, font.face,
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VideoFrameView::PaintFitBand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void VideoFrameView::PaintFitBand (
+    IDxuiTextRenderer   & text,
+    const IDxuiTheme    & theme,
+    float                 left,
+    float                 top,
+    float                 width,
+    float                 height,
+    const std::wstring  & longer,
+    const std::wstring  & shorter,
+    uint32_t              color) const
+{
+    constexpr float  kLeastLines = 1.4f;
+
+
+
+    if (height >= m_scaler.ToPxf (theme.BodyFont().sizeDip) * kLeastLines)
+    {
+        PaintFit (text, theme, left, top, width, height, longer, shorter, color);
+    }
 }
 
 
@@ -446,8 +474,6 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     uint32_t            gray    = DxuiColor::Mix (theme.ContentBackground(), theme.Foreground(), kBlank);
     float               width   = (float) (m_boundsDip.right  - m_boundsDip.left);
     float               height  = (float) (GetPicture().bottom - GetPicture().top);
-    DxuiFontHandle      font    = theme.BodyFont();
-    HRESULT             hr      = S_OK;
     float               line    = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
     float               arm     = m_scaler.ToPxf (4.0f);
     float               picture = GetX (VideoLogText::kPictureCycle);
@@ -466,9 +492,8 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     if (!m_frame.time.empty())
     {
-        hr = text.DrawString ((L"Frame at " + m_frame.time).c_str(), (float) m_boundsDip.left, (float) m_boundsDip.top + height, width, m_scaler.ToPxf ((float) kCaptionDip), theme.ForegroundMuted(),
-                              m_scaler.ToPxf (font.sizeDip), font.face, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        PaintFit (text, theme, (float) m_boundsDip.left, (float) m_boundsDip.top + height, width, m_scaler.ToPxf ((float) kCaptionDip),
+                  L"Display modes in the frame at " + m_frame.time, L"Display modes at " + m_frame.time, theme.ForegroundMuted());
     }
 
     for (const VideoFrameModes::Span & span : m_frame.spans)
@@ -486,10 +511,10 @@ void VideoFrameView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         painter.FillRect ((float) m_boundsDip.left, (float) m_boundsDip.top, picture - (float) m_boundsDip.left, blank - (float) m_boundsDip.top, gray);
         painter.FillRect ((float) m_boundsDip.left, blank, width, (float) m_boundsDip.top + height - blank, gray);
 
-        PaintFit (text, theme, (float) m_boundsDip.left, (float) m_boundsDip.top, picture - (float) m_boundsDip.left, blank - (float) m_boundsDip.top,
-                  VideoLogText::GetBeam (0, 0), L"HBL", theme.ForegroundMuted());
-        PaintFit (text, theme, (float) m_boundsDip.left, blank, width, (float) m_boundsDip.top + height - blank,
-                  VideoLogText::GetBeam (VideoTiming::kVblankStartScanline, 0), L"VBL", theme.ForegroundMuted());
+        PaintFitBand (text, theme, (float) m_boundsDip.left, (float) m_boundsDip.top, picture - (float) m_boundsDip.left, blank - (float) m_boundsDip.top,
+                      VideoLogText::GetBeam (0, 0), L"HBL", theme.ForegroundMuted());
+        PaintFitBand (text, theme, (float) m_boundsDip.left, blank, width, (float) m_boundsDip.top + height - blank,
+                      VideoLogText::GetBeam (VideoTiming::kVblankStartScanline, 0), L"VBL", theme.ForegroundMuted());
     }
 
     for (const VideoFrameModes::Span & span : m_frame.spans)

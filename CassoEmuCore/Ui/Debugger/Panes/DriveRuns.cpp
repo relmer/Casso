@@ -334,5 +334,5 @@ void DriveRuns::AddMoveCells (const Rows & rows, const Grouper & grouper, size_t
     }
 
     out[DiskLogPane::kLocation].text = std::format (L"Track {}, side {}", last.track, last.side);
-    out[DiskLogPane::kDetail].text   = (passed == 0) ? std::wstring() : (passed == 1) ? std::format (L"passed over block {}", block) : std::format (L"passed over {} blocks, the last one block {}", passed, block);
+    out[DiskLogPane::kDetail].text   = (passed == 0) ? std::wstring() : (passed == 1) ? std::format (L"head passed block {}", block) : std::format (L"head passed {} blocks, ending at block {}", passed, block);
 }

@@ -274,17 +274,17 @@ namespace VideoLogTests
             Assert::IsTrue  (tip.starts_with (L"Hi-res\nScanline 101, cycle 0 to scanline 261, cycle 64: "), tip.c_str());
             Assert::IsTrue  (tip.contains (L"Turned on by STA $C057 at $0800"), tip.c_str());
             Assert::IsTrue  (tip.contains (L"Pointer: scanline 150, cycle 50"), tip.c_str());
-            Assert::IsFalse (tip.contains (L"Beside it"), tip.c_str());
+            Assert::IsFalse (tip.contains (L"beside it"), tip.c_str());
 
             Assert::IsTrue  (view.TryGetTipAt ({ 500, 103 }, tip));
-            Assert::IsTrue  (tip.contains (L"Beside it: Lo-res"), tip.c_str());
+            Assert::IsTrue  (tip.contains (L"Thin band beside it: Lo-res"), tip.c_str());
 
             Assert::IsTrue  (view.TryGetTipAt ({ 100, 150 }, tip));
             Assert::IsTrue  (tip.starts_with (L"Horizontal blanking"), tip.c_str());
             Assert::IsTrue  (view.TryGetTipAt ({ 100, 230 }, tip));
             Assert::IsTrue  (tip.starts_with (L"Vertical blanking"), tip.c_str());
             Assert::IsTrue  (view.TryGetTipAt ({ 500, 20 }, tip));
-            Assert::IsTrue  (tip.starts_with (L"The beam at the selected row\nScanline 20, cycle 40"), tip.c_str());
+            Assert::IsTrue  (tip.starts_with (L"The beam at the selected row\nScanline 20, cycle 40: in the picture"), tip.c_str());
         }
 
 

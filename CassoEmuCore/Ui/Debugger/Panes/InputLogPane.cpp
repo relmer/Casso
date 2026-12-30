@@ -554,7 +554,7 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, kFit, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,  kFit, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,  kFit, true,  L"The soft switch the program read or wrote" },
-             { L"PC",        DxuiTextHAlign::Left,  kFit, true,  L"The address of the instruction, and the symbol there" },
+             { L"PC",        DxuiTextHAlign::Left,  kFit, true,  L"The instruction's address and symbol" },
              { L"Instruction", DxuiTextHAlign::Left,  kFit, true, L"The instruction at the PC" },
              { L"Input",     DxuiTextHAlign::Left,  kFit, true,  L"The key, button, or axis" },
              { L"Value",     DxuiTextHAlign::Left,  kFit, true,  L"The byte read, the axis value, or the button's state" },
