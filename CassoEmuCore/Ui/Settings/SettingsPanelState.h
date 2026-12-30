@@ -115,6 +115,12 @@ struct SettingsUiPrefs
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
+    // //e family only: the card in the auxiliary slot, empty for Apple's
+    // extended 80-column card, and a RamWorks's size, 0 for any other card.
+    // Saved as the machine document's top-level "auxCard" and "auxMemoryKB".
+    std::string        auxCard;
+    int                auxMemoryKB            = 0;
+
     // Saved as the machine document's top-level "accelerator".
     bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -392,6 +398,12 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
+    // The //e's auxiliary slot: a card's device type, or empty for Apple's
+    // extended 80-column card. A RamWorks starts at its default size. A change
+    // takes effect after a restart.
+    void       SetAuxCard               (const std::string & device);
+    void       SetAuxMemoryKB           (int memoryKB);
+    bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;

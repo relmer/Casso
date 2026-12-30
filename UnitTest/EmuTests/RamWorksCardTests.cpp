@@ -271,7 +271,8 @@ public:
 
     TEST_METHOD (AnUnlistedSizeIsTheNextSmallerOne)
     {
-        Assert::AreEqual ( 256, RamWorksCard::GetNearestSizeKB (    0));
+        Assert::AreEqual (1024, RamWorksCard::GetNearestSizeKB (    0), L"no size is the default size");
+        Assert::AreEqual ( 256, RamWorksCard::GetNearestSizeKB (    1));
         Assert::AreEqual ( 256, RamWorksCard::GetNearestSizeKB (  300));
         Assert::AreEqual (1024, RamWorksCard::GetNearestSizeKB ( 1024));
         Assert::AreEqual (1536, RamWorksCard::GetNearestSizeKB ( 2048));

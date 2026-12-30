@@ -22,7 +22,7 @@ Bank 0's language card memory stays where it is, so saved states from before thi
 
 ## R4. The Z80 branch has the same banking
 
-`claude/z80-cpm-debugger` (spec 068) has `Apple2eMmu::SetAuxBanks`, `SelectAuxBank`, `SaveAuxBanks`, and `LoadAuxBanks`, and `LanguageCard::SelectAuxRam`, added for the //c's Z-RAM. They match R1 to R3. That branch also has the `auxCard` machine setting and an "Auxiliary slot" list on the //e's Machine tab, for the Premium SoftCard //e.
+`claude/z80-cpm-debugger` (spec 068) has `Apple2eMmu::SetAuxBanks`, `SelectAuxBank`, `SaveAuxBanks`, and `LoadAuxBanks`, and `LanguageCard::SelectAuxRam`, added for the //c's Z-RAM. They match R1 to R3. That branch also has the `auxCard` machine setting for the Premium SoftCard //e, and a row for the auxiliary slot on the Slots tab. The row was on the Machine tab until 2026-12-30, and this feature uses the Slots tab to match.
 
 Neither branch is merged into `Debugger`. If this branch adds a second version, whichever merges last has to remove one.
 

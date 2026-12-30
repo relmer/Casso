@@ -2282,7 +2282,7 @@ Error:
 //
 //  UserConfigStore::GetCards
 //
-//  The languageCard, slots and ports keys of a machine config, those it has.
+//  The keys of a machine config that are for its cards, those it has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2296,7 +2296,7 @@ JsonValue UserConfigStore::GetCards (const JsonValue & root)
     {
         for (const auto & [key, value] : root.GetObjectEntries())
         {
-            if (key == kpszLanguageCardKey || key == MachineCards::kpszSlotsKey || key == MachineCards::kpszPortsKey)
+            if (MachineCards::IsCardKey (key))
             {
                 cards.emplace_back (key, value);
             }

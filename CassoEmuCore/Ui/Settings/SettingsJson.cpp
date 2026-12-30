@@ -9,6 +9,7 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
@@ -535,6 +536,13 @@ HRESULT SettingsJson::ExtractUiPrefs (
     if (memoryKB > 0)
     {
         outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
+    }
+
+    outPrefs.auxCard = GetStringOpt (mergedJson, kpszAuxCardKey, "");
+
+    if (outPrefs.auxCard == kpszRamWorksDevice)
+    {
+        outPrefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (GetIntOpt (mergedJson, kpszAuxMemoryKBKey, 0));
     }
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
@@ -1394,7 +1402,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey || key == kpszAuxCardKey || key == kpszAuxMemoryKBKey)
         {
             continue;
         }
@@ -1726,6 +1734,16 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszMemoryExpansionKBKey, JsonValue ((double) prefs.memoryExpansionKB));
     }
 
+    if (!prefs.auxCard.empty())
+    {
+        root.emplace_back (kpszAuxCardKey, JsonValue (prefs.auxCard));
+    }
+
+    if (prefs.auxMemoryKB > 0)
+    {
+        root.emplace_back (kpszAuxMemoryKBKey, JsonValue ((double) prefs.auxMemoryKB));
+    }
+
     if (!prefs.accelerator)
     {
         root.emplace_back (kpszAcceleratorKey, JsonValue (false));
@@ -1827,6 +1845,8 @@ bool SettingsJson::ArePrefsEqual (
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
         && a.memoryExpansionKB      == b.memoryExpansionKB
+        && a.auxCard                == b.auxCard
+        && a.auxMemoryKB            == b.auxMemoryKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

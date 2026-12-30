@@ -36,13 +36,13 @@ Paths under `CassoEmuCore/` are given without that prefix. New files also go in 
 
 ## Phase 4: User Story 2 - Choose the card (P1)
 
-**Independent test**: a size picked on the Machine tab is selected after a restart.
+**Independent test**: a size picked on the Slots tab is selected after a restart.
 
 - [ ] T017 [US2] Load, save, and compare `auxCard` and `auxMemoryKB` in `Ui/Settings/SettingsJson.cpp`, and include them in `SettingsPanelState::RequiresReset`
 - [ ] T018 [US2] Add both keys to `UserConfigStore::GetCards` in `Config/UserConfigStore.cpp`, and test that they are saved, and removed when the user picks the extended 80-column card
-- [ ] T019 [US2] Add the "Auxiliary slot:" list to `Ui/Settings/HardwarePage.cpp` for the //e and enhanced //e, and rebuild it when the picked machine changes (FR-011)
+- [ ] T019 [US2] Add the "Auxiliary:" row to `Ui/Settings/SlotsPage.cpp` for the //e and enhanced //e, with the size in the Memory list, and rebuild it when the picked machine changes (FR-011)
 - [ ] T020 [US2] Change the `ramworks` text in `Core/DeviceDisplayNames.cpp` to match the approved strings
-- [ ] T021 [US2] Test the settings in `UnitTest/UiTests/SettingsPanelStateTests.cpp`: a round trip, no keys for the default, and the restart
+- [ ] T021 [US2] Test the settings in `UnitTest/UiTests/SlotCardsTests.cpp`: a round trip, no keys for the default, and the restart
 - [ ] T022 [US2] Test the list with the page's existing tests: its choices, its visibility for each machine, and its place in the tab order
 
 ## Phase 5: User Story 3 - Software that doesn't use the card (P1)
@@ -77,7 +77,7 @@ Paths under `CassoEmuCore/` are given without that prefix. New files also go in 
 ## Phase 8: Third-party software and finish
 
 - [ ] T038 [US1] Request from the owner a disk with RamWorks support. With one, add `ScenarioTests/RamWorksDiskTests.cpp`. Without one, state in the report that SC-006 wasn't checked
-- [ ] T039 Get the owner's permission to open a window, then check the list and the MMU panel on screen, and Tab through the Machine tab on a //e and a //c
+- [ ] T039 Get the owner's permission to open a window, then check the list and the MMU panel on screen, and Tab through the Slots tab on a //e and a //c
 - [ ] T040 Run the unit, machine, debugger, and scenario suites, and `scripts/CheckStyle.ps1 -Mode Tree`
 - [ ] T041 Update `CHANGELOG.md` and `README.md`. The README states that the card is off by default and why
 - [ ] T042 Draft the closing comment for issue 104 for the owner's approval

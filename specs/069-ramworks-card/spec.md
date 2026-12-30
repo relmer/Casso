@@ -65,7 +65,7 @@ A user picks a RamWorks for the //e and restarts. A program that looks for RamWo
 
 ### User Story 2 - Choose the card (Priority: P1)
 
-A user opens Machine configuration, picks a RamWorks and its size from the Auxiliary slot list on the Machine tab, and clicks OK. Casso offers the restart it offers for any other hardware change. The choice is saved with that machine.
+A user opens Machine configuration, picks a RamWorks in the "Auxiliary:" row of the Slots tab and its size in the options at the right, and clicks OK. Casso offers the restart it offers for any other hardware change. The choice is saved with that machine.
 
 **Why this priority**: Without the setting, no one can use the banks.
 
@@ -73,8 +73,8 @@ A user opens Machine configuration, picks a RamWorks and its size from the Auxil
 
 **Acceptance Scenarios**:
 
-1. **Given** the Machine tab for a //e or enhanced //e, **When** the user opens the Auxiliary slot list, **Then** the choices are the extended 80-column card and a RamWorks at each size.
-2. **Given** any other machine, **When** the user opens the Machine tab, **Then** the list isn't there.
+1. **Given** the Slots tab for a //e or enhanced //e, **When** the user opens the list in the Auxiliary row, **Then** the choices are the extended 80-column card and the RamWorks III, and with the RamWorks picked, the Memory list has each size.
+2. **Given** any other machine, **When** the user opens the Slots tab, **Then** the row isn't there.
 3. **Given** a saved machine from before this feature, **When** it loads, **Then** the extended 80-column card is selected.
 4. **Given** only a keyboard, **When** the user tabs through the page, **Then** the list gets focus in reading order, and the arrow keys change the choice.
 
@@ -145,7 +145,7 @@ A user saves the machine's state while a RAM disk or a desktop is in RamWorks me
 - **FR-008**: A power cycle MUST select bank 0 and clear the banks to the power-on pattern. A reset MUST change neither the bank nor the contents.
 - **FR-009**: A write to the bank register MUST also start the paddle timers.
 - **FR-010**: The card MUST be offered on the //e and enhanced //e only, and MUST be off by default. It replaces the extended 80-column card.
-- **FR-011**: The Machine tab MUST have the card and size in one list. The choice MUST be saved with the machine and MUST take effect at the restart that Casso offers for hardware changes. The list MUST be usable from the keyboard.
+- **FR-011**: The Slots tab MUST have a row for the auxiliary slot after slot 7, and the size in a Memory list with the card's options, as the slot memory card has. The choice MUST be saved with the machine and MUST take effect at the restart that Casso offers for hardware changes. Both lists MUST be usable from the keyboard.
 - **FR-012**: A saved state MUST include the selected bank and every installed bank. The state's list of cards MUST include the auxiliary-slot card and its size. States saved before this feature MUST load on a machine without the card.
 - **FR-013**: Rewind MUST restore the bank register and the banks.
 - **FR-014**: With no RamWorks installed, writes to $C070-$C07F MUST do what they do today.

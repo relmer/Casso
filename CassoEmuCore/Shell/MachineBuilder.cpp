@@ -1303,10 +1303,9 @@ void MachineBuilder::WireLanguageCard()
 
 void MachineBuilder::WireAuxCard (const MachineConfig & config)
 {
-    const std::wstring             & machine  = m_host.GetCurrentMachineName();
-    Apple2eMmu                     * mmu      = m_host.GetMmu();
-    bool                             isIIe    = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
-    int                              memoryKB = config.auxMemoryKB > 0 ? config.auxMemoryKB : RamWorksCard::kDefaultMemoryKB;
+    const std::wstring             & machine = m_host.GetCurrentMachineName();
+    Apple2eMmu                     * mmu     = m_host.GetMmu();
+    bool                             isIIe   = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
     DeviceConfig                     device;
     std::unique_ptr<MemoryDevice>    board;
 
@@ -1322,7 +1321,7 @@ void MachineBuilder::WireAuxCard (const MachineConfig & config)
 
     if (board != nullptr)
     {
-        static_cast<RamWorksCard *> (board.get())->Connect (*mmu, memoryKB);
+        static_cast<RamWorksCard *> (board.get())->Connect (*mmu, config.auxMemoryKB);
         m_host.GetOwnedDevices().push_back (std::move (board));
     }
 }

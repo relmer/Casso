@@ -625,7 +625,9 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
     bool  isSame = m_hasCards                                  &&
                    m_cardsLanguageCard == m_config.languageCard &&
                    m_cardsSlots        == m_config.slots        &&
-                   m_cardsPorts        == m_config.ports;
+                   m_cardsPorts        == m_config.ports        &&
+                   m_cardsAuxCard      == m_config.auxCard      &&
+                   m_cardsAuxMemoryKB  == m_config.auxMemoryKB;
 
 
 
@@ -636,6 +638,8 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
         m_cardsLanguageCard = m_config.languageCard;
         m_cardsSlots        = m_config.slots;
         m_cardsPorts        = m_config.ports;
+        m_cardsAuxCard      = m_config.auxCard;
+        m_cardsAuxMemoryKB  = m_config.auxMemoryKB;
         m_hasCards          = true;
     }
 

@@ -851,6 +851,152 @@ public:
     }
 
 
+    //  Both //e models have a row for the auxiliary slot, after slot 7. The
+    //  row is a tab stop, a RamWorks picked in it has a size, and either change
+    //  takes a restart.
+    TEST_METHOD (Page_AuxiliarySlotTakesARamWorks)
+    {
+        JsonValue  machine = Parse (kMachineJson);
+
+
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  st;
+            SettingsPanelState  reloaded;
+            SlotsPage           page;
+            DxuiDpiScaler       scaler;
+            JsonValue           saved;
+            DxuiComboBox      & box    = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+            DxuiComboBox      & memory = page.GetCountDropdown();
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            page.SetState (&st);
+            page.Layout   (RECT { 0, 0, 760, 700 }, scaler);
+
+            Assert::IsTrue   (box.IsVisible());
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, box.GetTabIndex());
+            Assert::IsTrue   (box.GetBounds().top >= page.GetSlotDropdown (SlotsPage::kLastSlot).GetBounds().bottom, L"below slot 7");
+            Assert::AreEqual (std::wstring (L"Extended 80-Column Card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+
+            box.OnFocusChanged (true);
+            Assert::AreEqual ((int) SlotsPage::kAuxSlot, page.GetSelectedSlot());
+            Assert::IsTrue   (page.GetPromptText().find (L"main board") != std::wstring::npos, page.GetPromptText().c_str());
+            Assert::IsFalse  (memory.IsVisible(), L"Apple's card has one size");
+
+            page.ChooseCard (1);
+            Assert::AreEqual (std::string (kpszRamWorksDevice), st.GetPrefs().auxCard);
+            Assert::AreEqual (1024, st.GetPrefs().auxMemoryKB);
+            Assert::IsTrue   (st.RequiresReset());
+            Assert::AreEqual (std::wstring (L"RamWorks III"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::IsTrue   (memory.IsVisible());
+            Assert::IsTrue   (memory.GetItems() == std::vector<std::wstring> { L"256 KB", L"512 KB", L"1 MB", L"1.5 MB", L"3 MB" });
+            Assert::AreEqual (std::wstring (L"1 MB"), memory.GetItems()[(size_t) memory.GetSelectedIndex()]);
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, memory.GetTabIndex());
+
+            page.ChooseDriveCount (4);
+            Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB);
+
+            page.ChooseCard (1);
+            Assert::AreEqual (3072, st.GetPrefs().auxMemoryKB, L"picking the same card doesn't change its size");
+
+            saved = st.BuildCurrentJson();
+            AssertSucceeded  (reloaded.LoadFromMachine (machineId, machine, saved));
+            Assert::AreEqual (std::string (kpszRamWorksDevice), reloaded.GetPrefs().auxCard);
+            Assert::AreEqual (3072, reloaded.GetPrefs().auxMemoryKB);
+            Assert::IsFalse  (reloaded.RequiresReset());
+
+            reloaded.SetAuxMemoryKB (512);
+            Assert::IsTrue   (reloaded.RequiresReset(), L"a new size takes a restart");
+
+            page.ChooseCard (0);
+            Assert::IsTrue   (st.GetPrefs().auxCard.empty());
+            Assert::IsFalse  (st.RequiresReset());
+            Assert::IsTrue   (Write (st.BuildCurrentJson()).find ("aux") == std::string::npos, L"Apple's card isn't written");
+        }
+    }
+
+
+    //  A machine picked while the auxiliary slot's row is selected can have no
+    //  such row. It is hidden then, and slot 1 is selected.
+    TEST_METHOD (Page_AuxiliarySlotIsHiddenOnOtherMachines)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 height  = 0;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState   (&st);
+        page.Layout     (RECT { 0, 0, 760, 100 }, scaler);
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        height = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.Rebuild();
+
+        Assert::IsFalse  (page.GetSlotDropdown (SlotsPage::kAuxSlot).IsVisible());
+        Assert::AreEqual (1, page.GetSelectedSlot());
+        Assert::IsFalse  (page.GetSlotDropdown (1).IsQuiet());
+        Assert::IsTrue   (page.GetContentHeightPx() < height, L"the page is a row shorter");
+
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::AreEqual ((int) SlotsPage::kLastSlot, page.GetSelectedSlot());
+    }
+
+
+    //  The auxiliary slot lists a running card that differs from settings,
+    //  until a card is picked for it.
+    TEST_METHOD (Page_AuxiliarySlotListsItsRunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        DxuiComboBox      & box     = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState              (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "RamWorks III (1 MB)", "Extended 80-Column Card" } });
+        page.SelectSlot            (SlotsPage::kAuxSlot);
+        Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"RamWorks III"));
+
+        page.ChooseCard (0);
+        Assert::AreEqual (std::wstring (L"Extended 80-Column Card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+    }
+
+
+    //  A machine document with no size, with one the card wasn't sold in, or
+    //  with a card Casso doesn't have.
+    TEST_METHOD (TheAuxiliaryCardInADocumentIsRead)
+    {
+        SettingsPanelState  st;
+        JsonValue           stock  = Parse (kMachineJson);
+        JsonValue           noSize = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "ramworks" })");
+        JsonValue           odd    = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "ramworks", "auxMemoryKB": 2048 })");
+        JsonValue           other  = Parse (R"({ "name": "Apple //e", "slots": [], "auxCard": "another-card" })");
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, noSize));
+        Assert::AreEqual (1024, st.GetPrefs().auxMemoryKB);
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, odd));
+        Assert::AreEqual (1536, st.GetPrefs().auxMemoryKB);
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2e", stock, other));
+        Assert::AreEqual (0, st.GetPrefs().auxMemoryKB);
+        Assert::IsTrue   (Write (st.BuildCurrentJson()).find (R"("auxCard":"another-card")") != std::string::npos, L"the document's card is saved again");
+
+        AssertSucceeded  (st.LoadFromMachine ("Apple2c", stock, noSize));
+        Assert::IsTrue   (st.GetPrefs().auxCard.empty(), L"a //c has no auxiliary slot");
+    }
+
+
     //  Only the selected slot's card is drawn as a dropdown. A click on
     //  another slot's card selects that slot and focuses its dropdown
     //  without opening it.

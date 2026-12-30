@@ -44,7 +44,8 @@ public:
     // The sizes the board can have, smallest first. Each includes bank 0.
     static std::span<const int>  GetMemorySizes   ();
 
-    // The largest size that isn't above `memoryKB`, or the smallest size.
+    // The largest size that isn't above `memoryKB`, or the smallest size. 0 is a
+    // machine document with no size, and returns the default.
     static int                   GetNearestSizeKB (int memoryKB);
 
     // "512 KB", "1.5 MB" or "3 MB".

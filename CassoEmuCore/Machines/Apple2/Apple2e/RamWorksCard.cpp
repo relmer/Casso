@@ -66,13 +66,14 @@ std::span<const int> RamWorksCard::GetMemorySizes()
 
 int RamWorksCard::GetNearestSizeKB (int memoryKB)
 {
+    int  limit   = memoryKB > 0 ? memoryKB : kDefaultMemoryKB;
     int  nearest = kMinMemoryKB;
 
 
 
     for (int size : s_kMemorySizes)
     {
-        if (size <= memoryKB)
+        if (size <= limit)
         {
             nearest = size;
         }

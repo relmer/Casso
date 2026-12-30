@@ -4,7 +4,7 @@
 
 ## Summary
 
-`Apple2eMmu` and `LanguageCard` get the ability to route auxiliary accesses to one of several 64 KB banks. The MMU also has the selected bank. A new device, `RamWorksCard`, has the size, and the MMU is set up with the bank numbers for it. `Apple2eSoftSwitchBank` calls the MMU when software writes to the bank register. A machine setting installs the card, from a list on the Machine tab.
+`Apple2eMmu` and `LanguageCard` get the ability to route auxiliary accesses to one of several 64 KB banks. The MMU also has the selected bank. A new device, `RamWorksCard`, has the size, and the MMU is set up with the bank numbers for it. `Apple2eSoftSwitchBank` calls the MMU when software writes to the bank register. A machine setting installs the card, from a row on the Slots tab.
 
 ## Technical Context
 
@@ -75,7 +75,7 @@ CassoEmuCore/
 ├── Shell/MachineBuilder.h / .cpp                      # wiring
 ├── Shell/MachineStateStream.h / .cpp                  # card comparison
 ├── Debugger/DebugMemoryView.cpp, MachineDebugTarget.cpp
-└── Ui/Settings/                                       # HardwarePage, SettingsJson, SettingsPanelState
+└── Ui/Settings/                                       # SlotsPage, SettingsJson, SettingsPanelState
 UnitTest/EmuTests/RamWorksCardTests.cpp, RamWorksStateTests.cpp    # UnitTest
 UnitTest/EmuTests/RamWorksGuestTests.cpp, RamWorksHistoryTests.cpp # MachineTests
 UnitTest/DebuggerTests/RamWorksDebugViewTests.cpp                  # DebuggerUnitTest

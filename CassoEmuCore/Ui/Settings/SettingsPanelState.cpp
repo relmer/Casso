@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 
@@ -134,6 +135,12 @@ HRESULT SettingsPanelState::LoadFromMachine (
     //  hardware tree needs was just put there.
     hr = SettingsJson::ExtractUiPrefs (m_mergedJson, m_original.prefs);
     CHR (hr);
+
+    if (!IsAuxSlotAvailable())
+    {
+        m_original.prefs.auxCard.clear();
+        m_original.prefs.auxMemoryKB = 0;
+    }
 
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
@@ -351,6 +358,40 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetAuxCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxCard (const std::string & device)
+{
+    m_current.prefs.auxCard     = device;
+    m_current.prefs.auxMemoryKB = (device == kpszRamWorksDevice) ? RamWorksCard::kDefaultMemoryKB : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAuxMemoryKB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
+{
+    if (m_current.prefs.auxCard == kpszRamWorksDevice)
+    {
+        m_current.prefs.auxMemoryKB = RamWorksCard::GetNearestSizeKB (memoryKB);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
@@ -390,6 +431,8 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
     changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
+    changed = changed || m_original.prefs.auxCard           != m_current.prefs.auxCard;
+    changed = changed || m_original.prefs.auxMemoryKB       != m_current.prefs.auxMemoryKB;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
