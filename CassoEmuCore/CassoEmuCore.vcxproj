@@ -1635,6 +1635,7 @@
     <ClCompile Include="Shell\Input\ShellKeyRouting.cpp" />
     <ClCompile Include="Shell\Input\CapsLockTracker.cpp" />
     <ClCompile Include="Shell\Layout\DriveRowLayout.cpp" />
+    <ClCompile Include="Shell\Input\ChromeFocusOrder.cpp" />
     <ClCompile Include="Shell\Layout\DriveBarFan.cpp" />
     <ClCompile Include="Shell\Layout\DriveLabel.cpp" />
     <ClCompile Include="Shell\Layout\ChromeBandLayout.cpp" />

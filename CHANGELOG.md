@@ -30,6 +30,8 @@ Entries before versioning was introduced use dates only.
 - GH #173: Fix keyboard focus in the main window. Tab includes the Power
   button and the cassette recorder, and a focused drive on the desk or the
   fullscreen strip has an outline.
+- Fix Tab in the drive bar. Tab stops on hard disks and 3.5-inch drives, and on the
+  arrow that opens a group of drives. It skips drives that are out of sight.
 - GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
   double hi-res are white wherever they start, and hi-res colors are correct
   where a byte of one palette is next to a byte of the other.

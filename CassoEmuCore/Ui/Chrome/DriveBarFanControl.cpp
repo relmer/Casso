@@ -135,9 +135,63 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
         }
     }
 
+    m_focusOutline.Layout (GetFocusRect(), m_scaler);
+    m_focusOutline.Paint  (painter, text, dxuiTheme);
+
     painter.PopClipRect();
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFanControl::GetFocusRect
+//
+//  A drive in a fan that is sliding open gets its outline once it is clear of
+//  the widget it slides out from behind.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DriveBarFanControl::GetFocusRect() const
+{
+    RECT  rc       = {};
+    int   c        = m_focusedStop.driveClass;
+    int   entry    = m_focusedStop.entry;
+    bool  hasView  = c >= 0 && c < (int) m_views.size() && entry >= 0 && entry < (int) m_views[(size_t) c].size();
+    bool  isDiskII = hasView && m_views[(size_t) c][(size_t) entry].diskII;
+
+
+
+    if (!m_fan.IsStopShown (m_focusedStop))
+    {
+        return rc;
+    }
+
+    if (m_focusedStop.isArrow)
+    {
+        RECT  slot  = m_fan.GetSlotRect  (c, 0);
+        RECT  panel = m_fan.GetPanelRect (c);
+        int   half  = m_scaler.ToPx (kArrowHalfPx);
+        int   cx    = (slot.right + panel.right) / 2;
+        int   cy    = (slot.top + slot.bottom) / 2;
+
+        rc = { cx - half, cy - half, cx + half, cy + half };
+    }
+    else if (!isDiskII)
+    {
+        rc = m_fan.GetSlotRect (c, entry);
+
+        if (entry > 0 && rc.bottom > m_fan.GetRowTop())
+        {
+            rc = {};
+        }
+    }
+
+    return rc;
 }
 
 

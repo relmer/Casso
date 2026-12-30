@@ -4,6 +4,7 @@
 
 #include "CassoTheme.h"
 #include "Shell/Layout/DriveBarFan.h"
+#include "Ui/Chrome/FocusOutline.h"
 
 
 
@@ -50,6 +51,13 @@ public:
     void  SetViews   (std::vector<std::vector<DriveBarEntryView>> views) { m_views = std::move (views); }
     void  SetHovered (int classIndex, int entry)                         { m_hoverClass = classIndex; m_hoverEntry = entry; }
 
+    //  The drive or arrow with the keyboard focus, or a Stop that is not valid
+    //  for none. A Disk II's widget draws its outline itself.
+    void  SetFocusedStop (const DriveBarFan::Stop & stop)                 { m_focusedStop = stop; }
+
+    //  The rectangle the focus outline is drawn around; empty for none.
+    RECT  GetFocusRect () const;
+
     //  The label column's width, the same as the Disk II widgets' on the bar.
     void  SetCaptionWidthDip (int widthDip)                              { m_captionWidthDip = widthDip; }
 
@@ -88,4 +96,6 @@ private:
     int                                           m_hoverEntry      = -1;
     int                                           m_captionWidthDip = 44;
     RECT                                          m_recorderPanel   = {};
+    DriveBarFan::Stop                             m_focusedStop;
+    FocusOutline                                  m_focusOutline;
 };

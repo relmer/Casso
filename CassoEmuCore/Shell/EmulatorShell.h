@@ -804,6 +804,7 @@ private:
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
     bool  IsDriveRowFocused        () const;
+    void  MoveFocusOffClosedFan    ();
 
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in

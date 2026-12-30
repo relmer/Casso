@@ -125,6 +125,14 @@ public:
     bool    UpdateDriveBarHover    (POINT pt);
     bool    HandleDriveBarClick    (POINT pt);
     void    MarkDriveBarRecent     (POINT pt);
+
+    // The bar's part of the keyboard focus. Focus on a drive in a fan opens
+    // the fan, and focus on another class closes it.
+    void    SetDriveBarFocus       (const DriveBarFan::Stop & stop);
+    void    CloseKeyboardFan       ();
+    void    ActivateDriveBarEntry  (int classIndex, int entry);
+    bool    IsDiskIiOnDriveBar     (int drive) const;
+
     bool    SyncDriveBarViews      ();
     bool    AnimateDriveBarFan     ();
 
@@ -335,6 +343,8 @@ private:
     std::vector<std::vector<DriveBarEntryView>>  m_driveBarViews;
 
     void    PlaceDriveBarWidgets ();
+    void    ApplyOpenFanChange   ();
+    void    MarkEntryRecent      (int classIndex, int entry);
     void    SetDiskIiBarCaptions (bool onBar);
 
     DxuiTooltip          m_toolbarTooltip;   // labels for the toolbar's icon-only mode
