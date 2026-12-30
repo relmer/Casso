@@ -30,6 +30,7 @@
 //      when the port's connection opens or closes
 //      after a file transfer's block, header, or packet, which is one run
 //      whatever its length and bytes
+//      before the CANs that cancel a transfer in the middle of ZMODEM data
 //      at a row that is not an event, such as a reset
 //
 //  A run is identified by the index of its first byte's row. Build continues
@@ -123,15 +124,17 @@ private:
     static Byte  GetCharacter (Byte value);
     static bool  IsPadded     (const Run & run) { return run.count > 0 && run.frame == nullptr && run.tail[0].second == ZmodemHeader::kPad; }
 
-    static bool  IsPaused    (const Run & run, uint64_t cycle);
-    static bool  IsCommand   (const Run & run, Byte next);
-    static void  Append      (Run & run, const IoLogRow & row, size_t index);
+    static bool  IsPaused      (const Run & run, uint64_t cycle);
+    static bool  IsCommand     (const Run & run, Byte next);
+    static bool  IsCancelStart (const Run & run, Byte value);
+    static void  Append        (Run & run, const IoLogRow & row, size_t index);
 
     bool  CanExtend      (const Run & run, const IoLogRow & row) const;
     bool  IsBlockStart   (const Run & run, const IoLogRow & row) const;
     bool  IsInReply      (const Run & run, const Key & key) const;
     bool  IsHeaderStart  (const Run & run, Byte port, bool isSent, Byte value) const;
     void  StartHeader    (Run & run, Byte port);
+    void  StartCancel    (Run & run, const Key & key);
     void  StartFrame     (Run & run, const TransferContext & context);
     void  AddToFrame     (const Rows & rows, Run & run, const Key & key, Byte value);
     void  RetryAsKermit  (Run & run, Byte port);
