@@ -2116,6 +2116,9 @@ void DxuiTreeView::SetLeftPx (int px)
 //  across the tree does not consume moves other widgets may want, unless a
 //  row is being dragged.
 //
+//  A wheel turn scrolls the tree only when the pointer is over it. Otherwise a
+//  pane beside it that is at the end of its range would scroll the tree.
+//
 //  The left button acts on rows. With a context menu set, a right-press
 //  selects the row under it, and the window opens its menu on the release.
 //
@@ -2123,9 +2126,11 @@ void DxuiTreeView::SetLeftPx (int px)
 
 bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
 {
-    bool  handled = false;
-    int   steps   = 0;
-    int   row     = -1;
+    RECT  bounds   = GetBounds();
+    bool  isInside = PtInRect (&bounds, ev.positionDip);
+    bool  handled  = false;
+    int   steps    = 0;
+    int   row      = -1;
 
 
 
@@ -2205,7 +2210,7 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
     case DxuiMouseEventKind::Wheel:
         //  A precision touchpad sends part notches, which add up until they
         //  move a whole row or pixel.
-        if (!ev.wheelHorizontal && IsScrollbarVisible())
+        if (isInside && !ev.wheelHorizontal && IsScrollbarVisible())
         {
             m_wheelRows += ev.wheelDelta * (float) s_kWheelRows;
             steps        = (int) m_wheelRows;
@@ -2214,7 +2219,7 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
             ScrollRows (-steps);
             handled = true;
         }
-        else if (ev.wheelHorizontal && IsHorzScrollbarVisible())
+        else if (isInside && ev.wheelHorizontal && IsHorzScrollbarVisible())
         {
             m_wheelPx += ev.wheelDelta * (float) m_scaler.ToPx (s_kHorzStepDip);
             steps      = (int) m_wheelPx;

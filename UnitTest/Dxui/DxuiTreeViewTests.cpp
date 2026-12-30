@@ -141,6 +141,27 @@ public:
     }
 
 
+    TEST_METHOD (Wheel_OffTheTree_DoesNotScrollIt)
+    {
+        DxuiTreeView    tv = MakeTallTree (10, 100);
+        DxuiMouseEvent  ev;
+
+
+
+        ev.kind        = DxuiMouseEventKind::Wheel;
+        ev.wheelDelta  = -1.0f;
+        ev.positionDip = POINT { 300, 50 };
+
+        Assert::IsFalse  (tv.OnMouse (ev), L"the pointer is over the pane beside the tree");
+        Assert::AreEqual (0, tv.GetTopRow());
+
+        ev.positionDip = POINT { 50, 50 };
+
+        Assert::IsTrue (tv.OnMouse (ev));
+        Assert::IsTrue (tv.GetTopRow() > 0);
+    }
+
+
     TEST_METHOD (Scroll_TakesTheRowsPastTheFoldWithinReach)
     {
         //  Ten rows of 20 in a 100-high tree: five show, five are below it.
