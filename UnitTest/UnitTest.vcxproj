@@ -829,6 +829,7 @@
     <ClCompile Include="CassoExplorer\ExplorerMenuEndTests.cpp" />
     <ClCompile Include="CassoExplorer\FullSendDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\KrunchMapTests.cpp" />
+    <ClCompile Include="CassoExplorer\SearchJobsTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchQueryTests.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesTests.cpp" />
     <ClCompile Include="CassoExplorer\WozDetailsTests.cpp" />

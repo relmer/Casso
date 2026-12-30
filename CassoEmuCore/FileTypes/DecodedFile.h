@@ -157,6 +157,7 @@ struct DecodeOptions
     bool                    longRegisters    = true;                   // 65816 code starts with 16-bit registers
     bool                    followFlags      = true;                   // 65816 register widths follow REP and SEP
     bool                    hexDump          = false;                  // a file copied as a hex dump of its bytes
+    bool                    plainText        = false;                  // only the text, for a search: no text styles, and no picture drawn
     std::span<const Byte>   diskSectors;                               // the disk the file is on, in DOS order, for a file that refers to others
     DiskSectorsList         otherDisks;                                // other disks of the same game, from the image's folder
     bool                    levelMaps        = true;                   // a Wizardry roster's maze maps and party line; false for a caller that reads only the characters

@@ -2,6 +2,7 @@
 
 #include "CassoLink/FullSend/FullSendProtection.h"
 #include "Devices/Disk/FilePath.h"
+#include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/IVolume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
@@ -29,6 +30,7 @@ ProtectionSigns FullSendProtection::Find (const std::vector<Byte> & image)
     VolumeKind       kind       = VolumeKind::Unknown;
     BootFamily       family     = BootFamily::None;
     bool             uniform    = false;
+    bool             isFileData = false;
     bool             isThirteen = image.size() == ThirteenSectorCodec::kImageByteSize;
 
 
@@ -42,11 +44,15 @@ ProtectionSigns FullSendProtection::Find (const std::vector<Byte> & image)
     family  = GetBootFamily (image);
     uniform = IsUniform (image);
 
+    //  A full CP/M data disk can have files on tracks 0 to 2, and then its
+    //  boot sector is part of a file.
+    isFileData = kind == VolumeKind::Cpm && CpmVolume::HasFilesOnBootTracks (image);
+
     //  A disk with CP/M's loader is a CP/M disk, though its directory can be
     //  empty and then isn't recognized. A disk with every byte the same has
     //  no file system and no loader.
     signs.isUnrecognized = kind == VolumeKind::Unknown && family != BootFamily::Cpm && !uniform;
-    signs.hasOtherBoot   = family == BootFamily::Other && !uniform && !isThirteen;
+    signs.hasOtherBoot   = family == BootFamily::Other && !uniform && !isThirteen && !isFileData;
     signs.hasDiskCode    = (kind == VolumeKind::Dos33 || kind == VolumeKind::ProDos || kind == VolumeKind::Pascal) && FindDiskCode (kind, image, signs.diskCodeFile);
 
     return signs;

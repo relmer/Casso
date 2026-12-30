@@ -308,7 +308,7 @@ public:
         FilePayload        test;
         FilePayload        data;
 
-        sectors = RequireDisk ("0005.dsk");
+        sectors = RequireDisk ("Data disk (CP-AM).dsk");
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm);
 
@@ -351,7 +351,7 @@ public:
         FilePayload        system;
         std::string        text;
 
-        sectors = RequireDisk ("0007.dsk");
+        sectors = RequireDisk ("CP-AM 5.1 System Master release 1.0.dsk");
 
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Cpm);
 

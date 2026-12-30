@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/FileMap/CpmMapReader.h"
 #include "Devices/Disk/Inspector/FileMap/FileMap.h"
 #include "Devices/Disk/Inspector/FileMap/SectorSource.h"
 #include "Devices/Disk/Inspector/InspectorSearch.h"
@@ -453,6 +454,28 @@ public:
         map = MapOf (invalid, false);
         Assert::IsTrue (map.fileSystem == MapFileSystem::Cpm, L"more than four valid entries still find the volume");
         AssertOnce (map, FindingKind::CpmInvalidEntry, true);
+    }
+
+
+
+    TEST_METHOD (CpmFilesOnTheBootTracksAreMapped)
+    {
+        vector<Byte>  image = Images::MakeCpm();
+        FileMap       map;
+        size_t        owned = 0;
+
+        //  Slot 3's file, moved to block 129.
+        Images::GetCpmSector (image, 3, 0)[3 * 32 + 16] = 129;
+        map = MapOf (image, false);
+
+        for (int sector = 0; sector < 4; sector++)
+        {
+            owned += map.cells[(size_t) CpmMapReader::GetBlockCell (129, sector)].owners.size();
+        }
+
+        Assert::IsTrue   (map.fileSystem == MapFileSystem::Cpm);
+        Assert::AreEqual (0, CountKind (map, FindingKind::CpmInvalidEntry));
+        Assert::AreEqual ((size_t) 4, owned, L"the file has each sector of the block");
     }
 
 

@@ -163,6 +163,11 @@ public:
     //  loader.
     static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
 
+    //  Whether a 5.25-inch image's boot sector starts with a zero, which is a
+    //  BRK. True for an image whose sectors can't be read, so the screen
+    //  alone is judged.
+    static bool         IsBootSectorEmpty (const std::vector<Byte> & image, const std::string & path);
+
     //  The SCSI ID of the first drive on the config's SCSI card.
     static int          FindScsiDrive    (const MachineConfig & config);
 
@@ -238,12 +243,19 @@ public:
     static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
     static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
 
+    //  The reasons of a disk with no working boot code.
+    static constexpr const char *  kpszNoBootCode   = "The disk has no boot code on it.";
+    static constexpr const char *  kpszNoBootSector = "The disk has no boot code in its first sector.";
+    static constexpr const char *  kpszNoBootLoader = "This hard disk has no boot loader in its first block.";
+    static constexpr const char *  kpszCpmDataDisk  = "The disk is a CP/M data disk, with no system on tracks 0 to 2.";
+
 private:
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
     static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
     static bool         HasMonitorError (const std::vector<std::string> & rows);
 
     static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
+    static constexpr const char *  s_kpszAtMonitor       = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
 
     static constexpr Word  s_kDosVector = 0x03D0;
     static constexpr Byte  s_kJmp       = 0x4C;
@@ -254,6 +266,7 @@ private:
     static constexpr size_t  s_kOneSidedBytes     = 800 * 512;
     static constexpr int     s_kQuartersPerTrack  = 4;
     static constexpr size_t  s_kBlockBytes        = 512;
+    static constexpr size_t  s_kBootEntry         = 1;         // the first instruction's offset in the boot sector
 
     static constexpr uint32_t  s_kTextArgb         = 0xFFFFFFFF;
     static constexpr Word      s_kTextPage1        = 0x0400;
