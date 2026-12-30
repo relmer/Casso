@@ -201,6 +201,7 @@ Entries before versioning was introduced use dates only.
   damaged a request.
 - Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
   with an Uthernet II.
+- Fix Esc, the arrow keys, and Enter in a toolbar menu opened with the mouse.
 - Fix Full Send reading some CP/M and other disks again that were already in the
   folder, when an older version of Casso captured them.
 - Fix Full Send capturing some full CP/M data disks as copy-protected.
