@@ -2,6 +2,7 @@
 
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Debugger/MachineDebugTarget.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/TestMachine.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/CassetteDiagnostics.h"
@@ -14,10 +15,14 @@
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/Ncr5380.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 #include "Devices/BlockDevice/ScsiBus.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
@@ -1314,29 +1319,108 @@ namespace DebuggerTests
         }
 
 
-        //  The //c Plus's disk port has an IWM and a MIG, and a machine with
-        //  no such chip has no controllers panel.
-        TEST_METHOD (TheDriveControllersPanelHasAGroupPerChip)
+        //  The //c Plus's disk port has an IWM and a MIG, ahead of its drives,
+        //  and a machine with no such drives or chips has no panel for them.
+        TEST_METHOD (The35InchPanelHasItsChipsThenItsDrives)
         {
             TestMachine                   plus      ("Apple2cPlus", TestMachine::Slots::AsShipped);
             TestMachine                   iie       ("Apple2e",     TestMachine::Slots::Empty);
-            const IDiagnosticsProvider  * panel     = FindProvider (plus, "drive-controllers");
+            const IDiagnosticsProvider  * panel     = FindProvider (plus, "floppy35");
             DiagnosticsSnapshot           snapshot;
 
 
 
             Assert::IsNotNull (panel);
-            Assert::IsNull    (FindProvider (iie, "drive-controllers"));
+            Assert::IsNull    (FindProvider (iie, "floppy35"));
 
             snapshot = Snapshot (*panel);
 
-            Assert::AreEqual ((size_t) 2,          snapshot.groups.size());
-            Assert::AreEqual (std::string ("IWM"), snapshot.groups[0].title);
-            Assert::AreEqual (std::string ("MIG"), snapshot.groups[1].title);
+            Assert::AreEqual (2 + plus.GetRefs().floppy35Drives.size(), snapshot.groups.size());
+            Assert::AreEqual (std::string ("IWM"),     snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("MIG"),     snapshot.groups[1].title);
+            Assert::AreEqual (std::string ("Drive 1"), snapshot.groups[2].title);
 
             plus.GetRefs().apple2cPlusDiskPort->GetIwm().Access (9, false, 0, 0);
 
             Assert::AreEqual (std::string ("on"), FindRow (Snapshot (*panel), "Drive enabled").value);
+        }
+
+
+        //  A SCSI card's group, its 5380's, then its drive's: the image, the
+        //  last command, and the data moved, with a failed read not counted.
+        TEST_METHOD (TheHardDiskPanelHasTheCardThenItsDrives)
+        {
+            constexpr size_t         kBlocks = 2000;
+            FakeDiskFileIo           io;
+            TestMachine::BlockCard   card;
+            ScsiCommandResult        result;
+            DiagnosticsSnapshot      snapshot;
+            Byte                     read[]  = { 0x08, 0, 0, 64, 8, 0 };
+            Byte                     past[]  = { 0x08, 0, 0x7F, 0, 1, 0 };
+
+
+
+            io.files["Disks/h.po"]  = std::vector<Byte> (kBlocks * BlockDeviceMedia::kBlockBytes);
+            io.stamps["Disks/h.po"] = FileStamp { kBlocks * BlockDeviceMedia::kBlockBytes, 1 };
+
+            card.slot   = 7;
+            card.device = kpszAppleScsiCardDevice;
+            card.ports.assign (1, PortConfig {});
+            card.ports[0].device = kpszHd20scDevice;
+            card.ports[0].image  = "Disks/h.po";
+
+            TestMachine                   machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+            const IDiagnosticsProvider  * panel   = FindProvider (machine, "hard-disks");
+            ScsiHardDisk                & drive   = machine.GetRefs().scsiCards[0]->GetTarget (0);
+
+            Assert::IsNotNull (panel);
+            Assert::IsNull    (FindProvider (machine, "floppy35"));
+
+            snapshot = Snapshot (*panel);
+
+            Assert::AreEqual ((size_t) 3,                               snapshot.groups.size());
+            Assert::AreEqual (std::string ("SCSI card, slot 7"),        snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("5380, slot 7"),             snapshot.groups[1].title);
+            Assert::AreEqual (std::string ("SCSI drive ID 0, slot 7"),  snapshot.groups[2].title);
+            Assert::AreEqual (std::string ("bus free"),                 FindRow (snapshot, "Phase").value);
+            Assert::AreEqual (std::string ("h.po (2000 blocks)"),       FindRow (snapshot, "Image").value);
+            Assert::AreEqual (std::string ("Disks/h.po"),               FindRow (snapshot, "Path").value);
+            Assert::AreEqual (std::string ("ProDOS order"),             FindRow (snapshot, "Format").value);
+            Assert::AreEqual (std::string ("off"),                      FindRow (snapshot, "Unsaved changes").value);
+            Assert::AreEqual (std::string ("none"),                     FindRow (snapshot, "Last transfer").value);
+            Assert::AreEqual (std::string ("none"),                     FindRow (snapshot, "Last result").value);
+
+            drive.BeginCommand (read, 1, result);
+            snapshot = Snapshot (*panel);
+
+            Assert::AreEqual (std::string ("Read blocks 64 to 71"), FindRow (snapshot, "Last command").value);
+            Assert::AreEqual (std::string ("Read blocks 64 to 71"), FindRow (snapshot, "Last transfer").value);
+            Assert::AreEqual (std::string ("OK"),                   FindRow (snapshot, "Last result").value);
+            Assert::AreEqual (std::string ("4.0 KB"),               FindRow (snapshot, "Data read").value);
+            Assert::AreEqual (std::string ("0.0 KB"),               FindRow (snapshot, "Data written").value);
+
+            drive.BeginCommand (past, 2, result);
+            snapshot = Snapshot (*panel);
+
+            Assert::AreEqual (std::string ("Read block 32512"),          FindRow (snapshot, "Last transfer").value);
+            Assert::AreEqual (std::string ("block out of range ($05)"),  FindRow (snapshot, "Last result").value);
+            Assert::AreEqual (std::string ("4.0 KB"),                    FindRow (snapshot, "Data read").value);
+
+            drive.RecordFastAccess (BlockDeviceOp::Write, 2, 0, {}, 3);
+            Assert::AreEqual (std::string ("Write block 2"), FindRow (Snapshot (*panel), "Last transfer").value, L"by Casso's block firmware");
+            Assert::AreEqual (std::string ("0.5 KB"),        FindRow (Snapshot (*panel), "Data written").value);
+        }
+
+
+        //  A drive's error in words, by the drive that reported it.
+        TEST_METHOD (AHardDisksResultIsInItsDrivesTerms)
+        {
+            Assert::AreEqual (std::string ("OK"),                    StorageDiagnostics::FormatResult (BlockDeviceKind::Sider,   0));
+            Assert::AreEqual (std::string ("not ready ($04)"),       StorageDiagnostics::FormatResult (BlockDeviceKind::Sider,   XebecS1410::kSenseNotReady));
+            Assert::AreEqual (std::string ("write protected ($07)"), StorageDiagnostics::FormatResult (BlockDeviceKind::Scsi,    ScsiHardDisk::kSenseDataProtect));
+            Assert::AreEqual (std::string ("I/O error ($27)"),       StorageDiagnostics::FormatResult (BlockDeviceKind::Scsi,    0x27));
+            Assert::AreEqual (std::string ("write protected ($2B)"), StorageDiagnostics::FormatResult (BlockDeviceKind::ProFile, 0x2B));
+            Assert::AreEqual (std::string ("failed ($01)"),          StorageDiagnostics::FormatResult (BlockDeviceKind::ProFile, 0x01));
         }
 
 

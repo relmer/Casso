@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockTransferStats.h"
 #include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ISasiController.h"
@@ -113,13 +114,16 @@ public:
     //  activity lamp; 0 before the first.
     uint64_t                  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
 
+    //  The last read or write, for the debugger's panel.
+    const BlockTransferStats & GetActivity () const { return m_activity; }
+
     //  The bus phase, the transfer under way, the drive parameters, the
     //  head's cylinder and the disk's writes.
     HRESULT  SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
 
-    //  The bus phase and the command, for the debugger's drive controllers
-    //  panel. Nothing is changed by reading them.
+    //  The bus phase and the command, for the debugger's hard disk panel.
+    //  Nothing is changed by reading them.
     void  AddDiagnostics (DiagnosticsGroup & group) const;
 
 private:
@@ -176,4 +180,5 @@ private:
     bool                                    m_realTiming         = false;
     uint32_t                                m_clockHz            = 0;
     uint64_t                                m_readyCycle         = 0;
+    BlockTransferStats                      m_activity;
 };

@@ -4382,6 +4382,7 @@
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
     <ClInclude Include="Devices\BlockDevice\ISasiController.h" />
     <ClInclude Include="Devices\BlockDevice\SiderCard.h" />
+    <ClInclude Include="Devices\BlockDevice\BlockTransferStats.h" />
     <ClInclude Include="Devices\BlockDevice\DriveTiming.h" />
     <ClInclude Include="Devices\BlockDevice\XebecS1410.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />

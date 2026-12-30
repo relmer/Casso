@@ -161,6 +161,9 @@ public:
     //  The last block a program read or wrote, for the debugger's panel.
     std::optional<uint32_t>    GetLastBlock      () const { return m_lastBlock; }
     uint64_t                   GetVersion        () const { return m_history.version; }
+
+    //  The image's format in words, or empty with no media.
+    std::string                GetFormat         () const { return IsAttached() ? m_source->GetFormat() : std::string(); }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;
     bool                       IsWhole           () const override { return m_source != nullptr && m_source->IsWhole(); }
