@@ -27,7 +27,6 @@ static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
     { "disk",              L"Disk II",              true  },
     { "hard-disks",        L"Hard disks",           true  },
     { "floppy35",          L"3.5-inch drives",      true  },
-    { "drive-controllers", L"Drive controllers",    true  },
     { "mockingboard",      L"Mockingboard",         true  },
     { "serial-port-1",     L"Serial port 1",        true  },
     { "serial-port-2",     L"Serial port 2",        true  },
@@ -739,7 +738,6 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
         { "disk",              1 },
         { "hard-disks",        1 },
         { "floppy35",          1 },
-        { "drive-controllers", 1 },
         { "cassette",          1 },
         { "keyboard",          2 },
         { "mouse",             2 },
@@ -1110,8 +1108,9 @@ DebuggerLayout::Orientation DebuggerLayout::GetOrientation (SIZE window, SIZE mo
 //  A group with no pane open is hidden, and its neighbor fills the space.
 //
 //  Landscape has three columns, with the logs, the tall device panels, and the
-//  profiler in the middle one. Portrait has two, with those panes in a band
-//  across the bottom. The short device panels are in a strip under the code in both.
+//  profiler in the middle one, and the short device panels in a strip under the
+//  code. Portrait has two, with the logs, every device panel, and the profiler
+//  in a band across the bottom, which is wide and has little height.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1120,10 +1119,11 @@ DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
     std::vector<std::wstring>  codePanes   = { kConsole, kTrace };
     std::vector<std::wstring>  memoryPanes;
     std::vector<std::wstring>  toolPanes   = GetTallToolIds();
+    std::vector<std::wstring>  shortPanels = GetShortPanelIds();
     std::wstring               code;
     std::wstring               memory;
     std::wstring               tools;
-    std::wstring               panels      = FormatTabs (GetPanelIds (false));
+    std::wstring               panels      = FormatTabs (shortPanels);
     std::wstring               variables   = FormatTabs ({ kAutos, kLocals, kWatches, kBasicVariables });
     std::wstring               state       = FormatTabs ({ kBreakpoints, kSoftRegisters, kSoftStack, kCallStack, kRegisters, kStack });
     std::wstring               symbols     = FormatTabs ({ kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kDataBlocks });
@@ -1149,6 +1149,12 @@ DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
     }
 
     codePanes.push_back (kBasicProgram);
+
+    if (orientation == Orientation::Portrait)
+    {
+        toolPanes.insert (toolPanes.end(), shortPanels.begin(), shortPanels.end());
+    }
+
     toolPanes.push_back (kProfiler);
 
     code   = FormatTabs (codePanes);
@@ -1157,8 +1163,8 @@ DxuiPaneLayout DebuggerLayout::MakeDefault (Orientation orientation)
 
     if (orientation == Orientation::Portrait)
     {
-        tree = std::format (L"(split v 0.6800 (split v 0.7350 (split h 0.6200 {} (split v 0.1900 {} (split v 0.4200 {} {}))) (split v 0.4500 {} (split h 0.5000 {} {}))) {})",
-                            code, symbols, memory, heatMap, panels, variables, state, tools);
+        tree = std::format (L"(split v 0.6800 (split v 0.7350 (split h 0.6200 {} (split v 0.1900 {} (split v 0.4200 {} {}))) (split h 0.5000 {} {})) {})",
+                            code, symbols, memory, heatMap, variables, state, tools);
     }
     else
     {

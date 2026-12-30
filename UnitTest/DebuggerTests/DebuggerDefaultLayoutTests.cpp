@@ -93,8 +93,9 @@ namespace DebuggerDefaultLayoutTests
         {
             for (DebuggerLayout::Orientation orientation : { DebuggerLayout::Orientation::Landscape, DebuggerLayout::Orientation::Portrait })
             {
-                DxuiPaneLayout             layout = DebuggerLayout::MakeDefault (orientation);
-                std::vector<std::wstring>  logs   = layout.GetGroup (DebuggerLayout::kDiskLog);
+                DxuiPaneLayout             layout     = DebuggerLayout::MakeDefault (orientation);
+                std::vector<std::wstring>  logs       = layout.GetGroup (DebuggerLayout::kDiskLog);
+                bool                       isPortrait = orientation == DebuggerLayout::Orientation::Portrait;
 
 
 
@@ -112,7 +113,7 @@ namespace DebuggerDefaultLayoutTests
                     }
                 }
 
-                Assert::IsFalse  (IsInGroup (layout, DebuggerLayout::kDiskLog, L"diag-speaker"), L"the short panels apart from the logs");
+                Assert::AreEqual (isPortrait, IsInGroup (layout, DebuggerLayout::kDiskLog, L"diag-speaker"), L"the short panels apart from the logs in landscape only");
                 Assert::IsFalse  (IsInGroup (layout, DebuggerLayout::kConsole, L"diag-speaker"), L"and from the console");
                 Assert::AreEqual ((size_t) DebuggerViewState::kMaxMemoryWindows, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"the memory windows together");
                 Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kHeatMap, DebuggerLayout::kHeatRanges), L"the heat map's ranges behind the heat map");
@@ -123,19 +124,20 @@ namespace DebuggerDefaultLayoutTests
         }
 
 
-        //  In portrait the logs are a band across the bottom.
+        //  In portrait the logs and every device panel are in a band across the
+        //  bottom.
         TEST_METHOD (PortraitHasTheLogsAcrossTheBottom)
         {
             DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault (DebuggerLayout::Orientation::Portrait);
             std::vector<DxuiPaneLayout::GroupRect>  groups = layout.Arrange (RECT { 0, 0, 1440, 2500 }, nullptr, nullptr);
             RECT                                    code   = FindGroup (groups, DebuggerLayout::kCode);
-            RECT                                    panel  = FindGroup (groups, L"diag-speaker");
+            RECT                                    state  = FindGroup (groups, DebuggerLayout::kBreakpoints);
             RECT                                    logs   = FindGroup (groups, DebuggerLayout::kDiskLog);
 
 
 
             Assert::IsTrue (logs.left == 0 && logs.right == 1440 && logs.bottom == 2500, L"the whole width, at the bottom");
-            Assert::IsTrue (panel.top >= code.bottom && logs.top >= panel.bottom, L"the short panels between the code and the logs");
+            Assert::IsTrue (state.top >= code.bottom && logs.top >= state.bottom, L"below the breakpoints");
         }
 
 

@@ -102,7 +102,7 @@ public:
     {
         const char     * id;
         const wchar_t  * title;
-        bool             isTall;    // more rows than the strip of short panels fits
+        bool             isTall;    // more rows than the landscape layout's strip of short panels fits
     };
 
     static std::span<const DiagnosticsPanel>  GetDiagnosticsPanels ();

@@ -385,8 +385,10 @@ A status bar runs along the bottom of the window. From the right:
   A click anywhere else, or Escape, closes the slider; the arrow keys move it
   while it is open. The size is saved and restored the next time the
   debugger opens.
-- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
-  the three, which sets the speed as the emulator's speed menu does.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - **Step by source line** or **Step by instruction**, the unit the step
   commands go by. Clicking it switches between the two, as
   **Debug > Step by source line** does.
@@ -402,10 +404,8 @@ A status bar runs along the bottom of the window. From the right:
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
-- **Ln, Col**, the line and column of the cursor in the source document last
-  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
-  line, and 1 on a line the keys moved to. It is blank while no source line
-  is focused.
+- **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
+  the three, which sets the speed as the emulator's speed menu does.
 - **The debug projects open**, for the machine, the disk last booted, and the
   program last started. Clicking them opens [their menu](#the-project-menu).
 - At the left, **Replaying history** while a reverse command or a seek is
@@ -441,7 +441,8 @@ column between the Disassembly and the memory windows. On a portrait monitor, or
 in a window taller than it is wide, they open in a band across the bottom. The
 large device panels, such as **Mockingboard** and **Video**, and the
 **Profiler** open as tabs beside the logs. The small ones, such as **Speaker**,
-open in a strip under the Disassembly.
+open in a strip under the Disassembly on a landscape monitor, and as tabs beside
+the logs on a portrait monitor.
 
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to
@@ -1921,9 +1922,7 @@ keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
 attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
-accelerator, the drive controllers, and the CPU timing. Drive controllers shows
-the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
-ProFile and Sider. Each opens as a pane
+accelerator, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
@@ -1941,8 +1940,8 @@ These rows put a device's state in words:
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
 | Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
-| Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
-| Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
+| Hard disks | For each card, its registers or bus state. For each drive, the image's name, path, and format, the volume, whether it is write protected, whether it has changes not in the file yet, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
+| 3.5-inch drives | The registers of each IWM, SWIM, or MIG chip. For each drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
