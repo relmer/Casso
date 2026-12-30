@@ -151,14 +151,14 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, false, error));
             Assert::IsTrue   (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
             Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::PascalStep);
             Assert::IsFalse  (rig.monitor.GetStop().breakpointId.has_value());
 
             rig.monitor.ClearStop();
             rig.monitor.EndStep();
-            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 3, error));
+            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 3, false, error));
             Assert::IsFalse  (rig.PollAt (2, 3, PascalRig::kMp));
             Assert::IsFalse  (rig.PollAt (2, 5, PascalRig::kMp));
             Assert::IsTrue   (rig.PollAt (2, 0, PascalRig::kMp), L"the third instruction");
@@ -171,12 +171,12 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, false, error));
             Assert::IsFalse (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
             Assert::IsFalse (rig.PollAt (1, 1, MonitorRig::kCalleeMp));
             Assert::IsTrue  (rig.PollAt (2, 3, PascalRig::kMp));
 
-            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, false, error));
             Assert::IsTrue  (rig.PollAt (1, 2, MonitorRig::kCallerMp), L"the step was a return");
         }
 
@@ -187,7 +187,7 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Out, 1, error));
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Out, 1, false, error));
             Assert::IsFalse (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
             Assert::IsFalse (rig.PollAt (2, 5, PascalRig::kMp));
             Assert::IsTrue  (rig.PollAt (1, 2, MonitorRig::kCallerMp));
@@ -200,7 +200,7 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            Assert::IsTrue (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, false, error));
             rig.table.AddPascal (rig.GetSpec (1, 3));
             Assert::IsTrue (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
             Assert::IsTrue (rig.monitor.GetStop().reason == StopReason::Breakpoint);
@@ -223,7 +223,7 @@ namespace DebuggerTests
             Assert::IsFalse (HasMarkedPage (rig.monitor));
             Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp));
 
-            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, false, error));
             Assert::IsTrue  (HasMarkedPage (rig.monitor));
             rig.monitor.EndStep();
             Assert::IsFalse (HasMarkedPage (rig.monitor));
@@ -241,10 +241,115 @@ namespace DebuggerTests
             Assert::IsTrue  (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
             Assert::IsFalse (rig.monitor.HasStop());
 
-            rig.monitor.SetReplayStep (PascalStepKind::Over, PascalRig::kMp);
+            rig.monitor.SetReplayStep (PascalStepKind::Over, PascalRig::kMp, std::nullopt);
             Assert::IsFalse (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
             Assert::IsTrue  (rig.PollAt (2, 2, PascalRig::kMp));
             Assert::IsTrue  (rig.PollAt (2, 3, PascalRig::kMp), L"every instruction in the frame");
+        }
+
+        //  Lines 5, for offsets 0 to 4, and 6 of procedure 2, and 9 and 10 of
+        //  procedure 1.
+        static std::shared_ptr<const PascalSourceList> MakeSources (MonitorRig & rig, bool hasMain)
+        {
+            std::shared_ptr<PascalSource>  source = std::make_shared<PascalSource>();
+            std::string                    hash   = rig.monitor.GetHash (rig.seg);
+            std::vector<PascalLineRange>   ranges = { { { hash, 1, 2, 0 }, 5, 5, true }, { { hash, 1, 2, 5 }, 7, 6, true } };
+
+
+
+            if (hasMain)
+            {
+                ranges.push_back ({ { hash, 1, 1, 0 }, 5, 9,  true });
+                ranges.push_back ({ { hash, 1, 1, 5 }, 7, 10, true });
+            }
+
+            source->id = 1;
+            source->map.Set (std::move (ranges));
+            return std::make_shared<PascalSourceList> (PascalSourceList { source });
+        }
+
+        TEST_METHOD (A_step_by_line_ends_at_the_start_of_another_line)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            rig.monitor.SetSources (MakeSources (rig, true));
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, true, error));
+            Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp),          L"the same line");
+            Assert::IsFalse (rig.PollAt (2, 0, PascalRig::kMp),          L"the same line's start, as in a loop on one line");
+            Assert::IsTrue  (rig.PollAt (2, 5, PascalRig::kMp),          L"the next line");
+            rig.monitor.EndStep();
+
+            rig.builder.Run (rig.seg, 2, 2, PascalRig::kMp);
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, true, error));
+            Assert::IsTrue  (rig.PollAt (2, 0, MonitorRig::kCalleeMp),   L"the same line in a recursive call");
+            rig.monitor.EndStep();
+
+            rig.builder.Run (rig.seg, 2, 2, PascalRig::kMp);
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, true, error));
+            Assert::IsFalse (rig.PollAt (2, 0, MonitorRig::kCalleeMp),   L"a call is run through");
+            Assert::IsFalse (rig.PollAt (1, 3, MonitorRig::kCallerMp),   L"inside the caller's line");
+            Assert::IsFalse (rig.PollAt (2, 0, PascalRig::kMp),          L"the caller's next call, in a frame where the first one was");
+            Assert::IsTrue  (rig.PollAt (1, 5, MonitorRig::kCallerMp),   L"the caller's next line");
+        }
+
+        TEST_METHOD (A_step_out_by_line_ends_in_a_caller)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            rig.monitor.SetSources (MakeSources (rig, true));
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Out, 1, true, error));
+            Assert::IsFalse (rig.PollAt (2, 5, PascalRig::kMp));
+            Assert::IsFalse (rig.PollAt (1, 2, MonitorRig::kCallerMp),   L"inside the line of the call");
+            Assert::IsTrue  (rig.PollAt (1, 5, MonitorRig::kCallerMp));
+        }
+
+        TEST_METHOD (A_procedure_with_no_lines_is_run_through_and_stepped_by_p_code)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            rig.monitor.SetSources (MakeSources (rig, false));
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, true, error));
+            Assert::IsFalse (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
+            Assert::IsTrue  (rig.PollAt (2, 5, PascalRig::kMp));
+            rig.monitor.EndStep();
+
+            rig.builder.Run (rig.seg, 1, 0, PascalRig::kMp);
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, true, error));
+            Assert::IsTrue  (rig.PollAt (1, 1, PascalRig::kMp),          L"the next p-code instruction");
+        }
+
+        TEST_METHOD (A_replay_by_line_ends_at_another_line_or_at_the_start_of_this_one)
+        {
+            MonitorRig  rig (GetRow());
+
+
+
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            rig.monitor.SetSources (MakeSources (rig, true));
+            rig.monitor.SetReplay();
+
+            rig.monitor.SetReplayStep (PascalStepKind::Over, PascalRig::kMp, PascalStepLine { 1, 6 });
+            Assert::IsFalse (rig.PollAt (2, 5, PascalRig::kMp), L"the line the step began at");
+            Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp));
+            Assert::IsTrue  (rig.PollAt (2, 0, PascalRig::kMp));
+
+            rig.monitor.SetReplayStep (PascalStepKind::Over, PascalRig::kMp, PascalStepLine());
+            Assert::IsTrue  (rig.PollAt (2, 5, PascalRig::kMp), L"a step from inside the line");
         }
 
         TEST_METHOD (A_step_with_no_interpreter_fails)
@@ -258,7 +363,7 @@ namespace DebuggerTests
 
 
 
-            Assert::IsFalse (monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsFalse (monitor.TryBeginStep (PascalStepKind::Into, 1, false, error));
             Assert::IsFalse (error.empty());
             Assert::IsFalse (monitor.HasStep());
         }

@@ -1039,6 +1039,7 @@ void ShellDebugProject::ClearRequested()
     {
         //  A file that could not be loaded goes too.
         open->project.symbolFiles.clear();
+        open->project.pascalListings.clear();
     }
 
     m_context.AddConsoleLines (failures);

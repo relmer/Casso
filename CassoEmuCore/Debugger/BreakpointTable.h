@@ -108,6 +108,7 @@ public:
     int   AddBasicVariable (const std::string & name);
     int   AddBasicError    ();
     int   AddPascal        (const PascalBreakSpec & spec);
+    void  SetPascalSpec    (int id, const PascalBreakSpec & spec);
 
     //  Adds a copy of an entry under a new id, its hit count started afresh,
     //  for an undo that brings back a deleted breakpoint as it was.

@@ -34,6 +34,12 @@ public:
     //  Each symbol or debug file loaded, with the table and the offset, one
     //  for each table at each debug project level. The table's symbols are
     //  the innermost level's. Clearing a table removes its loads.
+    struct PascalListingLoad
+    {
+        std::wstring  path;
+        ProjectLevel  level = ProjectLevel::Machine;
+    };
+
     struct SymbolLoad
     {
         SymbolTableId  table  = SymbolTableId::User;
@@ -140,6 +146,11 @@ public:
     void                              ForgetAddedSymbols (SymbolTableId table);
     const std::vector<AddedSymbol>  & GetAddedSymbols    () const { return m_addedSymbols; }
 
+    //  The Pascal listings loaded from host files, for the debug project.
+    void                              NotePascalListing    (const std::wstring & path, ProjectLevel level);
+    void                              ForgetPascalListing  (const std::wstring & path);
+    const std::vector<PascalListingLoad>  & GetPascalListings () const { return m_pascalListings; }
+
     //  The checks and the debug file for the panes' session, copied only
     //  when the files' revision changed.
     void                  TakeView          (DebugSessionView & out) const;
@@ -166,4 +177,5 @@ private:
     std::vector<std::string>              m_notices;
     std::vector<SymbolLoad>               m_symbolLoads;
     std::vector<AddedSymbol>              m_addedSymbols;
+    std::vector<PascalListingLoad>        m_pascalListings;
 };

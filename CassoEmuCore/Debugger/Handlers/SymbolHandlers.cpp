@@ -9,6 +9,8 @@
 #include "Debugger/CDebug/ElfDebugFileBuilder.h"
 #include "Debugger/CDebug/ElfImage.h"
 #include "Debugger/DebugFileReader.h"
+#include "Debugger/Handlers/PascalHandlers.h"
+#include "Debugger/Pascal/PascalListingReader.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DebugFileData.h"
@@ -326,6 +328,12 @@ void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command,
     if (isElf)
     {
         LoadElf (session, table, name, content, reply);
+        return;
+    }
+
+    if (PascalListingReader::IsListing (content))
+    {
+        PascalHandlers::LoadListing (session, name, content, reply);
         return;
     }
 

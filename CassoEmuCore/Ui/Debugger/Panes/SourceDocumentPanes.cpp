@@ -614,6 +614,14 @@ void SourceDocumentGroup::Apply()
         }
     }
 
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        if (source.has_value() && m_files.IsOpen (slot) && !m_looseFiles.contains (m_files.GetFileId (slot)) && source->IsGone (m_files.GetFileId (slot)))
+        {
+            m_files.Close (slot);
+        }
+    }
+
     //  A C program that loads while the window is open, from the console as
     //  much as from a menu, opens its source.
     if (m_hasApplied && snapshot.cInfo != nullptr && snapshot.cInfo != m_cInfo)
@@ -854,7 +862,7 @@ bool SourceDocumentGroup::IsAvailable (int fileId) const
         return true;
     }
 
-    if (source->sampleText != nullptr && source->sampleText->contains (fileId))
+    if (source->FindText (fileId) != nullptr)
     {
         return true;
     }
@@ -1633,7 +1641,7 @@ void SourceDocumentGroup::OpenSymbolFile (const std::wstring & thenShow)
 
     BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
 
-    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym;*.elf" }, { L"All files", L"*.*" } };
+    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym;*.elf" }, { L"Pascal listings", L"*.lst;*.txt;*.text" }, { L"All files", L"*.*" } };
 
     hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "symbols", spec, chosen, picked);
     CHR (hr);

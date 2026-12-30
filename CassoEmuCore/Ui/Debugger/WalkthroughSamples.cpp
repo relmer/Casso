@@ -263,7 +263,7 @@ bool WalkthroughSamples::IsNeeded (const DebuggerViewSnapshot & machine, Debugge
         case DebuggerSample::Profile:  return true;
         case DebuggerSample::Basic:    return !machine.basic.has_value() || !machine.basic->hasProgram || !machine.basic->hasValues || !machine.basic->line.has_value();
         case DebuggerSample::C:        return machine.cInfo == nullptr || machine.cFrames.empty();
-        case DebuggerSample::Assembly: return !machine.source.has_value() || machine.source->files.empty();
+        case DebuggerSample::Assembly: return !machine.source.has_value() || machine.source->files.empty() || machine.source->IsPascalFile (machine.source->files.front().id);
         case DebuggerSample::None:     break;
     }
 

@@ -178,6 +178,8 @@
     <ClCompile Include="CSourceDebuggingTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="BootScoreTests.cpp" />
+    <ClCompile Include="PascalLineDebuggingTests.cpp" />
+    <ClCompile Include="PascalListingTests.cpp" />
     <ClCompile Include="ThumbnailStoreFileTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />

@@ -136,7 +136,7 @@ namespace DebuggerTests
 
             style.syntax = { 0xFF000001, 0xFF000002, 0xFF000003, 0xFF000004, 0xFF000005, 0xFF000006 };
             rows = SourceRows::BuildRows ({ L"/* open", L"   return 1; */", L"return 2;" }, 0, {}, {}, style, {},
-                                          Assembler::Any, SourceSyntax::Listing::None, true);
+                                          Assembler::Any, SourceSyntax::Listing::None, SourceLanguage::C);
 
             Assert::AreEqual ((size_t) 1,  rows[1].spans.size(), L"the second line is all comment");
             Assert::AreEqual (0xFF000006u, rows[1].spans[0].argb);

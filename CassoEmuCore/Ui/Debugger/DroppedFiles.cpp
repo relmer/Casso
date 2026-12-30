@@ -4,6 +4,7 @@
 #include "Core/AppleSingleCodec.h"
 #include "Debugger/SymbolFileReader.h"
 #include "Ui/Debugger/DroppedFiles.h"
+#include "Debugger/Pascal/PascalListingReader.h"
 
 
 
@@ -53,6 +54,13 @@ DroppedFiles::Opening DroppedFiles::GetOpening (const std::string & content)
     if (IsBinary (content))
     {
         return Opening::Hex;
+    }
+
+    //  Each line of a Pascal listing begins with a number, so this is before
+    //  the test for BASIC.
+    if (PascalListingReader::IsListing (content))
+    {
+        return Opening::Symbols;
     }
 
     if (IsBasicListing (content))

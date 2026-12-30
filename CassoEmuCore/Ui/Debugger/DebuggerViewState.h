@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "Debugger/Pascal/PascalSources.h"
 #include "Ui/Debugger/AutoWatchBuilder.h"
 #include "Ui/Debugger/CodeViews.h"
 #include "Ui/Debugger/DebuggerActions.h"
@@ -153,6 +154,7 @@ public:
 
 private:
     void  BuildSource    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  AddPascalSource (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  BuildTrace     (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  BuildTraceNext (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  BuildSymbols   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
@@ -184,6 +186,12 @@ private:
 
     //  The line-to-address map for the loaded debug file, built once per load.
     mutable std::string                                                                  m_lineAddressesKey;
+    //  The Pascal listings' text and lines, made again when a listing is
+    //  loaded or matched with its program.
+    mutable std::shared_ptr<const PascalSourceList>                 m_pascalSources;
+    mutable std::shared_ptr<const std::map<int, std::string>>       m_pascalText;
+    mutable std::shared_ptr<const std::set<std::pair<int, int>>>    m_pascalLines;
+
     mutable std::shared_ptr<const std::map<std::pair<int, int>, Word>>                   m_lineAddresses;
 
     //  The first range each line produced, built with m_lineAddresses.

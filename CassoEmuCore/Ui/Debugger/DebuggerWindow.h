@@ -102,6 +102,7 @@ class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
 class Cc65NoticeInfobar;
+class PascalNoticeInfobar;
 class TraceSavedInfobar;
 class TracePaneController;
 
@@ -343,6 +344,7 @@ protected:
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+    PascalNoticeInfobar  * GetPascalNoticeForTest () const { return m_pascalNotice.get(); }
     TraceSavedInfobar  * GetTraceSavedForTest () const { return m_traceSaved.get(); }
 
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
@@ -827,8 +829,10 @@ private:
 
     //  The infobar under the menu bar for a cc65 debug file with C symbols.
     std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    std::unique_ptr<PascalNoticeInfobar>    m_pascalNotice;
     std::unique_ptr<TraceSavedInfobar>      m_traceSaved;
     void                                    ApplyCc65Notice      ();
+    void                                    ApplyPascalNotice    ();
     void                                    OnInfobarChanged     ();
 
     //  The window's parts the find widgets reach (IFindWidgetHost).

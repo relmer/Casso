@@ -401,10 +401,10 @@ void SourcePane::LoadFile (int fileId)
         {
             name = record.name;
 
-            if (m_state->sampleText != nullptr && m_state->sampleText->contains (fileId))
+            if (m_state->FindText (fileId) != nullptr)
             {
                 lookup.match = SourceMatch::Exact;
-                lookup.text  = m_state->sampleText->at (fileId);
+                lookup.text  = *m_state->FindText (fileId);
             }
             else
             {
@@ -421,6 +421,7 @@ void SourcePane::LoadFile (int fileId)
     m_detected  = SourceSyntax::DetectAssembler (m_lines);
     m_listing   = SourceSyntax::DetectListing (m_lines);
     m_isC       = CLexer::IsCFile (lookup.path.empty() ? SourcePathList::Utf8ToWide (name) : lookup.path);
+    m_isPascal  = m_state->IsPascalFile (fileId);
 }
 
 
@@ -514,7 +515,7 @@ void SourcePane::Rebuild()
             }
         }
 
-        rows = SourceRows::BuildRows (m_lines, marked, breakpoints, disabled, m_style, lineOperands, GetAssembler(), m_listing, m_isC, m_hoverLine);
+        rows = SourceRows::BuildRows (m_lines, marked, breakpoints, disabled, m_style, lineOperands, GetAssembler(), m_listing, m_isC ? SourceLanguage::C : m_isPascal ? SourceLanguage::Pascal : SourceLanguage::None, m_hoverLine);
 
         //  The bookmark's outline over the dot's place in each such line's
         //  glyph margin; a row is a line, in order.
@@ -1013,13 +1014,19 @@ void SourcePane::OnDoubleClick (POINT atDip)
 //  SourcePane::HasCode
 //
 //  Whether the debug file's line table maps a line of this file to an
-//  address, which is where a breakpoint can go.
+//  address, or a Pascal listing's line has p-code, which is where a breakpoint
+//  can go.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SourcePane::HasCode (int line) const
 {
-    return m_state.has_value() && m_state->lineAddresses != nullptr && m_state->lineAddresses->contains ({ m_fileId, line });
+    bool  hasAddress = m_state.has_value() && m_state->lineAddresses != nullptr && m_state->lineAddresses->contains ({ m_fileId, line });
+    bool  hasPCode   = m_state.has_value() && m_state->pascalLines   != nullptr && m_state->pascalLines->contains   ({ m_fileId, line });
+
+
+
+    return hasAddress || hasPCode;
 }
 
 
@@ -1190,6 +1197,7 @@ void SourcePane::ShowDropped (const SourceLookup & lookup, int recordIndex)
     m_detected  = SourceSyntax::DetectAssembler (m_lines);
     m_listing   = SourceSyntax::DetectListing (m_lines);
     m_isC       = CLexer::IsCFile (lookup.path);
+    m_isPascal  = false;
     m_rowsFileId = -2;
 
     Rebuild();
@@ -1222,6 +1230,7 @@ void SourcePane::ShowLoose (const std::wstring & path, const std::string & text,
     m_detected      = SourceSyntax::DetectAssembler (m_lines);
     m_listing       = SourceSyntax::DetectListing (m_lines);
     m_isC           = CLexer::IsCFile (path);
+    m_isPascal      = false;
     m_rowsFileId    = -2;
 
     Rebuild();

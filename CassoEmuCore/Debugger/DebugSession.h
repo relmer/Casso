@@ -159,6 +159,11 @@ public:
     //  Pascal interpreter; and whether one was in memory at the last stop.
     std::shared_ptr<const PascalView>  GetPascalView ();
     bool                               HasPascal     ();
+    bool                               IsPascalStep  () const;
+
+    //  The Pascal listings that were loaded, whether or not Pascal is running.
+    std::shared_ptr<const PascalSourceList>  GetPascalSources () const;
+    std::string                              GetPascalNotice  () const;
 
     void   OnUserPaused          ();
     void   OnUserResumed         ();
@@ -503,31 +508,31 @@ private:
         IDebugTarget             & target;
         DebugSession             & session;
         DebugHostFiles             hostFiles;
-        int                        nextId       = 0;
-        BreakpointTable            breakpoints  { nextId };
-        WatchpointTable            watchpoints  { nextId };
-        DiskBreakpointMonitor      diskMonitor  { breakpoints, target };
-        BasicStopMonitor           basicMonitor { breakpoints };
-        PascalDebugger             pascalDebugger       { target, breakpoints };
-        DebugStopMonitor           stops        { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor, pascalDebugger };
+        int                        nextId             = 0;
+        BreakpointTable            breakpoints        { nextId };
+        WatchpointTable            watchpoints        { nextId };
+        DiskBreakpointMonitor      diskMonitor        { breakpoints, target };
+        BasicStopMonitor           basicMonitor       { breakpoints };
+        PascalDebugger             pascalDebugger     { target, breakpoints };
+        DebugStopMonitor           stops              { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor, pascalDebugger };
         WatchTable                 watches;
         WatchTable                 zeroPage;
         WatchTable                 bookmarks;
         DataBlockTable             dataBlocks;
         SymbolTable                symbols;
-        DebugProgramFiles          files        { target, symbols };
+        DebugProgramFiles          files              { target, symbols };
         std::deque<std::string>    recentHitLogs;
         StepFilter                 stepFilter;
         ProjectItemLevels          levels;
-        CallRecordKeeper           callRecords  { target, watchpoints };
+        CallRecordKeeper           callRecords        { target, watchpoints };
         DebugHookFilter            hookFilter;
-        DebugLineInterpreter       interpreter  { session };
+        DebugLineInterpreter       interpreter        { session };
         ScriptLineRunner           scriptLineRunner;
         ReverseRequester           reverseRequester;
         StateFileRequester         stateFileRequester;
         ProjectRequester           projectRequester;
         HistoryGuard               historyGuard;
-        CountedStepRunner          countedSteps { session };
+        CountedStepRunner          countedSteps       { session };
 
         Parts (IDebugTarget & debugTarget, DebugSession & owner) : target (debugTarget), session (owner) {}
     };
@@ -588,8 +593,10 @@ private:
     //  A copy's Pascal view, in place of the machine's.
     struct InstalledPascal
     {
-        bool                               isRunning = false;
-        std::shared_ptr<const PascalView>  view;
+        bool                                     isRunning = false;
+        std::shared_ptr<const PascalView>        view;
+        std::shared_ptr<const PascalSourceList>  sources;
+        std::string                              notice;
     };
 
     std::optional<InstalledPascal>        m_installedPascal;

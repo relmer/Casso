@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/PascalNoticeInfobar.h"
 #include "Ui/Debugger/TraceSavedInfobar.h"
 
 
@@ -47,6 +48,28 @@ void DebuggerWindow::ApplyCc65Notice()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::ApplyPascalNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ApplyPascalNotice()
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+    if (snapshot != nullptr && m_pascalNotice->Apply (snapshot->pascalNotice))
+    {
+        OnInfobarChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::OnInfobarChanged
 //
 //  An infobar appeared or went away, so everything under it moves. Keys that
@@ -56,8 +79,9 @@ void DebuggerWindow::ApplyCc65Notice()
 
 void DebuggerWindow::OnInfobarChanged()
 {
-    if ((!m_cc65Notice->IsShown() && m_cc65Notice->OwnsControl (GetFocused())) ||
-        (!m_traceSaved->IsShown() && m_traceSaved->OwnsControl (GetFocused())))
+    if ((!m_cc65Notice->IsShown()   && m_cc65Notice->OwnsControl   (GetFocused())) ||
+        (!m_pascalNotice->IsShown() && m_pascalNotice->OwnsControl (GetFocused())) ||
+        (!m_traceSaved->IsShown()   && m_traceSaved->OwnsControl   (GetFocused())))
     {
         FocusDefault();
     }

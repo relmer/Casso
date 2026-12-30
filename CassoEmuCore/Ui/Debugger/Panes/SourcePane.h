@@ -289,6 +289,7 @@ private:
     SourceSyntax::Assembler                                        m_detected           = SourceSyntax::Assembler::As65;
     SourceSyntax::Listing                                          m_listing            = SourceSyntax::Listing::None;
     bool                                                           m_isC                = false;
+    bool                                                           m_isPascal           = false;
     int                                                            m_rowsFileId         = -2;
     int                                                            m_hoverLine          = -1;
     int                                                            m_rowsHover          = -1;

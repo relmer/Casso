@@ -529,9 +529,14 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalImageBuilder.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalInterpreterTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalListingCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalListingReaderTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalSourceMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalStopMonitorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTokenizerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalWatchContextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeDialectTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BasicStopTests.cpp" />
@@ -601,6 +606,7 @@
     <ClInclude Include="..\UnitTest\DebuggerTests\DebuggerViewStateTestRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\FakeDiagnosticsProvider.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalImageBuilder.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalListingRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalPaneRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalSessionRig.h" />

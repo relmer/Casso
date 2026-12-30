@@ -3,6 +3,7 @@
 #include "Debugger/Pascal/PascalDebugger.h"
 
 #include "Debugger/AppleWinText.h"
+#include "Debugger/BreakpointTable.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/Pascal/PascalSegmentTable.h"
 #include "Debugger/Reply.h"
@@ -20,6 +21,7 @@
 
 PascalDebugger::PascalDebugger (IDebugTarget & target, BreakpointTable & table) :
     m_target  (target),
+    m_table   (table),
     m_memory  (target),
     m_monitor (table, m_memory)
 {
@@ -44,6 +46,7 @@ bool PascalDebugger::Refresh()
     if (isRunning)
     {
         m_files.Update (m_target);
+        MatchSources (isRunning);
     }
 
     return isRunning;
@@ -106,7 +109,24 @@ std::string PascalDebugger::GetSegmentName (int number, const std::string & hash
 
 
 
-    return (segment != nullptr && !segment->name.empty()) ? segment->name : std::format ("segment {}", number);
+    if (segment != nullptr && !segment->name.empty())
+    {
+        return segment->name;
+    }
+
+    for (const std::shared_ptr<const PascalSource> & source : *m_sources.GetAll())
+    {
+        auto  found = source->segments.find (hash);
+
+
+
+        if (found != source->segments.end())
+        {
+            return found->second;
+        }
+    }
+
+    return std::format ("segment {}", number);
 }
 
 
@@ -119,9 +139,212 @@ std::string PascalDebugger::GetSegmentName (int number, const std::string & hash
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalDebugger::GetProcedureName (int procedure)
+std::string PascalDebugger::GetProcedureName (const PascalPosition & position) const
 {
-    return std::format ("procedure {}", procedure);
+    for (const std::shared_ptr<const PascalSource> & source : *m_sources.GetAll())
+    {
+        std::string  identifier = source->FindProcedure (position);
+
+
+
+        if (!identifier.empty())
+        {
+            return identifier;
+        }
+    }
+
+    return std::format ("procedure {}", position.procedure);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::LoadListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalDebugger::LoadListing (const std::string & path, const std::string & text, std::string & outError)
+{
+    HRESULT  hr        = S_OK;
+    bool     isRunning = false;
+
+
+
+    hr = m_sources.Load (path, text, outError);
+    CHR (hr);
+
+    m_matchedKey.clear();
+    m_files.Update (m_target);
+    isRunning = GetMachine().Update (true);
+    MatchSources (isRunning);
+    m_monitor.SetSources (m_sources.GetAll());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::UnloadListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::UnloadListing (const std::string & path)
+{
+    m_sources.Unload (path);
+    m_monitor.SetSources (m_sources.GetAll());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::MatchSources
+//
+//  Memory is read only for a listing whose program is on no mounted disk. The
+//  line breakpoints are placed again after a change, since a line's code can be
+//  at another offset.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::MatchSources (bool isRunning)
+{
+    std::vector<PascalLoadedSegment>        loaded;
+    std::vector<const PascalCodeSegment *>  inMemory;
+    std::string                             key;
+    std::string                             error;
+
+
+
+    if (m_sources.GetListings().empty())
+    {
+        return;
+    }
+
+    if (isRunning && m_sources.HasUnmatched())
+    {
+        PascalSegmentTable::Read (GetMachine(), loaded);
+    }
+
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        key += file.GetId().hash + "/";
+    }
+
+    for (const PascalLoadedSegment & segment : loaded)
+    {
+        inMemory.push_back (&segment.code);
+        key += segment.code.hash + ".";
+    }
+
+    if (key == m_matchedKey)
+    {
+        return;
+    }
+
+    m_matchedKey = key;
+
+    if (!m_sources.Match (m_files, inMemory))
+    {
+        return;
+    }
+
+    m_monitor.SetSources (m_sources.GetAll());
+
+    for (const Breakpoint & entry : std::vector<Breakpoint> (m_table.GetAll().begin(), m_table.GetAll().end()))
+    {
+        PascalBreakSpec  spec = entry.pascalSpec.value_or (PascalBreakSpec());
+
+
+
+        if (spec.kind == PascalBreakSpec::Kind::Line && TryResolveLine (spec, error))
+        {
+            m_table.SetPascalSpec (entry.id, spec);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryResolveLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryResolveLine (PascalBreakSpec & ioSpec, std::string & outError) const
+{
+    std::shared_ptr<const PascalSource>  source = PascalSources::FindFile (*m_sources.GetAll(), ioSpec.file);
+    std::optional<PascalLineRange>       range;
+
+
+
+    //  A saved breakpoint has its place, with or without the listing.
+    if (source == nullptr && ioSpec.hasPosition)
+    {
+        return true;
+    }
+
+    if (source == nullptr)
+    {
+        outError = std::format ("No Pascal listing {} is loaded. PASCAL LISTING path loads one.", ioSpec.file);
+        return false;
+    }
+
+    if (source->map.IsEmpty())
+    {
+        return true;
+    }
+
+    range = source->map.FindLine (ioSpec.line);
+
+    if (!range.has_value())
+    {
+        outError = std::format ("{} has no code at line {} or after it.", source->file, ioSpec.line);
+        return false;
+    }
+
+    ioSpec.file        = source->file;
+    ioSpec.line        = range->line;
+    ioSpec.position    = range->first;
+    ioSpec.hasPosition = true;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::FillLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::FillLine (const PascalPosition & position, std::string & outFile, int & outLine) const
+{
+    const PascalLineRange  * range  = nullptr;
+    const PascalSource     * source = PascalSources::Find (*m_sources.GetAll(), position, &range);
+
+
+
+    if (source != nullptr)
+    {
+        outFile = source->file;
+        outLine = range->line;
+    }
 }
 
 
@@ -193,7 +416,6 @@ void PascalDebugger::FillFrames (PascalView & ioView)
         view.position.procedure = frame.location.procedure;
         view.position.offset    = frame.location.offset;
         view.segmentName        = std::format ("segment {}", frame.location.segment);
-        view.procedureName      = GetProcedureName (frame.location.procedure);
 
         if (segment != nullptr && segment->last == frame.seg)
         {
@@ -202,6 +424,8 @@ void PascalDebugger::FillFrames (PascalView & ioView)
             view.position.offset      = segment->code->GetInstructionAt (frame.location.procedure, frame.location.offset - (frame.isCaller ? 1 : 0));
         }
 
+        view.procedureName = GetProcedureName (view.position);
+        FillLine (view.position, view.file, view.line);
         PascalWatchContext::GetWords (GetMachine(), frame, view.words);
         ioView.frames.push_back (std::move (view));
     }
@@ -275,7 +499,8 @@ std::optional<PascalStopReport> PascalDebugger::MakeReport()
     }
 
     report.segmentName   = GetSegmentName   (location.segment, report.position.segmentHash);
-    report.procedureName = GetProcedureName (location.procedure);
+    report.procedureName = GetProcedureName (report.position);
+    FillLine (report.position, report.file, report.line);
 
     return report;
 }

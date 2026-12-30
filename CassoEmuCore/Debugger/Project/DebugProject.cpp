@@ -63,6 +63,17 @@ void DebugProject::CaptureItems (DebugSession & session)
         }
     }
 
+    std::erase_if (pascalListings, [] (const PascalListingFile & file) { return !file.isMissing; });
+
+    for (const DebugProgramFiles::PascalListingLoad & load : session.GetFiles().GetPascalListings())
+    {
+        if (load.level == level)
+        {
+            std::erase_if (pascalListings, [&load] (const PascalListingFile & each) { return each.path == load.path; });
+            pascalListings.push_back ({ load.path });
+        }
+    }
+
     for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
     {
         if (added.level == level)
@@ -241,6 +252,11 @@ void DebugProject::ApplyItems (DebugSession & session, std::vector<std::string> 
     for (SymbolFile & file : symbolFiles)
     {
         ApplySymbolFile (session, file, failures);
+    }
+
+    for (PascalListingFile & file : pascalListings)
+    {
+        file.isMissing = !TryRun (session, std::format ("PASCAL LISTING \"{}\"", TextEncoding::WideToNarrow (file.path)), failures);
     }
 
     for (const Symbol & symbol : symbols)
@@ -678,6 +694,7 @@ void DebugProject::RemoveItems (DebugSession & session, ProjectLevel level, std:
     session.GetStepFilter().ClearLevel (level);
     session.GetDataBlocks().ClearLevel (level);
     RemoveSymbols (session, level, failures);
+    RemoveListings (session, level);
     session.OnStopConditionsChanged();
 }
 
@@ -774,6 +791,32 @@ void DebugProject::RemoveSymbols (DebugSession & session, ProjectLevel level, st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProject::RemoveListings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProject::RemoveListings (DebugSession & session, ProjectLevel level)
+{
+    std::vector<DebugProgramFiles::PascalListingLoad>  loads = session.GetFiles().GetPascalListings();
+
+
+
+    for (const DebugProgramFiles::PascalListingLoad & load : loads)
+    {
+        if (load.level == level)
+        {
+            session.GetPascal().UnloadListing (TextEncoding::WideToUtf8 (load.path));
+            session.GetFiles().ForgetPascalListing (load.path);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProject::CountItems
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -787,7 +830,7 @@ size_t DebugProject::CountItems (DebugSession & session, ProjectLevel level)
     counted.scope.kind = (level == ProjectLevel::Machine) ? ProjectScopeKind::Machine : (level == ProjectLevel::Disk) ? ProjectScopeKind::Disk : ProjectScopeKind::HostFile;
     counted.CaptureItems (session);
 
-    return counted.symbolFiles.size() + counted.symbols.size()   + counted.breakpoints.size() + counted.watches.size() +
+    return counted.pascalListings.size() + counted.symbolFiles.size() + counted.symbols.size()   + counted.breakpoints.size() + counted.watches.size() +
            counted.pointers.size()    + counted.bookmarks.size() + counted.stepFilters.size() + counted.dataBlocks.size();
 }
 
@@ -971,6 +1014,7 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
 {
     std::vector<JsonValue>  files;
     std::vector<JsonValue>  added;
+    std::vector<JsonValue>  listings;
     std::vector<JsonValue>  startup;
     Members                 items;
     Members                 window;
@@ -984,6 +1028,11 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
         files.push_back (JsonValue (Members { { "table",  JsonValue (std::string (ReplyJson::GetSymbolTableName (file.table))) },
                                               { "path",   JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))) },
                                               { "offset", JsonValue ((double) file.offset) } }));
+    }
+
+    for (const PascalListingFile & file : pascalListings)
+    {
+        listings.push_back (JsonValue (TextEncoding::WideToNarrow (MakeRelative (file.path, directory))));
     }
 
     for (const Symbol & symbol : symbols)
@@ -1000,6 +1049,12 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
     }
 
     items.emplace_back ("symbolFiles", JsonValue (std::move (files)));
+
+    if (!listings.empty())
+    {
+        items.emplace_back ("pascalListings", JsonValue (std::move (listings)));
+    }
+
     items.emplace_back ("symbols",     JsonValue (std::move (added)));
     items.emplace_back ("breakpoints", ItemsToJson (breakpoints));
     items.emplace_back ("watches",     ItemsToJson (watches));
@@ -1061,6 +1116,7 @@ bool DebugProject::TryCheckMembers (const JsonValue & object, std::string & erro
         { "symbolFiles", JsonType::Array  }, { "symbols",     JsonType::Array  }, { "breakpoints",     JsonType::Array  }, { "watches",     JsonType::Array  },
         { "pointers",    JsonType::Array  }, { "bookmarks",   JsonType::Array  }, { "stepFilters",     JsonType::Array  }, { "dataBlocks",  JsonType::Array  },
         { "commands",    JsonType::Array  }, { "nextIds",     JsonType::Object }, { "startupCommands", JsonType::Array  },
+        { "pascalListings", JsonType::Array },
     };
 
 
@@ -1192,6 +1248,21 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
             {
                 file.path = MakeAbsolute (TextEncoding::NarrowToWide (path), directory);
                 symbolFiles.push_back (file);
+            }
+        }
+    }
+
+    if (object.HasArray ("pascalListings", member))
+    {
+        for (size_t i = 0; i < member->GetArraySize(); i++)
+        {
+            const JsonValue  & entry = member->GetArrayElement (i);
+
+
+
+            if (entry.GetType() == JsonType::String && !entry.GetString().empty())
+            {
+                pascalListings.push_back ({ MakeAbsolute (TextEncoding::NarrowToWide (entry.GetString()), directory) });
             }
         }
     }

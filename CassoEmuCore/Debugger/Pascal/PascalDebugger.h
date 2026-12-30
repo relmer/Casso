@@ -3,12 +3,14 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalCodeFiles.h"
+#include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Pascal/PascalStopMonitor.h"
 #include "Debugger/Pascal/PascalTargetMemory.h"
 #include "Debugger/Pascal/PascalView.h"
 
 class  BreakpointTable;
 class  IDebugTarget;
+struct PascalBreakSpec;
 struct PascalStopReport;
 
 
@@ -20,8 +22,8 @@ struct PascalStopReport;
 //  PascalDebugger
 //
 //  A debug session's Pascal side: the p-machine in the target, its
-//  breakpoints and steps, the code files on the mounted disks, and the view
-//  of a stop that the panes and commands read.
+//  breakpoints and steps, the code files on the mounted disks, the listings
+//  that were loaded, and the view of a stop that the panes and commands read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,7 +51,20 @@ public:
 
     //  The segment's name from its code file, or `segment <n>`.
     std::string                        GetSegmentName  (int number, const std::string & hash) const;
-    static std::string                 GetProcedureName (int procedure);
+
+    //  The procedure's identifier from its source, or `procedure <n>`.
+    std::string                        GetProcedureName (const PascalPosition & position) const;
+
+    //  Loads a listing and looks for its program on the mounted disks and in
+    //  memory. Its path is UTF-8, or VOLUME:FILE.
+    HRESULT                            LoadListing     (const std::string & path, const std::string & text, std::string & outError);
+    void                               UnloadListing   (const std::string & path);
+    const PascalSources              & GetSources      () const { return m_sources; }
+
+    //  Puts a line breakpoint on the first line at or after it that has code.
+    //  With its listing's program not found yet, it waits. False with outError
+    //  when the file or the line does not exist.
+    bool                               TryResolveLine  (PascalBreakSpec & ioSpec, std::string & outError) const;
 
     //  The number of a segment by its name, in memory first and then on the
     //  mounted disks, with its hash. False for a name nothing has.
@@ -71,6 +86,8 @@ public:
     {
         PascalStepKind  kind = PascalStepKind::Into;
         Word            mp   = 0;
+
+        std::optional<PascalStepLine>  line;     // absent for a step by p-code instruction
     };
 
     void                               SetBackStep     (std::optional<BackStep> step) { m_backStep = step; }
@@ -79,11 +96,16 @@ public:
 private:
     void  FillFrames   (PascalView & ioView);
     void  FillSegments (PascalView & ioView);
+    void  MatchSources (bool isRunning);
+    void  FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
 
     IDebugTarget             & m_target;
+    BreakpointTable          & m_table;
     PascalTargetMemory         m_memory;
     PascalStopMonitor          m_monitor;
     PascalCodeFiles            m_files;
+    PascalSources              m_sources;
+    std::string                m_matchedKey;      // the files and segments the listings were last compared with
     std::optional<BackStep>    m_backStep;
     bool                       m_isUnrecognizedTaken = false;
 };

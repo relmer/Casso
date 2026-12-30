@@ -37,7 +37,7 @@ bool BreakpointHandlers::TryExecute (DebugSession & session, const DebugCommand 
     switch (command.verb)
     {
     case DebugVerb::SetBreakpoint:              SetAddress                     (session, command, reply);                         return true;
-    case DebugVerb::SetSourceBreakpoint:        SetSourceLine                  (session, command, reply);                         return true;
+    case DebugVerb::SetSourceBreakpoint:        SetSourceOrPascalLine          (session, command, reply);                         return true;
     case DebugVerb::SetConditionalBreakpoint:
     case DebugVerb::SetRegisterBreakpoint:      SetCondition                   (session, command, reply);                         return true;
     case DebugVerb::SetBreakpointAndWatchpoint: SetBoth                        (session, command, reply);                         return true;
@@ -528,6 +528,37 @@ int BreakpointHandlers::GetCoveringId (DebugSession & session, Word address, con
     }
 
     return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::SetSourceOrPascalLine
+//
+//  A line of a Pascal listing is a Pascal breakpoint, since a segment's code
+//  moves in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointHandlers::SetSourceOrPascalLine (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    DebugCommand  taken = command;
+
+
+
+    PascalHandlers::TakeSourceLine (session, taken);
+
+    if (taken.verb == DebugVerb::SetPascalBreakpoint)
+    {
+        PascalHandlers::SetBreakpoint (session, taken, reply);
+    }
+    else
+    {
+        SetSourceLine (session, command, reply);
+    }
 }
 
 
@@ -1082,6 +1113,8 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
             return;
         }
     }
+
+    PascalHandlers::TakeSourceLine (session, parsed.command);
 
     if (parsed.command.verb == DebugVerb::SetSourceBreakpoint)
     {

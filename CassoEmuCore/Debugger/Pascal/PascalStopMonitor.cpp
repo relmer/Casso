@@ -100,9 +100,10 @@ void PascalStopMonitor::Rebase()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, std::string & outError)
+bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, bool isByLine, std::string & outError)
 {
     PascalRegisters  registers;
+    bool             isAtStart = false;
 
 
 
@@ -113,7 +114,7 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, std::
     }
 
     m_hashes.clear();
-    m_step = Step { kind, (std::max) (count, 1u), registers.mp };
+    m_step = Step { kind, (std::max) (count, 1u), registers.mp, isByLine ? GetLine (isAtStart) : std::nullopt };
 
     return true;
 }
@@ -128,9 +129,9 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, std::
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PascalStopMonitor::SetReplayStep (std::optional<PascalStepKind> kind, Word mp)
+void PascalStopMonitor::SetReplayStep (std::optional<PascalStepKind> kind, Word mp, const std::optional<PascalStepLine> & line)
 {
-    m_step = kind.has_value() ? std::optional<Step> (Step { *kind, 1, mp }) : std::nullopt;
+    m_step = kind.has_value() ? std::optional<Step> (Step { *kind, 1, mp, line }) : std::nullopt;
 }
 
 
@@ -202,7 +203,7 @@ bool PascalStopMonitor::PollInstruction (const IDebugExpressionContext & context
     int              hitId      = -1;
     bool             hasPlace   = m_machine.TryGetRegisters (registers) &&
                                   m_machine.TryGetLocation (registers.seg, registers.jtab, registers.ipc, location);
-    bool             isStepDone = m_step.has_value() && IsStepDone (registers.mp);
+    bool             isStepDone = m_step.has_value() && (hasPlace || !m_step->line.has_value()) && IsStepDone (registers.mp, location, registers.seg);
     auto             isMatch    = [&] (const Breakpoint & entry) { return hasPlace && IsAt (entry, location, registers.seg); };
 
 
@@ -266,22 +267,118 @@ bool PascalStopMonitor::IsAt (const Breakpoint & entry, const PascalLocation & l
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalStopMonitor::IsStepDone (Word mp)
+bool PascalStopMonitor::IsStepDone (Word mp, const PascalLocation & location, Word seg)
 {
-    bool  isEnd = m_step->kind == PascalStepKind::Into ||
-                  (m_step->kind == PascalStepKind::Over && mp >= m_step->mp) ||
-                  (m_step->kind == PascalStepKind::Out  && mp >  m_step->mp);
+    bool  isEnd     = m_step->kind == PascalStepKind::Into ||
+                      (m_step->kind == PascalStepKind::Over && mp >= m_step->mp) ||
+                      (m_step->kind == PascalStepKind::Out  && mp >  m_step->mp);
+    bool  isAtStart = false;
 
 
+
+    if (m_step->line.has_value())
+    {
+        isEnd = isEnd && IsLineStepDone (mp, location, seg);
+    }
 
     if (isEnd && m_step->count > 1)
     {
         m_step->count--;
         m_step->mp = mp;
         isEnd      = false;
+
+        if (m_step->line.has_value())
+        {
+            m_step->line = FindLine (location, seg, isAtStart);
+        }
     }
 
     return isEnd;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::IsLineStepDone
+//
+//  The step is in a frame it can end in, and ends at the start of a line that
+//  is not the one it began in. After a return from the frame it began in, a step
+//  over or out goes on in the caller's: that frame's next line, with any call
+//  on the way to it run through. A replay looks for the latest place to stop, so
+//  its step stays that of the frame it began in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::IsLineStepDone (Word mp, const PascalLocation & location, Word seg)
+{
+    bool                           isAtStart  = false;
+    bool                           isNewFrame = mp != m_step->mp;
+    std::optional<PascalStepLine>  line       = FindLine (location, seg, isAtStart);
+    bool                           isEnd      = isAtStart && (isNewFrame || line != m_step->line);
+
+
+
+    if (!isEnd && !m_isReplay && m_step->kind != PascalStepKind::Into && mp > m_step->mp)
+    {
+        m_step->kind = PascalStepKind::Over;
+        m_step->mp   = mp;
+        m_step->line = PascalStepLine();
+    }
+
+    return isEnd;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::FindLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<PascalStepLine> PascalStopMonitor::FindLine (const PascalLocation & location, Word seg, bool & outIsAtStart)
+{
+    const PascalLineRange  * range    = nullptr;
+    PascalPosition           position { GetHash (seg), location.segment, location.procedure, location.offset };
+    const PascalSource     * source   = PascalSources::Find (*m_sources, position, &range);
+
+
+
+    outIsAtStart = source != nullptr && range->isStart && range->first.offset == location.offset;
+
+    return (source != nullptr) ? std::optional<PascalStepLine> ({ source->id, range->line }) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::GetLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<PascalStepLine> PascalStopMonitor::GetLine (bool & outIsAtStart)
+{
+    PascalRegisters  registers;
+    PascalLocation   location;
+
+
+
+    outIsAtStart = false;
+
+    if (!m_machine.TryGetRegisters (registers) || !m_machine.TryGetLocation (registers.seg, registers.jtab, registers.ipc, location))
+    {
+        return std::nullopt;
+    }
+
+    return FindLine (location, registers.seg, outIsAtStart);
 }
 
 

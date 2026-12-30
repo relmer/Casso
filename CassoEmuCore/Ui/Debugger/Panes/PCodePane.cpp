@@ -392,7 +392,7 @@ const DebuggerViewSnapshot::BreakpointLine * PCodePane::FindBreakpoint (const De
 
 
 
-        if (bp.info.kind != BreakpointKind::PascalCode || !bp.info.pascalSpec.has_value())
+        if (!bp.info.pascalSpec.has_value() || !bp.info.pascalSpec->hasPosition)
         {
             continue;
         }

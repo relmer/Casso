@@ -990,9 +990,9 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
 //
 //  DebugSession::TryBeginPascalStep
 //
-//  A step while the step unit is a p-code instruction and Pascal runs is a G
-//  that the Pascal monitor ends. False for a step that goes by 6502
-//  instruction or by the lines of a debug file.
+//  A step while the step unit is a p-code instruction or a Pascal line and
+//  Pascal runs is a G that the Pascal monitor ends. False for a step that goes
+//  by 6502 instruction or by the lines of a debug file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1007,8 +1007,8 @@ bool DebugSession::TryBeginPascalStep (const DebugCommand & command, DebugComman
 
 
 
-    if (!isStep || !isStopped || command.hasA1 || m_parts->files.GetStepUnit() != StepUnit::PCode ||
-        !m_parts->pascalDebugger.GetMonitor().TryBeginStep (kind, command.count, error))
+    if (!isStep || !isStopped || command.hasA1 || !IsPascalStep() ||
+        !m_parts->pascalDebugger.GetMonitor().TryBeginStep (kind, command.count, m_parts->files.GetStepUnit() == StepUnit::SourceLine, error))
     {
         return false;
     }
@@ -1017,6 +1017,30 @@ bool DebugSession::TryBeginPascalStep (const DebugCommand & command, DebugComman
     outRun.count = 0;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsPascalStep
+//
+//  Whether a step goes by p-code instruction or by Pascal line, when Pascal is
+//  running. With the step unit a source line, the assembly procedures a debug file
+//  has the source of are stepped by its lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsPascalStep() const
+{
+    StepUnit  unit    = m_parts->files.GetStepUnit();
+    bool      hasLine = m_parts->files.HasDebugFile() && !m_parts->files.GetLineTable().GetPositionsAt (m_parts->target.GetRegisters().pc).empty();
+
+
+
+    return unit == StepUnit::PCode || (unit == StepUnit::SourceLine && !hasLine);
 }
 
 
@@ -1890,6 +1914,8 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.runNotice          = m_runNotice;
     out.pascalView         = GetPascalView();
     out.hasPascal          = HasPascal();
+    out.pascalSources      = GetPascalSources();
+    out.pascalNotice       = GetPascalNotice();
     out.traceMarkStart   = m_traceMarks.start;
     out.traceMarkEnd     = m_traceMarks.end;
     out.runStartCycle    = m_runStartCycle;
@@ -1938,6 +1964,36 @@ std::shared_ptr<const PascalView> DebugSession::GetPascalView()
     }
 
     return (m_state == RunState::Paused) ? m_parts->pascalDebugger.MakeView() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetPascalSources
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSourceList> DebugSession::GetPascalSources() const
+{
+    return m_installedPascal.has_value() ? m_installedPascal->sources : m_parts->pascalDebugger.GetSources().GetAll();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetPascalNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugSession::GetPascalNotice() const
+{
+    return m_installedPascal.has_value() ? m_installedPascal->notice : m_parts->pascalDebugger.GetSources().GetNotice();
 }
 
 
@@ -2018,7 +2074,7 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_lastStopBreakpoint = view.lastStopBreakpoint;
     m_lastStopText       = view.lastStopText;
     m_runNotice          = view.runNotice;
-    m_installedPascal    = InstalledPascal { view.hasPascal, view.pascalView };
+    m_installedPascal    = InstalledPascal { view.hasPascal, view.pascalView, view.pascalSources, view.pascalNotice };
     m_traceMarks.start = view.traceMarkStart;
     m_traceMarks.end   = view.traceMarkEnd;
     m_runStartCycle    = view.runStartCycle;

@@ -1,0 +1,127 @@
+#pragma once
+
+#include "Pch.h"
+#include "Debugger/Pascal/PascalListingReader.h"
+#include "Debugger/Pascal/PascalSourceMap.h"
+
+class  PascalCodeFiles;
+struct PascalCodeSegment;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource
+//
+//  Pascal text the source view opens, with the p-code of each of its lines. The
+//  id is the same for as long as the listing is loaded. A row of the text is a
+//  listing's line number, and a number the listing doesn't have is an empty row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct PascalSource
+{
+    int                                                  id = 0;
+    std::string                                          path;            // UTF-8, or VOLUME:FILE
+    std::string                                          file;            // the last part of the path
+    std::string                                          text;
+    PascalSourceMap                                      map;
+    std::map<std::pair<std::string, int>, std::string>   procedures;      // identifiers, by the segment's hash and the number
+    std::map<std::string, std::string>                   segments;        // identifiers, by hash
+
+    std::string  FindProcedure     (const PascalPosition & position) const;
+
+    //  The lines with code, each with `file`. While the program isn't found it
+    //  is every line with text, since a breakpoint moves to the next code then.
+    void         AddBreakableLines (int file, std::set<std::pair<int, int>> & ioLines) const;
+};
+
+using PascalSourceList = std::vector<std::shared_ptr<const PascalSource>>;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalLoadedListing
+//
+//  A listing that was loaded. It waits until its program is found, and one that
+//  is of another version of the program is not used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct PascalLoadedListing
+{
+    enum class State
+    {
+        Waiting,
+        Matched,
+        OtherVersion,
+    };
+
+    PascalListing                        listing;
+    State                                state = State::Waiting;
+    std::string                          reason;       // of OtherVersion
+    std::string                          codeFile;     // the program's file, VOLUME:FILE, or empty
+    std::shared_ptr<const PascalSource>  source;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources
+//
+//  The Pascal text a debug session has: the listings that were loaded, matched
+//  with the code on the mounted disks or in memory. A lookup is by the hash of a
+//  segment's code, so a line is never that of a program that was compiled again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class PascalSources
+{
+public:
+    //  Reads a listing in place of one with the same path or of the same
+    //  program. It has no code until Match finds its program.
+    HRESULT                                     Load           (const std::string & path, const std::string & text, std::string & outError);
+
+    void                                        Unload         (const std::string & path);
+
+    //  Compares every listing with the code files, and one whose program is in
+    //  no file with the segments in memory. True when anything changed.
+    bool                                        Match          (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory);
+    bool                                        HasUnmatched   () const;
+
+    const std::vector<PascalLoadedListing>    & GetListings    () const { return m_listings; }
+
+    //  The text of the infobar for a listing that is not used, empty for none.
+    std::string                                 GetNotice      () const;
+
+    //  Every source but those of another version. The list is replaced, not
+    //  changed, so the panes' thread can read it.
+    std::shared_ptr<const PascalSourceList>     GetAll         () const { return m_all; }
+
+    //  The source with a line of the position, and that line's range. Null for
+    //  none.
+    static const PascalSource *                 Find           (const PascalSourceList & sources, const PascalPosition & position, const PascalLineRange ** outRange);
+
+    //  By path, or by the last part of one, in any case.
+    static std::shared_ptr<const PascalSource>  FindFile       (const PascalSourceList & sources, const std::string & file);
+
+private:
+    static std::string  MakeText     (const PascalListing & listing);
+    static std::string  GetFilePart  (const std::string & path);
+    static bool         IsSameText   (std::string_view a, std::string_view b);
+    static bool         MatchListing (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory, PascalLoadedListing & ioListing);
+    static bool         TryAddCode   (std::span<const PascalCodeSegment * const> code, PascalLoadedListing & ioListing, PascalSource & ioSource, std::vector<PascalLineRange> & ioRanges);
+    void                Publish      ();
+
+    std::vector<PascalLoadedListing>         m_listings;
+    std::shared_ptr<const PascalSourceList>  m_all    = std::make_shared<const PascalSourceList>();
+    int                                      m_nextId = 1;
+};

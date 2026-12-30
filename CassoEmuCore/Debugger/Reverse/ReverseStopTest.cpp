@@ -64,6 +64,9 @@ bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 
 
 
+    //  This is before the first replay, which is where the step is taken
+    //  otherwise.
+    BeginPascal();
     m_pascal.MarkPages (fetchPages);
 
     for (int page = 0; page < (int) fetchPages.size(); page++)
@@ -223,7 +226,16 @@ void ReverseStopTest::BeginPascal()
 
 
     m_pascal.Rebase();
-    m_pascal.SetReplayStep (step.has_value() ? std::optional<PascalStepKind> (step->kind) : std::nullopt, step.has_value() ? step->mp : (Word) 0);
+    m_pascal.SetSources (m_session.GetPascal().GetSources().GetAll());
+
+    if (step.has_value())
+    {
+        m_pascal.SetReplayStep (step->kind, step->mp, step->line);
+    }
+    else
+    {
+        m_pascal.SetReplayStep (std::nullopt, 0, std::nullopt);
+    }
 }
 
 

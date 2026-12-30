@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/PascalHandlers.h"
+#include "Config/IFileSystem.h"
 
 #include "Debugger/AppleWinArgumentForms.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/AppleWinText.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -60,6 +62,12 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
         return;
     }
 
+    if (word == "LISTING")
+    {
+        LoadListing (session, command.text, reply);
+        return;
+    }
+
     if (word == "SEGMENTS")
     {
         data.part = PascalData::Part::Segments;
@@ -79,7 +87,7 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     else if (!word.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PASCAL takes SEGMENTS, PCODE [segment procedure], REGISTERS, STACK [index value], SET register value, or STEP 6502, PCODE or LINE.");
+                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], REGISTERS, STACK [index value], SET register value, or STEP 6502, PCODE or LINE.");
         return;
     }
 
@@ -165,6 +173,160 @@ bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens
     code->GetInstructions (ioData.position.procedure, ioData.code);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::LoadListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::LoadListing (DebugSession & session, const std::string & arguments, Reply & reply)
+{
+    IFileSystem  * files = session.GetHostFiles().GetFileSystem();
+    std::string    path  = GetPath (arguments);
+    std::string    text;
+    HRESULT        hr    = S_OK;
+
+
+
+    if (path.empty())
+    {
+        ListListings (session, reply);
+        return;
+    }
+
+    if (files == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files.");
+        return;
+    }
+
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (path), text);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (path)));
+        return;
+    }
+
+    LoadListing (session, path, text, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::LoadListing
+//
+//  A listing of a program that isn't on a mounted disk or in memory is loaded,
+//  and is compared with the code once the program is found.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::LoadListing (DebugSession & session, const std::string & path, const std::string & text, Reply & reply)
+{
+    std::wstring              full  = session.GetHostFiles().ResolvePath (path);
+    PascalDebugger          & owner = session.GetPascal();
+    std::string               error;
+    std::vector<std::string>  lines;
+    HRESULT                   hr    = owner.LoadListing (TextEncoding::WideToUtf8 (full), text, error);
+
+
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a Pascal listing", error);
+        return;
+    }
+
+    const PascalLoadedListing & loaded = owner.GetSources().GetListings().back();
+
+    if (loaded.state == PascalLoadedListing::State::OtherVersion)
+    {
+        lines = { owner.GetSources().GetNotice(), std::format ("The first difference: {}.", loaded.reason) };
+    }
+    else
+    {
+        lines.push_back (std::format ("Loaded the Pascal listing {}{}.", loaded.source->file, loaded.codeFile.empty() ? std::string() : " of " + loaded.codeFile));
+    }
+
+    session.GetFiles().NotePascalListing (full, session.GetLevels().GetSymbolLevel());
+    session.OnStopConditionsChanged();
+
+    reply.data = MessageData { lines };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::GetPath
+//
+//  What follows the word LISTING, without the quotes around it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalHandlers::GetPath (const std::string & arguments)
+{
+    static constexpr const char  * kBlanks = " \t";
+    size_t                         word    = arguments.find_first_not_of (kBlanks);
+    size_t                         space   = arguments.find_first_of (kBlanks, word);
+    size_t                         first   = arguments.find_first_not_of (kBlanks, space);
+    size_t                         last    = arguments.find_last_not_of (kBlanks);
+
+
+
+    if (space == std::string::npos || first == std::string::npos)
+    {
+        return std::string();
+    }
+
+    if (last > first && arguments[first] == '"' && arguments[last] == '"')
+    {
+        first++;
+        last--;
+    }
+
+    return arguments.substr (first, last - first + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::ListListings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::ListListings (DebugSession & session, Reply & reply)
+{
+    static constexpr const char  * kStates[] = { "its program is not found yet", "in use", "of another version of its program" };
+    std::vector<std::string>       lines;
+
+
+
+    for (const PascalLoadedListing & listing : session.GetPascal().GetSources().GetListings())
+    {
+        lines.push_back (std::format ("{}: {}", listing.source->path, kStates[(int) listing.state]));
+    }
+
+    if (lines.empty())
+    {
+        lines.push_back ("No Pascal listing is loaded. PASCAL LISTING path loads one.");
+    }
+
+    reply.data = MessageData { lines };
 }
 
 
@@ -379,6 +541,42 @@ void PascalHandlers::SetBreakpoint (DebugSession & session, const DebugCommand &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalHandlers::TakeSourceLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::TakeSourceLine (DebugSession & session, DebugCommand & ioCommand)
+{
+    bool             isInDebugFile = false;
+    PascalBreakSpec  spec;
+
+
+
+    if (ioCommand.verb != DebugVerb::SetSourceBreakpoint || ioCommand.count > (uint32_t) INT_MAX)
+    {
+        return;
+    }
+
+    isInDebugFile = session.GetFiles().HasDebugFile() && BreakpointHandlers::FindSourceFile (session.GetFiles().GetDebugFile().files, ioCommand.text).has_value();
+
+    if (isInDebugFile || PascalSources::FindFile (*session.GetPascalSources(), ioCommand.text) == nullptr)
+    {
+        return;
+    }
+
+    spec.kind            = PascalBreakSpec::Kind::Line;
+    spec.file            = ioCommand.text;
+    spec.line            = (int) ioCommand.count;
+    ioCommand.verb       = DebugVerb::SetPascalBreakpoint;
+    ioCommand.pascalSpec = spec;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalHandlers::TryMakeBreakpoint
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -423,6 +621,11 @@ bool PascalHandlers::TryResolve (DebugSession & session, PascalBreakSpec & ioSpe
     const PascalCodeProcedure                 * procedure      = nullptr;
 
 
+
+    if (ioSpec.kind == PascalBreakSpec::Kind::Line)
+    {
+        return pascalDebugger.TryResolveLine (ioSpec, outError);
+    }
 
     if (!ioSpec.hasPosition)
     {

@@ -33,8 +33,8 @@ memory.
 
 ## PascalListing
 
-- `lines`: text, line number, `PascalPosition`, and kind (declaration, code,
-  or other).
+- `lines`: text, line number, `PascalPosition`, and kind (declaration or
+  code).
 - `procedures`: segment, number, identifier, parent, lex level, parameter and
   data sizes, variables.
 - `types`: identifier and `PascalType`.

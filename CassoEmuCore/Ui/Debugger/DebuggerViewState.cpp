@@ -6,6 +6,7 @@
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
+#include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Pascal/PascalView.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSoftRegisters.h"
@@ -244,7 +245,9 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
         m_autoWatches.BuildCAutoWatches (session, snapshot);
     }
 
-    BuildSource (session, snapshot);
+    BuildSource     (session, snapshot);
+    AddPascalSource (session, snapshot);
+    snapshot.pascalNotice   = session.GetPascalNotice();
     snapshot.staleFileNames = session.GetFiles().GetStaleFileNames();
 
     //  A stopped machine's program is read whatever is on screen: its
@@ -870,6 +873,99 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     }
 
     snapshot.source = std::move (state);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::AddPascalSource
+//
+//  The Pascal listings' share of the source state, after the debug file's. The
+//  line at PC is that of the selected Pascal frame, unless the PC is on a line of
+//  the debug file, which an assembly procedure is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerViewState::AddPascalSource (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    std::shared_ptr<const PascalSourceList>   sources = session.GetPascalSources();
+    const PascalView                        * view    = snapshot.pascalView.get();
+    const PascalSource                      * source  = nullptr;
+    const PascalLineRange                   * range   = nullptr;
+
+
+
+    if (sources == nullptr || sources->empty())
+    {
+        return;
+    }
+
+    if (sources != m_pascalSources)
+    {
+        auto  text  = std::make_shared<std::map<int, std::string>>();
+        auto  lines = std::make_shared<std::set<std::pair<int, int>>>();
+
+        for (const std::shared_ptr<const PascalSource> & each : *sources)
+        {
+            int  id = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
+
+            (*text)[id] = each->text;
+            each->AddBreakableLines (id, *lines);
+        }
+
+        m_pascalSources = sources;
+        m_pascalText    = text;
+        m_pascalLines   = lines;
+    }
+
+    if (!snapshot.source.has_value())
+    {
+        snapshot.source.emplace();
+        snapshot.source->contentKey   = "pascal";
+        snapshot.source->stepBySource = session.GetFiles().IsStepBySource();
+    }
+
+    snapshot.source->pascalText  = m_pascalText;
+    snapshot.source->pascalLines = m_pascalLines;
+
+    for (const std::shared_ptr<const PascalSource> & each : *sources)
+    {
+        DebugSourceFile  file;
+
+        file.id   = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + each->id;
+        file.name = each->file;
+        snapshot.source->files.push_back (file);
+    }
+
+    if (snapshot.source->line == 0 && view != nullptr && snapshot.pascalFrame < view->frames.size())
+    {
+        source = PascalSources::Find (*sources, view->frames[snapshot.pascalFrame].position, &range);
+    }
+
+    if (source != nullptr)
+    {
+        snapshot.source->fileId = DebuggerViewSnapshot::SourceState::kFirstPascalFileId + source->id;
+        snapshot.source->line   = range->line;
+    }
+
+    for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
+    {
+        std::shared_ptr<const PascalSource>  file;
+        PascalBreakSpec                      spec = bp.info.pascalSpec.value_or (PascalBreakSpec());
+
+        if (spec.kind == PascalBreakSpec::Kind::Line)
+        {
+            file = PascalSources::FindFile (*sources, spec.file);
+        }
+
+        if (file != nullptr)
+        {
+            snapshot.source->breakpointLines.emplace_back (DebuggerViewSnapshot::SourceState::kFirstPascalFileId + file->id, spec.line, bp.id);
+        }
+    }
 }
 
 

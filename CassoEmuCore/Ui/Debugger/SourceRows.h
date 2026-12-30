@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "FileTypes/DecodedFile.h"
 #include "Ui/Debugger/Panes/HeatMapView.h"
 #include "Ui/Debugger/SourceRowStyle.h"
 #include "Ui/Debugger/SourceSyntax.h"
@@ -48,7 +49,7 @@ public:
                                                        const std::map<int, std::pair<std::wstring, std::wstring>> & lineOperands = {},
                                                        SourceSyntax::Assembler assembler = SourceSyntax::Assembler::Any,
                                                        SourceSyntax::Listing   listing   = SourceSyntax::Listing::None,
-                                                       bool                    isC       = false,
+                                                       SourceLanguage          language  = SourceLanguage::None,
                                                        int                     hoverLine = -1);
 
     //  The source line each row shows.

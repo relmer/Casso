@@ -217,6 +217,36 @@ struct DebuggerViewSnapshot
         //  has no file on disk; null for a debug file.
         std::shared_ptr<const std::map<int, std::string>>  sampleText;
 
+        //  The Pascal listings, whose files are after the debug file's: the
+        //  text of each by its id, and the lines a breakpoint can go on. Null
+        //  with no listing.
+        static constexpr int  kFirstPascalFileId = 1 << 19;     // the source panes' loose files are from 1 << 20
+
+        std::shared_ptr<const std::map<int, std::string>>         pascalText;
+        std::shared_ptr<const std::set<std::pair<int, int>>>      pascalLines;
+
+        //  The text of a file that isn't read from the disk, or null.
+        const std::string *  FindText (int id) const
+        {
+            for (const auto & texts : { sampleText, pascalText })
+            {
+                auto  found = (texts != nullptr) ? texts->find (id) : std::map<int, std::string>::const_iterator();
+
+
+
+                if (texts != nullptr && found != texts->end())
+                {
+                    return &found->second;
+                }
+            }
+
+            return nullptr;
+        }
+
+        //  A document whose listing another one took the place of.
+        bool  IsGone       (int id) const { return id >= kFirstPascalFileId && !IsPascalFile (id); }
+        bool  IsPascalFile (int id) const { return pascalText != nullptr && pascalText->contains (id); }
+
         //  A cc65 debug file with C symbols, which the notice infobar is for.
         bool                          hasCSymbols  = false;
 
@@ -543,6 +573,9 @@ struct DebuggerViewSnapshot
     //  The file names of the loaded debug and symbol files whose program
     //  isn't in memory; their source lines and labels are hidden.
     std::vector<std::string>              staleFileNames;
+
+    //  The text of the infobar for a Pascal listing, empty for none.
+    std::string                           pascalNotice;
 
     //  The heat map pane's levels, one per address and kind, 0 for cold;
     //  empty while the pane is hidden and nothing is recorded. Level 255

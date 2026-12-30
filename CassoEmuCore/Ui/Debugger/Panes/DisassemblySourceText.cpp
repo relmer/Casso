@@ -55,10 +55,10 @@ bool DisassemblySourceText::TryGet (int fileId, int line, std::wstring & text)
 
     if (!m_text.contains (fileId) && !m_misses.contains (fileId))
     {
-        if (source->sampleText != nullptr && source->sampleText->contains (fileId))
+        if (source->FindText (fileId) != nullptr)
         {
             lookup.match = SourceMatch::Exact;
-            lookup.text  = source->sampleText->at (fileId);
+            lookup.text  = *source->FindText (fileId);
         }
 
         for (const DebugSourceFile & record : source->files)

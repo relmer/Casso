@@ -1,0 +1,476 @@
+#include "Pch.h"
+#include "Debugger/Pascal/PascalSources.h"
+#include "Debugger/Pascal/PascalCodeFiles.h"
+#include "Debugger/Pascal/PascalListingCheck.h"
+#include "Debugger/Pascal/PascalListingLines.h"
+#include "Debugger/Pascal/PCodeCalleeTable.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::FindProcedure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSource::FindProcedure (const PascalPosition & position) const
+{
+    auto  found = procedures.find ({ position.segmentHash, position.procedure });
+
+
+
+    return (found != procedures.end()) ? found->second : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::AddBreakableLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSource::AddBreakableLines (int file, std::set<std::pair<int, int>> & ioLines) const
+{
+    std::istringstream  rows (map.IsEmpty() ? text : std::string());
+    std::string         row;
+
+
+
+    for (int line = 1; std::getline (rows, row); line++)
+    {
+        if (row.find_first_not_of (' ') != std::string::npos)
+        {
+            ioLines.insert ({ file, line });
+        }
+    }
+
+    for (const PascalLineRange & range : map.GetRanges())
+    {
+        ioLines.insert ({ file, range.line });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Load
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalSources::Load (const std::string & path, const std::string & text, std::string & outError)
+{
+    HRESULT                        hr     = S_OK;
+    PascalLoadedListing            loaded;
+    std::shared_ptr<PascalSource>  source = std::make_shared<PascalSource>();
+    auto                           isSame = [&] (const PascalLoadedListing & other)
+    {
+        return IsSameText (other.source->path, path) ||
+               (!loaded.listing.identifier.empty() && other.listing.identifier == loaded.listing.identifier && other.listing.isUnit == loaded.listing.isUnit);
+    };
+
+
+
+    hr = PascalListingReader::Read (text, loaded.listing, outError);
+    CHR (hr);
+
+    source->id    = m_nextId++;
+    source->path  = path;
+    source->file  = GetFilePart (path);
+    source->text  = MakeText (loaded.listing);
+    loaded.source = source;
+
+    std::erase_if (m_listings, isSame);
+    m_listings.push_back (std::move (loaded));
+    Publish();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Unload
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSources::Unload (const std::string & path)
+{
+    std::erase_if (m_listings, [&path] (const PascalLoadedListing & each) { return IsSameText (each.source->path, path); });
+    Publish();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::GetNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSources::GetNotice() const
+{
+    for (const PascalLoadedListing & listing : m_listings)
+    {
+        if (listing.state == PascalLoadedListing::State::OtherVersion)
+        {
+            return std::format ("This listing is from a different version of {}. Casso is showing decompiled Pascal.",
+                                listing.codeFile.empty() ? listing.listing.identifier : GetFilePart (listing.codeFile));
+        }
+    }
+
+    return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::MakeText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSources::MakeText (const PascalListing & listing)
+{
+    std::string  text;
+    int          row  = 1;
+
+
+
+    for (const PascalListingLine & line : listing.lines)
+    {
+        for (; row < line.number; row++)
+        {
+            text += '\n';
+        }
+
+        text += line.text;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::GetFilePart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSources::GetFilePart (const std::string & path)
+{
+    size_t  slash = path.find_last_of ("/\\:");
+
+
+
+    return (slash != std::string::npos && slash + 1 < path.size()) ? path.substr (slash + 1) : path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::IsSameText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::IsSameText (std::string_view a, std::string_view b)
+{
+    return std::ranges::equal (a, b, [] (char x, char y) { return toupper ((unsigned char) x) == toupper ((unsigned char) y); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::TryAddCode
+//
+//  Adds the lines' code in one program's segments. False when the listing is not
+//  of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::TryAddCode (
+    std::span<const PascalCodeSegment * const>    code,
+    PascalLoadedListing                         & ioListing,
+    PascalSource                                & ioSource,
+    std::vector<PascalLineRange>                & ioRanges)
+{
+    PCodeCalleeTable              callees;
+    PascalListingCheck::Segments  segments;
+
+
+
+    if (!PascalListingCheck::TryMatch (ioListing.listing, code, segments, ioListing.reason))
+    {
+        return false;
+    }
+
+    for (const PascalCodeSegment * segment : code)
+    {
+        callees.AddSegment (*segment);
+    }
+
+    for (const auto & [number, segment] : segments)
+    {
+        auto  name = ioListing.listing.segments.find (number);
+
+
+
+        //  A unit linked into two programs is the same code in both.
+        if (std::ranges::any_of (ioRanges, [segment] (const PascalLineRange & range) { return range.first.segmentHash == segment->hash; }))
+        {
+            continue;
+        }
+
+        PascalListingLines::AddRanges (ioListing.listing, number, *segment, callees, ioRanges);
+
+        if (name != ioListing.listing.segments.end())
+        {
+            ioSource.segments[segment->hash] = name->second;
+        }
+
+        for (const auto & [place, identifier] : ioListing.listing.procedures)
+        {
+            if (place.first == number)
+            {
+                ioSource.procedures[{ segment->hash, place.second }] = identifier;
+            }
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::MatchListing
+//
+//  Every file that has the program is compared, since an older version of it can
+//  be on another disk. With the program nowhere, a listing that was matched stays
+//  so: its disk was taken out. True when the listing's state changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory, PascalLoadedListing & ioListing)
+{
+    PascalLoadedListing            now      = ioListing;
+    std::shared_ptr<PascalSource>  source   = std::make_shared<PascalSource> (*ioListing.source);
+    std::vector<PascalLineRange>   ranges;
+    std::string                    reason;
+    std::string                    other;
+    bool                           isFound  = false;
+    bool                           isChange = false;
+
+
+
+    source->map.Set ({});
+    source->procedures.clear();
+    source->segments.clear();
+    now.codeFile.clear();
+
+    for (const PascalCodeImage & file : files.GetFiles())
+    {
+        std::vector<const PascalCodeSegment *>  code;
+        std::string                             name = file.GetId().volume + ":" + file.GetId().file;
+
+
+
+        for (const PascalCodeSegment & segment : file.GetSegments())
+        {
+            code.push_back (&segment);
+        }
+
+        if (!PascalListingCheck::IsSameProgram (now.listing, code))
+        {
+            continue;
+        }
+
+        isFound = true;
+
+        if (TryAddCode (code, now, *source, ranges))
+        {
+            now.codeFile = now.codeFile.empty() ? name : now.codeFile;
+        }
+        else
+        {
+            reason = reason.empty() ? now.reason : reason;
+            other  = other.empty()  ? name       : other;
+        }
+    }
+
+    //  A segment in memory has no identifier, so it is compared by its code
+    //  alone.
+    if (ranges.empty() && !inMemory.empty())
+    {
+        isFound = TryAddCode (inMemory, now, *source, ranges) || isFound;
+    }
+
+    if (!isFound)
+    {
+        return false;
+    }
+
+    now.state    = ranges.empty() ? PascalLoadedListing::State::OtherVersion : PascalLoadedListing::State::Matched;
+    now.reason   = ranges.empty() ? reason : std::string();
+    now.codeFile = ranges.empty() ? other  : now.codeFile;
+    source->map.Set (std::move (ranges));
+
+    isChange = now.state != ioListing.state || source->map.GetRanges() != ioListing.source->map.GetRanges();
+
+    if (isChange)
+    {
+        now.source = source;
+        ioListing  = std::move (now);
+    }
+
+    return isChange;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Match
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::Match (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory)
+{
+    bool  isChange = false;
+
+
+
+    for (PascalLoadedListing & listing : m_listings)
+    {
+        isChange = MatchListing (files, inMemory, listing) || isChange;
+    }
+
+    if (isChange)
+    {
+        Publish();
+    }
+
+    return isChange;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::HasUnmatched
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::HasUnmatched() const
+{
+    return std::ranges::any_of (m_listings, [] (const PascalLoadedListing & each) { return each.state != PascalLoadedListing::State::Matched; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Publish
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSources::Publish()
+{
+    std::shared_ptr<PascalSourceList>  all = std::make_shared<PascalSourceList>();
+
+
+
+    for (const PascalLoadedListing & listing : m_listings)
+    {
+        if (listing.state != PascalLoadedListing::State::OtherVersion)
+        {
+            all->push_back (listing.source);
+        }
+    }
+
+    m_all = all;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Find
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const PascalSource * PascalSources::Find (const PascalSourceList & sources, const PascalPosition & position, const PascalLineRange ** outRange)
+{
+    for (const std::shared_ptr<const PascalSource> & source : sources)
+    {
+        const PascalLineRange  * range = source->map.Find (position);
+
+
+
+        if (range != nullptr)
+        {
+            *outRange = range;
+            return source.get();
+        }
+    }
+
+    *outRange = nullptr;
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::FindFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSource> PascalSources::FindFile (const PascalSourceList & sources, const std::string & file)
+{
+    auto  path = std::ranges::find_if (sources, [&file] (const std::shared_ptr<const PascalSource> & each) { return IsSameText (each->path, file); });
+    auto  part = std::ranges::find_if (sources, [&file] (const std::shared_ptr<const PascalSource> & each) { return IsSameText (each->file, file); });
+
+
+
+    return (path != sources.end()) ? *path
+         : (part != sources.end()) ? *part
+         :                           nullptr;
+}

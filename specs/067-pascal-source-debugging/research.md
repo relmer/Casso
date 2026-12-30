@@ -134,7 +134,7 @@ in scope. Phase 1 compiles the fixtures with each and checks in the listings.
 **Settled** (2026-12-30) from the listings of every fixture and version, which
 are the same in 1.0 to 1.3 except where the code differs. A line is: the line
 number in columns 1 to 6, the segment in 7 to 10, the procedure in 11 to 15, a
-colon, `D` or the nesting level, the offset right-aligned in 17 to 22, a space,
+colon, `D` or the nesting level, the offset right-aligned in 18 to 23, a space,
 and the text.
 
 - A listing starts at the line where `L+` takes effect, so its first line

@@ -3,6 +3,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/DataBlockTable.h"
 #include "Debugger/LineTable.h"
+#include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/ProgramCheck.h"
 #include "Debugger/Reply.h"
 #include "Debugger/WatchTable.h"
@@ -121,6 +122,8 @@ struct DebugSessionView
     std::string                                 runNotice;
     std::shared_ptr<const PascalView>           pascalView;             // while paused with a Pascal program in memory
     bool                                        hasPascal          = false;
+    std::shared_ptr<const PascalSourceList>     pascalSources;
+    std::string                                 pascalNotice;
     std::optional<uint64_t>                     traceMarkStart;
     std::optional<uint64_t>                     traceMarkEnd;
     uint64_t                                    runStartCycle      = 0;

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/SourceRows.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Debugger/GutterGlyph.h"
 #include "Ui/Debugger/HeatStrip.h"
@@ -254,7 +255,7 @@ std::vector<DxuiTextView::Row> SourceRows::BuildRows (const std::vector<std::wst
                                                       const std::map<int, std::pair<std::wstring, std::wstring>> & lineOperands,
                                                       SourceSyntax::Assembler assembler,
                                                       SourceSyntax::Listing   listing,
-                                                      bool                    isC,
+                                                      SourceLanguage          language,
                                                       int                     hoverLine)
 {
     std::vector<DxuiTextView::Row>  rows;
@@ -262,6 +263,7 @@ std::vector<DxuiTextView::Row> SourceRows::BuildRows (const std::vector<std::wst
     bool                            icons       = style.enabledIcon != nullptr;
     bool                            arrow       = style.pcIcon != nullptr;
     bool                            isInComment = false;
+    LanguageSyntax::State           state       = LanguageSyntax::State::Normal;
 
 
 
@@ -341,9 +343,19 @@ std::vector<DxuiTextView::Row> SourceRows::BuildRows (const std::vector<std::wst
             }
         }
 
-        //  A C block comment can run over lines, so every C line is read in
-        //  order, colored or not.
-        if (isC)
+        //  A block comment can run over lines, so every line of C and Pascal
+        //  is read in order, colored or not.
+        if (language == SourceLanguage::Pascal)
+        {
+            for (const SourceSyntax::Run & run : LanguageSyntax::GetPascalRuns (lines[i], state))
+            {
+                if (style.syntax.mnemonic != 0)
+                {
+                    row.spans.push_back ({ 2, run.start, run.length, style.syntax.Get (run.token) });
+                }
+            }
+        }
+        else if (language == SourceLanguage::C)
         {
             std::vector<SourceSyntax::Run>  runs = SourceSyntax::GetCRuns (lines[i], isInComment);
 

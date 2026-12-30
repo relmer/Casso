@@ -51,6 +51,16 @@ struct DebugProject
         bool operator== (const SymbolFile &) const = default;
     };
 
+    //  A Pascal compiler's listing. One that could not be read stays in the
+    //  list, as a symbol file does.
+    struct PascalListingFile
+    {
+        std::wstring  path;
+        bool          isMissing = false;
+
+        bool operator== (const PascalListingFile &) const = default;
+    };
+
     struct Symbol
     {
         SymbolTableId  table   = SymbolTableId::User;
@@ -87,14 +97,15 @@ struct DebugProject
 
     ProjectScope                 scope;
 
-    std::vector<SymbolFile>      symbolFiles;
-    std::vector<Symbol>          symbols;
-    std::vector<Item>            breakpoints;
-    std::vector<Item>            watches;
-    std::vector<Item>            pointers;
-    std::vector<Item>            bookmarks;
-    std::vector<std::string>     stepFilters;
-    std::vector<std::string>     dataBlocks;
+    std::vector<SymbolFile>         symbolFiles;
+    std::vector<PascalListingFile>  pascalListings;
+    std::vector<Symbol>             symbols;
+    std::vector<Item>               breakpoints;
+    std::vector<Item>               watches;
+    std::vector<Item>               pointers;
+    std::vector<Item>               bookmarks;
+    std::vector<std::string>        stepFilters;
+    std::vector<std::string>        dataBlocks;
 
     //  The number of each table's next entry.
     int                          nextBreakpointId = 0;
@@ -184,6 +195,7 @@ private:
     static void               ApplyBreakpoint    (DebugSession & session, const Item & item, bool isKeepingId, std::vector<std::string> & failures);
     static void               ApplyWatch         (DebugSession & session, WatchTable & table, const Item & item, bool isKeepingId, std::vector<std::string> & failures);
     static void               ApplyPointer       (DebugSession & session, const Item & item, bool isKeepingSlot, std::vector<std::string> & failures);
+    static void               RemoveListings     (DebugSession & session, ProjectLevel level);
     static void               RemoveSymbols      (DebugSession & session, ProjectLevel level, std::vector<std::string> & failures);
     static void               CaptureWatches     (const WatchTable & table, int kind, ProjectLevel level, std::vector<Item> & items);
     static int                GetHighestId       (const std::vector<Item> & items);

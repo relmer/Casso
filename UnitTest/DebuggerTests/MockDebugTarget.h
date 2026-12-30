@@ -263,6 +263,13 @@ public:
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override { return diagnosticsProviders; }
 
+    //  The disks in the drives. A change to them needs a new stamp.
+    std::vector<DebugMountedDisk>  mountedDisks;
+    uint64_t                       mountedDisksStamp = 0;
+
+    uint64_t  GetMountedDisksStamp () const override                                           { return mountedDisksStamp; }
+    void      ReadMountedDisks     (std::vector<DebugMountedDisk> & outDisks) const override   { outDisks = mountedDisks; }
+
     void Stop (const StopEvent & stop)
     {
         if (observer != nullptr)

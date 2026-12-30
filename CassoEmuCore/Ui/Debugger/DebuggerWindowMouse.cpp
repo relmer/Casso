@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/PascalNoticeInfobar.h"
 #include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
@@ -252,6 +253,17 @@ bool DebuggerWindow::RouteChromeMouse (const DxuiMouseEvent & ev)
     }
 
     if (isDocked && m_cc65Notice != nullptr && m_cc65Notice->RouteMouse (ev))
+    {
+        Invalidate();
+        return true;
+    }
+
+    if (isDocked && m_pascalNotice != nullptr && ev.kind == DxuiMouseEventKind::Down && m_pascalNotice->GetButtonAt (ev.positionDip) != nullptr)
+    {
+        SetFocusedControl (m_pascalNotice->GetButtonAt (ev.positionDip));
+    }
+
+    if (isDocked && m_pascalNotice != nullptr && m_pascalNotice->RouteMouse (ev))
     {
         Invalidate();
         return true;

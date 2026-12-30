@@ -1689,7 +1689,8 @@ void ExecutionHandlers::RunReverse (DebugSession & session, const DebugCommand &
 //  ExecutionHandlers::TryMakePascalBackStep
 //
 //  A step back by p-code instruction is a run back to the latest fetch in the
-//  frames the step can end in.
+//  frames the step can end in, and one by line to the latest start of a line.
+//  From inside a line, that is the start of the same one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1698,11 +1699,12 @@ bool ExecutionHandlers::TryMakePascalBackStep (DebugSession & session, DebugVerb
     PascalDebugger            & pascalDebugger = session.GetPascal();
     PascalRegisters             registers;
     PascalDebugger::BackStep    step;
+    bool                        isAtStart      = false;
     bool                        isStep         = verb == DebugVerb::StepBack || verb == DebugVerb::StepBackOver || verb == DebugVerb::StepBackOut;
 
 
 
-    if (!isStep || session.GetFiles().GetStepUnit() != StepUnit::PCode || !pascalDebugger.Refresh() || !pascalDebugger.GetMachine().TryGetRegisters (registers))
+    if (!isStep || !session.IsPascalStep() || !pascalDebugger.Refresh() || !pascalDebugger.GetMachine().TryGetRegisters (registers))
     {
         return false;
     }
@@ -1711,6 +1713,13 @@ bool ExecutionHandlers::TryMakePascalBackStep (DebugSession & session, DebugVerb
               : (verb == DebugVerb::StepBackOut)  ? PascalStepKind::Out
               :                                     PascalStepKind::Into;
     step.mp   = registers.mp;
+
+    if (session.GetFiles().GetStepUnit() == StepUnit::SourceLine)
+    {
+        step.line = pascalDebugger.GetMonitor().GetLine (isAtStart);
+        step.line = (step.line.has_value() && !isAtStart) ? PascalStepLine() : step.line;
+    }
+
     pascalDebugger.SetBackStep (step);
 
     return true;

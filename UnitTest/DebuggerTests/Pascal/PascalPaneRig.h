@@ -13,6 +13,8 @@
 #include "Ui/Debugger/Panes/PCodePane.h"
 #include "Ui/Debugger/Panes/PascalRegistersPane.h"
 #include "Ui/Debugger/Panes/PascalStackPane.h"
+#include "Ui/Debugger/Panes/SourceDocumentPanes.h"
+#include "Ui/Debugger/Panes/SourcePane.h"
 
 
 
@@ -101,6 +103,8 @@ public:
     using DebuggerWindow::OnMouse;
     using DebuggerWindow::FocusPaneForTest;
     using DebuggerWindow::GetFocused;
+    using DebuggerWindow::GetPascalNoticeForTest;
+    using DebuggerWindow::GetSourceGroup;
 
     DebuggerViewState  view;
 

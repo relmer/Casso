@@ -109,6 +109,7 @@ private:
 
     //  A source line definition's line with code and the address ranges it
     //  produced; false with the reason in the reply.
+    static void  SetSourceOrPascalLine (DebugSession & session, const DebugCommand & command, Reply & reply);
     static bool  TryResolveSourceLine (DebugSession & session, const DebugCommand & command, int & target, std::vector<std::pair<Word, Word>> & ranges, Reply & reply);
 
     //  The id of an execution breakpoint with the condition that stops at the

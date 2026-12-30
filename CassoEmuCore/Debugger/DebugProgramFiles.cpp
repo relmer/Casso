@@ -810,6 +810,37 @@ void DebugProgramFiles::ForgetSymbolLoad (const SymbolLoad & load)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProgramFiles::NotePascalListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::NotePascalListing (const std::wstring & path, ProjectLevel level)
+{
+    ForgetPascalListing (path);
+    m_pascalListings.push_back ({ path, level });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ForgetPascalListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ForgetPascalListing (const std::wstring & path)
+{
+    std::erase_if (m_pascalListings, [&path] (const PascalListingLoad & each) { return each.path == path; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProgramFiles::SettleCompanions
 //
 //  The program's level is open, so each file loaded with it is that level's,
