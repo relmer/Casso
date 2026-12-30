@@ -26,10 +26,9 @@ static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
-static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. This card adds 64K "
-                                                   L"of RAM and the 80-column display.";
-static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"This card adds the same 64K of RAM and 80-column display as Apple's card, plus a Z-80 for "
-                                                   L"CP/M.";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board.";
+static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
+static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds the same 64K of RAM and 80-column display, plus a Z-80 for CP/M.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
@@ -955,7 +954,7 @@ void SlotsPage::RebuildDetail()
 
     if (m_selectedSlot == kAuxSlot && m_prompt.empty())
     {
-        m_promptLabel.SetText (m_state->GetPrefs().premiumSoftCard ? s_kpszPremiumCardNote : s_kpszAuxSlotNote);
+        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, m_state->GetPrefs().premiumSoftCard ? s_kpszPremiumCardNote : s_kpszAuxCardNote));
     }
 
     if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected() && !IsMemorySelected())
