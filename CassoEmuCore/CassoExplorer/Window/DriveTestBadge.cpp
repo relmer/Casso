@@ -123,6 +123,7 @@ void DriveTestBadge::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     float            radius      = h * kHalf;
     float            edgePx      = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
     uint32_t         color       = (m_kind == DriveBadgeKind::Success) ? DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme) : theme.WarningAccent();
+    bool             hasRing     = m_isFocused && IsFocusCueVisible();
 
 
 
@@ -131,7 +132,7 @@ void DriveTestBadge::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     BAIL_OUT_IF (m_kind == DriveBadgeKind::None, S_OK);
 
     painter.FillRoundedRect    (x, y, w, h, radius, GetTint (color, kFillAlpha));
-    painter.OutlineRoundedRect (x, y, w, h, radius, m_isFocused ? kFocusEdges * edgePx : edgePx, m_isFocused ? theme.FocusRing() : GetTint (color, kEdgeAlpha));
+    painter.OutlineRoundedRect (x, y, w, h, radius, hasRing ? kFocusEdges * edgePx : edgePx, hasRing ? theme.FocusRing() : GetTint (color, kEdgeAlpha));
 
     hr = text.DrawString (m_text.c_str(), x, y, w, h, theme.Foreground(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);

@@ -807,9 +807,9 @@ void DxuiListRows::Paint (
         bool                       isSel = m_list.m_selectionPainted && (m_list.m_listFocused || m_list.m_alwaysShowSelection) &&
                                            (m_list.m_multiSelect ? m_list.IsRowSelected (r) : r == m_list.m_selectedRow);
         bool                       isKey = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
-        DxuiRowLook                look  = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov, m_list.m_listFocused);
+        DxuiRowLook                look  = m_list.GetRowLook (isSel, isKey, isHov);
 
-        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused)
+        if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused && m_list.IsFocusCueVisible())
         {
             look.edge = m_list.m_theme->FocusRing();
         }

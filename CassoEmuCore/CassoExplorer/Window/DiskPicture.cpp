@@ -389,13 +389,13 @@ void DiskPicture::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     if (m_isGrid)
     {
         PaintGrid (painter, text, theme, palette);
-        m_tips.PaintSelection (painter, theme);
+        m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
         return;
     }
 
     PaintDisk (painter, text, theme, palette);
 
-    if (m_tips.IsFocused())
+    if (m_tips.IsFocused() && IsFocusCueVisible())
     {
         PaintCellFrame (painter, m_tips.GetSelectedCol(), m_tips.GetSelectedRow(), m_scaler.ToPxf (DriveCellTips::kSelectionDip), theme.FocusRing());
     }

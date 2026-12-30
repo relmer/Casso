@@ -1237,7 +1237,7 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
                              (std::max) (1.0f, m_scaler.ToPxf (1.0f)), textColor);
     }
 
-    if (m_enabled && m_focused && m_focusCueVisible)
+    if (m_enabled && m_focused && IsFocusCueVisible())
     {
         float  focusInset = m_scaler.ToPxf (s_kFocusInsetPx);
         float  focusThick = m_scaler.ToPxf (s_kFocusRingPx);

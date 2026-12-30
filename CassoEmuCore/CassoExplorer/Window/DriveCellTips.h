@@ -64,10 +64,10 @@ public:
 
     void  Layout         (const DxuiDpiScaler & scaler);
     void  SetTheme       (const IDxuiTheme & theme) { m_tooltip.SetTheme (theme); }
-    void  PaintSelection (IDxuiPainter & painter, const IDxuiTheme & theme);
+    void  PaintSelection (IDxuiPainter & painter, const IDxuiTheme & theme, bool isCueShown);
     void  HandleMouse    (const DxuiMouseEvent & ev);
     bool  HandleKey      (const DxuiKeyEvent & ev);
-    void  HandleFocus    (bool isFocused);
+    void  HandleFocus    (bool isFocused, bool isCueShown);
 
     //  The text of a tip that is shown, set again after the cells' data
     //  changed.

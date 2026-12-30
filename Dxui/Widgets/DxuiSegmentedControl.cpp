@@ -624,7 +624,7 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
 
-        if (m_focused && m_focusCueVisible)
+        if (m_focused && IsFocusCueVisible())
         {
             painter.OutlineRoundedRect (left - ringGap, top - ringGap, width + 2.0f * ringGap, height + 2.0f * ringGap,
                                         height / 2.0f + ringGap, m_scaler.ToPxf (s_kRingDip), theme.FocusRing());

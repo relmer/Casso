@@ -33,6 +33,7 @@ public:
     virtual HWND            GetMouseHwnd          () const                        = 0;
     virtual bool            RouteOverlayMouse     (const DxuiMouseEvent & ev)     = 0;   // false when no overlay is up
     virtual void            FocusPressedControl   (POINT clientPx)                = 0;
+    virtual void            HideFocusCue          ()                              = 0;   // a mouse button was pressed
     virtual void            BeginMouseBatch       ()                              = 0;
     virtual void            EndMouseBatch         ()                              = 0;
     virtual void            InvalidateForMouse    ()                              = 0;

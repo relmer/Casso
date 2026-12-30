@@ -64,11 +64,11 @@ void DriveCellTips::Layout (const DxuiDpiScaler & scaler)
 //  DriveCellTips::PaintSelection
 //
 //  A frame in the focus color around the selected cell, with the keyboard on
-//  the control.
+//  the control and the window's focus rectangle visible.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveCellTips::PaintSelection (IDxuiPainter & painter, const IDxuiTheme & theme)
+void DriveCellTips::PaintSelection (IDxuiPainter & painter, const IDxuiTheme & theme, bool isCueShown)
 {
     RECT  cell = {};
 
@@ -76,7 +76,7 @@ void DriveCellTips::PaintSelection (IDxuiPainter & painter, const IDxuiTheme & t
 
     m_tooltip.SetTheme (theme);
 
-    if (m_isFocused && m_selectedCol < m_cells.GetTipCols() && m_selectedRow < m_cells.GetTipRows())
+    if (m_isFocused && isCueShown && m_selectedCol < m_cells.GetTipCols() && m_selectedRow < m_cells.GetTipRows())
     {
         cell = m_cells.GetTipRect (m_selectedCol, m_selectedRow);
 
@@ -254,16 +254,22 @@ bool DriveCellTips::HandleKey (const DxuiKeyEvent & ev)
 //
 //  DriveCellTips::HandleFocus
 //
+//  The selected cell's tip appears with the focus rectangle, so a page that opens
+//  with the focus on the control has no tip open.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveCellTips::HandleFocus (bool isFocused)
+void DriveCellTips::HandleFocus (bool isFocused, bool isCueShown)
 {
     if (isFocused && !m_isFocused && m_cells.GetTipCols() > 0 && m_cells.GetTipRows() > 0)
     {
         m_selectedCol = std::clamp (m_selectedCol, 0, m_cells.GetTipCols() - 1);
         m_selectedRow = std::clamp (m_selectedRow, 0, m_cells.GetTipRows() - 1);
 
-        Show (m_selectedCol, m_selectedRow);
+        if (isCueShown)
+        {
+            Show (m_selectedCol, m_selectedRow);
+        }
     }
     else if (!isFocused && m_isFocused)
     {

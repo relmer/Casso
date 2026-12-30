@@ -16,6 +16,7 @@
 #include "Theme/DxuiTheme.h"
 
 struct DxuiIconImage;
+struct DxuiRowLook;
 
 
 
@@ -714,6 +715,7 @@ private:
     // The cell vector for row `r`: the provider scratch in virtual mode
     // (pulled + auto-fit noted as a side effect), m_rowData[r] otherwise.
     const std::vector<Cell> & GetRowCells (int r) const;
+    DxuiRowLook               GetRowLook  (bool isSelected, bool isKeyboardRow, bool isHovered) const;
     // Clamp m_topRow / sticky-tail after the row count changes (shared by
     // SetRows / AppendRows / SetVirtualRowCount / SetRowProvider).
     void         ClampTopAfterCountChange (bool wasSticky);

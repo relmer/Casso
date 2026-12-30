@@ -361,7 +361,7 @@ void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     PaintLabels (text, theme, pitch);
     PaintLegend (painter, text, theme);
-    m_tips.PaintSelection (painter, theme);
+    m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
 }
 
 

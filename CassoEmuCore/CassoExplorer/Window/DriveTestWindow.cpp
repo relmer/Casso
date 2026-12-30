@@ -1320,19 +1320,23 @@ void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
 //
 //  The page of the node, and no page for the Not attached or Disks group. A drive whose
 //  test is running has the test's page, with Back to the drive's page. When
-//  the keyboard is in a page, it moves to the new page.
+//  the keyboard is in a page, it moves to the new page, and the focus rectangle
+//  is hidden until a key moves the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 {
     DriveTestSelection  selection;
-    bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
-    bool                inPage   = m_zone != Zone::Tree;
+    bool                isParsed   = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+    bool                inPage     = m_zone != Zone::Tree;
+    bool                isCueShown = IsFocusCueVisible() && (!inPage || nodeId == m_selectedId);
 
 
 
     m_selectedId = nodeId;
+
+    SetFocusCueVisible (isCueShown);
 
     //  Back from a running test's page is to its drive or its disk, whose row
     //  is there after the test ends.
@@ -1343,7 +1347,8 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 
     if (isParsed && (selection.kind == DriveTestNodeKind::Drive || selection.kind == DriveTestNodeKind::Running) && ShowRunningTest (selection.driveId))
     {
-        SetZone (inPage ? Zone::Page : Zone::Tree);
+        SetFocusCueVisible (isCueShown);
+        SetZone            (inPage ? Zone::Page : Zone::Tree);
         UpdateExport();
         return;
     }
@@ -1473,9 +1478,7 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 
     OpenTestPage (*drive, link, kind);
 
-    m_zone = Zone::Page;
-
-    SetZone (Zone::Page);
+    FocusNewPage();
     Layout (m_boundsPx, *GetScaler());
     Invalidate();
 }
@@ -1549,7 +1552,8 @@ void DriveTestWindow::OpenHistory (const std::string & driveId, DriveCheck check
 
     ShowPageTitle (DriveHistoryPage::GetTitle (check), TextEncoding::Utf8ToWide (drive->label));
 
-    EnterPage (true);
+    SetFocusCueVisible (false);
+    EnterPage          (true);
     Layout (m_boundsPx, *GetScaler());
 
     m_historyPage.ShowTop();
@@ -1835,9 +1839,7 @@ bool DriveTestWindow::OpenSuite (const std::string & driveId, DriveSuiteKind kin
 
     ShowPageTitle (DriveSuitePage::GetTitle (m_suitePage.GetRun().GetKind()), TextEncoding::Utf8ToWide (drive->label));
 
-    m_zone = Zone::Page;
-
-    SetZone (Zone::Page);
+    FocusNewPage();
     Layout (m_boundsPx, *GetScaler());
     Invalidate();
 
@@ -1954,9 +1956,7 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 
     m_crossPage.Open (link, DriveTestConnections::GetSlotNumber (driveA->position), first, second);
 
-    m_zone = Zone::Page;
-
-    SetZone (Zone::Page);
+    FocusNewPage();
     Layout (m_boundsPx, *GetScaler());
     Invalidate();
 }
@@ -2031,9 +2031,7 @@ void DriveTestWindow::OpenReadPage (DiskReadPage & page, View view, const std::s
 
     page.Open (drive, diskId);
 
-    m_zone = Zone::Page;
-
-    SetZone (Zone::Page);
+    FocusNewPage();
     Layout (m_boundsPx, *GetScaler());
     Invalidate();
 }
@@ -2285,7 +2283,26 @@ void DriveTestWindow::GoBack()
         ShowNode (m_selectedId);
     }
 
-    SetZone (Zone::Page);
+    FocusNewPage();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::FocusNewPage
+//
+//  The keyboard moves to a page that has just opened. Its focus rectangle is
+//  hidden until a key moves the focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::FocusNewPage()
+{
+    SetFocusCueVisible (false);
+    SetZone            (Zone::Page);
 }
 
 
@@ -2308,17 +2325,10 @@ void DriveTestWindow::SetZone (Zone zone)
 
     m_zone = zone;
 
-    m_tree->SetFocused (zone == Zone::Tree);
-    m_tree->SetFocusCueVisible (true);
-
-    m_back->SetFocused (zone == Zone::Back && HasBack());
-    m_back->SetFocusCueVisible (true);
-
+    m_tree->SetFocused       (zone == Zone::Tree);
+    m_back->SetFocused       (zone == Zone::Back && HasBack());
     m_tourButton->SetFocused (zone == Zone::Tour);
-    m_tourButton->SetFocusCueVisible (true);
-
-    m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
-    m_export->SetFocusCueVisible (true);
+    m_export->SetFocused     (zone == Zone::Export && m_export->IsEnabled());
 
     if (zone != Zone::Page && pane != nullptr)
     {
@@ -2511,7 +2521,8 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 
     if (isEnter)
     {
-        EnterPage (true);
+        SetFocusCueVisible (true);
+        EnterPage          (true);
         return true;
     }
 
@@ -2535,7 +2546,8 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //  ends a rename or closes a drop-down's list in the page. F2 starts a rename of the selected node in the
 //  tree, or of the page's label. F6 moves between the tree and the page, and
 //  Alt+Left goes back from a test. Ctrl+Shift+E exports the report. Tab walks
-//  the controls. The rest go to the part with the keyboard.
+//  the controls. The rest go to the part with the keyboard, and to no other
+//  control, so Enter doesn't open a tile that isn't focused.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2656,7 +2668,7 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
     ApplyPending();
 
-    return isHandled || DxuiWindow::OnKey (ev);
+    return isHandled;
 }
 
 

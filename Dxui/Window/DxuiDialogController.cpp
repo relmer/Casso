@@ -252,6 +252,7 @@ bool DxuiDialogController::PressAccessKey (WPARAM vk)
 
     if (target != nullptr)
     {
+        m_root.SetFocusCueVisible (true);
         m_focus.Rebuild();
         m_focus.SetFocused (target);
 

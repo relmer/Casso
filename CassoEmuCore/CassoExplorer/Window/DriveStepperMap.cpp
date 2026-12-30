@@ -308,7 +308,7 @@ void DriveStepperMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     PaintLegend (painter, text, theme);
 
-    m_tips.PaintSelection (painter, theme);
+    m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
 }
 
 

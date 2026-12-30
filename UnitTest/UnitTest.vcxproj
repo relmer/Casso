@@ -1150,6 +1150,7 @@
     <ClCompile Include="Dxui\DxuiPainterTests.cpp" />
     <ClCompile Include="Dxui\DxuiCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiFrameRateTests.cpp" />
+    <ClCompile Include="Dxui\DxuiFocusCueTests.cpp" />
     <ClCompile Include="Dxui\DxuiFocusManagerTests.cpp" />
     <ClCompile Include="Dxui\DxuiRovingFocusTests.cpp" />
     <ClCompile Include="Dxui\DxuiInfoTipTests.cpp" />

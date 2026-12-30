@@ -117,7 +117,7 @@ public:
     };
 
 
-    DxuiWindow  () = default;
+    DxuiWindow  () { SetFocusCueVisible (false); }
     ~DxuiWindow () override;
 
     //
@@ -426,6 +426,7 @@ private:
     HWND               GetMouseHwnd        () const override                      { return GetHwnd(); }
     bool               RouteOverlayMouse   (const DxuiMouseEvent & ev) override;
     void               FocusPressedControl (POINT clientPx) override;
+    void               HideFocusCue        () override                            { ChangeFocusCue (false); }
     void               BeginMouseBatch     () override                            { BeginPaintBatch(); }
     void               EndMouseBatch       () override                            { EndPaintBatch(); }
     void               InvalidateForMouse  () override                            { Invalidate(); }
@@ -438,6 +439,7 @@ private:
     DxuiPopupMenu *    GetOpenContextMenu      () override;
     bool               ShowKeyboardContextMenu () override;
     bool               RouteKeyToControls      (const DxuiKeyEvent & ev) override { return OnKey (ev); }
+    void               ShowFocusCue            () override                        { ChangeFocusCue (true); }
     void               BeginKeyBatch           () override                        { BeginPaintBatch(); }
     void               EndKeyBatch             () override                        { EndPaintBatch(); }
 
@@ -454,6 +456,8 @@ private:
     bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
     bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
     bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
+
+    void               ChangeFocusCue     (bool isVisible);
 
     std::unique_ptr<DxuiHwndSource>    m_source;
     HWND                               m_ownerHwnd       = nullptr;

@@ -191,6 +191,7 @@ private:
     void  GoBack           ();
     bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery || m_view == View::History; }
     void  SetZone          (Zone zone);
+    void  FocusNewPage     ();
     void  EnterPage        (bool forward);
     void  ApplyPending     ();
     void  OnChanged        (const std::wstring & selectNodeId);

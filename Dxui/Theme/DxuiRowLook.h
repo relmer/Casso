@@ -25,7 +25,8 @@
 //
 //  A selected row under the pointer while its pane is not focused takes the
 //  hover fill and the #C3C3C3 outline; the row the keyboard is on, with its
-//  pane focused, is outlined whether it is selected or not.
+//  pane focused, is outlined whether it is selected or not. That outline is the
+//  focus rectangle, so it is drawn only while that is visible.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,7 +47,7 @@ struct DxuiRowLook
     //  as heavier than Explorer's.
     static float  GetOutlinePx (float oneDipPx) { return (std::max) (1.0f, std::floor (oneDipPx)); }
 
-    static DxuiRowLook  Resolve (const IDxuiTheme & theme, bool selected, bool keyboardRow, bool hovered, bool paneFocused)
+    static DxuiRowLook  Resolve (const IDxuiTheme & theme, bool selected, bool keyboardRow, bool hovered, bool paneFocused, bool cueShown = true)
     {
         DxuiRowLook  look;
 
@@ -55,7 +56,7 @@ struct DxuiRowLook
         if (selected && paneFocused)
         {
             look.fill = keyboardRow ? theme.ContentSelection()     : theme.ContentSelectionMulti();
-            look.edge = keyboardRow ? theme.ContentSelectionEdge() : theme.ContentSelectionMultiEdge();
+            look.edge = !keyboardRow ? theme.ContentSelectionMultiEdge() : cueShown ? theme.ContentSelectionEdge() : 0u;
         }
         else if (selected)
         {
@@ -65,7 +66,7 @@ struct DxuiRowLook
         else
         {
             look.fill = hovered ? theme.ContentHover() : 0u;
-            look.edge = (keyboardRow && paneFocused) ? theme.ContentSelectionEdge() : 0u;
+            look.edge = (keyboardRow && paneFocused && cueShown) ? theme.ContentSelectionEdge() : 0u;
         }
 
         return look;

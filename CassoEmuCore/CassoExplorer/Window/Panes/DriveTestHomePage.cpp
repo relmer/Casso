@@ -516,7 +516,6 @@ void DriveTestHomePage::FocusStop (Stop stop)
 
     for (DxuiButton * button : { m_open, m_tour, m_help })
     {
-        button->SetFocusCueVisible (true);
         button->SetFocused (button == GetStopControl (stop));
     }
 

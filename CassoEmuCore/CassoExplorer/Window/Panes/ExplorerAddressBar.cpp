@@ -370,7 +370,6 @@ bool ExplorerAddressBar::HandleAddressMouse (const DxuiMouseEvent & ev)
     if (press)
     {
         m_context.input.SetFocusPane (ExplorerPane::Address);
-        m_address->SetFocusCue (false);
     }
 
     handled = m_address->OnMouse (ev);

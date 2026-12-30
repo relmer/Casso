@@ -64,7 +64,7 @@ void TiltButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
         text.DrawEllipse (cx, cy, radius, radius * squash, stroke, ink);
         text.DrawEllipse (cx, cy, radius * s_kHubShare, radius * s_kHubShare * squash, stroke, ink);
 
-        if (m_isFocused && m_focusCueVisible)
+        if (m_isFocused && IsFocusCueVisible())
         {
             text.DrawEllipse (cx, cy, std::min (w, h) / 2.0f - 1.0f, std::min (w, h) / 2.0f - 1.0f, m_scaler.ToPxf (1.0f), theme.FocusRing());
         }

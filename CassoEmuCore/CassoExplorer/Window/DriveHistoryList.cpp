@@ -120,7 +120,7 @@ void DriveHistoryList::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & tex
         painter.FillRoundedRect (left, top + line, width, height - line, radius, theme.HoverBackground());
     }
 
-    if (m_isFocused && row == m_selected)
+    if (m_isFocused && IsFocusCueVisible() && row == m_selected)
     {
         painter.OutlineRoundedRect (left, top + line, width, height - line, radius, 2.0f * line, theme.FocusRing());
     }

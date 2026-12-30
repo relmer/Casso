@@ -124,13 +124,14 @@ void DriveTestTile::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float            statusW   = 0.0f;
     float            statusH   = 0.0f;
     bool             isLit     = m_isHovered && m_onOpen != nullptr;
+    bool             hasRing   = m_isFocused && IsFocusCueVisible();
 
 
 
     m_tooltip.SetTheme (theme);
 
     painter.FillRoundedRect    (x, y, w, h, radius, isLit ? theme.HoverBackground() : theme.ControlBackground());
-    painter.OutlineRoundedRect (x, y, w, h, radius, m_isFocused ? 2.0f * edgePx : edgePx, m_isFocused ? theme.FocusRing() : theme.ContentEdge());
+    painter.OutlineRoundedRect (x, y, w, h, radius, hasRing ? 2.0f * edgePx : edgePx, hasRing ? theme.FocusRing() : theme.ContentEdge());
 
     DxuiStatusDot::Draw (painter, m_scaler, x + pad + dotPx * kHalf, top + lineH * kHalf, DriveTestTreeModel::GetHealthColor (m_health, theme));
 

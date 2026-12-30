@@ -193,7 +193,7 @@ void DiskFileList::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
                          DxuiTheme::GetUiFace(), DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     }
 
-    if (m_isFocused)
+    if (m_isFocused && IsFocusCueVisible())
     {
         painter.OutlineRoundedRect (left, (float) bounds.top, width, (float) (bounds.bottom - bounds.top), m_scaler.ToPxf (kRadiusDip), line, theme.FocusRing());
     }

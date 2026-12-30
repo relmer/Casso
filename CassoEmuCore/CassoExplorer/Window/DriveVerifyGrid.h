@@ -67,7 +67,7 @@ public:
     bool  OnMouse (const DxuiMouseEvent & ev) override { m_tips.HandleMouse (ev); return false; }
     bool  OnKey   (const DxuiKeyEvent & ev) override   { return m_tips.HandleKey (ev); }
 
-    void  OnFocusChanged (bool isFocused) override { m_tips.HandleFocus (isFocused); }
+    void  OnFocusChanged (bool isFocused) override { m_tips.HandleFocus (isFocused, IsFocusCueVisible()); }
 
     std::wstring  GetAccessibleName () const override { return m_tips.GetSelectedText(); }
 

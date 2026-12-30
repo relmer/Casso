@@ -148,6 +148,13 @@ void DxuiWindow::Show (bool activate)
 
     if (hwnd != nullptr)
     {
+        // A window opens without a focus rectangle. A call for a window that
+        // is already on screen doesn't change it.
+        if (IsWindowVisible (hwnd) == FALSE)
+        {
+            SetFocusCueVisible (false);
+        }
+
         if (activate)
         {
             ShowWindow (hwnd, IsIconic (hwnd) ? SW_RESTORE : SW_SHOW);
@@ -803,6 +810,28 @@ void DxuiWindow::FocusPressedControl (POINT clientPx)
 {
     if (m_dialog.IsActive() && m_focus.FocusAtPoint (clientPx))
     {
+        Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangeFocusCue
+//
+//  The focus rectangle appears once a key moves the focus, and a press of a
+//  mouse button hides it, for every control in the window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ChangeFocusCue (bool isVisible)
+{
+    if (IsFocusCueVisible() != isVisible)
+    {
+        SetFocusCueVisible (isVisible);
         Invalidate();
     }
 }

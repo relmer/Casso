@@ -71,6 +71,7 @@ namespace DxuiContextMenuRoutingTestTypes
         HWND            GetMouseHwnd        () const override                 { return nullptr; }
         bool            RouteOverlayMouse   (const DxuiMouseEvent &) override { return false; }
         void            FocusPressedControl (POINT) override                  { }
+        void            HideFocusCue        () override                       { root.SetFocusCueVisible (false); }
         void            BeginMouseBatch     () override                       { }
         void            EndMouseBatch       () override                       { }
         void            InvalidateForMouse  () override                       { }
@@ -90,6 +91,7 @@ namespace DxuiContextMenuRoutingTestTypes
         bool             RouteKeyToControls (const DxuiKeyEvent & ev) override { routed.push_back (ev.vk); return true; }
         void             BeginKeyBatch      () override                       { }
         void             EndKeyBatch        () override                       { }
+        void             ShowFocusCue       () override                       { isCueShown = true; }
 
         DxuiPopupMenu *  GetOpenContextMenu() override { return nullptr; }
 
@@ -111,9 +113,10 @@ namespace DxuiContextMenuRoutingTestTypes
             return isShown;
         }
 
-        IDxuiControl         * control = nullptr;
+        IDxuiControl         * control    = nullptr;
         ShownMenu              menu;
         std::vector<WPARAM>    routed;
+        bool                   isCueShown = false;
     };
 
 

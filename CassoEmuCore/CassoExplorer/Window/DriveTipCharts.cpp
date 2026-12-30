@@ -119,7 +119,7 @@ void DriveSpeedChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
     if (IsVisible())
     {
-        m_tips.PaintSelection (painter, theme);
+        m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
     }
 }
 
@@ -222,7 +222,7 @@ void DriveScanMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 {
     DxuiHeatMap::Paint (painter, text, theme);
 
-    m_tips.PaintSelection (painter, theme);
+    m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
 }
 
 

@@ -1390,7 +1390,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         uint32_t              glyphCol    = 0;
         uint32_t              textCol     = 0;
         float                 outlinePx   = DxuiRowLook::GetOutlinePx (m_scaler.ToPxf (1.0f));
-        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, row == m_highlight || IsMarked (row), row == m_highlight, row == m_hoverRow, m_focused);
+        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, row == m_highlight || IsMarked (row), row == m_highlight, row == m_hoverRow, m_focused, IsFocusCueVisible());
 
         if (row == m_dropRow)
         {

@@ -45,6 +45,7 @@ static bool IsGroupRow (const TableRow & row)
 InspectorTableView::InspectorTableView (InspectorViewContext & context) :
     InspectorView (context)
 {
+    m_list.SetParent (this);
     m_list.SetShowHeader (true);
     m_list.SetPreciseAutoFit (true);
     m_list.SetAlwaysShowSelection (true);

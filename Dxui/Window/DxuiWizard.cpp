@@ -244,7 +244,8 @@ void DxuiWizard::GoBack()
 //  ShowPage
 //
 //  Opens a page, then calls its OnEnter, which runs after OnActivated. Focus
-//  moves to Next when it is enabled.
+//  moves to Next when it is enabled, with no focus rectangle until a key moves
+//  the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -254,7 +255,8 @@ void DxuiWizard::ShowPage (int index)
 
 
 
-    SetActivePage (index);
+    SetFocusCueVisible (false);
+    SetActivePage      (index);
 
     page = GetWizardPage (index);
 

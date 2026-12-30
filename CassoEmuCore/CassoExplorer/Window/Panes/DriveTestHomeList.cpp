@@ -168,7 +168,7 @@ void DriveTestHomeList::PaintRow (int row, IDxuiPainter & painter, IDxuiTextRend
         painter.FillRoundedRect (x, y, w, h, radius, theme.HoverBackground());
     }
 
-    if (row == GetFocusRow())
+    if (row == GetFocusRow() && IsFocusCueVisible())
     {
         painter.OutlineRoundedRect (x, y, w, h, radius, m_scaler.ToPxf (2.0f), theme.FocusRing());
     }

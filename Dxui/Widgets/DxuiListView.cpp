@@ -4,6 +4,7 @@
 #include "Widgets/DxuiListView.h"
 #include "Core/DxuiIconImage.h"
 #include "Theme/DxuiColor.h"
+#include "Theme/DxuiRowLook.h"
 #include "Theme/DxuiVisualStyleCheckBox.h"
 #include "Widgets/DxuiPopupMenu.h"
 
@@ -452,6 +453,29 @@ void DxuiListView::SetSelectedRows (std::vector<int> rows, int anchor)
 bool DxuiListView::IsRowSelected (int row) const
 {
     return std::binary_search (m_selectedRows.begin(), m_selectedRows.end(), row);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRowLook
+//
+//  While the focus rectangle is hidden, the row the keyboard is on is drawn as
+//  the other rows of a multiple selection are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiRowLook DxuiListView::GetRowLook (bool isSelected, bool isKeyboardRow, bool isHovered) const
+{
+    bool  isCueShown = IsFocusCueVisible();
+    bool  isMultiple = m_selectedRows.size() > 1;
+
+
+
+    return DxuiRowLook::Resolve (*m_theme, isSelected, isKeyboardRow && (isCueShown || !isMultiple), isHovered, m_listFocused, isCueShown);
 }
 
 

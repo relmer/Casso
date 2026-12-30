@@ -167,7 +167,7 @@ void ExplorerInput::SetFocusStop (const FocusStop & stop)
                                                                                              : ExplorerPane::PreviewToolbar);
             break;
 
-        case FocusStop::Kind::Address: m_context.addressBar.ShowFocusCue(); SetFocusPane (ExplorerPane::Address); break;
+        case FocusStop::Kind::Address: SetFocusPane (ExplorerPane::Address); break;
         case FocusStop::Kind::Tabs:    SetFocusPane (ExplorerPane::Tabs);    break;
         case FocusStop::Kind::List:    SetFocusPane (ExplorerPane::List);    break;
         case FocusStop::Kind::Preview: SetFocusPane (ExplorerPane::Preview); break;

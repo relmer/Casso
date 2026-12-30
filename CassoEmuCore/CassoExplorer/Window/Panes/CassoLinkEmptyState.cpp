@@ -410,7 +410,6 @@ void CassoLinkEmptyState::FocusButton (int index)
 
     for (int i = 0; i < kButtonCount; i++)
     {
-        buttons[i]->SetFocusCueVisible (true);
         buttons[i]->SetFocused (i == index);
     }
 

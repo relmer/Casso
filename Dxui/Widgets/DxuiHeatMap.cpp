@@ -400,7 +400,7 @@ void DxuiHeatMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/, c
     float     h         = (float) (bounds.bottom - bounds.top);
     float     halfGap   = m_scaler.ToPxf (kCellGapDip) / 2.0f;
     uint32_t  fill      = 0;
-    bool      hasFocus  = m_isFocused && m_focusCueVisible;
+    bool      hasFocus  = m_isFocused && IsFocusCueVisible();
 
 
 

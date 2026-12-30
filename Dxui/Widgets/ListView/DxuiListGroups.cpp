@@ -839,7 +839,7 @@ void DxuiListGroups::PaintGroupHeader (IDxuiPainter & painter, IDxuiTextRenderer
     int          steps   = (int) (armHalf - thick * 0.5f);
     uint32_t     ink     = m_list.m_theme->ForegroundMuted();
     bool         focused = m_list.m_listFocused && group == m_list.m_focusGroup;
-    DxuiRowLook  look    = DxuiRowLook::Resolve (*m_list.m_theme, false, focused, group == m_hoverGroup, m_list.m_listFocused);
+    DxuiRowLook  look    = m_list.GetRowLook (false, focused, group == m_hoverGroup);
 
 
 

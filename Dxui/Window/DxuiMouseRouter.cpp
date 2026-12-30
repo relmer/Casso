@@ -144,6 +144,11 @@ DxuiMessageResult DxuiMouseRouter::Dispatch (DxuiMouseEventKind kind, DxuiMouseB
 
     m_host.BeginMouseBatch();
 
+    if (kind == DxuiMouseEventKind::Down)
+    {
+        m_host.HideFocusCue();
+    }
+
     // A modal overlay captures all mouse input so the page beneath it stays
     // inert (clicks outside the overlay dialog are simply ignored).
     if (m_host.RouteOverlayMouse (ev))

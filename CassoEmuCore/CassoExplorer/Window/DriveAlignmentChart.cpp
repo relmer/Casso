@@ -255,7 +255,7 @@ void DriveAlignmentChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
         PaintRow (index, painter, text, theme, plot);
     }
 
-    m_tips.PaintSelection (painter, theme);
+    m_tips.PaintSelection (painter, theme, IsFocusCueVisible());
 }
 
 

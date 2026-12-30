@@ -33,6 +33,7 @@ public:
     virtual DxuiPopupMenu *  GetOpenContextMenu      ()                        = 0;
     virtual bool             ShowKeyboardContextMenu ()                        = 0;   // false when the control with the keyboard has none
     virtual bool             RouteKeyToControls      (const DxuiKeyEvent & ev) = 0;
+    virtual void             ShowFocusCue            ()                        = 0;   // a key that moves focus was pressed
     virtual void             BeginKeyBatch           ()                        = 0;
     virtual void             EndKeyBatch             ()                        = 0;
 };
@@ -66,6 +67,10 @@ public:
     //  Whether a key, with the modifiers pressed now, is the Menu key or
     //  Shift+F10. A window that routes its keys without this class calls it.
     static bool  IsContextMenuKey (WPARAM vk);
+
+    //  Whether a key moves the focus or the selection: Tab, F6, an arrow,
+    //  Home, End, Page Up or Page Down. With Alt, none does.
+    static bool  IsNavigationKey (WPARAM vk, bool alt);
 
 private:
     DxuiMessageResult  DispatchKey       (DxuiKeyEventKind kind, WPARAM code);

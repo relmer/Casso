@@ -522,8 +522,8 @@ int DriveTestFormPane::GetNextStop (int from, bool backward) const
 //
 //  DriveTestFormPane::FocusAt
 //
-//  -1 takes focus off every control. The focused control draws its focus
-//  rectangle, and with isRevealed is scrolled into view. Moving off the text box
+//  -1 takes focus off every control. With isRevealed, the focused control is
+//  scrolled into view. Moving off the text box
 //  of a rename ends the rename with the new label.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -550,7 +550,6 @@ void DriveTestFormPane::FocusAt (int index, bool isRevealed)
 
     if (hasNext)
     {
-        m_stops[(size_t) index]->SetFocusCueVisible (true);
         m_stops[(size_t) index]->OnFocusChanged (true);
     }
 

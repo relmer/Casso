@@ -83,6 +83,44 @@ bool DxuiKeyRouter::IsContextMenuKey (WPARAM vk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiKeyRouter::IsNavigationKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiKeyRouter::IsNavigationKey (WPARAM vk, bool alt)
+{
+    bool  isNavigation = false;
+
+
+
+    switch (vk)
+    {
+        case VK_TAB:
+        case VK_F6:
+        case VK_LEFT:
+        case VK_RIGHT:
+        case VK_UP:
+        case VK_DOWN:
+        case VK_HOME:
+        case VK_END:
+        case VK_PRIOR:
+        case VK_NEXT:
+            isNavigation = !alt;
+            break;
+
+        default:
+            break;
+    }
+
+    return isNavigation;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiKeyRouter::OnChar
 //
 //  A modal overlay takes every character, so none types into a control the
@@ -170,6 +208,11 @@ DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code
     ev.ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
     ev.alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
 
+    if (kind == DxuiKeyEventKind::Down && IsNavigationKey (code, ev.alt))
+    {
+        m_host.ShowFocusCue();
+    }
+
     return m_host.RouteKeyToControls (ev) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }
 
@@ -199,6 +242,11 @@ DxuiMessageResult DxuiKeyRouter::DispatchDialogKey (WPARAM vk)
     if (m_host.RouteOverlayKey (vk))
     {
         return DxuiMessageResult::Handled;
+    }
+
+    if (IsNavigationKey (vk, alt))
+    {
+        m_host.ShowFocusCue();
     }
 
     return m_dialog.HandleKey (vk, shift, ctrl, alt) ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;

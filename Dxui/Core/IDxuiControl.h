@@ -269,8 +269,10 @@ public:
 
     // Whether a focused control draws its focus rectangle. Focus given by a
     // click has it off, as in Windows: the control takes keys, and Tab moves
-    // on from it, but the rectangle waits until the keyboard is used.
-    bool  IsFocusCueVisible  () const                                            { return m_focusCueVisible; }
+    // on from it, but the rectangle waits until the keyboard is used. Off for
+    // a parent is off for every control in it, so a window turns the
+    // rectangle on and off for all of its controls.
+    bool  IsFocusCueVisible  () const                                            { return m_focusCueVisible && (m_parent == nullptr || m_parent->IsFocusCueVisible()); }
     void  SetFocusCueVisible (bool visible)                                      { m_focusCueVisible = visible; }
 
     IDxuiControl *  GetParent () const                                         { return m_parent; }

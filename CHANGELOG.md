@@ -53,6 +53,8 @@ Entries before versioning was introduced use dates only.
 - Fix CassoLink sector writes that ran too far into the gap before the next
   sector on a real disk.
 - Fix the blank preview of an empty file, text file, or BASIC program.
+- Show the focus rectangle only after you move with the keyboard, and hide it
+  when you click.
 - Remove the black border around a picture preview with CRT effects.
 - Reopen a context menu when the same spot is right-clicked again.
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real

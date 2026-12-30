@@ -59,7 +59,6 @@ public:
 
     IDxuiControl *  GetControl () const { return m_address; }
 
-    void  ShowFocusCue     () { m_address->SetFocusCue (true); }
     bool  IsCaretOn        () const { return m_findBox->IsCaretOn(); }
     RECT  GetAddressBounds () const { return m_address->GetBounds(); }
     RECT  GetSearchBounds  () const { return m_findBox->GetBounds(); }
