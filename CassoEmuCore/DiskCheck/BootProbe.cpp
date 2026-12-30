@@ -863,7 +863,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     else if (trace.hasZ80 && trace.isTextMode && IsCpmPrompt (last))
     {
         verdict   = BootVerdict::Booted;
-        outReason = "CP/M started and is at its A> prompt.";
+        outReason = "CP/M booted to the A> prompt.";
     }
     else if (HasRow (trace.rows, "UNABLE TO LOAD PRODOS") || HasRow (trace.rows, "not a startup disk") || HasRow (trace.rows, "NOT A STARTUP DISK"))
     {

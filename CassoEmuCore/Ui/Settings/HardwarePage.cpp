@@ -340,7 +340,7 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_zramDropdown.SetVisible     (m_showZRam);
     m_zramLabel.Layout            (m_zramLabel.GetBounds(), scaler);
     m_zramDropdown.Layout         (m_zramDropdown.GetBounds(), scaler);
-    m_zramSizeLabel.SetText       (L"Z-RAM memory:");
+    m_zramSizeLabel.SetText       (L"Z-RAM size:");
     m_zramSizeLabel.SetVisible    (m_showZRamSize);
     m_zramSizeDropdown.SetVisible (m_showZRamSize);
     m_zramSizeLabel.Layout        (m_zramSizeLabel.GetBounds(), scaler);

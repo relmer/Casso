@@ -286,7 +286,7 @@ public:
         cpm.loopBytes = { 0x8D, 0x00, 0xC4 };
 
         Assert::IsTrue   (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Booted);
-        Assert::AreEqual (std::string ("CP/M started and is at its A> prompt."), reason);
+        Assert::AreEqual (std::string ("CP/M booted to the A> prompt."), reason);
 
         cpm.rows[2] = "A>DIR";
         Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"A> isn't the end of the screen");
