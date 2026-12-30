@@ -34,7 +34,9 @@ public:
     HRESULT  BeginDrawOffscreen ();
     HRESULT  EndDrawComposite   ();
 
-    void  ReleaseOffscreen () { m_offscreen.Reset(); m_offscreenW = 0; m_offscreenH = 0; }
+    // Everything made from the device: the renderer is shutting down or its
+    // device is being replaced.
+    void  ReleaseDeviceResources ();
 
     HRESULT  BeginShadowCapture ();
     HRESULT  EndShadowCapture   (float spreadDip, float blurDip, float opacity);

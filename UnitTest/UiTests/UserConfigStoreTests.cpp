@@ -476,8 +476,31 @@ public:
     }
 
 
-    TEST_METHOD (Merge_UserOnly_Key_Preserved)
+    //  A //c with a saved connector change is as the user saved it: the
+    //  stock printer on port 1 is not put back.
+    TEST_METHOD (Merge_SavedPorts_OverrideTheStockPrinter)
     {
+        JsonValue  d = ParseOrFail (R"JSON({ "ports": [ { "name": "disk",    "device": "" },
+                                                        { "name": "serial1", "device": "imagewriter" },
+                                                        { "name": "serial2", "device": "" } ] })JSON");
+        JsonValue  u = ParseOrFail (R"JSON({ "ports": [ { "name": "disk",    "device": "" },
+                                                        { "name": "serial1", "device": "" },
+                                                        { "name": "serial2", "device": "modem" } ] })JSON");
+        JsonValue  none;
+        JsonValue  m;
+
+
+
+        m = UserConfigStore::MergeJson (d, u);
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (u, m), L"the saved ports are used whole");
+
+        none = ParseOrFail ("{}");
+        m    = UserConfigStore::MergeJson (d, none);
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (d, m), L"with no saved change, port 1 has the printer");
+    }
+
+
+    TEST_METHOD (Merge_UserOnly_Key_Preserved)    {
         JsonValue  m;
 
 
@@ -3145,6 +3168,38 @@ public:
     }
 
 
+    //  An entry with ports alone, as one typed in a text editor has, is the
+    //  shipped card with those ports.
+    TEST_METHOD (Merge_SettingsWithNoCardOrEnablement_ApplyToTheShippedCard)
+    {
+        JsonValue  m;
+
+
+
+        JsonValue d = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "device": "super-serial" }
+            ]
+        })JSON");
+
+        JsonValue u = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "ports": ["modem"] }
+            ]
+        })JSON");
+
+        JsonValue expected = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "device": "super-serial", "enabled": true, "ports": ["modem"] }
+            ]
+        })JSON");
+
+        m = UserConfigStore::MergeJson (d, u);
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (expected, m), L"the card stays, with the user's ports");
+    }
+
+
     TEST_METHOD (Merge_EnablementForASlotTheMachineLacks_IsDropped)
     {
         JsonValue  m;
@@ -3472,5 +3527,186 @@ private:
         Assert::IsTrue (root.HasArray ("slots", slots), L"slots");
 
         return JsonWriter::Write (*slots);
+    }
+
+
+    // Edits of the kind each window makes ahead of its OK, and one change
+    // that neither window makes.
+    static void EditMachineConfigFields (GlobalUserPrefs & prefs)
+    {
+        prefs.crtOverrides["color/color"].brightness = 0.25f;
+        prefs.colorMonitorTextMode                   = ColorMonitorTextMode::Amber;
+        prefs.printOutputDpi                         = 288;
+        prefs.printerAudioEnabled                    = false;
+    }
+
+
+    static void EditSettingsFields (GlobalUserPrefs & prefs)
+    {
+        prefs.screenshotMode     = "crt";
+        prefs.screenshotSaveFile = false;
+        prefs.screenshotFolder   = "C:\\Shots";
+    }
+
+
+    static GlobalUserPrefs SaveAndReload (UserConfigStore & store, const GlobalUserPrefs & prefs, InMemoryFileSystem & fs)
+    {
+        GlobalUserPrefs  reloaded;
+        HRESULT          hr = store.SaveAll (prefs, fs);
+
+
+
+        AssertSucceeded (hr);
+
+        hr = store.ReadGlobalPrefs (fs, reloaded);
+        AssertSucceeded (hr);
+
+        return reloaded;
+    }
+
+
+    TEST_METHOD (UnsavedMachineConfigEdits_AreNotWrittenByASave)
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store (L"C:\\Casso");
+        GlobalUserPrefs     prefs;
+        GlobalUserPrefs     baseline;
+        GlobalUserPrefs     reloaded;
+        std::string         liveBefore;
+
+
+
+        store.SetUnsavedEdits (PrefsWindow::MachineConfig, baseline);
+
+        EditMachineConfigFields (prefs);
+        EditSettingsFields      (prefs);
+        prefs.activeTheme = "DarkModern";
+        liveBefore        = JsonWriter::Write (prefs.ToJson());
+
+        reloaded = SaveAndReload (store, prefs, fs);
+
+        Assert::IsFalse (reloaded.HasMachineConfigEdits (baseline), L"the baseline's CRT, text color and printing values are written");
+        Assert::IsFalse (reloaded.HasSettingsEdits (prefs),         L"the Settings window has no baseline, so its fields are the caller's");
+        Assert::AreEqual (std::string ("DarkModern"), reloaded.activeTheme);
+        Assert::AreEqual (liveBefore, JsonWriter::Write (prefs.ToJson()), L"the caller's preferences are as they were");
+    }
+
+
+    TEST_METHOD (UnsavedSettingsEdits_AreNotWrittenByASave)
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store (L"C:\\Casso");
+        GlobalUserPrefs     prefs;
+        GlobalUserPrefs     baseline;
+        GlobalUserPrefs     reloaded;
+
+
+
+        store.SetUnsavedEdits (PrefsWindow::Settings, baseline);
+
+        EditMachineConfigFields (prefs);
+        EditSettingsFields      (prefs);
+
+        reloaded = SaveAndReload (store, prefs, fs);
+
+        Assert::IsFalse (reloaded.HasSettingsEdits (baseline),   L"the baseline's Screenshots values are written");
+        Assert::IsFalse (reloaded.HasMachineConfigEdits (prefs), L"the Machine configuration fields are the caller's");
+    }
+
+
+    TEST_METHOD (UnsavedEditsOfBothWindows_AreNotWrittenByASave)
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store (L"C:\\Casso");
+        GlobalUserPrefs     prefs;
+        GlobalUserPrefs     machineBaseline;
+        GlobalUserPrefs     settingsBaseline;
+        GlobalUserPrefs     reloaded;
+
+
+
+        machineBaseline.printOutputDpi    = 288;
+        settingsBaseline.screenshotFolder = "C:\\Before";
+
+        store.SetUnsavedEdits (PrefsWindow::MachineConfig, machineBaseline);
+        store.SetUnsavedEdits (PrefsWindow::Settings,      settingsBaseline);
+
+        EditMachineConfigFields (prefs);
+        EditSettingsFields      (prefs);
+        prefs.masterVolume = 0.5f;
+
+        reloaded = SaveAndReload (store, prefs, fs);
+
+        Assert::IsFalse (reloaded.HasMachineConfigEdits (machineBaseline));
+        Assert::IsFalse (reloaded.HasSettingsEdits (settingsBaseline));
+        Assert::AreEqual (0.5f, reloaded.masterVolume);
+    }
+
+
+    TEST_METHOD (ClearedUnsavedEdits_AreWrittenByTheNextSave)
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store (L"C:\\Casso");
+        GlobalUserPrefs     prefs;
+        GlobalUserPrefs     baseline;
+        GlobalUserPrefs     reloaded;
+
+
+
+        store.SetUnsavedEdits (PrefsWindow::MachineConfig, baseline);
+        store.SetUnsavedEdits (PrefsWindow::Settings,      baseline);
+
+        EditMachineConfigFields (prefs);
+        EditSettingsFields      (prefs);
+
+        store.ClearUnsavedEdits (PrefsWindow::MachineConfig);
+        reloaded = SaveAndReload (store, prefs, fs);
+
+        Assert::IsFalse (reloaded.HasMachineConfigEdits (prefs), L"the cleared window's edits are written");
+        Assert::IsFalse (reloaded.HasSettingsEdits (baseline),   L"the other window's are not");
+
+        store.ClearUnsavedEdits (PrefsWindow::Settings);
+        reloaded = SaveAndReload (store, prefs, fs);
+
+        Assert::IsFalse (reloaded.HasSettingsEdits (prefs));
+    }
+
+
+    // A machine save writes the global section from the loaded preferences,
+    // so it must not write a window's unsaved edits either.
+    TEST_METHOD (UnsavedEdits_AreNotWrittenByAMachineSave)
+    {
+        InMemoryFileSystem           fs;
+        UserConfigStore              store (L"C:\\Casso");
+        UserConfigStore::LoadReport  report;
+        GlobalUserPrefs              prefs;
+        GlobalUserPrefs              baseline;
+        GlobalUserPrefs              reloaded;
+        HRESULT                      hr          = S_OK;
+        JsonValue                    defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":2,\"speedMode\":\"authentic\"}");
+        JsonValue                    currentJson = ParseOrFail ("{\"$cassoMachineVersion\":2,\"speedMode\":\"maximum\"}");
+
+
+
+        hr = store.LoadAll (prefs, fs, report);
+        AssertSucceeded (hr);
+
+        baseline = prefs;
+        store.SetUnsavedEdits (PrefsWindow::MachineConfig, baseline);
+        store.SetUnsavedEdits (PrefsWindow::Settings,      baseline);
+
+        EditMachineConfigFields (prefs);
+        EditSettingsFields      (prefs);
+        prefs.activeTheme = "DarkModern";
+
+        hr = store.SaveDelta ("Apple //e Enhanced", currentJson, defaultJson, fs);
+        AssertSucceeded (hr);
+
+        hr = store.ReadGlobalPrefs (fs, reloaded);
+        AssertSucceeded (hr);
+
+        Assert::AreEqual (std::string ("DarkModern"), reloaded.activeTheme, L"the machine save wrote the global section");
+        Assert::IsFalse (reloaded.HasMachineConfigEdits (baseline));
+        Assert::IsFalse (reloaded.HasSettingsEdits (baseline));
     }
 };

@@ -696,7 +696,7 @@ DxuiMessageResult CassoExplorerWindow::OnEndSession (bool ending)
 {
     if (ending && m_context.host != nullptr)
     {
-        m_context.host->ExitAll();
+        m_context.host->EndSession();
     }
 
     return DxuiMessageResult::NotHandled;
@@ -1101,7 +1101,7 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoExplorerWindow::OnSetFocus
+//  CassoExplorerWindow::OnWindowFocusChanged
 //
 //  A walkthrough queued while the window was behind another or minimized
 //  opens once it is in front. The images of this window's active tab are
@@ -1109,16 +1109,19 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult CassoExplorerWindow::OnSetFocus()
+void CassoExplorerWindow::OnWindowFocusChanged (bool focused)
 {
+    if (!focused)
+    {
+        return;
+    }
+
     m_parts->walkthroughs.OpenQueued();
 
     if (m_context.folderThumbnails != nullptr)
     {
         m_context.folderThumbnails->SetFrontWindow (GetHwnd());
     }
-
-    return DxuiMessageResult::NotHandled;
 }
 
 

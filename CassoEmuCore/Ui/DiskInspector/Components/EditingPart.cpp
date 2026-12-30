@@ -1764,7 +1764,7 @@ bool EditingPart::ConfirmDiscardEdits (const std::wstring & action, std::functio
 
     if (!isGoingOn)
     {
-        lines.push_back (InspectorText::FormatUnsavedChanges (counts.sectors, L"sector", L"sectors", m_session.GetFileName()));
+        lines.push_back (GetUnsavedText (m_session));
 
         if (canSave)
         {
@@ -1800,6 +1800,25 @@ bool EditingPart::ConfirmDiscardEdits (const std::wstring & action, std::functio
     }
 
     return isGoingOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EditingPart::GetUnsavedText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EditingPart::GetUnsavedText (const InspectorSession & session)
+{
+    int  sectors = session.edits.GetCounts().sectors;
+
+
+
+    return (sectors == 0) ? std::wstring() : InspectorText::FormatUnsavedChanges (sectors, L"sector", L"sectors", session.GetFileName());
 }
 
 

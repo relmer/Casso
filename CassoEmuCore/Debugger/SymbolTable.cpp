@@ -117,9 +117,17 @@ uint64_t SymbolTable::TakeRevision()
 
 bool SymbolTable::TryGetSize (const std::string & name, Word & size) const
 {
-    std::string  upper = ToUpper (name);
+    std::string    upper  = ToUpper (name);
+    SymbolTableId  table  = SymbolTableId::Main;
+    const Entry  * cEntry = FindCEntry (name, table);
 
 
+
+    if (cEntry != nullptr)
+    {
+        size = cEntry->size;
+        return size > 0;
+    }
 
     for (int i = 0; i < kTableCount; ++i)
     {
@@ -177,7 +185,8 @@ void SymbolTable::Clear (SymbolTableId table)
 {
     m_tables[(int) table].clear();
     m_origins[(int) table].clear();
-    m_isHidden[(int) table] = false;
+    m_isHidden[(int) table]  = false;
+    m_hasCNames[(int) table] = false;
 
     NoteChange();
 }
@@ -249,6 +258,64 @@ void SymbolTable::SetHidden (SymbolTableId table, bool isHidden)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolTable::SetCNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolTable::SetCNames (SymbolTableId table, bool hasCNames)
+{
+    if (m_hasCNames[(int) table] != hasCNames)
+    {
+        m_hasCNames[(int) table] = hasCNames;
+        NoteChange();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::FindCEntry
+//
+//  The label of a C name, in the enabled tables of C programs that are in
+//  memory. Null for a name that isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SymbolTable::Entry * SymbolTable::FindCEntry (const std::string & name, SymbolTableId & table) const
+{
+    bool  isIdentifier = !name.empty() && (isalpha ((unsigned char) name[0]) || name[0] == '_');
+
+
+
+    for (int i = 0; isIdentifier && i < kTableCount; i++)
+    {
+        if (!m_enabled[i] || m_isHidden[i] || !m_hasCNames[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            if (!entry.isConstant && entry.name.size() == name.size() + 1 && entry.name[0] == '_' && entry.name.ends_with (name))
+            {
+                table = (SymbolTableId) i;
+                return &entry;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SymbolTable::IsEnabled
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -307,6 +374,16 @@ void SymbolTable::GetAll (SymbolTableId table, std::vector<SymbolInfo> & symbols
 
 bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTableId & table) const
 {
+    const Entry  * cEntry = FindCEntry (name, table);
+
+
+
+    if (cEntry != nullptr)
+    {
+        address = cEntry->address;
+        return true;
+    }
+
     for (int i = 0; i < kTableCount; ++i)
     {
         if (m_enabled[i] && TryResolveIn ((SymbolTableId) i, name, address))
@@ -336,6 +413,54 @@ bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTa
 
 bool SymbolTable::TryFindNearestName (Word address, Word maxBack, std::string & name) const
 {
+    return TryFindNear (address, maxBack, false, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindNearestRoutineName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNearestRoutineName (Word address, Word maxBack, std::string & name) const
+{
+    return TryFindNear (address, maxBack, true, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindRoutineName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindRoutineName (Word address, std::string & name) const
+{
+    return TryFindNear (address, 0, true, name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::TryFindNear
+//
+//  The name at the address or up to maxBack bytes before it: a routine's is
+//  its C name where it has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNear (Word address, Word maxBack, bool isRoutine, std::string & name) const
+{
     SymbolTableId  table = SymbolTableId::Main;
     std::string    found;
 
@@ -344,12 +469,17 @@ bool SymbolTable::TryFindNearestName (Word address, Word maxBack, std::string & 
     for (int back = 0; back <= (int) maxBack && back <= (int) address; back++)
     {
         bool  isFound = TryFindName ((Word) (address - back), found, table);
-        bool  isData  = back > 0 && table == SymbolTableId::Main && address - back < kFirstFirmware;
+        bool  isData  = back > 0 && (table == SymbolTableId::Main || table == SymbolTableId::Basic) && address - back < kFirstFirmware;
 
 
 
         if (isFound && !isData)
         {
+            if (isRoutine && m_hasCNames[(int) table] && found.size() > 1 && found[0] == '_')
+            {
+                found.erase (0, 1);
+            }
+
             name = (back == 0) ? found : std::format ("{}+${:X}", found, back);
             return true;
         }
@@ -453,6 +583,17 @@ bool SymbolTable::TryResolveIn (SymbolTableId table, const std::string & name, W
 
 bool SymbolTable::TryFindSymbol (const std::string & name, SymbolInfo & symbol) const
 {
+    SymbolTableId  table  = SymbolTableId::Main;
+    const Entry  * cEntry = FindCEntry (name, table);
+
+
+
+    if (cEntry != nullptr)
+    {
+        symbol = { name, cEntry->address, table, false, cEntry->size };
+        return true;
+    }
+
     for (int i = 0; i < kTableCount; ++i)
     {
         if (m_enabled[i] && TryFindSymbolIn ((SymbolTableId) i, name, symbol))

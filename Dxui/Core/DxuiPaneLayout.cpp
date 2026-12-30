@@ -315,6 +315,25 @@ std::vector<std::wstring> DxuiPaneLayout::GetGroup (const std::wstring & pane) c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPaneLayout::GetActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiPaneLayout::GetActive (const std::wstring & pane) const
+{
+    const Node *  group = FindGroup (m_root.get(), pane);
+
+
+
+    return (group != nullptr && group->active >= 0 && group->active < (int) group->panes.size()) ? group->panes[(size_t) group->active] : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPaneLayout::GetFloatingWindow
 //
 ////////////////////////////////////////////////////////////////////////////////

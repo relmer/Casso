@@ -4,6 +4,7 @@
 
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/ISerialChannel.h"
+#include "Devices/Serial/SerialLineFormat.h"
 #include "Devices/SerialByteQueue.h"
 
 class StateReader;
@@ -86,8 +87,8 @@ public:
 //
 //  Not emulated: the synchronous modes, whose registers are stored and read
 //  back only; the digital phase-locked loop; the zero count interrupt; and
-//  breaks received and parity and framing errors, which no attachment can
-//  cause.
+//  the break bit of read register 0. A break from an attachment is received
+//  as a zero with a framing error.
 //
 //  Written from Zilog's SCC User's Manual (1992).
 //
@@ -160,25 +161,38 @@ public:
     Scc8530Channel (IScc8530ChannelOwner & owner, const Scc8530Clocks & clocks, Word commandAddress);
 
     // ISerialChannel
-    void    Tick                       (uint32_t cycles) override;
-    void    SetEndpoint                (IAciaEndpoint * endpoint) override;
-    void    SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
-    void    EnqueueReceivedBytes       (const Byte * bytes, size_t count) override { m_rxInbox.Push (bytes, count); }
-    void    EnqueueLoopedBackByte      (Byte value) override { m_rxQueue.Push (&value, 1); }
-    void    SetModemInputs             (bool cts, bool dsr, bool dcd) override;
-    size_t  GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
-    double  GetTransmitCharacterCycles () const override;
-    bool    HasUnreadByte              () const override { return m_fifoCount != 0; }
-    bool    IsCtsTrue                  () const override { return m_cts; }
-    bool    IsDtrOn                    () const override { return (m_wr[5] & kWr5Dtr) != 0; }
-    bool    IsRtsOn                    () const override { return (m_wr[5] & kWr5Rts) != 0; }
-    void    SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
-    void    SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
-    bool    ApplyInput                 (const InputRecord & record) override;
-    void    RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
-    bool    UseCurrentAttachment       () override;
-    void    SetCommEventSink           (ICommEventSink * sink) override;
-    Byte    GetCommPort                () const override { return m_commPort; }
+    void              Tick                       (uint32_t cycles) override;
+    void              SetEndpoint                (IAciaEndpoint * endpoint) override;
+    IAciaEndpoint *   GetEndpoint                () const override { return m_endpoint; }
+    void              DropConnection             () override;
+    void              SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
+    void              EnqueueReceivedBytes       (const Byte * bytes, size_t count) override { m_rxInbox.Push (bytes, count); }
+    void              EnqueueLoopedBackByte      (Byte value) override { m_rxQueue.Push (&value, 1); }
+    void              SetModemInputs             (bool cts, bool dsr, bool dcd) override;
+    size_t            GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
+    void              ReceiveFromHost            (Byte value, Byte errors) override;
+    void              SetHostLines               (bool cts, bool dsr, bool dcd) override;
+    void              NoteHostConnection         (bool isOpen, std::string_view peer) override;
+    void              ReceiveFromHostNow         (Byte value, Byte errors) override { m_rxQueue.PushEntry (value, errors); }
+    void              ApplyHostLinesNow          (bool cts, bool dsr, bool dcd) override;
+    uint64_t          GetElapsedCycles           () const override { return m_elapsedCycles; }
+    uint32_t          GetCpuClockHz              () const override { return m_cpuClockHz; }
+    SerialLineFormat  GetLineFormat              () const override;
+    double            GetTransmitCharacterCycles () const override;
+    bool              HasUnreadByte              () const override { return m_fifoCount != 0; }
+    bool              IsCtsTrue                  () const override { return m_cts; }
+    bool              IsDcdTrue                  () const override { return m_dcd; }
+    bool              IsDtrOn                    () const override { return (m_wr[5] & kWr5Dtr) != 0; }
+    bool              IsRtsOn                    () const override { return (m_wr[5] & kWr5Rts) != 0; }
+    bool              IsBreakOn                  () const override { return (m_wr[5] & kWr5Break) != 0; }
+    void              SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
+    void              SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
+    bool              ApplyInput                 (const InputRecord & record) override;
+    void              RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
+    bool              UseCurrentAttachment       () override;
+    void              SetCommEventSink           (ICommEventSink * sink) override;
+    void              SetTrafficLog              (TrafficLogFn log) override { m_trafficLog = std::move (log); }
+    Byte              GetCommPort                () const override { return m_commPort; }
 
     IrqSourceId                   GetIrqSource           () const override { return m_owner.GetIrqSource(); }
     const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
@@ -255,8 +269,12 @@ private:
     void     AdvanceTransmitter      (int64_t fixedCycles);
     void     FinishTransmit          (Byte sent);
     void     TakeHostBytes           (uint32_t cycles);
+    void     PollHostLink            (uint32_t cycles);
+    void     CloseConnection         ();
+    void     NoteClosedConnection    (uint32_t cycles);
+    void     NoteFormat              ();
     void     AdvanceReceiver         (int64_t fixedCycles);
-    void     LandReceivedByte        (Byte value);
+    void     LandReceivedByte        (Byte value, Byte errors);
     Byte     FrameReceivedByte       (Byte value) const;
     void     PopReceivedByte         ();
     void     ResetErrors             ();
@@ -271,7 +289,7 @@ private:
     Byte     GetLogCommand           () const;
     Byte     GetLineBits             () const;
     void     NoteLines               ();
-    void     EmitComm                (IoEventKind kind, Byte value);
+    void     EmitComm                (IoEventKind kind, Byte value, Byte errors = 0, std::span<const Byte> bytes = {});
     void     LoadLines               (StateReader & reader);
     void     AddRegisterRows         (DiagnosticsGroup & group) const;
 
@@ -318,12 +336,22 @@ private:
     IAciaEndpoint        * m_endpoint      = nullptr;
     bool                   m_isOutputMuted = false;
     bool                   m_hasLoopback   = false;   // at this point in history
+    bool                   m_isHostLink    = false;
+    int64_t                m_pollRemaining = 0;       // cycles to the host link's next poll
+    uint64_t               m_elapsedCycles = 0;
+    uint32_t               m_tickCycles    = 0;       // the cycles of the tick being run, for journal stamps
+
+    std::optional<SerialLineFormat>  m_notedFormat;       // the format last passed to the endpoint
+    std::optional<std::string>       m_connectedPeer;     // the far end of the attachment's open connection
+    std::optional<std::string>       m_closedPeer;        // of one closed outside a poll, for the next live tick to log
+
     InputJournal         * m_inputJournal  = nullptr;
     uint16_t               m_portIndex     = 0;
     const HostInputGate  * m_inputGate     = nullptr;
     ICommEventSink       * m_commSink      = nullptr;
     Byte                   m_commPort      = 0;
     Byte                   m_notedLines    = 0;       // the lines in the last serial log entry
+    TrafficLogFn           m_trafficLog;
 
     std::string  m_diagnosticsId;
     std::string  m_diagnosticsTitle;

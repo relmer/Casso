@@ -875,7 +875,7 @@ void CallStackHistory::OnRecordChanged (
 
     Stop();
 
-    m_isWhole        = hasKind && (kind == CallBreakKind::PowerOn || (kind == CallBreakKind::Reset && (wasWhole || m_isAdoptedWhole)));
+    m_isWhole        = hasKind && (kind == CallBreakKind::PowerOn || kind == CallBreakKind::DiskBoot || (kind == CallBreakKind::Reset && (wasWhole || m_isAdoptedWhole)));
     m_isAdoptedWhole = false;
     m_wholeRecord    = record;
     m_seenRecord     = record;

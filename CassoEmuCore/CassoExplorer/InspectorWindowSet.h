@@ -90,6 +90,7 @@ public:
     //  file system choice for each image, which Read as CP/M in a window sets.
     //  `blockMaps` is where block mode's volume maps are saved. `dialogs` is
     //  the app's dialogs, with Casso's disk image picker, or null for Windows'.
+    //  `areWalkthroughsOff` is WalkthroughOptOut::IsSet.
     struct Seams
     {
         std::function<std::unique_ptr<Window> ()>                      makeWindow;
@@ -104,6 +105,7 @@ public:
         FilesystemChoices                                            * filesystemChoices = nullptr;
         IBlockMapCache                                               * blockMaps         = nullptr;
         IHostDialogs                                                 * dialogs           = nullptr;
+        std::function<bool ()>                                         areWalkthroughsOff;
     };
 
     InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPrefs & prefs, Seams seams = {});

@@ -1,0 +1,32 @@
+#include "Pch.h"
+
+#include "Ui/Debugger/Panes/BasicVariablesPane.h"
+
+#include "Ui/Debugger/DebuggerLayout.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicVariablesPane::BasicVariablesPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BasicVariablesPane::BasicVariablesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
+    WatchesPane (parts, memory, DebuggerLayout::kBasicVariables, L"BASIC variables", Kind::BasicVariables)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicVariablesPane::~BasicVariablesPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BasicVariablesPane::~BasicVariablesPane() = default;

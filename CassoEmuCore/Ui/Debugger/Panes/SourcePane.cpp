@@ -238,7 +238,7 @@ void SourcePane::Apply (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    loadedFor = snapshot.source->debugFilePath + SourcePathList::Utf8ToWide (snapshot.source->programKey);
+    loadedFor = snapshot.source->debugFilePath + SourcePathList::Utf8ToWide (snapshot.source->contentKey);
 
     if (loadedFor != m_loadedFor)
     {
@@ -753,19 +753,26 @@ void SourcePane::ShowLine (int fileId, int line)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SourcePane::ShowArrowTarget()
+bool SourcePane::ShowArrowTarget (bool isBranchedFrom)
 {
-    std::optional<int>  targetLine;
+    std::optional<int>  line;
     bool                isBelow = true;
+    bool                hasEnds = false;
 
 
 
-    if (!m_state.has_value() || !SourceLineLookup::GetArrowTarget (*m_state, m_fileId, m_rowsLine, targetLine, isBelow) || !targetLine.has_value())
+    if (m_state.has_value())
+    {
+        hasEnds = isBranchedFrom ? SourceLineLookup::GetArrowSource (*m_state, m_fileId, m_rowsLine, line, isBelow)
+                                 : SourceLineLookup::GetArrowTarget (*m_state, m_fileId, m_rowsLine, line, isBelow);
+    }
+
+    if (!hasEnds || !line.has_value())
     {
         return false;
     }
 
-    ScrollTo (*targetLine);
+    ScrollTo (*line);
     return true;
 }
 
@@ -1307,6 +1314,56 @@ int SourcePane::GetShownLine() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::TryGetCardLineRect
+//
+//  The rectangle is the whole row, with the gutter's breakpoint mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::TryGetCardLineRect (RECT & rect) const
+{
+    std::set<int>  lines;
+    bool           isInView = false;
+
+
+
+    if (!m_state.has_value() || m_isLoose)
+    {
+        return false;
+    }
+
+    for (const std::tuple<int, int, int> & each : m_state->breakpointLines)
+    {
+        if (std::get<0> (each) == m_fileId)
+        {
+            lines.insert (std::get<1> (each));
+        }
+    }
+
+    for (int line : lines)
+    {
+        isInView = isInView || m_view->GetCellRectPx (GetRowOfLine (line), 0, rect);
+    }
+
+    if (!isInView && GetShownFileId() == m_fileId)
+    {
+        isInView = m_view->GetCellRectPx (GetRowOfLine (GetShownLine()), 0, rect);
+    }
+
+    if (isInView)
+    {
+        rect.left = m_view->GetBounds().left;
+    }
+
+    return isInView;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::GetFileName
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1332,62 +1389,107 @@ std::string SourcePane::GetFileName (int fileId) const
 //
 //  SourcePane::GetBranchArrow
 //
-//  The arrow runs along the left of the source text, from the marked line to
-//  the target's. A target out of view, or in no line of this file, runs the
-//  line to that edge of the lines. The marked line out of view enters from
-//  its edge while the line runs on across the lines toward the target.
+//  The PC's arrow is from the marked line to its target's, and the one of
+//  the branch just taken from that branch's line to the marked line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SourcePane::GetBranchArrow (BranchArrow::Input & input, Word & goesTo, bool & isTaken) const
+bool SourcePane::GetBranchArrow (
+    BranchArrow::Input  & input,
+    Word                & goesTo,
+    bool                & isTaken,
+    bool                  isBranchedFrom) const
 {
-    static constexpr int  s_kTextCell   = 2;
-    std::optional<int>    targetLine;
-    bool                  isBelow       = true;
-    int                   row           = GetRowOfLine (m_rowsLine);
-    int                   side          = 0;
-    int                   targetSide    = 0;
-    float                 x             = 0.0f;
-    float                 y             = 0.0f;
-    float                 top           = 0.0f;
-    float                 bottom        = 0.0f;
-    float                 scale         = 1.0f;
-    RECT                  bounds        = {};
+    std::optional<int>  line;
+    bool                isBelow = true;
+    bool                hasEnds = false;
 
 
 
-    if (!IsActive() || !m_view->IsVisible() ||
-        !SourceLineLookup::GetArrowTarget (*m_state, m_fileId, m_rowsLine, targetLine, isBelow) ||
-        !m_view->GetRowSide (row, side) || !m_view->GetCellLeftPx (row, s_kTextCell, x))
+    if (!IsActive() || !m_view->IsVisible())
     {
         return false;
     }
 
-    //  Out of view, the marked line counts only while the arrow runs on
-    //  across the lines: above them toward a target below, or below toward
-    //  one above, and not to a target beyond the same edge.
-    if (side != 0)
-    {
-        if ((side < 0) != isBelow ||
-            (targetLine.has_value() && m_view->GetRowSide (GetRowOfLine (*targetLine), targetSide) && targetSide == side))
-        {
-            return false;
-        }
-    }
-    else if (!m_view->GetCellAnchorPx (row, s_kTextCell, x, y))
+    hasEnds = isBranchedFrom ? SourceLineLookup::GetArrowSource (*m_state, m_fileId, m_rowsLine, line, isBelow)
+                             : SourceLineLookup::GetArrowTarget (*m_state, m_fileId, m_rowsLine, line, isBelow);
+
+    if (!hasEnds)
     {
         return false;
+    }
+
+    if (isBranchedFrom)
+    {
+        goesTo  = *m_state->branchedFrom;
+        isTaken = true;
+        return PlaceArrow (line, m_rowsLine, isBelow, input);
     }
 
     goesTo  = *m_state->pcTarget;
     isTaken = m_state->isPcTargetTaken;
-    bounds  = m_view->GetBounds();
-    scale   = m_view->GetPxPerDip();
+    return PlaceArrow (m_rowsLine, line, isBelow, input);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::PlaceArrow
+//
+//  The arrow runs along the left of the source text, from one line to the
+//  other. An end out of view, or in no line of this file, runs the line to
+//  that edge of the lines: a source enters from the edge away from the
+//  target. With both ends beyond the same edge there is no arrow.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::PlaceArrow (
+    std::optional<int>    sourceLine,
+    std::optional<int>    targetLine,
+    bool                  isBelow,
+    BranchArrow::Input  & input) const
+{
+    static constexpr int  s_kTextCell = 2;
+    int                   row         = GetRowOfLine (m_rowsLine);
+    int                   sourceSide  = isBelow ? -1 : 1;
+    int                   targetSide  = isBelow ? 1 : -1;
+    float                 x           = 0.0f;
+    float                 y           = 0.0f;
+    float                 top         = 0.0f;
+    float                 bottom      = 0.0f;
+    float                 scale       = 1.0f;
+    RECT                  bounds      = {};
+
+
+
+    if (!m_view->GetCellLeftPx (row, s_kTextCell, input.mnemonicX))
+    {
+        return false;
+    }
+
+    if (sourceLine.has_value())
+    {
+        (void) m_view->GetRowSide (GetRowOfLine (*sourceLine), sourceSide);
+    }
+
+    if (targetLine.has_value())
+    {
+        (void) m_view->GetRowSide (GetRowOfLine (*targetLine), targetSide);
+    }
+
+    if (sourceSide != 0 && sourceSide == targetSide)
+    {
+        return false;
+    }
+
+    bounds = m_view->GetBounds();
+    scale  = m_view->GetPxPerDip();
 
     m_view->GetLinesSpanPx (top, bottom);
 
-    input.mnemonicX     = x;
-    input.sourceY       = (side == 0) ? std::optional<float> (y) : std::nullopt;
     input.isTargetBelow = isBelow;
     input.edgeY         = isBelow ? bottom : top;
     input.sourceEdgeY   = isBelow ? top : bottom;
@@ -1396,6 +1498,11 @@ bool SourcePane::GetBranchArrow (BranchArrow::Input & input, Word & goesTo, bool
     input.radiusPx     *= scale;
     input.headPx       *= scale;
     input.slopPx       *= scale;
+
+    if (sourceLine.has_value() && m_view->GetCellAnchorPx (GetRowOfLine (*sourceLine), s_kTextCell, x, y))
+    {
+        input.sourceY = y;
+    }
 
     if (targetLine.has_value() && m_view->GetCellAnchorPx (GetRowOfLine (*targetLine), s_kTextCell, x, y))
     {

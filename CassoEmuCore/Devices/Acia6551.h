@@ -17,6 +17,7 @@ class HostInputGate;
 
 struct DeviceConfig;
 struct InputRecord;
+struct SerialLineFormat;
 
 enum class IoEventKind : uint8_t;
 
@@ -139,25 +140,38 @@ public:
     void    SetCommPort     (Byte port) { m_commPort = port; }
 
     // ISerialChannel
-    void    Tick                       (uint32_t cycles) override;
-    void    SetEndpoint                (IAciaEndpoint * endpoint) override;
-    void    SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
-    void    EnqueueReceivedBytes       (const Byte * bytes, size_t count) override;
-    void    EnqueueLoopedBackByte      (Byte value) override;
-    void    SetModemInputs             (bool cts, bool dsr, bool dcd) override;
-    size_t  GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
-    double  GetTransmitCharacterCycles () const override;
-    bool    HasUnreadByte              () const override { return (m_status & kStatusRxFull) != 0; }
-    bool    IsCtsTrue                  () const override { return m_cts; }
-    bool    IsDtrOn                    () const override { return (m_command & kCommandDtr) != 0; }
-    bool    IsRtsOn                    () const override;
-    void    SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
-    void    SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
-    bool    ApplyInput                 (const InputRecord & record) override;
-    void    RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
-    bool    UseCurrentAttachment       () override;
-    void    SetCommEventSink           (ICommEventSink * sink) override;
-    Byte    GetCommPort                () const override { return m_commPort; }
+    void              Tick                       (uint32_t cycles) override;
+    void              SetEndpoint                (IAciaEndpoint * endpoint) override;
+    IAciaEndpoint *   GetEndpoint                () const override { return m_endpoint; }
+    void              DropConnection             () override;
+    void              SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
+    void              EnqueueReceivedBytes       (const Byte * bytes, size_t count) override;
+    void              EnqueueLoopedBackByte      (Byte value) override;
+    void              SetModemInputs             (bool cts, bool dsr, bool dcd) override;
+    size_t            GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
+    void              ReceiveFromHost            (Byte value, Byte errors) override;
+    void              SetHostLines               (bool cts, bool dsr, bool dcd) override;
+    void              NoteHostConnection         (bool isOpen, std::string_view peer) override;
+    void              ReceiveFromHostNow         (Byte value, Byte errors) override;
+    void              ApplyHostLinesNow          (bool cts, bool dsr, bool dcd) override;
+    uint64_t          GetElapsedCycles           () const override { return m_elapsedCycles; }
+    uint32_t          GetCpuClockHz              () const override { return m_cpuClockHz; }
+    SerialLineFormat  GetLineFormat              () const override;
+    double            GetTransmitCharacterCycles () const override;
+    bool              HasUnreadByte              () const override { return (m_status & kStatusRxFull) != 0; }
+    bool              IsCtsTrue                  () const override { return m_cts; }
+    bool              IsDcdTrue                  () const override { return m_dcd; }
+    bool              IsDtrOn                    () const override { return (m_command & kCommandDtr) != 0; }
+    bool              IsRtsOn                    () const override;
+    bool              IsBreakOn                  () const override { return (m_command & kCommandTicMask) == kCommandTicBreak; }
+    void              SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
+    void              SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
+    bool              ApplyInput                 (const InputRecord & record) override;
+    void              RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
+    bool              UseCurrentAttachment       () override;
+    void              SetCommEventSink           (ICommEventSink * sink) override;
+    void              SetTrafficLog              (TrafficLogFn log) override { m_trafficLog = std::move (log); }
+    Byte              GetCommPort                () const override { return m_commPort; }
 
     const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
 
@@ -166,6 +180,7 @@ public:
     Byte  GetCommand        () const { return m_command; }
     Byte  GetControl        () const { return m_control; }
     int   GetWordLengthBits () const;
+    Byte  GetWordMask       () const;
 
     // Bits per second for a control-register baud code, 0 being crystal / 16.
     static double  GetBaudRate (int code);
@@ -173,18 +188,18 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     // IMachineState: the registers, the transmitter and receiver in flight,
-    // the bytes waiting to be received, the modem lines, whether the port has
-    // a loopback plug and the modem control already reported. The endpoint,
-    // the IRQ source and the clock are wiring, bytes already sent to the
-    // endpoint are output and are not taken back, and the state of the IRQ line
-    // is in the interrupt controller's section. Version 1 has the four
-    // registers only. Version 2 has the attachment's lines in place of the
-    // loopback plug.
+    // the bytes waiting to be received and their receive errors, the modem
+    // lines, whether the port has a loopback plug and the modem control already
+    // reported. The endpoint, the IRQ source and the clock are wiring, bytes
+    // already sent to the endpoint are output and are not taken back, and the
+    // state of the IRQ line is in the interrupt controller's section. Version 1
+    // has the four registers only. Version 2 has the attachment's lines in
+    // place of the loopback plug. Before version 4 there are no receive errors.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', 'C', 'I', 'A');
-    static constexpr uint16_t  kStateVersion = 3;
+    static constexpr uint16_t  kStateVersion = 4;
 
     // IDiagnosticsProvider, for a port that is a device by itself, as each
     // of the //c's is: the id and title come from the builder. A card with
@@ -205,11 +220,7 @@ private:
     // accumulates rounding.
     static constexpr int     kFixedShift = 16;
 
-    // The modem lines in one byte, for the journal: a bit is 1 while the line
-    // is true.
-    static constexpr Byte    kLineCts    = 0x01;
-    static constexpr Byte    kLineDsr    = 0x02;
-    static constexpr Byte    kLineDcd    = 0x04;
+    static Byte  MakeLineBits (bool cts, bool dsr, bool dcd);
 
     void     ResetState              (bool hardware);
     Byte     ReadData                ();
@@ -225,7 +236,9 @@ private:
     void     AdvanceTransmitter      (int64_t fixedCycles);
     void     TakeHostBytes           (uint32_t cycles);
     void     AdvanceReceiver         (int64_t fixedCycles);
-    void     LandReceivedByte        (Byte value);
+    void     AdvanceTransfers        (uint32_t cycles, bool modemDirty, bool hasArrivals);
+    void     LandReceivedByte        (Byte value, Byte errors);
+    void     LoadWaitingBytes        (StateReader & reader, uint16_t version, uint32_t count);
     void     ApplyPendingModemInputs (uint32_t cycles);
     void     ApplyModemInputs        (Byte lines);
     Byte     GetModemInputs          () const;
@@ -235,7 +248,11 @@ private:
     double   GetReceiveBaud          () const;
     Byte     GetLineBits             () const;
     void     NoteLines               ();
-    void     EmitComm                (IoEventKind kind, Byte value);
+    void     NoteFormat              ();
+    void     PollHostLink            (uint32_t cycles);
+    void     CloseConnection         ();
+    void     NoteClosedConnection    (uint32_t cycles);
+    void     EmitComm                (IoEventKind kind, Byte value, Byte errors = 0, std::span<const Byte> bytes = {});
 
     Word                     m_baseAddress = 0;
     Word                     m_ioEnd       = 0;
@@ -281,6 +298,15 @@ private:
     IAciaEndpoint *           m_endpoint      = nullptr;
     bool                      m_isOutputMuted = false;
     bool                      m_hasLoopback   = false;  // at this point in history
+    bool                      m_isHostLink    = false;
+    int64_t                   m_pollRemaining = 0;          // cycles to the host link's next poll
+    uint64_t                  m_elapsedCycles = 0;
+    uint32_t                  m_tickCycles    = 0;          // the cycles of the tick being run, for journal stamps
+    Byte                      m_notedControl  = 0;          // the format last passed to the endpoint
+    Byte                      m_notedCommand  = 0;
+    bool                      m_isFormatSent  = false;
+    optional<string>          m_connectedPeer;              // the far end of the attachment's open connection
+    optional<string>          m_closedPeer;                 // of one closed outside a poll, for the next live tick to log
 
     InputJournal         *    m_inputJournal = nullptr;
     uint16_t                  m_portIndex    = 0;
@@ -289,6 +315,7 @@ private:
     ICommEventSink       *    m_commSink     = nullptr;
     Byte                      m_commPort     = 0;
     Byte                      m_notedLines   = 0;       // the lines in the last serial log entry
+    TrafficLogFn              m_trafficLog;
 
     std::string               m_diagnosticsId;
     std::string               m_diagnosticsTitle;

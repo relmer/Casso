@@ -54,7 +54,10 @@ public:
             prepended = delta.older.size();
         }
 
-        m_rows.insert (m_rows.end(), delta.newer.begin(), delta.newer.end());
+        for (const Row & row : delta.newer)
+        {
+            AppendInTimeOrder (row);
+        }
 
         m_heldFrom     = delta.heldFrom;
         m_isAtStart    = delta.isAtStart;
@@ -95,6 +98,27 @@ public:
     uint64_t                  GetRevision   () const { return m_revision; }
 
 private:
+    //  In a FILETIME's 100 ns ticks.
+    static constexpr uint64_t  kLargestEstimateError = 10'000'000;
+
+    //  The time of an event after the newest keyframe is an estimate, which can
+    //  be a few milliseconds late. The next row's time is then moved up to it. A
+    //  larger step back is a change to the host's clock.
+    void  AppendInTimeOrder (const Row & row)
+    {
+        uint64_t  previous = m_rows.empty() ? 0 : m_rows.back().wallTime;
+        bool      isEarly  = row.wallTime != 0 && row.wallTime < previous && previous - row.wallTime < kLargestEstimateError;
+
+
+
+        m_rows.push_back (row);
+
+        if (isEarly)
+        {
+            m_rows.back().wallTime = previous;
+        }
+    }
+
     std::vector<Row>  m_rows;
     uint64_t          m_heldFrom     = 0;
     bool              m_isAtStart    = true;

@@ -24,6 +24,12 @@ public:
     static bool  GetArrowTarget (const DebuggerViewSnapshot::SourceState & state, int fileId, int markedLine,
                                  std::optional<int> & outTargetLine, bool & outIsBelow);
 
+    //  The line in a file whose code has the branch the last step took to the
+    //  PC, if any does, and whether the marked line lies below it; false for
+    //  no such branch, or one in the marked line's code.
+    static bool  GetArrowSource (const DebuggerViewSnapshot::SourceState & state, int fileId, int markedLine,
+                                 std::optional<int> & outSourceLine, bool & outIsBelow);
+
     //  The command a double click on a line sends: clearing the breakpoint
     //  already on it, or setting one.
     static std::string                    GetToggleLine   (const DebuggerViewSnapshot::SourceState & state, int fileId, int line);

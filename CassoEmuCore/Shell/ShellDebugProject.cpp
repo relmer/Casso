@@ -5,14 +5,17 @@
 #include "Config/Win32FileSystem.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Shell/DebugViewModel.h"
 #include "Shell/IDebuggerHost.h"
 #include "Shell/IShellDebugContext.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Debugger/ConsoleLinks.h"
+#include "Utils.h"
 
 
 
@@ -36,9 +39,18 @@ ShellDebugProject::ShellDebugProject (
     m_settings   (settings),
     m_debugFiles (debugFiles),
     m_context    (context),
-    m_viewModel  (viewModel),
-    m_merge      (host, context, viewModel)
+    m_viewModel  (viewModel)
 {
+    //  The levels are changed at the end of the slice, which ends ahead of
+    //  the program's first instruction.
+    m_machine.GetStartMonitor().SetListener ([this]
+    {
+        if (m_projectStore != nullptr && m_context.GetDebugController() != nullptr)
+        {
+            m_isStartPending = true;
+            m_machine.GetRunner().EndSlice();
+        }
+    });
 }
 
 
@@ -49,14 +61,28 @@ ShellDebugProject::ShellDebugProject (
 //
 //  ShellDebugProject::Close
 //
-//  The project is saved and closed; the next debugger opens it again.
+//  The levels are saved and closed; the next debugger opens them again. With
+//  `isRemoving` their items are removed from the session, as when the machine is
+//  replaced.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::Close()
+void ShellDebugProject::Close (bool isRemoving)
 {
     Save();
-    m_hasProject = false;
+
+    if (isRemoving && m_context.GetDebugController() != nullptr)
+    {
+        std::vector<std::string>  failures;
+
+        RemoveFrom (0, failures);
+    }
+
+    m_levels.clear();
+    m_ended.clear();
+    m_toOpen.reset();
+    m_toClear.reset();
+    m_isMergeOwed = false;
 }
 
 
@@ -99,163 +125,20 @@ void ShellDebugProject::OpenStore()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::GetScope
+//  ShellDebugProject::ServiceStart
 //
-//  The debug file, else the binary BLOAD last loaded, else the machine with
-//  the disk drive 1 had at its last power cycle, else the machine. The
-//  power-on at startup is not reported as a power cycle, and the channel
-//  can open before the disks are mounted, so until a power cycle the disk
-//  in drive 1 now is the one the machine booted.
+//  CPU thread, at the end of each slice: the levels for a disk just booted or
+//  a program just started, ahead of its first instruction, so a saved
+//  breakpoint there stops.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ProjectScope ShellDebugProject::GetScope()
+void ShellDebugProject::ServiceStart()
 {
-    DebugSession  & session   = m_context.GetDebugController()->GetSession();
-    std::string     debugName = TextEncoding::WideToNarrow (fs::path (session.GetFiles().GetDebugFilePath()).filename().native());
-
-
-
-    return ProjectScope::Choose (session.GetFiles().GetDebugFileKey(), debugName, session.GetFiles().GetBinaryKey(), session.GetFiles().GetBinaryName(),
-                                 m_machine.GetConfig().name, GetBootDisk());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDebugProject::GetBootDisk
-//
-//  The disk drive 1 had at the last power cycle, or, before the first one,
-//  the disk in it now.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ShellDebugProject::GetBootDisk()
-{
-    return m_isBootDiskNoted ? m_bootDisk : TextEncoding::NarrowToWide (m_machine.GetDiskStore().GetSourcePath (kDiskSlot, 0));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDebugProject::GetScopeFilePath
-//
-//  The file a scope is for: the debug file, the binary or the boot disk;
-//  empty for the machine alone.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ShellDebugProject::GetScopeFilePath (const ProjectScope & scope)
-{
-    DebugSession  & session = m_context.GetDebugController()->GetSession();
-
-
-
-    switch (scope.kind)
+    if (m_isStartPending)
     {
-    case ProjectScopeKind::DebugFile:   return session.GetFiles().GetDebugFilePath();
-    case ProjectScopeKind::Binary:      return session.GetFiles().GetBinaryPath();
-    case ProjectScopeKind::MachineBoot: return GetBootDisk();
-    default:                            return std::wstring();
+        Sync();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDebugProject::GetProjectLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string ShellDebugProject::GetProjectLine (const ProjectScope & scope, const std::wstring & projectPath, const std::wstring & targetPath)
-{
-    return std::format ("Loaded the debug {} for {}",
-                        ConsoleLinks::MakeLink ("project", TextEncoding::WideToNarrow (projectPath)),
-                        ConsoleLinks::LinkFileName (scope.label, TextEncoding::WideToNarrow (targetPath)));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDebugProject::NoteBootDisk
-//
-//  CPU thread, at each power cycle: the disk in drive 1 then, the machine's
-//  signal for its project. A debug file or binary outranks the boot disk in
-//  the scope, so one loaded while another disk was booted is unloaded, and
-//  the next sync switches to the new disk's project.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDebugProject::NoteBootDisk()
-{
-    m_bootDisk        = TextEncoding::NarrowToWide (m_machine.GetDiskStore().GetSourcePath (kDiskSlot, 0));
-    m_isBootDiskNoted = true;
-
-    if (m_programBootDisk.has_value() && *m_programBootDisk != m_bootDisk)
-    {
-        UnloadProgramFiles();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDebugProject::UnloadProgramFiles
-//
-//  The debug file with the symbol table it loaded into, and the binary BLOAD
-//  loaded: the program on the disk booted before.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDebugProject::UnloadProgramFiles()
-{
-    DebugSession                 * session = (m_context.GetDebugController() != nullptr) ? &m_context.GetDebugController()->GetSession() : nullptr;
-    std::optional<SymbolTableId>   table;
-    std::vector<std::string>       lines;
-
-
-
-    m_programBootDisk.reset();
-
-    if (session == nullptr)
-    {
-        return;
-    }
-
-    table = session->GetFiles().GetDebugFileTable();
-
-    if (session->GetFiles().HasDebugFile())
-    {
-        lines.push_back (std::format ("Unloaded {}: another disk was booted from drive 1.",
-                                      ConsoleLinks::LinkFileName (TextEncoding::WideToNarrow (fs::path (session->GetFiles().GetDebugFilePath()).filename().native()),
-                                                                  TextEncoding::WideToNarrow (session->GetFiles().GetDebugFilePath()))));
-    }
-
-    if (table.has_value())
-    {
-        session->GetSymbols().Clear (*table);
-        session->GetFiles().ForgetSymbolLoads (*table);
-        session->GetFiles().ForgetAddedSymbols (*table);
-    }
-
-    session->GetFiles().ClearDebugFile();
-    session->GetFiles().ForgetBinaryLoad();
-    m_context.AddConsoleLines (lines);
 }
 
 
@@ -267,15 +150,14 @@ void ShellDebugProject::UnloadProgramFiles()
 //  ShellDebugProject::Service
 //
 //  CPU thread, each service tick while the debugger is open, outside any
-//  command: a project switch the signals call for, whichever client's
-//  command changed them, a PROJECT OPEN or MERGE waiting, and a save when
-//  the project differs from its file.
+//  command: a change of levels, a PROJECT OPEN, CLEAR or MERGE waiting, and a
+//  save when a level differs from its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugProject::Service()
 {
-    //  How often the open project is compared with what the debugger has now,
+    //  How often the open levels are compared with what the debugger has now,
     //  and written when they differ.
     constexpr ULONGLONG  kCheckMs = DebugProjectStore::kSaveDelayMs;
     ULONGLONG            now      = GetTickCount64();
@@ -284,44 +166,38 @@ void ShellDebugProject::Service()
 
     Sync();
 
-    if (m_projectToOpen.has_value())
+    if (m_toOpen.has_value())
     {
-        DebugProject  opened = std::move (*m_projectToOpen);
-
-
-
-        m_projectToOpen.reset();
-        Save();
-        opened.scope = m_project.scope;
-        Apply (opened);
-
-        //  A debug file the project loads changes the scope; as for a
-        //  restore, that is no switch the user made, so no merge is offered.
-        m_restoredScope = GetScope();
+        OpenRequested();
     }
 
-    if (m_merge.TakeOwed())
+    if (m_toClear.has_value())
     {
-        m_merge.RunLines();
+        ClearRequested();
+    }
+
+    if (std::exchange (m_isMergeOwed, false))
+    {
+        Merge();
     }
 
     {
         std::lock_guard<std::mutex>  lock (m_projectMutex);
 
-
-
-        if (m_startupPending.has_value())
+        if (m_startupPending.has_value() && !m_levels.empty())
         {
-            m_project.startupCommands = std::move (*m_startupPending);
-            m_startupPending.reset();
-            m_projectCopy = m_project;
+            m_levels.back().project.startupCommands = std::move (*m_startupPending);
+            m_projectCopy = m_levels.back().project;
         }
+
+        m_startupPending.reset();
     }
 
-    if (m_hasProject && now - m_projectCheckedAt >= kCheckMs)
+    if (!m_levels.empty() && now - m_projectCheckedAt >= kCheckMs)
     {
         m_projectCheckedAt = now;
         Save();
+        Publish();
     }
 }
 
@@ -333,109 +209,144 @@ void ShellDebugProject::Service()
 //
 //  ShellDebugProject::Sync
 //
-//  When the scope the signals choose is not the open project's, the open
-//  one is saved and the scope's opens. The old project is saved with the symbol
-//  files it had at its last capture: the load that changed the scope is part
-//  of the new one, and captured into the old project it would load the next
-//  time that opened, which would switch away from it again. Switches back
-//  and forth are paused by m_switchGuard. A scope with no project yet starts
-//  from what the debugger and its window have now, except when it replaces
-//  another program's project: a program's breakpoints, watches and
-//  bookmarks mean nothing in another program, so they are cleared and
-//  offered instead. An existing project for
-//  a more specific scope replaces the debugger's items with its own. The
-//  user is offered the old project's breakpoints, watches and bookmarks
-//  too, when it has any and the switch is not part of restoring the old
-//  project, as when a machine's project loads a debug file.
+//  The levels in effect are the machine's, the disk's last booted and the
+//  program's last started. From the first level that changed inward, the open
+//  ones are saved and their items removed, and the new ones opened. Two projects
+//  whose startup commands each load the other's program are paused by
+//  m_switchGuard. A program's level with no file starts with the items the last
+//  program's had.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugProject::Sync()
 {
-    ProjectScope              scope;
-    DebugProject              old;
-    DebugProject              opened;
-    std::vector<std::string>  notices;
-    bool                      isNew     = false;
-    bool                      isOffer   = false;
-    bool                      isSibling = false;
-    HRESULT                   hr        = S_OK;
+    ProgramStarts                starts;
+    std::vector<ProjectScope>    scopes;
+    std::vector<DebugProject>    ended;
+    std::vector<std::string>     lines;
+    std::optional<DebugProject>  earlier;
+    size_t                       first = 0;
 
 
+
+    m_isStartPending = false;
 
     if (m_projectStore == nullptr || m_context.GetDebugController() == nullptr)
     {
         return;
     }
 
-    scope = GetScope();
+    starts = m_machine.GetStartMonitor().GetStarts();
+    scopes = ProjectScope::GetLevels (m_machine.GetConfig().name, starts);
 
-    if (m_hasProject && scope == m_project.scope)
+    while (first < std::min (scopes.size(), m_levels.size()) && scopes[first] == m_levels[first].project.scope)
+    {
+        first++;
+    }
+
+    if (first == scopes.size() && first == m_levels.size())
+    {
+        //  The same program loaded again: the symbol file loaded with it is
+        //  its level's now.
+        GetSession().GetFiles().SettleCompanions();
+        return;
+    }
+
+    //  A machine that starts one program after another may switch often. Only
+    //  startup commands can switch without end.
+    if (m_startupStarts == starts && !TryAllowSwitch (scopes.back()))
     {
         return;
     }
 
-    if (m_hasProject && !TryAllowSwitch (scope))
+    Save();
+
+    for (size_t i = first; i < m_levels.size(); i++)
     {
-        return;
+        ended.push_back (m_levels[i].project);
+
+        if (m_levels[i].project.GetLevel() == ProjectLevel::Program)
+        {
+            earlier = m_levels[i].project;
+        }
     }
 
-    if (m_hasProject)
+    if (!ended.empty())
     {
-        Save (true);
-        old     = m_project;
-        isOffer   = scope.IsMoreSpecificThan (old.scope) && scope != m_restoredScope && DebugProjectMerge::HasItems (old);
-        isSibling = IsProgram (scope) && IsProgram (old.scope);
+        m_ended = ended;
     }
 
-    if (scope.kind == ProjectScopeKind::DebugFile || scope.kind == ProjectScopeKind::Binary)
+    RemoveFrom (first, lines);
+    m_levels.resize (first);
+    GetSession().GetFiles().SettleCompanions();
+
+    for (const DebugProject & project : ended)
     {
-        m_programBootDisk = GetBootDisk();
-    }
-    else
-    {
-        m_programBootDisk.reset();
+        if (std::ranges::none_of (scopes, [&project] (const ProjectScope & scope) { return scope.GetLevel() == project.GetLevel(); }))
+        {
+            lines.push_back (GetLevelLine ("Closed", project));
+        }
     }
 
-    hr = m_projectStore->Open (scope, opened, notices);
+    m_context.AddConsoleLines (lines);
+
+    for (size_t i = first; i < scopes.size(); i++)
+    {
+        OpenLevel (scopes[i], (scopes[i].GetLevel() == ProjectLevel::Program) ? earlier : std::nullopt);
+    }
+
+    ApplyInnermostSettings();
+    RunStartupCommands (first);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::OpenLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::OpenLevel (const ProjectScope & scope, const std::optional<DebugProject> & earlier)
+{
+    Level                     level;
+    std::vector<std::string>  notices;
+    std::vector<std::string>  failures;
+    HRESULT                   hr = S_OK;
+
+
+
+    hr = m_projectStore->Open (scope, level.project, notices);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    ConsoleLinks::LinkFiles (notices, { TextEncoding::WideToNarrow (opened.filePath) });
+    ConsoleLinks::LinkFiles (notices, { TextEncoding::WideToNarrow (level.project.filePath) });
+
+    if (level.project.isNew && earlier.has_value())
+    {
+        CopyItems (*earlier, level.project);
+    }
+
+    if (!level.project.isNew)
+    {
+        level.saved = GetText (level.project);
+    }
+
+    {
+        std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+        level.project.ApplyItems (GetSession(), failures);
+    }
+
+    for (const std::string & failure : failures)
+    {
+        notices.push_back ("Not restored: " + failure);
+    }
+
+    notices.insert (notices.begin(), GetLevelLine (level.project.isNew ? "Started" : "Opened", level.project));
+    m_levels.push_back (std::move (level));
     m_context.AddConsoleLines (notices);
-
-    isNew = opened.engineScript.empty() && opened.symbolFiles.empty() && opened.windowStrings.empty() && opened.startupCommands.empty();
-
-    if (isNew)
-    {
-        if (isSibling)
-        {
-            ClearItems();
-        }
-
-        Capture (opened);
-
-        m_project    = opened;
-        m_hasProject = true;
-        m_projectSaved.clear();
-        Publish();
-
-        m_context.AddConsoleLines ({ std::format ("Started a debug project for {}", ConsoleLinks::LinkFileName (scope.label, TextEncoding::WideToNarrow (GetScopeFilePath (scope)))) });
-
-        if (isSibling && DebugProjectMerge::HasItems (old))
-        {
-            m_merge.Offer (old, scope.label, m_project.engineScript);
-        }
-
-        return;
-    }
-
-    Apply (opened);
-    m_restoredScope = GetScope();
-
-    if (isOffer)
-    {
-        m_merge.Offer (old, m_project.scope.label, m_project.engineScript);
-    }
 }
 
 
@@ -444,15 +355,37 @@ void ShellDebugProject::Sync()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::IsProgram
+//  ShellDebugProject::CopyItems
 //
-//  Whether the scope is a program's: a debug file's or a binary's.
+//  The program's items for another one with no file. A symbol table with the
+//  file loaded with the new program is passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDebugProject::IsProgram (const ProjectScope & scope)
+void ShellDebugProject::CopyItems (const DebugProject & from, DebugProject & to)
 {
-    return scope.kind == ProjectScopeKind::DebugFile || scope.kind == ProjectScopeKind::Binary;
+    DebugProject  copy = from;
+
+
+
+    copy.scope           = to.scope;
+    copy.filePath        = to.filePath;
+    copy.isAutomatic     = to.isAutomatic;
+    copy.isNew           = to.isNew;
+    copy.isUnreadable    = to.isUnreadable;
+    copy.startupCommands = {};
+    copy.settings        = {};
+    copy.windowStrings   = {};
+    copy.rangeSets.clear();
+    copy.disassemblyOptions.clear();
+    copy.breakpointUndo.clear();
+
+    std::erase_if (copy.symbolFiles, [this] (const DebugProject::SymbolFile & file)
+    {
+        return GetSession().GetFiles().GetTableLevel (file.table) == ProjectLevel::Program;
+    });
+
+    to = std::move (copy);
 }
 
 
@@ -461,26 +394,116 @@ bool ShellDebugProject::IsProgram (const ProjectScope & scope)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::ClearItems
+//  ShellDebugProject::RemoveFrom
 //
-//  Clears the breakpoints, watches, zero-page pointers and bookmarks, and
-//  the breakpoint undo history that refers to them.
+//  The items of the open levels from one inward, the innermost first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::ClearItems()
+void ShellDebugProject::RemoveFrom (size_t first, std::vector<std::string> & failures)
 {
     std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
-    DebugSession               & session = m_context.GetDebugController()->GetSession();
 
 
 
-    for (const char * line : { "BPC *", "WC *", "ZPC *", "BMC *" })
+    for (size_t i = m_levels.size(); i > first; i--)
     {
-        (void) session.ExecuteLine (line, CommandMode::AppleWin);
+        DebugProject::RemoveItems (GetSession(), m_levels[i - 1].project.GetLevel(), failures);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::ApplyInnermostSettings
+//
+//  Its settings and the window's strings, which pass to the UI thread. A new
+//  level gets the ones in effect at its next save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::ApplyInnermostSettings()
+{
+    const DebugProject        & project = m_levels.back().project;
+    std::vector<std::string>    failures;
+
+
+
+    GetSession().GetLevels().SetInnermost (project.GetLevel());
+
+    if (!project.settings.empty())
+    {
+        {
+            std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+            project.ApplySettings (GetSession(), failures);
+            m_viewModel.GetState().GetCommands().SetBreakpointUndoText (GetSession(), project.breakpointUndo);
+        }
+
+        std::lock_guard<std::mutex>  lock (m_projectMutex);
+
+        m_projectWindowPending = project;
     }
 
-    m_viewModel.GetState().GetCommands().SetBreakpointUndoText (session, std::string());
+    for (std::string & failure : failures)
+    {
+        failure = "Not restored: " + failure;
+    }
+
+    m_context.AddConsoleLines (failures);
+    m_viewModel.MarkDirty();
+    Publish();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::RunStartupCommands
+//
+//  The commands of each level from one inward, through the console, so their
+//  lines appear as if typed. What a level's commands add is that level's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::RunStartupCommands (size_t first)
+{
+    ProgramStarts             before = m_machine.GetStartMonitor().GetStarts();
+    std::vector<std::string>  lines;
+
+
+
+    for (size_t i = first; i < m_levels.size(); i++)
+    {
+        GetSession().GetLevels().SetInnermost (m_levels[i].project.GetLevel());
+
+        for (const DebugProject::StartupCommand & command : m_levels[i].project.startupCommands)
+        {
+            std::vector<std::string>  echoed;
+
+            {
+                std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+                echoed = m_viewModel.GetState().GetCommands().ExecuteConsoleLine (GetSession(), command.text, command.mode);
+            }
+
+            DebuggerViewCommands::AddCommandGap (echoed);
+            lines.insert (lines.end(), echoed.begin(), echoed.end());
+        }
+    }
+
+    if (m_machine.GetStartMonitor().GetStarts() != before)
+    {
+        m_startupStarts = m_machine.GetStartMonitor().GetStarts();
+    }
+
+    GetSession().GetLevels().SetInnermost (m_levels.back().project.GetLevel());
+    m_context.AddConsoleLines (lines);
 }
 
 
@@ -497,7 +520,8 @@ void ShellDebugProject::ClearItems()
 
 bool ShellDebugProject::TryAllowSwitch (const ProjectScope & scope)
 {
-    bool  wasHeld = m_switchGuard.IsHeld();
+    bool         wasHeld = m_switchGuard.IsHeld();
+    std::string  open    = m_levels.back().project.scope.label;
 
 
 
@@ -508,9 +532,8 @@ bool ShellDebugProject::TryAllowSwitch (const ProjectScope & scope)
 
     if (!wasHeld)
     {
-        m_context.AddConsoleLines ({ std::format ("The debug project for {} and the one for {} each load a file that opens the other, so switching stops at {} "
-                                        "until the debug file, binary or machine changes.",
-                                        m_project.scope.label, scope.label, m_project.scope.label) });
+        m_context.AddConsoleLines ({ std::format ("The debug projects for {} and {} each start the other's program. Switching stopped at {} "
+                                                  "until another disk or program starts.", open, scope.label, open) });
     }
 
     return false;
@@ -522,51 +545,22 @@ bool ShellDebugProject::TryAllowSwitch (const ProjectScope & scope)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::Apply
+//  ShellDebugProject::GetLevelLine
 //
-//  The project's items into the session, its window strings passed to the
-//  UI thread, then its startup commands run in order, each in its mode.
+//  The console's line when a level changes: the word "project" linked to its
+//  file, and what it is for linked to that file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::Apply (const DebugProject & project)
+std::string ShellDebugProject::GetLevelLine (const std::string & verb, const DebugProject & project)
 {
-    std::vector<std::string>  failures;
-    std::vector<std::string>  lines;
-
-
-
-    {
-        std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
-
-
-
-        project.ApplyEngine (m_context.GetDebugController()->GetSession(), failures);
-        m_viewModel.GetState().GetCommands().SetBreakpointUndoText (m_context.GetDebugController()->GetSession(), project.breakpointUndo);
-    }
-
-    {
-        std::lock_guard<std::mutex>  lock (m_projectMutex);
-
-
-
-        m_projectWindowPending = project;
-    }
-
-    m_project      = project;
-    m_hasProject   = true;
-    m_projectSaved = project.ToJson (fs::path (project.filePath).parent_path().native());
-    Publish();
-
-    lines.push_back (GetProjectLine (project.scope, project.filePath, GetScopeFilePath (project.scope)));
-
-    for (const std::string & failure : failures)
-    {
-        lines.push_back ("Not restored: " + failure);
-    }
-
-    m_context.AddConsoleLines (lines);
-    RunStartupCommands();
+    return std::format ("{} the {} {} for {}: {} {}",
+                        verb,
+                        ProjectLevelNames::GetName (project.GetLevel()),
+                        ConsoleLinks::MakeLink ("project", TextEncoding::WideToNarrow (project.filePath)),
+                        ConsoleLinks::LinkFileName (project.scope.label, project.scope.path),
+                        project.breakpoints.size(),
+                        Utils::GetSingularOrPluralForm ((long long) project.breakpoints.size(), "breakpoint", "breakpoints"));
 }
 
 
@@ -575,37 +569,78 @@ void ShellDebugProject::Apply (const DebugProject & project)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDebugProject::RunStartupCommands
-//
-//  Each through the console, so its lines appear as if typed.
+//  ShellDebugProject::FindLevel
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::RunStartupCommands()
+ShellDebugProject::Level * ShellDebugProject::FindLevel (ProjectLevel level)
 {
-    std::vector<std::string>  lines;
+    auto  found = std::ranges::find_if (m_levels, [level] (const Level & each) { return each.project.GetLevel() == level; });
 
 
 
-    for (const DebugProject::StartupCommand & command : m_project.startupCommands)
-    {
-        std::vector<std::string>  echoed;
+    return (found != m_levels.end()) ? &*found : nullptr;
+}
 
 
 
-        {
-            std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::GetSession
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugSession & ShellDebugProject::GetSession()
+{
+    return m_context.GetDebugController()->GetSession();
+}
 
 
 
-            echoed = m_viewModel.GetState().GetCommands().ExecuteConsoleLine (m_context.GetDebugController()->GetSession(), command.text, command.mode);
-        }
 
-        DebuggerViewCommands::AddCommandGap (echoed);
-        lines.insert (lines.end(), echoed.begin(), echoed.end());
-    }
 
-    m_context.AddConsoleLines (lines);
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::GetText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ShellDebugProject::GetText (const DebugProject & project)
+{
+    return project.ToJson (fs::path (project.filePath).parent_path().native());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::TakeWord
+//
+//  The first word of a request, in upper case, taken off its front.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ShellDebugProject::TakeWord (std::string & text)
+{
+    size_t       end  = 0;
+    std::string  word;
+
+
+
+    text.erase (0, std::min (text.size(), text.find_first_not_of (" \t")));
+    end  = std::min (text.size(), text.find_first_of (" \t"));
+    word = text.substr (0, end);
+
+    text.erase (0, end);
+    text.erase (0, std::min (text.size(), text.find_first_not_of (" \t")));
+    text.erase (text.find_last_not_of (" \t") + 1);
+
+    std::ranges::transform (word, word.begin(), [] (char ch) { return (char) std::toupper ((unsigned char) ch); });
+    return word;
 }
 
 
@@ -616,52 +651,110 @@ void ShellDebugProject::RunStartupCommands()
 //
 //  ShellDebugProject::RunRequest
 //
-//  PROJECT, PROJECT SAVEAS file, PROJECT OPEN file and PROJECT MERGE, run
-//  inside the command. An OPEN or a MERGE changes the session, so it is
-//  made on the next service tick.
+//  PROJECT and its forms, run inside the command. An OPEN, a CLEAR or a MERGE
+//  changes the session, so it is made on the next service tick. SAVEAS and OPEN
+//  are for the innermost level unless one is specified.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
 {
-    std::string                 verb;
-    std::string                 path;
-    size_t                      split   = text.find_first_of (" \t");
-    std::vector<std::string>    notices;
-    DebugProject                opened;
-    const DebugProject        * reported = &m_project;
-    DebugSession              & session  = m_context.GetDebugController()->GetSession();
-    HRESULT                     hr       = S_OK;
+    std::string                  rest  = text;
+    std::string                  verb  = TakeWord (rest);
+    std::string                  after = rest;
+    std::optional<ProjectLevel>  level = ProjectLevelNames::TryParse (TakeWord (after));
+    Level                      * open  = nullptr;
 
 
 
-    verb = text.substr (0, split);
-    path = (split == std::string::npos) ? std::string() : text.substr (split + 1);
-    path.erase (0, std::min (path.size(), path.find_first_not_of (" \t")));
-    path.erase (path.find_last_not_of (" \t") + 1);
+    if (m_levels.empty())
+    {
+        reply.SetError (CommandStatus::Error, "no debug projects", "The folder for debug projects could not be made.");
+        return;
+    }
+
+    open = level.has_value() ? FindLevel (*level) : &m_levels.back();
+
+    if (level.has_value() && open == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "level not in effect", std::format ("There is no {} project in effect.", ProjectLevelNames::GetName (*level)));
+        return;
+    }
+
+    //  A file with no level before it.
+    if (verb == "SAVEAS" || verb == "OPEN")
+    {
+        rest = (level.has_value() && !after.empty()) ? after : rest;
+        open = (level.has_value() && !after.empty()) ? open  : &m_levels.back();
+    }
+
+    if ((verb == "SAVEAS" || verb == "OPEN") && !rest.empty())
+    {
+        RunFileRequest (verb, rest, *open, reply);
+    }
+    else if (verb == "MERGE" && rest.empty())
+    {
+        m_isMergeOwed = true;
+    }
+    else if (verb == "NEW" && level.has_value() && after.empty())
+    {
+        GetSession().GetLevels().SetNewItemLevel (*level);
+    }
+    else if (verb == "CLEAR" && level.has_value() && after.empty())
+    {
+        m_toClear = *level;
+    }
+    else if (verb == "KEEP" && level.has_value() && !after.empty())
+    {
+        RunKeep (after, *level, reply);
+    }
+    else if (!verb.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        "PROJECT takes SAVEAS [level] file, OPEN [level] file, KEEP level item, NEW level, CLEAR level, MERGE, or nothing.");
+    }
+
+    if (reply.status == CommandStatus::Ok)
+    {
+        ReportLevels (reply);
+        Publish();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::RunFileRequest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::RunFileRequest (const std::string & verb, std::string path, Level & level, Reply & reply)
+{
+    std::vector<std::string>  notices;
+    DebugProject              opened;
+    HRESULT                   hr      = S_OK;
+    DebugHostFiles          & files   = GetSession().GetHostFiles();
+    bool                      isWrite = verb == "SAVEAS";
+
+
 
     if (path.size() >= 2 && path.front() == '"' && path.back() == '"')
     {
         path = path.substr (1, path.size() - 2);
     }
 
-    std::ranges::transform (verb, verb.begin(), [] (char ch) { return (char) std::toupper ((unsigned char) ch); });
-
-    if (!m_hasProject)
-    {
-        reply.SetError (CommandStatus::Error, "no debug projects", "The folder for debug projects could not be made.");
-        return;
-    }
-
-    if (!path.empty() && !session.GetHostFiles().CheckHostAccess (session.GetHostFiles().ResolvePath (path), verb == "SAVEAS" ? HostAccess::Write : HostAccess::Read, reply))
+    if (!files.CheckHostAccess (files.ResolvePath (path), isWrite ? HostAccess::Write : HostAccess::Read, reply))
     {
         return;
     }
 
-    if (verb == "SAVEAS" && !path.empty())
+    if (isWrite)
     {
-        Capture (m_project);
-        hr = m_projectStore->SaveAs (m_project, m_context.GetDebugController()->GetSession().GetHostFiles().ResolvePath (path));
+        Capture (level.project);
+        hr = m_projectStore->SaveAs (level.project, files.ResolvePath (path));
 
         if (FAILED (hr))
         {
@@ -669,36 +762,336 @@ void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
             return;
         }
 
-        m_projectSaved = m_project.ToJson (fs::path (m_project.filePath).parent_path().native());
+        level.saved = GetText (level.project);
         Publish();
-    }
-    else if (verb == "OPEN" && !path.empty())
-    {
-        hr = m_projectStore->OpenFile (m_context.GetDebugController()->GetSession().GetHostFiles().ResolvePath (path), opened, notices);
-
-        if (FAILED (hr) || !notices.empty())
-        {
-            reply.SetError (CommandStatus::Error, "not a debug project", notices.empty() ? std::format ("{} could not be read.", path) : notices.front());
-            return;
-        }
-
-        opened.scope    = m_project.scope;
-        m_projectToOpen = opened;
-        reported        = &*m_projectToOpen;
-    }
-    else if (verb == "MERGE" && path.empty())
-    {
-        m_merge.MarkOwed();
-    }
-    else if (!verb.empty())
-    {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "PROJECT takes SAVEAS file, OPEN file or MERGE, or nothing.");
         return;
     }
 
-    reply.data = ProjectData { ProjectScope::GetKindName (reported->scope.kind), reported->scope.key, reported->scope.label,
-                               TextEncoding::WideToNarrow (reported->filePath), reported->isAutomatic };
-    reply.files.push_back (TextEncoding::WideToNarrow (reported->filePath));
+    hr = m_projectStore->OpenFile (files.ResolvePath (path), opened, notices);
+
+    if (FAILED (hr) || !notices.empty())
+    {
+        reply.SetError (CommandStatus::Error, "not a debug project", notices.empty() ? std::format ("{} could not be read.", path) : notices.front());
+        return;
+    }
+
+    opened.scope = level.project.scope;
+    m_toOpen     = opened;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::RunKeep
+//
+//  Items by kind and number moved to a level: BP, W, BM or ZP with one number
+//  or more, SKIP with a range or a routine, DATA with an address, or SYM with a
+//  table.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::RunKeep (std::string text, ProjectLevel level, Reply & reply)
+{
+    DebugSession              & session = GetSession();
+    std::string                 kind    = TakeWord (text);
+    std::vector<std::string>    missing;
+    std::string                 word;
+
+
+
+    if (text.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "After the level, type the item to move, such as BP 5. Items: BP, W, BM, ZP, SKIP, DATA, and SYM.");
+        return;
+    }
+
+    while (!text.empty())
+    {
+        word = TakeWord (text);
+
+        if (!TryKeep (session, kind, word, level))
+        {
+            missing.push_back (word);
+        }
+    }
+
+    if (!missing.empty())
+    {
+        reply.SetError (CommandStatus::Error, "item not found", std::format ("There is no {} {}.", kind, missing.front()));
+    }
+
+    session.OnStopConditionsChanged();
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::TryKeep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebugProject::TryKeep (DebugSession & session, const std::string & kind, const std::string & word, ProjectLevel level)
+{
+    std::map<std::string, WatchTable *>  tables  = { { "W", &session.GetWatches() }, { "BM", &session.GetBookmarks() }, { "ZP", &session.GetZeroPage() } };
+    SymbolTableId                        table   = SymbolTableId::User;
+    Word                                 address = 0;
+    const char                         * hex     = word.c_str() + (word.starts_with ('$') ? 1 : 0);
+    int                                  id      = -1;
+    const char                         * end     = word.data() + word.size();
+    bool                                 isId    = std::from_chars (word.data(), end, id).ptr == end;
+
+
+
+    if (kind == "BP")
+    {
+        return isId && (session.GetBreakpoints().TrySetLevel (id, level) || session.GetWatchpoints().TrySetLevel (id, level));
+    }
+
+    if (tables.contains (kind))
+    {
+        return isId && tables[kind]->TrySetLevel (id, level);
+    }
+
+    if (kind == "SYM")
+    {
+        return SymbolTable::TryGetTableId (word, table) && session.GetFiles().TrySetLoadLevel (table, level);
+    }
+
+    if (kind == "SKIP")
+    {
+        for (const StepFilterEntry & entry : session.GetStepFilter().GetEntries())
+        {
+            std::string  range = std::format ("{}.{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
+
+
+
+            if (_stricmp (entry.name.c_str(), word.c_str()) == 0 || _stricmp (range.c_str(), word.c_str()) == 0)
+            {
+                return session.GetStepFilter().TrySetLevel (entry.first, entry.last, level);
+            }
+        }
+    }
+
+    return kind == "DATA" && std::from_chars (hex, end, address, 16).ptr == end && session.GetDataBlocks().TrySetLevel (address, level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::GetProjects
+//
+//  The levels in effect, with the count of each one's items now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProjectData ShellDebugProject::GetProjects()
+{
+    ProjectData  data;
+
+
+
+    for (const Level & level : m_levels)
+    {
+        const DebugProject  & project = level.project;
+        ProjectData::Entry    entry;
+
+
+
+        entry.level       = project.GetLevel();
+        entry.scope       = ProjectScope::GetKindName (project.scope.kind);
+        entry.key         = project.scope.key;
+        entry.label       = project.scope.label;
+        entry.file        = TextEncoding::WideToNarrow ((m_toOpen.has_value() && m_toOpen->scope == project.scope) ? m_toOpen->filePath : project.filePath);
+        entry.isAutomatic = (m_toOpen.has_value() && m_toOpen->scope == project.scope) ? m_toOpen->isAutomatic : project.isAutomatic;
+        entry.items       = DebugProject::CountItems (GetSession(), entry.level);
+
+        data.levels.push_back (std::move (entry));
+    }
+
+    data.newItems = GetSession().GetLevels().GetNewItemLevel();
+    return data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::ReportLevels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::ReportLevels (Reply & reply)
+{
+    ProjectData  data = GetProjects();
+
+
+
+    for (const ProjectData::Entry & entry : data.levels)
+    {
+        reply.files.push_back (entry.file);
+    }
+
+    reply.data = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::OpenRequested
+//
+//  A PROJECT OPEN: the level's items are the file's. The levels inside it are
+//  put back over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::OpenRequested()
+{
+    DebugProject              opened = std::move (*m_toOpen);
+    std::vector<std::string>  lines;
+    Level                   * level  = FindLevel (opened.GetLevel());
+    size_t                    index  = 0;
+    bool                      isLast = false;
+
+
+
+    m_toOpen.reset();
+
+    //  The disk or program changed first.
+    if (level == nullptr || level->project.scope != opened.scope)
+    {
+        return;
+    }
+
+    Save();
+    index  = (size_t) (level - m_levels.data());
+    isLast = index + 1 == m_levels.size();
+    RemoveFrom (index, lines);
+
+    level->project = std::move (opened);
+    level->saved   = GetText (level->project);
+
+    {
+        std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+        for (size_t i = index; i < m_levels.size(); i++)
+        {
+            m_levels[i].project.ApplyItems (GetSession(), lines);
+        }
+    }
+
+    for (std::string & line : lines)
+    {
+        line = "Not restored: " + line;
+    }
+
+    lines.insert (lines.begin(), GetLevelLine ("Opened", level->project));
+    m_context.AddConsoleLines (lines);
+
+    if (isLast)
+    {
+        ApplyInnermostSettings();
+        RunStartupCommands (index);
+    }
+
+    m_viewModel.MarkDirty();
+    Publish();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::ClearRequested
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::ClearRequested()
+{
+    ProjectLevel              level = *std::exchange (m_toClear, std::nullopt);
+    std::vector<std::string>  failures;
+
+
+
+    {
+        std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+        DebugProject::RemoveItems (GetSession(), level, failures);
+    }
+
+    if (Level * open = FindLevel (level))
+    {
+        //  A file that could not be loaded goes too.
+        open->project.symbolFiles.clear();
+    }
+
+    m_context.AddConsoleLines (failures);
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebugProject::Merge
+//
+//  The items of the levels that ended at the last change, which the session
+//  doesn't have, added to the same level, or to the innermost when that level
+//  is not in effect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugProject::Merge()
+{
+    std::vector<std::string>  lines;
+    int                       added = 0;
+
+
+
+    if (m_levels.empty())
+    {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex>  viewLock (m_viewModel.GetLock());
+
+        for (const DebugProject & project : m_ended)
+        {
+            ProjectLevel  level = std::min (project.GetLevel(), m_levels.back().project.GetLevel());
+
+
+
+            added += project.AddMissingItems (GetSession(), (FindLevel (level) != nullptr) ? level : ProjectLevel::Machine, lines);
+        }
+    }
+
+    for (std::string & line : lines)
+    {
+        line = "Not added: " + line;
+    }
+
+    lines.insert (lines.begin(), std::format ("Added {} {} from the last debug project", added, Utils::GetSingularOrPluralForm (added, "item", "items")));
+    m_context.AddConsoleLines (lines);
+    m_viewModel.MarkDirty();
 }
 
 
@@ -709,9 +1102,10 @@ void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
 //
 //  ShellDebugProject::Capture
 //
-//  The session's items and the window's strings, as they are now, apart from
-//  the layout, which is the window's. Strings a switch passed to the UI
-//  thread, not yet applied to the window, are the project's.
+//  The session's items at the project's level, and for the innermost the
+//  settings and the window's strings, apart from the layout, which is the
+//  window's. Strings a switch passed to the UI thread, not yet applied to the
+//  window, are the project's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -721,11 +1115,18 @@ void ShellDebugProject::Capture (DebugProject & project)
 
 
 
+    project.CaptureItems (GetSession());
+
+    if (project.scope != m_levels.back().project.scope)
+    {
+        return;
+    }
+
     //  The breakpoint undo history changes only on the CPU thread, which this
     //  runs on, so reading it takes no view lock; a PROJECT command arrives
     //  here with that lock already taken.
     project.breakpointUndo = m_viewModel.GetState().GetCommands().GetBreakpointUndoText();
-    project.CaptureEngine (m_context.GetDebugController()->GetSession(), &m_context.GetDebugController()->GetHandlers().GetExecution());
+    project.CaptureSettings (GetSession(), &m_context.GetDebugController()->GetHandlers().GetExecution());
 
     if (m_projectWindowPending.has_value())
     {
@@ -774,7 +1175,6 @@ std::map<std::string, std::string> ShellDebugProject::GetWindowStrings() const
     strings["soundLogOptions"] = m_settings.soundLogOptions;
     strings["serialLogOptions"]  = m_settings.serialLogOptions;
     strings["networkLogOptions"] = m_settings.networkLogOptions;
-    strings["driveLogOptions"] = m_settings.driveLogOptions;
     strings["dosLogOptions"] = m_settings.dosLogOptions;
     strings["memoryLogOptions"] = m_settings.memoryLogOptions;
     strings["interruptLogOptions"] = m_settings.interruptLogOptions;
@@ -807,7 +1207,6 @@ void ShellDebugProject::SetWindowStrings (const std::map<std::string, std::strin
         { "soundLogOptions", &m_settings.soundLogOptions },
         { "serialLogOptions",  &m_settings.serialLogOptions },
         { "networkLogOptions", &m_settings.networkLogOptions },
-        { "driveLogOptions", &m_settings.driveLogOptions },
         { "dosLogOptions", &m_settings.dosLogOptions },
         { "memoryLogOptions", &m_settings.memoryLogOptions },
         { "interruptLogOptions", &m_settings.interruptLogOptions },
@@ -844,50 +1243,47 @@ void ShellDebugProject::SetWindowStrings (const std::map<std::string, std::strin
 //
 //  ShellDebugProject::Save
 //
-//  CPU thread. Written only when the file's text would change; with
-//  `isKeepingSymbolFiles`, its symbol files are the ones last captured. The
-//  automatic project is the saved machine's, so a temporary machine doesn't
-//  write it. A project file the user opened or saved is written.
+//  CPU thread. Each level is written only when its file's text would change.
+//  The automatic projects are the saved machine's, so a temporary machine
+//  doesn't write them. A project file the user opened or saved is written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugProject::Save (bool isKeepingSymbolFiles)
+void ShellDebugProject::Save()
 {
-    std::vector<DebugProject::SymbolFile>  symbolFiles = m_project.symbolFiles;
-    std::string                            text;
-    HRESULT                                hr          = S_OK;
+    std::string  text;
+    HRESULT      hr = S_OK;
 
 
 
-    if (!m_hasProject || m_context.GetDebugController() == nullptr || m_projectStore == nullptr)
+    if (m_context.GetDebugController() == nullptr || m_projectStore == nullptr)
     {
         return;
     }
 
-    if (m_machine.GetConfig().isTemporary && m_project.isAutomatic)
+    for (Level & level : m_levels)
     {
-        return;
-    }
+        if (m_machine.GetConfig().isTemporary && level.project.isAutomatic)
+        {
+            //  Captured for PROJECT MERGE, and not written.
+            Capture (level.project);
+            continue;
+        }
 
-    Capture (m_project);
+        Capture (level.project);
+        text = GetText (level.project);
 
-    if (isKeepingSymbolFiles)
-    {
-        m_project.symbolFiles = std::move (symbolFiles);
-    }
+        if (text == level.saved)
+        {
+            continue;
+        }
 
-    text = m_project.ToJson (fs::path (m_project.filePath).parent_path().native());
+        hr = m_projectStore->Save (level.project);
 
-    if (text == m_projectSaved)
-    {
-        return;
-    }
-
-    hr = m_projectStore->Save (m_project);
-
-    if (SUCCEEDED (hr))
-    {
-        m_projectSaved = text;
+        if (SUCCEEDED (hr))
+        {
+            level.saved = text;
+        }
     }
 }
 
@@ -942,17 +1338,29 @@ bool ShellDebugProject::TakeWindowState()
 //
 //  ShellDebugProject::Publish
 //
-//  CPU thread: a copy of the open project for the window's dialogs.
+//  CPU thread: a copy of the innermost project for the window's dialogs, and
+//  the levels for its status bar and title.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugProject::Publish()
 {
-    std::lock_guard<std::mutex>  lock (m_projectMutex);
+    ProjectItemLevels                  & levels   = GetSession().GetLevels();
+    std::shared_ptr<const ProjectData>   projects = m_levels.empty() ? nullptr : std::make_shared<const ProjectData> (GetProjects());
 
 
 
-    m_projectCopy = m_project;
+    {
+        std::lock_guard<std::mutex>  lock (m_projectMutex);
+
+        m_projectCopy = m_levels.empty() ? std::nullopt : std::optional<DebugProject> (m_levels.back().project);
+    }
+
+    if (projects == nullptr || levels.GetProjects() == nullptr || *projects != *levels.GetProjects())
+    {
+        levels.SetProjects (std::move (projects));
+        m_viewModel.MarkDirty();
+    }
 }
 
 
@@ -1003,8 +1411,3 @@ void ShellDebugProject::SetStartupCommands (const std::vector<DebugProject::Star
 
     m_startupPending = commands;
 }
-
-
-
-
-

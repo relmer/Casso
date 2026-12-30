@@ -226,6 +226,177 @@ bool DxuiListRows::GetCheckRectPx (int row, size_t column, RECT & outRect) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListRows::FindTreeColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListRows::FindTreeColumn (int row) const
+{
+    if (row < 0 || row >= m_list.GetRowCount())
+    {
+        return -1;
+    }
+
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+    for (size_t c = 0; c < cells.size() && c < m_list.m_columns.size(); c++)
+    {
+        if (m_list.m_columns[c].visible && cells[c].treeDepth >= 0)
+        {
+            return (int) c;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetTreeDepth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListRows::GetTreeDepth (int row) const
+{
+    int  column = FindTreeColumn (row);
+
+
+
+    return column < 0 ? -1 : m_list.GetRowCells (row)[(size_t) column].treeDepth;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::TryGetChevronRectPx
+//
+//  The tree step the chevron is drawn in, just ahead of the text, and no
+//  narrower than the row is tall.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::TryGetChevronRectPx (int row, RECT & outRect) const
+{
+    int  column = m_list.IsItemsView() ? -1 : FindTreeColumn (row);
+    int  step   = m_list.GetTreeStepPx();
+    int  left   = 0;
+
+
+
+    if (column < 0 || m_list.GetRowCells (row)[(size_t) column].twisty == DxuiListViewTypes::Cell::Twisty::None || !m_list.GetCellRectPx (row, (size_t) column, outRect))
+    {
+        return false;
+    }
+
+    left          = outRect.left + m_list.m_columnSizing.GetCellPadLeftPx ((size_t) column) + m_list.GetRowCells (row)[(size_t) column].treeDepth * step;
+    outRect.right = left + step;
+    outRect.left  = outRect.right - (std::max) (step, m_list.GetRowHeightPx());
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::OnChevronPress
+//
+//  Returns whether the press was on a chevron. It selects nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::OnChevronPress (int lx, int ly, int row)
+{
+    RECT  chevron = {};
+    bool  isOpen  = false;
+
+
+
+    if (!m_list.m_onTreeToggled || !TryGetChevronRectPx (row, chevron) || PtInRect (&chevron, POINT { lx, ly }) == FALSE)
+    {
+        return false;
+    }
+
+    isOpen = m_list.GetRowCells (row)[(size_t) FindTreeColumn (row)].twisty == DxuiListViewTypes::Cell::Twisty::Expanded;
+    m_list.m_onTreeToggled (row, !isOpen);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::OnTreeKey
+//
+//  As in a tree view: Right opens a closed row, and goes from an open one to
+//  its first child. Left closes an open row, and goes from any other to its
+//  parent. Returns whether the keyboard is on a tree's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::OnTreeKey (bool isLeft)
+{
+    int                                    row    = m_list.m_selectedRow;
+    int                                    depth  = GetTreeDepth (row);
+    int                                    target = -1;
+    DxuiListViewTypes::Cell::Twisty        twisty = DxuiListViewTypes::Cell::Twisty::None;
+
+
+
+    if (!m_list.m_onTreeToggled || m_list.IsItemsView() || m_list.m_focusGroup >= 0 || depth < 0)
+    {
+        return false;
+    }
+
+    twisty = m_list.GetRowCells (row)[(size_t) FindTreeColumn (row)].twisty;
+
+    if (twisty == (isLeft ? DxuiListViewTypes::Cell::Twisty::Expanded : DxuiListViewTypes::Cell::Twisty::Collapsed))
+    {
+        m_list.m_onTreeToggled (row, !isLeft);
+        return true;
+    }
+
+    if (!isLeft && twisty == DxuiListViewTypes::Cell::Twisty::Expanded && GetTreeDepth (row + 1) > depth)
+    {
+        target = row + 1;
+    }
+
+    for (int above = row - 1; isLeft && above >= 0 && target < 0 && GetTreeDepth (above) >= 0; above--)
+    {
+        target = GetTreeDepth (above) < depth ? above : -1;
+    }
+
+    if (target >= 0)
+    {
+        m_list.SetSelectedRow (target);
+
+        if (m_list.m_onSelectionChanged)
+        {
+            m_list.m_onSelectionChanged (target);
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListRows::ToggleChecks
 //
 //  Space toggles the check boxes of the selected rows: each row's first
@@ -984,6 +1155,10 @@ void DxuiListRows::Paint (
         DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov && !isLit, m_list.m_listFocused);
         size_t                                        lastColumn = 0;
         float                                         rowInsetY  = boxInsetY;
+        bool                                          isJoinedUp = isSel && IsSelectionJoined (r, r - 1);
+        bool                                          isJoinedDn = isSel && IsSelectionJoined (r, r + 1);
+        float                                         boxTop     = 0.0f;
+        float                                         boxBottom  = 0.0f;
         CellSpot                                      place;
 
         //  In a selection of several rows, the row the keyboard is on has the
@@ -1021,6 +1196,15 @@ void DxuiListRows::Paint (
         //  one is the row's whole height; inset, the box was taller than the fill.
         rowInsetY = std::ranges::any_of (cells, [] (const DxuiListViewTypes::Cell & cell) { return cell.check != DxuiListViewTypes::Cell::Check::None; }) ? 0.0f : boxInsetY;
 
+        boxTop    = ry + (isJoinedUp ? 0.0f : rowInsetY);
+        boxBottom = ry + thisH - (isJoinedDn ? 0.0f : rowInsetY);
+
+        //  Under the row's fill, so a selected row has the selection's.
+        if (m_list.IsRowMarked (r))
+        {
+            painter.FillRect (x, ry, layoutW, thisH, (m_list.m_markedRowsArgb & 0x00FFFFFFu) | s_kRowMarkTintAlpha);
+        }
+
         if (look.fill != 0)
         {
             if (m_list.m_rowCornerDip > 0.0f)
@@ -1029,7 +1213,7 @@ void DxuiListRows::Paint (
             }
             else
             {
-                painter.FillRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, look.fill);
+                painter.FillRect (x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, look.fill);
             }
         }
 
@@ -1040,9 +1224,13 @@ void DxuiListRows::Paint (
                 painter.OutlineRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
                                             DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
+            else if (r != m_list.m_selectedRow && (isJoinedUp || isJoinedDn))
+            {
+                PaintJoinedOutline (painter, x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, isJoinedUp, isJoinedDn, look.edge);
+            }
             else
             {
-                painter.OutlineRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+                painter.OutlineRect (x + boxL, boxTop, boxW - boxL, boxBottom - boxTop, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
         }
 
@@ -1084,6 +1272,8 @@ void DxuiListRows::Paint (
                 break;
             }
         }
+
+        PaintRowMark (painter, r, x, ry, layoutW, thisH);
     }
 
     if (clipped)
@@ -1091,6 +1281,143 @@ void DxuiListRows::Paint (
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
         painter.PopClip();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintRowMark
+//
+//  The bar at the left edge of a marked row, and the line where its range
+//  begins or ends, or the line where a range with no rows is. Drawn over the
+//  row's fill and outline, so a selected row has its mark too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintRowMark (
+    IDxuiPainter  & painter,
+    int             row,
+    float           left,
+    float           top,
+    float           width,
+    float           height) const
+{
+    float  bar  = m_list.m_scaler.ToPxf (s_kRowMarkBarDip);
+    float  line = (std::max) (std::round (m_list.m_scaler.ToPxf (s_kRowMarkLineDip)), 1.0f);
+
+
+
+    if (IsEmptyRangeAt (row))
+    {
+        painter.FillRect (left, top, width, line, m_list.m_markedRowsArgb);
+        painter.FillRect (left, top, bar, height / 2.0f, m_list.m_markedRowsArgb);
+    }
+
+    if (row + 1 == m_list.GetRowCount() && IsEmptyRangeAt (row + 1))
+    {
+        painter.FillRect (left, top + height - line, width, line, m_list.m_markedRowsArgb);
+        painter.FillRect (left, top + height / 2.0f, bar, height / 2.0f, m_list.m_markedRowsArgb);
+    }
+
+    if (!m_list.IsRowMarked (row))
+    {
+        return;
+    }
+
+    painter.FillRect (left, top, bar, height, m_list.m_markedRowsArgb);
+
+    if (!m_list.IsRowMarked (row - 1))
+    {
+        painter.FillRect (left, top, width, line, m_list.m_markedRowsArgb);
+    }
+
+    if (!m_list.IsRowMarked (row + 1))
+    {
+        painter.FillRect (left, top + height - line, width, line, m_list.m_markedRowsArgb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsEmptyRangeAt
+//
+//  Whether a marked range with no rows is above a row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::IsEmptyRangeAt (int row) const
+{
+    return std::ranges::binary_search (m_list.m_markedRows, std::pair<int, int> (row, row));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSelectionJoined
+//
+//  Whether a selected row's fill runs into the next row's, so a selection of
+//  several rows is one block. Explorer's rows have a gap between them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::IsSelectionJoined (int row, int neighbor) const
+{
+    int  line  = m_list.m_grouping.GetLineOfRow (row);
+    int  other = 0;
+
+
+
+    if (m_list.m_explorerDetails || !m_list.m_multiSelect || neighbor < 0 || neighbor >= m_list.GetRowCount() || !m_list.IsRowSelected (neighbor))
+    {
+        return false;
+    }
+
+    other = m_list.m_grouping.GetLineOfRow (neighbor);
+
+    return other >= 0 && std::abs (other - line) == 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintJoinedOutline
+//
+//  The outline of a selected row without the sides it has in common with the
+//  selected rows next to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintJoinedOutline (IDxuiPainter & painter, float left, float top, float width, float height, bool isJoinedUp, bool isJoinedDown, uint32_t argb) const
+{
+    float  edge = DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f));
+
+
+
+    painter.FillRect (left,                top, edge, height, argb);
+    painter.FillRect (left + width - edge, top, edge, height, argb);
+
+    if (!isJoinedUp)
+    {
+        painter.FillRect (left, top, width, edge, argb);
+    }
+
+    if (!isJoinedDown)
+    {
+        painter.FillRect (left, top + height - edge, width, edge, argb);
     }
 }
 
@@ -1234,11 +1561,14 @@ void DxuiListRows::PaintCell (
         iconShift = (float) (scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx());
     }
 
-    if (cell.swatch != 0)
+    if (cell.swatch != 0 || cell.hasSwatchSpace)
     {
         float  swatchPx = scaler.ToPxf ((float) DxuiListColumns::s_kCellSwatchDip);
 
-        painter.FillRect (place.left + padL + iconShift, place.top + std::round ((place.height - swatchPx) * 0.5f), swatchPx, swatchPx, cell.swatch);
+        if (cell.swatch != 0)
+        {
+            painter.FillRect (place.left + padL + iconShift, place.top + std::round ((place.height - swatchPx) * 0.5f), swatchPx, swatchPx, cell.swatch);
+        }
 
         iconShift += swatchPx + scaler.ToPxf ((float) DxuiListColumns::s_kCellIconGapDip);
     }
@@ -1296,10 +1626,11 @@ void DxuiListRows::PaintCell (
     // Muted ranges, colored ranges and matches: the text is drawn a run at a
     // time, each run placed by measuring the text before it. Text with muted
     // ranges that is wider than its column ends in an ellipsis and is noted for
-    // a tip, as below, except in a fixed-width list.
+    // a tip, as below, except in a fixed-width list. In a column with its cut
+    // chosen, any text does, in either face.
     if ((!cell.dimRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
     {
-        if (!cell.dimRanges.empty() && !m_list.m_monospace)
+        if (m_list.m_columns[c].elide != DxuiElide::None || (!cell.dimRanges.empty() && !m_list.m_monospace))
         {
             std::wstring  shown = DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, DxuiElide::Tail);
 
@@ -1326,15 +1657,16 @@ void DxuiListRows::PaintCell (
     //  rather than being cut through a letter, unless the column or cell cuts
     //  it another way or the list wraps it. A fixed-width list, a hex dump or
     //  a disassembly, is cut at the column's edge as a text editor's is, and
-    //  its cells are not measured on every paint. A cell cut short is noted,
-    //  for a tip with its full text.
+    //  its cells are not measured on every paint, unless the column has its cut
+    //  chosen. A cell cut short is noted, for a tip with its full text.
     {
         DxuiElide     mode    = (cell.elide != DxuiElide::None) ? cell.elide
                               : (m_list.m_columns[c].elide != DxuiElide::None) ? m_list.m_columns[c].elide : DxuiElide::Tail;
         bool          isWrap  = IsWrappedCell (c, cell);
         bool          isTall  = place.height > place.lineH;
         float         linePad = (place.lineH - m_wrapLinePx) / 2.0f;
-        std::wstring  shown   = (isWrap || m_list.m_monospace) ? cell.text : DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, mode);
+        bool          isCut   = isWrap || (m_list.m_monospace && m_list.m_columns[c].elide == DxuiElide::None);
+        std::wstring  shown   = isCut ? cell.text : DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, mode);
 
 
 

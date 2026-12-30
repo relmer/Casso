@@ -196,6 +196,7 @@ public:
     void  ApplyTheme       (const DxuiTheme * theme);
     void  ApplyKeyMap      (const DxuiKeyMap * map);
     void  HideAll          ();
+    void  RelayoutWindows  ();
     void  PollCaptionDrags ();
     void  InvalidateAll    ();
     void  Tick             (int64_t now);

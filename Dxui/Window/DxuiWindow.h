@@ -331,7 +331,11 @@ public:
     const IDxuiTheme  * GetTheme           () const { return m_theme; }
     void                SetTitle           (const std::wstring & title, size_t markAt = std::wstring::npos);
     void                SetTitle           (const std::wstring & title, const std::vector<size_t> & marks);
-    void                SetTitleChips      (const std::vector<DxuiTitleChip> & chips);
+
+    //  For a window whose controls use the middle button; by default its
+    //  presses and drags are not dispatched.
+    void  SetMiddleButtonUsed (bool isUsed) { m_mouse.SetMiddleButtonUsed (isUsed); }
+    void  SetTitleChips       (const std::vector<DxuiTitleChip> & chips);
 
     //  The icon for the taskbar, Alt+Tab and the caption's top left corner.
     static constexpr int  kCaptionIconPx = 32;
@@ -546,7 +550,6 @@ protected:
     //  A release is passed to OnWindowKeyUp unless a walkthrough is open.
     DxuiMessageResult  OnKeyUp          (WPARAM vk, LPARAM lParam) final;
 
-
 protected:
     //
     //  The walkthrough's hooks. GetWalkthroughBoundsPx returns the rectangle
@@ -574,6 +577,8 @@ private:
 
     void               AttachSource     ();
     DxuiMessageResult  OnLButtonDown    (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnMButtonDown    (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnMButtonUp      (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnXButtonUp      (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseMove      (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseWheel     (WPARAM wParam, LPARAM lParam, bool horizontal) override;
@@ -581,8 +586,8 @@ private:
     DxuiMessageResult  OnKeyDown        (WPARAM vk, LPARAM lParam) override;
     DxuiMessageResult  OnChar           (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnSetCursor      (WORD hitTest) override;
-    DxuiMessageResult  OnSetFocus       () override;
-    DxuiMessageResult  OnKillFocus      () override;
+    DxuiMessageResult  OnSetFocus       () final;
+    DxuiMessageResult  OnKillFocus      () final;
     DxuiMessageResult  OnCancelMode     () override;
     DxuiMessageResult  OnEnable         (bool enabled) override { OnWindowEnabled (enabled); return DxuiMessageResult::NotHandled; }
     DxuiMessageResult  OnCaptureChanged (HWND newCapture) override;

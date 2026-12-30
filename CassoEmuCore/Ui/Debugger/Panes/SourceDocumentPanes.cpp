@@ -522,6 +522,7 @@ SourceDocumentGroup::SourceDocumentGroup (const DebuggerPaneParts & parts) :
     m_paneFocus (parts.focus),
     m_paneTabs (parts.tabs),
     m_panePlaces (parts.places),
+    m_paneDialogs (parts.dialogs),
     m_paneCommands (parts.commands),
     m_latest (parts.latest),
     m_parts (parts)
@@ -592,16 +593,17 @@ void SourceDocumentGroup::Apply()
 
     if (source.has_value())
     {
-        loadedFor = source->debugFilePath + SourcePathList::Utf8ToWide (source->programKey);
+        loadedFor = source->debugFilePath + SourcePathList::Utf8ToWide (source->contentKey);
     }
 
     //  Another debug file closes the last one's documents. A loose file is
     //  no debug file's, so its document stays open.
     if (loadedFor != m_loadedFor)
     {
-        m_loadedFor  = loadedFor;
-        m_pcPlace    = { -1, 0 };
-        m_macroLevel = 0;
+        m_loadedFor    = loadedFor;
+        m_pcPlace      = { -1, 0 };
+        m_isPcFileOpen = false;
+        m_macroLevel   = 0;
 
         for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
         {
@@ -677,9 +679,9 @@ void SourceDocumentGroup::Apply()
 //
 //  A debug file the user loads opens the PC's file, or the file and line of
 //  `main` while the PC is in none of them and the program is C, or else its
-//  first file, and brings it to the front. In a C program the PC's line, or
-//  `main`'s, is put in the middle of the document. Later stops bring the PC's
-//  file forward.
+//  first file that is found, and brings it to the front. In a C program the
+//  PC's line, or `main`'s, is put in the middle of the document. Later stops
+//  bring the PC's file forward. With no file found, nothing opens.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -714,12 +716,20 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
         }
     }
 
-    if (fileId < 0)
+    if (fileId < 0 || !IsAvailable (fileId))
     {
-        fileId = source.files.front().id;
+        auto  found = std::ranges::find_if (source.files, [this] (const DebugSourceFile & each) { return IsAvailable (each.id); });
+
+        if (found == source.files.end())
+        {
+            return;
+        }
+
+        fileId = found->id;
+        line   = 0;
     }
 
-    Open (fileId, 0, false);
+    OpenDocument (fileId, 0, false);
 
     slot = m_files.Find (fileId);
 
@@ -744,8 +754,8 @@ void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
 //
 //  At each stop at a new place, the file the PC is in comes to the front,
 //  opened if it is not open yet -- the body's file while the body is on
-//  screen. At a stop with no source line after one with a line, the
-//  disassembly view following the PC comes to the front instead, which
+//  screen. At a stop with no source line, or whose file isn't found, after
+//  one with a document, the disassembly view following the PC comes to the front instead, which
 //  matters where the two are tabs of one group.
 //  A running machine moves nothing, so the documents do not churn under it.
 //
@@ -760,7 +770,7 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
 {
     const DebuggerViewSnapshot::SourceState & source  = *snapshot.source;
     std::pair<int, int>                       place   = SourceMacroPlaces::GetPlace (source, SourceMacroPlaces::GetMacroLevel (source, m_macroLevel));
-    bool                                      wasLine = m_pcPlace.first >= 0;
+    bool                                      wasOpen = m_isPcFileOpen;
     bool                                      isOpen  = (size_t) snapshot.followView < snapshot.codeOpen.size() && snapshot.codeOpen[(size_t) snapshot.followView];
     int                                       slot    = -1;
 
@@ -771,11 +781,12 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    m_pcPlace = place;
+    m_pcPlace      = place;
+    m_isPcFileOpen = place.first >= 0 && IsAvailable (place.first);
 
-    if (place.first < 0)
+    if (!m_isPcFileOpen)
     {
-        if (wasLine && m_hasFollowedPc && isOpen)
+        if (wasOpen && m_hasFollowedPc && isOpen)
         {
             m_paneTabs.ActivatePaneTab (DebuggerLayout::GetCodePaneId (snapshot.followView));
             m_paneLayout.RelayoutDock();
@@ -784,7 +795,7 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    Open (place.first, 0, false);
+    OpenDocument (place.first, 0, false);
 
     slot = m_files.Find (place.first);
 
@@ -804,11 +815,115 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
 //
 //  SourceDocumentGroup::Open
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::Open (int fileId, int line, bool activate)
+{
+    if (IsAvailable (fileId))
+    {
+        OpenDocument (fileId, line, activate);
+    }
+    else if (activate)
+    {
+        ReportMissing (fileId);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::IsAvailable
+//
+//  Whether a file has a document open, or its source is found. A file opened
+//  with no debug file record is in no list, and has its text already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceDocumentGroup::IsAvailable (int fileId) const
+{
+    const DebuggerViewSnapshot               * snapshot = m_latest.Get();
+    const DebuggerViewSnapshot::SourceState  * source   = (snapshot != nullptr && snapshot->source.has_value()) ? &*snapshot->source : nullptr;
+
+
+
+    if (m_files.Find (fileId) >= 0 || source == nullptr || m_windowHost == nullptr)
+    {
+        return true;
+    }
+
+    if (source->sampleText != nullptr && source->sampleText->contains (fileId))
+    {
+        return true;
+    }
+
+    for (const DebugSourceFile & record : source->files)
+    {
+        if (record.id == fileId)
+        {
+            return m_windowHost->FindDebuggerSource (record, source->debugFilePath, source->programKey).match != SourceMatch::NotFound;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::ReportMissing
+//
+//  A source the user asked for that isn't found, with a button that browses
+//  for it. The file picked opens as a dropped one does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::ReportMissing (int fileId)
+{
+    static constexpr int                      kBrowse = 100;
+    const DebuggerViewSnapshot::SourceState & source  = *m_latest.Get()->source;
+    std::wstring                              name;
+    int                                       answer  = IDCANCEL;
+
+
+
+    for (const DebugSourceFile & record : source.files)
+    {
+        if (record.id == fileId)
+        {
+            name = fs::path (SourcePathList::Utf8ToWide (record.name)).filename().wstring();
+        }
+    }
+
+    answer = m_paneDialogs.ShowMessageBox (m_paneRouting.GetOwnerHwnd(),
+                                           std::format (L"{} was not found. Browse for it, or drop it on the debugger window.", name),
+                                           L"Source file not found", MB_ICONINFORMATION,
+                                           { { L"Browse...", kBrowse }, { L"Cancel", IDCANCEL } }, kBrowse);
+
+    if (answer == kBrowse)
+    {
+        BrowseForSource();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::OpenDocument
+//
 //  The PC's file is never the one closed to make room.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SourceDocumentGroup::Open (int fileId, int line, bool activate)
+void SourceDocumentGroup::OpenDocument (int fileId, int line, bool activate)
 {
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     int                           keep     = snapshot != nullptr && snapshot->source.has_value() ? snapshot->source->fileId : -1;
@@ -968,7 +1083,7 @@ void SourceDocumentGroup::Restore (const DebuggerViewSnapshot & snapshot)
         {
             if (record.name == saved.name)
             {
-                Open (record.id, saved.line, false);
+                OpenDocument (record.id, saved.line, false);
             }
         }
     }
@@ -1052,7 +1167,7 @@ void SourceDocumentGroup::ShowLine (int fileId, int line)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SourceDocumentGroup::ShowPc()
+bool SourceDocumentGroup::ShowPc (bool isReported)
 {
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     std::pair<int, int>           place    = { -1, 0 };
@@ -1071,8 +1186,18 @@ bool SourceDocumentGroup::ShowPc()
         return false;
     }
 
-    Open     (place.first, 0, true);
-    ShowLine (place.first, place.second);
+    if (!IsAvailable (place.first))
+    {
+        if (isReported)
+        {
+            ReportMissing (place.first);
+        }
+
+        return false;
+    }
+
+    OpenDocument (place.first, 0, true);
+    ShowLine     (place.first, place.second);
     return true;
 }
 
@@ -1592,7 +1717,7 @@ void SourceDocumentGroup::ShowDropped (const std::wstring & path)
     }
 
     TakeOverLoose (path, source.files[(size_t) index].id);
-    Open (source.files[(size_t) index].id, 0, true);
+    OpenDocument (source.files[(size_t) index].id, 0, true);
 
     m_documents[(size_t) m_activeSlot]->GetModel().ShowDropped (lookup, index);
     Apply();

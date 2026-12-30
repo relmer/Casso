@@ -86,6 +86,13 @@ public:
     //  different image in a drive compare the same.
     static std::string  RemoveImages (const std::string & cards);
 
+    //  Write's text without the images and without the settings that change
+    //  with no power cycle: a Super Serial Card's connector and switches, a
+    //  parallel card's printer, the Uthernet II's settings, and the devices on
+    //  a //c's serial ports. The same cards produce the same text whatever
+    //  those settings are.
+    static std::string  RemoveLiveSettings (const std::string & cards);
+
     //  A machine config's JSON with its cards replaced by the ones in cards,
     //  which Write produced. Each slot in the result has the capabilityFlag and
     //  lockReason of the same slot in ioRoot.
@@ -93,7 +100,8 @@ public:
 
     //  Each slot (0 for the language card) and each machine port whose card
     //  differs between saved and current, both from Write, in slot order and
-    //  then port order. Empty when the cards are the same.
+    //  then port order. Empty when the cards are the same or differ only in
+    //  the Uthernet II's MAC address, a label that the chip doesn't read.
     static HRESULT  Compare (const std::string & saved, const std::string & current, std::vector<MachineCardChange> & outChanges);
 
     //  The changes a state load made to the machine's cards, as sentences for
@@ -136,13 +144,15 @@ private:
 
     static constexpr int  kFirstPortOrder = 100;
 
-    static HRESULT        GetPlaces     (const std::string & cards, std::vector<Place> & outPlaces);
-    static const Place  * FindPlace     (const std::vector<Place> & places, const std::string & key);
-    static std::string    Describe      (const JsonValue & entry);
-    static void           AddDevices    (const JsonValue & ports, std::vector<std::string> & ioNames);
-    static std::string    GetDeviceName (const std::string & device);
-    static JsonValue      WriteSlot     (const SlotConfig & slot);
-    static JsonValue      WritePorts    (const std::vector<PortConfig> & ports);
-    static JsonValue      WritePort     (const PortConfig & port);
-    static void           CopySlotRules (const JsonValue & oldSlots, JsonValue & ioSlots);
+    static HRESULT        GetPlaces       (const std::string & cards, std::vector<Place> & outPlaces);
+    static const Place  * FindPlace       (const std::vector<Place> & places, const std::string & key);
+    static std::string    GetComparedText (const JsonValue & entry);
+    static std::string    Describe        (const JsonValue & entry);
+    static void           AddDevices      (const JsonValue & ports, std::vector<std::string> & ioNames);
+    static std::string    GetDeviceName   (const std::string & device);
+    static JsonValue      WriteSlot       (const SlotConfig & slot);
+    static JsonValue      WritePorts      (const std::vector<PortConfig> & ports);
+    static JsonValue      WritePort       (const PortConfig & port);
+    static void           CopySlotRules   (const JsonValue & oldSlots, JsonValue & ioSlots);
+    static JsonValue      RemoveKeys      (const JsonValue & entry, std::initializer_list<const char *> keys);
 };

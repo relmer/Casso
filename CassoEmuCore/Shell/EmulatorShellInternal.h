@@ -195,12 +195,6 @@ static constexpr LPARAM  s_kAltContextLParamBit      = 0x20000000;
 static constexpr Byte    s_kPaddleAxisMin            = 0;
 static constexpr Byte    s_kPaddleAxisMax            = 255;
 
-// Host letter keys that double as the emulated joystick fire buttons in
-// "Map arrows to joystick" mode: X -> button 0 ($C061 / Open-Apple),
-// Z -> button 1 ($C062 / Closed-Apple).
-static constexpr WPARAM  s_kJoystickButton0Vk        = 'X';
-static constexpr WPARAM  s_kJoystickButton1Vk        = 'Z';
-
 // Paddle-mode mouse capture tuning. Relative motion over s_kPaddleSweepInches
 // of physical mouse travel (DPI-scaled) sweeps the paddle across its full
 // s_kPaddleRange; the value is held (no spring return) the way a real

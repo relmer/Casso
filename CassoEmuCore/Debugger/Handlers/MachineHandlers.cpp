@@ -362,7 +362,7 @@ void MachineHandlers::Exit (DebugSession & session, const DebugCommand & command
 
     if (!TryParseExit (command.text, request))
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "EXIT takes KEEP, REPLACE or ASK, and COPY, DISCARD or FAIL.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "EXIT takes KEEP, REPLACE, or ASK, and COPY, DISCARD, or FAIL.");
         return;
     }
 

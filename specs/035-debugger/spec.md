@@ -435,6 +435,22 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 
 - Q: Can the debugger stop when a program runs an undocumented opcode whose result differs between chips? -> A: Proposed as a stop option, off by default, for the NMOS 6502 only: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) and `TAS` ($9B). The stable undocumented opcodes do not stop. The 65C02 has no such opcodes, so the option is unavailable there. The owner has not yet decided whether it is built before or after 035 ships, and has not approved the command or the menu text. FR-444.
 
+### Session 2026-12-27 (owner decision: BASIC variables)
+
+- Q: Where are all the BASIC variables listed? -> A: In a BASIC variables tab, not under a heading in Watches. This replaces the answer of 2026-10-16. Autos lists the array elements the statement uses, and a watch's subscript can be an expression (FR-176).
+
+### Session 2026-12-28 (owner decisions on the walk of the logs, the profiler and the projects)
+
+- Q: Is a debug project for a debug file, or is a debug file part of a project? -> A: Part of one. A project is for the machine, the disk last booted and the program started from it or loaded from the host, as three levels in effect together. A symbol, debug or source file never chooses a project. This replaces the answer of 2026-10-09 on the signal, and FR-167, FR-169, FR-365 and FR-407. FR-490 to FR-502.
+- Q: Which disk is the project's? -> A: The disk last booted ("it might start from the HD, but I did PR number 6 to boot the disk"), not the disk in drive 1 at power-on. The machine is not part of the disk's key. FR-491.
+- Q: Does a program on a disk get a project apart from the disk's? -> A: Yes: the ProDOS system program last started, a file started with BRUN, and a BASIC program started with RUN or loaded with LOAD. BLOAD on the machine does not. Tapes do not. FR-492.
+- Q: Are the earlier project's items offered to the new one? -> A: No ("We don't need to bring items over, this is unreleased code"). `PROJECT MERGE` stays. Old project files are not converted. FR-495, FR-502.
+- Q: Which control does a pane with rows that expand use? -> A: One level of groups with columns is a grouped list. Several levels with no columns is a tree. Several levels with columns is a list with tree rows. Every pane uses the standard Dxui controls, and a missing feature is added to the control. FR-503, FR-504.
+- Q: Which color is sent data in the serial and network logs? -> A: The hotter one, since far more is received than sent. FR-509.
+- Q: Which unit is the serial and network graphs' position and width in? -> A: Time, with the bit time for a serial port, and cycles in the tooltip. FR-512.
+- Q: Which bytes does a disk log's hex view display? -> A: The bytes as they were at the row's time, for a read and for a write, correct in the Wayback Machine, with two writes of one block each displaying its data. The state file must not grow for it. FR-511.
+- Q: Which additions does the video log get? -> A: The resulting mode, the instruction that changed the switch, the beam's place in words, repeating changes collapsed, a lane graph, a picture of the frame, and optional rows for the reads a program times itself by, with no added storage in the state file. FR-514.
+
 ### Session 2026-12-22 (owner decisions: whole disk images in a machine state)
 
 - Q: Does a machine state have the whole image of a hard disk or a 3.5-inch disk? -> A: Yes, as it does for a 5.25-inch disk. A state loads with the image file missing. The rules for a changed file are in contracts/machine-state-file.md. FR-445.
@@ -3212,13 +3228,16 @@ either again.
   the line begins, and on a BASIC variable changing, stopping after the
   statement that changed it; the Breakpoints pane MUST show them with Kind
   "BASIC" and Trigger "Line" or "Variable change".
-- **FR-176**: The Watches pane MUST list BASIC variables: a variable or array
-  element added in the add row as Applesoft writes it (`A$`, `N%`,
-  `X(2,3)`), and, under a heading that expands, every simple variable (real,
-  integer and string) and array element with its value, decoded from the
-  interpreter's tables. A name's characters past the second MUST be dimmed,
-  since Applesoft reads only the first two. There is no separate BASIC
-  variables pane.
+- **FR-176**: The Watches pane MUST list the BASIC variables and array
+  elements added in the add row as Applesoft writes them (`A$`, `N%`,
+  `X(2,3)`, `S(I+1)`), with a subscript that is an expression evaluated at
+  each stop. The Autos pane MUST list the variables and array elements the
+  statement uses. The BASIC variables pane, a tab beside Watches, MUST list
+  every simple variable (real, integer and string) and array element with its
+  value, decoded from the interpreter's tables. It opens behind the tab in
+  front at the first stop in a BASIC program, and stays closed after the user
+  closes it. A name's characters past the second MUST be dimmed, since
+  Applesoft reads only the first two.
 - **FR-177**: While the machine is stopped in BASIC, the Call stack pane MUST
   list the active GOSUB returns and FOR loops (variable, limit, step and
   line); there is no separate BASIC stack pane. The debugger MUST be able to stop on
@@ -3691,8 +3710,7 @@ either again.
   back. The error of a failed UI action MUST appear where it was taken.
 - **FR-271**: The watch grid's columns MUST be ID, Watch and Value. An
   automatic row MUST read "Auto" in the ID column and a zero-page pointer
-  row ZPn; there MUST be no Automatic or Watches heading. The BASIC variables
-  group has its heading. This replaces FR-095's separator.
+  row ZPn; there MUST be no Automatic or Watches heading. This replaces FR-095's separator.
 - **FR-272**: An invalid watch entry MUST NOT be dropped silently: it MUST
   stay in edit with the error shown, and editing an existing watch to
   something invalid MUST be rejected, and the old watch MUST remain.
@@ -3853,7 +3871,10 @@ either again.
   the baud rate, from the cycle the byte started.
 - **FR-327**: A tip at the pointer on the serial graph MUST list the state of
   every line drawn: on or off for a control line, mark or space for a data
-  line.
+  line. In the tip, a line that is on or a byte in progress MUST be in its
+  color in the graph, and any other line dimmed. A vertical line at the
+  pointer MUST cross every lane. The network graph does the same for its
+  sockets.
 - **FR-328**: The debugger MUST have a network log: a lane for each W5100
   socket colored by its state (closed, listening, connecting, connected,
   closing) with bars for data in and out, each lane turned on and off by the
@@ -4748,6 +4769,143 @@ either again.
 - **FR-489**: When the history can't be cut after a Yes for a key, a paste, the
   game port, the mouse or the 80/40 switch, the input MUST be dropped as after a
   No, and the user MUST get the infobar of FR-483.
+- **FR-490**: A debug project MUST have three levels in effect together: the
+  machine's, the disk's and the program's. The breakpoints, data breakpoints,
+  watches, zero-page pointers, bookmarks, data directives, step filters and
+  symbol files of all three MUST apply at once. Each level MUST be saved in
+  a separate file. This replaces the single project of FR-167. Added
+  2026-12-28 (owner).
+- **FR-491**: The disk's level MUST be for the disk last booted: the disk in
+  the drive of the slot whose card's ROM last jumped to $0801, found by the
+  image file's path, with no machine in the key. Changing the disk without
+  booting it MUST NOT change the level. At a power cycle the level MUST stay
+  while that disk is in its drive, so a breakpoint in the boot code is set
+  before the boot. The machine MUST note each boot while the debugger is
+  closed. This replaces FR-407.
+- **FR-492**: The program's level MUST be for whichever came later: a file
+  loaded into memory from the host, found by its path (File > Load file into
+  memory, `BLOAD` of a host file, an ELF file, and a BASIC listing loaded
+  from the menu, with `BASICLOAD` or by a drop); or a program started from
+  the booted disk, found by the disk's path and the file's name (the ProDOS
+  system program last read to $2000 and started there, a file started with
+  `BRUN` under DOS 3.3 or BASIC.SYSTEM, and a BASIC program started with
+  `RUN` or loaded with `LOAD`). A command a program issues MUST count as a
+  typed one does. `BLOAD` on the machine and a tape MUST NOT change the
+  level. A boot or a power cycle MUST end the level of a file loaded from the
+  host.
+- **FR-493**: The machine's level MUST be for the machine type alone, and
+  MUST be the only level when no disk was booted and no program was loaded.
+- **FR-494**: A symbol file, a debug file and a source file MUST NOT choose
+  or switch a level. Each MUST be added to the innermost level in effect and
+  loaded again, by its path, when that level loads. A listed file that is
+  missing MUST add one console line and stay in the list. This replaces
+  FR-365 and the first signal of FR-167.
+- **FR-495**: A boot or a program start MUST replace only its level and the
+  levels inside it. It MUST take effect before the program's first
+  instruction runs, so a saved breakpoint at the program's entry stops. A
+  program's level with no saved file MUST start with the program-level items
+  in effect before the switch. Casso MUST NOT offer to bring the earlier
+  project's items over; `PROJECT MERGE` stays. This replaces FR-169.
+- **FR-496**: A new item MUST go to the level chosen in Keep new items for,
+  which starts at the innermost level in effect. A breakpoint at a ROM
+  address MUST go to the machine's level. A breakpoint on a source line or a
+  symbol MUST go to the level of its debug file. The command mode, the trace,
+  the profiler, the stopwatch and each other setting with one value MUST come
+  from the innermost level.
+- **FR-497**: An item of an outer level whose number is in use at an inner
+  level MUST take the next free number when the levels load. Undo and redo of
+  breakpoints and watches MUST work across the levels.
+- **FR-498**: A debug file, a binary and the source folders found for a
+  program MUST be matched by path, not by a hash of the file's content, so
+  that a rebuilt program has the project it had.
+- **FR-499**: A machine state MUST have the disk last booted and the program
+  last started or loaded. A launch that resumes the saved machine, and File >
+  Load state, MUST choose the levels from them.
+- **FR-500**: The debugger's status bar MUST show the levels in effect, as
+  the machine, the disk and the program in that order, and the window's title
+  MUST show the same in place of "booting". Its menu MUST list each level
+  with the count of its items, show its file in Explorer, save a copy and
+  clear its items, and MUST set Keep new items for. The Breakpoints, Watches,
+  Bookmarks, Step filters and Data blocks panes MUST show each item's level
+  in a Keep for column, and each Symbols heading MUST show its file's level.
+  A row's menu, for one row or several, and the breakpoint dialog MUST move
+  an item to another level with Keep for. All of it MUST work from the
+  keyboard. The labels need the owner's approval.
+- **FR-501**: `PROJECT` MUST list the levels in effect with their files. A
+  console command MUST move an item to another level. One console line MUST
+  be added when a level changes, with the level, the disk or program and the
+  count of its breakpoints. This replaces the text of FR-364.
+- **FR-502**: A project file saved before the levels MUST NOT be converted
+  or loaded.
+- **FR-503**: A pane whose rows expand MUST use a standard Dxui control. One
+  level of groups with columns MUST be `DxuiListView` with group headings.
+  Several levels with no columns MUST be `DxuiTreeView`. Several levels with
+  columns MUST be `DxuiListView` with tree rows. `DxuiListView` MUST handle
+  Left, Right and a click on the chevron for a tree row, and report the
+  change to the pane through one callback; a pane MUST NOT handle them. A
+  group heading MUST be able to have a check box.
+- **FR-504**: The Symbols and Machine symbols panes MUST be grouped lists.
+  Casso Explorer's listing preview MUST use tree rows, since an array's row
+  has a type and a length and is sorted among the simple variables. No row's text may begin with a
+  typed triangle as its expander. `.github/copilot-instructions.md` MUST have
+  the rule of FR-503, `docs/dxui-controls.md` MUST list each Dxui control
+  with its use and what it handles, and `DxuiListView.h` and `DxuiTreeView.h`
+  MUST each have a comment on when to use the control.
+- **FR-505**: A drag on the profiler's timeline MUST mark cycles, moving
+  with the pointer, not whole frames.
+- **FR-506**: The lists, the flame graph and the summary line MUST cover the
+  span the timeline is zoomed to, both while the machine is paused and while
+  it runs. A profile counted as the machine ran, with no history, has routine
+  totals for each frame and nothing finer, so it MUST NOT be zoomed.
+- **FR-507**: A drag on the profiler's timeline MUST zoom to the span dragged
+  over, as on the serial log's graph, and the mouse's back button MUST return
+  to the zoom before it. A drag on a zoomed flame graph MUST pan it. A drag
+  with the middle button MUST pan the timeline, the flame graph and the
+  serial and network logs' graphs. A view with nothing outside it MUST NOT
+  pan.
+- **FR-508**: In the Profiler pane, Ctrl+Plus, Ctrl+Minus and Ctrl+0 MUST
+  act on the part with the focus, the timeline or the flame graph, and on the
+  timeline when neither has it. Each MUST be a Tab stop with a focus
+  rectangle. The keys MUST work in a floating Profiler pane.
+- **FR-509**: In the serial and network logs, sent data MUST have the hotter
+  of the two colors and received data the cooler, in the graph, the hex view
+  and the tooltips.
+- **FR-510**: The serial log MUST mark a modem's command-mode traffic, the AT
+  commands and their result codes, apart from the data of a call, and MUST
+  have a filter that hides it.
+- **FR-511**: The Disk II log, the Drive log and the DOS log MUST have the
+  hex view of the serial and network logs. It MUST display the bytes of the
+  selected read or write as they were at the row's time, also after a seek in
+  the Wayback Machine, and two writes of one block MUST each display its
+  data. The bytes MUST come from the recorded history, and the state file
+  MUST NOT grow for them. A row older than the history MUST display no bytes.
+  DOS 3.3 changes a file read's parameters as it runs, so a file read rebuilt
+  from a keyframe inside it has no bytes; the RWTS rows after it have each
+  sector's.
+- **FR-512**: The serial and network logs' graphs MUST show the left edge as
+  a time of day, in the format of the list's Time column, and the width as
+  a time. The serial log's graph MUST also show the width in bit times at the
+  port's baud rate. The tooltip MUST show the cycles.
+- **FR-513**: The serial and network logs MUST have a splitter between the
+  graph and the list and one between the list and the hex view. Each MUST be
+  the standard Dxui splitter, MUST move with the keyboard, and MUST have its
+  position saved with the log's options.
+- **FR-514**: The video log MUST show, for each change: the display mode
+  that results; the instruction that changed the switch, with its symbol and
+  whether it read or wrote, and the row's menu MUST go to it in the
+  disassembly; and
+  whether the beam was in the picture, in horizontal blanking or in vertical
+  blanking. Changes that repeat at the same scanlines in every frame MUST
+  collapse to one row with a count of frames that expands. The log MUST have a graph
+  with one lane for each switch, as the serial log's, and a picture of one
+  frame with a band for each mode and a mark at the selected change.
+  Enter, a double-click or the row's menu MUST seek the Wayback Machine to
+  just after it. Selecting a row MUST NOT, since the rows after the machine's
+  position are hidden. Reads of the vertical blanking switch and of the
+  floating bus MUST be rows the user can turn on, found as the machine runs
+  and again when older rows are rebuilt. The first read of the switch after a
+  keyframe can have no row, and its frame is still counted. The state file
+  MUST NOT grow for any of it.
 
 ### Key Entities
 

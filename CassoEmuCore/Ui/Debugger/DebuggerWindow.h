@@ -349,8 +349,6 @@ protected:
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
     bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
 
-    std::wstring  GetWalkthroughMachineForTest () { return GetWalkthroughMachine(); }
-
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
 
@@ -388,12 +386,13 @@ protected:
     //  Protected so a test can read the status bar as a frame leaves it, and
     //  work its zoom popup as a click does.
     static constexpr size_t  kStatusReplay  = 0;
-    static constexpr size_t  kStatusCursor  = 1;     // the source cursor's line and column
-    static constexpr size_t  kStatusBeam    = 2;
-    static constexpr size_t  kStatusHistory = 3;
-    static constexpr size_t  kStatusStep    = 4;     // steps by source line or by instruction
-    static constexpr size_t  kStatusSpeed   = 5;
-    static constexpr size_t  kStatusZoom    = 6;
+    static constexpr size_t  kStatusProject = 1;     // the debug project's levels in effect
+    static constexpr size_t  kStatusCursor  = 2;     // the source cursor's line and column
+    static constexpr size_t  kStatusBeam    = 3;
+    static constexpr size_t  kStatusHistory = 4;
+    static constexpr size_t  kStatusStep    = 5;     // steps by source line or by instruction
+    static constexpr size_t  kStatusSpeed   = 6;
+    static constexpr size_t  kStatusZoom    = 7;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -484,6 +483,7 @@ private:
     //  Pane metrics (FR-026a): eight rows owed to every pane at the default
     //  size. DensePaneList has the font, row height and cell padding.
     static constexpr int    kPaneRows              = 8;
+    static constexpr int    kMinContentDip         = 60;
     static constexpr int    kRegisterRows          = 6;
     static constexpr size_t kCodeGutterColumn      = DisassemblyCells::kGutterColumn;
     static constexpr size_t kCodeHeatColumn        = DisassemblyCells::kHeatColumn;
@@ -567,7 +567,7 @@ private:
     void         SaveColumnWidths     ();
     void         ApplyColumnWidths    ();
     void         SaveUndoHistories    ();
-    void         UpdateProjectCaption (int64_t now);
+    void         UpdateProjects       ();
     bool         IsTimelineShimmering () const;
     void         PaintTimelineShimmer (IDxuiPainter & painter);
     bool         HasAnimationLayer    () const override { return IsTimelineShimmering(); }
@@ -628,10 +628,17 @@ private:
     //  Debug projects (FR-170, FR-171): File's Save project as..., Open
     //  project... and Project settings..., and the layout, options and views
     //  read again when another project opens.
-    void     SaveProjectAs        ();
-    void     OpenProject          ();
+    void     SaveProjectAs        (std::optional<ProjectLevel> level = std::nullopt);
+    void     OpenProject          (std::optional<ProjectLevel> level = std::nullopt);
     void     EditProjectSettings  ();
     void     ReloadProjectState   ();
+
+    //  The rows for the levels in effect, in the status bar's menu and in a
+    //  submenu of File: each level's file and items, and Keep new items for.
+    std::vector<DxuiPopupMenuItem>  MakeProjectMenuRows ();
+    void                            OpenProjectMenu     (const RECT & field);
+    void                            ClearProjectItems   (const ProjectData::Entry & entry);
+    void                            FitProjectField     (int widthPx);
 
     //  Floating panes (FR-040): each floats in a DxuiDockedWindow of its own,
     //  its controls moved there whole. The window's routing serves every
@@ -787,11 +794,11 @@ private:
     //  waits until a snapshot shows them -- or a few pass without -- rather
     //  than write back the empty set the window started with.
 
-    //  The caption's parts, and when the project's label was last read.
-    static constexpr int64_t              kProjectLabelMs       = 500;
+    //  The caption's parts, and the project's levels they are from.
     std::wstring                          m_titlePrefix;
     std::wstring                          m_projectLabel;
-    int64_t                               m_projectLabelAt      = 0;
+    ProjectData                           m_projects;
+    bool                                  m_isProjectMenuStale  = false;
     OpenViewsKeeper                       m_openViews;
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
@@ -841,6 +848,8 @@ private:
     //  The status bar along the bottom, and the zoom popup its zoom field
     //  opens above it, drawn on the top layer.
     static constexpr int                  kStatusZoomDip        = 64;
+    static constexpr int                  kStatusProjectMinDip  = 120;
+    static constexpr int                  kStatusProjectMaxDip  = 420;
     static constexpr int                  kStatusCursorDip      = 96;
     static constexpr int                  kStatusSpeedDip       = 90;
     static constexpr int                  kStatusStepDip        = 150;
@@ -849,6 +858,7 @@ private:
     DxuiStatusBar                       * m_statusBar           = nullptr;
     HeatMapZoomWidget                     m_windowZoom;
     bool                                  m_isSpeedPressed      = false;
+    bool                                  m_isProjectPressed    = false;
     bool                                  m_isHistoryPressed    = false;
     std::optional<bool>                   m_liveTraceRequest;           // the live trace state requested of the session, until a snapshot has it
 
@@ -933,6 +943,7 @@ private:
     void                  HideTooltip             () override { GetRoutedTooltip().HideImmediate(); }
     void                  AddSkipItem             (const std::string & name, Word address, PaneMenuItems & items) override;
     void                  ShowSkipNotice          (const std::string & routine);
+    void                  GoToHistory             (uint64_t cycle) override { OnTimelineSeek (HistoryThumbnailCell { 0, cycle, 0, false }); }
     void                  GoLive                  () override { GoLiveFromBand(); }
     POINT                 GetLastPressPx          () const override { return m_lastPressPx; }
     void                  ActivatePaneTab         (const std::wstring & pane) override;
@@ -942,6 +953,7 @@ private:
     void                  SyncHeatRecording       () override { SyncHeatMapRecording(); }
     void                  MoveSharedControls      (const std::vector<IDxuiControl *> & controls, DxuiWindow * from, DxuiWindow * to) override;
     void                  OpenPane                (const std::wstring & pane, bool isFocused) override { ShowPane (pane, isFocused); }
+    void                  OpenPaneBehind          (const std::wstring & pane) override;
     void                  ShowMemoryAddress       (Word address) override;
     IHostDialogs        * GetHostDialogs          () override { return (m_host != nullptr) ? &m_host->GetHostDialogs() : nullptr; }
     void                  UpdatePaneTooltip       (const std::wstring & pane, POINT clientPx) override;
@@ -973,6 +985,7 @@ private:
     void                 GoToBookmark           (bool isBackward);
 
     void                 ShowBasicLine          (Word line) override;
+    void                 ShowProfile            (uint64_t first, uint64_t last) override;
 
     bool                         ShowColumnMenu      (DxuiListView * list, POINT clientPx);
     bool                         HasOwnColumnWidths  (const DxuiListView * list) const;
@@ -1049,6 +1062,8 @@ private:
     RECT                                   GetWalkthroughAreaRect  (DebuggerArea area) override;
     RECT                                   GetHeatMapPartRect      (DebuggerArea area);
     RECT                                   GetProfilerPartRect     (DebuggerArea area);
+    RECT                                   GetCommandPartRect      (DebuggerArea area);
+    RECT                                   GetSourcePartRect       (DebuggerArea area);
     RECT                                   GetCodeTipsRect         ();
     RECT                                   GetCodeArrowsRect       ();
     bool                                   IsPaneGroupRect         (const std::wstring & pane, const RECT & rect);
@@ -1058,6 +1073,7 @@ private:
     static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
     static const wchar_t                 * GetMenuRowOf            (DebuggerArea area);
     bool                                   NeedsWalkthroughSample  (DebuggerSample sample) override;
+    bool                                   HasWalkthroughBanks     () override { return m_machineSnapshot != nullptr && m_machineSnapshot->hasBankedMemory; }
     void                                   SetWalkthroughSample    (DebuggerSample sample) override;
     void                                   SaveWalkthroughFronts   ();
     void                                   MakeWalkthroughRoom     ();
@@ -1078,7 +1094,6 @@ private:
     bool                                   CanOpenWalkthrough      () override;
     void                                   RepaintWalkthrough      () override { Invalidate(); }
     std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
-    std::wstring                           GetWalkthroughMachine   () override;
     void                                   NoteWalkthroughSnapshot ();
     void                                   NoteWalkthroughPane     (const std::wstring & pane);
     void                                   RequestWalkthrough      (DebuggerTopic topic);
@@ -1087,10 +1102,12 @@ private:
     bool                                   m_hasWalkthroughSnapshot = false;
     std::vector<std::wstring>              m_walkthroughFronts;
 
-    //  The panes closed before a walkthrough, to close again after it; the
+    //  The panes closed before a walkthrough, to close again after it, and
+    //  the ones of them never opened, which can open by themselves later; the
     //  sample drawn in its panes, and the machine's snapshot under it; and
     //  the source documents open before it.
     std::vector<std::wstring>                    m_walkthroughClosed;
+    std::vector<std::wstring>                    m_walkthroughUnopened;
     WalkthroughSamples                           m_samples;
     DebuggerSample                               m_sample = DebuggerSample::None;
     std::shared_ptr<const DebuggerViewSnapshot>  m_machineSnapshot;

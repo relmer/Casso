@@ -9,10 +9,29 @@
 #include "Config/DiskInspectorPrefs.h"
 #include "Config/PrinterWindowPrefs.h"
 #include "Config/RealSpeedDiskList.h"
+#include "Shell/Input/MachineKeys.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
 
 class IFileSystem;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrefsWindow
+//
+//  The windows that edit the global preferences.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PrefsWindow
+{
+    MachineConfig,
+    Settings
+};
 
 
 
@@ -169,7 +188,7 @@ struct GlobalUserPrefs
     // Text color used when the Color monitor is active (the monochrome
     // monitors derive their text from the phosphor tint instead). White is
     // the default; Green / Amber tint only the text; Custom uses the RGB in
-    // colorMonitorTextCustomArgb. Set from the Settings > Display panel.
+    // colorMonitorTextCustomArgb. Set from the Machine configuration > CRT effects.
     ColorMonitorTextMode  colorMonitorTextMode       = ColorMonitorTextMode::White;
     uint32_t              colorMonitorTextCustomArgb = ColorUtil::kWhiteArgb;
 
@@ -243,7 +262,7 @@ struct GlobalUserPrefs
     // falls back to Documents\Casso Disks.
     std::string  lastDiskCreateFolder;
 
-    // Host print-service preferences (Settings > Printing, FR-011). Global --
+    // Host print-service preferences (Machine configuration > Printing, FR-011). Global --
     // host print services are shared by every machine. The delivery
     // destination is no longer a stored preference: Print always targets a
     // Windows printer and Save always writes a PNG through the file dialog
@@ -252,7 +271,7 @@ struct GlobalUserPrefs
     int          printOutputDpi   = 576;          // 288 | 576 (FR-028)
     std::string  printDotStyle    = "ink";        // "ink" | "plain" (FR-027)
 
-    // ImageWriter II mechanical-sound preferences (Settings > Printing audio,
+    // ImageWriter II mechanical-sound preferences (Machine configuration > Printing audio,
     // FR-034). `enabled` is the printer-sound master toggle (on by default);
     // when off the printer bus is silent (the shared "Drive audio" master
     // enable still gates it above this). Volume 0..1 (default matches
@@ -264,7 +283,7 @@ struct GlobalUserPrefs
     float        printerAudioPan          = 0.0f;   // -1 .. +1, used when override is on
 
     // WHAT THE SCREENSHOT COMMAND CAPTURES, and where it puts the file
-    // (Settings > Printing and Screenshots). Global: they describe the host
+    // (Machine configuration > Printing, and Settings > Screenshots). Global: they describe the host
     // and the user's habits, nothing about the emulated hardware.
     //
     // The mode is stored as ScreenshotModeToken's spelling rather than an
@@ -298,6 +317,18 @@ struct GlobalUserPrefs
     int          settingsWidthDip         = 0;
     int          settingsHeightDip        = 0;
 
+    // The same for the Machine configuration window.
+    int          machineConfigWidthDip    = 0;
+    int          machineConfigHeightDip   = 0;
+
+    //  The keyboard shortcuts the user changed: command name to its list of
+    //  saved stroke text (ShortcutSet::Overrides). An empty list is a command
+    //  whose shortcuts were removed.
+    std::map<std::string, std::vector<std::string>>  shortcuts;
+
+    //  The PC keys for the Apple keys and the joystick buttons.
+    MachineKeys  machineKeys;
+
     bool         reverseRecording         = true;
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
@@ -330,6 +361,22 @@ struct GlobalUserPrefs
 
     // Sets the update check and pending update fields above to those of `other`.
     void  CopyUpdateFieldsFrom (const GlobalUserPrefs & other);
+
+    static constexpr size_t       kWindowCount           = 2;
+    static constexpr PrefsWindow  kWindows[kWindowCount] = { PrefsWindow::MachineConfig, PrefsWindow::Settings };
+
+    // Sets the fields a window changes ahead of its OK to those of `other`.
+    // Machine configuration: the CRT overrides, the Color monitor's text
+    // color and the printing fields. Settings: the screenshot fields.
+    void  CopyMachineConfigEditsFrom (const GlobalUserPrefs & other);
+    void  CopySettingsEditsFrom      (const GlobalUserPrefs & other);
+    void  CopyEditsFrom              (PrefsWindow window, const GlobalUserPrefs & other);
+
+    // Whether any of those fields differs from `other`'s.
+    bool  HasMachineConfigEdits      (const GlobalUserPrefs & other) const;
+    bool  HasSettingsEdits           (const GlobalUserPrefs & other) const;
+    bool  HasEdits                   (PrefsWindow window, const GlobalUserPrefs & other) const;
+
     // The disk inspector window's state (FR-080).
     DiskInspectorPrefs  diskInspector;
 
@@ -406,6 +453,11 @@ private:
                                              std::vector<std::string> & recentDisks);
     static void         RecentDiskTimesFromJson (const JsonValue           & loadedArr,
                                                  std::vector<std::int64_t> & loadedAtUnix);
-    static JsonValue    FolderMapToJson   (const std::map<std::string, std::vector<std::string>> & folders);
-    static void         FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static JsonValue     FolderMapToJson     (const std::map<std::string, std::vector<std::string>> & folders);
+    static void          FolderMapFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static void          ShortcutsFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands);
+    static JsonValue     MachineKeysToJson   (const MachineKeys & keys);
+    static void          MachineKeysFromJson (const JsonValue & object, MachineKeys & keys);
+    static JsonValue     AppleKeysToJson     (const AppleKeyPair & keys);
+    static AppleKeyPair  AppleKeysFromJson   (const JsonValue & object);
 };

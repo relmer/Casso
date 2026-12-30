@@ -19,7 +19,7 @@ namespace DebugEventLogScrollTests
     //
     //  DebugEventLogScrollTests
     //
-    //  The Disk II log scrolled back a screen at a time through a DOS 3.3
+    //  The disk log scrolled back a screen at a time through a DOS 3.3
     //  boot it was not open for, on the pool thread the debugger rebuilds on:
     //  each screen the cache and the rows already rebuilt cannot fill is
     //  filled within a quarter second of the request.

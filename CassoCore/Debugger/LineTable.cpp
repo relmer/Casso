@@ -107,6 +107,8 @@ void LineTable::Build (const DebugFile & file)
                           });
     }
 
+    MarkSupportCode (file);
+
     if (file.cDebugInfo != nullptr)
     {
         FillInlineDepths (*file.cDebugInfo);
@@ -154,6 +156,79 @@ void LineTable::FillInlineDepths (const CDebugInfo & info)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LineTable::MarkSupportCode
+//
+//  In a C program, an assembly file that only library modules include, such
+//  as the compiler's runtime, and an assembly file with code at a C line's
+//  address, which the compiler generated. In a program with no C lines,
+//  nothing is marked, so its library sources are stepped through.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LineTable::MarkSupportCode (const DebugFile & file)
+{
+    std::set<int>  libraryModules;
+    std::set<int>  supportFiles;
+    bool           hasC = false;
+
+
+
+    for (const std::vector<SourcePosition> & positions : m_byAddress)
+    {
+        if (positions.empty() || positions.front().type != DebugLineType::External)
+        {
+            continue;
+        }
+
+        hasC = true;
+
+        for (const SourcePosition & position : positions)
+        {
+            if (position.type == DebugLineType::Asm)
+            {
+                supportFiles.insert (position.file);
+            }
+        }
+    }
+
+    if (!hasC)
+    {
+        return;
+    }
+
+    for (const DebugModule & each : file.modules)
+    {
+        if (each.library >= 0)
+        {
+            libraryModules.insert (each.id);
+        }
+    }
+
+    for (const DebugSourceFile & source : file.files)
+    {
+        if (!source.modules.empty() && std::ranges::all_of (source.modules, [&] (int id) { return libraryModules.contains (id); }))
+        {
+            supportFiles.insert (source.id);
+        }
+    }
+
+    for (std::vector<SourcePosition> & positions : m_byAddress)
+    {
+        bool  isSupport = std::ranges::any_of (positions, [&] (const SourcePosition & position) { return supportFiles.contains (position.file); });
+
+        for (SourcePosition & position : positions)
+        {
+            position.isSupport = isSupport && position.type != DebugLineType::External;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LineTable::GetPositionsAt
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -165,6 +240,30 @@ const std::vector<SourcePosition> & LineTable::GetPositionsAt (Word address) con
 
 
     return m_byAddress.empty() ? s_none : m_byAddress[address];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LineTable::GetInnermostAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SourcePosition * LineTable::GetInnermostAt (Word address) const
+{
+    const std::vector<SourcePosition> & positions = GetPositionsAt (address);
+
+
+
+    if (positions.empty())
+    {
+        return nullptr;
+    }
+
+    return (positions.front().type == DebugLineType::External) ? &positions.front() : &positions.back();
 }
 
 

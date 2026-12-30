@@ -19,6 +19,10 @@
 //  pulls the line low, as counted by ICpu::GetCycleCount. ClearAt is Clear for
 //  one that can compute the first cycle on which it no longer does.
 //
+//  SetCause is what a source's next Assert is for, in the device's bits, for
+//  the debugger's interrupt log. NoteMissed is a source's timer running out
+//  while its request from the time before is on.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 using IrqSourceId = uint8_t;
@@ -33,6 +37,12 @@ public:
     virtual void          Clear          (IrqSourceId source) = 0;
     virtual bool          IsAnyAsserted  () const = 0;
 
+    virtual void          SetCause       (IrqSourceId source, uint8_t cause)
+    {
+        UNREFERENCED_PARAMETER (source);
+        UNREFERENCED_PARAMETER (cause);
+    }
+
     virtual void          AssertAt       (IrqSourceId source, uint64_t cycle)
     {
         UNREFERENCED_PARAMETER (cycle);
@@ -43,5 +53,11 @@ public:
     {
         UNREFERENCED_PARAMETER (cycle);
         Clear (source);
+    }
+
+    virtual void          NoteMissed     (IrqSourceId source, uint32_t count)
+    {
+        UNREFERENCED_PARAMETER (source);
+        UNREFERENCED_PARAMETER (count);
     }
 };

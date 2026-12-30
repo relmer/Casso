@@ -7,6 +7,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/WindowManager.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/DiskManager.h"
@@ -45,6 +46,9 @@
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
+#include "Shell/Input/EmulatorShortcuts.h"
+#include "Shell/Input/ShortcutRules.h"
+#include "Seams/Win32KeyboardLayoutInfo.h"
 #include "Shell/Layout/DriveRowLayout.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Core/Prng.h"
@@ -99,7 +103,13 @@ ShellWindow::ShellWindow (EmulatorShell & shell)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ShellWindow::~ShellWindow() = default;
+ShellWindow::~ShellWindow()
+{
+    if (m_accelTable != nullptr)
+    {
+        DestroyAcceleratorTable (m_accelTable);
+    }
+}
 
 
 
@@ -941,18 +951,21 @@ bool ShellWindow::TakeUserStateChange()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellWindow::LoadAcceleratorTable
+//  ShellWindow::SetShortcuts
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellWindow::LoadAcceleratorTable (HINSTANCE hInstance)
+HRESULT ShellWindow::SetShortcuts (const ShortcutSet & shortcuts)
 {
     HRESULT  hr = S_OK;
 
 
 
-    m_accelTable = LoadAccelerators (hInstance, MAKEINTRESOURCE (IDR_ACCELERATOR));
-    CWRA (m_accelTable);
+    m_shortcuts = shortcuts;
+    RefreshShortcutText();
+
+    hr = RebuildAcceleratorTable();
+    CHRA (hr);
 
 Error:
     return hr;
@@ -964,12 +977,76 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellWindow::RebuildAcceleratorTable
+//
+//  A set with no shortcuts has no table, since Windows can't create an empty
+//  one. On a failure the previous table is in effect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellWindow::RebuildAcceleratorTable()
+{
+    HRESULT             hr         = S_OK;
+    const ShellInput  & input      = *m_shell.m_input;
+    bool                isAltApple = input.GetMachineKeys().GetAppleKeys (input.GetAppleKeyFamily()).HasAlt();
+    std::vector<ACCEL>  rows       = EmulatorShortcuts::MakeAccelerators (m_shortcuts, isAltApple);
+    HACCEL              table      = nullptr;
+
+
+
+    if (!rows.empty())
+    {
+        table = CreateAcceleratorTableW (rows.data(), (int) rows.size());
+        CWRA (table);
+    }
+
+    if (m_accelTable != nullptr)
+    {
+        DestroyAcceleratorTable (m_accelTable);
+    }
+
+    m_accelTable = table;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellWindow::RefreshShortcutText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellWindow::RefreshShortcutText()
+{
+    m_shell.m_chrome->GetMainMenu().GetCommands().SetShortcutText (m_shortcuts, Win32KeyboardLayoutInfo());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellWindow::TranslateAcceleratorMessage
+//
+//  A character typed with AltGr is typing: on a Slovak keyboard, the apostrophe
+//  is AltGr+P, which Windows reports as Ctrl+Alt+P.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellWindow::TranslateAcceleratorMessage (MSG & msg)
 {
+    if (msg.message == WM_KEYDOWN &&
+        ShortcutRules::IsAltGrTyping (msg.wParam, GetKeyState (VK_CONTROL) < 0, GetKeyState (VK_RMENU) < 0, Win32KeyboardLayoutInfo()))
+    {
+        return false;
+    }
+
     return m_accelTable != nullptr && TranslateAccelerator (m_shell.m_hwnd, m_accelTable, &msg) != 0;
 }
 

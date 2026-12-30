@@ -340,6 +340,21 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
+    // WM_MBUTTONDOWN / WM_MBUTTONUP, with the point in lParam.
+    virtual DxuiMessageResult  OnMButtonDown    (WPARAM wParam, LPARAM lParam)
+    {
+        UNREFERENCED_PARAMETER (wParam);
+        UNREFERENCED_PARAMETER (lParam);
+        return DxuiMessageResult::NotHandled;
+    }
+
+    virtual DxuiMessageResult  OnMButtonUp      (WPARAM wParam, LPARAM lParam)
+    {
+        UNREFERENCED_PARAMETER (wParam);
+        UNREFERENCED_PARAMETER (lParam);
+        return DxuiMessageResult::NotHandled;
+    }
+
     // WM_XBUTTONUP. HIWORD (wParam) is XBUTTON1 for a mouse's back button
     // or XBUTTON2 for its forward button; lParam packs the (x, y)
     // client-coordinate point. NotHandled lets DefWindowProc turn the
@@ -361,6 +376,13 @@ public:
     virtual DxuiMessageResult  OnActivateApp    (bool active)
     {
         UNREFERENCED_PARAMETER (active);
+        return DxuiMessageResult::NotHandled;
+    }
+
+    // WM_INPUTLANGCHANGE: the keyboard layout changed, so text for a key can
+    // be different.
+    virtual DxuiMessageResult  OnInputLanguageChange ()
+    {
         return DxuiMessageResult::NotHandled;
     }
 
@@ -393,6 +415,16 @@ public:
     {
         UNREFERENCED_PARAMETER (newCapture);
         return DxuiMessageResult::NotHandled;
+    }
+
+    // WM_QUERYENDSESSION. A reason blocks the sign-out or shutdown, and
+    // Windows displays it on the screen that lists the apps it is waiting
+    // for. Empty, the default, lets it go on. The user can end the session
+    // anyway, and then OnEndSession follows with `ending` true. No dialog
+    // can open here, since Windows waits only a few seconds for the reply.
+    virtual std::wstring  GetSessionBlockReason () const
+    {
+        return {};
     }
 
     // WM_ENDSESSION. `ending` is true when Windows is signing out or shutting

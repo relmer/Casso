@@ -200,7 +200,6 @@ void CallRecordKeeper::Adopt (const CallRecord & record)
 CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const std::set<Word> * entries)
 {
     CallStackData      data;
-    SymbolTableId      table = SymbolTableId::User;
     Cpu6502Registers   registers;
 
 
@@ -216,15 +215,15 @@ CallStackData CallRecordKeeper::GetCallStack (const SymbolTable & symbols, const
     {
         if (row.frame.has_value())
         {
-            symbols.TryFindName        (row.frame->target, row.frame->symbol, table);
-            symbols.TryFindNearestName (row.frame->callSite, kSiteSymbolReach, row.frame->siteSymbol);
+            symbols.TryFindRoutineName        (row.frame->target, row.frame->symbol);
+            symbols.TryFindNearestRoutineName (row.frame->callSite, kSiteSymbolReach, row.frame->siteSymbol);
             row.frame->site = GetSiteState (m_target, *row.frame);
         }
     }
 
     if (data.lastReturn.has_value())
     {
-        symbols.TryFindName (data.lastReturn->target, data.lastReturn->symbol, table);
+        symbols.TryFindRoutineName (data.lastReturn->target, data.lastReturn->symbol);
     }
 
     if (m_recorder.IsActive())

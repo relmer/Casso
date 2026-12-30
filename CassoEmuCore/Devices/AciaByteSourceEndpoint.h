@@ -33,6 +33,8 @@ public:
     // queue.
     void    Start ();
 
+    std::string  GetDescription () const override { return "file"; }
+
     void    OnByteTransmitted (Byte value) override;
 
 private:

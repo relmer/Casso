@@ -228,6 +228,62 @@ namespace SerialPrinterState
         }
 
 
+        //  A version 3 section has the waiting bytes without their receive
+        //  errors.
+        TEST_METHOD (AVersion3AciaSectionLoads)
+        {
+            static constexpr Byte  kCommand = 0x0B;
+            StateWriter            writer;
+            StateProbeAcia         acia;
+            HRESULT                hr       = S_OK;
+            int                    i        = 0;
+
+
+
+            writer.BeginSection (Acia6551::kStateTag, 3);
+
+            writer.WriteByte   (Acia6551::kStatusTxEmpty);
+            writer.WriteByte   (kCommand);
+            writer.WriteByte   (0x1E);
+            writer.WriteByte   (0);
+            writer.WriteByte   (0);          // the transmitter, idle
+            writer.WriteBool   (false);
+            writer.WriteByte   (0);
+            writer.WriteBool   (false);
+            writer.WriteUInt64 (0);
+            writer.WriteBool   (false);      // the receiver, idle, with two bytes waiting
+            writer.WriteUInt64 (0);
+            writer.WriteUInt32 (2);
+            writer.WriteByte   (0x41);
+            writer.WriteByte   (0x42);
+
+            for (i = 0; i < 3; i++)
+            {
+                writer.WriteBool (true);     // the lines
+            }
+
+            writer.WriteBool (false);        // no loopback plug
+            writer.WriteBool (true);         // DTR, RTS and break reported
+            writer.WriteBool (true);
+            writer.WriteBool (false);
+
+            hr = writer.EndSection();
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (acia, writer.GetBytes());
+            Assert::AreEqual (S_OK, hr);
+            Assert::AreEqual (kCommand, acia.GetCommand());
+
+            for (i = 0; i < 1000 && (acia.GetStatus() & Acia6551::kStatusRxFull) == 0; i++)
+            {
+                acia.Tick (100);
+            }
+
+            Assert::AreEqual (0, acia.GetStatus() & (Acia6551::kStatusParityError | Acia6551::kStatusFramingError), L"no receive error");
+            Assert::AreEqual (static_cast<Byte> (0x41), acia.Read (kAciaBase), L"the first waiting byte");
+        }
+
+
         TEST_METHOD (PrinterRoundTripsTouched)
         {
             auto     touched = std::make_unique<PrinterCard> (kSlot);

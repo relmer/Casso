@@ -129,6 +129,9 @@ protected:
     void               OnWindowClose () override;
     DxuiMessageResult  OnAppMessage  (UINT msg, WPARAM wParam, LPARAM lParam) override;
 
+    //  The unsaved edits block a sign-out.
+    std::wstring       GetSessionBlockReason () const override;
+
 private:
     void  CreateParts      ();
     void  TransferRaw      (bool isSave);

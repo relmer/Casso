@@ -233,8 +233,8 @@ namespace DebuggerViewCascadeTests
             window.OnCreate();
             window.SetWindowMenus();
 
-            AssertCascade (GetView (window), L"Logs",         { L"Disk II log", L"Input log", L"Video log", L"Sound log", L"Serial log", L"Network log",
-                                                                L"Drive log", L"DOS log", L"Memory log", L"Interrupt log", L"Device log" });
+            AssertCascade (GetView (window), L"Logs",         { L"Memory log", L"Interrupt log", L"", L"Disk log", L"DOS log", L"", L"Input log", L"",
+                                                                L"Video log", L"", L"Sound log", L"", L"Serial log", L"Network log", L"", L"Device log" });
             AssertCascade (GetView (window), L"Source files", { L"BASIC program" });
 
             Assert::IsNull (GetRow (GetView (window), L"Sound log"),     L"Sound log is a row of the cascade");
@@ -254,7 +254,7 @@ namespace DebuggerViewCascadeTests
             {
                 L"Disassembly", L"Source files", L"Call stack", L"Breakpoints", L"Bookmarks", L"User symbols", L"Machine symbols", L"Step filters",
                 L"-",
-                L"Registers", L"Stack", L"Autos", L"Watches", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
+                L"Registers", L"Stack", L"Autos", L"Watches", L"BASIC variables", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
                 L"-",
                 L"Console", L"Trace", L"Profiler",
                 L"-",

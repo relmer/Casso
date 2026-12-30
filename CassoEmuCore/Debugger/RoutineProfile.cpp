@@ -2,6 +2,7 @@
 
 #include "Debugger/RoutineProfile.h"
 
+#include "Debugger/CallStack.h"
 #include "Debugger/Reply.h"
 #include "Debugger/HeatAccessJump.h"
 
@@ -42,9 +43,11 @@ void RoutineProfile::Reset()
     m_frames.clear();
     m_topCycles.clear();
     m_pending.reset();
-    m_lastSp = 0xFF;
-    m_depth  = 0;
-    m_bucket = 1;
+    m_lastSp     = 0xFF;
+    m_lastPc     = 0;
+    m_lastOpcode = 0;
+    m_depth      = 0;
+    m_bucket     = 1;
 
     (void) FindRoutine (0, RoutineKind::Top);
     m_nodes.push_back (Node());
@@ -69,6 +72,11 @@ void RoutineProfile::Record (Word pc, Byte opcode, uint64_t cycles, Byte spAfter
     int  node = 0;
 
 
+
+    if (CallStackRecorder::IsDiskBoot (m_lastPc, m_lastOpcode, pc))
+    {
+        m_stack.clear();
+    }
 
     if (m_pending.has_value())
     {
@@ -100,7 +108,9 @@ void RoutineProfile::Record (Word pc, Byte opcode, uint64_t cycles, Byte spAfter
         m_pending = Pending { RoutineKind::Brk, (Byte) (spAfter + 3) };
     }
 
-    m_lastSp = spAfter;
+    m_lastSp     = spAfter;
+    m_lastPc     = pc;
+    m_lastOpcode = opcode;
 }
 
 
@@ -256,22 +266,22 @@ int64_t RoutineProfile::GetSpDrop (Byte from, Byte to)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RoutineProfile::Merge (const RoutineProfile & later)
+void RoutineProfile::Merge (const Packed & later)
 {
-    std::vector<size_t>  routines (later.m_routines.size(), 0);
-    std::vector<int>     nodes    (later.m_nodes.size(), 0);
-    std::deque<Frame>    frames   = later.m_frames;
+    std::vector<size_t>  routines (later.routines.size(), 0);
+    std::vector<int>     nodes    (later.nodes.size(), 0);
+    std::deque<Frame>    frames   (later.frames.begin(), later.frames.end());
 
 
 
-    for (size_t i = 0; i < later.m_routines.size(); i++)
+    for (size_t i = 0; i < later.routines.size(); i++)
     {
-        routines[i] = FindRoutine (later.m_routines[i].address, later.m_routines[i].kind);
+        routines[i] = FindRoutine (later.routines[i].address, later.routines[i].kind);
     }
 
-    for (size_t i = 0; i < later.m_nodes.size(); i++)
+    for (size_t i = 0; i < later.nodes.size(); i++)
     {
-        const Node  & node   = later.m_nodes[i];
+        const Node  & node   = later.nodes[i];
         int           parent = (node.parent < 0) ? -1 : nodes[(size_t) node.parent];
         int           index  = (node.parent < 0) ? 0 : FindChild (parent, routines[node.routine]);
 
@@ -286,12 +296,12 @@ void RoutineProfile::Merge (const RoutineProfile & later)
         }
     }
 
-    for (const auto & [address, cycles] : later.m_topCycles)
+    for (const auto & [address, cycles] : later.topCycles)
     {
         m_topCycles[address] += cycles;
     }
 
-    m_bucket = std::max (m_bucket, later.m_bucket);
+    m_bucket = std::max (m_bucket, later.bucket);
     Rebucket (m_frames, m_bucket);
     Rebucket (frames,   m_bucket);
 
@@ -321,6 +331,89 @@ void RoutineProfile::Merge (const RoutineProfile & later)
     {
         m_frames.pop_front();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::GetFrameCyclesFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t RoutineProfile::GetFrameCyclesFor (uint64_t periodCycles)
+{
+    uint64_t  cycles = kCyclesPerFrame;
+
+
+
+    if (periodCycles >= kFewFrames * kCyclesPerFrame)
+    {
+        return cycles;
+    }
+
+    while (cycles / 2 >= kMinFrameCycles && periodCycles / (cycles / 2) < kFrameCount)
+    {
+        cycles /= 2;
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::Pack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RoutineProfile::Packed RoutineProfile::Pack() const
+{
+    Packed  packed;
+
+
+
+    packed.routines.assign  (m_routines.begin(),  m_routines.end());
+    packed.nodes.assign     (m_nodes.begin(),     m_nodes.end());
+    packed.frames.assign    (m_frames.begin(),    m_frames.end());
+    packed.topCycles.assign (m_topCycles.begin(), m_topCycles.end());
+    packed.bucket = m_bucket;
+
+    for (Frame & frame : packed.frames)
+    {
+        frame.shares.shrink_to_fit();
+    }
+
+    return packed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::Packed::GetSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RoutineProfile::Packed::GetSize() const
+{
+    size_t  size = sizeof (Packed) + routines.size() * sizeof (Routine) + nodes.size() * sizeof (Node) + topCycles.size() * sizeof (topCycles[0]);
+
+
+
+    for (const Frame & frame : frames)
+    {
+        size += sizeof (Frame) + frame.shares.size() * sizeof (Share);
+    }
+
+    return size;
 }
 
 

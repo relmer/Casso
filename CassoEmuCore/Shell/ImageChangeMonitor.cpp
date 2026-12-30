@@ -2,6 +2,7 @@
 
 #include "Shell/ImageChangeMonitor.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Shell/MachineStorage.h"
@@ -228,6 +229,9 @@ void ImageChangeMonitor::Report (ISavedImageDrive & drive, const Change & change
 
     if (image.file != RestoredImageFile::Same)
     {
+        m_storage.ReportFileChange (change.isHardDisk, change.slot, change.drive, change.path, !change.hasFile        ? ChangeAction::Deleted
+                                                                                             : !image.newPath.empty() ? ChangeAction::PreserveCopy
+                                                                                                                      : ChangeAction::Ask);
         m_storage.ReportImage (image);
     }
 }

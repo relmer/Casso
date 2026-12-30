@@ -205,6 +205,25 @@ public:
     }
 
 
+    //  An insert and an eject by the guest each report the image's path.
+    TEST_METHOD (LoadListener_GetsThePathOfEachDisk)
+    {
+        FakeDiskFileIo            io;
+        Sony35Drive               drive (0);
+        std::vector<std::string>  loads;
+
+
+
+        drive.SetLoadListener ([&loads] (bool isLoaded, const std::string & path) { loads.push_back ((isLoaded ? "in " : "out ") + path); });
+
+        Insert  (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdEject);
+        drive.Advance (kSecondNs);
+
+        Assert::IsTrue (loads == std::vector<std::string> { std::string ("in ") + kPath, std::string ("out ") + kPath });
+    }
+
+
     TEST_METHOD (Insert_RejectsOtherSizes)
     {
         FakeDiskFileIo     io;
@@ -764,6 +783,65 @@ public:
         Assert::AreEqual ((Byte) 0x3C, io.files[kPath][12 * Gcr35Track::kDataBytes - 1]);
         Assert::AreEqual ((Byte) 0,    io.files[kPath][12 * Gcr35Track::kDataBytes], L"side 1 is untouched");
     }
+
+    //  A WRITE AND A READ HAVE THE SECTOR'S BYTES AT THE TIME: each sector
+    //  written has an event with what was written, a second write of the track
+    //  has the new bytes, and a read has what is on the disk then.
+    TEST_METHOD (SectorEventsHaveTheirBytes)
+    {
+        struct SectorLog : public IFloppy35EventSink
+        {
+            void  OnFloppy35Event (const Floppy35Event & event) override
+            {
+                if (event.op == Floppy35Op::DataRead || event.op == Floppy35Op::DataWrite)
+                {
+                    sectors.push_back ({ event.op, event.sector, std::vector<Byte> (event.data.begin(), event.data.end()) });
+                }
+            }
+
+            std::vector<std::tuple<Floppy35Op, Byte, std::vector<Byte>>>  sectors;
+        };
+
+        constexpr size_t   kSectors = 12;
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        SectorLog          log;
+        std::vector<Byte>  bits;
+        size_t             i     = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdMotorOn);
+        drive.SetFloppy35EventSink (&log);
+
+        for (Byte value : { (Byte) 0x3C, (Byte) 0x5A })
+        {
+            Gcr35Track::BuildTrack (0, 0, Gcr35Track::kFormatTwoSides, std::vector<Byte> (kSectors * Gcr35Track::kDataBytes, value), bits);
+
+            for (Byte bit : bits)
+            {
+                drive.WriteCell (bit, 0);
+            }
+        }
+
+        for (i = 0; i < bits.size(); i++)
+        {
+            (void) drive.ReadCell (0);
+        }
+
+        Assert::IsTrue (log.sectors.size() >= 3 * kSectors, std::format (L"{} sector events", log.sectors.size()).c_str());
+
+        for (i = 0; i < log.sectors.size(); i++)
+        {
+            const auto  & [op, sector, bytes] = log.sectors[i];
+
+            Assert::IsTrue (op == ((i < 2 * kSectors) ? Floppy35Op::DataWrite : Floppy35Op::DataRead), std::format (L"event {}", i).c_str());
+            Assert::IsTrue (sector < kSectors, std::format (L"event {}: sector {}", i, sector).c_str());
+            Assert::IsTrue (bytes == std::vector<Byte> (Gcr35Track::kDataBytes, (i < kSectors) ? (Byte) 0x3C : (Byte) 0x5A), std::format (L"event {}'s bytes", i).c_str());
+        }
+    }
+
 
     //  A state saved at each stage of a drive's work loads into a drive with
     //  the same disk, or into an empty one after an eject: the motor starting,

@@ -90,9 +90,10 @@ std::vector<DxuiListView *> DebuggerWindow::GetLists() const
 //
 //  DebuggerWindow::GetTextLists
 //
-//  Every list but the disassemblies, whose columns are code laid out as
-//  Visual Studio lays out its own. Each column is aligned on its own, so a
-//  column lines up in either face.
+//  Every list but the disassemblies, whose columns are code laid out as in
+//  Visual Studio, and the logs, whose columns are cycles, addresses, and
+//  instructions. Each column is aligned separately, so it lines up in either
+//  face.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1994,7 +1995,7 @@ bool DebuggerWindow::GoToAddressInPane()
         return FindPane (pane) != nullptr && FindPane (pane)->OnGoToKey();
     }
 
-    text = RunTextDialog (L"Go to", L"Address", L"A hex address, PC or a symbol", [this] (const std::wstring & typed, std::wstring & error)
+    text = RunTextDialog (L"Go to", L"Address", L"A hex address, PC, or a symbol", [this] (const std::wstring & typed, std::wstring & error)
     {
         Word  ignored = 0;
 

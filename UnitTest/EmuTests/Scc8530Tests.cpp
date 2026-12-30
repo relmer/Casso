@@ -8,6 +8,7 @@
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/IAciaEndpoint.h"
 #include "Devices/Scc8530.h"
+#include "Devices/Serial/SerialLineFormat.h"
 #include "Shell/HostInputGate.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -155,6 +156,56 @@ namespace Scc8530TestNs
         Scc8530              chip { kBase, kClocks };
         InterruptController  interrupts;
         Recorder             line;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  HostLink
+    //
+    //  An attachment that brings input from the PC: its next poll passes the
+    //  channel what the test set up, once.
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    class HostLink : public IAciaEndpoint
+    {
+    public:
+        explicit HostLink (ISerialChannel & channel) : m_channel (channel) {}
+
+        void  OnByteTransmitted (Byte) override                            {}
+        void  OnFormatChanged   (const SerialLineFormat & format) override { formats.push_back (format); }
+        bool  IsHostLink        () const override                          { return true; }
+
+        bool  Poll (uint64_t cycles) override
+        {
+            bool  isBusy = isDue;
+
+
+
+            polls.push_back (cycles);
+
+            if (isDue)
+            {
+                m_channel.NoteHostConnection (true, "host:23");
+                m_channel.ReceiveFromHost    (0x41, 0);
+                m_channel.ReceiveFromHost    (0x42, ISerialChannel::kRxErrorFraming);
+                m_channel.SetHostLines       (true, true, false);
+                isDue = false;
+            }
+
+            return isBusy;
+        }
+
+        bool                           isDue = false;
+        std::vector<uint64_t>          polls;
+        std::vector<SerialLineFormat>  formats;
+
+    private:
+        ISerialChannel  & m_channel;
     };
 
 
@@ -1017,6 +1068,128 @@ namespace Scc8530TestNs
             gate.Release();
             rig.Run (200);
             Assert::IsTrue (rig.chip.GetChannelB().HasUnreadByte());
+        }
+
+
+        TEST_METHOD (AHostLinksInput_IsJournaled_AndTheSameInAReplay)
+        {
+            constexpr uint16_t  kPort   = 1;
+            constexpr int       kCycles = 400;
+            Rig                 live;
+            Rig                 replay;
+            HostLink            link (live.chip.GetChannelB());
+            InputJournal        journal;
+            HostInputGate       gate;
+            uint64_t            cycle   = 0;
+
+
+
+            journal.SetOn (true);
+            journal.SetCycleSource (&cycle);
+            live.Open   (kCommandB, kMode16);
+            replay.Open (kCommandB, kMode16);
+            live.chip.GetChannelB().SetInputJournal   (&journal, kPort);
+            replay.chip.GetChannelB().SetInputJournal (nullptr, kPort);
+            replay.chip.GetChannelB().SetHostInputGate (&gate);
+            gate.Hold();
+            live.chip.GetChannelB().SetEndpoint (&link);
+
+            link.isDue = true;
+            cycle      = 1;
+            live.Run (1);
+
+            Assert::AreEqual<size_t> (4, journal.GetEndIndex() - journal.GetBeginIndex(), L"a connection, two bytes, and the lines");
+
+            for (size_t i = 0; i < 4; i++)
+            {
+                Assert::IsTrue (replay.chip.GetChannelB().ApplyInput (journal.GetRecord (i)));
+            }
+
+            replay.Run (1);
+            live.Run   (kCycles);
+            replay.Run (kCycles);
+
+            for (Rig * rig : { &live, &replay })
+            {
+                Assert::IsFalse (rig->chip.GetChannelB().IsDcdTrue());
+                Assert::AreEqual<Byte> (0, rig->Get (kCommandB, 1) & Scc8530Channel::kRr1Framing);
+                Assert::AreEqual<Byte> (0x41, rig->chip.Read (kDataB));
+                Assert::AreEqual<Byte> (Scc8530Channel::kRr1Framing, rig->Get (kCommandB, 1) & Scc8530Channel::kRr1Framing);
+                Assert::AreEqual<Byte> (0x42, rig->chip.Read (kDataB));
+            }
+        }
+
+
+        TEST_METHOD (AHostLink_IsPolledAtAnInterval_AndNeverBehindLive)
+        {
+            Rig            rig;
+            HostLink       link (rig.chip.GetChannelB());
+            HostInputGate  gate;
+
+
+
+            rig.chip.GetChannelB().SetHostInputGate (&gate);
+            rig.chip.GetChannelB().SetEndpoint (&link);
+            gate.Hold();
+            rig.Run ((int) ISerialChannel::kIdlePollCycles * 2);
+            Assert::AreEqual<size_t> (0, link.polls.size());
+
+            gate.Release();
+            rig.Run ((int) ISerialChannel::kActivePollCycles);
+            Assert::AreEqual<size_t> (1, link.polls.size());
+
+            rig.Run ((int) ISerialChannel::kIdlePollCycles * 2);
+            Assert::AreEqual<size_t> (3, link.polls.size(), L"an idle link");
+            Assert::AreEqual<uint64_t> (ISerialChannel::kIdlePollCycles, link.polls[2] - link.polls[1]);
+        }
+
+
+        TEST_METHOD (AHostLinksConnection_IsLoggedClosed_WhenTheLinkIsTakenOff)
+        {
+            Rig       rig;
+            HostLink  link (rig.chip.GetChannelB());
+
+
+
+            rig.chip.GetChannelB().SetEndpoint (&link);
+            rig.chip.GetChannelB().SetCommEventSink (&rig.line);
+            link.isDue = true;
+            rig.Run (1);
+
+            rig.chip.GetChannelB().SetEndpoint (nullptr);
+            rig.line.events.clear();
+            rig.Run (1);
+
+            Assert::AreEqual<size_t> (1, rig.line.events.size());
+            Assert::IsTrue (rig.line.events[0].kind == IoEventKind::SerialConnection);
+            Assert::AreEqual<Byte> (0, rig.line.events[0].value);
+        }
+
+
+        TEST_METHOD (TheFormat_IsPassedToTheAttachment_AndAtEachChange)
+        {
+            constexpr Byte  kEvenTwoStops = 0x4F;       // even parity, two stop bits, clock divided by 16
+            Rig             rig;
+            HostLink        link (rig.chip.GetChannelB());
+
+
+
+            rig.Open (kCommandB, kMode16);
+            rig.chip.GetChannelB().SetEndpoint (&link);
+
+            Assert::AreEqual<size_t> (1, link.formats.size());
+            Assert::AreEqual (230'400.0, link.formats[0].baud);
+            Assert::AreEqual (8, link.formats[0].wordBits);
+            Assert::IsTrue (link.formats[0].parity   == SerialParity::None);
+            Assert::IsTrue (link.formats[0].stopBits == SerialStopBits::One);
+
+            rig.Set (kCommandB, 4, kMode16);
+            Assert::AreEqual<size_t> (1, link.formats.size(), L"the same format");
+
+            rig.Set (kCommandB, 4, kEvenTwoStops);
+            Assert::AreEqual<size_t> (2, link.formats.size());
+            Assert::IsTrue (link.formats[1].parity   == SerialParity::Even);
+            Assert::IsTrue (link.formats[1].stopBits == SerialStopBits::Two);
         }
 
 

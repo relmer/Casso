@@ -30,6 +30,7 @@ public:
     int   GetVisibleRowCapacity () const;
     int   GetMaxTopRow          () const;
     void  SetTopRow             (int topRow);
+    void  SetScrollPlace        (int topRow, bool isLifted);
     void  MoveTopRow            (int topRow);            // by whole rows, keeping the rows' lift and any hold
     void  ScrollByWheelDelta    (int wheelDelta, int linesPerNotch);
     int   GetWheelLinesPerNotch () const;

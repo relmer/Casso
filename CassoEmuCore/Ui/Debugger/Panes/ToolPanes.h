@@ -50,6 +50,12 @@ protected:
     //  the window has no file pickers.
     std::wstring                 PickSaveFile   (const wchar_t * filterName, const wchar_t * filter, const wchar_t * extension, const std::wstring & fileName);
 
+    //  Keep for, a submenu of the debug project's levels, for the rows a menu
+    //  acts on: each row's item as PROJECT KEEP takes it, and its level.
+    using KeptItem = std::pair<std::string, ProjectLevel>;
+
+    void                         AddKeepForItems (const LatestSnapshot & latest, IPaneCommands & commands, const char * kind, const std::vector<KeptItem> & kept, PaneMenuItems & items);
+
     //  Scrolls to a row added since the last call.
     void                         ShowNewListRow ();
 
@@ -78,10 +84,9 @@ protected:
 //  The user's symbol tables or the machine's, each a heading with its name,
 //  its count and a check that turns it on or off, and its symbols under it,
 //  each with its address. A user table loaded from a file has the file's
-//  name. A press on a heading opens or closes it; every heading starts
-//  closed. The pane's Find searches the open tables. Activating a symbol
-//  moves the disassembly to its address. The rows are built again only when
-//  the symbols change or a table opens or closes.
+//  name. Every heading starts closed. The pane's Find searches the open
+//  tables. Activating a symbol moves the disassembly to its address. The rows
+//  are built again only when the symbols change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,14 +101,26 @@ public:
         Machine,
     };
 
-    //  What a row is: a table's heading, or one of its symbols.
+    //  One of a table's symbols.
     struct Row
     {
         std::string  table;
         std::string  name;
         Word         address    = 0;
-        bool         isHeading  = false;
         bool         isConstant = false;
+    };
+
+    //  A table's heading, over the symbols from its first row.
+    struct Table
+    {
+        std::string  name;
+        size_t       firstRow = 0;
+    };
+
+    struct Contents
+    {
+        std::vector<Table>  tables;
+        std::vector<Row>    rows;
     };
 
     //  The column a table's symbols are sorted by.
@@ -118,24 +135,22 @@ public:
     void                 Configure         () override;
     void                 Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                 AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
-    bool                 RouteContentMouse (const DxuiMouseEvent & ev) override;
     const Row          * GetRow            (int row) const;
-
-    //  A table's heading opened or closed, by the table's name.
-    void                 ToggleTable       (const std::string & table);
 
     static bool          IsUserTable       (SymbolTableId table);
 
     //  Each table's symbols are sorted by sort, by name ignoring case or by
     //  address, then by the other, in reverse when isReverse.
-    static std::vector<Row>                              GetRows  (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, const std::set<std::string> & open,
-                                                                   Sort sort = Sort::Name, bool isReverse = false);
-    static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Row> & rows, const std::set<std::string> & open);
+    static Contents                                      GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort = Sort::Name, bool isReverse = false);
+    static std::vector<std::vector<DxuiListView::Cell>>  GetCells    (const std::vector<Row> & rows);
+    static std::vector<DxuiListView::Group>              GetGroups   (const DebuggerViewSnapshot::SymbolsState                & symbols, const std::vector<Table> & tables,
+                                                                      const std::vector<DebuggerViewSnapshot::SymbolFileRow> & files);
 
 private:
     void  SaveTable    (const std::string & table);
     void  RebuildRows  ();
     void  SortBy       (int column);
+    void  RemoveRows   (const std::vector<int> & rows);
 
     //  The file a table was loaded from, or empty for a table filled any
     //  other way.
@@ -148,8 +163,8 @@ private:
     const LatestSnapshot                                       & m_latest;
     Kind                                                         m_kind;
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>    m_symbols;
-    std::vector<Row>                                             m_rows;
-    std::set<std::string>                                        m_open;   // the tables whose headings are open
+    std::vector<DebuggerViewSnapshot::SymbolFileRow>             m_files;
+    Contents                                                     m_contents;
     Sort                                                         m_sort          = Sort::Name;
     bool                                                         m_isReverse     = false;
 };
@@ -188,8 +203,8 @@ public:
     //  from the last to the first; none when there are none.
     static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward);
 
-    //  The bookmarks in a column's order: by number, by address, or by the
-    //  symbol's text ignoring case; backward with `isReverse`, and as given
+    //  The bookmarks in a column's order: by number, by address, by the
+    //  symbol's text ignoring case, or by level from the machine inward; backward with `isReverse`, and as given
     //  for no column. Bookmarks that compare equal stay in the order given.
     static std::vector<DebuggerViewSnapshot::WatchLine>  GetSorted (std::vector<DebuggerViewSnapshot::WatchLine>   bookmarks,
                                                                      const DebuggerViewSnapshot::SymbolsState     * symbols, int column, bool isReverse);
@@ -240,7 +255,7 @@ public:
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<DataBlockEntry> & blocks);
 
     //  The blocks in a column's order: by name ignoring case, by first
-    //  address, or by the kind's text; backward with `isReverse`, and as
+    //  address, by the kind's text, or by level; backward with `isReverse`, and as
     //  given for no column. Blocks that compare equal stay in the order given.
     static std::vector<DataBlockEntry>  GetSorted   (std::vector<DataBlockEntry> blocks, int column, bool isReverse);
     static const wchar_t              * GetKindText (DataBlockKind kind);
@@ -303,16 +318,25 @@ public:
 
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<StepFilterEntry> & entries);
 
+    //  The entries in a column's order: by routine ignoring case, by first
+    //  address, or by level; backward with `isReverse`, and as given for no
+    //  column. Entries that compare equal stay in the order given.
+    static std::vector<StepFilterEntry>  GetSorted (std::vector<StepFilterEntry> entries, int column, bool isReverse);
+
     //  An address in hex, or two apart at a period, as SKIP takes a range;
     //  false for anything else.
     static bool  TryParseRange (const std::wstring & text, Word & first, Word & last);
 
 private:
     void                 DeleteRows (const std::vector<int> & rows);
+    void                 SortBy     (int column);
     std::optional<Word>  FindSymbol (const std::wstring & name) const;
 
+    IPaneLayout                   & m_paneLayout;
     IPaneNavigator                & m_paneNavigator;
     IPaneCommands                 & m_paneCommands;
     const LatestSnapshot          & m_latest;
     std::vector<StepFilterEntry>    m_entries;
+    int                             m_sort          = -1;
+    bool                            m_isReverse     = false;
 };

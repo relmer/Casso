@@ -17,6 +17,7 @@
 #include "Ui/Debugger/TextDialog.h"
 
 class DebuggerPaneFrame;
+class ILogLaneSource;
 
 
 
@@ -116,7 +117,7 @@ public:
 
     //  The section of its cascade the row is in. A separator divides rows of
     //  different sections; none divides rows with no section.
-    virtual std::optional<int>           GetViewMenuSection () const { return std::nullopt; }
+    virtual std::optional<int>           GetViewMenuSection () const { return DebuggerLayout::GetLogSection (GetId()); }
 
     //  The boxes the pane lays over its cells, which stay the window's last
     //  children so they paint over the dock.
@@ -222,6 +223,11 @@ public:
     virtual void  OnProjectSwitched () {}
     virtual void  OnWindowClose     () {}
 
+    //  A log's lanes, for the other logs' graphs, or null; and the sources of all
+    //  the logs, once every pane is created.
+    virtual ILogLaneSource             * GetLaneSource  () { return nullptr; }
+    virtual void                         SetLaneSources (const std::vector<ILogLaneSource *> & sources) { (void) sources; }
+
     //  The machine's log events sent since the last frame, each frame.
     virtual void                         ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) { (void) deltas; (void) isWindowVisible; }
 
@@ -237,6 +243,10 @@ public:
     virtual bool                         RouteEarlyMouse   (const DxuiMouseEvent & ev) { (void) ev; return false; }
     virtual bool                         RouteBarMouse     (const DxuiMouseEvent & ev) { (void) ev; return false; }
     virtual bool                         RouteContentMouse (const DxuiMouseEvent & ev) { (void) ev; return false; }
+
+    //  A press, move or release of the middle button, which only a pane whose
+    //  content pans uses.
+    virtual bool                         RouteMiddleMouse  (const DxuiMouseEvent & ev) { (void) ev; return false; }
 
     //  The zoom of a pane whose content zooms apart from the panes' text,
     //  such as the heat map: a step of notches about a point in the window,

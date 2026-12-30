@@ -64,13 +64,17 @@ public:
                           int                       activeIndex);
     void  SetOnMachineSelected (MachineSelectFn fn) { m_onMachineSelected = std::move (fn); }
 
-    // Reports a change a card turned off made on another tab, such as the
-    // ImageWriter II disconnected from it.
-    void  SetOnNotice          (std::function<void (const std::wstring &)> fn) { m_onNotice = std::move (fn); }
+    // Select a machine without calling the machine-selected callback.
+    void  SelectMachine        (const std::string & machineId);
 
-    // The PC's COM ports, offered for a //c serial port to connect to.
-    void                               SetComPorts (std::vector<std::wstring> ports) { m_comPorts = std::move (ports); }
-    const std::vector<std::wstring>  & GetComPorts () const { return m_comPorts; }
+    // Mark the listed machines' dropdown items as having unsaved edits, and
+    // clear the mark from the rest.
+    void  SetEditedMachines    (const std::set<std::string> & machineIds);
+
+    // A machine's dropdown text: its display name, then whether it is the
+    // running machine and whether it has unsaved edits.
+    static std::wstring  MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited);
+
 
     // Routes the machine + speed dropdown menus through the supplied host's
     // popup pool so the menu HWND escapes the page's clipping bounds.
@@ -111,13 +115,13 @@ public:
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
     int                               GetActiveMachineIndex () const { return m_activeMachineIndex; }
 
-    // Friendly display name of the machine the dropdown currently shows
-    // (e.g. "Apple ][") for the FR-131 restart notice. Empty if none.
+    // Display name of the machine selected in the dropdown (e.g. "Apple ]["),
+    // without the running and unsaved marks. Empty if none.
     std::wstring GetSelectedMachineDisplayName () const
     {
-        int                                idx   = m_machineDropdown.GetSelectedIndex();
-        const std::vector<std::wstring>  & items = m_machineDropdown.GetItems();
-        return (idx >= 0 && idx < (int) items.size()) ? items[(size_t) idx] : std::wstring();
+        int  idx = m_machineDropdown.GetSelectedIndex();
+
+        return (idx >= 0 && idx < (int) m_machineDisplayNames.size()) ? m_machineDisplayNames[(size_t) idx] : std::wstring();
     }
 
     // Pure helper: convert one hardware-entry list into the DxuiTreeNode
@@ -143,34 +147,14 @@ public:
     static std::wstring  MakeFirmwareLabel (const HardwareEntry & entry);
     static void          AddDriveRows      (const HardwareEntry & entry, DxuiTreeNode & slotRow, size_t entryIndex = 0);
 
-    // Pure helper: what a //c serial port can connect to -- nothing, the
-    // ImageWriter II, its own TCP port on this PC, or one of the PC's COM
-    // ports -- as labels and the
-    // device each writes, with the current device selected. A device that
-    // is none of those, typed into the machine's configuration, is listed
-    // as it is so a visit to the page does not change it. Exposed for unit
-    // tests.
-    static void  BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                     std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected);
-
-    // A serial device in words, "TCP port 6600 on this PC" for "tcp:6600";
-    // one that does not parse is shown as it is. The Serial card page uses
-    // it too, for a connector set outside its list.
-    static std::wstring  DescribeSerialDevice (const std::string & device);
-
     // The CPU speed choices for a CPU clock in Hz, in SettingsSpeedMode order.
     static std::vector<std::wstring>  MakeSpeedChoices (uint32_t cpuClockHz);
-
-    // The TCP port a //c serial port offers on this PC: 6501 for port 1,
-    // 6502 for port 2.
-    static constexpr uint16_t  kSerialTcpBasePort = 6500;
-    static constexpr int       kSerialPortCount   = 2;
 
 private:
     static RECT                    MakeRect            (int l, int t, int w, int h);
     static DxuiTreeCapabilityFlag  MapFlag             (CapabilityFlag flag);
     static std::wstring            Widen               (const std::string & narrow);
-    void                           RebuildSerialPorts  (SettingsPanelState & state);
+    void                           RefreshMachineItems ();
     void                           RebuildMemory       (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
@@ -189,9 +173,10 @@ private:
 
     SettingsPanelState                 * m_state              = nullptr;
     std::vector<std::string>             m_machines;
+    std::vector<std::wstring>            m_machineDisplayNames;
+    std::set<std::string>                m_editedMachines;
     int                                  m_activeMachineIndex = -1;
     MachineSelectFn                      m_onMachineSelected;
-    std::function<void (const std::wstring &)>  m_onNotice;
 
     DxuiLabel                            m_machineLabel;
     DxuiLabel                            m_speedLabel;
@@ -212,12 +197,6 @@ private:
     DxuiDpiScaler                         m_scaler;
     DxuiTreeView                          m_tree;
     DxuiHwndSource                      * m_popupHost       = nullptr;
-
-    std::array<DxuiLabel, kSerialPortCount>                  m_serialLabels;
-    std::array<DxuiComboBox, kSerialPortCount>               m_serialDropdowns;
-    std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
-    std::vector<std::wstring>                                m_comPorts;
-    bool                                                     m_showSerial = false;
 
     std::string                                              m_runningMachineId;
     std::wstring                                             m_runningNoticeText;

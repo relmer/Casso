@@ -71,9 +71,13 @@ public:
 //
 //  Gets each JSR a Cpu makes to a page it takes, once the return address is
 //  on the stack and PC is the target; each RTS and RTI while the return
-//  watch is on, with the address returned to; and each interrupt taken,
-//  before anything is pushed. It is apart from the opcode watch, so it can be
+//  watch is on, with the address returned to; each interrupt taken, before
+//  anything is pushed; and each JMP from or to a page it takes, with the JMP's
+//  address and its target, which PC is at. It is apart from the opcode watch, so it can be
 //  on while history, which has the watch, is off.
+//
+//  For the interrupt log it also gets each CLI, SEI, and PLP that changes the I
+//  flag, each BRK before anything is pushed, and each RTI at its end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,6 +89,11 @@ public:
     virtual void  OnCall      (Word target)          = 0;
     virtual void  OnReturn    (Word pc)              = 0;
     virtual void  OnInterrupt (Word pc, bool isNmi)  = 0;
+    virtual void  OnJump      (Word, Word)           {}
+
+    virtual void  OnIrqMask         (bool isDisabled)                    { UNREFERENCED_PARAMETER (isDisabled); }
+    virtual void  OnBreak           (bool wasDisabled)                   { UNREFERENCED_PARAMETER (wasDisabled); }
+    virtual void  OnInterruptReturn (bool wasDisabled, bool isDisabled)  { UNREFERENCED_PARAMETER (wasDisabled); UNREFERENCED_PARAMETER (isDisabled); }
 };
 
 
@@ -98,7 +107,7 @@ public:
 //  What a CPU's opcode fetches go to: the opcode watch, the fetch sink and
 //  the trace. IsObserved is the one test the fetch path makes per
 //  instruction; it is false while none of them is on. The call sink is
-//  tested only by JSR, RTS, RTI and an interrupt.
+//  tested only by JSR, JMP, RTS, RTI, CLI, SEI, PLP, BRK, and an interrupt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -126,8 +135,17 @@ public:
     {
         m_callSink        = (pages != nullptr) ? sink : nullptr;
         m_callPages       = (m_callSink != nullptr) ? pages : s_kNoOpcodes.data();
+        m_jumpPages       = s_kNoPages.data();
         m_isReturnWatched = false;
     }
+
+    // The pages whose jumps go to the call sink, a 256-entry table read in
+    // place: kFromPage for a page with the JMP, kToPage for one with its
+    // target. Set after the call sink; null for none.
+    static constexpr Byte  kFromPage = 0x01;
+    static constexpr Byte  kToPage   = 0x02;
+
+    void  SetJumpPages (const Byte * pages) { m_jumpPages = (pages != nullptr && m_callSink != nullptr) ? pages : s_kNoPages.data(); }
 
     ICpuCallSink *  GetCallSink () const { return m_callSink; }
 
@@ -146,11 +164,48 @@ public:
         }
     }
 
+    __forceinline void  ObserveJump (Word from, Word target)
+    {
+        constexpr int  kPageShift = 8;
+
+
+
+        if (((m_jumpPages[from >> kPageShift] & kFromPage) | (m_jumpPages[target >> kPageShift] & kToPage)) != 0)
+        {
+            m_callSink->OnJump (from, target);
+        }
+    }
+
     __forceinline void  ObserveReturn (Word pc)
     {
         if (m_isReturnWatched)
         {
             m_callSink->OnReturn (pc);
+        }
+    }
+
+    // The I flag before a CLI, SEI, or PLP and after it.
+    void  ObserveIrqMask (bool wasDisabled, bool isDisabled)
+    {
+        if (m_callSink != nullptr && wasDisabled != isDisabled)
+        {
+            m_callSink->OnIrqMask (isDisabled);
+        }
+    }
+
+    void  ObserveBreak (bool wasDisabled)
+    {
+        if (m_callSink != nullptr)
+        {
+            m_callSink->OnBreak (wasDisabled);
+        }
+    }
+
+    void  ObserveInterruptReturn (bool wasDisabled, bool isDisabled)
+    {
+        if (m_callSink != nullptr)
+        {
+            m_callSink->OnInterruptReturn (wasDisabled, isDisabled);
         }
     }
 
@@ -198,7 +253,8 @@ private:
     static constexpr Byte  kCallOpcode     = 0x20;     // JSR
     static constexpr int   kInterruptBytes = 3;        // what an interrupt or BRK pushes
 
-    static constexpr OpcodeTable  s_kNoOpcodes  = {};
+    static constexpr OpcodeTable              s_kNoOpcodes = {};
+    static constexpr std::array<Byte, 0x100>  s_kNoPages   = {};
     static constexpr OpcodeTable  s_kAllOpcodes = [] { OpcodeTable all {}; all.fill (true); return all; }();
 
     void  Update             () { m_isObserved = m_isTraceOn || m_watcher != nullptr || m_fetchSink != nullptr; }
@@ -225,5 +281,6 @@ private:
 
     ICpuCallSink      * m_callSink        = nullptr;
     const bool        * m_callPages       = s_kNoOpcodes.data();
+    const Byte        * m_jumpPages       = s_kNoPages.data();
     bool                m_isReturnWatched = false;
 };

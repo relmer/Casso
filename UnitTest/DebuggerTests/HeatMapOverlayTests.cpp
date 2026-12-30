@@ -705,6 +705,43 @@ namespace DebuggerTests
 
 
 
+        //  Main RAM's view marks the zero page's symbols and breakpoints, and
+        //  ROM's view, with no ROM below $C100, marks only those in ROM.
+        TEST_METHOD (TheRomViewHasNoMarksBelowTheRom)
+        {
+            using Bank = HeatMapOptions::Bank;
+
+            HeatMapView                      view;
+            std::shared_ptr<HeatMapSymbols>  symbols = std::make_shared<HeatMapSymbols>();
+            uint32_t                         tinted  = DxuiColor::Mix (kCold, kSymbol, HeatMapCells::kSymbolTint) | 0xFF000000u;
+
+
+
+            symbols->Add ("CH",   0x0024);
+            symbols->Add ("COUT", 0xFDED);
+
+            Place (view);
+            view.SetShownBank   (Bank::Main, true);
+            view.SetLevels      ({}, {}, {});
+            view.SetSymbols     (symbols);
+            view.SetBreakpoints ({ { 7, 0x0024, 0x0024, HeatMapCells::BreakKind::Read }, { 8, 0xFDED, 0xFDED, HeatMapCells::BreakKind::Execute } });
+
+            Assert::AreEqual (tinted, view.GetCellColor (0x0024));
+            Assert::IsTrue   (Contains (view.GetTipText (0x0024), L"#7"));
+
+            view.SetShownBank (Bank::Rom, true);
+            view.SetLevels    ({}, {}, {});
+
+            Assert::AreEqual (kCold,  view.GetCellColor (0x0024));
+            Assert::IsFalse  (Contains (view.GetTipText (0x0024), L"#7"));
+            Assert::IsFalse  (Contains (view.GetTipText (0x0024), L"Symbol CH"));
+            Assert::AreEqual (tinted, view.GetCellColor (0xFDED));
+            Assert::IsTrue   (Contains (view.GetTipText (0xFDED), L"#8"));
+            Assert::IsTrue   (Contains (view.GetTipText (0xFDED), L"Symbol COUT"));
+        }
+
+
+
         //  With regions, the map is cut into sections at their fixed starts,
         //  each starting a row under a header. A section is outlined in its range's
         //  color with its label on the top edge, a slot's by its card and a

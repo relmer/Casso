@@ -350,8 +350,8 @@ namespace DebuggerTests
 
 
             rig.RunFails ("BASICSTEP",  "cannot step");
-            rig.RunFails ("BASICVARS",  "no Applesoft");
-            rig.RunFails ("BASICSTACK", "no Applesoft");
+            rig.RunFails ("BASICVARS",  "no Applesoft BASIC");
+            rig.RunFails ("BASICSTACK", "no Applesoft BASIC");
         }
     };
 }

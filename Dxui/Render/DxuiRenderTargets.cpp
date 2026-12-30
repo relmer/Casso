@@ -28,6 +28,37 @@ DxuiRenderTargets::DxuiRenderTargets (DxuiTextRenderer & renderer)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiRenderTargets::ReleaseDeviceResources
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiRenderTargets::ReleaseDeviceResources()
+{
+    m_offscreen.Reset();
+    m_offscreenW = 0;
+    m_offscreenH = 0;
+
+    m_cmdList.Reset();
+    m_isDiscardingPass = false;
+
+    m_textureTarget.Reset();
+    m_textureSrv.Reset();
+    m_textureBitmap.Reset();
+    m_savedTarget.Reset();
+    m_textureW = 0;
+    m_textureH = 0;
+
+    m_shadowContext.Reset();
+    m_shadowSavedContext.Reset();
+    m_shadowList.Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BeginDrawToTexture
 //
 //  Points the D2D context at an off-screen D3D texture so the usual DrawString

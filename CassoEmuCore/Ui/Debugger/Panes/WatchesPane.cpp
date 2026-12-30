@@ -4,6 +4,9 @@
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/WatchEdits.h"
 #include "Ui/Debugger/WatchActions.h"
+#include "Ui/Debugger/ProjectLevelText.h"
+#include "Ui/Debugger/SessionActions.h"
+#include "Ui/Debugger/Panes/PaneMenuRows.h"
 #include "Ui/Debugger/ByteDialog.h"
 
 #include "Core/TextEncoding.h"
@@ -74,61 +77,13 @@ WatchesPane::~WatchesPane() = default;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::RouteContentMouse
-//
-//  A press on a C row's expander, or on the BASIC variables heading, expands
-//  or collapses it at once.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
-{
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    RECT                          bounds   = m_list->GetBounds();
-    int                           row      = -1;
-
-
-
-    if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || snapshot == nullptr ||
-        !m_list->IsVisible() || !m_paneRouting.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
-    {
-        return false;
-    }
-
-    row = m_list->HitTestRow (ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top);
-
-    if (IsOnExpander (row, ev.positionDip.x - bounds.left) && TryToggleC (row))
-    {
-        ApplyRows (*snapshot);
-        m_paneLayout.Repaint();
-        return true;
-    }
-
-    if (row < 0 || row >= (int) m_rows.size() || m_rows[(size_t) row].kind != RowKind::BasicHeading)
-    {
-        return false;
-    }
-
-    m_isBasicVariablesExpanded = !m_isBasicVariablesExpanded;
-    ApplyRows (*snapshot);
-    m_paneLayout.Repaint();
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WatchesPane::Configure
 //
 //  The ID column has "Auto" for what the instruction touches, a watch's
 //  number, or ZPn for a zero-page pointer, with the check that enables or
 //  disables a watch or pointer. A click on a watch's cell edits it in place:
 //  the expression, then the value, which runs to the pane's edge, as Visual
-//  Studio's does. A click on the BASIC variables heading, or Enter on it,
-//  expands or collapses it.
+//  Studio's does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -142,8 +97,8 @@ void WatchesPane::Configure()
 
     UndoListPane::Configure();
 
-    //  Delete, then the pane's Undo and Redo. The Autos and Locals panes have
-    //  no watch to delete.
+    //  Delete, then the pane's Undo and Redo. The other kinds of
+    //  pane have no watch to delete.
     if (m_kind == Kind::Watches)
     {
         m_deleteCommand            = std::make_shared<DxuiCommand>();
@@ -169,19 +124,27 @@ void WatchesPane::Configure()
     {
         const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
-        //  A double-click's press has toggled the heading already.
+        //  A double-click edits the cell it is on.
         bool  isMouse = DxuiInputState::IsKeyDown (VK_LBUTTON);
 
 
 
-        if (!isMouse && snapshot != nullptr && row >= 0 && row < (int) m_rows.size() && m_rows[(size_t) row].kind == RowKind::BasicHeading)
+        if (!isMouse && snapshot != nullptr && TryToggleC (row))
         {
-            m_isBasicVariablesExpanded = !m_isBasicVariablesExpanded;
             ApplyRows (*snapshot);
         }
-        else if (!isMouse && snapshot != nullptr && TryToggleC (row))
+    });
+
+    m_list->SetOnTreeToggled ([this] (int row, bool)
+    {
+        const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+        if (snapshot != nullptr && TryToggleC (row))
         {
             ApplyRows (*snapshot);
+            m_paneLayout.Repaint();
         }
     });
 
@@ -196,6 +159,11 @@ void WatchesPane::Configure()
     if (m_kind != Kind::Watches)
     {
         columns.erase (columns.begin());
+    }
+    else
+    {
+        columns.back().column.stretch = false;
+        columns.push_back ({ { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left }, false, false });
     }
 
     m_grid->SetGridColumns (std::move (columns));
@@ -312,7 +280,7 @@ void WatchesPane::RecordAdded (const DebuggerViewSnapshot & snapshot)
         }
 
         undo.actions = { WatchActions::GetClearWatch (watch.id, m_latest.GetMode()) };
-        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode()) }, std::format (L"add watch {}", watch.id));
+        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode(), watch.level) }, std::format (L"add watch {}", watch.id));
         m_addedText.clear();
         return;
     }
@@ -386,9 +354,6 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     const StopChanges                             & changes     = m_latest.GetStopChanges();
     uint32_t                                        changed     = m_look.GetTextColors().changed;
     std::vector<DxuiEditableGrid::GridRow>          rows;
-    bool                                            isInProgram = BasicWatches::IsStoppedInProgram (snapshot.basic);
-    bool                                            isInBasic   = isInProgram && IsInRom (snapshot.pc);
-    std::vector<BasicAutoWatches::Row>              basicAutos  = isInBasic ? m_basicAutos.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
     std::set<std::string>                           otherLabels = GetOtherLabels (snapshot);
 
 
@@ -402,6 +367,12 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     if (m_kind == Kind::Autos)
     {
         ApplyAutoRows (snapshot);
+        return;
+    }
+
+    if (m_kind == Kind::BasicVariables)
+    {
+        ApplyBasicRows (snapshot);
         return;
     }
 
@@ -470,13 +441,13 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
         //  The expression edits as its address or BASIC name; a BASIC watch's
         //  value is the program's to change.
-        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)) },
+        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)), MakeTypeCell (ProjectLevelText::GetColumnText (watch.level)) },
                           { std::wstring(),
                             !watch.basicName.empty()  ? TextEncoding::NarrowToWide (watch.basicName)
                             : !watch.expression.empty() ? TextEncoding::NarrowToWide (watch.expression)
                             :                             std::format (L"{:04X}", watch.address),
                             TextEncoding::NarrowToWide (watch.value) },
-                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true } });
+                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true, true } });
         m_rows.push_back ({ RowKind::Manual, watch.id });
 
         if (!watch.cRows.empty())
@@ -501,41 +472,45 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
             id.dim    = !pointer.enabled;
             name.dim  = !pointer.enabled;
             value.dim = !pointer.enabled;
-            rows.push_back ({ { id, name, value, MakeTypeCell (L"Pointer") }, {}, true });
+            rows.push_back ({ { id, name, value, MakeTypeCell (L"Pointer"), MakeTypeCell (ProjectLevelText::GetColumnText (pointer.level)) }, {}, true });
             m_rows.push_back ({ RowKind::ZeroPage, pointer.id });
         }
     }
 
-    //  Every BASIC variable and array element, under a heading a click
-    //  expands or collapses.
-    if (isInProgram)
-    {
-        rows.push_back ({ MakeHeading (std::format (L"{} BASIC variables", m_isBasicVariablesExpanded ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight)), {}, true });
-        m_rows.push_back ({ RowKind::BasicHeading, 0 });
-
-        for (const BasicWatches::Item & item : m_isBasicVariablesExpanded ? BasicWatches::GetAllItems (*snapshot.basic) : std::vector<BasicWatches::Item>())
-        {
-            DxuiListView::Cell  name  = BasicWatches::MakeNameCell (item.name, otherLabels);
-            DxuiListView::Cell  value = { TextEncoding::NarrowToWide (item.value) };
-            auto                used  = std::ranges::find_if (basicAutos, [&item] (const BasicAutoWatches::Row & each) { return each.item.name == item.name; });
-
-            if (used != basicAutos.end() && used->isChanged)
-            {
-                value.argb = changed;
-                value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
-            }
-
-            rows.push_back ({ { DxuiListView::Cell { L"" }, name, value, MakeTypeCell (L"BASIC") }, {}, true });
-            m_rows.push_back ({ RowKind::BasicItem, 0 });
-        }
-    }
-
     AddExpanderSlots (rows);
+    AddKeptForCells  (rows);
 
     //  As in Visual Studio, the grid's last row adds a watch: an expression
     //  typed into it in place becomes one.
     m_grid->SetGridRows (std::move (rows));
     DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddKeptForCells
+//
+//  Adds an empty last cell to each heading and C row, a heading's in the
+//  heading's color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddKeptForCells (std::vector<DxuiEditableGrid::GridRow> & rows)
+{
+    for (DxuiEditableGrid::GridRow & row : rows)
+    {
+        if (row.cells.size() == kKeptForColumn)
+        {
+            DxuiListView::Cell  blank = { L"" };
+
+            blank.background = row.cells.back().background;
+            row.cells.push_back (std::move (blank));
+        }
+    }
 }
 
 
@@ -703,6 +678,54 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchesPane::ApplyBasicRows
+//
+//  The BASIC variables pane: every simple variable, then every array element.
+//  They are in memory until RUN, NEW or CLEAR, so they are listed after the
+//  program ends as well. With no values read, as while the program runs, the
+//  list is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::ApplyBasicRows (const DebuggerViewSnapshot & snapshot)
+{
+    std::vector<DxuiEditableGrid::GridRow>  rows;
+    uint32_t                                changed   = m_look.GetTextColors().changed;
+    bool                                    hasValues = snapshot.basic.has_value() && snapshot.basic->isApplesoft && snapshot.basic->hasValues;
+    std::vector<BasicAutoWatches::Row>      variables = hasValues ? m_basicVariables.Update (*snapshot.basic, snapshot.cycles) : std::vector<BasicAutoWatches::Row>();
+
+
+
+    m_rows.clear();
+    m_cRows.clear();
+    m_cKeys.clear();
+
+    for (const BasicAutoWatches::Row & variable : variables)
+    {
+        DxuiListView::Cell  value = { TextEncoding::NarrowToWide (variable.item.value) };
+
+        if (variable.isChanged)
+        {
+            value.argb = changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+        }
+
+        rows.push_back ({ { MakeIdCell (L""), BasicWatches::MakeNameCell (variable.item.name), value, MakeTypeCell (L"BASIC") }, {}, true });
+        m_rows.push_back ({ RowKind::BasicItem, 0 });
+    }
+
+    RemoveIdCells (rows);
+
+    m_grid->SetGridRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchesPane::AddExpanderSlots
 //
 //  A list with a row that expands has the expander's slot in every row's name
@@ -733,7 +756,7 @@ void WatchesPane::AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & row
 
     for (size_t i = 0; i < rows.size() && i < m_rows.size(); i++)
     {
-        bool  isHeading = m_rows[i].kind == RowKind::Heading || m_rows[i].kind == RowKind::BasicHeading;
+        bool  isHeading = m_rows[i].kind == RowKind::Heading;
 
 
 
@@ -752,8 +775,8 @@ void WatchesPane::AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & row
 //
 //  WatchesPane::RemoveIdCells
 //
-//  Rows are built with the Watches pane's ID cell first. The Autos and Locals
-//  panes have no ID column, so the cell, its edit text and its read-only flag
+//  Rows are built with the Watches pane's ID cell first. The other kinds of
+//  pane have no ID column, so the cell, its edit text and its read-only flag
 //  are removed.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -965,44 +988,9 @@ const CWatchRow * WatchesPane::GetCRowAt (int row, std::string & key) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::IsOnExpander
-//
-//  Whether a point, in the list's pixels, is on the expander of a C row that
-//  expands: the slot before its name, at least a row's height wide.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::IsOnExpander (int row, int x) const
-{
-    const CWatchRow  * cRow = nullptr;
-    std::string        key;
-    RECT               cell = {};
-    int                wide = 0;
-
-
-
-    cRow = GetCRowAt (row, key);
-
-    if (cRow == nullptr || !cRow->isExpandable || !m_list->GetCellTextRectPx (row, GetFirstGridField() + 1, cell))
-    {
-        return false;
-    }
-
-    wide = (std::max) (m_list->GetTreeStepPx(), (int) (cell.bottom - cell.top));
-
-    return x >= cell.left - wide && x < cell.left;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WatchesPane::TryToggleC
 //
-//  Expands or collapses a C row that expands: from the keyboard on any of
-//  it, and from a press on its expander.
+//  Expands or collapses a C row that expands.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1025,71 +1013,6 @@ bool WatchesPane::TryToggleC (int row)
         m_cExpanded.insert (key);
     }
 
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WatchesPane::TryMoveInCTree
-//
-//  The Right arrow expands a C row that expands and is closed. The Left arrow
-//  closes one that is open, and on any other C row below the top level
-//  selects the row above it that is one level up, as a tree view does.
-//  Returns true when the key changed the pane.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::TryMoveInCTree (int row, bool isLeft)
-{
-    const CWatchRow    * cRow     = nullptr;
-    const CWatchRow    * above    = nullptr;
-    std::string          key;
-    std::string          aboveKey;
-    bool                 isOpen   = false;
-    int                  parent   = -1;
-
-
-
-    cRow = GetCRowAt (row, key);
-
-    if (cRow == nullptr)
-    {
-        return false;
-    }
-
-    isOpen = m_cExpanded.contains (key);
-
-    if (cRow->isExpandable && isOpen == isLeft)
-    {
-        (void) TryToggleC (row);
-        return true;
-    }
-
-    if (!isLeft || cRow->depth == 0)
-    {
-        return false;
-    }
-
-    for (int candidate = row - 1; candidate >= 0 && parent < 0; candidate--)
-    {
-        above = GetCRowAt (candidate, aboveKey);
-
-        if (above != nullptr && above->depth < cRow->depth)
-        {
-            parent = candidate;
-        }
-    }
-
-    if (parent < 0)
-    {
-        return false;
-    }
-
-    m_list->SetSelectedRow (parent);
     return true;
 }
 
@@ -1674,7 +1597,7 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
     {
         if (std::ranges::binary_search (ids, watch.id))
         {
-            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode()));
+            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode(), watch.level));
         }
     }
 
@@ -1682,7 +1605,7 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
     {
         if (std::ranges::binary_search (slots, pointer.id))
         {
-            undo.actions.push_back (WatchActions::GetAddZeroPagePointerAt (pointer.id, (Byte) pointer.address, m_latest.GetMode()));
+            undo.actions.push_back (WatchActions::GetAddZeroPagePointerAt (pointer.id, (Byte) pointer.address, m_latest.GetMode(), pointer.level));
         }
     }
 
@@ -1716,12 +1639,166 @@ void WatchesPane::RemoveRows (const std::vector<Row> & rows)
 
 void WatchesPane::RemoveFromMenu (const Row & row)
 {
+    RemoveRows (GetActedRows (row));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetActedRows
+//
+//  The rows a menu acts on: every selected watch and pointer when the one
+//  clicked is among them, otherwise the one clicked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<WatchesPane::Row> WatchesPane::GetActedRows (const Row & row) const
+{
     std::vector<Row>  selected = GetRemovableSelection();
     bool              isIn     = std::ranges::any_of (selected, [&row] (const Row & each) { return each.kind == row.kind && each.index == row.index; });
 
 
 
-    RemoveRows ((isIn && selected.size() > 1) ? selected : std::vector<Row> { row });
+    return isIn ? selected : std::vector<Row> { row };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddKeepForItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddKeepForItems (const Row & row, PaneMenuItems & items)
+{
+    std::vector<Row>           acted   = GetActedRows (row);
+    std::vector<ProjectLevel>  current;
+
+
+
+    for (const auto & [level, moved] : GetKeptRows (acted))
+    {
+        current.push_back (level);
+    }
+
+    PaneMenuRows::AddKeepFor (m_latest, current, [this, acted] (ProjectLevel level) { KeepFor (acted, level); }, items);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetKeptRows
+//
+//  The rows' items by the level each is kept for: the watches' numbers, then
+//  the pointers' slots.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<ProjectLevel, WatchesPane::KeptRows> WatchesPane::GetKeptRows (const std::vector<Row> & rows) const
+{
+    const DebuggerViewSnapshot        * snapshot = m_latest.Get();
+    std::map<ProjectLevel, KeptRows>    kept;
+
+
+
+    if (snapshot == nullptr)
+    {
+        return kept;
+    }
+
+    for (const Row & row : rows)
+    {
+        bool                                                   isWatch = row.kind == RowKind::Manual;
+        const std::vector<DebuggerViewSnapshot::WatchLine>   & lines   = isWatch ? snapshot->watches : snapshot->zeroPagePointers;
+        auto                                                   found   = std::ranges::find_if (lines, [&row] (const DebuggerViewSnapshot::WatchLine & each) { return each.id == row.index; });
+
+        if (found != lines.end())
+        {
+            (isWatch ? kept[found->level].watches : kept[found->level].pointers).push_back (std::to_string (row.index));
+        }
+    }
+
+    return kept;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetKeepActions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DebuggerAction> WatchesPane::GetKeepActions (const KeptRows & rows, ProjectLevel level) const
+{
+    std::vector<DebuggerAction>  actions;
+
+
+
+    if (!rows.watches.empty())
+    {
+        actions.push_back (SessionActions::GetKeep (level, "W", rows.watches, m_latest.GetMode()));
+    }
+
+    if (!rows.pointers.empty())
+    {
+        actions.push_back (SessionActions::GetKeep (level, "ZP", rows.pointers, m_latest.GetMode()));
+    }
+
+    return actions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::KeepFor
+//
+//  The rows moved to a level, as one step that undo takes back to the level
+//  each row had.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::KeepFor (const std::vector<Row> & rows, ProjectLevel level)
+{
+    std::vector<DebuggerAction>  moves;
+    WatchEdits::WatchUndo        undo;
+
+
+
+    for (const auto & [from, kept] : GetKeptRows (rows))
+    {
+        if (from != level)
+        {
+            std::ranges::move (GetKeepActions (kept, level), std::back_inserter (moves));
+            std::ranges::move (GetKeepActions (kept, from),  std::back_inserter (undo.actions));
+        }
+    }
+
+    if (moves.empty())
+    {
+        return;
+    }
+
+    m_history.Record (std::move (undo), moves, L"change Keep for");
+
+    for (const DebuggerAction & move : moves)
+    {
+        m_paneCommands.RunAction (move);
+    }
 }
 
 
@@ -1746,7 +1823,7 @@ void WatchesPane::RemoveWatch (int id)
     {
         if (watch.id == id)
         {
-            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode()) };
+            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode(), watch.level) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove watch {}", id));
             break;
         }
@@ -1779,7 +1856,7 @@ void WatchesPane::RemovePointer (int slot)
     {
         if (pointer.id == slot)
         {
-            undo.actions = { WatchActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_latest.GetMode()) };
+            undo.actions = { WatchActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_latest.GetMode(), pointer.level) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove zero-page pointer {}", slot));
             break;
         }
@@ -1858,48 +1935,7 @@ bool WatchesPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
         return true;
     }
 
-    if (!ev.ctrl && !ev.shift && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
-    {
-        return TryArrowKeyC (ev.vk == VK_LEFT);
-    }
-
     return false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WatchesPane::TryArrowKeyC
-//
-//  Applies the Left or Right arrow to the selected row when it is a C row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::TryArrowKeyC (bool isLeft)
-{
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    int                           row      = m_list->GetSelectedRow();
-    bool                          isChange = false;
-
-
-
-    if (snapshot == nullptr)
-    {
-        return false;
-    }
-
-    isChange = TryMoveInCTree (row, isLeft);
-
-    if (isChange)
-    {
-        ApplyRows (*snapshot);
-        m_paneLayout.Repaint();
-    }
-
-    return isChange;
 }
 
 
@@ -1933,7 +1969,7 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         return true;
     }
 
-    //  The Autos and Locals panes' rows have Copy alone.
+    //  The rows of the other kinds of pane have Copy alone.
     if (m_kind != Kind::Watches)
     {
         if (row >= 0 && row < (int) m_rows.size())
@@ -1965,11 +2001,13 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
             m_memory.AddShowInItems (std::format (L"${:04X}", watch.address), std::format ("{:04X}", watch.address), items);
             items.push_back ({ L"Remove", [this, id = watch.id] { RemoveFromMenu ({ RowKind::Manual, id }); } });
+            AddKeepForItems (what, items);
         }
     }
     else if (what.kind == RowKind::ZeroPage)
     {
         items.push_back ({ L"Remove", [this, what] { RemoveFromMenu (what); } });
+        AddKeepForItems (what, items);
     }
     else if (what.kind == RowKind::Automatic && what.index < (int) snapshot->autoWatches.size() &&
              snapshot->autoWatches[(size_t) what.index].key.starts_with ("M:"))
@@ -1979,7 +2017,7 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
     }
 
-    if (what.kind != RowKind::Heading && what.kind != RowKind::BasicHeading)
+    if (what.kind != RowKind::Heading)
     {
         items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
     }

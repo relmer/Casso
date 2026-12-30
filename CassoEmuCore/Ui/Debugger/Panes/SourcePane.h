@@ -124,10 +124,11 @@ public:
     void  ShowLine         (int fileId, int line);
     void  FollowMarkedLine ();
 
-    //  Scrolls to the line the PC's branch goes to, and returns false when
-    //  that address is on no line of this file. ShowMarkedLine scrolls back
-    //  to the PC's line.
-    bool  ShowArrowTarget ();
+    //  Scrolls to the line the PC's branch goes to, or with isBranchedFrom,
+    //  the line of the branch the last step took to the PC, and returns false
+    //  when that address is on no line of this file. ShowMarkedLine scrolls
+    //  back to the PC's line.
+    bool  ShowArrowTarget (bool isBranchedFrom);
     void  ShowMarkedLine  ();
 
     //  The address of the line under a point, for Go to disassembly; a
@@ -186,14 +187,20 @@ public:
     int   GetShownFileId () const;
     int   GetShownLine   () const;
 
+    //  A walkthrough card's line: the first in view with a breakpoint, or
+    //  else the line at the PC. False when neither is in view.
+    bool  TryGetCardLineRect (RECT & rect) const;
+
     //  The file line and 1-based column of the focused row, the column at
     //  the caret when the caret is on that row; false with no row focused.
     bool  TryGetCursor   (int & line, int & column) const;
 
     //  The PC's branch, jump or call arrow, as the disassembly pane draws it,
     //  from the marked line to the line its target starts, in pixels; false
-    //  when the PC is not on a marked line here or holds no branch.
-    bool  GetBranchArrow (BranchArrow::Input & input, Word & goesTo, bool & isTaken) const;
+    //  when the PC is not on a marked line here or has no branch. With
+    //  isBranchedFrom, the arrow of the branch the last step took, from its
+    //  line to the marked one.
+    bool  GetBranchArrow (BranchArrow::Input & input, Word & goesTo, bool & isTaken, bool isBranchedFrom = false) const;
 
     //  Whether a point is on a line, in the lanes left of the source text
     //  where the branch arrow runs.
@@ -232,6 +239,7 @@ private:
     void                ShowLooseBanner    ();
     void                ScrollTo           (int line);
     int                 GetRowOfLine       (int line) const;
+    bool                PlaceArrow         (std::optional<int> sourceLine, std::optional<int> targetLine, bool isBelow, BranchArrow::Input & input) const;
     std::optional<int>  FindBreakpointLine (int row) const;
     bool                HasCode            (int line) const;
     std::string         GetFileName        (int fileId) const;

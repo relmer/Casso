@@ -89,10 +89,9 @@ public:
     void NotifyDebugReset          (bool isPowerCycle);
     void NotifyDebugMachineChanged (const std::string & machineName, bool isStateLoaded = false);
 
-    // A machine just built is power cycled with its drives empty and then
-    // has its disks mounted, so the disk now in drive 1 is the one it boots,
-    // and the project's scope.
-    void NotifyDebugDisksMounted   ();
+    // CPU thread, at the end of each slice: the debug project of a program
+    // that just started opens ahead of its first instruction.
+    void NotifyDebugSliceEnded     () { m_project.ServiceStart(); }
 
     // The debugger's parts: the window's view state and its views, reverse
     // execution's history, the questions and the input deferred behind live, and
@@ -362,7 +361,7 @@ private:
     ShellHistory                  m_history               { m_host, m_machine, m_cpuManager, m_settings, m_eventLogs, *this, m_viewModel };
     HistoryDivergence             m_divergence            { m_host, m_machine, m_cpuManager, m_history, *this, m_viewModel };
 
-    // The Disk II event log and the input log, recording from the start of
+    // The disk log and the input log, recording from the start of
     // the session on the History slot. Declared after the history it reads,
     // so it lets go of it first.
     DebugEventLogs                m_eventLogs             { m_machine };

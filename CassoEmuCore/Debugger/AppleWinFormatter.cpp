@@ -8,6 +8,7 @@
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/TraceInterruptMarks.h"
+#include "Utils.h"
 
 
 
@@ -429,8 +430,12 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
     else if (auto * v = std::get_if<BasicStackData>     (&data)) { FormatBasicStack     (*v, lines); }
     else if (auto * v = std::get_if<ProjectData>        (&data))
     {
-        lines.push_back (std::format ("Debug project for {}, {}", v->label, v->isAutomatic ? "saved automatically" : "saved where it was chosen"));
-        lines.push_back ("File: " + v->file);
+        for (const ProjectData::Entry & entry : v->levels)
+        {
+            lines.push_back (std::format ("{:<7}  {}: {} {}{}", ProjectLevelNames::GetName (entry.level), entry.label, entry.items,
+                                          Utils::GetSingularOrPluralForm ((long long) entry.items, "item", "items"), (entry.level == v->newItems) ? ", new items are kept here" : ""));
+            lines.push_back ("         " + entry.file);
+        }
     }
     else if (auto * v = std::get_if<TextScreenData>     (&data)) { lines.insert (lines.end(), v->rows.begin(), v->rows.end()); }
     else if (auto * v = std::get_if<PanelData>          (&data)) { FormatPanel (*v, lines); }

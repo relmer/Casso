@@ -45,6 +45,44 @@ void DeskScene::Shutdown()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskScene::ReleaseDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskScene::ReleaseDevice()
+{
+    int  i = 0;
+
+
+
+    m_renderer.Shutdown();
+    m_context = nullptr;
+
+    m_backPlateTex.Reset();
+    m_backPlateRtv.Reset();
+    m_backPlateSrv.Reset();
+    m_frontPlateTex.Reset();
+    m_frontPlateRtv.Reset();
+    m_frontPlateSrv.Reset();
+
+    m_plateW       = 0;
+    m_plateH       = 0;
+    m_plateValid   = false;
+    m_shadowsReady = false;
+    m_envReady     = false;
+
+    for (i = 0; i < kLabelCount; i++)
+    {
+        m_diskLabelSrv[i] = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskScene::LoadModels
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -231,6 +231,9 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     { "Apple2Plus",      "e720b2281ffde29bc2067f8947ab54862cf8d40c247d037f5fd88bffaee29d0d" },
     { "Apple2e",         "9d51db710ea374ee1ce47865ea7f25669cfd3fc7f994a526098974860ee7b5eb" },
     { "Apple2eEnhanced", "4c83153f08222e05af6f25dcaa1310014d2c98d579d4588483b2899381c4b702" },
+    // The //c and the //c Plus before the ImageWriter II on port 1.
+    { "Apple2c",         "323b30760a2e87382b86c9be4bde25558b19ce4f4d33ca39a2a97cd6e86b60f8" },
+    { "Apple2cPlus",     "ecd4aa783427ba27b2d436707540a97db6479f1766e070449319249d4579e209" },
     // The ][+ before the Language Card in slot 0: Apple2Plus v17.
     { "Apple2Plus",      "af00e700ba79999bd3a6012f6a264272e50a4d957fccec6c28a20924476cc431" },
 };
@@ -1908,7 +1911,7 @@ Error:
 //
 //  The machine `machineName` as the user currently has it configured: the
 //  embedded default config with the user's per-machine delta folded in, so
-//  a slot the user disabled in Settings > Machine ("enabled": false) reads
+//  a slot the user disabled in Machine configuration ("enabled": false) reads
 //  as it does when the machine is built (MachineConfig::Parse). Falls back
 //  to the embedded config if the merge fails.
 //
@@ -1965,7 +1968,7 @@ Error:
 //
 //  True iff the machine `machineName`, as the user currently has it
 //  configured, has an ENABLED Disk ][ controller slot. A slot the user
-//  disabled in Settings > Machine is reported as absent -- otherwise we'd
+//  disabled in Machine configuration is reported as absent -- otherwise we'd
 //  offer a boot-disk download / pop the boot-disk picker for a machine the
 //  user deliberately stripped of its controller. Used to gate the boot-disk
 //  flow.

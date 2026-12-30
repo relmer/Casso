@@ -54,6 +54,10 @@ public:
     void  FollowEdits         ();
     bool  ConfirmDiscardEdits (const std::wstring & action, std::function<void()> afterSave);
 
+    //  "There are unsaved changes to 2 sectors in mist.dsk.", or empty with
+    //  none.
+    static std::wstring  GetUnsavedText (const InspectorSession & session);
+
     std::function<void()>  TakeDueAction ();
     void  ApplyEdits          ();
     void  Undo                ();

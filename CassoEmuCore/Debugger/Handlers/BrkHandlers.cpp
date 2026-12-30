@@ -141,7 +141,7 @@ bool BrkHandlers::TryParseBrkArguments (const std::string & text, int & selector
         else if (token.size() == 1 && token[0] >= '0' && token[0] <= '3') { selector = token[0] - '0'; }
         else
         {
-            error = "BRK takes 0, 1, 2, 3 or ALL, then ON or OFF.";
+            error = "BRK takes 0, 1, 2, 3, or ALL, then ON or OFF.";
             return false;
         }
     }

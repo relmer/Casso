@@ -3,7 +3,9 @@
 #include "Ui/Debugger/Panes/IoLogPane.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Ui/Debugger/Panes/VideoLogText.h"
 
 
 
@@ -30,6 +32,129 @@ void IoLogPane::SetLaneShown (Lane lane, bool isShown)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IoLogPane::IsVideoEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoLogPane::IsVideoEvent (const IoEvent & event)
+{
+    return IoEventLog::GetLog (event.kind) == IoLogKind::Video;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::SetRepeatsShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::SetRepeatsShown (bool isShown)
+{
+    if (m_isRepeatsShown != isShown)
+    {
+        m_isRepeatsShown = isShown;
+        m_opened.clear();
+        MarkDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::SetReadsShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::SetReadsShown (bool isShown)
+{
+    if (m_isReadsShown != isShown)
+    {
+        m_isReadsShown = isShown;
+        MarkDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::OpenRepeats
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::OpenRepeats (int viewRow, bool isOpen)
+{
+    const std::vector<int>  & view = GetView();
+    const std::vector<Row>  & rows = GetRows().GetRows();
+    uint64_t                  key  = 0;
+
+
+
+    if (viewRow < 0 || (size_t) viewRow >= view.size() || view[(size_t) viewRow] < 0)
+    {
+        return;
+    }
+
+    key = rows[m_runs.GetFirst ((size_t) view[(size_t) viewRow])].position;
+
+    if (isOpen)
+    {
+        m_opened.insert (key);
+    }
+    else
+    {
+        m_opened.erase (key);
+    }
+
+    MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetFilterKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IEventLogFilter::Kind IoLogPane::GetFilterKind (size_t column) const
+{
+    switch (column)
+    {
+    case kSlot:
+    case kSource:
+    case kBeam:
+    case kMode:
+        return IEventLogFilter::Kind::Values;
+
+    case kFrame:
+    case kLine:
+    case kHorizontal:
+    case kSince:
+    case kAddress:
+        return IEventLogFilter::Kind::Compare;
+
+    default:
+        return EventLogPane::GetFilterKind (column);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IoLogPane::GetOptionsText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -45,7 +170,7 @@ std::string IoLogPane::GetOptionsText() const
         lanes += isShown ? '1' : '0';
     }
 
-    return std::format ("lanes={};headings={};columnLayout={}", lanes, kHeadingsVersion, GetColumnsText());
+    return std::format ("lanes={};headings={};repeats={};reads={};columnLayout={}", lanes, kHeadingsVersion, m_isRepeatsShown ? 1 : 0, m_isReadsShown ? 1 : 0, GetColumnsText());
 }
 
 
@@ -87,6 +212,14 @@ void IoLogPane::SetOptionsText (const std::string & text)
                 m_lanes[i] = value[i] == '1';
             }
         }
+        else if (key == "repeats")
+        {
+            m_isRepeatsShown = value == "1";
+        }
+        else if (key == "reads")
+        {
+            m_isReadsShown = value == "1";
+        }
         else if (key == "columnLayout")
         {
             layout = value;
@@ -95,10 +228,17 @@ void IoLogPane::SetOptionsText (const std::string & text)
         start = end + 1;
     }
 
-    //  A layout saved with older headings is for other columns.
-    if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kHeadingsVersion)
+    //  A layout saved before the Slot column is for other columns.
+    if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kSlotHeadingsVersion)
     {
-        SetColumnsText (layout);
+        SetColumnsText ((EventLogText::GetHeadings (text, 0) < kPcHeadingsVersion) ? EventLogText::AddColumnToLayout (layout, kPc) : layout);
+
+        //  One saved while the sound log had no Instruction column has it
+        //  hidden.
+        if (!m_isVideo && EventLogText::GetHeadings (text, 0) < kSoundHeadingsVersion)
+        {
+            SetColumnShown (kInstruction, true);
+        }
     }
 
     MarkDirty();
@@ -112,17 +252,39 @@ void IoLogPane::SetOptionsText (const std::string & text)
 //
 //  IoLogPane::SetFilterText
 //
-//  Text without a headings field has the current columns.
+//  Text without a headings field has the current columns. A filter saved with
+//  the older sources would hide every Mockingboard row, so it is cleared.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void IoLogPane::SetFilterText (const std::string & options)
 {
+    int  headings = EventLogText::GetHeadings (options, kHeadingsVersion);
+
+
+
     EventLogPane::SetFilterText (options);
 
-    if (EventLogText::GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    if (headings < kSlotHeadingsVersion)
     {
-        MoveFiltersForNewColumn (kSlot);
+        MoveFiltersForNewColumn (kFirstSlotColumn);
+    }
+
+    if (headings < kVideoHeadingsVersion)
+    {
+        for (size_t column : { (size_t) kBeam, (size_t) kPc, (size_t) kInstruction, (size_t) kRepeats, (size_t) kMode })
+        {
+            MoveFiltersForNewColumn (column);
+        }
+    }
+    else if (headings < kPcHeadingsVersion)
+    {
+        MoveFiltersForNewColumn (kPc);
+    }
+
+    if (headings < kChipHeadingsVersion)
+    {
+        ClearFilter (kSource);
     }
 }
 
@@ -196,16 +358,21 @@ std::optional<uint64_t> IoLogPane::GetSince (size_t index) const
 
 IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
 {
-    return { { L"Time",       DxuiTextHAlign::Left,  kFit,  true,       L"The host's clock at the entry" },
-             { L"Cycle",      DxuiTextHAlign::Right, 110,   true,       L"The CPU's cycle count since the last power cycle" },
-             { L"Frame",      DxuiTextHAlign::Right, 110,   false,      L"The cycle the video frame began at" },
-             { L"Scanline",   DxuiTextHAlign::Right,  70,   m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
-             { L"Line cycle", DxuiTextHAlign::Right,  90,   m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
-             { L"Since",      DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles since the speaker's last toggle, or since the last write to a board" },
-             { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
-             { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
-             { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, a Mockingboard's chips, or the SSI-263" },
-             { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
+    return { { L"Time",       DxuiTextHAlign::Left,  kFit, true,       L"The host's clock at the entry" },
+             { L"Cycle",      DxuiTextHAlign::Right, kFit, true,       L"The CPU's cycle count since the last power cycle" },
+             { L"Frame",      DxuiTextHAlign::Right, kFit, false,      L"The cycle the video frame began at" },
+             { L"Scanline",   DxuiTextHAlign::Right, kFit, m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
+             { L"Line cycle", DxuiTextHAlign::Right, kFit, m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
+             { L"Beam",       DxuiTextHAlign::Left,  kFit, m_isVideo,  L"Where the beam was: in the picture, in the horizontal blanking at the start of each scanline, or in the vertical blanking from scanline 192 on" },
+             { L"Interval",   DxuiTextHAlign::Right, kFit, !m_isVideo, L"The cycles between this entry and the one before it from the same sound source: the speaker, or the Mockingboards" },
+             { L"Address",    DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU read or wrote" },
+             { L"Slot",       DxuiTextHAlign::Right, kFit, !m_isVideo, L"The slot of the Mockingboard written to" },
+             { L"Source",     DxuiTextHAlign::Left,  kFit, !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
+             { L"PC",         DxuiTextHAlign::Left,  kFit, true,       L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, true,       L"The instruction at the PC" },
+             { L"Repeats",    DxuiTextHAlign::Left,  kFit, m_isVideo,  L"The number of frames in a row with this change at the same place. Click the arrow to show each one." },
+             { L"Mode",       DxuiTextHAlign::Left,  kFit, m_isVideo,  L"The display mode after the change" },
+             { L"Event",      DxuiTextHAlign::Left,  0,    true,       L"What the access did" } };
 }
 
 
@@ -235,16 +402,22 @@ void IoLogPane::PrepareView (
 
 
 
+    if (m_isVideo)
+    {
+        m_isCountChanged = m_runs.Build (rows, GetShownBefore(), from == 0) || m_isCountChanged;
+        return;
+    }
+
     from = std::min (from, rows.size());
     m_since.resize (rows.size());
 
-    //  Back from `from` for the last of each, to a stretch that can't be
-    //  rebuilt at most.
+    //  Back from `from` for the last of each, to a power cycle or a stretch that
+    //  can't be rebuilt at most.
     for (i = from; i > 0 && !isFound; i--)
     {
         const Row  & row = rows[i - 1];
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Unavailable || row.kind == DebugLogRowKind::PowerCycle)
         {
             break;
         }
@@ -274,7 +447,7 @@ void IoLogPane::PrepareView (
 
         m_since[i].reset();
 
-        if (row.kind == DebugLogRowKind::Unavailable)
+        if (row.kind == DebugLogRowKind::Unavailable || row.kind == DebugLogRowKind::PowerCycle)
         {
             lastSpeaker.reset();
             lastBoard.reset();
@@ -311,9 +484,108 @@ bool IoLogPane::Matches (
     const Row  & row,
     size_t       index) const
 {
-    (void) index;
+    if (!m_isVideo)
+    {
+        return m_lanes[GetLane (row.event)];
+    }
 
-    return m_isVideo || m_lanes[GetLane (row.event)];
+    return row.event.kind == IoEventKind::VideoMode || m_isReadsShown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetGroupFirst
+//
+//  A video change's repeats are its group, unless every repeat is in the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IoLogPane::GetGroupFirst (size_t index) const
+{
+    if (!m_isVideo)
+    {
+        return EventLogPane::GetGroupFirst (index);
+    }
+
+    return m_isRepeatsShown ? index : m_runs.GetFirst (index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetLastEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IoLogPane::GetLastEntry (size_t index) const
+{
+    if (!m_isVideo)
+    {
+        return EventLogPane::GetLastEntry (index);
+    }
+
+    return (m_isRepeatsShown || IsGroupOpen (index)) ? index : m_runs.GetLast (index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetGroupLast
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IoLogPane::GetGroupLast (size_t first) const
+{
+    if (!m_isVideo)
+    {
+        return EventLogPane::GetGroupLast (first);
+    }
+
+    return m_isRepeatsShown ? first : m_runs.GetLast (first);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::ClearGroupCells
+//
+//  A run's count of frames is only in its row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::ClearGroupCells (Cells & out) const
+{
+    out[kRepeats].text.clear();
+    out[kRepeats].twisty    = DxuiListView::Cell::Twisty::None;
+    out[kRepeats].treeDepth = 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::IsGroupOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoLogPane::IsGroupOpen (size_t first) const
+{
+    return m_isVideo ? m_opened.contains (GetRows().GetRows()[first].position) : EventLogPane::IsGroupOpen (first);
 }
 
 
@@ -324,7 +596,7 @@ bool IoLogPane::Matches (
 //
 //  IoLogPane::MakeCells
 //
-//  The base made the rows' own time and cycle cells; the row's index in the
+//  The base made the rows' time and cycle cells; the row's index in the
 //  rows, for its gap since the last, is where it lies in them.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -346,20 +618,16 @@ void IoLogPane::MakeCells (
         since = GetSince (index);
     }
 
-    if (event.kind == IoEventKind::VideoMode)
+    if (IsVideoEvent (event))
     {
-        out[kFrame].text      = DebuggerStatusText::FormatCount (event.cycle - event.cycleInFrame);
-        out[kLine].text       = std::format (L"{}", event.scanline);
-        out[kHorizontal].text = std::format (L"{}", event.cycleInLine);
-        out[kSource].text     = L"Display";
-    }
-    else if (event.kind == IoEventKind::SpeechWrite)
-    {
-        out[kSource].text = L"SSI-263";
+        MakeVideoCells (row, index, out);
     }
     else
     {
-        out[kSource].text = (event.kind == IoEventKind::Speaker) ? L"Speaker" : std::format (L"Mockingboard {}", event.chip + 1);
+        out[kSource].text = TextEncoding::NarrowToWide (IoEventLog::GetSoundSource    (event));
+        out[kEvent].text  = TextEncoding::NarrowToWide (IoEventLog::FormatSoundAction (event));
+
+        LogInstructionText::SetCells ((Word) event.block, event.code, m_symbol, out[kPc], out[kInstruction]);
     }
 
     if (event.slot > 0)
@@ -374,10 +642,84 @@ void IoLogPane::MakeCells (
 
     if (since.has_value())
     {
-        out[kSince].text = L"+" + DebuggerStatusText::FormatCount (*since);
+        out[kSince].text = DebuggerStatusText::FormatCount (*since);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::MakeVideoCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::MakeVideoCells (
+    const Row  & row,
+    size_t       index,
+    Cells      & out) const
+{
+    const IoEvent  & event = row.event;
+
+
+
+    out[kFrame].text       = DebuggerStatusText::FormatCount (row.cycle - event.cycleInFrame);
+    out[kLine].text        = std::format (L"{}", event.scanline);
+    out[kHorizontal].text  = std::format (L"{}", event.cycleInLine);
+    out[kBeam].text        = VideoLogText::GetBeam (event.scanline, event.cycleInLine);
+    out[kSource].text      = L"Display";
+    out[kMode].text        = VideoLogText::GetMode (event.length);
+    out[kEvent].text       = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
+
+    LogInstructionText::SetCells ((Word) event.block, event.code, m_symbol, out[kPc], out[kInstruction]);
+    MakeRepeatsCell              (index, out);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::MakeRepeatsCell
+//
+//  The count of frames at a run's first row, with the arrow that opens it
+//  unless every repeat is in the list already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::MakeRepeatsCell (size_t index, Cells & out) const
+{
+    using Twisty = DxuiListView::Cell::Twisty;
+
+    const std::vector<Row>  & rows     = GetRows().GetRows();
+    size_t                    count    = m_runs.GetCount (index);
+    DxuiListView::Cell      & cell     = out[kRepeats];
+    bool                      isOpened = false;
+
+
+
+    if (count <= 1 || index >= rows.size())
+    {
+        return;
     }
 
-    out[kEvent].text = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
+    if (!m_runs.IsFirst (index))
+    {
+        cell.treeDepth = m_isRepeatsShown ? -1 : 1;
+        return;
+    }
+
+    cell.text = std::format (L"{} frames", DebuggerStatusText::FormatCount (count));
+
+    if (!m_isRepeatsShown)
+    {
+        isOpened       = m_opened.contains (rows[index].position);
+        cell.treeDepth = 0;
+        cell.twisty    = isOpened ? Twisty::Expanded : Twisty::Collapsed;
+    }
 }
 
 
@@ -395,15 +737,16 @@ void IoLogPane::MakeCells (
 
 std::optional<uint64_t> IoLogPane::GetSortNumber (const Row & row, size_t index, size_t column) const
 {
-    bool  isVideo = row.kind == DebugLogRowKind::Event && row.event.kind == IoEventKind::VideoMode;
+    bool  isVideo = row.kind == DebugLogRowKind::Event && IsVideoEvent (row.event);
 
 
 
     switch (column)
     {
-    case kFrame:      return isVideo ? std::optional<uint64_t> (row.event.cycle - row.event.cycleInFrame) : std::nullopt;
+    case kFrame:      return isVideo ? std::optional<uint64_t> (row.cycle - row.event.cycleInFrame) : std::nullopt;
     case kLine:       return isVideo ? std::optional<uint64_t> (row.event.scanline)                       : std::nullopt;
     case kHorizontal: return isVideo ? std::optional<uint64_t> (row.event.cycleInLine)                    : std::nullopt;
+    case kRepeats:    return isVideo ? std::optional<uint64_t> (m_runs.GetCount (index))                  : std::nullopt;
     case kSince:      return (row.kind == DebugLogRowKind::Event) ? GetSince (index) : std::nullopt;
     default:          return std::nullopt;
     }
@@ -425,5 +768,10 @@ std::optional<uint64_t> IoLogPane::GetFilterKey (const Row & row, size_t column)
 
 
 
-    return (column == kSource) ? std::optional<uint64_t> (((uint64_t) row.event.kind << kKindShift) | row.event.chip) : std::nullopt;
+    switch (column)
+    {
+    case kSource: return ((uint64_t) row.event.kind << kKindShift) | row.event.chip;
+    case kMode:   return IsVideoEvent (row.event) ? std::optional<uint64_t> (row.event.length) : std::nullopt;
+    default:      return std::nullopt;
+    }
 }

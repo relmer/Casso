@@ -29,6 +29,7 @@ namespace DebuggerTests
 
         static constexpr Byte      kLda   = 0xA9;
         static constexpr Byte      kPla   = 0x68;
+        static constexpr Byte      kJmp   = 0x4C;
         static constexpr Byte      kRts   = 0x60;
         static constexpr Byte      kRti   = 0x40;
         static constexpr uint64_t  kFrame = 17030;
@@ -341,6 +342,26 @@ namespace DebuggerTests
 
 
 
+        //  A SHORT PERIOD HAS MANY SHORT FRAMES, no more than kFrameCount of
+        //  them, and a period of a second or more has frames of video.
+        TEST_METHOD (AShortPeriodHasShorterFrames)
+        {
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (600 * kFrame));
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (RoutineProfile::kFewFrames * kFrame));
+            Assert::AreEqual (RoutineProfile::kMinFrameCycles, RoutineProfile::GetFrameCyclesFor (100));
+
+            for (uint64_t period : { (uint64_t) 14'565, (uint64_t) 100'000, RoutineProfile::kFewFrames * kFrame - 1 })
+            {
+                uint64_t  frames = period / RoutineProfile::GetFrameCyclesFor (period);
+
+
+
+                Assert::IsTrue (frames <= RoutineProfile::kFrameCount && frames >= RoutineProfile::kFrameCount / 4, std::format (L"{} frames in {} cycles", frames, period).c_str());
+            }
+        }
+
+
+
         //  Covering every frame, the profile has the first frame too, in no
         //  more than kFrameCount bars, each of the same number of frames.
         TEST_METHOD (FramesCoveringAllJoinIntoWiderBars)
@@ -433,6 +454,40 @@ namespace DebuggerTests
 
 
 
+        //  A disk that boots ends the calls that led to the boot, though the
+        //  stack pointer never rises to where they began. A jump to $0801
+        //  from the program is no boot.
+        TEST_METHOD (ADiskBootEndsTheCallsBeforeIt)
+        {
+            Feed  feed;
+            int   caller = 0;
+            int   booted = 0;
+
+
+
+            // $0300: JSR $0400, whose JMP $C600 starts the boot ROM; its last
+            // JMP is to $0801, which calls $6000
+            feed.Run (0x0300, RoutineProfile::kJsr, 6, 0xFD);
+            feed.Run (0x0400, kJmp,                 3, 0xFD);
+            feed.Run (0xC6F8, kJmp,                 3, 0xFD);
+            feed.Run (0x0801, kLda,                 2, 0xFD);
+            feed.Run (0x0803, RoutineProfile::kJsr, 6, 0xFB);
+            feed.Run (0x6000, kJmp,                 3, 0xFB);
+            feed.Run (0x0801, kLda,                 2, 0xFB);
+
+            caller = FindNode (feed.profile, 0x0400);
+            booted = FindNode (feed.profile, 0x6000);
+
+            Assert::IsTrue   (caller > 0 && booted > 0);
+            Assert::AreEqual ((uint64_t) 6, feed.profile.GetNodes()[(size_t) caller].self, L"the two jumps before the boot");
+            Assert::AreEqual (0, feed.profile.GetNodes()[(size_t) booted].parent, L"the program's call is under Top level");
+            Assert::AreEqual ((uint64_t) 8 + 6, feed.profile.GetNodes()[0].self, L"the boot sector's cycles are Top level's");
+            Assert::AreEqual ((uint64_t) 2, feed.profile.GetTopCycles().at (0x0801), L"listed by address");
+            Assert::AreEqual ((uint64_t) 5, feed.profile.GetNodes()[(size_t) booted].self, L"a jump to $0801 from the program ends no call");
+        }
+
+
+
         //  A profile started inside a call bills the call's cycles to it, not
         //  to Top level, until its RTS takes the stack to the frame's level.
         TEST_METHOD (AProfileSeededInsideACallBillsItUntilItReturns)
@@ -501,10 +556,12 @@ namespace DebuggerTests
             Assert::IsFalse  (symbols.TryFindNearestName (0xD900, 64, name), L"too far past it");
 
             //  A built-in name for a memory location is no routine.
-            symbols.Add (SymbolTableId::Main, "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Main,  "MSLOT", 0x07F8);
+            symbols.Add (SymbolTableId::Basic, "ROT",   0x00F9);
             Assert::IsTrue   (symbols.TryFindNearestName (0x07F8, 0x100, name));
             Assert::AreEqual (std::string ("MSLOT"), name);
             Assert::IsFalse  (symbols.TryFindNearestName (0x0820, 0x100, name), L"code past it is not labeled from it");
+            Assert::IsFalse  (symbols.TryFindNearestName (0x01D8, 0x100, name), L"nor code in the stack page from Applesoft BASIC's ROT");
 
             data.topAddresses = { { 0xD7D5, "NEWSTT+3", 12345 } };
 

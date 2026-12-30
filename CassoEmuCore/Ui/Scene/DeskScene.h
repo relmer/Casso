@@ -38,6 +38,10 @@ public:
     HRESULT  Initialize (ID3D11Device * device, ID3D11DeviceContext * context);
     void     Shutdown   ();
 
+    // Releases everything made from the device, but not the models. Call
+    // Initialize with the new device next.
+    void     ReleaseDevice ();
+
     bool     IsInitialized () const { return m_renderer.IsInitialized(); }
     bool     HasModels     () const { return m_modelsLoaded; }
 

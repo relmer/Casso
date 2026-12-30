@@ -289,11 +289,14 @@ public:
 
     TEST_METHOD (ApplyPendingReload_UnstatedChange_PutsAQuestion)
     {
-        Rig  rig;
+        Rig                        rig;
+        std::vector<ChangeAction>  found;
 
 
 
         rig.Mount();
+        rig.hooks.fileChangeSink = [&found] (int, int, const string &, uint64_t, ChangeAction action) { found.push_back (action); };
+
         rig.fileSize = 200;
         rig.monitor.NoteExternalChange (kImagePath, ExternalChangeIntent::Unstated);
         rig.nowMs += kSettledMs;
@@ -302,6 +305,8 @@ public:
 
         Assert::AreEqual (1, rig.questions);
         Assert::AreEqual ((size_t) 0, rig.actions.actions.size(), L"nothing is done until it is answered");
+        Assert::AreEqual ((size_t) 1, found.size(), L"the disk log has the change");
+        Assert::IsTrue (found[0] == ChangeAction::Ask);
     }
 
 

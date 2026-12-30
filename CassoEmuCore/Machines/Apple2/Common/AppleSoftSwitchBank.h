@@ -87,6 +87,11 @@ public:
 protected:
     virtual std::string  GetModeName () const;
 
+    // Whether page 2 is the page on the screen, and which banks a display
+    // comes from, "" on a machine with one.
+    virtual bool         IsPage2Shown    ()            const { return m_page2; }
+    virtual const char * GetDisplayBanks (bool isText) const { (void) isText; return ""; }
+
     static constexpr Word  kwFirstAnnunciatorAddress = 0xC058;
 
     void AccessAnnunciator  (Word address);
@@ -104,6 +109,8 @@ protected:
     const VideoScanner *   m_scanner           = nullptr;
 
 private:
+    std::string  GetDisplayedMemory () const;
+
     void    SaveScanlineTable (StateWriter & writer) const;
     HRESULT LoadScanlineTable (StateReader & reader, uint16_t version);
 };

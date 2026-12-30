@@ -1150,7 +1150,7 @@ bool DxuiEditableGrid::RouteEditorMouse (const DxuiMouseEvent & ev)
 //  DxuiEditableGrid::OnMouse
 //
 //  A press on a gripper drags its row; a press and release on one cell,
-//  not on its checkbox, edits the cell. A cell of the hint row that cannot
+//  not on its checkbox or a tree row's chevron, edits the cell. A cell of the hint row that cannot
 //  be edited edits the row's first column that can.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1166,6 +1166,9 @@ bool DxuiEditableGrid::OnMouse (const DxuiMouseEvent & ev)
     int   row     = -1;
     int   column  = -1;
     RECT  check   = {};
+    RECT  chevron = {};
+    POINT local   = { lx, ly };
+    bool  isOnBox = false;
 
 
 
@@ -1212,7 +1215,9 @@ bool DxuiEditableGrid::OnMouse (const DxuiMouseEvent & ev)
             return true;
         }
 
-        if (row >= 0 && !(GetCheckRectPx (row, (size_t) column + 1, check) && PtInRect (&check, POINT { lx, ly })))
+        isOnBox = (GetCheckRectPx (row, (size_t) column + 1, check) && PtInRect (&check, local)) || (TryGetChevronRectPx (row, chevron) && PtInRect (&chevron, local));
+
+        if (row >= 0 && !isOnBox)
         {
             m_pressRow    = row;
             m_pressColumn = column;

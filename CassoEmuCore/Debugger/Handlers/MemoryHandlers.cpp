@@ -581,9 +581,10 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
         data.entry = image.entry;
     }
 
-    session.GetFiles().NoteBinaryLoad (Sha1::ToHex (Sha1::Compute (std::span<const uint8_t> ((const uint8_t *) content.data(), content.size()))),
-                            image.segments.empty() ? (Word) 0 : image.segments.front().address,
-                            name.substr (name.find_last_of ("/\\") + 1), session.GetHostFiles().ResolvePath (name));
+    session.GetTarget().NoteHostFile (session.GetHostFiles().ResolvePath (name));
+    session.GetLevels().SetCompanion (true);
+    data.companion   = LoadCompanion (session, *files, name, image.format == BinaryFormat::Elf, reply);
+    session.GetLevels().SetCompanion (false);
 
     data.path        = std::format ("{} ({})", name, BinaryImageReader::GetFormatName (image.format));
     data.echo        = session.GetHostFiles().GetPathEcho (name, "from", reply);
@@ -591,7 +592,6 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
     data.isLoad      = true;
     data.requested   = (uint32_t) requested;
     data.transferred = (uint32_t) loaded;
-    data.companion   = LoadCompanion (session, *files, name, image.format == BinaryFormat::Elf, reply);
     reply.data       = data;
 }
 
@@ -875,6 +875,8 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         }
     }
 
+    target.NoteHostFile (session.GetHostFiles().ResolvePath (name));
+
     //  The lines that have anything on them.
     for (char ch : content + "\n")
     {
@@ -1040,7 +1042,7 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
 
     if (first != ApplesoftTokenizer::kProgramBase || end <= first || end > ApplesoftTokenizer::kProgramCeiling)
     {
-        reply.SetError (CommandStatus::Error, "no program", "There is no Applesoft program in memory.");
+        reply.SetError (CommandStatus::Error, "no program", "There is no BASIC program in memory.");
         return;
     }
 
@@ -1063,7 +1065,7 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
     if (FAILED (hr))
     {
         reply.SetError (CommandStatus::Error, error.reason == kNoLinesReason ? "no program" : "program not listable",
-                        error.reason == kNoLinesReason ? std::string ("There is no Applesoft program in memory.") : DescribeListingError (error, "A line in memory"));
+                        error.reason == kNoLinesReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
         return;
     }
 

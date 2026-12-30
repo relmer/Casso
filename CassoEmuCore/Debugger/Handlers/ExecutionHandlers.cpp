@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/ProfileNames.h"
 #include "Debugger/AppleWinText.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Debugger/Reverse/HistoryStatus.h"
@@ -179,7 +180,7 @@ void ExecutionHandlers::OnMachineChanged (DebugSession & session)
     (void) session;
 
     m_profile.Reset();
-    m_routines.Reset();
+    m_routines = RoutineProfile();
     m_profilePending.reset();
     m_stopwatch.Reset();
 }
@@ -600,7 +601,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
 
     m_profile.Record  (m_profilePending->pc, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
     m_routines.Record (m_profilePending->pc, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
-                       m_profilePending->startCycles, RoutineProfile::kCyclesPerFrame);
+                       m_profilePending->startCycles, m_routines.GetFrameCycles());
     m_profilePending.reset();
 }
 
@@ -624,8 +625,6 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
     const Microcode                   * set    = session.GetTarget().GetInstructionSet();
     std::map<ModeKey, ProfileEntry>     groups;
-    ProfileAddressEntry                 entry;
-    SymbolTableId                       table  = SymbolTableId::Main;
 
 
 
@@ -669,19 +668,74 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
     std::stable_sort (data.opcodes.begin(), data.opcodes.end(), [] (const ProfileEntry & a, const ProfileEntry & b) { return a.cycles > b.cycles; });
 
-    BuildRoutines (session, data);
+    BuildRoutines (data);
 
-    if (list != ProfileList::Addresses)
+    if (list == ProfileList::Addresses)
     {
-        return;
+        BuildAddresses (data);
     }
+
+    ProfileNames::Set (data, session.GetSymbols());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::GetBuiltProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const BuiltProfile> ExecutionHandlers::GetBuiltProfile (DebugSession & session, bool isPaused)
+{
+    std::shared_ptr<BuiltProfile>  built;
+
+
+
+    if (isPaused)
+    {
+        m_builtProfile.reset();
+    }
+    else if (m_builtProfileCount != m_historyBuilds)
+    {
+        built            = std::make_shared<BuiltProfile>();
+        built->byOpcode  = ProfileData();
+        built->byAddress = ProfileData();
+
+        BuildProfile (session, ProfileList::Opcodes,   *built->byOpcode);
+        BuildProfile (session, ProfileList::Addresses, *built->byAddress);
+
+        m_builtProfile = std::move (built);
+    }
+
+    m_builtProfileCount = m_historyBuilds;
+    return m_builtProfile;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::BuildAddresses
+//
+//  The addresses that took the most cycles, most first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExecutionHandlers::BuildAddresses (ProfileData & data) const
+{
+    ProfileAddressEntry  entry;
+
+
 
     for (const auto & [address, cycles] : m_profile.GetByAddress())
     {
         entry.address = address;
         entry.cycles  = cycles;
-        entry.symbol.clear();
-        session.GetSymbols().TryFindName (address, entry.symbol, table);
         data.addresses.push_back (entry);
     }
 
@@ -709,10 +763,9 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData & data) const
+void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
 {
     static constexpr size_t  kTopAddresses = 5;
-    static constexpr Word    kMaxBack      = 64;
 
 
 
@@ -732,11 +785,6 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
     {
         data.topAddresses.resize (kTopAddresses);
     }
-
-    for (ProfileAddressEntry & entry : data.topAddresses)
-    {
-        (void) session.GetSymbols().TryFindNearestName (entry.address, kMaxBack, entry.symbol);
-    }
 }
 
 
@@ -747,14 +795,14 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
 //
 //  ExecutionHandlers::BuildRoutines
 //
-//  The routines by their own cycles, each with its symbol; the call tree
+//  The routines by their self cycles; the call tree
 //  depth first, each node's callees by their totals; and the frames, oldest
 //  first. The tree's and the frames' routine indexes are places in the
 //  sorted list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & data) const
+void ExecutionHandlers::BuildRoutines (ProfileData & data) const
 {
     const std::vector<RoutineProfile::Routine>  & routines     = m_routines.GetRoutines();
     const std::vector<RoutineProfile::Node>     & nodes        = m_routines.GetNodes();
@@ -765,7 +813,6 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
     std::vector<std::vector<size_t>>              children (nodes.size());
     std::vector<std::pair<size_t, int>>           pending;
     std::vector<ProfileRoutineEntry>              sorted;
-    SymbolTableId                                 table        = SymbolTableId::Main;
 
 
 
@@ -778,16 +825,9 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
         entry.address = routines[i].address;
         entry.kind    = routines[i].kind;
         entry.total   = routineTotal[i];
-
-        if (entry.kind != RoutineKind::Top && session.GetSymbols().TryFindName (entry.address, entry.symbol, table))
-        {
-            const char *  description = SymbolDescriptions::Find (entry.symbol);
-
-            entry.description = (description != nullptr) ? description : "";
-        }
     }
 
-    BuildTopAddresses (session, data);
+    BuildTopAddresses (data);
 
     for (size_t i = 0; i < nodes.size(); i++)
     {
@@ -837,6 +877,8 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
             pending.push_back ({ callee, depth + 1 });
         }
     }
+
+    data.frameCycles = m_routines.GetFrameCycles();
 
     for (const RoutineProfile::Frame & frame : m_routines.GetFrames())
     {
@@ -998,7 +1040,7 @@ void ExecutionHandlers::Profile (DebugSession & session, const DebugCommand & co
     else if (verb == "RESET" && argument.empty())
     {
         m_profile.Reset();
-        m_routines.Reset();
+        m_routines = RoutineProfile();
         m_profilePending.reset();
         m_historyRange.reset();
         reply.data = MessageData { { "Profile reset." } };
@@ -1525,7 +1567,7 @@ void ExecutionHandlers::ShowCycles (DebugSession & session, const DebugCommand &
     else if (which == "PART")                 { reply.data = CyclesData { session.GetTripCycles (total) }; }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL or PART.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "CYCLES takes ABS, REL, or PART.");
     }
 }
 
@@ -1717,7 +1759,7 @@ bool ExecutionHandlers::TryParseCount (const std::string & text, uint64_t & outV
 
 bool ExecutionHandlers::TryParseSeek (const std::string & text, ReverseCommand & command, uint64_t & argument, std::string & error)
 {
-    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n or INSTR n.";
+    static constexpr const char * kUsage = "SEEK takes a time back from live, as -5s or -250ms, CYCLE n, or INSTR n.";
     static constexpr uint64_t     kMsPerS = 1000;
     static constexpr uint64_t     kMaxMs  = UINT64_MAX / kMsPerS;
     std::istringstream            words (text);

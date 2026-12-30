@@ -61,6 +61,7 @@ public:
     static void RotateLeft           (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void RotateRight          (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void SetFlag              (Cpu & cpu, Instruction instruction);
+    static void SetIrqMask           (Cpu & cpu, bool isDisabled);
     static void ShiftLeft            (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void ShiftRight           (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void Store                (Cpu & cpu, Byte & registerAffected, Word effectiveAddress);

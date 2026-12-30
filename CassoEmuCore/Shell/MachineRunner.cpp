@@ -467,13 +467,20 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 //
 //  MachineRunner::IsSliceOver
 //
-//  A hook stop, or a read of a line the input behind live would change, in
-//  the instruction that just cost cycles.
+//  An EndSlice, a hook stop, or a read of a line the input behind live would
+//  change, in the instruction that just cost cycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineRunner::IsSliceOver (Byte cycles) const
+bool MachineRunner::IsSliceOver (Byte cycles)
 {
+    if (m_isSliceEnding)
+    {
+        m_isSliceEnding = false;
+        UpdateInstrumented();
+        return true;
+    }
+
     if (m_debugHook != nullptr && (cycles == 0 || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
     {
         return true;
@@ -496,7 +503,7 @@ bool MachineRunner::IsSliceOver (Byte cycles) const
 
 void MachineRunner::UpdateInstrumented()
 {
-    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0;
+    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding;
     m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
 }
 

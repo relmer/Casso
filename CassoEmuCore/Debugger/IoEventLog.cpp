@@ -100,6 +100,8 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     switch (kind)
     {
     case IoEventKind::VideoMode:
+    case IoEventKind::VblRead:
+    case IoEventKind::BusRead:
         return IoLogKind::Video;
 
     case IoEventKind::Speaker:
@@ -113,6 +115,7 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::SerialSent:
     case IoEventKind::SerialReceived:
     case IoEventKind::SerialOverrun:
+    case IoEventKind::SerialConnection:
         return IoLogKind::Serial;
 
     case IoEventKind::SocketState:
@@ -123,16 +126,14 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::NetworkDhcp:
         return IoLogKind::Network;
 
-    case IoEventKind::BlockDrive:
-    case IoEventKind::Floppy35:
-        return IoLogKind::Drive;
-
     case IoEventKind::ProDosCall:
     case IoEventKind::ProDosError:
     case IoEventKind::DosFileCall:
     case IoEventKind::DosFileError:
     case IoEventKind::DosSectorCall:
     case IoEventKind::DosSectorError:
+    case IoEventKind::DosData:
+    case IoEventKind::DosReturn:
         return IoLogKind::Dos;
 
     case IoEventKind::MemorySwitch:
@@ -141,6 +142,11 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:
     case IoEventKind::InterruptTaken:
+    case IoEventKind::InterruptMissed:
+    case IoEventKind::InterruptBreak:
+    case IoEventKind::InterruptHandler:
+    case IoEventKind::InterruptReturn:
+    case IoEventKind::InterruptMask:
         return IoLogKind::Interrupt;
 
     case IoEventKind::PrinterByte:
@@ -189,7 +195,7 @@ void IoEventLog::FormatEntries (
     for (const DebugEventEntry<IoEvent> & entry : entries)
     {
         const IoEvent  & event    = entry.event;
-        bool             isVideo  = event.kind == IoEventKind::VideoMode;
+        bool             isVideo  = GetLog (event.kind) == IoLogKind::Video;
         bool             isSound  = event.kind == IoEventKind::Speaker;
         uint64_t       & last     = isSound ? lastSpeaker : lastBoard;
         bool           & hasLast  = isSound ? hasSpeaker  : hasBoard;
@@ -251,6 +257,8 @@ void IoEventLog::FormatEntry (
     switch (entry.kind)
     {
     case IoEventKind::VideoMode:
+    case IoEventKind::VblRead:
+    case IoEventKind::BusRead:
         line = std::format ("  cycle {:>12}  line {:>3}  h {:>2}  ${:04X}  {}", entry.cycle, entry.scanline, entry.cycleInLine, entry.address, FormatEvent (entry));
         break;
 
@@ -293,20 +301,22 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
         FormatModeBits (entry.turnedOff, "off", text);
         break;
 
+    case IoEventKind::VblRead:
+        text = std::format ("VBL switch read, bit 7 {}", ((entry.value & kVblBit) != 0) ? "on" : "off");
+        break;
+
+    case IoEventKind::BusRead:
+        text = std::format ("Floating bus read in a loop, first value ${:02X}", entry.value);
+        break;
+
     case IoEventKind::Speaker:
-        text = "speaker";
+        text = "Speaker toggled";
         break;
 
     case IoEventKind::ViaWrite:
-        text = std::format ("Mockingboard chip {} {} = ${:02X}", entry.chip + 1, s_kViaRegisterNames[entry.reg & kRegisterMask], entry.value);
-        break;
-
     case IoEventKind::AyWrite:
-        text = std::format ("Mockingboard chip {} AY R{:02} = ${:02X}", entry.chip + 1, entry.reg, entry.value);
-        break;
-
     case IoEventKind::SpeechWrite:
-        text = FormatSpeechWrite (entry);
+        text = GetSoundSource (entry) + " " + FormatSoundAction (entry);
         break;
 
     case IoEventKind::SerialSettings:
@@ -322,11 +332,15 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
         break;
 
     case IoEventKind::SerialReceived:
-        text = std::format ("{} received ${:02X}", GetSerialPortName (entry.chip), entry.value);
+        text = std::format ("{} received ${:02X}{}", GetSerialPortName (entry.chip), entry.value, FormatReceiveErrors (entry.reg));
         break;
 
     case IoEventKind::SerialOverrun:
         text = std::format ("{} overrun", GetSerialPortName (entry.chip));
+        break;
+
+    case IoEventKind::SerialConnection:
+        text = std::format ("{} connection {}", GetSerialPortName (entry.chip), (entry.value != 0) ? "opened" : "closed");
         break;
 
     case IoEventKind::SocketState:
@@ -355,6 +369,131 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IoEventLog::FormatSerialLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::FormatSerialLines (Byte lines)
+{
+    static constexpr std::pair<Byte, const char *>  kNames[] =
+    {
+        { kLineDtr, "DTR" }, { kLineRts, "RTS" }, { kLineCts, "CTS" }, { kLineDsr, "DSR" }, { kLineDcd, "DCD" }, { kLineIrq, "IRQ" },
+    };
+    std::string  text;
+
+
+
+    for (const auto & [bit, name] : kNames)
+    {
+        if ((lines & bit) != 0)
+        {
+            text += text.empty() ? name : std::string (" ") + name;
+        }
+    }
+
+    return text.empty() ? std::string ("none") : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::FormatReceiveErrors
+//
+//  Joined as English lists: "parity and framing errors", "parity, framing
+//  and overrun errors".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::FormatReceiveErrors (Byte errors)
+{
+    std::vector<const char *>  names;
+    std::string                text;
+    size_t                     i     = 0;
+
+
+
+    if (errors & ISerialChannel::kRxErrorParity)
+    {
+        names.push_back ("parity");
+    }
+
+    if (errors & ISerialChannel::kRxErrorFraming)
+    {
+        names.push_back ("framing");
+    }
+
+    if (errors & ISerialChannel::kRxErrorOverrun)
+    {
+        names.push_back ("overrun");
+    }
+
+    for (i = 0; i < names.size(); i++)
+    {
+        text += (i == 0) ? ", " : (i + 1 == names.size()) ? " and " : ", ";
+        text += names[i];
+    }
+
+    if (!names.empty())
+    {
+        text += (names.size() == 1) ? " error" : " errors";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::GetSoundSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::GetSoundSource (const IoEvent & entry)
+{
+    switch (entry.kind)
+    {
+    case IoEventKind::Speaker:     return "Speaker";
+    case IoEventKind::ViaWrite:    return std::format ("6522 {}", entry.chip + 1);
+    case IoEventKind::AyWrite:     return std::format ("AY {}",   entry.chip + 1);
+    case IoEventKind::SpeechWrite: return "SSI-263";
+    default:                       return std::string();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::FormatSoundAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::FormatSoundAction (const IoEvent & entry)
+{
+    switch (entry.kind)
+    {
+    case IoEventKind::Speaker:     return "Toggled";
+    case IoEventKind::ViaWrite:    return std::format ("{} = ${:02X}", s_kViaRegisterNames[entry.reg & kRegisterMask], entry.value);
+    case IoEventKind::AyWrite:     return std::format ("R{:02} = ${:02X}", entry.reg, entry.value);
+    case IoEventKind::SpeechWrite: return FormatSpeechWrite (entry);
+    default:                       return std::string();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IoEventLog::FormatSpeechWrite
 //
 //  The value as the register's fields. The inflection register has I10-I3,
@@ -371,25 +510,25 @@ std::string IoEventLog::FormatSpeechWrite (const IoEvent & entry)
     switch (entry.reg)
     {
     case Ssi263::kRegDurationPhoneme:
-        return std::format ("SSI-263 phoneme ${:02X} {}, duration ${:X}",
+        return std::format ("phoneme ${:02X} {}, duration ${:X}",
                             entry.value & Ssi263::kPhonemeMask,
                             Ssi263::GetPhonemeName (entry.value),
                             entry.value >> Ssi263::kDurationShift);
 
     case Ssi263::kRegInflection:
-        return std::format ("SSI-263 inflection = ${:02X}", entry.value);
+        return std::format ("inflection = ${:02X}", entry.value);
 
     case Ssi263::kRegRateInflection:
-        return std::format ("SSI-263 rate ${:X}, inflection bits ${:X}", (entry.value & Ssi263::kRateMask) >> Ssi263::kRateShift, entry.value & kLowNibble);
+        return std::format ("rate ${:X}, inflection bits ${:X}", (entry.value & Ssi263::kRateMask) >> Ssi263::kRateShift, entry.value & kLowNibble);
 
     case Ssi263::kRegCtlArtAmp:
-        return std::format ("SSI-263 power {}, articulation ${:X}, amplitude ${:X}",
+        return std::format ("power {}, articulation ${:X}, amplitude ${:X}",
                             (entry.value & Ssi263::kCtl) != 0 ? "down" : "on",
                             (entry.value & Ssi263::kArticMask) >> Ssi263::kArticShift,
                             entry.value & Ssi263::kAmplitudeMask);
 
     default:
-        return std::format ("SSI-263 filter = ${:02X}", entry.value);
+        return std::format ("filter = ${:02X}", entry.value);
     }
 }
 

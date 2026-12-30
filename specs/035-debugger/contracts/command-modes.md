@@ -287,10 +287,13 @@ command do.
 | Command | Modes | Effect |
 |---|---|---|
 | `BPNAME id "text"` | every mode (a Casso command; AppleWin mode lists it among its own) | Sets breakpoint or watchpoint `id`'s name; an empty text returns it to the default. |
-| `PROJECT` | every mode | Shows the open project: its scope, file and whether it is automatic or named. |
-| `PROJECT SAVEAS file` | every mode | Writes a copy of the open project to `file` and makes it the open one. |
-| `PROJECT OPEN file` | every mode | Switches to the project in `file`. |
-| `PROJECT MERGE` | every mode | Adds the breakpoints, watches, zero-page pointers, bookmarks, step filters and data directives of the project open before the last switch to the open one. |
+| `PROJECT` | every mode | Lists the levels in effect (`machine`, `disk`, `program`), each with its label, its count of items and its file, and the level new items go to. |
+| `PROJECT SAVEAS [level] file` | every mode | Writes the level's project to `file` and makes that the level's file. The innermost level with none given. |
+| `PROJECT OPEN [level] file` | every mode | Replaces the level's items with those in `file` and makes that the level's file. The innermost level with none given. |
+| `PROJECT KEEP level kind item...` | every mode | Moves items to a level: `BP`, `W`, `BM` or `ZP` with ids, `SKIP` with a range or a routine, `DATA` with a first address, `SYM` with a table. |
+| `PROJECT NEW level` | every mode | Sets the level new items go to. |
+| `PROJECT CLEAR level` | every mode | Deletes the level's items. |
+| `PROJECT MERGE` | every mode | Adds the breakpoints, watches, zero-page pointers, bookmarks, step filters and data directives of the project open before the last switch to the innermost level. |
 
 `BPSAVE`, AppleWin's `SAVE` and `LOAD` are unchanged and never carry names.
 

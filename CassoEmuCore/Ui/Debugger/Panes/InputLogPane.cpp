@@ -1,9 +1,27 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
-#include "Debugger/IoEventLog.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Ui/Debugger/Panes/InputLogGrouper.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
+#include "Ui/Debugger/Panes/LogInstructionText.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InputLogPane::InputLogPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+InputLogPane::InputLogPane (DxuiListView * list, RequestFn request) :
+    EventLogPane (list, std::move (request))
+{
+    SetGrouper (std::make_unique<InputLogGrouper> ([this] (const InputEvent & event, Cells & out) { SetInstructionCells (event, out); }));
+}
 
 
 
@@ -64,7 +82,7 @@ void InputLogPane::SetMouseButtonAtC063 (bool isMouseButton)
 //
 //  GetOptionsText
 //
-//  lanes=11111;pairs=11;columnLayout=101111 0,0,0,0,0,0
+//  lanes=11111;pairs=11;headings=2;columnLayout=11111111 0,0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,7 +97,8 @@ std::string InputLogPane::GetOptionsText() const
         lanes += isShown ? '1' : '0';
     }
 
-    return std::format ("lanes={};pairs={}{};columnLayout={}", lanes, m_isPairJoystick[0] ? 1 : 0, m_isPairJoystick[1] ? 1 : 0, GetColumnsText());
+    return std::format ("lanes={};pairs={}{};headings={};columnLayout={}", lanes, m_isPairJoystick[0] ? 1 : 0, m_isPairJoystick[1] ? 1 : 0,
+                        kHeadingsVersion, GetColumnsText());
 }
 
 
@@ -90,16 +109,19 @@ std::string InputLogPane::GetOptionsText() const
 //
 //  SetOptionsText
 //
-//  Fields missing or not understood are left as they were.
+//  Fields missing or not understood are left as they were. A layout saved
+//  while Cycle was hidden by default has it turned on, and one saved before
+//  the Instruction column has that column added.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void InputLogPane::SetOptionsText (const std::string & text)
 {
-    size_t       start = 0;
-    size_t       end   = 0;
-    size_t       equal = 0;
-    size_t       i     = 0;
+    size_t       start    = 0;
+    size_t       end      = 0;
+    size_t       equal    = 0;
+    size_t       i        = 0;
+    int          headings = EventLogText::GetHeadings (text, 0);
     std::string  field;
     std::string  key;
     std::string  value;
@@ -131,7 +153,15 @@ void InputLogPane::SetOptionsText (const std::string & text)
         }
         else if (key == "columnLayout")
         {
+            value = (headings < kPcHeadingsVersion)          ? EventLogText::AddColumnToLayout (value, kPc)          : value;
+            value = (headings < kInstructionHeadingsVersion) ? EventLogText::AddColumnToLayout (value, kInstruction) : value;
+
             SetColumnsText (value);
+
+            if (headings < kCycleHeadingsVersion)
+            {
+                SetColumnShown (kCycle, true);
+            }
         }
 
         start = end + 1;
@@ -176,7 +206,7 @@ const wchar_t * InputLogPane::GetLaneTip (Lane lane)
         L"List the guest's keyboard soft-switch reads ($C000, $C010)",
         L"List game-port reads for pairs viewed as a joystick",
         L"List game-port reads for pairs viewed as paddles",
-        L"List the host's keys, auto-repeat and pastes",
+        L"List the host's keys, auto-repeat, and pastes",
         L"List the host's mouse moves and buttons",
     };
 
@@ -337,7 +367,7 @@ void InputLogPane::FormatEvent (
         case InputEventType::HostKeyDown:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Key down: " + out.value;
+            out.meaning = L"Key down: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostKeyUp:
@@ -348,51 +378,45 @@ void InputLogPane::FormatEvent (
         case InputEventType::HostAutoRepeat:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Auto-repeat: " + out.value;
+            out.meaning = L"Auto-repeat: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostPaste:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Paste: " + out.value;
+            out.meaning = L"Paste: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostPaddle:
             axis        = address;
             out.input   = GetAxisName (axis);
             out.value   = std::format (L"{}", value);
-            out.meaning = std::format (L"HOST {} = {}", out.input, value);
+            out.meaning = std::format (L"{} = {}", out.input, value);
             break;
 
         case InputEventType::HostButton:
             out.input   = GetLineName (address);
             out.value   = IsSwitchLine (address) ? ((value != 0) ? L"ON" : L"OFF") : ((value != 0) ? L"DOWN" : L"UP");
-            out.meaning = std::format (L"HOST {} {}", out.input, out.value);
+            out.meaning = std::format (L"{} {}", out.input, out.value);
             break;
 
         case InputEventType::HostMouseMove:
             out.input   = L"Mouse";
             out.value   = std::format (L"{}, {}", event.payload.motion.dx, event.payload.motion.dy);
-            out.meaning = L"HOST mouse moved " + out.value;
+            out.meaning = L"Mouse moved " + out.value;
             break;
 
         case InputEventType::HostMouseButton:
             out.input   = L"Mouse button";
             out.value   = (value != 0) ? L"DOWN" : L"UP";
-            out.meaning = L"HOST mouse button " + out.value;
-            break;
-
-        case InputEventType::HostSerialByte:
-            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
-            out.value   = EventLogText::FormatByteChar (value);
-            out.meaning = L"HOST serial byte " + out.value;
+            out.meaning = L"Mouse button " + out.value;
             break;
 
         case InputEventType::KbdDataRead:
             out.address = std::format (L"${:04X}", address);
             out.input   = L"Keyboard";
             out.value   = std::format (L"${:02X}", value);
-            out.meaning = std::format (L"Read {} -> {}  key='{}' strobe={}", out.address, out.value, EventLogText::GetPrintable (value),
+            out.meaning = std::format (L"Read {} -> {}  key={} strobe={}", out.address, out.value, FormatKey (value),
                                        ((flags & InputEvent::kFlagStrobe) != 0) ? 1 : 0);
             break;
 
@@ -481,41 +505,37 @@ std::wstring InputLogPane::GetAxisName (int axis) const
 
 std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 {
-    constexpr uint8_t  kAsciiMask   = 0x7F;
-    constexpr uint8_t  kBackspace   = 0x08;
-    constexpr uint8_t  kTab         = 0x09;
-    constexpr uint8_t  kLineFeed    = 0x0A;
-    constexpr uint8_t  kUpArrow     = 0x0B;
-    constexpr uint8_t  kReturn      = 0x0D;
-    constexpr uint8_t  kRightArrow  = 0x15;
-    constexpr uint8_t  kEscape      = 0x1B;
-    constexpr uint8_t  kSpace       = 0x20;
-    constexpr uint8_t  kDelete      = 0x7F;
-    constexpr uint8_t  kControlBase = 0x40;
-    uint8_t            key          = ascii & kAsciiMask;
+    return TextEncoding::NarrowToWide (DeviceValueText::GetKeyName (ascii));
+}
 
 
 
-    switch (key)
-    {
-        case kBackspace:  return L"Left arrow";
-        case kTab:        return L"Tab";
-        case kLineFeed:   return L"Down arrow";
-        case kUpArrow:    return L"Up arrow";
-        case kReturn:     return L"Return";
-        case kRightArrow: return L"Right arrow";
-        case kEscape:     return L"Esc";
-        case kSpace:      return L"Space";
-        case kDelete:     return L"Delete";
-        default:          break;
-    }
 
-    if (key < kSpace)
-    {
-        return std::format (L"Ctrl+{}", (wchar_t) (key + kControlBase));
-    }
 
-    return std::wstring (1, (wchar_t) key);
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InputLogPane::FormatKey (uint8_t ascii)
+{
+    return TextEncoding::NarrowToWide (DeviceValueText::FormatKey (ascii));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetInstructionCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InputLogPane::SetInstructionCells (const InputEvent & event, Cells & out) const
+{
+    LogInstructionText::SetCells (event.instruction, event.code, m_symbol, out[kPc], out[kInstruction]);
 }
 
 
@@ -530,13 +550,15 @@ std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 
 InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
 {
-    return { { L"Time",      DxuiTextHAlign::Left, kFit, true,  L"The host's clock at the entry" },
-             { L"Cycle",     DxuiTextHAlign::Right, 110, false, L"The CPU's cycle count since the last power cycle" },
-             { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
-             { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
-             { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis or port, for host and guest rows alike" },
-             { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
-             { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
+    return { { L"Time",      DxuiTextHAlign::Left,  kFit, true,  L"The host's clock at the entry" },
+             { L"Cycle",     DxuiTextHAlign::Right, kFit, true,  L"The CPU's cycle count since the last power cycle" },
+             { L"Source",    DxuiTextHAlign::Left,  kFit, true,  L"Host for input from this computer, Guest for the program's reads" },
+             { L"Address",   DxuiTextHAlign::Left,  kFit, true,  L"The soft switch the program read or wrote" },
+             { L"PC",        DxuiTextHAlign::Left,  kFit, true,  L"The address of the instruction, and the symbol there" },
+             { L"Instruction", DxuiTextHAlign::Left,  kFit, true, L"The instruction at the PC" },
+             { L"Input",     DxuiTextHAlign::Left,  kFit, true,  L"The key, button, or axis" },
+             { L"Value",     DxuiTextHAlign::Left,  kFit, true,  L"The byte read, the axis value, or the button's state" },
+             { L"Meaning",   DxuiTextHAlign::Left,  0,    true,  L"The entry written out" } };
 }
 
 
@@ -694,6 +716,11 @@ void InputLogPane::MakeCells (
     out[kSource].text = (row.event.category == InputEventCategory::Host) ? L"Host" : L"Guest";
 
     FormatEvent (row.event, text);
+
+    if (row.event.category == InputEventCategory::Guest)
+    {
+        SetInstructionCells (row.event, out);
+    }
 
     out[kAddress].text = std::move (text.address);
     out[kInput].text   = std::move (text.input);

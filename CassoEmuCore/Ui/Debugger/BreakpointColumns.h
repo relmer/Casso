@@ -42,6 +42,7 @@ public:
         File,
         Address,
         Data,
+        KeptFor,
         Count,
     };
 
@@ -98,9 +99,9 @@ public:
     //  ties kept in the engine's order.
     static std::vector<size_t>  GetOrder    (const DebuggerViewSnapshot & snapshot, Column column, bool descending);
 
-    //  Which columns show: Name always, Condition, Hit count, Kind and
-    //  Trigger by default. Kept in the saved open views as a token, written only for a
-    //  choice other than the default, and read back from them; a missing or
+    //  Which columns show: Name always, Condition, Hit count, Kind, Trigger
+    //  and Keep for by default. The saved open views have a token for
+    //  any choice other than the default; a missing or
     //  unreadable token is the default.
     using Shown = std::array<bool, kCount>;
 
@@ -125,13 +126,15 @@ public:
     static bool  HasRoutine        (const BreakpointInfo & info);
 
 private:
-    //  Not "bpcols" or "bpcols2": their bits followed the columns' earlier
-    //  orders. "bpcols" had Labels between Condition and Hit count and
+    //  Not "bpcols", "bpcols2" or "bpcols3": their bits followed the columns'
+    //  earlier orders. "bpcols" had Labels between Condition and Hit count and
     //  Filter after Hit count, and no Kind (MigrateShown); "bpcols2" had
-    //  Kind but no Trigger (MigrateKindShown).
-    static constexpr const char *  kpszToken     = "bpcols3";
-    static constexpr const char *  kpszKindToken = "bpcols2";
-    static constexpr const char *  kpszOldToken  = "bpcols";
+    //  Kind but no Trigger (MigrateKindShown); "bpcols3" had no Keep for,
+    //  which shows for it.
+    static constexpr const char *  kpszToken        = "bpcols4";
+    static constexpr const char *  kpszTriggerToken = "bpcols3";
+    static constexpr const char *  kpszKindToken    = "bpcols2";
+    static constexpr const char *  kpszOldToken     = "bpcols";
 
     static std::string  GetName          (const DebuggerViewSnapshot::BreakpointLine & bp, const std::string & sourceLine);
     static std::string  GetData          (const BreakpointInfo & info);

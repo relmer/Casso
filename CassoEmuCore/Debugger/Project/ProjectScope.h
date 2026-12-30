@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/ProjectLevel.h"
+
+struct ProgramStarts;
 
 
 
@@ -10,16 +13,16 @@
 //
 //  ProjectScopeKind
 //
-//  The signals a debug project is chosen by, most specific first (FR-167).
+//  What a debug project's level is for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class ProjectScopeKind
 {
-    DebugFile,
-    Binary,
-    MachineBoot,
     Machine,
+    Disk,
+    DiskFile,
+    HostFile,
 };
 
 
@@ -30,32 +33,29 @@ enum class ProjectScopeKind
 //
 //  ProjectScope
 //
-//  The program a debug project is for: a debug or symbol file by its
-//  content's SHA-1, so a moved file finds its project; a binary BLOAD loaded,
-//  by its content's SHA-1 and address; the machine with the disk in drive 1
-//  at power-on, by the machine and the disk's path, since a disk changes as
-//  the guest writes it; or the machine alone. The label is how PROJECT
-//  writes the scope.
+//  What one level of the debug project is for: the machine's type, the disk
+//  last booted, by its image's path, or the program last started, by the disk
+//  and its file on it, or loaded from the host, by its path. A path is matched
+//  in any case. The label is its text in the console and the window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct ProjectScope
 {
-    ProjectScopeKind  kind  = ProjectScopeKind::Machine;
+    ProjectScopeKind  kind = ProjectScopeKind::Machine;
     std::string       key;
     std::string       label;
 
-    //  The most specific signal there is: a debug file's key, else a
-    //  binary's, else the machine with its boot disk, else the machine.
-    static ProjectScope  Choose (const std::string  & debugFileKey,
-                                 const std::string  & debugFileName,
-                                 const std::string  & binaryKey,
-                                 const std::string  & binaryName,
-                                 const std::string  & machine,
-                                 const std::wstring & bootDisk);
+    //  The host's file it is for: the disk's image or the program loaded.
+    std::string       path;
 
-    //  True when this scope's signal ranks above the other's.
-    bool                 IsMoreSpecificThan (const ProjectScope & other) const { return kind < other.kind; }
+
+
+    //  The levels in effect, the machine's first.
+    static std::vector<ProjectScope>  GetLevels (const std::string & machine, const ProgramStarts & starts);
+
+    ProjectLevel         GetLevel    () const { return GetLevel (kind); }
+    static ProjectLevel  GetLevel    (ProjectScopeKind kind);
 
     //  The automatic project's file name: the kind, then the first sixteen
     //  hex digits of the SHA-1 of the key, a name valid on any file system.
@@ -65,4 +65,7 @@ struct ProjectScope
     static bool          TryParseKind (const std::string & name, ProjectScopeKind & kind);
 
     bool operator== (const ProjectScope & other) const { return kind == other.kind && key == other.key; }
+
+private:
+    static std::string   GetPathKey  (const std::string & path);
 };

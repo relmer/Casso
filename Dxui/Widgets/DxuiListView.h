@@ -41,6 +41,13 @@ struct DxuiIconImage;
 //  hover / selection / focus state and pushes it back in via the
 //  Set* accessors.
 //
+//  Use it for rows with columns. Rows under headings are groups (SetGroups),
+//  and several levels, or a parent row with values in the columns, are tree
+//  rows (Cell::treeDepth and Cell::twisty). The list has the chevron, its
+//  press and Left and Right for both, so a pane has no code for them. Use
+//  DxuiTreeView for several levels with no columns. docs/dxui-controls.md
+//  lists the other controls.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DxuiListView : public IDxuiControl, public IDxuiFindTarget, public DxuiListViewTypes
@@ -95,7 +102,7 @@ public:
     void  SetRows           (std::vector<std::vector<Cell>> rows);
     void  SetRowIcon        (int row, std::shared_ptr<const DxuiIconImage> icon);
 
-    //  A group set again under the same label keeps whether it was collapsed.
+    //  A group set again under the same key is collapsed if it was before.
     void                        SetGroups          (std::vector<Group> groups) { m_grouping.SetGroups (groups); }
     const std::vector<Group> &  GetGroups          () const                    { return m_grouping.m_groups; }
 
@@ -107,13 +114,19 @@ public:
     //  Whether a group or a page is still sliding, so the host keeps painting.
     bool                        IsGroupSliding         () { return m_grouping.IsGroupSliding(); }
 
-    //  The group whose header has the keyboard, or -1 when a row has it. A
-    //  header takes focus but never selection: selecting it selects its rows.
+    //  The group whose header has the keyboard, or -1 when a row has it.
+    //  Selecting a header selects its rows, or no row in a list that selects
+    //  one row at a time.
     int                         GetFocusedGroup        () const { return m_focusGroup; }
+
+    //  Where a group header's check box is drawn and pressed, list-relative;
+    //  false for a header with none or out of view.
+    bool                        TryGetGroupCheckRectPx (int group, RECT & outRect) const { return m_grouping.TryGetGroupCheckRectPx (group, outRect); }
 
     //  Whether an item view cut the item's name short with an ellipsis when it
     //  last drew it, so a host can show the whole of it in a tip.
     bool                        IsItemNameCut          (int row) const { return std::find (m_itemPainter.m_nameCut.begin(), m_itemPainter.m_nameCut.end(), row) != m_itemPainter.m_nameCut.end(); }
+
     //  The group whose header is under a point, in the same coordinates as
     //  HitTestRow, or -1.
     int   HitTestGroupHeader (int xPx, int yPx) const { return m_grouping.HitTestGroupHeader (xPx, yPx); }
@@ -229,6 +242,10 @@ public:
     int   GetHighlightRow          () const                 { return m_highlightRow; }
     bool  IsHeaderShown            () const                 { return m_showHeader; }
     int   GetHeaderHeightPx        () const                 { return m_showHeader ? GetHeaderBarPx() : 0; }
+
+    //  The height at which the list has room for this many rows under its
+    //  header, at the scale of the last Layout.
+    int   GetHeightForRowsPx       (int rows) const         { return (m_showHeader ? GetHeaderBarPx() + GetHeaderGapPx() : 0) + rows * GetRowHeightPx(); }
     void  SetHeaderHeightDip       (int dip)                { m_headerHeightDip = (dip > 0) ? dip : s_kHeaderHeightDip; }
     int   GetVisibleColumnCount    () const { return m_columnSizing.GetVisibleColumnCount(); }
     int   GetNthVisibleColumnIndex (int n) const { return m_columnSizing.GetNthVisibleColumnIndex (n); }
@@ -270,8 +287,12 @@ public:
     // selection-changed callback with the row the click landed on.
     void                      ClickRow        (int row, bool ctrl, bool shift);
 
-    //  Selects every row of a group, as a click on its header does.
-    void                      SelectGroup     (int group) { m_grouping.SelectGroup (group); }
+    //  Selects a group's header, as a click on it does: every row of the group,
+    //  or no row in a list that selects one row at a time. In a list whose
+    //  headers don't select, the header only takes the focus, and the selection
+    //  stays.
+    void                      SelectGroup         (int group) { m_grouping.SelectGroup (group); }
+    void                      SetHeaderSelects    (bool b)    { m_headerSelects = b; }
 
     // Selects every row, when multiple selection is on.
     void                      SelectAllRows   ();
@@ -320,6 +341,14 @@ public:
     // Left/Right resize the column.
     void  SetKeyboardColumnResize (bool enabled)           { m_kbColResize = enabled; }
 
+    // Whether Tab stops on the header after the body. Off for a list whose
+    // header has nothing for the keyboard to do, since it doesn't sort.
+    void  SetHeaderTabStop        (bool isTabStop)         { m_isHeaderTabStop = isTabStop; }
+
+    // Whether typing finds a row under a collapsed header. Its
+    // selection-changed callback has to open the group. Default off.
+    void  SetTypeAheadInCollapsed (bool isFound)           { m_isTypeAheadInCollapsed = isFound; }
+
     // Vertical scroll. The widget keeps a top-row index into m_rowData;
     // Paint clips to [m_topRow, m_topRow + capacity). A list opens at its
     // top. "Sticky tail" is opt-in, for live logs: once enabled, it pins
@@ -362,6 +391,18 @@ public:
     void  SetTopRow             (int topRow) { m_scrollbars.SetTopRow (topRow); }
     void  MoveTopRow            (int topRow) { m_scrollbars.MoveTopRow (topRow); }            // by whole rows, keeping the rows' lift and any hold
     void  ScrollByRows          (int delta)              { m_scrollbars.SetTopRow (m_topRow + delta); }
+
+    //  Where the view is scrolled to, down to the part of a row the rows are
+    //  lifted by, for a host that adds or removes rows below the top one and
+    //  puts the view back.
+    struct ScrollPlace
+    {
+        int   topRow   = 0;
+        bool  isLifted = false;
+    };
+
+    ScrollPlace  GetScrollPlace () const                    { return { m_topRow, m_flushBottom }; }
+    void         SetScrollPlace (const ScrollPlace & place) { m_scrollbars.SetScrollPlace (place.topRow, place.isLifted); }
 
     //  The top row is a line, and with groups a header is a line too. These
     //  convert between lines and rows; a header line has no row (-1), and a
@@ -599,6 +640,10 @@ public:
     void  SetOnHeaderFilter     (std::function<void (int, RECT)>  cb)  { m_header.m_onFilter = std::move (cb); }
     void  SetColumnFilter       (size_t column, bool filterable, bool filtered);
 
+    //  Whether each filterable heading has its chevron at all times, and not
+    //  only under the pointer or with the keyboard.
+    void  SetFilterAlwaysShown  (bool isShown)                   { m_header.m_isFilterShown = isShown; }
+
     //  The column whose filter menu is open, drawn as hovered until the menu
     //  closes; -1 for none.
     void  SetOpenFilterColumn   (int column)                     { m_header.m_openFilterCol = column; }
@@ -609,6 +654,19 @@ public:
     //  its row unless SetSelectOnCheckPress turns that off.
     void  SetOnCheckToggled     (CheckToggledFn cb)              { m_onCheckToggled = std::move (cb); }
     void  SetSelectOnCheckPress (bool select)                    { m_rows.SetSelectOnCheckPress (select); }
+
+    //  A press on a group header's check box, or Space on the header. The
+    //  host sets the groups again with the new state.
+    void  SetOnGroupCheckToggled (GroupCheckToggledFn cb)        { m_onGroupCheckToggled = std::move (cb); }
+
+    //  A tree row (Cell::treeDepth) opened or closed by a press on its
+    //  chevron, or by Right or Left. The host sets the rows again. The list
+    //  moves the selection to a child or the parent itself.
+    void  SetOnTreeToggled       (TreeToggledFn cb)              { m_onTreeToggled = std::move (cb); }
+
+    //  A tree row's chevron, list-relative; false for a row with none or out
+    //  of view.
+    bool  TryGetChevronRectPx    (int row, RECT & outRect) const { return m_rows.TryGetChevronRectPx (row, outRect); }
 
     // Mouse activation policy. By default a click release over a row raises
     // onActivateRow; with double-click required, the release only activates
@@ -782,6 +840,18 @@ public:
 
     const std::vector<DxuiScrollbar::Mark> &  GetScrollMarks () const { return m_scrollbars.m_vertScroll.GetMarks(); }
 
+    //  Rows marked apart from the selection, as half-open ranges in order: a
+    //  tint, a bar beside them at the list's left edge, a line above the first
+    //  row and below the last of each range, and a strip where they are along
+    //  the scrollbar. An empty range is a line above its row, or below the last
+    //  row for one past the end. Selecting a row doesn't change the marks. An
+    //  empty list of ranges removes them.
+    using RowRanges = std::vector<std::pair<int, int>>;
+
+    void               SetMarkedRows (RowRanges ranges, uint32_t argb);
+    const RowRanges  & GetMarkedRows () const { return m_markedRows; }
+    bool               IsRowMarked   (int row) const;
+
     //  Every match of the last search, in row, column and character order.
     std::vector<FindSpot>            GetFindSpots   () const { return m_find.GetSpots(); }
     const std::optional<FindSpot>  & GetFindCurrent () const { return m_find.GetCurrent(); }
@@ -827,6 +897,10 @@ private:
     int   GetCellIconGapPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kExplorerIconGapDip)) : m_scaler.ToPx (DxuiListColumns::s_kCellIconGapDip); }
     int   GetDetailsLeftPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kItemsLeftDip)) : 0; }
     int   GetCheckBoxPx       () const;
+
+    //  Selects the row on a line, or the one under it for a header; a
+    //  collapsed group's header is selected itself.
+    void  SelectSeedLine      (int line);
     int   GetCheckBoxSpanPx   () const;
     int   GetCheckBoxLeftPx   () const { return (int) std::lround (m_scaler.ToPxf (s_kExplorerCheckBoxLeftDip)); }
     int   GetCheckBoxTopPx    () const { return (int) std::lround (m_scaler.ToPxf (s_kExplorerCheckBoxTopDip)); }
@@ -953,8 +1027,14 @@ private:
     bool   m_isMonospaceTips    = false;
     bool   m_isCutTextTipped    = false;
     bool   m_kbMoveNotify       = false;
+    bool   m_isHeaderTabStop    = true;
     int    m_highlightRow       = -1;
     size_t m_highlightColumn    = 0;
+
+    bool  m_isTypeAheadInCollapsed = false;
+
+    RowRanges  m_markedRows;
+    uint32_t   m_markedRowsArgb = 0;
 
     //  The keys ShowNewRow was last given, sorted.
     std::optional<std::vector<std::wstring>>  m_rowKeys;
@@ -1001,6 +1081,7 @@ private:
     bool                       m_flushBottom         = false;   // Details: the rows lifted so the last whole one ends at the bottom
     bool                       m_listFocused         = false;
     int                        m_focusGroup          = -1;
+    bool                       m_headerSelects       = true;
     int                        m_rowsVersion         = 0;   // counts row sets, so measurements of the last one are dropped
     bool                       m_kbColNavEnabled     = false;
     bool                       m_kbColResize         = false;
@@ -1014,6 +1095,8 @@ private:
     std::function<void (int, int)>    m_onColumnResized;
     std::function<void()>             m_onPaste;
     CheckToggledFn                    m_onCheckToggled;
+    GroupCheckToggledFn               m_onGroupCheckToggled;
+    TreeToggledFn                     m_onTreeToggled;
 
     int64_t  GetClockMs        () const;
 

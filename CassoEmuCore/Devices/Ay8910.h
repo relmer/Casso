@@ -109,6 +109,9 @@ public:
     // Internal prescaler: the synthesis engine steps at clock / this.
     static constexpr int     kBaseTickDivisor = 8;
 
+    // A tone or the noise has one cycle for this many clocks of its period.
+    static constexpr double  kToneDivisor     = 16.0;
+
     static constexpr int     kMaxEnvLevel = 15;
 
     //  Four ramps of 16 steps, the span of the debugger's envelope picture.
@@ -188,6 +191,7 @@ private:
     bool    IsSilent         () const;
 
     int     GetTonePeriod  (int channel) const;
+    double  GetToneHz      (int channel) const { return m_clockHz / (kToneDivisor * GetTonePeriod (channel)); }
     int     GetNoisePeriod () const;
     int     GetEnvPeriod   () const;
 

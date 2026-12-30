@@ -631,12 +631,6 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return DxuiPanel::OnKey (ev);
     }
 
-    //  Left and Right open and close the selected Contents row.
-    if (focused == (IDxuiControl *) &m_panel->GetContents().GetList() && m_panel->GetContents().OnArrowKey (ev))
-    {
-        return true;
-    }
-
     //  Keys in either hex view act on that view's image.
     if (m_panel->SelectEditView (focused) && m_panel->IsEditing() && m_edits->HandleKey (ev))
     {
@@ -747,6 +741,29 @@ bool BlockInspectorWindow::ConfirmClose()
     m_worker.Cancel();
 
     return m_edits->ConfirmUnsaved();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::GetSessionBlockReason
+//
+//  While two images are compared, one line for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockInspectorWindow::GetSessionBlockReason() const
+{
+    std::wstring  reason = (m_isClosed || m_edits == nullptr) ? std::wstring() : m_edits->BuildUnsavedText();
+
+
+
+    std::ranges::replace (reason, L'\n', L' ');
+
+    return reason;
 }
 
 

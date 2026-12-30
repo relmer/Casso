@@ -10,7 +10,7 @@
 //
 //  TrackSectorPredicate
 //
-//  A track or sector filter as typed into the Disk II event log pane:
+//  A track or sector filter as typed into the disk log pane:
 //
 //     expr       := token (',' token)*
 //     token      := value | range

@@ -14,6 +14,7 @@
 #include "Ui/Debugger/Panes/AddSymbolDialog.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/FlameGraphView.h"
+#include "Ui/Debugger/Panes/LogOverview.h"
 #include "Ui/Debugger/Panes/ProfileProgress.h"
 #include "Ui/Debugger/Panes/ProfileTimeline.h"
 #include "Ui/Debugger/ToolbarLabelEntry.h"
@@ -27,6 +28,7 @@ static constexpr int  s_kProfileReset  = 2;
 static constexpr int  s_kProfileSave   = 3;
 static constexpr int  s_kProfileView   = ProfilerPane::kViewCommand;
 static constexpr int  s_kProfilePeriod = ProfilerPane::kPeriodCommand;
+static constexpr int  s_kZoomToRegion  = ProfilerPane::kRegionCommand;    // and the next one
 
 
 
@@ -47,6 +49,7 @@ ProfilerPane::ProfilerPane (const DebuggerPaneParts & parts) :
     m_paneRouting    (parts.routing),
     m_paneNavigator  (parts.navigator),
     m_paneCommands   (parts.commands),
+    m_paneFocus      (parts.focus),
     m_symbolComments (parts.symbolComments),
     m_latest         (parts.latest),
     m_bar            (parts, DebuggerLayout::kProfiler, L"Profiler commands"),
@@ -91,8 +94,8 @@ RECT ProfilerPane::GetTimelineRect() const
 //
 //  ProfilerPane::CreateControls
 //
-//  The list, the timeline, the totals and the flame graph, then the progress
-//  bar over them, then the bar, which paints over them all.
+//  The list, the timeline and the strip over it, the totals and the flame
+//  graph, then the progress bar over them, then the bar, which paints over them all.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -100,6 +103,7 @@ void ProfilerPane::CreateControls()
 {
     ToolListPane::CreateControls();
 
+    m_overview   = m_paneWindow.CreateChild<LogOverview>();
     m_timeline   = m_paneWindow.CreateChild<ProfileTimeline>();
     m_totals     = m_paneWindow.CreateChild<DxuiLabel>();
     m_flameGraph = m_paneWindow.CreateChild<FlameGraphView>();
@@ -116,7 +120,7 @@ void ProfilerPane::CreateControls()
     m_flameGraph->SetOnSelect   ([this] (size_t routine)  { m_selectedRoutine = routine; });
     m_flameGraph->SetOnZoom     ([this] (size_t node)   { m_navigator.OnFlameZoom (node); });
 
-    m_navigator.SetControls (m_timeline, m_flameGraph);
+    m_navigator.SetControls (m_overview, m_timeline, m_flameGraph);
 }
 
 
@@ -178,14 +182,24 @@ void ProfilerPane::AddToDock (DxuiDockSite & dock)
 
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
+    m_frame->AddPart (m_overview,      [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (LogOverview::kHeightDip); });
     m_frame->AddPart (m_timeline,      [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (ProfileTimeline::kHeightDip); });
     m_frame->AddPart (m_totals,        [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kTotalsHeightDip); },
                       [this] { return !m_totals->GetText().empty(); });
     m_frame->AddPart (m_list,          nullptr, [isFlame] { return !isFlame(); });
     m_frame->AddPart (m_flameGraph,    nullptr, isFlame);
     m_frame->AddOverlay (m_progress, kProgressWidthDip, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (ProfileProgress::kHeightDip); },
-                         [this] { return m_isBuilding; });
+                         [this] { return m_isBarShown; });
+
+    m_progress->SetDimArea ([this]
+    {
+        RECT  area = m_overview->GetBounds();
+
+        area.bottom = (m_view == ProfileRows::View::Flame) ? m_flameGraph->GetBounds().bottom : m_list->GetBounds().bottom;
+        return (m_isPeriodDue && m_isBarShown) ? std::optional<RECT> (area) : std::nullopt;
+    });
     m_frame->SetPartTextAligned (m_totals);
+    m_frame->SetPartInsetDip (m_overview,   4);
     m_frame->SetPartInsetDip (m_timeline,   4);
     m_frame->SetPartInsetDip (m_flameGraph, 4);
 
@@ -204,7 +218,7 @@ void ProfilerPane::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> ProfilerPane::GetControls() const
 {
-    return { m_bar.GetSlot(), m_timeline, m_totals, m_list, m_flameGraph, m_progress, m_bar.GetBar() };
+    return { m_bar.GetSlot(), m_overview, m_timeline, m_totals, m_list, m_flameGraph, m_progress, m_bar.GetBar() };
 }
 
 
@@ -316,18 +330,7 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 
 
-    //  The progress bar comes and goes with a build; it is laid out again
-    //  over the list.
-    if (snapshot.profileProgress.has_value() != m_isBuilding)
-    {
-        m_isBuilding = snapshot.profileProgress.has_value();
-
-        if (m_frame != nullptr)
-        {
-            m_frame->Relayout();
-        }
-    }
-
+    m_isBuilding = snapshot.profileProgress.has_value();
     m_progress->SetShare (snapshot.profileProgress.value_or (0.0));
 
     if (ApplySample (snapshot))
@@ -335,7 +338,21 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    target = m_navigator.TakeSnapshotProfile (snapshot.profile, snapshot.profileByAddress);
+    if (!IsStale (snapshot))
+    {
+        target = m_navigator.TakeSnapshotProfile (GetProfile (snapshot), (snapshot.profile.has_value() || snapshot.builtProfile == nullptr) ? snapshot.profileByAddress : snapshot.builtProfile->byAddress);
+    }
+
+    UpdateBar();
+
+    //  The snapshot's profile has the current symbols; the ones taken before
+    //  don't.
+    if (snapshot.symbols != nullptr && snapshot.symbols->lookup != nullptr && snapshot.symbols->lookup->GetRevision() != m_symbolRevision)
+    {
+        m_symbolRevision = snapshot.symbols->lookup->GetRevision();
+        m_navigator.SetSymbols (*snapshot.symbols->lookup);
+        Refresh();
+    }
 
     if (target != ProfileZoom::Target::None || snapshot.isProfiling != m_isOn)
     {
@@ -391,13 +408,129 @@ bool ProfilerPane::ApplySample (const DebuggerViewSnapshot & snapshot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfilerPane::IsOfPeriod
+//
+//  A period longer than history before the build starts at cycle 0, as all of
+//  history does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::IsOfPeriod (const CycleRange & range, size_t period)
+{
+    std::string  argument = std::string (GetPeriods()[period].words).substr (std::size ("HISTORY ") - 1);
+    double       seconds  = std::atof (argument.c_str());
+    uint64_t     length   = (seconds > 0.0) ? (uint64_t) (seconds * HistoryStatus::kCyclesPerSecond) : UINT64_MAX;
+
+
+
+    return range.first == range.second - std::min (range.second, length);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::GetProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::optional<ProfileData> & ProfilerPane::GetProfile (const DebuggerViewSnapshot & snapshot)
+{
+    return (snapshot.profile.has_value() || snapshot.builtProfile == nullptr) ? snapshot.profile : snapshot.builtProfile->byOpcode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::IsStale
+//
+//  Whether a chosen period's profile is due and the snapshot has another's: the
+//  one on screen, or a build that ended after the choice and before the chosen
+//  period's build began. Once no build has run for a while the snapshot's is
+//  taken, so a profile built from the console during the wait is displayed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::IsStale (const DebuggerViewSnapshot & snapshot)
+{
+    int64_t                             now      = (int64_t) GetTickCount64();
+    const std::optional<ProfileData>  & profile  = GetProfile (snapshot);
+    bool                                isLatest = profile.has_value() && profile->historyRange.has_value() && !m_navigator.IsTaken (*profile) &&
+                                                   (m_cycles.has_value() ? profile->historyRange == m_cycles : IsOfPeriod (*profile->historyRange, m_period));
+
+
+
+    if (snapshot.profileProgress.has_value())
+    {
+        m_lastBuildingMs = now;
+    }
+
+    if (!m_isPeriodDue || (!isLatest && now - m_lastBuildingMs < kNoBuildMs))
+    {
+        return m_isPeriodDue;
+    }
+
+    m_isPeriodDue = false;
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::UpdateBar
+//
+//  The progress bar comes and goes with a build, or a chosen period's wait for
+//  one, that takes kBarDelayMs or more; it is laid out again over the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::UpdateBar()
+{
+    int64_t  now       = (int64_t) GetTickCount64();
+    bool     isWaiting = m_isBuilding || m_isPeriodDue;
+    bool     isShown   = false;
+
+
+
+    m_waitSinceMs = isWaiting ? m_waitSinceMs.value_or (now) : std::optional<int64_t>();
+    isShown       = isWaiting && now - *m_waitSinceMs >= kBarDelayMs;
+
+    if (isShown == m_isBarShown)
+    {
+        return;
+    }
+
+    m_isBarShown = isShown;
+
+    if (m_frame != nullptr)
+    {
+        m_frame->Relayout();
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfilerPane::BuildIfDue
 //
 //  The chosen period's profile, built at a stop while the pane is open on a
 //  stopped machine with history, so the profile appears without the period
 //  being chosen again. A stop less than kRebuildCycles from the last build,
 //  as a step is, doesn't rebuild the profile. Nothing is built while a
-//  walkthrough's sample is on screen.
+//  walkthrough's sample or the profile of a log's region is on screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -408,7 +541,7 @@ void ProfilerPane::BuildIfDue()
 
 
 
-    if (!isOpen || !m_isPaused || m_isBuilding || m_isSample || !m_stopCycle.has_value())
+    if (!isOpen || !m_isPaused || m_isBuilding || m_isSample || m_cycles.has_value() || !m_stopCycle.has_value())
     {
         return;
     }
@@ -548,9 +681,10 @@ void ProfilerPane::Save()
 //  ProfilerPane::SetBarEntries
 //
 //  The period drop-down builds the profile of a period of history, Reset
-//  starts the counts over, Save writes them to a text file, and the view
-//  drop-down chooses opcodes, addresses, routines, the call tree or the
-//  flame graph. Reset and Save are glyphs.
+//  starts the counts over, Save writes them to a text file, two buttons zoom to
+//  the timeline's region and clear it, and the view drop-down chooses opcodes,
+//  addresses, routines, the call tree or the flame graph. All but the
+//  drop-downs are glyphs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -597,12 +731,18 @@ void ProfilerPane::SetBarEntries()
     }
 
     command            = add (s_kProfilePeriod, L"Last 5 s", L"Build the profile of a period of history", DxuiToolbar::Kind::DropDown, 0, [] {});
-    command->labelText = [this] { return std::wstring (GetPeriods()[m_period].label); };
+    command->labelText = [this] { return m_cycles.has_value() ? std::wstring (L"Region from a log") : std::wstring (GetPeriods()[m_period].label); };
 
     add (s_kProfileReset, L"Reset",   L"Start the counts over",           DxuiToolbar::Kind::Command, 0, [this] { RunProfile ("RESET"); }, s_kpszMdl2Refresh);
     add (s_kProfileSave,  L"Save...", L"Save the profile to a text file", DxuiToolbar::Kind::Command, 0, [this] { Save(); },            s_kpszMdl2Save);
 
-    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses or opcodes", DxuiToolbar::Kind::DropDown, 1, [] {});
+    command            = add (s_kZoomToRegion, L"Zoom to region", L"Zoom the timeline to the selected region", DxuiToolbar::Kind::Command, 1, [this] { (void) m_navigator.ZoomToRegion(); }, s_kpszMdl2FitPage);
+    command->isEnabled = [this] { return m_navigator.GetRegion().has_value(); };
+
+    command            = add (s_kZoomToRegion + 1, L"Clear region", L"Clear the region selected on the timeline", DxuiToolbar::Kind::Command, 1, [this] { (void) m_navigator.ClearRegion(); }, s_kpszMdl2ClearSel);
+    command->isEnabled = [this] { return m_navigator.GetRegion().has_value(); };
+
+    command            = add (s_kProfileView, L"Routines", L"Choose the profile's view: routines, the call tree, a flame graph, addresses, or opcodes", DxuiToolbar::Kind::DropDown, 2, [] {});
     command->labelText = [this] { return std::wstring (ProfileRows::GetViewLabel (m_view)); };
 
     m_bar.GetBar()->SetEntries (std::move (entries));
@@ -721,6 +861,10 @@ void ProfilerPane::ChoosePeriod (size_t period)
 
 
 
+    //  With no history nothing is built, so the profile stays as it is.
+    m_isPeriodDue    = m_stopCycle.has_value();
+    m_lastBuildingMs = (int64_t) GetTickCount64();
+
     ShowPeriod (period);
 
     if (host != nullptr)
@@ -744,6 +888,7 @@ void ProfilerPane::ChoosePeriod (size_t period)
 
 void ProfilerPane::ShowPeriod (size_t period)
 {
+    m_cycles.reset();
     m_period     = std::min (period, GetPeriods().size() - 1);
     m_builtCycle = m_stopCycle;
     m_navigator.Reset();
@@ -757,10 +902,33 @@ void ProfilerPane::ShowPeriod (size_t period)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfilerPane::ShowCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfilerPane::ShowCycles (uint64_t first, uint64_t last)
+{
+    m_cycles         = CycleRange { first, last };
+    m_isPeriodDue    = m_stopCycle.has_value();
+    m_lastBuildingMs = (int64_t) GetTickCount64();
+    m_builtCycle     = m_stopCycle;
+
+    m_navigator.Reset();
+    RunProfile (std::format ("HISTORY CYCLES {} {}", first, last).c_str());
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfilerPane::RouteContentMouse
 //
-//  The timeline takes a drag, which selects frames, and the flame graph a
-//  click on a bar, to zoom or to go to its routine.
+//  The timeline takes a drag, which selects a region, and the flame graph a
+//  drag, which pans it, and a click on a bar, to zoom or to go to its routine. A
+//  press on either, or on the strip over the timeline, focuses it, for its keys.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -779,7 +947,22 @@ bool ProfilerPane::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    if (m_navigator.RouteDrag (ev))
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && (isOver || m_navigator.IsOverFlameGraph (ev.positionDip)))
+    {
+        m_paneFocus.FocusControl (isOver ? static_cast<IDxuiControl *> (m_timeline) : m_flameGraph);
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && m_navigator.IsOverOverview (ev.positionDip))
+    {
+        m_paneFocus.FocusControl (m_overview);
+    }
+
+    if (m_paneRouting.IsRoutable (m_overview) && m_overview->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (m_navigator.RouteDrag (ev) || m_navigator.RoutePan (ev))
     {
         return true;
     }
@@ -807,7 +990,7 @@ bool ProfilerPane::RouteContentMouse (const DxuiMouseEvent & ev)
 //
 //  ProfilerPane::Tick
 //
-//  The profile of a zoomed view is built once the wheel has stopped, and the
+//  The profile of a zoomed view or a region is built once it stops changing, and the
 //  flame graph's clicked bar marches.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -830,8 +1013,9 @@ bool ProfilerPane::Tick (int64_t nowMs)
 //
 //  ProfilerPane::RouteEarlyMouse
 //
-//  The wheel over the timeline zooms it, with Ctrl or without, rather than
-//  the panes' text; the mouse's back and forward buttons over the pane move
+//  The wheel over the timeline or its strip zooms it, with Ctrl or without, rather than
+//  the panes' text, and Ctrl+wheel over the flame graph zooms the graph;
+//  the mouse's back and forward buttons over the pane move
 //  through the zoom's states.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -839,12 +1023,19 @@ bool ProfilerPane::Tick (int64_t nowMs)
 bool ProfilerPane::RouteEarlyMouse (const DxuiMouseEvent & ev)
 {
     bool  isBackOrForward = ev.kind == DxuiMouseEventKind::Up && (ev.button == DxuiMouseButton::Back || ev.button == DxuiMouseButton::Forward);
+    bool  isFlameWheel    = ev.kind == DxuiMouseEventKind::Wheel && (ev.ctrl || ev.shift || ev.wheelHorizontal);
 
 
 
-    if (ev.kind == DxuiMouseEventKind::Wheel && m_navigator.IsOverTimeline (ev.positionDip))
+    if (ev.kind == DxuiMouseEventKind::Wheel && (m_navigator.IsOverTimeline (ev.positionDip) || m_navigator.IsOverOverview (ev.positionDip)))
     {
         return m_navigator.ZoomAt (ev);
+    }
+
+    if (isFlameWheel && m_navigator.IsOverFlameGraph (ev.positionDip))
+    {
+        m_navigator.ZoomFlameAt (ev);
+        return true;
     }
 
     if (!isBackOrForward || m_frame == nullptr || !m_paneRouting.IsRoutable (m_timeline) || !m_frame->IsVisible() ||
@@ -865,25 +1056,18 @@ bool ProfilerPane::RouteEarlyMouse (const DxuiMouseEvent & ev)
 //
 //  ProfilerPane::RouteEditKey
 //
-//  Alt+Left and Alt+Right, while a control of the pane has the focus, move
-//  back and forward through the zoom's states.
+//  The keys of the timeline and the flame graph, while a control of the pane has
+//  the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ProfilerPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 {
     std::vector<IDxuiControl *>  controls = GetControls();
-    bool                         isArrow  = ev.vk == VK_LEFT || ev.vk == VK_RIGHT;
 
 
 
-    if (ev.kind != DxuiKeyEventKind::Down || !ev.alt || ev.ctrl || ev.shift || !isArrow || focused == nullptr ||
-        std::find (controls.begin(), controls.end(), focused) == controls.end())
-    {
-        return false;
-    }
-
-    return (ev.vk == VK_LEFT) ? m_navigator.GoBack() : m_navigator.GoForward();
+    return ev.kind == DxuiKeyEventKind::Down && focused != nullptr && std::ranges::contains (controls, focused) && m_navigator.RouteKey (ev, focused);
 }
 
 

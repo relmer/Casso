@@ -34,11 +34,13 @@ struct DiskStoreHooks
     using AskSink        = std::function<bool (int slot, int drive, const ChangePrompt &)>;
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
+    using DiskLoadSink   = std::function<void (int slot, int drive, bool isLoaded, const string & path)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
     using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz)>;
     using QuestionOver   = std::function<void (int slot, int drive)>;
     using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;
+    using FileChangeSink = std::function<void (int slot, int drive, const string & path, uint64_t modified, ChangeAction action)>;
     using DecisionSink   = std::function<void (const string & path, ChangeAction action,
                                                bool guestCopyPreserved, const string & preservedPath)>;
 
@@ -127,6 +129,11 @@ struct DiskStoreHooks
     //  pending rather than resolving itself by default.
     AskSink                    askSink;
 
+    //  Each change found in a mounted disk's file, with the file's modified
+    //  time as a FILETIME, or 0 without a file, and the action. It is Ask while
+    //  the question is on screen, and another one after the answer.
+    FileChangeSink             fileChangeSink;
+
     //  An infobar about the drive is over with no answer to it: the disk was
     //  saved or is out of the drive.
     QuestionOver               questionOverSink;
@@ -162,6 +169,11 @@ struct DiskStoreHooks
     //  change a bay already runs. The handler does its controller and audio
     //  work there, exactly as the mount path did before this was central.
     BayChangeSink              bayChangeSink;
+
+    //  A disk came out of a bay or went into it, with its file's path, ahead of
+    //  the BayChange. One for a disk that replaced another is after the one
+    //  for the disk it replaced.
+    DiskLoadSink               diskLoadSink;
 
     //  A bay moved onto another file, such as a copy of its disk. The disk is
     //  the same and it stays in the drive, so this is not a BayChange.

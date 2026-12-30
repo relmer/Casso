@@ -155,6 +155,21 @@ namespace DxuiKeyMapTests
             Assert::AreEqual (std::wstring (L"Ctrl+Space"), other.GetChordText (kStepOver));
             Assert::AreEqual (std::wstring(),               other.GetChordText (kRun), L"no chord, no text");
         }
+
+
+        TEST_METHOD (AKeypadKeyIsNumAndItsSymbol)
+        {
+            static const DxuiKeyChord  kBindings[] =
+            {
+                { VK_MULTIPLY, false, true, false, kStepOver },
+            };
+
+            DxuiKeyMap  map (L"Keypad", kBindings);
+
+
+
+            Assert::AreEqual (std::wstring (L"Alt+Num *"), map.GetChordText (kStepOver));
+        }
     };
 
 

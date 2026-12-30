@@ -52,15 +52,13 @@ public:
     size_t        GetStepCount   () const { return m_steps.size(); }
     std::wstring  FormatPosition () const;
 
-    //  Opens or closes an item, and Right and Left on the selected one.
-    void  Toggle     (int item);
-    bool  OnArrowKey (const DxuiKeyEvent & ev);
+    //  Opens or closes an item.
+    void  Toggle (int item);
 
     const vector<BlockDifferenceItem> &  GetItems    () const { return m_items; }
     int                                  GetSelected () const { return m_selected; }
 
     bool  OnMouse (const DxuiMouseEvent & ev) override;
-    bool  OnKey   (const DxuiKeyEvent & ev) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 protected:
@@ -70,17 +68,14 @@ protected:
 private:
     static constexpr int     kDatesOption    = 0;
     static constexpr int     kLocationOption = 1;
-    static constexpr size_t  kIndentSpaces   = 4;
 
     void  ShowRows  ();
     void  Choose    (int item, bool isCalled);
     void  Reveal    (int item);
     void  FlowPills (IDxuiTextRenderer & text);
-    bool  OnPress   (const DxuiMouseEvent & ev);
 
     BlockInspectorModel                   & m_model;
     vector<BlockDifferenceItem>             m_items;
-    vector<int>                             m_rows;          // the items on screen, in order
     vector<int>                             m_steps;
     vector<BlockDifferenceText::KindCount>  m_kinds;
     SideNames                               m_names;
@@ -90,7 +85,6 @@ private:
     bool                                    m_isChoosing   = false;
     InspectorPillRows                       m_pills;
     int                                     m_topHeightPx  = 0;
-    IDxuiTextRenderer                     * m_text         = nullptr;
     PairFn                                  m_onPair;
     ChangedFn                               m_onOptionsChanged;
 };

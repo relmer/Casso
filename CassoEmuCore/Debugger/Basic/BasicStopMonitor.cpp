@@ -158,7 +158,7 @@ bool BasicStopMonitor::TryBeginStep (BasicStepKind kind, const IDebugExpressionC
 
     if (!IsApplesoftVisible (context))
     {
-        error = "Applesoft is not in memory: the $D000 bank has other code.";
+        error = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
         return false;
     }
 

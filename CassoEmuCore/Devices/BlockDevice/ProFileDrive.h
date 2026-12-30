@@ -92,7 +92,7 @@ public:
     // specifications: 60 s and 180 ms for the 5 MB drive, 120 s and 85 ms for
     // the 10 MB drive, at 3,600 RPM.
     void      SetRealTiming        (bool isOn, uint32_t cpuClockHz, uint64_t powerOnCycle);
-    void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) override;
+    void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now) override;
     bool      IsRealTiming         () const { return m_realTiming; }
 
     //  The handshake, the transfer under way, the cycle the drive is ready
@@ -120,7 +120,7 @@ private:
     uint64_t  GetSeekDelay   (uint32_t block);
     void      ApplyMechanics ();
     void      BuildIdBlock   (std::vector<Byte> & outBlock) const;
-    void      Emit           (BlockDeviceOp op, uint32_t block, Byte result);
+    void      Emit           (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data = {});
     uint64_t  GetNow         () const { return m_clock != nullptr ? *m_clock : 0; }
 
     int                                     m_slot         = 0;

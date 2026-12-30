@@ -12,7 +12,6 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Devices/Acia6551.h"
-#include "Devices/AciaByteSourceEndpoint.h"
 #include "Devices/AciaEndpoints.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
@@ -121,6 +120,13 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     //  built, and this is where it is built.
     ComponentRegistry::RegisterBuiltinDevices (m_host.GetRegistry());
     m_host.GetStorage().GetBlockMediaProblems().clear();
+
+    //  The serial attachments report again as they are made.
+    m_host.GetSerialLinkReports().Clear();
+    m_host.GetConnectors().SetHostServices (MachineConnectors::HostServices { m_services.hostNetwork,
+                                                                              m_services.hostSerialPorts,
+                                                                              (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr,
+                                                                              m_services.listenGate });
 
     hr = CreateMemoryDevices (config);
     CHR (hr);
@@ -472,7 +478,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     for (const auto & slot : config.slots)
     {
-        // A slot the user disabled in Settings > Hardware installs neither its
+        // A slot the user disabled in Machine configuration installs neither its
         // device nor its slot ROM -- e.g. removing the slot-6 Disk II
         // controller actually stops the machine from booting off floppy.
         if (!slot.enabled)
@@ -699,13 +705,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         // (the //c has no config slots) -- the serial firmware is part of the
         // internal //c ROM. Each raises IRQs through the shared interrupt
         // controller. AttachSerialDevices connects each to the device on its
-        // back-panel port, a TCP port or a COM port, or loops it back
-        // (comms self-test) when there is none. Both are ticked with the CPU
-        // so their character timing follows its clock.
+        // back-panel port; a port with no device has nothing attached. Both
+        // are ticked with the CPU so their character timing follows its clock.
         for (int slot = 1; slot <= 2; ++slot)
         {
-            HRESULT                    hrIc = S_OK;
+            HRESULT                    hrIc  = S_OK;
             std::unique_ptr<Acia6551>  acia;
+            std::string                title = std::format ("Serial port {}", slot);
 
             Word  base = static_cast<Word> (Acia6551::kSlotIoBase
                                             + slot * Acia6551::kSlotIoStride
@@ -716,7 +722,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             IGNORE_RETURN_VALUE (hrIc, S_OK);
 
             acia->SetCpuClockHz      (m_host.GetConfig().clockSpeed);
-            acia->SetDiagnosticsName (std::format ("serial-port-{}", slot), std::format ("Serial port {}", slot));
+            acia->SetDiagnosticsName (std::format ("serial-port-{}", slot), title);
             acia->SetCommPort        ((Byte) (Acia6551::kCommPortBuiltIn | slot));
 
             m_host.GetRefs().serialChips.push_back (acia.get());
@@ -2195,32 +2201,32 @@ Error:
 //
 //  MachineBuilder::AttachSerialDevices
 //
-//  Both ports are connected, so a port with no device in the configuration
-//  loops back. A port whose device cannot be read or opened -- a COM port
-//  open in another program, a TCP port already in use -- is left on
-//  loopback, so the machine starts; the device is opened again at the next
-//  build or when the setting is applied.
+//  Connects each port to the device on it through
+//  MachineConnectors::ConnectSerialPort. A device that cannot be attached,
+//  a file that cannot be opened or a printer on another connector, leaves
+//  the port empty, and ConnectSerialPort reports the problem.
+//  TCP, the modem and a COM port report their own problems as they occur.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
 {
-    static constexpr const char *  kpszPortNames[] = { "serial1", "serial2" };
-    SerialTrafficLog             * log             = (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr;
+    static constexpr const char          * kpszPortNames[] = { kpszSerialPort1Name, kpszSerialPort2Name };
+    const std::vector<ISerialChannel *>  & chips           = m_host.GetRefs().serialChips;
 
 
 
-    for (int number = 1; number <= (int) std::size (kpszPortNames); number++)
+    for (int number = 1; number <= (int) std::size (kpszPortNames) && number <= (int) chips.size(); number++)
     {
-        std::string  device;
-        HRESULT      hr = S_OK;
+        PortConfig  port;
+        HRESULT     hr   = S_OK;
 
-        for (const PortConfig & port : config.ports)
+        for (const PortConfig & each : config.ports)
         {
-            device = (port.name == kpszPortNames[number - 1]) ? port.device : device;
+            port = (each.name == kpszPortNames[number - 1]) ? each : port;
         }
 
-        hr = m_host.GetConnectors().ConnectSerialPort (number, device, m_services.streamFactory, log);
+        hr = m_host.GetConnectors().ConnectSerialPort (number, port.device, port.path);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -2548,23 +2554,21 @@ void MachineBuilder::InstallSlotFirmware (int slot, std::vector<Byte> firmware)
 //  WireParallelPrinter
 //
 //  Attaches the ImageWriter II to a parallel card whose connector lists it,
-//  or lists nothing, unless an earlier connector already has it. Otherwise
-//  the card's connector is empty.
+//  or lists nothing. Otherwise the card's connector is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard & card)
 {
-    HRESULT        hr     = S_OK;
-    MachineRefs  & refs   = m_host.GetRefs();
-    bool           wanted = slot.ports.empty() || slot.ports.front().device == kpszImageWriterDevice;
+    HRESULT  hr     = S_OK;
+    bool     wanted = slot.ports.empty() || slot.ports.front().device == kpszImageWriterDevice;
 
 
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
-    refs.printerCards.push_back (&card);
+    m_host.GetRefs().printerCards.push_back (&card);
 
-    if (wanted && refs.printerRing == nullptr)
+    if (wanted)
     {
         hr = m_host.GetConnectors().ConnectParallelPrinter (slot.slot, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -2638,12 +2642,14 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
     card.GetAcia().SetCpuClockHz (m_host.GetConfig().clockSpeed);
     card.GetAcia().SetCommPort   ((Byte) slot.slot);
     refs.serialChips.push_back (&card.GetAcia());
+    refs.superSerialCards.push_back (&card);
 
     if (refs.superSerialCard == nullptr)
     {
         refs.superSerialCard = &card;
     }
 
+    m_host.GetConnectors().SetSerialCard (slot.slot, &card);
     m_host.GetConnectors().SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
 }
@@ -2742,33 +2748,28 @@ void MachineBuilder::AddExpansionRomCard (int slot, IExpansionRomCard & card, Sl
 //  AttachSerialEndpoint
 //
 //  Plugs the attachment the slot's first port specifies into the card's
-//  serial connector (MachineHost::ConnectSerialPort). A file, TCP port or
-//  COM port that cannot be opened, or a printer attached elsewhere, results
-//  in an empty connector, and the problem is stored on the card for the
-//  shell to report.
+//  serial connector through MachineConnectors::ConnectSerialPort. A device
+//  that cannot be attached is stored on the card for the shell to report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialCard & card)
 {
-    HRESULT  hr     = S_OK;
-    string   device;
-    string   path;
+    HRESULT     hr   = S_OK;
+    PortConfig  port;
 
 
 
     if (!slot.ports.empty())
     {
-        device = slot.ports.front().device;
-        path   = slot.ports.front().path;
+        port = slot.ports.front();
     }
 
-    hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, device, m_services.streamFactory,
-                                   (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr, path);
+    hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, port.device, port.path);
 
     if (FAILED (hr))
     {
-        card.SetAttachmentProblem (MachineConnectors::DescribeAttachmentFailure (device, path));
+        card.SetAttachmentProblem (MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
     }
 }
 

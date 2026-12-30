@@ -17,7 +17,8 @@
 //  flame graph's colors for the kColoredRoutines hottest routines, the rest
 //  of its cycles together in the divider color. A frame's tip lists its
 //  routines. A line is drawn down the timeline at the pointer, in the
-//  history timeline's color for its line at the pointer.
+//  history timeline's color for its line at the pointer, and one at the
+//  keyboard's cursor while the timeline has the focus.
 //
 //  Bounds are pixels, like every Dxui control.
 //
@@ -26,9 +27,14 @@
 class ProfileTimeline : public IDxuiControl
 {
 public:
+    ProfileTimeline() { m_focusable = true; }
+
     static constexpr int     kHeightDip        = 40;
     static constexpr size_t  kColoredRoutines  = 8;
     static constexpr float   kSelectionEdgeDip = 2.0f;
+
+    //  An end of the selected region.
+    enum class Edge { First, Last };
 
     void  SetData (const std::optional<ProfileData> & profile);
 
@@ -48,16 +54,24 @@ public:
     void     ResetView   () { m_view.reset(); }
     bool     IsZoomed    () const { return m_view.has_value(); }
 
-    //  A range of cycles selected, drawn over the bars, or none.
-    void     SetSelection (std::optional<Range> selection) { m_selection = selection; }
+    //  The selected region, marked over the bars, or none, and the end of it
+    //  that a press at a point would drag.
+    void                 SetSelection       (std::optional<Range> selection) { m_selection = selection; }
+    std::optional<Edge>  GetSelectionEdgeAt (POINT point) const;
+
+    //  The keyboard's cursor, or the middle of the view while it isn't in it.
+    void     SetCursor          (int64_t cycle) { m_cursor = cycle; }
+    int64_t  GetCursorOrDefault () const;
+
     Range    GetDataSpan  () const;
     int64_t  GetCycleAt   (int x) const;
     float    GetCycleX    (int64_t cycle) const;
 
-    //  The frame's number and cycles, then its routines by their cycles, and
+    //  The frame's number and cycles, or for one shorter than a frame of
+    //  video the cycles it is from and to, then its routines by their cycles, and
     //  for each line the color its routine is drawn in, otherArgb for the
     //  routines drawn together, 0 for the frame's line.
-    static std::wstring  GetFrameTip (const ProfileFrameEntry & frame, const std::vector<ProfileRoutineEntry> & routines,
+    static std::wstring  GetFrameTip (const ProfileFrameEntry & frame, uint64_t frameCycles, const std::vector<ProfileRoutineEntry> & routines,
                                       uint32_t otherArgb, std::vector<uint32_t> & swatches);
 
     //  The color of a routine's share of a bar.
@@ -77,18 +91,26 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Profile timeline"; }
+    void                OnFocusChanged    (bool isFocused) override { m_isFocused = isFocused; }
+    LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
 
     static constexpr size_t  kTipRoutines = 6;
 
 private:
-    Range  GetDefaultView () const;
+    Range            GetDefaultView () const;
+
+    //  The cycles a frame drawn at full height has.
+    static uint64_t  GetCapacity    (const ProfileFrameEntry & frame, uint64_t frameCycles);
 
     std::vector<ProfileFrameEntry>    m_frames;
+    uint64_t                          m_frameCycles = 17030;   // the cycles to a frame
     std::vector<ProfileRoutineEntry>  m_routines;
-    bool                              m_isPeriod  = false;        // built from a period of history
+    bool                              m_isFocused   = false;
+    bool                              m_isPeriod    = false;   // built from a period of history
     DxuiDpiScaler                     m_scaler;
-    uint32_t                          m_otherArgb = 0xFF808080;   // the theme's divider color, as last painted
+    uint32_t                          m_otherArgb   = 0xFF808080;   // the theme's divider color, as last painted
     std::optional<int>                m_pointerX;
     std::optional<Range>              m_view;
     std::optional<Range>              m_selection;
+    std::optional<int64_t>            m_cursor;
 };

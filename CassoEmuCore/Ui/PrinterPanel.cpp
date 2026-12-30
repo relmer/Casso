@@ -310,7 +310,7 @@ HRESULT PrinterPanel::Create (
     params.createNoActivate = true;
 
     // Beside the emulator, right side first -- the opposite side from the
-    // Settings sheet and the disk picker, so a user with both open reads
+    // settings sheets and the disk picker, so a user with both open reads
     // one on each flank of the machine instead of one on top of the other.
     // Measured against the anchor rather than the owner: this window is
     // deliberately UNOWNED (see the no-activate note above and the z-order
@@ -372,6 +372,9 @@ HRESULT PrinterPanel::Create (
                     m_scene->Render (m_paperRectPx);
                 }
             });
+
+            GetPopupHost()->SetDeviceHooks ([this] () { m_scene->ReleaseDevice(); },
+                                            [this] () { RestoreScene();           });
 
             ApplyPresentation();
             PushBackdropColor();
@@ -1496,6 +1499,37 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
     m_canvasSpanGen    = m_spanImgGen;
     m_canvasHasContent = (content != nullptr);
     m_canvasValid      = true;
+
+    PushCanvas();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterPanel::RestoreScene
+//
+//  Sets up the 3D scene on the window's new Direct3D device, or switches to
+//  the flat paper view if that fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::RestoreScene()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_scene->Initialize (GetPopupHost()->GetDevice(), GetPopupHost()->GetContext());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (!m_scene->IsInitialized())
+    {
+        m_show3D = false;
+        ApplyPresentation();
+    }
 
     PushCanvas();
 }

@@ -453,7 +453,7 @@ void ConfigHandlers::SaveAll (DebugSession & session, const DebugCommand & comma
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers and bookmarks{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers, and bookmarks{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
 }
 
 
@@ -518,7 +518,7 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
     }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK takes INFO, SLOT, EJECT, INSERT or PROTECT.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK takes INFO, SLOT, EJECT, INSERT, or PROTECT.");
     }
 }
 
@@ -684,7 +684,7 @@ void ConfigHandlers::Tape (DebugSession & session, const DebugCommand & command,
     }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "TAPE takes INFO, INSERT file, PLAY, STOP, REWIND or EJECT.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "TAPE takes INFO, INSERT file, PLAY, STOP, REWIND, or EJECT.");
     }
 }
 
@@ -816,7 +816,7 @@ void ConfigHandlers::Log (DebugSession & session, const DebugCommand & command, 
     else if (level == "ALL")                                                              { session.SetLogLevel (LogLevel::All); }
     else if (!level.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "LOG takes NONE, ERROR, WARN, INFO, DEFAULT, ALL, OFF or ON.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "LOG takes NONE, ERROR, WARN, INFO, DEFAULT, ALL, OFF, or ON.");
         return;
     }
 
@@ -1228,15 +1228,15 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
 
 void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 {
-    constexpr int                              kIdWidth  = 16;
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
+    size_t                                     idWidth   = IDiagnosticsProvider::GetIdColumnWidth (providers);
     MessageData                                message;
 
 
 
     for (const IDiagnosticsProvider * provider : providers)
     {
-        message.lines.push_back (std::format ("{:<{}}{}", provider->GetDiagnosticsId(), kIdWidth, provider->GetDiagnosticsTitle()));
+        message.lines.push_back (std::format ("{:<{}}{}", provider->GetDiagnosticsId(), idWidth, provider->GetDiagnosticsTitle()));
     }
 
     if (providers.empty())
@@ -1291,8 +1291,9 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
 
         for (const DiagnosticsRow & row : group.rows)
         {
-            std::string  value = row.value;
-            std::string  set;
+            std::string   value     = row.value;
+            const char  * separator = row.HasPhraseBits() ? ", " : " ";
+            std::string   set;
 
 
 
@@ -1300,7 +1301,7 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
             {
                 if (bit.set)
                 {
-                    set += (set.empty() ? "" : " ") + bit.name;
+                    set += (set.empty() ? "" : separator) + bit.name;
                 }
             }
 

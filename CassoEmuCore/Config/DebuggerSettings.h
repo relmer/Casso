@@ -96,7 +96,6 @@ struct DebuggerSettings
     std::string  soundLogOptions;
     std::string  serialLogOptions;
     std::string  networkLogOptions;
-    std::string  driveLogOptions;
     std::string  dosLogOptions;
     std::string  memoryLogOptions;
     std::string  interruptLogOptions;
@@ -106,7 +105,7 @@ struct DebuggerSettings
     std::string * GetLogOptions (int kind)
     {
         std::string *  logs[] = { &diskLogOptions, &inputLogOptions, &videoLogOptions, &soundLogOptions, &serialLogOptions, &networkLogOptions,
-                                  &driveLogOptions, &dosLogOptions, &memoryLogOptions, &interruptLogOptions, &deviceLogOptions };
+                                  &dosLogOptions, &memoryLogOptions, &interruptLogOptions, &deviceLogOptions };
 
 
 

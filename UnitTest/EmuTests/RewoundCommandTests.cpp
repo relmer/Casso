@@ -282,7 +282,7 @@ public:
 
 
         GoBack (rig);
-        rig.Dispatch     (IDM_BASIC_LOAD, s_kProgram);
+        rig.Dispatch     (IDM_BASIC_LOAD, GetProgramPayload());
         Assert::IsFalse  (rig.GetHistory().IsBehindLive());
         Assert::AreEqual (s_kProgram, ReadProgram (rig));
 
@@ -299,7 +299,7 @@ public:
 
 
 
-        CheckDropped     (rig, IDM_BASIC_LOAD, L"the change wasn't made", s_kProgram);
+        CheckDropped     (rig, IDM_BASIC_LOAD, L"the change wasn't made", GetProgramPayload());
         Assert::AreEqual (before, ReadProgram (rig), L"memory is the same");
     }
 
@@ -415,6 +415,12 @@ private:
 
     //  Any bytes do for a tokenized program.
     static inline const std::string  s_kProgram = "\x07\x08\x0A\x01\xBA\x01\x01\x01";
+
+
+    static std::string GetProgramPayload()
+    {
+        return CpuCommandDispatcher::MakeBasicPayload (L"C:\\Work\\game.bas", std::vector<Byte> (s_kProgram.begin(), s_kProgram.end()));
+    }
 
 
     static std::string ReadProgram (Rig & rig)

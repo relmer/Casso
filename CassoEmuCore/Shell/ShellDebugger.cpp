@@ -1336,38 +1336,12 @@ void ShellDebugger::NotifyDebugPauseChanged (bool paused)
 
 void ShellDebugger::NotifyDebugReset (bool isPowerCycle)
 {
-    Apple2eKeyboard  * keyboard = m_machine.GetRefs().iieKeyboard;
-
-
-
     if (m_debugSession != nullptr)
     {
         m_debugSession->OnReset (isPowerCycle);
     }
 
     m_history.GetLiveCalls().OnReset (isPowerCycle);
-
-    //  Ctrl-Open-Apple-Reset boots the disk in drive 1 as a power cycle
-    //  does: the firmware reads Open Apple after the reset and cold starts.
-    if (isPowerCycle || (keyboard != nullptr && keyboard->IsOpenAppleDown()))
-    {
-        m_project.NoteBootDisk();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NotifyDebugDisksMounted
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellDebugger::NotifyDebugDisksMounted()
-{
-    m_project.NoteBootDisk();
 }
 
 
@@ -1389,6 +1363,14 @@ void ShellDebugger::NotifyDebugMachineChanged (const std::string & machineName, 
         m_debugRunDriver->EndForUserPause();
     }
 
+    //  The old machine's projects are saved with their items, which the new
+    //  machine doesn't have. In a loaded state they stay, and the next service
+    //  tick opens the levels of the state's disk and program.
+    if (!isStateLoaded)
+    {
+        m_project.Close (true);
+    }
+
     if (m_debugSession != nullptr)
     {
         m_debugSession->OnMachineChanged (machineName, m_cpuManager.IsPaused(), isStateLoaded);
@@ -1397,8 +1379,6 @@ void ShellDebugger::NotifyDebugMachineChanged (const std::string & machineName, 
     //  The view is the old machine's, and a paused machine builds a new one
     //  only when the view is dirty.
     m_viewModel.MarkDirty();
-
-    m_project.NoteBootDisk();
 }
 
 

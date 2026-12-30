@@ -172,6 +172,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     HICON                         hIconBig          = nullptr;
     HICON                         hIconSm           = nullptr;
     DxuiHwndSource::CreateParams  params;
+    ShortcutSet                   shortcuts;
 
 
 
@@ -359,23 +360,20 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     hr = m_host->Create (params);
 
-    //  Created at the visible rect, which is short by the invisible border
-    //  this window turns out to carry. Now it exists, the border can be
-    //  measured and the window rect that lands the visible frame where the
-    //  user left it applied.
+    //  Create the window at the saved visible rect, which Create fits to the
+    //  work area, then add the invisible border around it. The window is
+    //  hidden here, so the border comes from its DPI. Fitting it again now
+    //  would count that border as visible and shrink a snapped window.
     if (hadSavedPlacement)
     {
-        RECT  visible = { windowX, windowY, windowX + windowW, windowY + windowH };
-        RECT  placed  = DxuiWindowFrame::ToWindowRect (m_host->GetHwnd(), visible);
+        RECT  visible = m_host->GetWindowRectPx();
+        RECT  placed  = DxuiWindowFrame::AddBorder (visible, DxuiWindowFrame::GetRestoredBorder (m_host->GetHwnd()));
 
 
 
         SetWindowPos (m_host->GetHwnd(), nullptr, placed.left, placed.top,
                       placed.right - placed.left, placed.bottom - placed.top,
                       SWP_NOZORDER | SWP_NOACTIVATE);
-
-        //  A rect saved on a larger or less scaled screen can exceed this one.
-        DxuiHwndSource::FitWindowToWorkArea (m_host->GetHwnd());
     }
 
     WindowTrace::LogWindow ("create.actual", "main", m_host->GetHwnd(), "after Create");
@@ -832,8 +830,9 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         m_chrome->LayoutSwitchBar (dpi);
     }
 
-    // Load accelerator table
-    hr = m_window->LoadAcceleratorTable (hInstance);
+    m_input->SetMachineKeys (m_settings->GetPrefs().machineKeys);
+    shortcuts.ApplyOverrides (m_settings->GetPrefs().shortcuts);
+    hr = m_window->SetShortcuts (shortcuts);
     CHR (hr);
 
 Error:
@@ -1072,7 +1071,7 @@ int EmulatorShell::RunMessageLoop()
         // reset here avoids tearing the window down from its own message handler.
         if (m_settings->TryDestroyClosedSheet())
         {
-            // The sheet may have created, renamed or deleted profiles, and
+            // Machine configuration may have created, renamed or deleted profiles, and
             // the command bar's profile list is built from them.
             m_input->GetControllers().SyncPaddleSourceList();
         }
@@ -1107,9 +1106,10 @@ int EmulatorShell::RunMessageLoop()
             // no WM_SIZE / OnSize would otherwise re-evaluate it).
             // A notification raised off the UI thread. lParam owns a
             // heap-allocated copy of the text, handed over by ShowNotification.
-            // Modeless Settings: let the sheet claim its dialog-navigation keys
-            // (Tab / Enter / Escape) first (Dxui's IsDialogMessage equivalent).
-            if (m_settings->GetSheet() != nullptr && m_settings->GetSheet()->GetKeyRouter().ProcessDialogMessage (msg))
+            // Modeless Settings and Machine configuration: each sheet's
+            // dialog-navigation keys (Tab / Enter / Escape) come first (Dxui's
+            // IsDialogMessage equivalent).
+            if (m_settings->TryProcessDialogMessage (msg))
             {
                 continue;
             }
@@ -1119,13 +1119,12 @@ int EmulatorShell::RunMessageLoop()
                 continue;
             }
 
-            // Suppress the emulator's accelerators while the settings sheet is
+            // Suppress the emulator's accelerators while either settings sheet is
             // the active window, so keystrokes meant for it (the color-picker
             // hex field, Ctrl chords) never leak into emulator menu commands.
             // The debugger window and its floating panes have keys of their
             // own, so they are left alone too.
-            bool  settingsActive = (m_settings->GetSheet() != nullptr &&
-                                    m_settings->GetSheet()->GetHwnd() == GetActiveWindow());
+            bool  settingsActive = m_settings->IsSheetActive();
 
             // Keystrokes sent to the disk inspector, or a popup owned by it,
             // skip the main window's accelerators: Ctrl+0 there resets the
@@ -1414,8 +1413,13 @@ void EmulatorShell::OnDestroy()
     m_window->ShutdownDragDrop();
 
     // The pickers are owned by this window and insert in this machine's
-    // drives.
-    m_drivePickers->CloseAll();
+    // drives. At a sign-out the CPU thread has stopped, which ends the
+    // message loop with the window open, so the destructor destroys the
+    // window after the pickers.
+    if (m_drivePickers != nullptr)
+    {
+        m_drivePickers->CloseAll();
+    }
 
     // Join the printer drain thread before teardown frees the card, and
     // persist the pending strip on clean exit (FR-026); empty clears any stale
@@ -1491,6 +1495,25 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
     // sheet is Casso too, and XInput was measured still delivering while
     // another application was in front, so the gate has to be ours.
     m_input->GetControllers().SetControllersActive (active);
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnInputLanguageChange
+//
+//  The menus show a shortcut in the characters of the current layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnInputLanguageChange()
+{
+    m_window->RefreshShortcutText();
 
     return DxuiMessageResult::NotHandled;
 }
@@ -2192,14 +2215,6 @@ DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
         return DxuiMessageResult::Handled;
     }
 
-    // A more specific debug project opened, with the last one's items on offer.
-    if (msg == (UINT) AppMessage::ShellConfirmProjectMerge)
-    {
-        m_debugger->GetProject().GetMerge().OnConfirm();
-
-        return DxuiMessageResult::Handled;
-    }
-
     // The players' slots changed, or a controller came or went. Saying so and
     // writing it to the prefs both belong here, not on the controller thread.
     if (msg == (UINT) AppMessage::ShellControllerPick)
@@ -2301,6 +2316,7 @@ void EmulatorShell::ReflectMachineChange()
     RefreshMachineChromeFacts();
 
     m_window->UpdateWindowTitle();
+    m_window->RebuildAcceleratorTable();
     m_chrome->ReflowChromeForMachineChange();
 
     // The machine may now sit in front of a different monitor, which

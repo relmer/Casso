@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/SoundBoardLayout.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/DeviceValueText.h"
 
 
 
@@ -14,42 +16,7 @@
 
 std::wstring SoundBoardLayout::GetNoteText (double hz)
 {
-    static constexpr const wchar_t * kNames[] = { L"C", L"C#", L"D", L"D#", L"E", L"F", L"F#", L"G", L"G#", L"A", L"A#", L"B" };
-    constexpr double  kA4Hz        = 440.0;
-    constexpr int     kA4Midi      = 69;
-    constexpr int     kMidiMax     = 127;
-    constexpr int     kSemitones   = 12;
-    constexpr int     kCents       = 100;
-    constexpr int     kOctaveBase  = 1;
-    double            midi         = 0.0;
-    int               nearest      = 0;
-    int               cents        = 0;
-    std::wstring      text;
-
-
-
-    if (hz <= 0.0)
-    {
-        return text;
-    }
-
-    midi    = kA4Midi + kSemitones * std::log2 (hz / kA4Hz);
-    nearest = (int) std::lround (midi);
-    cents   = (int) std::lround ((midi - nearest) * kCents);
-
-    if (nearest < 0 || nearest > kMidiMax)
-    {
-        return text;
-    }
-
-    text = std::format (L"{}{}", kNames[nearest % kSemitones], nearest / kSemitones - kOctaveBase);
-
-    if (cents != 0)
-    {
-        text += std::format (L" {:+}", cents);
-    }
-
-    return text;
+    return TextEncoding::NarrowToWide (DeviceValueText::GetNote (hz));
 }
 
 

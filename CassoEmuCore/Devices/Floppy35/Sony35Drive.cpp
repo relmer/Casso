@@ -134,6 +134,11 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
 
     m_diskSwitched = true;
 
+    if (m_onLoad)
+    {
+        m_onLoad (true, GetImagePath());
+    }
+
 Error:
     return hr;
 }
@@ -173,6 +178,11 @@ HRESULT Sony35Drive::Eject()
     if (!newPath.empty() && m_onMove)
     {
         m_onMove (path, newPath, reason, false);
+    }
+
+    if (m_onLoad)
+    {
+        m_onLoad (false, path);
     }
 
 Error:
@@ -480,19 +490,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DropFlushedTracks
+//
+//  The tracks are read from the disk again after a flush, as they are after a
+//  keyframe loads, so the machine and a replay read the same bits. A block image
+//  has the sectors of a track, and not the guest's spacing between them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::DropFlushedTracks()
+{
+    std::erase_if (m_tracks, [this] (const auto & track) { return !m_dirty.contains (track.first); });
+
+    m_hasFlushedTracks = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PutTracks
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::PutTracks (bool isHeld)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr        = S_OK;
+    bool     isWritten = !m_dirty.empty();
 
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
     hr = m_disk->Flush (m_tracks, m_dirty, isHeld);
+
+    m_hasFlushedTracks = m_hasFlushedTracks || (isWritten && m_dirty.empty());
+
+    //  A write in progress goes on in the track as the guest has it.
+    if (m_hasFlushedTracks && !IsWriting())
+    {
+        DropFlushedTracks();
+    }
 
     if (!isHeld)
     {
@@ -837,6 +877,11 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
         return 0;
     }
 
+    if (m_hasFlushedTracks)
+    {
+        DropFlushedTracks();
+    }
+
     NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
@@ -904,6 +949,8 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
         m_dirty.insert (m_track * kSides + GetSide());
         m_isWriting = true;
     }
+
+    WatchWrites (bit);
 }
 
 
@@ -1043,7 +1090,7 @@ std::vector<Byte> & Sony35Drive::GetTrackBits()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35Drive::Emit (Floppy35Op op, Byte sector)
+void Sony35Drive::Emit (Floppy35Op op, Byte sector, std::span<const Byte> data)
 {
     Floppy35Event  event;
 
@@ -1059,6 +1106,7 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
     event.track = (Byte) m_track;
     event.side   = (Byte) GetSide();
     event.sector = sector;
+    event.data   = data;
 
     m_sinks.ForEach ([&event] (IFloppy35EventSink & sink) { sink.OnFloppy35Event (event); });
 }
@@ -1167,6 +1215,11 @@ void Sony35Drive::TurnUnread()
     m_isWriting = false;
     m_markShift = 0;
     m_markLeft  = 0;
+
+    if (m_hasFlushedTracks)
+    {
+        DropFlushedTracks();
+    }
 }
 
 
@@ -1450,7 +1503,6 @@ void Sony35Drive::WatchMarks (Byte bit)
     static constexpr uint32_t  kAddressMark = 0x00D5AA96;
     static constexpr uint32_t  kDataMark    = 0x00D5AAAD;
     static constexpr Byte      kTopBit      = 0x80;
-    static constexpr int       kGcrValues   = 64;
 
 
 
@@ -1471,18 +1523,14 @@ void Sony35Drive::WatchMarks (Byte bit)
 
             if (m_markLeft == 0)
             {
-                Byte  sector = 0xFF;
+                std::vector<Byte>  bytes;
 
-                for (int value = 0; value < kGcrValues; value++)
+                if (m_markOp == Floppy35Op::DataRead)
                 {
-                    if (Gcr35Track::GetGcr ((Byte) value) == m_markByte)
-                    {
-                        sector = (Byte) value;
-                        break;
-                    }
+                    ReadSectorBytes (m_position, bytes);
                 }
 
-                Emit (m_markOp, sector);
+                Emit (m_markOp, FindSectorNumber (m_markByte), bytes);
             }
 
             m_markByte = 0;
@@ -1496,5 +1544,146 @@ void Sony35Drive::WatchMarks (Byte bit)
         m_markOp   = (m_markShift == kAddressMark) ? Floppy35Op::AddressMark : Floppy35Op::DataRead;
         m_markLeft = (m_markShift == kAddressMark) ? 2 : 1;
         m_markByte = 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindSectorNumber
+//
+//  The value a disk nibble encodes, or $FF for any other nibble.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Sony35Drive::FindSectorNumber (Byte nibble)
+{
+    static constexpr int   kGcrValues = 64;
+    static constexpr Byte  kNoSector  = 0xFF;
+
+
+
+    for (int value = 0; value < kGcrValues; value++)
+    {
+        if (Gcr35Track::GetGcr ((Byte) value) == nibble)
+        {
+            return (Byte) value;
+        }
+    }
+
+    return kNoSector;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchWrites
+//
+//  A DataWrite event at the end of each data field written: DE AA, with the
+//  field's mark where a whole field begins before it. The bytes are decoded
+//  from the track, so the event of a field that doesn't decode has no bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::WatchWrites (Byte bit)
+{
+    static constexpr uint32_t  kMarkMask    = 0x00FFFFFF;
+    static constexpr uint32_t  kEndMask     = 0x0000FFFF;
+    static constexpr uint32_t  kEndMark     = 0x0000DEAA;
+    static constexpr uint32_t  kDataMark    = 0x00D5AAAD;
+    static constexpr size_t    kNibbleBits  = 8;
+    static constexpr size_t    kDataBits    = (Gcr35Track::kDataNibbles + Gcr35Track::kSumNibbles) * kNibbleBits;
+    static constexpr size_t    kFieldBits   = 4 * kNibbleBits + kDataBits + 2 * kNibbleBits;   // the mark, the sector, the data and the end
+    std::vector<Byte>          bytes;
+    size_t                     size         = 0;
+    size_t                     start        = 0;
+    uint32_t                   mark         = 0;
+
+
+
+    if (!m_sinks.IsAny())
+    {
+        return;
+    }
+
+    m_markShift = ((m_markShift << 1) | bit) & kMarkMask;
+
+    if ((m_markShift & kEndMask) != kEndMark)
+    {
+        return;
+    }
+
+    std::vector<Byte>  & bits = GetTrackBits();
+
+    size = bits.size();
+
+    if (size < kFieldBits)
+    {
+        return;
+    }
+
+    start = (m_position + size - kFieldBits) % size;
+
+    for (size_t i = 0; i < 4 * kNibbleBits; i++)
+    {
+        mark = (mark << 1) | bits[(start + i) % size];
+    }
+
+    if ((mark >> kNibbleBits) != kDataMark)
+    {
+        return;
+    }
+
+    ReadSectorBytes ((start + 4 * kNibbleBits) % size, bytes);
+    Emit            (Floppy35Op::DataWrite, FindSectorNumber ((Byte) mark), bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadSectorBytes
+//
+//  The 512 data bytes of the sector whose data nibbles begin at a bit of the
+//  track under the head; none when they don't decode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::ReadSectorBytes (size_t at, std::vector<Byte> & outBytes)
+{
+    static constexpr size_t  kNibbles = Gcr35Track::kDataNibbles + Gcr35Track::kSumNibbles;
+    static constexpr Byte    kTopBit  = 0x80;
+    std::vector<Byte>      & bits     = GetTrackBits();
+    std::vector<Byte>        nibbles;
+    std::vector<Byte>        sector;
+    Byte                     shift    = 0;
+
+
+
+    outBytes.clear();
+    nibbles.reserve (kNibbles);
+
+    for (size_t i = 0; i < bits.size() && nibbles.size() < kNibbles; i++)
+    {
+        shift = (Byte) ((shift << 1) | bits[(at + i) % bits.size()]);
+
+        if ((shift & kTopBit) != 0)
+        {
+            nibbles.push_back (shift);
+            shift = 0;
+        }
+    }
+
+    if (Gcr35Track::TryDecodeSector (nibbles, sector) && sector.size() >= Gcr35Track::kSectorBytes)
+    {
+        outBytes.assign (sector.begin() + Gcr35Track::kTagBytes, sector.begin() + Gcr35Track::kSectorBytes);
     }
 }

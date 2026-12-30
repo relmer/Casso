@@ -50,6 +50,8 @@ private:
 
     static SourceState  MakeSource    (const char * name, const std::string & text, const char * stoppedAt, const char * breakpointAt);
     static int          FindLine      (const std::string & text, const std::string & part);
+    static void         AddCode       (DebuggerViewSnapshot & snapshot, const SourceState & source);
+    static void         AddHeat       (DebuggerViewSnapshot & snapshot);
     static CWatchRow    MakeRow       (const char * path, const char * name, const char * type, const char * value, int depth = 0, bool isExpandable = false);
     static CFrame       MakeFrame     (const char * name, uint32_t pc, int line);
     static uint64_t     GetNodeCycles (size_t node, int frame);

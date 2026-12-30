@@ -37,6 +37,8 @@ public:
         kCycle,
         kSource,
         kAddress,
+        kPc,
+        kInstruction,
         kInput,
         kValue,
         kMeaning,
@@ -53,6 +55,19 @@ public:
         kLaneCount,
     };
 
+    //  The first headings, in the saved options, with the Cycle column visible
+    //  by default. Options saved before it have no headings field.
+    static constexpr int  kCycleHeadingsVersion       = 1;
+
+    //  The first headings with an Instruction column.
+    static constexpr int  kInstructionHeadingsVersion = 2;
+    static constexpr int  kPcHeadingsVersion          = 3;
+    static constexpr int  kHeadingsVersion            = 3;
+
+    //  The function that returns the symbol at or before an address, or an
+    //  empty string.
+    using SymbolFn = std::function<std::wstring (Word address)>;
+
     //  Which part of the game port an event is of: neither pair, one of
     //  them, or both at once.
     enum class GamePort
@@ -63,8 +78,9 @@ public:
         Both,
     };
 
-    InputLogPane (DxuiListView * list, RequestFn request) : EventLogPane (list, std::move (request)) {}
+    InputLogPane (DxuiListView * list, RequestFn request);
 
+    void  SetSymbolFn          (SymbolFn symbol) { m_symbol = std::move (symbol); }
     void  SetLaneShown         (Lane lane, bool isShown);
     bool  IsLaneShown          (Lane lane) const { return m_lanes[lane]; }
     void  SetPairJoystick      (int pair, bool isJoystick);
@@ -97,18 +113,22 @@ public:
     //  A key's name in the Input column: the character, or a word for a
     //  control key ("Return", "Esc", "Ctrl+C").
     static std::wstring  GetKeyName  (uint8_t ascii);
+
+    //  That name as the Meaning column has it, with a character in quotes.
+    static std::wstring  FormatKey   (uint8_t ascii);
     std::wstring         GetAxisName (int axis) const;
 
 protected:
-    ColumnSpecs              GetColumnSpecs  () const override;
-    void                     PrepareView     (const std::vector<Row> & rows, size_t from) override;
-    size_t                   GetSettledCount (const std::vector<Row> & rows, size_t count) const override;
-    bool                     Matches         (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind   (size_t column) const override { return (column == kSource || column == kInput || column == kValue) ? IEventLogFilter::Kind::Values : (column == kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
-    void                     MakeCells       (const Row & row, Cells & out) const override;
-    size_t                   GetLabelColumn  () const override { return kSource; }
-    size_t                   GetTextColumn   () const override { return kMeaning; }
-    std::optional<uint64_t>  GetFilterKey    (const Row & row, size_t column) const override;
+    ColumnSpecs                               GetColumnSpecs        () const override;
+    void                                      PrepareView           (const std::vector<Row> & rows, size_t from) override;
+    size_t                                    GetSettledCount       (const std::vector<Row> & rows, size_t count) const override;
+    bool                                      Matches               (const Row & row, size_t index) const override;
+    IEventLogFilter::Kind                     GetFilterKind         (size_t column) const override { return (column == kSource || column == kInput || column == kValue) ? IEventLogFilter::Kind::Values : (column == kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
+    void                                      MakeCells             (const Row & row, Cells & out) const override;
+    size_t                                    GetLabelColumn        () const override { return kSource; }
+    size_t                                    GetTextColumn         () const override { return kMeaning; }
+    std::optional<std::pair<size_t, size_t>>  GetInstructionColumns () const override { return std::pair<size_t, size_t> (kPc, kInstruction); }
+    std::optional<uint64_t>                   GetFilterKey          (const Row & row, size_t column) const override;
 
 private:
     static constexpr Word     kOpenApple   = 0xC061;
@@ -125,10 +145,13 @@ private:
     static const wchar_t *  GetLineName   (uint16_t line);
     static bool             IsSwitchLine  (uint16_t line);
 
+    void          SetInstructionCells (const InputEvent & event, Cells & out) const;
+
     //  For each row, whether it is a PTRIG strobe whose next paddle row is a
     //  read.
     std::vector<bool>             m_isTriggerRead;
     std::array<bool, kLaneCount>  m_lanes                 = { true, true, true, true, true };
     std::array<bool, 2>           m_isPairJoystick        = { true, true };
     bool                          m_isMouseButtonAtC063   = false;
+    SymbolFn                      m_symbol;
 };

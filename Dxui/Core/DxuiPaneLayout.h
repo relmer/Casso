@@ -162,6 +162,9 @@ public:
     //  The panes tabbed together with `pane`, itself included, in tab order.
     std::vector<std::wstring>  GetGroup (const std::wstring & pane) const;
 
+    //  The pane in front of the group `pane` is in, empty when it is in none.
+    std::wstring               GetActive (const std::wstring & pane) const;
+
     //  The floating window a pane is in, empty when it is not floating; the
     //  panes of a floating window in tab order; and the one shown.
     std::wstring               GetFloatingWindow (const std::wstring & pane) const;

@@ -84,7 +84,7 @@ public:
     // user is acting in), otherwise the main window.
     HWND    GetPrinterDialogOwner () const;
 
-    // One-line printer summary for the Settings > Printing info banner: what
+    // One-line printer summary for the Machine configuration > Printing info banner: what
     // printer this machine emulates and how it connects, or that it has none.
     std::wstring  GetPrinterBannerMessage () const;
 

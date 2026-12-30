@@ -112,3 +112,28 @@ const IDiagnosticsProvider * IDiagnosticsProvider::Find (const std::vector<const
 
     return nullptr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IDiagnosticsProvider::GetIdColumnWidth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t IDiagnosticsProvider::GetIdColumnWidth (const std::vector<const IDiagnosticsProvider *> & providers)
+{
+    constexpr size_t  kGap  = 2;
+    size_t            width = 0;
+
+
+
+    for (const IDiagnosticsProvider * provider : providers)
+    {
+        width = std::max (width, provider->GetDiagnosticsId().size());
+    }
+
+    return width + kGap;
+}

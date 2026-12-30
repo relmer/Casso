@@ -380,7 +380,7 @@ void SoundBoardView::BuildHalfRegions (const DiagnosticsSoundHalf & half, const 
                std::format (L"The 6522's interrupt flags are ${:02X} and its interrupt enable ${:02X}.", half.via.ifr, half.via.ier));
 
     AddRegion ({ envelope.left, envelope.bottom, envelope.right, card.bottom },
-               L"The 6522 that drives this AY: its ports, its timers and the AY's bus, then the AY's sixteen registers as written.");
+               L"The 6522 that drives this AY: its ports, its timers, and the AY's bus, then the AY's sixteen registers as written.");
 }
 
 

@@ -90,6 +90,12 @@ public:
 
     void     SetMoveListener (MoveListener listener) { m_onMove = std::move (listener); }
 
+    //  Called when a disk goes in or comes out, by the host or the guest, with
+    //  its path; not when a keyframe puts a disk back.
+    using LoadListener = std::function<void (bool isLoaded, const std::string & path)>;
+
+    void     SetLoadListener (LoadListener listener) { m_onLoad = std::move (listener); }
+
     //  Called when the guest ejects the disk and it stays in the drive, since
     //  its changes couldn't be saved.
     void     SetEjectFailureListener (std::function<void ()> listener) { m_onEjectFailed = std::move (listener); }
@@ -214,20 +220,26 @@ private:
     static constexpr uint64_t  kNoMediaId    = 0;
     static constexpr uint64_t  kEmptyMediaId = 1;
 
-    int                  GetRegister  () const;
-    void                 RunCommand   (int command);
-    std::vector<Byte>  & GetTrackBits ();
-    void                 Emit         (Floppy35Op op, Byte sector = 0);
-    void                 WatchMarks   (Byte bit);
-    void                 TurnUnread   ();
-    size_t               GetTurnBits  ();
-    bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
-    void                 NoteAccess   () const;
+    int                  GetRegister      () const;
+    void                 RunCommand       (int command);
+    std::vector<Byte>  & GetTrackBits     ();
+    void                 Emit             (Floppy35Op op, Byte sector = 0, std::span<const Byte> data = {});
+    void                 WatchMarks       (Byte bit);
+    void                 WatchWrites      (Byte bit);
+    void                 ReadSectorBytes  (size_t at, std::vector<Byte> & outBytes);
+    static Byte          FindSectorNumber (Byte nibble);
+    void                 TurnUnread       ();
+    size_t               GetTurnBits      ();
+    bool                 IsTurning        () const { return m_motorOn && HasDisk(); }   // whichever side is selected
+    void                 NoteAccess       () const;
 
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
     HRESULT              PutTracks    (bool isHeld);
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
+
+    //  Removes the tracks the disk has from m_tracks, so they are read from it.
+    void  DropFlushedTracks();
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
@@ -285,6 +297,7 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
+    bool                                        m_hasFlushedTracks = false;   // m_tracks has tracks as the guest wrote them, and the disk has them too
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
     std::string                                 m_copyFolder;
@@ -304,6 +317,7 @@ private:
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file
     uint64_t                                    m_fileVersion  = 0;
     MoveListener                                m_onMove;
+    LoadListener                                m_onLoad;
     std::function<void ()>                      m_onEjectFailed;
     std::unique_ptr<SetAsideDisk>               m_setAside;
 };

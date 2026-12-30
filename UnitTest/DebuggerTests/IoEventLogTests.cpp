@@ -124,7 +124,7 @@ namespace DebuggerTests
             entries[0].event.slot = 5;
             IoEventLog::FormatEntries (entries, lines);
 
-            Assert::AreEqual (std::string ("cycle          150            S5     Mockingboard chip 1 AY R07 = $38"), lines.at (0));
+            Assert::AreEqual (std::string ("cycle          150            S5     AY 1 R07 = $38"), lines.at (0));
         }
 
 
@@ -151,12 +151,63 @@ namespace DebuggerTests
             IoEventLog::FormatEntries (entries, lines);
 
             Assert::AreEqual ((size_t) 6, lines.size());
-            Assert::AreEqual (std::string ("cycle          100            $C030  speaker"),                       lines[0], L"nothing before it");
-            Assert::AreEqual (std::string ("cycle          110            $C401  Mockingboard chip 1 ORA = $07"), lines[1]);
-            Assert::AreEqual (std::string ("cycle          123       +23  $C030  speaker"),                       lines[2]);
-            Assert::AreEqual (std::string ("cycle          150       +40         Mockingboard chip 1 AY R07 = $38"), lines[3]);
+            Assert::AreEqual (std::string ("cycle          100            $C030  Speaker toggled"), lines[0], L"nothing before it");
+            Assert::AreEqual (std::string ("cycle          110            $C401  6522 1 ORA = $07"), lines[1]);
+            Assert::AreEqual (std::string ("cycle          123       +23  $C030  Speaker toggled"), lines[2]);
+            Assert::AreEqual (std::string ("cycle          150       +40         AY 1 R07 = $38"), lines[3]);
             Assert::AreEqual (std::string ("The entries before here cannot be rebuilt: other disks were in the drives."), lines[4]);
-            Assert::AreEqual (std::string ("cycle          200            $C030  speaker"),                       lines[5], L"the count starts again");
+            Assert::AreEqual (std::string ("cycle          200            $C030  Speaker toggled"), lines[5], L"the count starts again");
+        }
+
+
+        TEST_METHOD (FormatSerialLines_ListsTheLinesOnInOrder)
+        {
+            Assert::AreEqual (std::string ("CTS DSR DCD"), IoEventLog::FormatSerialLines (IoEventLog::kLineDcd | IoEventLog::kLineCts | IoEventLog::kLineDsr));
+            Assert::AreEqual (std::string ("DTR RTS"),     IoEventLog::FormatSerialLines (IoEventLog::kLineDtr | IoEventLog::kLineRts));
+            Assert::AreEqual (std::string ("none"),        IoEventLog::FormatSerialLines (0));
+        }
+
+
+        TEST_METHOD (FormatReceiveErrors_ListsEachError)
+        {
+            Assert::AreEqual (std::string (""),                             IoEventLog::FormatReceiveErrors (0));
+            Assert::AreEqual (std::string (", framing error"),              IoEventLog::FormatReceiveErrors (0x02));
+            Assert::AreEqual (std::string (", parity and framing errors"),  IoEventLog::FormatReceiveErrors (0x03));
+            Assert::AreEqual (std::string (", parity, framing and overrun errors"), IoEventLog::FormatReceiveErrors (0x07));
+        }
+
+
+        TEST_METHOD (FormatEvent_ListsReceiveErrorsAndConnections)
+        {
+            IoEvent  received;
+            IoEvent  opened;
+            IoEvent  closed;
+
+
+
+            received.kind  = IoEventKind::SerialReceived;
+            received.value = 0x41;
+            received.chip  = Acia6551::kCommPortBuiltIn | 1;
+            received.reg   = 0x02;
+
+            opened.kind  = IoEventKind::SerialConnection;
+            opened.chip  = Acia6551::kCommPortBuiltIn | 2;
+            opened.value = 1;
+
+            closed.kind  = IoEventKind::SerialConnection;
+            closed.chip  = Acia6551::kCommPortBuiltIn | 2;
+
+            Assert::AreEqual (std::string ("Port 1 received $41, framing error"), IoEventLog::FormatEvent (received));
+            Assert::AreEqual (std::string ("Port 2 connection opened"),           IoEventLog::FormatEvent (opened));
+            Assert::AreEqual (std::string ("Port 2 connection closed"),           IoEventLog::FormatEvent (closed));
+        }
+
+
+        TEST_METHOD (GetLog_PutsAConnectionInTheSerialLog)
+        {
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SerialConnection) == IoLogKind::Serial);
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SerialReceived)   == IoLogKind::Serial);
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SocketState)      == IoLogKind::Network);
         }
 
 
@@ -176,6 +227,26 @@ namespace DebuggerTests
             entry.chip  = 2;
             entry.value = 0x41;
             Assert::AreEqual (std::string ("Slot 2 sent $41"), IoEventLog::FormatEvent (entry));
+        }
+
+
+        //  A printed character is listed after its byte; a space or a control
+        //  code has the byte alone.
+        TEST_METHOD (APrintedSpaceHasNoCommaAfterItsByte)
+        {
+            IoEvent  entry;
+
+
+
+            entry.kind  = IoEventKind::PrinterByte;
+            entry.value = 0xC8;
+            Assert::AreEqual (std::string ("Wrote $C8, H"), IoEventLog::FormatEvent (entry));
+
+            entry.value = 0xA0;
+            Assert::AreEqual (std::string ("Wrote $A0"), IoEventLog::FormatEvent (entry));
+
+            entry.value = 0x8D;
+            Assert::AreEqual (std::string ("Wrote $8D"), IoEventLog::FormatEvent (entry));
         }
 
 

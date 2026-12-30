@@ -489,6 +489,14 @@ void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, i
         m_text         = text;
         m_isPointerTip = isAtPointer;
 
+        //  A request takes back a hide whose delay is running, as when the
+        //  focus moves between two controls with the same tip.
+        if (m_isHideRequested && !m_fadingOut)
+        {
+            m_hideAtMs        = GetHoverHideAtMs (nowMs);
+            m_isHideRequested = false;
+        }
+
         //  The pointer is back on the control: a tip with a link that was
         //  about to go stays up.
         if (!changed && !m_linkText.empty())
@@ -711,7 +719,8 @@ void DxuiTooltip::RequestShowNow (const RECT & anchor, const std::wstring & text
 
     if (!isUp || isNew)
     {
-        m_hideAtMs = GetHoverHideAtMs (nowMs);
+        m_hideAtMs        = GetHoverHideAtMs (nowMs);
+        m_isHideRequested = false;
     }
 
     if (isMoved)
@@ -792,14 +801,15 @@ void DxuiTooltip::ShowTimed (const RECT & anchor, const std::wstring & text, int
 
 
 
-    m_fadingOut    = false;
-    m_anchor       = anchor;
-    m_text         = text;
-    m_pending      = false;
-    m_visible      = true;
-    m_isInstant    = false;
-    m_isPointerTip = false;
-    m_hideAtMs     = nowMs + (int64_t) durationMs;
+    m_fadingOut       = false;
+    m_anchor          = anchor;
+    m_text            = text;
+    m_pending         = false;
+    m_visible         = true;
+    m_isInstant       = false;
+    m_isPointerTip    = false;
+    m_hideAtMs        = nowMs + (int64_t) durationMs;
+    m_isHideRequested = false;
 
     if (m_popupHost != nullptr && (changed || m_activePopup == nullptr))
     {
@@ -827,7 +837,8 @@ void DxuiTooltip::RequestHide (int64_t nowMs)
 
     if (m_visible)
     {
-        m_hideAtMs = nowMs + (int64_t) (m_linkText.empty() ? m_dwellCloseMs : std::max (m_dwellCloseMs, kLinkGraceMs));
+        m_hideAtMs        = nowMs + (int64_t) (m_linkText.empty() ? m_dwellCloseMs : std::max (m_dwellCloseMs, kLinkGraceMs));
+        m_isHideRequested = true;
     }
 }
 
@@ -882,11 +893,17 @@ bool DxuiTooltip::IsPointerOverApp()
 
 void DxuiTooltip::Tick (int64_t nowMs)
 {
+    //  Until its delay has passed, a tip's kind is the one in the last
+    //  request; the member set as a tip opens is for the one before it.
+    bool  isPointerTip = m_visible ? m_isPointerTip : m_isNextPointerTip;
+
+
+
     //  A hover tip is hidden once the pointer is over another app's window,
     //  such as one brought over this one, since this app's windows get no
     //  pointer messages to dismiss it then. A timed notice ends at its set
     //  time.
-    if (m_isPointerTip && (m_pending || m_visible) && m_pfnIsActive != nullptr && !m_pfnIsActive())
+    if (isPointerTip && (m_pending || m_visible) && m_pfnIsActive != nullptr && !m_pfnIsActive())
     {
         m_pending = false;
         FinishHide();
@@ -966,10 +983,11 @@ void DxuiTooltip::Tick (int64_t nowMs)
 
 void DxuiTooltip::FinishHide()
 {
-    m_instantMaxPx = {};
-    m_visible   = false;
-    m_fadingOut = false;
-    m_hideAtMs  = 0;
+    m_instantMaxPx    = {};
+    m_visible         = false;
+    m_fadingOut       = false;
+    m_isHideRequested = false;
+    m_hideAtMs        = 0;
     m_text.clear();
 
     ReleaseActivePopup();
@@ -987,11 +1005,12 @@ void DxuiTooltip::FinishHide()
 
 void DxuiTooltip::HideImmediate()
 {
-    m_instantMaxPx = {};
-    m_pending   = false;
-    m_visible   = false;
-    m_fadingOut = false;
-    m_hideAtMs  = 0;
+    m_instantMaxPx    = {};
+    m_pending         = false;
+    m_visible         = false;
+    m_fadingOut       = false;
+    m_isHideRequested = false;
+    m_hideAtMs        = 0;
     m_text.clear();
 
     ReleaseActivePopup();

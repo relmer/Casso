@@ -23,6 +23,7 @@
 #include "Ui/Debugger/Panes/DevicePanelController.h"
 #include "Ui/Debugger/Panes/CallStackController.h"
 #include "Ui/Debugger/Panes/AutosPane.h"
+#include "Ui/Debugger/Panes/BasicVariablesPane.h"
 #include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/Panes/SoftRegistersPane.h"
@@ -64,6 +65,7 @@ void DebuggerWindow::CreatePanes()
     std::unique_ptr<BreakpointsPane>         bps      = std::make_unique<BreakpointsPane>        (parts);
     std::unique_ptr<TracePaneController>     trace    = std::make_unique<TracePaneController>    (parts);
     std::unique_ptr<BasicProgramController>  basic    = std::make_unique<BasicProgramController> (parts);
+    std::vector<ILogLaneSource *>            sources;
 
 
 
@@ -103,10 +105,11 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::move (regs));
     m_panes.push_back (std::move (watches));
     m_panes.push_back (std::move (stack));
-    m_panes.push_back (std::make_unique<AutosPane>         (parts, *m_memoryGroup));
-    m_panes.push_back (std::make_unique<LocalsPane>        (parts, *m_memoryGroup));
-    m_panes.push_back (std::make_unique<SoftRegistersPane> (parts));
-    m_panes.push_back (std::make_unique<SoftStackPane>     (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<AutosPane>          (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<LocalsPane>         (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<BasicVariablesPane> (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<SoftRegistersPane>  (parts));
+    m_panes.push_back (std::make_unique<SoftStackPane>      (parts, *m_memoryGroup));
     m_panes.push_back (std::move (bps));
     m_panes.push_back (std::make_unique<CallStackController> (parts, *m_memoryGroup));
     m_panes.push_back (std::move (trace));
@@ -121,7 +124,7 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Serial));
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Network));
 
-    for (DebugLogKind kind : { DebugLogKind::Drive, DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
+    for (DebugLogKind kind : { DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
     {
         m_panes.push_back (std::make_unique<DeviceLogController> (parts, kind));
     }
@@ -150,6 +153,19 @@ void DebuggerWindow::CreatePanes()
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
     {
         pane->CreateControls();
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        if (pane->GetLaneSource() != nullptr)
+        {
+            sources.push_back (pane->GetLaneSource());
+        }
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
+    {
+        pane->SetLaneSources (sources);
     }
 }
 
@@ -200,7 +216,6 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
     case DebugLogKind::Sound:   ShowPane (DebuggerLayout::kSoundLog);   break;
     case DebugLogKind::Serial:  ShowPane (DebuggerLayout::kSerialLog);  break;
     case DebugLogKind::Network: ShowPane (DebuggerLayout::kNetworkLog); break;
-    case DebugLogKind::Drive: ShowPane (DebuggerLayout::kDriveLog); break;
     case DebugLogKind::Dos: ShowPane (DebuggerLayout::kDosLog); break;
     case DebugLogKind::Memory: ShowPane (DebuggerLayout::kMemoryLog); break;
     case DebugLogKind::Interrupt: ShowPane (DebuggerLayout::kInterruptLog); break;
@@ -376,11 +391,14 @@ bool DebuggerWindow::IsSameTabGroup (const std::wstring & a, const std::wstring 
 //
 //  DebuggerWindow::RelayoutDock
 //
+//  The panes in the window and those that float.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::RelayoutDock()
 {
     m_dockSite->Relayout();
+    m_floating->RelayoutWindows();
 }
 
 
@@ -552,6 +570,24 @@ void DebuggerWindow::ShowMemoryAddress (Word address)
 void DebuggerWindow::ShowBasicLine (Word line)
 {
     m_basicProgram->ShowLine (line, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ShowProfile
+//
+//  Requested first, so opening the pane doesn't build the period in its menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ShowProfile (uint64_t first, uint64_t last)
+{
+    m_profilerPane->ShowCycles (first, last);
+    OpenPane (DebuggerLayout::kProfiler, true);
 }
 
 
@@ -761,7 +797,8 @@ void DebuggerWindow::ToggleSourceLineNumbers()
 //  DebuggerWindow::ShowNextStatement
 //
 //  Bring the code panes to the PC: the disassembly, and the PC's line in its
-//  source file when it has one. The view of the step mode comes forward.
+//  source file when it has one. The view of the step mode comes forward. A
+//  source file that isn't found is reported only while stepping by source.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -778,7 +815,7 @@ void DebuggerWindow::ShowNextStatement()
         return;
     }
 
-    (void) m_sources->ShowPc();
+    (void) m_sources->ShowPc (false);
     ShowCode (std::nullopt);
 }
 

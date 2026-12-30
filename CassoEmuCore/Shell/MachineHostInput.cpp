@@ -4,6 +4,7 @@
 #include "Core/IMachineState.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Devices/ISerialChannel.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -70,6 +71,72 @@ void MachineHostInput::Record (
     }
 
     m_journal.Record (cycle, kind, value, detail, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDiskLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskLoad (const DiskLoad & load)
+{
+    Record (InputKind::DiskLoaded, static_cast<Byte> (load.drive), load.GetDetail(), load.path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDiskFileChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskFileChange (const DiskFileChange & change)
+{
+    InputRecord  record;
+
+
+
+    if (m_isDeferring)
+    {
+        m_deferredChanges.push_back (change);
+        return;
+    }
+
+    change.Write (record);
+
+    Record (record.kind, record.value, record.detail, record.payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDeferredFileChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDeferredFileChanges()
+{
+    std::vector<DiskFileChange>  changes = std::exchange (m_deferredChanges, {});
+
+
+
+    m_isDeferring = false;
+
+    for (const DiskFileChange & change : changes)
+    {
+        RecordDiskFileChange (change);
+    }
 }
 
 
@@ -283,6 +350,11 @@ void MachineHostInput::DropConnections()
     {
         m_parts.refs.uthernet->DropHostConnections();
     }
+
+    for (ISerialChannel * port : m_parts.refs.serialChips)
+    {
+        port->DropConnection();
+    }
 }
 
 
@@ -293,18 +365,19 @@ void MachineHostInput::DropConnections()
 //
 //  MachineHostInput::ResyncConnections
 //
-//  Each serial chip takes back the bytes the journal has for it after the
-//  point, and the network card brings its sockets back in step. The
-//  connectors and the switches are as they are now.
+//  Each serial chip receives again, behind what was restored with the point,
+//  the bytes it took after the point, each with its receive errors, and the
+//  network card brings its sockets back in step. The connectors and the
+//  switches are as they are now. The serial attachments are not called: the
+//  6551 applies their CTS, DSR and DCD at its first live tick.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MachineHostInput::ResyncConnections (size_t cursor)
 {
-    MachineRefs                     & refs      = m_parts.refs;
-    size_t                            index     = 0;
-    bool                              isChanged = UseCurrentPlugs();
-    std::vector<std::vector<Byte>>    bytes (refs.serialChips.size());
+    MachineRefs  & refs      = m_parts.refs;
+    size_t         index     = 0;
+    bool           isChanged = UseCurrentPlugs();
 
 
 
@@ -312,15 +385,10 @@ bool MachineHostInput::ResyncConnections (size_t cursor)
     {
         const InputRecord  & record = m_journal.GetRecord (index);
 
-        if (record.kind == InputKind::AciaByte && record.detail < bytes.size())
+        if (record.kind == InputKind::AciaByte && record.detail < refs.serialChips.size())
         {
-            bytes[record.detail].push_back (record.value);
+            refs.serialChips[record.detail]->ReceiveFromHostNow (record.value, (Byte) record.data);
         }
-    }
-
-    for (index = 0; index < bytes.size(); index++)
-    {
-        refs.serialChips[index]->RequeueReceivedBytes (bytes[index]);
     }
 
     if (refs.uthernet != nullptr)
@@ -339,9 +407,9 @@ bool MachineHostInput::ResyncConnections (size_t cursor)
 //
 //  MachineHostInput::UseCurrentPlugs
 //
-//  What is attached to each connector and the Super Serial Card's switches come
-//  from Settings, so a machine loaded from an earlier point takes them as they
-//  are now. True when any of them differs from that point.
+//  What is attached to each connector and each Super Serial Card's switches
+//  come from Settings, so a machine loaded from an earlier point takes them as
+//  they are now. True when any of them differs from that point.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -362,9 +430,9 @@ bool MachineHostInput::UseCurrentPlugs()
         isChanged = card->UseCurrentAttachment() || isChanged;
     }
 
-    if (refs.superSerialCard != nullptr)
+    for (SuperSerialCard * card : refs.superSerialCards)
     {
-        isChanged = refs.superSerialCard->UseCurrentSwitches() || isChanged;
+        isChanged = card->UseCurrentSwitches() || isChanged;
     }
 
     return isChanged;

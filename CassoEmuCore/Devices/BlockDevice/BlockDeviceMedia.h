@@ -134,6 +134,7 @@ public:
     HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
 
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
+    HRESULT  PeekBlock  (uint32_t block, std::span<Byte> outBytes) const;
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
 
     //  Writes the changed blocks to the file. Fails, writing nothing, when
@@ -156,6 +157,10 @@ public:
     bool                       HasFlushFailed    () const override { return m_hasFlushFailed && HasPendingWrites(); }
     uint64_t                   ComputeContentsId () override       { return m_history.version; }
     const std::string        & GetPath           () const { return m_path; }
+
+    //  The last block a program read or wrote, for the debugger's panel.
+    std::optional<uint32_t>    GetLastBlock      () const { return m_lastBlock; }
+    uint64_t                   GetVersion        () const { return m_history.version; }
     ImageIdentity              GetFileIdentity   () const;
     bool                       HasChangedOnHost  () override;
     bool                       IsWhole           () const override { return m_source != nullptr && m_source->IsWhole(); }
@@ -320,6 +325,7 @@ private:
     //  The file or the blocks in memory; null with no media.
     std::unique_ptr<IBlockSource>     m_source;
     std::string                       m_path;
+    std::optional<uint32_t>           m_lastBlock;              // not saved
     std::string                       m_pathKey;
 
     //  The same for each media that was on one file with no change to it by

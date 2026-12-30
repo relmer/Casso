@@ -187,7 +187,7 @@ bool ProjectSettingsDialog::TryMakeCommand (const std::wstring & line, const std
 
     if (!TryParseMode (mode, command.mode))
     {
-        error = L"The modes are AppleWin, Monitor, GSSquared, WinDbg and Casso.";
+        error = L"The modes are AppleWin, Monitor, GSSquared, WinDbg, and Casso.";
         return false;
     }
 

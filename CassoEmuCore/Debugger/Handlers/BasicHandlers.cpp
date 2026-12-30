@@ -222,7 +222,7 @@ void BasicHandlers::ShowVariables (DebugSession & session, Reply & reply)
 
     if (!BasicStopMonitor::IsApplesoftVisible (session))
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", "Applesoft is not in memory: the $D000 bank has other code.");
+        reply.SetError (CommandStatus::Error, "no Applesoft BASIC", "Applesoft BASIC is not in memory: the $D000 bank has other code.");
         return;
     }
 
@@ -250,7 +250,7 @@ void BasicHandlers::ShowStack (DebugSession & session, Reply & reply)
 
     if (!BasicStopMonitor::IsApplesoftVisible (session))
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", "Applesoft is not in memory: the $D000 bank has other code.");
+        reply.SetError (CommandStatus::Error, "no Applesoft BASIC", "Applesoft BASIC is not in memory: the $D000 bank has other code.");
         return;
     }
 

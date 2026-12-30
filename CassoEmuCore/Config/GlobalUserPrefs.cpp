@@ -11,6 +11,7 @@
 
 #include "Config/CrtResolver.h"
 #include "Config/IFileSystem.h"
+#include "Shell/Input/ShortcutText.h"
 
 
 
@@ -93,8 +94,12 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "printerAudioPan",
     "masterVolume",
     "masterMuted",
+    "shortcuts",
+    "machineKeys",
     "settingsWidthDip",
     "settingsHeightDip",
+    "machineConfigWidthDip",
+    "machineConfigHeightDip",
     "reverseRecording",
     "reverseBudgetMb",
     "reverseIntervalFrames",
@@ -955,6 +960,177 @@ void GlobalUserPrefs::FolderMapFromJson (const JsonValue & object, std::map<std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GlobalUserPrefs::ShortcutsFromJson
+//
+//  A command whose value is not a list of text is ignored. An empty list is
+//  read, since it is a command whose shortcuts were removed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::ShortcutsFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands)
+{
+    for (const auto & member : object.GetObjectEntries())
+    {
+        std::vector<std::string>  strokes;
+        bool                      isValid = member.second.GetType() == JsonType::Array;
+
+        for (size_t i = 0; isValid && i < member.second.GetArraySize(); i++)
+        {
+            const JsonValue  & entry = member.second.GetArrayElement (i);
+
+            isValid = entry.GetType() == JsonType::String;
+            strokes.push_back (entry.GetString());
+        }
+
+        if (isValid)
+        {
+            commands[member.first] = std::move (strokes);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::MachineKeysToJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue GlobalUserPrefs::MachineKeysToJson (const MachineKeys & keys)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+    std::vector<JsonValue>                          buttons;
+
+
+
+    members.emplace_back ("appleII", AppleKeysToJson (keys.GetAppleKeys (AppleKeyFamily::AppleII)));
+    members.emplace_back ("apple3",  AppleKeysToJson (keys.GetAppleKeys (AppleKeyFamily::Apple3)));
+
+    for (WPARAM vk : keys.GetJoystickButtons())
+    {
+        buttons.emplace_back (ShortcutText::KeyToSaved (vk));
+    }
+
+    members.emplace_back ("joystickButtons", JsonValue (std::move (buttons)));
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::AppleKeysToJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue GlobalUserPrefs::AppleKeysToJson (const AppleKeyPair & keys)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+
+
+
+    members.emplace_back ("open",   JsonValue (std::string (MachineKeys::ToSaved (keys.open))));
+    members.emplace_back ("closed", JsonValue (std::string (MachineKeys::ToSaved (keys.closed))));
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::MachineKeysFromJson
+//
+//  A value that can't be read or used is the default: one Apple key, or the two
+//  joystick buttons together.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::MachineKeysFromJson (const JsonValue & object, MachineKeys & keys)
+{
+    const JsonValue                                * pair     = nullptr;
+    const JsonValue                                * buttons  = nullptr;
+    std::array<WPARAM, MachineKeys::kButtonCount>    vks      = {};
+    bool                                             isUsable = false;
+
+
+
+    keys.Reset();
+
+    if (object.HasObject ("appleII", pair))
+    {
+        keys.SetAppleKeys (AppleKeyFamily::AppleII, AppleKeysFromJson (*pair));
+    }
+
+    if (object.HasObject ("apple3", pair))
+    {
+        keys.SetAppleKeys (AppleKeyFamily::Apple3, AppleKeysFromJson (*pair));
+    }
+
+    isUsable = object.HasArray ("joystickButtons", buttons) && buttons->GetArraySize() == vks.size();
+
+    for (size_t i = 0; isUsable && i < vks.size(); i++)
+    {
+        const JsonValue  & entry = buttons->GetArrayElement (i);
+
+        isUsable = entry.GetType() == JsonType::String               &&
+                   ShortcutText::TryParseKey (entry.GetString(), vks[i]) &&
+                   MachineKeys::IsJoystickKeyAllowed (vks[i]);
+    }
+
+    if (isUsable && vks[0] != vks[1])
+    {
+        for (size_t i = 0; i < vks.size(); i++)
+        {
+            (void) keys.TrySetJoystickButton (i, vks[i]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::AppleKeysFromJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyPair GlobalUserPrefs::AppleKeysFromJson (const JsonValue & object)
+{
+    AppleKeyPair  keys;
+    std::string   text;
+
+
+
+    if (object.HasString ("open", text))
+    {
+        keys.open = MachineKeys::ParseSaved (text).value_or (keys.open);
+    }
+
+    if (object.HasString ("closed", text))
+    {
+        keys.closed = MachineKeys::ParseSaved (text).value_or (keys.closed);
+    }
+
+    return keys;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GlobalUserPrefs::GetFilePath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1354,7 +1530,6 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerSoundLogOptions",    JsonValue (debugger.soundLogOptions));
     root.emplace_back ("debuggerSerialLogOptions",   JsonValue (debugger.serialLogOptions));
     root.emplace_back ("debuggerNetworkLogOptions",  JsonValue (debugger.networkLogOptions));
-    root.emplace_back ("debuggerDriveLogOptions",     JsonValue (debugger.driveLogOptions));
     root.emplace_back ("debuggerDosLogOptions",       JsonValue (debugger.dosLogOptions));
     root.emplace_back ("debuggerMemoryLogOptions",    JsonValue (debugger.memoryLogOptions));
     root.emplace_back ("debuggerInterruptLogOptions", JsonValue (debugger.interruptLogOptions));
@@ -1398,6 +1573,22 @@ JsonValue GlobalUserPrefs::ToJson() const
     {
         root.emplace_back ("settingsWidthDip",  JsonValue ((double) settingsWidthDip));
         root.emplace_back ("settingsHeightDip", JsonValue ((double) settingsHeightDip));
+    }
+
+    if (!shortcuts.empty())
+    {
+        root.emplace_back ("shortcuts", FolderMapToJson (shortcuts));
+    }
+
+    if (!machineKeys.IsDefault())
+    {
+        root.emplace_back ("machineKeys", MachineKeysToJson (machineKeys));
+    }
+
+    if (machineConfigWidthDip > 0 && machineConfigHeightDip > 0)
+    {
+        root.emplace_back ("machineConfigWidthDip",  JsonValue ((double) machineConfigWidthDip));
+        root.emplace_back ("machineConfigHeightDip", JsonValue ((double) machineConfigHeightDip));
     }
 
     // Reverse execution's history.
@@ -1491,6 +1682,8 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * realSpeedArr     = nullptr;
     const JsonValue  * inspectorObj     = nullptr;
     const JsonValue  * printerObj       = nullptr;
+    const JsonValue  * shortcutObj      = nullptr;
+    const JsonValue  * machineKeysObj   = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
     bool               legacyArrows     = false;
@@ -1683,7 +1876,6 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.soundLogOptions    = GetStringOpt (v, "debuggerSoundLogOptions",    debugger.soundLogOptions);
     debugger.serialLogOptions   = GetStringOpt (v, "debuggerSerialLogOptions",   debugger.serialLogOptions);
     debugger.networkLogOptions  = GetStringOpt (v, "debuggerNetworkLogOptions",  debugger.networkLogOptions);
-    debugger.driveLogOptions    = GetStringOpt (v, "debuggerDriveLogOptions",     debugger.driveLogOptions);
     debugger.dosLogOptions      = GetStringOpt (v, "debuggerDosLogOptions",       debugger.dosLogOptions);
     debugger.memoryLogOptions   = GetStringOpt (v, "debuggerMemoryLogOptions",    debugger.memoryLogOptions);
     debugger.interruptLogOptions = GetStringOpt (v, "debuggerInterruptLogOptions", debugger.interruptLogOptions);
@@ -1752,9 +1944,22 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     masterMuted  = TryGetBoolOpt (v, "masterMuted", masterMuted);
     masterVolume = std::clamp (masterVolume, 0.0f, 1.0f);
 
+    if (v.HasObject ("shortcuts", shortcutObj))
+    {
+        ShortcutsFromJson (*shortcutObj, shortcuts);
+    }
+
+    if (v.HasObject ("machineKeys", machineKeysObj))
+    {
+        MachineKeysFromJson (*machineKeysObj, machineKeys);
+    }
+
     // The Settings sheet's size; a negative one reads as never resized.
     settingsWidthDip  = std::max (GetIntOpt (v, "settingsWidthDip",  settingsWidthDip),  0);
     settingsHeightDip = std::max (GetIntOpt (v, "settingsHeightDip", settingsHeightDip), 0);
+
+    machineConfigWidthDip  = std::max (GetIntOpt (v, "machineConfigWidthDip",  machineConfigWidthDip),  0);
+    machineConfigHeightDip = std::max (GetIntOpt (v, "machineConfigHeightDip", machineConfigHeightDip), 0);
 
     // Reverse execution's history: a budget below a few megabytes holds
     // almost nothing, and a keyframe more than ten seconds apart makes every
@@ -1823,4 +2028,124 @@ void GlobalUserPrefs::CopyUpdateFieldsFrom (const GlobalUserPrefs & other)
     pendingUpdateVersion = other.pendingUpdateVersion;
     pendingUpdateKind    = other.pendingUpdateKind;
     pendingUpdateFailure = other.pendingUpdateFailure;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopyMachineConfigEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopyMachineConfigEditsFrom (const GlobalUserPrefs & other)
+{
+    crtOverrides               = other.crtOverrides;
+    colorMonitorTextMode       = other.colorMonitorTextMode;
+    colorMonitorTextCustomArgb = other.colorMonitorTextCustomArgb;
+    printOutputDpi             = other.printOutputDpi;
+    printDotStyle              = other.printDotStyle;
+    printerAudioEnabled        = other.printerAudioEnabled;
+    printerAudioVolume         = other.printerAudioVolume;
+    printerAudioPanOverride    = other.printerAudioPanOverride;
+    printerAudioPan            = other.printerAudioPan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopySettingsEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopySettingsEditsFrom (const GlobalUserPrefs & other)
+{
+    screenshotMode     = other.screenshotMode;
+    screenshotSaveFile = other.screenshotSaveFile;
+    screenshotFolder   = other.screenshotFolder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopyEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopyEditsFrom (PrefsWindow window, const GlobalUserPrefs & other)
+{
+    if (window == PrefsWindow::MachineConfig)
+    {
+        CopyMachineConfigEditsFrom (other);
+    }
+    else
+    {
+        CopySettingsEditsFrom (other);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasMachineConfigEdits
+//
+//  An override that was added or removed counts, since the whole map is
+//  compared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasMachineConfigEdits (const GlobalUserPrefs & other) const
+{
+    return crtOverrides               != other.crtOverrides               ||
+           colorMonitorTextMode       != other.colorMonitorTextMode       ||
+           colorMonitorTextCustomArgb != other.colorMonitorTextCustomArgb ||
+           printOutputDpi             != other.printOutputDpi             ||
+           printDotStyle              != other.printDotStyle              ||
+           printerAudioEnabled        != other.printerAudioEnabled        ||
+           printerAudioVolume         != other.printerAudioVolume         ||
+           printerAudioPanOverride    != other.printerAudioPanOverride    ||
+           printerAudioPan            != other.printerAudioPan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasSettingsEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasSettingsEdits (const GlobalUserPrefs & other) const
+{
+    return screenshotMode     != other.screenshotMode     ||
+           screenshotSaveFile != other.screenshotSaveFile ||
+           screenshotFolder   != other.screenshotFolder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasEdits (PrefsWindow window, const GlobalUserPrefs & other) const
+{
+    return (window == PrefsWindow::MachineConfig) ? HasMachineConfigEdits (other) : HasSettingsEdits (other);
 }

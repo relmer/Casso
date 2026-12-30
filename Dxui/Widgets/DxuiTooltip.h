@@ -440,6 +440,7 @@ private:
     bool                                  m_visible            = false;
     bool                                  m_pending            = false;
     bool                                  m_fadingOut          = false;
+    bool                                  m_isHideRequested    = false;
     bool                                  m_isInstant          = false;
     bool                                  m_isPendingInstant   = false;
     DxuiHwndSource                      * m_popupHost          = nullptr;

@@ -3,7 +3,9 @@
 #include "Pch.h"
 
 #include "Core/MachineConfig.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Serial/SerialLinkReports.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Shell/MachineClockPanel.h"
 #include "Shell/MachineConnectors.h"
@@ -21,8 +23,8 @@ class Apple2cRomBank;
 class Apple2eMmu;
 class AppleMouse;
 class CharacterRomData;
+struct DiskLoad;
 class HeldInputWatch;
-class IAciaEndpoint;
 class Prng;
 class SiriusJoyport;
 
@@ -133,12 +135,13 @@ public:
     const ScanlineSwitchTable  &  GetScanlineSwitches() const noexcept { return m_parts.scanlineSwitches; }
 
     //  Everything the machine owns and destroys as a unit.
-    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices       ()       noexcept { return m_parts.ownedDevices; }
-    std::vector<std::unique_ptr<IAciaEndpoint>>        &  GetOwnedAciaEndpoints ()       noexcept { return m_parts.ownedAciaEndpoints; }
-    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes         ()       noexcept { return m_parts.videoModes; }
-    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices       () const noexcept { return m_parts.ownedDevices; }
-    const std::vector<std::unique_ptr<IAciaEndpoint>>  &  GetOwnedAciaEndpoints () const noexcept { return m_parts.ownedAciaEndpoints; }
-    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes         () const noexcept { return m_parts.videoModes; }
+    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices ()       noexcept { return m_parts.ownedDevices; }
+    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes   ()       noexcept { return m_parts.videoModes; }
+    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices () const noexcept { return m_parts.ownedDevices; }
+    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes   () const noexcept { return m_parts.videoModes; }
+
+    //  Problems the serial attachments report, for the infobar.
+    SerialLinkReports  &  GetSerialLinkReports () noexcept { return m_serialLinkReports; }
 
     //  Raw pointers into the collections above, reset whenever one is
     //  rebuilt. See MachineRefs.
@@ -168,6 +171,7 @@ public:
     MachineObserverWiring     & GetObserverWiring   ()       noexcept { return m_observerWiring; }
     MachineTape               & GetTape             ()       noexcept { return m_tape; }
     MachineClockPanel         & GetClockPanel       ()       noexcept { return m_clockPanel; }
+    ProgramStartMonitor       & GetStartMonitor     ()       noexcept { return m_startMonitor; }
     const MachineConnectors   & GetConnectors       () const noexcept { return m_connectors; }
     const MachineStateStream  & GetStateStream      () const noexcept { return m_stateStream; }
     const MachineRunner       & GetRunner           () const noexcept { return m_runner; }
@@ -277,6 +281,7 @@ private:
     void    BindDiskDrives () override       { m_storage.BindDiskDrives(); }
 
     void  OnMediaChanged        ();
+    void  RecordDiskLoad        (DiskLoad load);
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();
     int   GetStartupDiskSlot    () const;
@@ -304,6 +309,7 @@ private:
     std::wstring                       m_currentMachineName;
     std::wstring                       m_assetBaseDir;
     MachineRomIdentity                 m_romIdentity;
+    SerialLinkReports                  m_serialLinkReports;
 
     //  Each component after the members it refers to.
     MachineConnectors                  m_connectors;
@@ -315,4 +321,5 @@ private:
     MachineObserverWiring              m_observerWiring;
     MachineTape                        m_tape;
     MachineClockPanel                  m_clockPanel;
+    ProgramStartMonitor                m_startMonitor    { *this };
 };

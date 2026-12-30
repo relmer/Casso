@@ -200,6 +200,7 @@ public:
 
 protected:
     void  UpdateIrqLines     ();
+    Byte  GetMovementCause   () const;
     void  Emit               (IoEventKind kind, Byte reg, Byte value);
     void  RetargetFromHoles  (uint32_t cpuCycles);
     bool  TryProjectTarget   (uint32_t target, int & outPendingX, int & outPendingY) const;

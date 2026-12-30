@@ -89,7 +89,7 @@ void LogHandlers::Execute (DebugSession & session, const DebugCommand & command,
     }
     else
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} takes CLEAR, LIST [n] or SAVE [file].", isVideo ? "VIDEOLOG" : "SOUNDLOG"));
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} takes CLEAR, LIST [n], or SAVE [file].", isVideo ? "VIDEOLOG" : "SOUNDLOG"));
     }
 }
 

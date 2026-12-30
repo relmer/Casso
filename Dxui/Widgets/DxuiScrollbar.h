@@ -120,6 +120,13 @@ public:
     bool                       HasMarks   () const { return !m_marks.empty(); }
     const std::vector<Mark> &  GetMarks   () const { return m_marks; }
 
+    //  Strips along the bar's near edge, each from one fraction of the content
+    //  to another, as for a range of a list's rows. They don't widen the bar.
+    using Strips = std::vector<std::pair<float, float>>;
+
+    void            SetStrips (Strips strips, uint32_t argb) { m_strips = std::move (strips); m_stripArgb = argb; }
+    const Strips  & GetStrips () const                       { return m_strips; }
+
     //  Widened at once, as Windows widens a scrollbar the pointer is over: the
     //  puck thickens and the arrows come back. The grab band is the same
     //  either way.
@@ -164,6 +171,7 @@ private:
     void   PaintThumb         (IDxuiPainter & painter, float x, float y, float w, float h, uint32_t argb) const;
     void   PaintArrow         (IDxuiPainter & painter, const RECT & rect, bool less, uint32_t argb) const;
     void   PaintMarks         (IDxuiPainter & painter, const Metrics & m) const;
+    void   PaintStrips        (IDxuiPainter & painter, const Metrics & m) const;
 
     Orientation                            m_orientation = Orientation::Vertical;
     int                                    m_thicknessPx = 0;
@@ -186,5 +194,7 @@ private:
     std::vector<Mark>                      m_marks;
     uint32_t                               m_matchArgb   = 0;
     uint32_t                               m_currentArgb = 0;
+    Strips                                 m_strips;
+    uint32_t                               m_stripArgb   = 0;
     std::function<void (int sbCode, int pos)>  m_onScroll;
 };

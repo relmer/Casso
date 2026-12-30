@@ -480,6 +480,88 @@ public:
     }
 
 
+    //  The image couldn't be opened when the state was saved, and can be now.
+    TEST_METHOD (AHardDiskMissingAtTheSaveIsInItsDriveAfterAResume)
+    {
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        MachineBuildServices            services2;
+        std::unique_ptr<EmulatorShell>  before    = std::make_unique<EmulatorShell>();
+        std::unique_ptr<EmulatorShell>  after     = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder     (before->GetMachine(), services);
+        MachineBuilder                  builder2    (after->GetMachine(), services2);
+        MachineStateContents            contents;
+
+
+
+        BuildWithHardDisk (*before, builder, io);
+        Assert::IsFalse   (GetHardDisk (*before).HasImage(), L"no file, so no disk");
+
+        contents = SaveState (*before);
+        before.reset();
+
+        AddDiskFile       (io);
+        BuildWithHardDisk (*after, builder2, io);
+        ResumeState       (*after, contents);
+
+        Assert::IsTrue   (GetHardDisk (*after).HasImage(), L"the disk is in its drive");
+        Assert::IsFalse  (GetHardDisk (*after).IsInMemory(), L"the disk is on its file");
+        Assert::AreEqual (std::string (kDiskPath), GetHardDisk (*after).GetImagePath());
+
+        //  The next automatic state has the disk.
+        contents = SaveState (*after);
+        Assert::AreEqual ((size_t) 1, contents.images.size());
+    }
+
+
+    TEST_METHOD (AHardDiskStillMissingLeavesItsDriveEmptyAfterAResume)
+    {
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+
+
+
+        BuildWithHardDisk (*shell, builder, io);
+        ResumeState       (*shell, SaveState (*shell));
+
+        Assert::IsFalse  (GetHardDisk (*shell).HasImage());
+        Assert::AreEqual ((size_t) 1, shell->GetMachine().GetStorage().GetImageProblems().size(), L"the drive's problem is reported once");
+    }
+
+
+    //  The state's disk goes in the drive, not the one the machine was built
+    //  with.
+    TEST_METHOD (AHardDiskInTheStateIsNotReplacedAfterAResume)
+    {
+        static constexpr const char  * kOtherPath = "C:\\Disks\\Other.hdv";
+
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        MachineStateContents            contents;
+        std::wstring                    error;
+        HRESULT                         hr       = S_OK;
+
+
+
+        AddDiskFile (io);
+        io.files[kOtherPath]  = std::vector<Byte> (kDiskBytes, 0x22);
+        io.stamps[kOtherPath] = FileStamp { kDiskBytes, 1 };
+
+        BuildWithHardDisk (*shell, builder, io);
+        contents = SaveState (*shell);
+
+        hr = shell->GetMachine().GetStorage().AttachHardDisk (kCardSlot, 0, kOtherPath, error);
+        AssertSucceeded (hr, L"AttachHardDisk");
+
+        ResumeState (*shell, contents);
+        Assert::AreEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
+    }
+
+
     //  After a state load for a debugger client, a command replaces the question
     //  about a changed file. For the user the question is posted to the window,
     //  and there is no window here.
@@ -828,6 +910,30 @@ private:
         machine.PowerCycle();
         shell.GetDebugger().PrepareFramebuffers();
         shell.GetDisks().Initialize (s_config, s_fileSystem, true);
+    }
+
+
+    static MachineStateContents SaveState (EmulatorShell & shell)
+    {
+        std::vector<Byte>     bytes;
+        MachineStateContents  contents;
+        MachineStateError     error;
+
+
+
+        AssertSucceeded (MachineStateFile::Build (shell.GetMachine(), bytes, error), L"Build");
+        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
+        return contents;
+    }
+
+
+    static void ResumeState (EmulatorShell & shell, const MachineStateContents & contents)
+    {
+        MachineStateError  error;
+
+
+
+        AssertSucceeded (shell.ResumeMachineState (contents, error), L"ResumeMachineState");
     }
 
 

@@ -79,11 +79,13 @@ public:
     virtual void     LoadMachineState          (const std::filesystem::path & path) = 0;
 
     //  Makes a tokenized Applesoft program the one in memory, as BASICLOAD
-    //  does.
-    virtual void     LoadBasicProgram          (const std::vector<Byte> & tokenized) = 0;
+    //  does, from the file it was read from.
+    virtual void     LoadBasicProgram          (const std::filesystem::path & path, const std::vector<Byte> & tokenized) = 0;
 
-    // The Super Serial Card's DIP switches, as "on off ..." text per bank.
-    virtual void     SetSerialCardSwitches     (const std::string & sw1,
+    // The DIP switches of the Super Serial Card in a slot, as "on off ..."
+    // text per bank.
+    virtual void     SetSerialCardSwitches     (int                 slot,
+                                                const std::string & sw1,
                                                 const std::string & sw2)           = 0;
 
     // The network card's host interface, protocol and link settings.

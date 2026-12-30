@@ -26,7 +26,7 @@ DebugEventLogs::DebugEventLogs (MachineHost & machine) :
     for (size_t i = 0; i < kIoLogCount; i++)
     {
         IoLogKind  kind  = static_cast<IoLogKind> (i);
-        bool       isFew = kind == IoLogKind::Drive || kind == IoLogKind::Dos || kind == IoLogKind::Device;
+        bool       isFew = kind == IoLogKind::Dos || kind == IoLogKind::Device;
 
 
 
@@ -512,6 +512,9 @@ void DebugEventLogs::OnKeyframe (uint64_t position)
 
 void DebugEventLogs::OnLive (uint64_t position)
 {
+    m_powerCycles.clear();
+    m_scannedTo = 0;
+
     EndAt (position);
     m_trace.OnHistoryChanged();
 
@@ -857,6 +860,47 @@ uint64_t DebugEventLogs::GetCycleBase() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetCycleBase
+//
+//  The same for a journal entry: the cycles counted before the last power
+//  cycle ahead of it. With none in the journal, no power cycle has happened
+//  since the journal began. With only later ones, the count before the first
+//  isn't in the journal, and is taken as 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugEventLogs::GetCycleBase (size_t journalIndex) const
+{
+    const InputJournal  & journal = m_machine.GetHostInput().GetJournal();
+    size_t                index   = 0;
+
+
+
+    for (index = journalIndex; index > journal.GetBeginIndex(); index--)
+    {
+        if (journal.GetRecord (index - 1).kind == InputKind::PowerCycle)
+        {
+            return journal.GetRecord (index - 1).cycle;
+        }
+    }
+
+    for (index = journalIndex; index < journal.GetEndIndex(); index++)
+    {
+        if (journal.GetRecord (index).kind == InputKind::PowerCycle)
+        {
+            return 0;
+        }
+    }
+
+    return GetCycleBase();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetOldest
 //
 //  The oldest position history can rebuild from, or UINT64_MAX with no
@@ -881,7 +925,9 @@ uint64_t DebugEventLogs::GetOldest() const
 //
 //  CutBack
 //
-//  The next delta drops the pane's rows from position on, when it has any.
+//  The next delta drops the pane's rows from position on, when it has any, and
+//  sends the journal's entries from there again: a disk that goes in or comes
+//  out is at the position of the keyframe taken for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -890,17 +936,13 @@ void DebugEventLogs::CutBack (
     Log<T>    & log,
     uint64_t    position)
 {
-    InputJournal  & journal = m_machine.GetHostInput().GetJournal();
-
-
-
     log.cache.CutBack (position);
 
     if (log.isOpen && !log.isResetDue)
     {
         log.cutFrom     = std::min (log.cutFrom, position);
         log.sentSerial  = std::min (log.sentSerial, log.cache.GetEndSerial());
-        log.sentJournal = std::min (log.sentJournal, journal.GetEndIndex());
+        log.sentJournal = std::min (log.sentJournal, FindJournalIndex (position));
     }
 }
 
@@ -1106,6 +1148,72 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ScanPowerCycles
+//
+//  The power cycles in the journal's entries made since the last call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::ScanPowerCycles()
+{
+    const InputJournal  & journal = m_machine.GetHostInput().GetJournal();
+
+
+
+    if (m_scannedTo > journal.GetEndIndex())
+    {
+        m_powerCycles.clear();
+        m_scannedTo = 0;
+    }
+
+    for (m_scannedTo = std::max (m_scannedTo, journal.GetBeginIndex()); m_scannedTo < journal.GetEndIndex(); m_scannedTo++)
+    {
+        const InputRecord  & record = journal.GetRecord (m_scannedTo);
+
+        if (record.kind == InputKind::PowerCycle)
+        {
+            m_powerCycles.push_back ({ record.position, record.cycle });
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCycleBaseAt
+//
+//  The same for an event at a position. The count before the first power cycle
+//  in the journal is taken as 0, as it is for a journal entry.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugEventLogs::GetCycleBaseAt (uint64_t position)
+{
+    std::vector<PowerCycle>::const_iterator  after;
+
+
+
+    ScanPowerCycles();
+
+    if (m_powerCycles.empty())
+    {
+        return GetCycleBase();
+    }
+
+    after = std::ranges::upper_bound (m_powerCycles, position, {}, &PowerCycle::position);
+
+    return (after != m_powerCycles.begin()) ? std::prev (after)->cycle : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MergeJournal
 //
 //  The journal's entries in [firstIndex, endIndex) at positions in
@@ -1125,6 +1233,7 @@ void DebugEventLogs::MergeJournal (
 {
     InputJournal                 & journal = m_machine.GetHostInput().GetJournal();
     size_t                         index   = 0;
+    std::optional<uint64_t>        base;
     std::vector<DebugLogRow<T>>    records;
     std::vector<DebugLogRow<T>>    merged;
     DebugLogRow<T>                 row;
@@ -1137,7 +1246,22 @@ void DebugEventLogs::MergeJournal (
 
         if (record.position >= from && record.position < to && TryMakeRow (record, row))
         {
+            base         = base.has_value() ? base : GetCycleBase (index);
             row.wallTime = GetWallTime (row.position, row.cycle);
+
+            if constexpr (!std::is_same_v<T, InputEvent>)
+            {
+                row.event.cycle = row.cycle;
+            }
+
+            row.cycle -= std::min (*base, row.cycle);
+
+            if constexpr (std::is_same_v<T, InputEvent>)
+            {
+                row.event.cycle = row.cycle;
+            }
+
+            base = (record.kind == InputKind::PowerCycle) ? record.cycle : *base;
             records.push_back (row);
         }
     }
@@ -1165,19 +1289,25 @@ void DebugEventLogs::MergeJournal (
 //
 //  AppendEntries
 //
+//  An I/O or disk event's cycle becomes history's count, which a power cycle doesn't
+//  start again, so a log's graph has one timeline. The row's is the CPU's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
 void DebugEventLogs::AppendEntries (
     const std::vector<DebugEventEntry<T>>  & entries,
-    std::vector<DebugLogRow<T>>            & rows) const
+    std::vector<DebugLogRow<T>>            & rows)
 {
     DebugLogRow<T>  row;
+    uint64_t        base = 0;
 
 
 
     for (const DebugEventEntry<T> & entry : entries)
     {
+        base = GetCycleBaseAt (entry.position);
+
         switch (entry.kind)
         {
             case DebugEventEntryKind::Unavailable: row.kind = DebugLogRowKind::Unavailable; break;
@@ -1186,9 +1316,14 @@ void DebugEventLogs::AppendEntries (
 
         row.position = entry.position;
         row.cycle    = entry.cycle;
-        row.wallTime = GetWallTime (entry.position, entry.cycle + GetCycleBase());
+        row.wallTime = GetWallTime (entry.position, entry.cycle + base);
         row.event    = entry.event;
         row.data     = entry.data;
+
+        if constexpr (!std::is_same_v<T, InputEvent>)
+        {
+            row.event.cycle = entry.cycle + base;
+        }
 
         rows.push_back (row);
     }
@@ -1213,7 +1348,136 @@ bool DebugEventLogs::TryMakeRow (
     const InputRecord  & record,
     DiskLogRow         & outRow)
 {
-    return TryMakeResetRow (record, outRow);
+    DiskFileChange  change;
+    DiskLoad        load;
+
+
+
+    if (DiskLoad::TryRead (record, load))
+    {
+        MakeRow (record, load, outRow);
+        return true;
+    }
+
+    if (DiskFileChange::TryRead (record, change))
+    {
+        MakeRow (record, change, outRow);
+        return true;
+    }
+
+    return record.kind != InputKind::DiskFileChanged && TryMakeResetRow (record, outRow);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeRow
+//
+//  A disk that went in or came out, as an event of its type of drive. The
+//  slot of a 3.5-inch drive's events is 0, so it is here too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::MakeRow (
+    const InputRecord  & record,
+    const DiskLoad     & load,
+    DiskLogRow         & outRow)
+{
+    constexpr int8_t   kNoDrive = -1;
+    Disk2Event       & event    = outRow.event;
+
+
+
+    outRow          = DiskLogRow();
+    outRow.position = record.position;
+    outRow.cycle    = record.cycle;
+    outRow.data     = std::make_shared<const std::vector<Byte>> (load.path.begin(), load.path.end());
+
+    event.category = EventCategory::Controller;
+
+    switch (load.type)
+    {
+        case DiskLoad::Drive::Floppy525:
+            event.type          = load.isLoaded ? Disk2EventType::DiskInserted : Disk2EventType::DiskEjected;
+            event.drive         = (int8_t) load.drive;
+            event.slot          = (uint8_t) load.slot;
+            event.payload.drive = { load.drive };
+            return;
+
+        case DiskLoad::Drive::Floppy35:
+            event.type             = Disk2EventType::Floppy35;
+            event.drive            = (int8_t) load.drive;
+            event.payload.floppy35 = { load.isLoaded ? Floppy35Op::Insert : Floppy35Op::Eject, 0, 0, 0 };
+            return;
+
+        default:
+            break;
+    }
+
+    event.type          = Disk2EventType::BlockDrive;
+    event.drive         = kNoDrive;
+    event.slot          = (uint8_t) load.slot;
+    event.payload.block = { 0, 0, (uint8_t) load.drive, GetBlockKind (load.type), load.isLoaded ? BlockDeviceOp::Attach : BlockDeviceOp::Eject, 0 };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeRow
+//
+//  A change to a disk's file. The slot and drive are those of its drive's other
+//  events.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::MakeRow (
+    const InputRecord     & record,
+    const DiskFileChange  & change,
+    DiskLogRow            & outRow)
+{
+    constexpr int8_t  kNoDrive  = -1;
+    bool              isFloppy  = change.type == DiskLoad::Drive::Floppy525 || change.type == DiskLoad::Drive::Floppy35;
+    Disk2EventType    driveType = !isFloppy                                  ? Disk2EventType::BlockDrive
+                                : change.type == DiskLoad::Drive::Floppy35   ? Disk2EventType::Floppy35
+                                                                             : Disk2EventType::FileChanged;
+
+
+
+    outRow                    = DiskLogRow();
+    outRow.position           = record.position;
+    outRow.cycle              = record.cycle;
+    outRow.event.category     = EventCategory::Controller;
+    outRow.event.type         = Disk2EventType::FileChanged;
+    outRow.event.drive        = isFloppy ? (int8_t) change.drive : kNoDrive;
+    outRow.event.slot         = (change.type == DiskLoad::Drive::Floppy35) ? (uint8_t) 0 : (uint8_t) change.slot;
+    outRow.event.payload.file = { change.modified, (uint8_t) change.action, driveType, GetBlockKind (change.type), (uint8_t) change.drive };
+    outRow.data               = std::make_shared<const std::vector<Byte>> (change.path.begin(), change.path.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBlockKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockDeviceKind DebugEventLogs::GetBlockKind (DiskLoad::Drive type)
+{
+    switch (type)
+    {
+        case DiskLoad::Drive::ProFile: return BlockDeviceKind::ProFile;
+        case DiskLoad::Drive::Sider:   return BlockDeviceKind::Sider;
+        default:                       return BlockDeviceKind::Scsi;
+    }
 }
 
 
@@ -1241,7 +1505,7 @@ bool DebugEventLogs::TryMakeRow (
 //
 //  TryMakeResetRow
 //
-//  A reset or a power cycle, the only journal entries the Disk II, video and
+//  A reset or a power cycle, the only journal entries the disk, video and
 //  sound logs list.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1342,13 +1606,6 @@ bool DebugEventLogs::TryMakeRow (
         case InputKind::MouseButton:
             event.type             = InputEventType::HostMouseButton;
             event.payload.io.value = record.value;
-            break;
-
-        case InputKind::AciaByte:
-            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
-            event.type               = InputEventType::HostSerialByte;
-            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
-            event.payload.io.value   = record.value;
             break;
 
         default:

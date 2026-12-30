@@ -27,6 +27,7 @@ struct SourcePosition
     int            depth       = 0;
     bool           isStatement = true;
     int            inlineDepth = 0;
+    bool           isSupport   = false;     // assembly from a library or a compiler, which a step from a C line passes
 };
 
 
@@ -58,6 +59,10 @@ public:
 
     const std::vector<SourcePosition> &  GetPositionsAt (Word address) const;
 
+    //  The line a stop or a step is in at an address: a C line where there is
+    //  one, or else the innermost macro body line. Null with no line there.
+    const SourcePosition *  GetInnermostAt (Word address) const;
+
     //  The address ranges, inclusive, that a file's line produced.
     std::vector<std::pair<Word, Word>>  GetRanges (int file, int line) const;
 
@@ -75,6 +80,7 @@ private:
     static constexpr size_t  kAddressSpace = 0x10000;
 
     void  FillInlineDepths (const CDebugInfo & info);
+    void  MarkSupportCode  (const DebugFile & file);
 
     std::vector<std::vector<SourcePosition>>                  m_byAddress;
     std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>  m_byLine;

@@ -197,6 +197,7 @@ private:
     bool     Is3DShown         () const { return m_show3D && m_scene != nullptr; }
     void     ApplyPresentation ();
     void     PushCanvas        ();
+    void     RestoreScene      ();
     void     LayoutCompass     ();
     void     WireCompass       ();
 

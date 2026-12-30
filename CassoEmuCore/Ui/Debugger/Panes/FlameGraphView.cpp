@@ -26,6 +26,7 @@ void FlameGraphView::SetData (const std::optional<ProfileData> & profile)
     std::vector<uint64_t>  clickPath;
     std::vector<uint64_t>  selectedPath;
     std::optional<size_t>  clicked;
+    std::optional<size_t>  zoomed;
 
 
 
@@ -49,9 +50,12 @@ void FlameGraphView::SetData (const std::optional<ProfileData> & profile)
     m_tree     = profile->tree;
     m_routines = profile->routines;
     m_topTip   = profile->GetTopLevelTip();
-    m_zoom     = FindPath (m_tree, m_routines, zoomPath).value_or (0);
+    zoomed     = FindPath (m_tree, m_routines, zoomPath);
     clicked    = FindPath (m_tree, m_routines, clickPath);
     m_selected = m_selected.has_value() ? FindPath (m_tree, m_routines, selectedPath) : std::nullopt;
+
+    m_view = (zoomed.has_value() || m_zoom == 0) ? m_view : kWholeView;
+    m_zoom = zoomed.value_or (0);
 
     if (m_click.has_value() && clicked.has_value())
     {
@@ -147,7 +151,72 @@ std::optional<size_t> FlameGraphView::FindPath (const std::vector<ProfileTreeEnt
 void FlameGraphView::SetZoom (size_t node)
 {
     m_zoom = (node < m_tree.size()) ? node : 0;
+    m_view = kWholeView;
+
     Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlameGraphView::SetView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FlameGraphView::SetView (const View & view)
+{
+    m_view = view;
+
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlameGraphView::ZoomAround
+//
+//  The place under x stays under it, except where the view is at an edge of
+//  the graph.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FlameGraphView::View FlameGraphView::ZoomAround (int x, double factor) const
+{
+    double  width = std::max (1.0, (double) (m_boundsDip.right - m_boundsDip.left));
+    double  place = std::clamp (((double) x - (double) m_boundsDip.left) / width, 0.0, 1.0);
+    double  span  = m_view.second - m_view.first;
+    double  next  = std::clamp (span * factor, kMinView, 1.0);
+    double  first = std::clamp (m_view.first + place * (span - next), 0.0, 1.0 - next);
+
+
+
+    return (next >= 1.0) ? kWholeView : View { first, first + next };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlameGraphView::Pan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FlameGraphView::View FlameGraphView::Pan (double share) const
+{
+    double  span  = m_view.second - m_view.first;
+    double  first = std::clamp (m_view.first + share * span, 0.0, 1.0 - span);
+
+
+
+    return View { first, first + span };
 }
 
 
@@ -160,19 +229,35 @@ void FlameGraphView::SetZoom (size_t node)
 //
 //  The tree is depth first, so a node's parent is the last node before it a
 //  level up, and its callees are the nodes after it a level down until one
-//  at its level or above.
+//  at its level or above. The places are doubles until a bar is cut to the
+//  view, since the graph can be far wider than the view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<FlameGraphView::Bar> FlameGraphView::LayoutBars (const std::vector<ProfileTreeEntry> & tree, size_t zoom, float left, float width)
+std::vector<FlameGraphView::Bar> FlameGraphView::LayoutBars (
+    const std::vector<ProfileTreeEntry>  & tree,
+    size_t                                 zoom,
+    float                                  left,
+    float                                  width,
+    const View                           & view)
 {
+    struct Span
+    {
+        size_t  node  = 0;
+        int     row   = 0;
+        double  x     = 0.0;
+        double  width = 0.0;
+    };
+
     std::vector<Bar>                  bars;
     std::vector<int>                  parents (tree.size(), -1);
     std::vector<std::vector<size_t>>  callees (tree.size());
     std::vector<size_t>               open;
     std::vector<size_t>               chain;
-    std::vector<Bar>                  pending;
+    std::vector<Span>                 pending;
     int                               above   = 0;
+    double                            whole   = (double) width / (view.second - view.first);
+    double                            right   = (double) left + (double) width;
 
 
 
@@ -207,23 +292,25 @@ std::vector<FlameGraphView::Bar> FlameGraphView::LayoutBars (const std::vector<P
         bars.push_back (Bar { chain[i], above++, left, width });
     }
 
-    pending.push_back (Bar { zoom, above, left, width });
+    pending.push_back (Span { zoom, above, (double) left - view.first * whole, whole });
 
     while (!pending.empty())
     {
-        Bar    bar  = pending.back();
-        float  x    = bar.x;
+        Span    span = pending.back();
+        double  x    = span.x;
+        double  from = std::max (span.x, (double) left);
+        double  to   = std::min (span.x + span.width, right);
 
         pending.pop_back();
-        bars.push_back (bar);
+        bars.push_back (Bar { span.node, span.row, (float) from, (float) (to - from) });
 
-        for (size_t callee : callees[bar.node])
+        for (size_t callee : callees[span.node])
         {
-            float  share = (tree[bar.node].total != 0) ? bar.width * (float) tree[callee].total / (float) tree[bar.node].total : 0.0f;
+            double  share = (tree[span.node].total != 0) ? span.width * (double) tree[callee].total / (double) tree[span.node].total : 0.0;
 
-            if (share >= 1.0f)
+            if (share >= 1.0 && x < right && x + share > (double) left)
             {
-                pending.push_back (Bar { callee, bar.row + 1, x, share });
+                pending.push_back (Span { callee, span.row + 1, x, share });
             }
 
             x += share;
@@ -354,7 +441,7 @@ void FlameGraphView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
 
 void FlameGraphView::Relayout()
 {
-    m_bars = LayoutBars (m_tree, m_zoom, (float) m_boundsDip.left, (float) (m_boundsDip.right - m_boundsDip.left));
+    m_bars = LayoutBars (m_tree, m_zoom, (float) m_boundsDip.left, (float) (m_boundsDip.right - m_boundsDip.left), m_view);
 }
 
 
@@ -424,8 +511,9 @@ void FlameGraphView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     for (const Bar & bar : m_bars)
     {
-        float     top   = GetRowTop (bar.row);
-        uint32_t  fill  = GetRoutineColor (m_routines[m_tree[bar.node].routine].GetColorIndex (m_tree[bar.node].routine));
+        float     top     = GetRowTop (bar.row);
+        size_t    routine = m_tree[bar.node].routine;
+        uint32_t  fill    = GetRoutineColor (m_routines[routine].colorIndex.value_or (routine));
 
         if (top >= (float) m_boundsDip.bottom)
         {
@@ -439,7 +527,7 @@ void FlameGraphView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
             continue;
         }
 
-        name = TextEncoding::NarrowToWide (m_routines[m_tree[bar.node].routine].GetName());
+        name = TextEncoding::NarrowToWide (m_routines[routine].GetName());
 
         hr = text.PushClipRect (bar.x, top, bar.width - 1.0f, row - 1.0f);
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -568,4 +656,23 @@ bool FlameGraphView::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlameGraphView::GetZoomX
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int FlameGraphView::GetZoomX() const
+{
+    auto  bar = std::ranges::find_if (m_bars, [this] (const Bar & each) { return m_selected == each.node; });
+
+
+
+    return (bar != m_bars.end()) ? (int) (bar->x + bar->width / 2.0f) : (m_boundsDip.left + m_boundsDip.right) / 2;
 }

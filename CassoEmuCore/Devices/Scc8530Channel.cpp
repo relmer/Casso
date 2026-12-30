@@ -117,6 +117,7 @@ void Scc8530Channel::Reset (bool isHardware)
     m_isLatched       = false;
 
     NotifyModemControl();
+    NoteFormat();
     NoteLines();
     m_owner.OnInterruptsChanged();
 }
@@ -168,6 +169,7 @@ void Scc8530Channel::WriteRegister (int index, Byte value)
 
     if (isFormat)
     {
+        NoteFormat();
         EmitComm (IoEventKind::SerialSettings, 0);
     }
 
@@ -525,8 +527,9 @@ void Scc8530Channel::PopReceivedByte()
 //
 //  Scc8530Channel::Tick
 //
-//  Advances both directions by `cycles` machine cycles. An idle channel returns
-//  after the first test.
+//  Advances both directions by `cycles` machine cycles, after polling a host
+//  link whose interval has run out. A connection closed since the last tick is
+//  logged first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -534,12 +537,34 @@ void Scc8530Channel::Tick (uint32_t cycles)
 {
     HRESULT  hr          = S_OK;
     int64_t  fixedCycles = (int64_t) cycles << kFixedShift;
-    bool     modemDirty  = m_modemInputDirty.load (std::memory_order_acquire) || m_replayedLines.has_value();
-    size_t   queued      = m_rxQueue.GetCount();
-    size_t   arrived     = m_rxInbox.GetCount();
-    bool     idle        = !m_txBusy && !m_txFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
+    bool     modemDirty  = false;
+    size_t   queued      = 0;
+    size_t   arrived     = 0;
+    bool     idle        = false;
 
 
+
+    m_elapsedCycles += cycles;
+
+    if (m_closedPeer.has_value())
+    {
+        NoteClosedConnection (cycles);
+    }
+
+    if (m_isHostLink)
+    {
+        m_pollRemaining -= cycles;
+
+        if (m_pollRemaining <= 0)
+        {
+            PollHostLink (cycles);
+        }
+    }
+
+    modemDirty = m_modemInputDirty.load (std::memory_order_acquire) || m_replayedLines.has_value();
+    queued     = m_rxQueue.GetCount();
+    arrived    = m_rxInbox.GetCount();
+    idle       = !m_txBusy && !m_txFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
 
     BAIL_OUT_IF (idle, S_OK);
 
@@ -560,6 +585,266 @@ void Scc8530Channel::Tick (uint32_t cycles)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::PollHostLink
+//
+//  Behind live the journal supplies what a host link would bring in, so the
+//  link is not polled. The gate is tested again an active interval later.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::PollHostLink (uint32_t cycles)
+{
+    bool  isHeld = m_inputGate != nullptr && m_inputGate->IsHeld();
+    bool  isBusy = false;
+
+
+
+    if (!isHeld)
+    {
+        m_tickCycles = cycles;
+        isBusy       = m_endpoint->Poll (m_elapsedCycles);
+        m_tickCycles = 0;
+    }
+
+    m_pollRemaining = (isBusy || isHeld) ? kActivePollCycles : kIdlePollCycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::DropConnection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::DropConnection()
+{
+    if (m_endpoint != nullptr)
+    {
+        m_endpoint->DropConnection();
+    }
+
+    CloseConnection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::CloseConnection
+//
+//  The attachment's open connection, if any, is closed outside its poll. The
+//  next live tick logs it, since the journal takes input only during a tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::CloseConnection()
+{
+    if (m_connectedPeer.has_value())
+    {
+        m_closedPeer = std::exchange (m_connectedPeer, std::nullopt);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::NoteClosedConnection
+//
+//  Behind live it waits, as the input an attachment brings in does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::NoteClosedConnection (uint32_t cycles)
+{
+    std::string  peer;
+
+
+
+    if (m_inputGate != nullptr && m_inputGate->IsHeld())
+    {
+        return;
+    }
+
+    peer         = *std::exchange (m_closedPeer, std::nullopt);
+    m_tickCycles = cycles;
+
+    NoteHostConnection (false, peer);
+
+    m_tickCycles = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::ReceiveFromHost
+//
+//  Stamped with the cycle the instruction just run began at, as a byte taken by
+//  TakeHostBytes is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::ReceiveFromHost (Byte value, Byte errors)
+{
+    m_rxQueue.PushEntry (value, errors);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaByte, value, m_portIndex, errors);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::SetHostLines
+//
+//  Stored as the pending modem inputs, which Tick applies and journals after the
+//  poll. The chip has no DSR input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::SetHostLines (bool cts, bool dsr, bool dcd)
+{
+    Byte  bits = (Byte) ((dcd ? kRr0Dcd : 0) | (cts ? kRr0Cts : 0));
+
+
+
+    if (bits != GetPendingModemBits() || bits != GetModemBits())
+    {
+        SetModemInputs (cts, dsr, dcd);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::ApplyHostLinesNow
+//
+//  The lines change at once, and an enabled one latches as a change from a poll
+//  does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::ApplyHostLinesNow (bool cts, bool dsr, bool dcd)
+{
+    SetModemInputs (cts, dsr, dcd);
+    m_modemInputDirty.store (false);
+
+    ApplyModemBits (GetPendingModemBits());
+    NoteLines();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::NoteHostConnection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::NoteHostConnection (bool isOpen, std::string_view peer)
+{
+    std::span<const Byte>  bytes ((const Byte *) peer.data(), peer.size());
+
+
+
+    m_connectedPeer = isOpen ? std::optional<std::string> (peer) : std::nullopt;
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaConnection, isOpen ? 1 : 0, m_portIndex, 0, peer);
+    }
+
+    EmitComm (IoEventKind::SerialConnection, isOpen ? 1 : 0, 0, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::NoteFormat
+//
+//  Passes the format to the attachment when it differs from the one last passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::NoteFormat()
+{
+    HRESULT           hr     = S_OK;
+    SerialLineFormat  format = GetLineFormat();
+
+
+
+    BAIL_OUT_IF (m_endpoint == nullptr,   S_OK);
+    BAIL_OUT_IF (m_notedFormat == format, S_OK);
+
+    m_notedFormat = format;
+    m_endpoint->OnFormatChanged (format);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::GetLineFormat
+//
+//  The transmitter's rate and word length, since a PC port has one of each for
+//  both directions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialLineFormat Scc8530Channel::GetLineFormat() const
+{
+    constexpr Byte    kTwoStops  = 0x0C;
+    SerialLineFormat  format;
+    Byte              stops      = m_wr[4] & kWr4StopMask;
+
+
+
+    format.baud     = GetTransmitBaud();
+    format.wordBits = GetTransmitBits();
+    format.stopBits = (stops == kTwoStops) ? SerialStopBits::Two : (stops > kWr4OneStop) ? SerialStopBits::OneAndHalf : SerialStopBits::One;
+
+    if ((m_wr[4] & kWr4Parity) != 0)
+    {
+        format.parity = (m_wr[4] & kWr4EvenParity) ? SerialParity::Even : SerialParity::Odd;
+    }
+
+    return format;
 }
 
 
@@ -701,7 +986,7 @@ void Scc8530Channel::FinishTransmit (Byte sent)
 
     if (IsLoopback() && IsReceiverOn())
     {
-        LandReceivedByte (value);
+        LandReceivedByte (value, 0);
     }
 }
 
@@ -730,30 +1015,48 @@ void Scc8530Channel::SetInputJournal (InputJournal * journal, uint16_t portIndex
 //  Scc8530Channel::ApplyInput
 //
 //  A journaled byte goes back into the receive queue where the emulation thread
-//  took it live, ahead of the receiver's tick. Journaled lines are applied by
-//  that tick, as they were live, so the instruction just before it reads the
-//  old ones.
+//  took it live, ahead of the receiver's tick, with the receive errors in the
+//  record's data. Journaled lines are applied by that tick, as they were live,
+//  so the instruction just before it reads the old ones. A connection is
+//  logged again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Scc8530Channel::ApplyInput (const InputRecord & record)
 {
-    bool  isByte  = record.kind == InputKind::AciaByte    && record.detail == m_portIndex;
-    bool  isLines = record.kind == InputKind::SerialLines && record.detail == m_portIndex;
+    bool                   isMine    = record.detail == m_portIndex;
+    bool                   isApplied = false;
+    std::span<const Byte>  peer ((const Byte *) record.payload.data(), record.payload.size());
 
 
 
-    if (isByte)
+    if (!isMine)
     {
-        m_rxQueue.Push (&record.value, 1);
+        return false;
     }
 
-    if (isLines)
+    switch (record.kind)
     {
+    case InputKind::AciaByte:
+        m_rxQueue.PushEntry (record.value, (Byte) record.data);
+        isApplied = true;
+        break;
+
+    case InputKind::SerialLines:
         m_replayedLines = record.value;
+        isApplied       = true;
+        break;
+
+    case InputKind::AciaConnection:
+        EmitComm (IoEventKind::SerialConnection, record.value, 0, peer);
+        isApplied = true;
+        break;
+
+    default:
+        break;
     }
 
-    return isByte || isLines;
+    return isApplied;
 }
 
 
@@ -861,6 +1164,7 @@ void Scc8530Channel::AdvanceReceiver (int64_t fixedCycles)
 {
     HRESULT  hr         = S_OK;
     Byte     value      = 0;
+    Byte     errors     = 0;
     bool     isIdle     = !m_rxActive && m_rxQueue.GetCount() == 0;
     bool     isOn       = !isIdle && !IsLoopback() && IsReceiverOn();
     bool     startedNow = isOn && !m_rxActive;
@@ -881,9 +1185,9 @@ void Scc8530Channel::AdvanceReceiver (int64_t fixedCycles)
 
     while (m_rxActive && m_rxRemaining <= 0)
     {
-        if (m_rxQueue.TryPop (value))
+        if (m_rxQueue.TryPop (value, errors))
         {
-            LandReceivedByte (value);
+            LandReceivedByte (value, errors);
         }
 
         m_rxActive    = m_rxQueue.GetCount() != 0;
@@ -907,17 +1211,21 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Scc8530Channel::LandReceivedByte (Byte value)
+void Scc8530Channel::LandReceivedByte (Byte value, Byte errors)
 {
     ReceivedByte  received { FrameReceivedByte (value), 0 };
 
 
 
+    received.errors |= (errors & kRxErrorParity)  ? kRr1Parity  : 0;
+    received.errors |= (errors & kRxErrorFraming) ? kRr1Framing : 0;
+    received.errors |= (errors & kRxErrorOverrun) ? kRr1Overrun : 0;
+
     if (m_fifoCount == kFifoDepth)
     {
         EmitComm (IoEventKind::SerialOverrun, m_fifo[kFifoDepth - 1].value);
 
-        received.errors        = kRr1Overrun;
+        received.errors        |= kRr1Overrun;
         m_fifo[kFifoDepth - 1] = received;
     }
     else
@@ -937,7 +1245,7 @@ void Scc8530Channel::LandReceivedByte (Byte value)
         m_endpoint->OnByteTransmitted (value);
     }
 
-    EmitComm (IoEventKind::SerialReceived, received.value);
+    EmitComm (IoEventKind::SerialReceived, received.value, errors);
     m_owner.OnInterruptsChanged();
 }
 
@@ -985,12 +1293,16 @@ Byte Scc8530Channel::FrameReceivedByte (Byte value) const
 //
 //  Any change of attachment empties the receive queue and turns the modem inputs
 //  on, which is what a port with nothing plugged in reads on the 6551. The
-//  current DTR and RTS are then passed to the new attachment.
+//  current DTR and RTS and the format are then passed to the new attachment,
+//  and a host link is polled at the next tick. The old attachment's connection
+//  closes with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Scc8530Channel::SetEndpoint (IAciaEndpoint * endpoint)
 {
+    CloseConnection();
+
     m_rxInbox.Clear();
     m_rxQueue.Clear();
     m_rxActive    = false;
@@ -1003,8 +1315,11 @@ void Scc8530Channel::SetEndpoint (IAciaEndpoint * endpoint)
     m_cts = true;
     m_dcd = true;
 
-    m_endpoint    = endpoint;
-    m_hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
+    m_endpoint      = endpoint;
+    m_hasLoopback   = m_endpoint != nullptr && m_endpoint->IsLoopback();
+    m_isHostLink    = m_endpoint != nullptr && m_endpoint->IsHostLink();
+    m_pollRemaining = 0;
+    m_notedFormat.reset();
 
     if (m_endpoint != nullptr)
     {
@@ -1012,6 +1327,8 @@ void Scc8530Channel::SetEndpoint (IAciaEndpoint * endpoint)
         m_notifiedRts   = IsRtsOn();
         m_notifiedBreak = false;
         m_endpoint->OnModemControlChanged (m_notifiedDtr, m_notifiedRts);
+        NoteFormat();
+        m_endpoint->OnAttached();
     }
 
     TryLoadTransmitter();
@@ -1050,7 +1367,8 @@ void Scc8530Channel::SetModemInputs (bool cts, bool dsr, bool dcd)
 //  Applies the lines stored by SetModemInputs and, while the input journal is
 //  attached, journals a change as made during the instruction just run. Behind
 //  live, when HostInputGate::IsHeld returns true, the journal supplies the
-//  lines, so these wait.
+//  lines, so these wait. Replayed lines that differ from the attachment's are
+//  marked as changed, so the first live tick applies the attachment's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1065,6 +1383,11 @@ void Scc8530Channel::ApplyPendingModemInputs (uint32_t cycles)
     {
         ApplyModemBits (*m_replayedLines);
         m_replayedLines.reset();
+
+        if (GetPendingModemBits() != GetModemBits())
+        {
+            m_modemInputDirty.store (true);
+        }
     }
 
     BAIL_OUT_IF (m_inputGate != nullptr && m_inputGate->IsHeld(), S_OK);
@@ -1588,15 +1911,27 @@ Byte Scc8530Channel::GetLogCommand() const
 //
 //  Scc8530Channel::EmitComm
 //
+//  A received byte's receive errors go in the entry's reg. A byte sent or
+//  received also goes to the traffic log.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Scc8530Channel::EmitComm (
-    IoEventKind  kind,
-    Byte         value)
+    IoEventKind              kind,
+    Byte                     value,
+    Byte                     errors,
+    std::span<const Byte>    bytes)
 {
-    IoEvent  event = IoEvent();
+    IoEvent  event    = IoEvent();
+    bool     isSent   = kind == IoEventKind::SerialSent;
+    bool     isLogged = (isSent && !m_isOutputMuted) || kind == IoEventKind::SerialReceived;
 
 
+
+    if (isLogged && m_trafficLog)
+    {
+        m_trafficLog (isSent, value, m_elapsedCycles);
+    }
 
     if (m_commSink == nullptr)
     {
@@ -1607,12 +1942,13 @@ void Scc8530Channel::EmitComm (
     event.address = m_commandAddress;
     event.chip    = m_commPort;
     event.value   = value;
+    event.reg     = errors;
     event.control = GetLogControl();
     event.command = GetLogCommand();
     event.lines   = GetLineBits();
     event.baud    = (uint32_t) std::llround (GetTransmitBaud());
 
-    m_commSink->OnCommEvent (event, {});
+    m_commSink->OnCommEvent (event, bytes);
 }
 
 
@@ -1639,7 +1975,7 @@ void Scc8530Channel::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
     if (m_endpoint != nullptr)
     {
-        attached = m_endpoint->IsLoopback() ? "loopback plug" : "attached";
+        attached = m_endpoint->GetDescription();
     }
 
     AddRegisterRows (registers);
@@ -1723,7 +2059,7 @@ void Scc8530Channel::AddIoRegisters (std::vector<DiagnosticsIoRegister> & regist
 
 void Scc8530Channel::SaveState (StateWriter & writer) const
 {
-    std::vector<Byte>  waiting;
+    std::vector<SerialByteQueue::Entry>  waiting;
 
 
 
@@ -1753,7 +2089,12 @@ void Scc8530Channel::SaveState (StateWriter & writer) const
     writer.WriteBool   (m_isRxArmed);
     writer.WriteBool   (m_isFirstRx);
     writer.WriteUInt32 ((uint32_t) waiting.size());
-    writer.WriteBytes  (waiting.data(), waiting.size());
+
+    for (const SerialByteQueue::Entry & entry : waiting)
+    {
+        writer.WriteByte (entry.value);
+        writer.WriteByte (entry.errors);
+    }
 
     writer.WriteBool (m_cts);
     writer.WriteBool (m_dcd);
@@ -1785,8 +2126,10 @@ HRESULT Scc8530Channel::LoadState (StateReader & reader)
     HRESULT             hr          = S_OK;
     uint64_t            remaining   = 0;
     uint32_t            count       = 0;
+    uint32_t            i           = 0;
     Byte                fifoCount   = 0;
-    std::vector<Byte>   waiting;
+    Byte                value       = 0;
+    Byte                errors      = 0;
 
 
 
@@ -1820,10 +2163,14 @@ HRESULT Scc8530Channel::LoadState (StateReader & reader)
     reader.ReadUInt32 (count);
     CBREx (count <= kMaxWaiting, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    waiting.resize (count);
-    reader.ReadBytes (waiting.data(), waiting.size());
     m_rxQueue.Clear();
-    m_rxQueue.Push (waiting.data(), waiting.size());
+
+    for (i = 0; i < count; i++)
+    {
+        reader.ReadByte (value);
+        reader.ReadByte (errors);
+        m_rxQueue.PushEntry (value, errors);
+    }
 
     LoadLines (reader);
 

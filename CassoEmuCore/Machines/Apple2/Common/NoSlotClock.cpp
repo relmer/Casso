@@ -172,6 +172,23 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AddOffset
+//
+//  The clock's time at a host time: the host's, and the offset a program set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HostTime NoSlotClock::AddOffset (const HostTime & host) const
+{
+    return HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CaptureTime
 //
 //  Fills the read buffer with the host time plus the offset, as BCD
@@ -181,8 +198,7 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 void NoSlotClock::CaptureTime()
 {
-    HostTime     host  = m_hostTime.Read();
-    HostTime     now   = HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+    HostTime     now   = AddOffset (m_hostTime.Read());
     IoEvent      event;
     std::string  text  = HostClock::Format (now);
 
@@ -470,6 +486,7 @@ void NoSlotClock::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
+    group.rows.push_back (MakeTextRow ("Time now",       HostClock::Format (AddOffset (m_hostTime.Peek()))));
     group.rows.push_back (MakeFlagRow ("Unlocked",       m_unlocked));
     group.rows.push_back (MakeTextRow ("Pattern bits",   std::format ("{}", m_writeCount)));
     group.rows.push_back (MakeTextRow ("Bit",            std::format ("{}", m_bitIndex)));

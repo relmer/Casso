@@ -96,7 +96,6 @@
 #include "Seams/Win32ControllerBackend.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Seams/Win32DiskFileIo.h"
-#include "Seams/Win32ByteStreamFactory.h"
 #include "Seams/IProcessProbe.h"
 #include "CassoLink/RunningCassoRegistry.h"
 #include "Config/Win32FileSystem.h"
@@ -200,8 +199,6 @@ EmulatorShell::EmulatorShell() :
 
     MachineBuildServices  services;
 
-    m_streamFactory = std::make_unique<Win32ByteStreamFactory>();
-
     m_linkFileSystem  = std::make_unique<Win32FileSystem>();
     m_processProbe    = std::make_unique<Win32ProcessProbe>();
     m_runningRegistry = std::make_unique<RunningCassoRegistry> (*m_linkFileSystem, *m_processProbe, RunningCassoRegistry::GetDefaultFolder());
@@ -212,10 +209,10 @@ EmulatorShell::EmulatorShell() :
     m_printer->BindBuildServices (services);
 
     services.hostNetwork            = &m_hostNetwork;
+    services.hostSerialPorts        = &m_hostSerialPorts;
     services.listenGate             = &m_listenGate;
     services.traceCapacity          = &m_traceCapacity;
     services.imageWatchDisabled     = &m_imageWatchDisabled;
-    services.streamFactory          = m_streamFactory.get();
     services.serialLog              = &m_serialLog;
     services.requestPowerCycle      = [this] () { m_machineManager->PowerCycle(); };
 
@@ -318,6 +315,10 @@ EmulatorShell::~EmulatorShell()
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
+    // Both settings windows use the chrome's theme, and the chrome is
+    // destroyed before m_settings is.
+    m_settings->DestroyWindows();
+
     // / T097 / FR-025. Final auto-flush of any dirty disks on
     // process shutdown — matches the "graceful exit" requirement from
     // audit §7 so a crash-free quit never loses user writes.
@@ -366,6 +367,11 @@ EmulatorShell::~EmulatorShell()
     m_updater->CommitPendingUpdateAtExit();
 
     // Native-only ownership teardown.
+    if (m_host)
+    {
+        m_host->SetDeviceHooks (nullptr, nullptr);
+    }
+
     m_uiShell.Shutdown();
     m_window->ShutdownDragDrop();
     m_disks->GetDriveWidgets().UnloadDocument();
@@ -1032,8 +1038,6 @@ HRESULT EmulatorShell::Initialize (
         m_disks->GetManager()->MountCommandLineDisks (disk1Path, disk2Path);
     }
 
-    m_debugger->NotifyDebugDisksMounted();
-
     m_tapeDeck->InsertStartupTape (tapePath);
 
     ApplyPersistedMachinePrefs();
@@ -1415,6 +1419,17 @@ HRESULT EmulatorShell::InitializeUiShell()
 
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    m_host->SetDeviceHooks ([this] ()
+                            {
+                                m_renderer->OnDeviceLost();
+                                m_uiShell.OnDeviceLost();
+                            },
+                            [this] ()
+                            {
+                                m_renderer->OnDeviceRestored();
+                                m_uiShell.OnDeviceRestored();
+                            });
 
     //  Chrome text is measured in the face the window draws it in.
     m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);

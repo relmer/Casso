@@ -2,8 +2,10 @@
 
 #include "Ui/Debugger/WatchEdits.h"
 #include "Ui/Debugger/MemoryActions.h"
+#include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/WatchActions.h"
 
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
@@ -49,8 +51,8 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         name = text.substr (kBasic.size());
         std::erase (name, ' ');
 
-        return ApplesoftProgram::TryParseReference (name, reference) ? std::string()
-                                                                     : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$ or D(3,4).");
+        return BasicReferenceText::IsReference (name) ? std::string()
+                                                      : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$, D(3,4) or E(I+1).");
     }
 
     if (WatchItem::SplitWidth (text, text) != 0)
@@ -66,6 +68,15 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
     }
 
     hr = DebugExpressionEvaluator::Parse (text, parsed, error);
+
+    //  An element with an expression as its subscript, which the session reads
+    //  once a BASIC program is running.
+    if (FAILED (hr) && BasicReferenceText::IsReference (text) &&
+        (text.substr (0, text.find ('(')).ends_with ('$') || !snapshot.basic.has_value() || BasicWatches::IsStoppedInProgram (snapshot.basic)))
+    {
+        return {};
+    }
+
     return FAILED (hr) ? error : std::string();
 }
 
@@ -119,7 +130,7 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
             if (watch.id == *watchId)
             {
                 //  A BASIC watch's value is the program's to change.
-                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode) }
+                return (column == 0)               ? std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (text, mode, watch.level) }
                      : !watch.basicName.empty() || !watch.isValueEditable ? std::vector<DebuggerAction> {}
                      : IsRegisterWatch (watch)      ? std::vector<DebuggerAction> { MemoryActions::GetSetRegister (GetUpper (watch.expression), text, mode) }
                      : IsByteWatch (watch)          ? std::vector<DebuggerAction> { oneValue (MemoryActions::GetEnterByte (watch.address, text, mode)) }
@@ -461,7 +472,7 @@ std::optional<std::vector<DebuggerAction>> WatchEdits::GetWatchUndoActions (cons
     {
         if (watch.id == *undo.movedToId)
         {
-            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode) };
+            return std::vector<DebuggerAction> { WatchActions::GetClearWatch (watch.id, mode), WatchActions::GetAddWatch (*undo.restoreText, mode, watch.level) };
         }
     }
 

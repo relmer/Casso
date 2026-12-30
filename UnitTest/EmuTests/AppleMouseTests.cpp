@@ -10,6 +10,8 @@
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "HResultAssert.h"
+#include "Debugger/DeviceEventText.h"
+#include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
 
 
@@ -171,6 +173,32 @@ public:
         mouse.AccessRstXY();
         mouse.Tick (AppleMouse::kSampleQuantum);
         Assert::IsFalse (ic.IsAnyAsserted(), L"queue drained: no third interrupt");
+    }
+
+
+    // The interrupt log's request has the directions that caused it.
+    TEST_METHOD (MovementRequest_HasItsDirections)
+    {
+        InterruptController   ic;
+        AppleMouse            mouse;
+        std::vector<IoEvent>  requests;
+
+        AssertSucceeded (mouse.AttachInterruptController (&ic));
+        ic.DescribeSource (mouse.GetMovementSource(), IrqDevice::MouseMovement, 0, 0);
+        EnableXyInterrupts (mouse);
+
+        mouse.MoveBy (-1, 1);
+        mouse.Tick (AppleMouse::kSampleQuantum);
+        requests = ic.GetRequests();
+        Assert::AreEqual ((size_t) 1, requests.size());
+        Assert::AreEqual (std::string ("moved left and down"), DeviceEventText::GetMovement (requests[0]));
+
+        mouse.AccessRstXY();
+        mouse.MoveBy (0, -1);
+        mouse.Tick (AppleMouse::kSampleQuantum);
+        requests = ic.GetRequests();
+        Assert::AreEqual ((size_t) 1, requests.size());
+        Assert::AreEqual (std::string ("moved up"), DeviceEventText::GetMovement (requests[0]));
     }
 
 

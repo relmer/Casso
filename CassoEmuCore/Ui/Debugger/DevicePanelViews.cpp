@@ -61,7 +61,7 @@ void DevicePanelViews::BuildPanels (DebugSession & session, DebuggerViewSnapshot
 void DevicePanelViews::RunPanelCommand (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
-    constexpr int                              kIdWidth  = 16;
+    size_t                                     idWidth   = IDiagnosticsProvider::GetIdColumnWidth (providers);
     const IDiagnosticsProvider               * provider  = nullptr;
     MessageData                                message;
 
@@ -73,7 +73,7 @@ void DevicePanelViews::RunPanelCommand (DebugSession & session, const DebugComma
         {
             std::string  id = each->GetDiagnosticsId();
 
-            message.lines.push_back (std::format ("{:<{}}{}{}", id, kIdWidth, each->GetDiagnosticsTitle(), m_openPanels.contains (id) ? " (open)" : ""));
+            message.lines.push_back (std::format ("{:<{}}{}{}", id, idWidth, each->GetDiagnosticsTitle(), m_openPanels.contains (id) ? " (open)" : ""));
         }
 
         if (providers.empty())

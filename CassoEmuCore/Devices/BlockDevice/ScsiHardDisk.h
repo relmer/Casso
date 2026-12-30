@@ -76,7 +76,7 @@ public:
     //  Real timing at the CPU's clock rate. `powerOnCycle` is when the drive
     //  starts spinning up.
     // ICassoBlockUnit
-    void  RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) override;
+    void  RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now) override;
 
     void  SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t powerOnCycle);
     bool  IsRealTiming  () const { return m_realTiming; }
@@ -98,6 +98,9 @@ public:
     //  The commands received since the drive was made, for a log.
     const std::vector<Byte> & GetCommandLog () const { return m_commandLog; }
 
+    // The last command in words: "Read blocks 64 to 71".
+    std::string  FormatLastCommand () const;
+
 private:
     static constexpr size_t  kBlock = BlockDeviceMedia::kBlockBytes;
 
@@ -105,7 +108,7 @@ private:
     void      Fail            (ScsiCommandResult & outResult, Byte key, Byte asc);
     bool      IsSpunUp        (uint64_t now) const;
     uint64_t  GetAccessDelay  (uint32_t lba, uint32_t count, uint64_t now);
-    void      Emit            (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now);
+    void      Emit            (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now, std::span<const Byte> data = {});
     void      Read            (uint32_t lba, uint32_t count, uint64_t now, ScsiCommandResult & outResult);
     void      BeginWrite      (uint32_t lba, uint32_t count, ScsiCommandResult & outResult);
     void      Inquiry         (std::span<const Byte> cdb, ScsiCommandResult & outResult);
@@ -127,5 +130,7 @@ private:
     uint32_t                              m_writeLba     = 0;
     uint32_t                              m_writeCount   = 0;
     std::vector<Byte>                     m_commandLog;
+    uint32_t                              m_lastLba      = 0;       // of a READ or WRITE, for the panel
+    uint32_t                              m_lastCount    = 0;
     std::atomic<uint64_t>                 m_lastActivity { 0 };
 };

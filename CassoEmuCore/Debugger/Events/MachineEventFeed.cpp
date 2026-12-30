@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/DeviceEventText.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Shell/MachineHost.h"
 
@@ -25,6 +26,9 @@ void MachineEventFeed::AttachToCaches (
     m_inputCache  = caches.input;
     m_ioCaches    = caches.io;
     m_isRecording = (isRecording != nullptr) ? isRecording : &s_kAlways;
+    m_starts      = &machine.GetStartMonitor();
+
+    m_starts->Follow (m_isRecording);
 
     Attach (machine);
 }
@@ -65,7 +69,7 @@ void MachineEventFeed::AttachToEntries (
 void MachineEventFeed::Attach (MachineHost & machine)
 {
     bool  isIo    = HasOutput (IoLogKind::Video) || HasOutput (IoLogKind::Sound) || HasOutput (IoLogKind::Memory);
-    bool  isDrive = HasOutput (IoLogKind::Drive);
+    bool  isDrive = HasDiskOutput();
     bool  isComm  = false;
 
 
@@ -107,6 +111,7 @@ void MachineEventFeed::ClearOutputs()
     m_ioCaches    = {};
     m_ioOuts      = {};
     m_isRecording = &s_kAlways;
+    m_starts      = nullptr;
 }
 
 
@@ -187,7 +192,9 @@ void MachineEventFeed::AttachCpu()
         return;
     }
 
-    observers->SetCallSink (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
+    observers->SetCallSink  (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
+    m_interrupts.Attach     (*m_machine, (m_starts != nullptr) ? ProgramStartMonitor::GetJumpPages() : nullptr);
+    observers->SetJumpPages (m_interrupts.GetJumpPages());
 
     OnKeyframe();
 }
@@ -234,6 +241,11 @@ void MachineEventFeed::Detach (MachineHost & machine)
     if (GetCpuObservers() != nullptr)
     {
         GetCpuObservers()->SetCallSink (nullptr, nullptr);
+    }
+
+    if (m_starts != nullptr)
+    {
+        m_starts->Follow (nullptr);
     }
 
     m_machine  = nullptr;
@@ -285,13 +297,20 @@ void MachineEventFeed::OnKeyframe()
 
 
 
+    m_decoder.ForgetReads();
+
+    if (observers != nullptr && HasOutput (IoLogKind::Interrupt))
+    {
+        m_interrupts.Seed();
+    }
+
     if (observers == nullptr || !HasOutput (IoLogKind::Dos))
     {
         return;
     }
 
     m_dosDecoder.Seed (*m_machine);
-    observers->SetReturnWatch (m_dosDecoder.IsPending());
+    UpdateReturnWatch();
 }
 
 
@@ -320,7 +339,7 @@ void MachineEventFeed::EmitDisk (
 
 
 
-    if (m_machine == nullptr || (m_diskCache == nullptr && m_diskOut == nullptr))
+    if (m_machine == nullptr || !HasDiskOutput())
     {
         return;
     }
@@ -387,6 +406,8 @@ void MachineEventFeed::EmitInput (
 
     event.category           = InputEventCategory::Guest;
     event.type               = type;
+    event.instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
+    event.code               = IoEventDecoder::ReadCode (*m_machine, event.instruction);
     event.cycle              = cycle;
     event.payload.io.address = address;
     event.payload.io.value   = value;
@@ -655,7 +676,10 @@ void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
 //
 //  MachineEventFeed::OnCommEvent
 //
-//  Stamped with the machine's cycle.
+//  Stamped with the machine's cycle, which is the start of the instruction in
+//  progress. An access inside the instruction ends an interrupt request, so
+//  that is at the access's cycle. After the instruction the last access is
+//  earlier than the machine's cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -672,7 +696,21 @@ void MachineEventFeed::OnCommEvent (
         return;
     }
 
-    stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
+    if (event.kind != IoEventKind::InterruptOn || event.cycle == 0)
+    {
+        stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
+    }
+
+    if (event.kind == IoEventKind::InterruptOff)
+    {
+        stamped.cycle = std::max (stamped.cycle, *m_machine->GetCpu()->GetBusCyclePtr());
+    }
+
+    if (DeviceEventText::HasInstruction (event))
+    {
+        stamped.block = *m_machine->GetCpu()->GetInstructionStartPtr();
+        stamped.code  = IoEventDecoder::ReadCode (*m_machine, (Word) stamped.block);
+    }
 
     EmitIo (stamped, bytes);
 }
@@ -689,21 +727,20 @@ void MachineEventFeed::OnCommEvent (
 
 void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
 {
-    constexpr uint32_t  kMaxCount = 0xFFFF;
-    IoEvent             entry;
+    constexpr uint32_t   kMaxCount = 0xFFFF;
+    constexpr int        kNoDrive  = -1;
+    Disk2Event::Payload  payload   = {};
 
 
 
-    entry.kind    = IoEventKind::BlockDrive;
-    entry.slot    = event.slot;
-    entry.chip    = event.unit;
-    entry.reg     = static_cast<Byte> (event.op);
-    entry.control = static_cast<Byte> (event.kind);
-    entry.block   = event.firstBlock;
-    entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
-    entry.value   = event.result;
+    payload.block.block  = event.firstBlock;
+    payload.block.count  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
+    payload.block.unit   = event.unit;
+    payload.block.kind   = event.kind;
+    payload.block.op     = event.op;
+    payload.block.result = event.result;
 
-    OnCommEvent (entry, {});
+    EmitDisk (Disk2EventType::BlockDrive, event.slot, kNoDrive, payload, event.data);
 }
 
 
@@ -714,27 +751,29 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
 //
 //  MachineEventFeed::OnFloppy35Event
 //
+//  The disk log's rows for an insert and an eject are from the input journal,
+//  which has the image's path.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 {
-    IoEvent  entry;
+    constexpr int        kNoSlot = 0;
+    Disk2Event::Payload  payload = {};
 
 
 
-    if (event.op == Floppy35Op::AddressMark)
+    if (event.op == Floppy35Op::AddressMark || event.op == Floppy35Op::Insert || event.op == Floppy35Op::Eject)
     {
         return;
     }
 
-    entry.kind    = IoEventKind::Floppy35;
-    entry.chip    = event.drive;
-    entry.reg     = static_cast<Byte> (event.op);
-    entry.value   = event.track;
-    entry.lines   = event.side;
-    entry.command = event.sector;
+    payload.floppy35.op     = event.op;
+    payload.floppy35.track  = event.track;
+    payload.floppy35.side   = event.side;
+    payload.floppy35.sector = event.sector;
 
-    OnCommEvent (entry, {});
+    EmitDisk (Disk2EventType::Floppy35, kNoSlot, event.drive, payload, event.data);
 }
 
 
@@ -749,6 +788,12 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 
 void MachineEventFeed::OnCall (Word target)
 {
+    if (m_starts != nullptr)
+    {
+        m_starts->OnCall (target);
+        UpdateReturnWatch();
+    }
+
     if (!m_dosDecoder.OnCall (*m_machine, target, m_dosCall))
     {
         return;
@@ -757,6 +802,15 @@ void MachineEventFeed::OnCall (Word target)
     GetCpuObservers()->SetReturnWatch (true);
 
     OnCommEvent (m_dosCall.event, std::span<const Byte> (reinterpret_cast<const Byte *> (m_dosCall.text.data()), m_dosCall.text.size()));
+
+    //  What a write is to write is in memory at the call.
+    if (!m_dosCall.data.empty())
+    {
+        m_dosCall.event.control = static_cast<Byte> (m_dosCall.event.kind);
+        m_dosCall.event.kind    = IoEventKind::DosData;
+
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
+    }
 }
 
 
@@ -771,19 +825,65 @@ void MachineEventFeed::OnCall (Word target)
 
 void MachineEventFeed::OnReturn (Word pc)
 {
-    bool  isFailure = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
+    bool  isListed = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
 
 
 
-    if (!m_dosDecoder.IsPending())
+    if (m_starts != nullptr)
     {
-        GetCpuObservers()->SetReturnWatch (false);
+        m_starts->OnReturn (pc);
     }
 
-    if (isFailure)
+    UpdateReturnWatch();
+
+    if (isListed)
     {
-        OnCommEvent (m_dosCall.event, {});
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnJump
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnJump (Word from, Word target)
+{
+    IoEvent  entry;
+
+
+
+    if (HasOutput (IoLogKind::Interrupt) && m_interrupts.TryTakeJump (from, target, entry))
+    {
+        OnCommEvent (entry, {});
+    }
+
+    if (m_starts != nullptr && m_interrupts.IsStartJump (from, target))
+    {
+        m_starts->OnJump (from, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::UpdateReturnWatch
+//
+//  Returns matter only while a call one of the two decodes is in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::UpdateReturnWatch()
+{
+    GetCpuObservers()->SetReturnWatch (m_dosDecoder.IsPending() || (m_starts != nullptr && m_starts->IsPending()));
 }
 
 
@@ -794,19 +894,71 @@ void MachineEventFeed::OnReturn (Word pc)
 //
 //  MachineEventFeed::OnInterrupt
 //
+//  With only a DOS log, the feed has the CPU's calls and no use for its
+//  interrupts.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
 {
-    IoEvent  entry;
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (m_interrupts.Take (pc, isNmi), {});
+    }
+}
 
 
 
-    entry.kind    = IoEventKind::InterruptTaken;
-    entry.address = pc;
-    entry.value   = isNmi ? 1 : 0;
 
-    OnCommEvent (entry, {});
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnBreak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnBreak (bool wasDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (m_interrupts.Break (wasDisabled), {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnInterruptReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnInterruptReturn (bool wasDisabled, bool isDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (m_interrupts.Return (wasDisabled, isDisabled), {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnIrqMask
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnIrqMask (bool isDisabled)
+{
+    if (HasOutput (IoLogKind::Interrupt))
+    {
+        OnCommEvent (InterruptFeed::MakeMask (isDisabled), {});
+    }
 }
 
 

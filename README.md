@@ -429,13 +429,13 @@ lights, slots and buttons. Drop a disk image on one to insert it.
 
 **A Slots tab in Settings.** Every slot is listed with its card. Pick a card for
 a slot, choose how many drives it has and which firmware it runs, and swap cards
-between slots. The //c and //c Plus get a Disk port tab for the drives on their
-disk port.
+between slots. The //c and //c Plus get a Ports tab for their two serial ports
+and the drives on their disk port.
 
 <table align="center" width="100%">
 <tr>
   <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-slots.png" alt="The Settings dialog on its Slots tab for an Enhanced //e: a printer card in slot 1, the Super Serial Card in slot 2, a Mockingboard C in slot 4, a UniDisk 3.5 card in slot 5 and a Disk II in slot 6. The Super Serial Card is selected, and its panel has its mode, baud rate, data format, parity and other settings, with pictures of its two banks of DIP switches set to match." width="100%" /><br /><sub>The Super Serial Card. Its DIP switches follow its settings.</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel has the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel shows the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
 </tr>
 </table>
 
@@ -676,11 +676,11 @@ the full 560 half-dot stream.
 Optional **CRT effects** — scanlines, phosphor bloom, color bleed, persistence
 trails, contrast and gamma — each independently toggleable with its own sliders.
 Per-monitor presets seed defaults, themes can override, and your tweaks persist
-on top of either. The Settings popup gets out of the way as you scrub a control:
+on top of either. Machine configuration gets out of the way as you scrub a control:
 the panel fades and only the focused control stays opaque, so you can judge every
 parameter change against live output.
 
-<p align="center"><img src="Assets/feat-crt-effects.png" alt="Settings, CRT effects tab: the picture and text color dropdowns, then brightness, contrast, gamma, scanlines, bloom, color bleed and persistence" width="540" /></p>
+<p align="center"><img src="Assets/feat-crt-effects.png" alt="The CRT effects tab: the picture and text color dropdowns, then brightness, contrast, gamma, scanlines, bloom, color bleed and persistence" width="540" /></p>
 
 The **CRT monitor** that frames the display is one of the CAD models pictured
 in [the 1.21 write-up](docs/WhatsNew.md#v1-21), lit and shadowed with the rest
@@ -741,7 +741,7 @@ that drive can use, most recently used first.
 
 **Floppies load fast.** While a 5.25-inch or 3.5-inch disk is being read or
 written, the machine runs at Maximum speed, and the status bar reads Max with
-a floppy icon. Turn it off on the Disk page in Settings, or with
+a floppy icon. Turn it off on the **Storage** tab in Machine configuration, or with
 `fastFloppies` in a machine's config. For a copy-protected disk that checks
 drive timing, right-click its drive and pick Load at real speed. Casso stores
 that choice for the disk.
@@ -754,14 +754,22 @@ blank tape. The keys, the volume wheel and the counter all work, and the tape's
 name is written on the cassette's label. Detach the recorder from the
 Storage menu, or by right-clicking it, if you don't use tapes.
 
-A consolidated **Settings** sheet holds machine selection and its slots,
+**Machine configuration** (Ctrl+Shift+,) has the machine and its slots,
 emulation speed, disk write mode, floppy sound and mechanism, write protect, the
-theme picker, the CRT controls and printer options, in one non-modal window with
-full keyboard navigation. Preferences persist to
+CRT controls, controllers, and printer options. Selecting a new machine on the
+Machine tab immediately shows that machine's settings on the other tabs.
+**Settings** (Ctrl+,) has the options for Casso itself: updates, the theme,
+screenshots, and the keyboard. Both windows are non-modal, can be open at the
+same time, and have full keyboard navigation. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
-<p align="center"><img src="Assets/feat-settings.png" alt="Settings, Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, under tabs for Slots, Storage, Theme, CRT effects, Printing, Screenshots and Controllers" width="540" /></p>
+<p align="center"><img src="Assets/feat-settings.png" alt="The Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, in the Machine configuration window, beside tabs for Slots, Storage, CRT effects, Controllers, and Printing" width="540" /></p>
+
+Change the menu commands' shortcuts on the **Keyboard** tab in Settings, which
+**F1** also opens. The tab warns about a shortcut that another command or the
+emulated machine uses, and has a button to go back to the defaults. The PC keys
+for Open Apple, Closed Apple, and the two joystick buttons are there too.
 
 Press **F10** to drive the painted chrome from the keyboard: a Tab focus ring
 walks the menu titles and the drive widgets, and never leaks keystrokes through
@@ -822,7 +830,9 @@ soundtracks back.
 ### Printer
 
 A full **Apple ImageWriter II** on a parallel card in slot 1, default on the ][,
-][+, //e and //e Enhanced. `PR#1` lists a BASIC program or `CATALOG`s a disk in
+][+, //e and //e Enhanced, and on port 1 of the //c and //c Plus. Attach it to a
+parallel card or a Super Serial Card on the Slots tab, or to either //c port on
+the Ports tab. `PR#1` lists a BASIC program or `CATALOG`s a disk in
 an original 95-glyph dot-matrix font, and The Print Shop prints banners, signs
 and greeting cards in four-color glory, its command set locked from real byte
 captures.
@@ -842,8 +852,8 @@ printout survives across sessions.
 ### Network
 
 An **Uthernet II** Ethernet card (WIZnet W5100) for the ][, ][+, //e and //e
-Enhanced. It is off by default; turn it on in the **Machine** tab in Settings.
-Its MAC address, LAN access and port forwards are on the new **Network** tab.
+Enhanced. It is off by default; pick it for a slot on the **Slots** tab in
+Machine configuration. Its MAC address, LAN access and port forwards are there too.
 The W5100's TCP and UDP sockets open as Windows sockets on the PC's network.
 Software that uses the chip's raw Ethernet mode, such as IP65 and ADTPro's
 Ethernet client, gets a built-in virtual network: a DHCP server, DNS relayed to
@@ -854,7 +864,7 @@ the Apple II.
 
 A **memory expansion card** is a RAM disk for ProDOS, called `/RAM4` when it is
 in slot 4. On the ][, ][+, //e, and //e Enhanced, pick it on the **Slots** tab
-in Settings, with 256 KB to 8 MB. It runs firmware written for Casso. On the //c
+in Machine configuration, with 256 KB to 8 MB. It runs firmware written for Casso. On the //c
 and //c Plus, choose 256 KB to 1 MB on the **Machine** tab, and the machine's
 ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
 
@@ -863,8 +873,8 @@ ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
 ProDOS dates your files from the PC's clock, through either of two devices:
 
 - A **ThunderClock card** for the ][, ][+, //e and //e Enhanced. Put it in any
-  slot on the **Slots** tab in Settings. ProDOS has a driver for it, so any
-  ProDOS disk works.
+  slot on the **Slots** tab in Machine configuration. ProDOS has a driver for
+  it, so any ProDOS disk works.
 - A **no-slot clock** in the //e, //e Enhanced, //c and //c Plus, on by default.
   ProDOS reads it through a driver on the ProDOS disks Casso supplies and
   creates.
@@ -877,7 +887,8 @@ is wrong. With the no-slot clock's driver, the year is right in every version.
 ### Input
 
 Analog game I/O via the PREAD timer, and a **Map arrows to joystick** mode that
-puts the arrow keys on paddle 0/1 with **X** / **Z** on buttons 0/1, so
+puts the arrow keys on paddle 0/1 with **X** / **Z** on buttons 0/1 (change
+them on the **Keyboard** tab in Settings), so
 *Karateka*, *Choplifter* and *Lode Runner* play from the host keyboard with no
 physical stick. The //e keyboard generates hardware-faithful auto-repeat — initial
 delay, then steady cadence — rather than leaning on host-OS key repeat, so
@@ -887,8 +898,8 @@ Physical game controllers (Xbox controllers, gamepads, joysticks and flight
 sticks) can drive the Apple's paddles and buttons too. Controllers are assigned
 to Player 1 and Player 2 automatically, and each works as a joystick, one or two
 paddles, or an Atari joystick on either jack of a Sirius Joyport on the ][, ][+
-or //e, with profiles for each configured on the **Controllers** page in
-Settings.
+or //e, with profiles for each configured on the **Controllers** tab in
+Machine configuration.
 
 ### Assembler and CLI
 
@@ -993,8 +1004,9 @@ Casso checks for new releases and updates itself in place.
 .\scripts\Build.ps1 -Configuration Release -RunCodeAnalysis
 ```
 
-Each checkout has separate settings, so the walkthroughs in Casso Explorer and
-the debugger open again in a new one. To turn them off for every build:
+Each checkout has separate settings, so the walkthroughs in Casso Explorer, the
+debugger, and the disk inspector open again in a new one. To turn them off for
+every build:
 
 ```powershell
 reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f

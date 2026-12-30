@@ -43,7 +43,6 @@ public:
     static constexpr const wchar_t * kSoundLog    = L"soundlog";
     static constexpr const wchar_t * kSerialLog   = L"seriallog";
     static constexpr const wchar_t * kNetworkLog  = L"networklog";
-    static constexpr const wchar_t * kDriveLog    = L"drivelog";
     static constexpr const wchar_t * kDosLog      = L"doslog";
     static constexpr const wchar_t * kMemoryLog   = L"memorylog";
     static constexpr const wchar_t * kInterruptLog = L"interruptlog";
@@ -57,6 +56,7 @@ public:
     static constexpr const wchar_t * kDataBlocks     = L"datablocks";
     static constexpr const wchar_t * kAutos          = L"autos";
     static constexpr const wchar_t * kLocals         = L"locals";
+    static constexpr const wchar_t * kBasicVariables = L"basicvariables";
     static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
     static constexpr const wchar_t * kSoftStack      = L"softstack";
 
@@ -73,12 +73,14 @@ public:
     static std::wstring               GetViewMenuGroup (const std::wstring & pane);
     static constexpr int              kDevicePanelRank = 310;
 
-    //  A device panel's place among the panels, by its device as the logs are
-    //  ordered: disk, input, video, sound, serial and network, then the rest.
+    //  The section of its submenu a device panel or a log is in, the same
+    //  numbers for both: the machine and its memory, disks, input, video,
+    //  sound, serial and network, then the rest. None for any other pane.
     static int                        GetDevicePanelOrder (const std::string & id);
+    static std::optional<int>         GetLogSection       (const std::wstring & pane);
 
-    //  The BASIC program pane and the tool panes stay closed until each is
-    //  first opened; the open-views text has " open=" and the pane once it
+    //  The BASIC panes and the tool panes stay closed until each is first
+    //  opened; the open-views text has " open=" and the pane once it
     //  is.
     static bool                    IsBasicPane       (const std::wstring & pane);
     static bool                    IsOpenedLater     (const std::wstring & pane);

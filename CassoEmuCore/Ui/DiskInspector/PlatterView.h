@@ -122,7 +122,6 @@ private:
     InspectorViewModel::Point  ToViewPoint (POINT pointPx) const;
 
     PlatterRenderer                   m_renderer;
-    bool                              m_isRendererReady  = false;
     bool                              m_isAlignmentShown = false;
     bool                              m_isSelectionShown = true;
     bool                              m_isPressed        = false;

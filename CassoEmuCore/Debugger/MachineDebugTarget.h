@@ -41,6 +41,7 @@ public:
     bool          TryPeekRom             (Word address, Byte & value) const override;
     bool          TryPoke                (Word address, Byte value) override;
     bool          TryPatch               (Word address, Byte value) override;
+    void          NoteHostFile           (const std::wstring & path) override;
     MemoryRegion  GetRegion              (Word address) const override;
     void          GetMemorySpaces        (std::vector<DebugMemorySpace> & spaces) const override { m_view.GetSpaces (spaces); }
     bool          TrySelectMemorySpace   (const std::string & word) override                   { return m_view.TrySelectSpace (word); }

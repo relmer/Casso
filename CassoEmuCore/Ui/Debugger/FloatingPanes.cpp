@@ -1001,6 +1001,26 @@ void FloatingPanes::HideAll()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FloatingPanes::RelayoutWindows
+//
+//  Lays out each floating window's panes again, after a pane's parts change size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FloatingPanes::RelayoutWindows()
+{
+    for (const auto & entry : m_windows)
+    {
+        entry.second->GetSite().Relayout();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FloatingPanes::PollCaptionDrags
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1340,6 +1360,7 @@ void FloatingPanes::Float (const std::wstring & key)
                                       [this] (const std::wstring & p) { return m_host.CanClosePane (p); });
     window->GetSite().SetOnTearOff   ([this, key] (const std::wstring & p, POINT windowPx) { TearOut (key, p, windowPx); });
 
+    window->SetMiddleButtonUsed    (true);
     window->SetOnContentMouse      ([this, key] (const DxuiMouseEvent & ev) { return RouteMouse (GetActivePane (key), ev); });
     window->SetOnContentKey        ([this, key] (const DxuiKeyEvent & ev)   { return RouteKey   (GetActivePane (key), ev); });
     window->SetOnMappedCommand     ([this, key] (int commandId)             { return RouteCommand (GetActivePane (key), commandId); });

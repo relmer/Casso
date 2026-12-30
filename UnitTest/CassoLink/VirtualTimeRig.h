@@ -26,7 +26,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStreamFactory.h"
 #include "EmulatedCassetteAudio.h"
-#include "HayesModem.h"
+#include "LineModem.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "VirtualTimeLine.h"
 #include "VirtualTimeUdpStream.h"
@@ -217,7 +217,7 @@ struct VirtualTimeRig
 
         VirtualTimeLine  * line       = nullptr;
         TestMachine      * machine    = nullptr;
-        HayesModem       * modem      = nullptr;   // with Medium::Modem
+        LineModem        * modem      = nullptr;   // with Medium::Modem
         FakeHostNetwork  * network    = nullptr;   // with Medium::Network
         Medium             medium     = Medium::Serial;
         DWORD              mostBaud   = 0;         // the fastest speed the PC's port opens at, or 0 for any
@@ -429,7 +429,7 @@ struct VirtualTimeRig
     TestMachine                        & machine;
     VirtualTimeLine                      line;
     Streams                              streams;
-    HayesModem                           modem;
+    LineModem                            modem;
     InMemoryCassoLinkFolder              folder;
     FakeDiskFileIo                       fileIo;
     Sink                                 sink;

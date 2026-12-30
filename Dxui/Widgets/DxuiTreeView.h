@@ -88,6 +88,23 @@ struct DxuiTreeNode
 };
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView
+//
+//  Items in several levels, one label each, with an optional icon and check
+//  box, such as Casso Explorer's folders.
+//
+//  Use it for a hierarchy with no columns. For rows with columns use
+//  DxuiListView: groups for one level of headings, tree rows for more, or for
+//  a parent row with values in the columns. docs/dxui-controls.md lists the
+//  other controls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
 class DxuiTreeView : public IDxuiControl
 {
 public:

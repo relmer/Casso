@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DisassemblyCells.h"
@@ -13,6 +14,7 @@
 #include "Ui/Debugger/Panes/HeatRangesPane.h"
 #include "Ui/Debugger/Panes/ProfilerPane.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
+#include "Ui/Debugger/Panes/SourcePane.h"
 #include "resource.h"
 
 
@@ -99,6 +101,21 @@ RECT DebuggerWindow::GetWalkthroughAreaRect (DebuggerArea area)
     {
         rect = m_commandBar->GetBounds();
     }
+    else if (area == DebuggerArea::StepCommands || area == DebuggerArea::ReverseCommands || area == DebuggerArea::ReverseRun || area == DebuggerArea::HistoryStatus)
+    {
+        rect   = GetCommandPartRect (area);
+        isPart = true;
+    }
+    else if (area == DebuggerArea::StepBy)
+    {
+        rect   = (m_statusBar != nullptr && m_statusBar->IsVisible()) ? m_statusBar->GetFieldRect (kStatusStep) : rect;
+        isPart = true;
+    }
+    else if (area == DebuggerArea::SourceLine || area == DebuggerArea::SourceHeat)
+    {
+        rect   = GetSourcePartRect (area);
+        isPart = true;
+    }
     else if (area == DebuggerArea::Timeline && !m_timelineHost.IsFloating() && m_timelineBar->IsVisible())
     {
         rect = m_timelineBar->GetBounds();
@@ -148,6 +165,105 @@ bool DebuggerWindow::IsPaneGroupRect (const std::wstring & pane, const RECT & re
 
 
     return !pane.empty() && m_dockSite->TryGetPaneGroupRect (pane, group) && EqualRect (&group, &rect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetCommandPartRect
+//
+//  The status bar's history field, or the command bar's step or reverse
+//  buttons, passing over any that are in its overflow menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DebuggerWindow::GetCommandPartRect (DebuggerArea area)
+{
+    static constexpr int  s_kStep[]    = { DebuggerCommands::kStepInto, DebuggerCommands::kStepOver, DebuggerCommands::kStepOut };
+    static constexpr int  s_kRun[]     = { DebuggerCommands::kReverseContinue };
+    static constexpr int  s_kReverse[] = { DebuggerCommands::kStepBackInto, DebuggerCommands::kStepBackOver, DebuggerCommands::kStepBackOut, DebuggerCommands::kReverseContinue };
+    std::span<const int>  ids          = s_kReverse;
+    RECT                  rect         = {};
+    RECT                  button       = {};
+
+
+
+    if (area == DebuggerArea::HistoryStatus)
+    {
+        return (m_statusBar != nullptr && m_statusBar->IsVisible()) ? m_statusBar->GetFieldRect (kStatusHistory) : rect;
+    }
+
+    if (m_barHost.IsFloating() || !m_commandBar->IsVisible())
+    {
+        return rect;
+    }
+
+    if (area == DebuggerArea::StepCommands)
+    {
+        ids = s_kStep;
+    }
+    else if (area == DebuggerArea::ReverseRun)
+    {
+        ids = s_kRun;
+    }
+
+    for (int id : ids)
+    {
+        if (m_commandBar->TryGetEntryRect (id, button))
+        {
+            UnionRect (&rect, &rect, &button);
+        }
+    }
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetSourcePartRect
+//
+//  A line of a docked source document, or its toolbar's Show heat button.
+//  Where that part isn't drawn, the whole pane group.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DebuggerWindow::GetSourcePartRect (DebuggerArea area)
+{
+    std::wstring          pane     = GetWalkthroughPane (area);
+    SourceDocumentPane  & document = m_sources->GetDocument (m_sources->GetActive());
+    DxuiToolbar         * bar      = document.GetBar();
+    RECT                  rect     = {};
+    bool                  isDrawn  = false;
+
+
+
+    if (!IsPaneShown (pane) || m_floating->Contains (pane))
+    {
+        return rect;
+    }
+
+    if (area == DebuggerArea::SourceLine)
+    {
+        isDrawn = document.GetModel().TryGetCardLineRect (rect);
+    }
+    else
+    {
+        isDrawn = bar != nullptr && bar->IsVisible() && bar->TryGetEntryRect (SourceDocumentPane::kHeatEntry, rect);
+    }
+
+    if (!isDrawn && !m_dockSite->TryGetPaneGroupRect (pane, rect))
+    {
+        rect = {};
+    }
+
+    return rect;
 }
 
 
@@ -571,7 +687,7 @@ std::wstring DebuggerWindow::GetWalkthroughPane (DebuggerArea area) const
 
 
 
-    if (area == DebuggerArea::Source && m_sources->IsOpen (m_sources->GetActive()))
+    if (pane == DebuggerLayout::kSource && m_sources->IsOpen (m_sources->GetActive()))
     {
         pane = DebuggerLayout::GetSourcePaneId (m_sources->GetActive());
     }
@@ -687,6 +803,11 @@ void DebuggerWindow::SaveWalkthroughFronts()
         {
             m_walkthroughClosed.push_back (each->GetId());
         }
+
+        if (DebuggerLayout::IsOpenedLater (each->GetId()) && !m_basicOpened.contains (each->GetId()))
+        {
+            m_walkthroughUnopened.push_back (each->GetId());
+        }
     }
 }
 
@@ -725,7 +846,7 @@ void DebuggerWindow::BringWalkthroughArea (DebuggerArea area)
     m_floating->SetOnlyShown (pane.empty() ? std::vector<std::wstring>() : std::vector<std::wstring> { pane });
 
     //  The profiler's demonstrations open and close it.
-    if (content != nullptr && !IsPaneShown (pane) && area != DebuggerArea::Source && pane != DebuggerLayout::kProfiler)
+    if (content != nullptr && !IsPaneShown (pane) && GetSourceSlotOf (pane) < 0 && pane != DebuggerLayout::kProfiler)
     {
         SaveWalkthroughFronts();
         ShowPane (pane, false);
@@ -845,7 +966,20 @@ void DebuggerWindow::RestoreWalkthroughTabs()
         }
     }
 
+    //  A pane the walkthrough opened first is not one the user closed.
+    for (const std::wstring & pane : m_walkthroughUnopened)
+    {
+        m_basicOpened.erase (pane);
+        m_closedPanes.erase (pane);
+    }
+
+    if (!m_walkthroughUnopened.empty())
+    {
+        SaveLayout();
+    }
+
     m_walkthroughClosed.clear();
+    m_walkthroughUnopened.clear();
 
     for (const std::wstring & pane : m_walkthroughFronts)
     {
@@ -884,6 +1018,15 @@ void DebuggerWindow::RunWalkthroughDemo (DebuggerDemo demo)
 
 
     EndByteMenuDemo();
+    m_code->SetSourceDemo (demo == DebuggerDemo::SourceRows);
+
+    if (demo == DebuggerDemo::SourceRows)
+    {
+        EndZoomDemo();
+        EndRangeSetDemo();
+        EndPaneDemos();
+        return;
+    }
 
     if (demo == DebuggerDemo::OpenMenu || demo == DebuggerDemo::OpenProfiler || demo == DebuggerDemo::FlameGraph)
     {
@@ -965,6 +1108,7 @@ void DebuggerWindow::EndWalkthroughDemo()
     EndZoomDemo();
     EndRangeSetDemo();
     EndPaneDemos();
+    m_code->SetSourceDemo (false);
 }
 
 
@@ -1476,7 +1620,7 @@ void DebuggerWindow::NoteWalkthroughPane (const std::wstring & pane)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::HeatMap);
     }
-    else if (pane == DebuggerLayout::kBasicProgram)
+    else if (pane == DebuggerLayout::kBasicProgram || pane == DebuggerLayout::kBasicVariables)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::BasicProgram);
     }
@@ -1488,19 +1632,4 @@ void DebuggerWindow::NoteWalkthroughPane (const std::wstring & pane)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::Logs);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::GetWalkthroughMachine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DebuggerWindow::GetWalkthroughMachine()
-{
-    return (m_latest.Get() != nullptr) ? TextEncoding::NarrowToWide (m_latest.Get()->machineDisplayName) : std::wstring();
 }

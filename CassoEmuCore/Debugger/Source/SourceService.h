@@ -69,7 +69,7 @@ class SourceService
 public:
     SourceService (IFileSystem & files, SourcePathList & paths) : m_files (files), m_paths (paths) {}
 
-    //  `programKey` is the SHA-1 of the debug file's text.
+    //  `programKey` is the debug file's path.
     SourceLookup  Find          (const DebugSourceFile & record, const std::wstring & debugFilePath,
                                  const std::string & programKey);
 

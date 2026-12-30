@@ -97,6 +97,7 @@ HRESULT RetainedMedia::SeatMedia (int slot, int drive, uint64_t mediaId, bool & 
         {
             m_watches.EndWatching (slot, drive);
             RetireBay (entry);
+            entry.removedPath.clear();
         }
 
         outChanged = true;
@@ -288,7 +289,7 @@ void RetainedMedia::RetireBay (Entry & entry)
     }
 
     entry.image.reset();
-    entry.path.clear();
+    entry.removedPath    = std::exchange (entry.path, string());
     entry.mounted        = false;
     entry.salvageOffered = false;
     entry.isOutOfDrive   = false;

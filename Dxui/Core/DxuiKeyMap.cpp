@@ -206,6 +206,10 @@ std::wstring DxuiKeyMap::GetKeyName (WPARAM vk)
         case VK_OEM_PLUS:  name = L"+";         break;
         case VK_OEM_MINUS: name = L"-";         break;
         case VK_OEM_3:     name = L"`";         break;
+        case VK_MULTIPLY:  name = L"Num *";     break;
+        case VK_ADD:       name = L"Num +";     break;
+        case VK_SUBTRACT:  name = L"Num -";     break;
+        case VK_DIVIDE:    name = L"Num /";     break;
         default:           name = L"Key " + std::to_wstring (vk); break;
         }
     }

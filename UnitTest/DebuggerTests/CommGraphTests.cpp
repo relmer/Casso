@@ -4,6 +4,7 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
+#include "Ui/Debugger/Panes/EventLogText.h"
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -76,18 +77,20 @@ namespace DebuggerTests
         TEST_METHOD (AnEventWithARate_HasBitsOfThatLength)
         {
             constexpr double       kBaud  = 230'400.0;
-            std::vector<IoLogRow>  rows   = { MakeSerial (IoEventKind::SerialSent, 20'000, 0x01, 0) };
+            constexpr uint64_t     kSent  = 20'000;
+            constexpr uint64_t     kNear  = 100;     // a graph of a longer time has a byte at this rate in one piece
+            std::vector<IoLogRow>  rows   = { MakeSerial (IoEventKind::SerialSent, kSent, 0x01, 0) };
             std::vector<CommLane>  lanes;
             double                 perBit = CommGraph::kCpuClockHz / kBaud;
 
 
 
             rows[0].event.baud = (uint32_t) kBaud;
-            CommGraph::BuildSerial (rows, 0, kStart, kEnd, lanes);
+            CommGraph::BuildSerial (rows, 0, kSent - kNear, kSent + kNear, lanes);
 
-            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, 20'000 + (uint64_t) (0.5 * perBit)).find (L"start bit"), L"the start bit");
-            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, 20'000 + (uint64_t) (1.7 * perBit)).find (L"data bit 0"), L"the first data bit");
-            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, 20'000 + (uint64_t) (9.6 * perBit)).find (L"stop bit"), L"the stop bit");
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (0.5 * perBit)).find (L"start bit"), L"the start bit");
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (1.7 * perBit)).find (L"data bit 0"), L"the first data bit");
+            Assert::AreNotEqual (std::wstring::npos, LaneTip (lanes, CommGraph::kTxd, kSent + (uint64_t) (9.6 * perBit)).find (L"stop bit"), L"the stop bit");
         }
 
 
@@ -168,7 +171,7 @@ namespace DebuggerTests
             std::wstring           tip;
             uint64_t               start   = 20'000;
             uint64_t               end     = start + (uint64_t) std::llround (10.0 * PerBit());
-            uint32_t               txd     = FlameGraphView::GetRoutineColor (CommGraph::kTxd);
+            uint32_t               txd     = CommSignalGraph::GetLaneColor (CommGraph::kTxd);
             size_t                 edges   = 0;
 
 
@@ -193,6 +196,138 @@ namespace DebuggerTests
         }
 
 
+        //  Sent is warmer than received: more red than blue, and the other
+        //  way round.
+        TEST_METHOD (SentIsWarmAndReceivedIsCool)
+        {
+            auto  getWarmth = [] (uint32_t argb) { return (int) ((argb >> 16) & 0xFF) - (int) (argb & 0xFF); };
+
+
+
+            Assert::IsTrue (getWarmth (CommSignalGraph::GetSentColor())     > 0);
+            Assert::IsTrue (getWarmth (CommSignalGraph::GetReceivedColor()) < 0);
+        }
+
+
+        //  A cycle's time is worked out from the row nearest the span's start,
+        //  and a span is a time, with its bit times at a known baud rate.
+        TEST_METHOD (TheGraphsUnitsAreTimes)
+        {
+            constexpr uint64_t     kWallTime = 133'500'000'000'000'000;
+            constexpr uint64_t     kSecond   = 10'000'000;
+            IoLogRow               near_     = MakeSerial (IoEventKind::SerialSent, kStart, 'A', 0);
+            IoLogRow               far_      = MakeSerial (IoEventKind::SerialSent, kStart + 50 * CommGraph::kCpuClockHz, 'A', 0);
+            CommTimeScale          scale;
+            std::vector<CommLane>  lanes;
+
+
+
+            near_.wallTime = kWallTime;
+            far_.wallTime  = kWallTime + 500 * kSecond;
+            scale          = CommGraph::FindTimeScale ({ near_, far_ }, false, 0, kStart, kEnd);
+
+            Assert::AreEqual (EventLogText::FormatTime (kWallTime + kSecond), CommGraph::FormatTime (kStart + CommGraph::kCpuClockHz, scale));
+            Assert::AreEqual (Acia6551::GetBaudRate (near_.event.control & Acia6551::kControlBaudMask), scale.baud);
+            Assert::IsTrue   (CommGraph::FormatTime (kStart, CommTimeScale()).empty(), L"no row with a time");
+
+            Assert::AreEqual (std::wstring (L"2.00 s"),                        CommGraph::FormatSpan (2 * CommGraph::kCpuClockHz, CommTimeScale()));
+            Assert::AreEqual (std::wstring (L"19.6 ms"),                       CommGraph::FormatSpan (20'000, CommTimeScale()));
+            Assert::AreEqual (std::wstring (L"100.0 ms, 960 bits at 9600 baud"), CommGraph::FormatSpan (CommGraph::kCpuClockHz / 10, { {}, 9600.0 }));
+
+            Assert::AreEqual (std::wstring (L"2 min 5 s"), CommGraph::FormatSpan (125 * (uint64_t) CommGraph::kCpuClockHz, CommTimeScale()));
+            Assert::AreEqual (std::wstring (L"1 h 1 min"), CommGraph::FormatSpan (3661 * (uint64_t) CommGraph::kCpuClockHz, { {}, 9600.0 }), L"with no bit times for so long");
+
+            CommGraph::BuildSerial ({ near_ }, 0, kStart, kEnd, lanes);
+            Assert::IsTrue (CommGraph::GetTip (lanes, {}, kStart, scale).starts_with (EventLogText::FormatTime (kWallTime) + L", cycle "));
+        }
+
+
+        //  The pointer's line crosses every lane, and is gone once the pointer
+        //  is. In the tip, a line that is on is in its color in the graph, and
+        //  one that is off or at rest is dimmed.
+        TEST_METHOD (ThePointersLineCrossesTheLanesAndTheTipColorsWhatIsOn)
+        {
+            CassoTheme             theme   = CassoTheme::MakeSkeuomorphic();
+            CommSignalGraph        graph;
+            DxuiDpiScaler          scaler;
+            std::vector<CommLane>  lanes;
+            std::vector<uint32_t>  colors;
+            int                    x       = CommSignalGraph::kLabelDip + 500;
+            auto                   count   = [&]
+            {
+                MockDxuiPainter        painter;
+                MockDxuiTextRenderer   text;
+
+
+
+                graph.Paint (painter, text, theme);
+
+                return std::ranges::count_if (painter.Calls(), [&] (const RecordedPaintCall & call)
+                {
+                    return call.kind == RecordedPaintKind::FillRect && call.argb == theme.PlayheadHoverLine() && call.x == (float) x &&
+                           call.y == 0.0f && call.height == (float) (CommGraph::kSerialLaneCount * CommSignalGraph::kLaneDip);
+                });
+            };
+
+
+
+            scaler.SetDpi (96);
+            CommGraph::BuildSerial ({ MakeSerial (IoEventKind::SerialLines, kStart - 5'000, 0, IoEventLog::kLineDtr) }, 0, kStart, kEnd, lanes);
+
+            graph.SetLanes (lanes, std::vector<bool> (CommGraph::kSerialLaneCount, true), kStart, kEnd, false);
+            graph.Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, graph.GetHeightDip() }, scaler);
+
+            Assert::AreEqual ((ptrdiff_t) 0, count());
+            Assert::IsTrue   (graph.SetPointer (x));
+            Assert::IsFalse  (graph.SetPointer (x), L"no move, no repaint");
+            Assert::AreEqual ((ptrdiff_t) 1, count());
+            Assert::IsTrue   (graph.SetPointer (std::nullopt));
+            Assert::AreEqual ((ptrdiff_t) 0, count());
+
+            colors = graph.GetTipColors (POINT { x, 2 }, theme);
+
+            Assert::AreEqual ((size_t) CommGraph::kSerialLaneCount + 1, colors.size(), L"the cycle, then each lane");
+            Assert::AreEqual (0u, colors[0]);
+            Assert::AreEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kTxd], L"no byte is being sent");
+            Assert::AreEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kRts], L"RTS is off");
+            Assert::AreNotEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kDtr], L"DTR is on");
+        }
+
+
+        //  In each theme, the colors of the lines that are on can be read on
+        //  the tip. A dimmed line can too, at well under the contrast of the
+        //  tip's text.
+        TEST_METHOD (TheTipsColorsCanBeReadInEveryTheme)
+        {
+            for (const CassoTheme & theme : { CassoTheme::MakeSkeuomorphic(), CassoTheme::MakeDarkModern(), CassoTheme::MakeRetroTerminal(), CassoTheme::MakePhosphor() })
+            {
+                CommSignalGraph        graph;
+                DxuiDpiScaler          scaler;
+                std::vector<CommLane>  lanes;
+                std::vector<uint32_t>  colors;
+                float                  off     = DxuiColor::ComputeContrastRatio (CommSignalGraph::GetDimmedTipColor (theme), theme.TooltipBackground());
+
+
+
+                scaler.SetDpi (96);
+                CommGraph::BuildSerial ({ MakeSerial (IoEventKind::SerialLines, kStart - 5'000, 0, 0xFF) }, 0, kStart, kEnd, lanes);
+
+                graph.SetLanes (lanes, std::vector<bool> (CommGraph::kSerialLaneCount, true), kStart, kEnd, false);
+                graph.Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, graph.GetHeightDip() }, scaler);
+
+                colors = graph.GetTipColors (POINT { CommSignalGraph::kLabelDip + 500, 2 }, theme);
+
+                for (size_t lane = CommGraph::kRts; lane < CommGraph::kSerialLaneCount; lane++)
+                {
+                    Assert::IsTrue (DxuiColor::ComputeContrastRatio (colors[1 + lane], theme.TooltipBackground()) >= 4.5f, L"a line that is on");
+                }
+
+                Assert::IsTrue (off >= 3.0f, L"a dimmed line can be read");
+                Assert::IsTrue (off < 0.6f * DxuiColor::ComputeContrastRatio (theme.TooltipForeground(), theme.TooltipBackground()), L"and is dimmer than the tip's text");
+            }
+        }
+
+
         //  $00 sent is nine space bits in a row and a mark stop bit: one edge
         //  down at the start bit and one up at the stop bit, with no return
         //  to mark between the space bits.
@@ -206,7 +341,7 @@ namespace DebuggerTests
             std::vector<CommLane>  lanes;
             uint64_t               start   = 20'000;
             uint64_t               end     = start + (uint64_t) std::llround (12.0 * PerBit());
-            uint32_t               txd     = FlameGraphView::GetRoutineColor (CommGraph::kTxd);
+            uint32_t               txd     = CommSignalGraph::GetLaneColor (CommGraph::kTxd);
             size_t                 edges   = 0;
 
 
@@ -237,7 +372,7 @@ namespace DebuggerTests
             MockDxuiTextRenderer   text;
             DxuiDpiScaler          scaler;
             std::vector<CommLane>  lanes;
-            uint32_t               dtr     = FlameGraphView::GetRoutineColor (CommGraph::kDtr);
+            uint32_t               dtr     = CommSignalGraph::GetLaneColor (CommGraph::kDtr);
             size_t                 edges   = 0;
             size_t                 levels  = 0;
 
@@ -284,6 +419,43 @@ namespace DebuggerTests
             Assert::IsTrue   (LaneTip (lanes, 0, 25'000).ends_with (L"Socket 0: TCP, open"));
             Assert::IsTrue   (LaneTip (lanes, 0, 45'000).ends_with (L"Socket 0: TCP, connected; 5 bytes sent, 0 received"));
             Assert::AreEqual ((size_t) 1, lanes[0].marks.size());
+        }
+
+
+        //  A connection to an address from a DNS answer has the name the program
+        //  looked up, and one to another address has the address.
+        TEST_METHOD (ASocketsLaneHasTheHostAndPort)
+        {
+            using R = W5100Registers;
+
+            static constexpr Byte  kAnswer[] = { 10, 0, 2, 3, 0, 53, 0, 47,
+                                                 0, 1, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0,
+                                                 3, 'b', 'b', 's', 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1,
+                                                 0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 215, 14 };
+            std::vector<CommLane>  lanes;
+            std::vector<IoLogRow>  rows (7);
+
+
+
+            rows[0].event = { .cycle = 11'000, .kind = IoEventKind::SocketReceived, .chip = 3, .length = (uint16_t) std::size (kAnswer) };
+            rows[0].data  = std::make_shared<std::vector<Byte>> (std::begin (kAnswer), std::end (kAnswer));
+            rows[1].event = { .cycle = 20'000, .kind = IoEventKind::NetworkCommand, .chip = 0, .reg = R::kProtocolTcp, .value = R::kCmdConnect, .length = 80, .block = 0x5DB8D70E };
+            rows[2].event = { .cycle = 20'000, .kind = IoEventKind::SocketState,    .chip = 0, .reg = R::kSockInit,    .value = R::kSockEstablished };
+            rows[3].event = { .cycle = 21'000, .kind = IoEventKind::NetworkCommand, .chip = 1, .reg = R::kProtocolTcp, .value = R::kCmdConnect, .length = 23, .block = 0x0A000202 };
+            rows[4].event = { .cycle = 21'000, .kind = IoEventKind::SocketState,    .chip = 1, .reg = R::kSockInit,    .value = R::kSockSynSent };
+            rows[5].event = { .cycle = 22'000, .kind = IoEventKind::NetworkCommand, .chip = 2, .reg = R::kProtocolUdp, .value = R::kCmdOpen, .length = 68 };
+            rows[6].event = { .cycle = 22'000, .kind = IoEventKind::SocketState,    .chip = 2, .reg = R::kSockClosed,  .value = R::kSockUdp };
+
+            CommGraph::BuildNetwork (rows, kStart, kEnd, lanes);
+
+            Assert::AreEqual (std::wstring (L"Socket 0: bbs.example.com:80"), lanes[0].label);
+            Assert::AreEqual (std::wstring (L"Socket 1: 10.0.2.2:23"),        lanes[1].label);
+            Assert::AreEqual (std::wstring (L"Socket 2: port 68"),            lanes[2].label);
+            Assert::AreEqual (std::wstring(),                                 lanes[3].label);
+
+            Assert::IsTrue (LaneTip (lanes, 0, 15'000).ends_with (L"Socket 0: TCP, open"), L"before the connection");
+            Assert::IsTrue (LaneTip (lanes, 0, 25'000).ends_with (L"Socket 0: TCP, connected, bbs.example.com:80"));
+            Assert::IsTrue (LaneTip (lanes, 1, 25'000).ends_with (L"Socket 1: TCP, connecting, 10.0.2.2:23"));
         }
     };
 }

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
@@ -44,6 +45,37 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
 void PaneMenuRows::AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items)
 {
     items.push_back ({ std::format (L"Find what wrote ${:04X}", address), [&latest, &commands, address] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode())); } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaneMenuRows::AddKeepFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PaneMenuRows::AddKeepFor (const LatestSnapshot & latest, const std::vector<ProjectLevel> & current, const MoveFn & move, PaneMenuItems & items)
+{
+    const ProjectData  * projects = (latest.Get() != nullptr) ? latest.Get()->projects.get() : nullptr;
+
+
+
+    if (projects == nullptr || projects->levels.size() < 2 || current.empty())
+    {
+        return;
+    }
+
+    for (const ProjectData::Entry & entry : projects->levels)
+    {
+        ProjectLevel  level = entry.level;
+        bool          isAll = std::ranges::all_of (current, [level] (ProjectLevel each) { return each == level; });
+        std::wstring  label = ProjectLevelText::GetChoiceText (level);
+
+        items.push_back ({ PaneMenu::MakeInSubmenu (ProjectLevelText::s_kpszKeepFor, isAll ? PaneMenu::MakeChecked (label) : label), [move, level] { move (level); } });
+    }
 }
 
 

@@ -1050,7 +1050,8 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("$0B"), FindRow (Snapshot (*port1), "Command").value, L"port 1 is $C098");
             Assert::AreEqual (std::string ("$00"), FindRow (Snapshot (*port2), "Command").value, L"port 2 is not");
-            Assert::AreEqual (std::string ("loopback plug"), FindRow (Snapshot (*port1), "Attachment").value);
+            Assert::AreEqual (std::string ("ImageWriter II, ready"), FindRow (Snapshot (*port1), "Attachment").value, L"the ImageWriter II on port 1 as shipped");
+            Assert::AreEqual (std::string ("none"),     FindRow (Snapshot (*port2), "Attachment").value, L"and nothing on port 2");
         }
 
 
@@ -1071,7 +1072,6 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual (std::string ("Apple //c"), iicInfo.displayName);
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: SW1, the first block of DIP switches"), Describe (cardInfo, 0xC0A1));
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: 6551 status register; a write resets the chip"), Describe (cardInfo, 0xC0A9));
             Assert::AreEqual (std::string ("Uthernet II, slot 3: W5100 mode register"), Describe (cardInfo, 0xC0B4));
@@ -1403,7 +1403,7 @@ namespace DebuggerTests
             drive.WriteByte (XebecS1410::kCmdRead);
 
             Assert::AreEqual (std::string ("command"), getRow ("Phase"));
-            Assert::AreEqual (std::string ("$08"),     getRow ("Command"));
+            Assert::AreEqual (std::string ("$08 read"), getRow ("Command"));
         }
 
 
@@ -1495,17 +1495,18 @@ namespace DebuggerTests
         //  card, which the //e's MMU panel covers.
         TEST_METHOD (TheBuiltInDevicesHavePanels)
         {
-            TestMachine               iie  ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
-            TestMachine               iic  ("Apple2c",         TestMachine::Slots::AsShipped);
-            TestMachine               plus ("Apple2Plus",      TestMachine::Slots::AsShipped);
-            std::vector<std::string>  iieIds = GetIds (iie);
+            TestMachine                   iie     ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
+            TestMachine                   iic     ("Apple2c",         TestMachine::Slots::AsShipped);
+            std::unique_ptr<TestMachine>  plus    = std::make_unique<TestMachine> ("Apple2Plus", TestMachine::Slots::AsShipped);
+            std::vector<std::string>      iieIds  = GetIds (iie);
+            std::vector<std::string>      plusIds = GetIds (*plus);
 
 
 
             Assert::IsTrue  (Contains (iieIds,        "speaker"),       L"the //e's speaker");
-            Assert::IsTrue  (Contains (GetIds (plus), "game"),          L"the ][+'s game port");
+            Assert::IsTrue  (Contains (plusIds,       "game"),          L"the ][+'s game port");
             Assert::IsTrue  (Contains (GetIds (iic),  "mouse"),         L"the //c's mouse");
-            Assert::IsTrue  (Contains (GetIds (plus), "language-card"), L"a ][+ shows its language card");
+            Assert::IsTrue  (Contains (plusIds,       "language-card"), L"a ][+ shows its language card");
             Assert::IsFalse (Contains (iieIds,        "language-card"), L"the //e's MMU panel covers it");
             Assert::IsFalse (Contains (iieIds,        "hard-disks"),    L"no hard disk card, no panel");
         }

@@ -125,6 +125,7 @@ private:
     static int       GetPatternBit   (int index);
     static HostTime  DecodeRegisters (const Registers & registers);
 
+    HostTime  AddOffset      (const HostTime & host) const;
     void      Lock           ();
     void      AccessLocked   (bool isRead, int bit);
     Byte      AccessUnlocked (bool isRead, int bit, Byte romByte);

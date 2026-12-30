@@ -235,6 +235,10 @@ public:
 
     void     Shutdown           ();
 
+    //  Called by the window that owns the device, around replacing it.
+    void     OnDeviceLost       ();
+    void     OnDeviceRestored   (ID3D11Device * device, ID3D11DeviceContext * context);
+
     //
     //  Show the popup with the supplied parameters. Computes the
     //  final placement (flipping if requested when the placed rect
@@ -501,6 +505,7 @@ private:
     HRESULT      EnsureWindowClass         ();
     HRESULT      CreateHwndAndComposition  (const RECT & placedRectScreenPx);
     void         ShowDrawn                 ();
+    HRESULT      CreateSwapChain           (int widthPx, int heightPx);
     HRESULT      CreateComposition         (int widthPx, int heightPx);
     void         SetCompositionSize        (int widthPx, int heightPx);
     void         ApplyAcrylic              ();

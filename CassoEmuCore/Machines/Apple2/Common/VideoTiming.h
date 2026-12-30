@@ -29,6 +29,7 @@ class VideoTiming final : public IVideoTiming, public IMachineState
 public:
     static constexpr uint32_t   kCyclesPerScanline   = 65;
     static constexpr uint32_t   kScanlinesPerFrame   = 262;
+    static constexpr uint32_t   kBlankCyclesPerLine  = 25;      // at the start of a line
     static constexpr uint32_t   kCyclesPerFrame      = kCyclesPerScanline * kScanlinesPerFrame;
     static constexpr uint32_t   kVblankStartScanline = 192;
     static constexpr uint32_t   kVblankStartCycle    = kVblankStartScanline * kCyclesPerScanline;

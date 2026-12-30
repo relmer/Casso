@@ -212,7 +212,7 @@ std::vector<std::vector<DxuiListView::Cell>> DiagnosticsPane::MakeRows (const Di
         {
             rows.push_back ({ { L"  " + TextEncoding::NarrowToWide (row.label) },
                               MakeValueCell (row),
-                              MakeBitsCell (row.bits) });
+                              MakeBitsCell (row) });
 
             rows.back()[0].tip = TextEncoding::NarrowToWide (row.tip);
             rows.back()[1].tip = rows.back()[0].tip;
@@ -267,24 +267,26 @@ DxuiListView::Cell DiagnosticsPane::MakeValueCell (const DiagnosticsRow & row)
 //  DiagnosticsPane::MakeBitsCell
 //
 //  The state of each bit is its name's color, so the decode reads at a glance
-//  and every name keeps its place as bits change.
+//  and no name moves when a bit changes. The gap is wider when a name is more
+//  than one word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiListView::Cell DiagnosticsPane::MakeBitsCell (const std::vector<DiagnosticsBit> & bits)
+DxuiListView::Cell DiagnosticsPane::MakeBitsCell (const DiagnosticsRow & row)
 {
-    DxuiListView::Cell  cell;
+    const wchar_t       * gap = row.HasPhraseBits() ? L"    " : L" ";
+    DxuiListView::Cell    cell;
 
 
 
-    for (const DiagnosticsBit & bit : bits)
+    for (const DiagnosticsBit & bit : row.bits)
     {
         std::wstring  name  = TextEncoding::NarrowToWide (bit.name);
         int           first = 0;
 
         if (!cell.text.empty())
         {
-            cell.text += L' ';
+            cell.text += gap;
         }
 
         first      = (int) cell.text.size();

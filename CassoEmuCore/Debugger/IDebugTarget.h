@@ -82,8 +82,8 @@ struct DebugMachineInfo
     //  of its system ROM.
     std::string                         machineId;
 
-    //  The model's name for a person, as "Apple //e".
-    std::string                         displayName;
+    //  Whether the machine has aux RAM or a language card.
+    bool                                hasBankedMemory = false;
 };
 
 //  The Disk II controller's state, read from its getters, never through the
@@ -168,6 +168,11 @@ public:
     //  A memory window's edit: RAM as a write, ROM into the image the CPU
     //  reads from, I/O refused.
     virtual bool                TryPatch          (Word address, Byte value) = 0;
+
+    //  A program was loaded into memory from a host file, which starts its
+    //  level of the debug project.
+    virtual void                NoteHostFile      (const std::wstring & path) { (void) path; }
+
     virtual MemoryRegion        GetRegion         (Word address) const = 0;
     virtual Byte                ReadIo            (Word address) = 0;
     virtual void                WriteIo           (Word address, Byte value) = 0;

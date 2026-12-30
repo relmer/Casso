@@ -355,6 +355,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // history is found by its path. History starts again after the change.
     if (isSaved)
     {
+        m_machine.GetHostInput().DeferFileChanges();
         m_debugger->GetHistory().StopRecording();
     }
 
@@ -385,6 +386,11 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     if (isDiscard || isSaved)
     {
         m_debugger->GetHistory().StartRecording();
+    }
+
+    if (isSaved)
+    {
+        m_machine.GetHostInput().RecordDeferredFileChanges();
     }
 }
 
@@ -500,7 +506,8 @@ void EmulatorShell::CancelInstall()
 //  ConfigureNetworkCard
 //
 //  LAN access and port forwards apply to the running card; a forward whose
-//  host port cannot be opened is reported as a notice.
+//  host port cannot be opened is reported as a notice. The MAC address is a
+//  label the chip doesn't read, so the running config gets every setting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -514,6 +521,8 @@ void EmulatorShell::ConfigureNetworkCard (const NetworkCardSettings & settings)
     {
         return;
     }
+
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetNetworkCard (card->GetSlot(), settings); });
 
     card->ApplySettings (settings);
 
@@ -529,25 +538,26 @@ void EmulatorShell::ConfigureNetworkCard (const NetworkCardSettings & settings)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReportUthernetListenFailures
+//  ReportListenProblems
 //
-//  The network card's infobar text: the ports deferred until the firewall
-//  admits them, the listeners moved to a later port, and the ports the guest
+//  The network infobar's text: the Uthernet II's and the serial attachments'
+//  ports deferred until the firewall admits them, the listeners moved to a later port, and the ports the guest
 //  cannot listen on, with the machine's serial connector when that connector
 //  has the port. Passed to the infobar only when it changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::ReportUthernetListenFailures()
+void EmulatorShell::ReportListenProblems()
 {
-    UthernetCard *                                 card     = m_machine.GetRefs().uthernet;
+    UthernetCard *                                 card           = m_machine.GetRefs().uthernet;
     std::vector<W5100SocketBridge::ListenFailure>  failures;
     std::vector<W5100SocketBridge::MovedListen>    moved;
     std::vector<FirewallPort>                      deferred;
+    std::vector<FirewallPort>                      serialDeferred = m_machine.GetConnectors().GetDeferredPorts();
     std::wstring                                   text;
     std::wstring                                   serialText;
     std::wstring                                   sentence;
-    int                                            serial   = 0;
+    int                                            serial         = 0;
 
 
 
@@ -558,7 +568,11 @@ void EmulatorShell::ReportUthernetListenFailures()
         deferred = card->GetDeferredPorts();
     }
 
-    text = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, deferred);
+    m_machine.GetConnectors().PublishOpenedPorts();
+    deferred.insert (deferred.end(), serialDeferred.begin(), serialDeferred.end());
+
+    text       = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, deferred);
+    serialText = FirewallText::DescribeBlocked (ShellNetworkCard::kFirewallTitle, serialDeferred);
 
     for (const W5100SocketBridge::MovedListen & listen : moved)
     {
@@ -646,20 +660,25 @@ void EmulatorShell::HoldEscapeThroughReset()
 //
 //  A machine without the port returns an error the dispatcher ignores. A
 //  Super Serial Card's connector reports a device that cannot be attached,
-//  as it does when the machine is built.
+//  as it does when the machine is built. MachineConnectors reports one that
+//  cannot be attached to a built-in port. Either way the running config gets
+//  the device, as a machine built with it has, so that it matches settings
+//  and a saved state has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, const std::string & path)
 {
     HRESULT            hr   = S_OK;
-    SuperSerialCard  * card = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card = m_machine.GetConnectors().GetSerialCard (port);
 
 
 
-    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, m_streamFactory.get(), m_serialLog.get(), path);
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetSerialDevice (port, device, path); });
 
-    if (card != nullptr && card->GetSlot() == port)
+    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, path);
+
+    if (card != nullptr)
     {
         card->SetAttachmentProblem (FAILED (hr) ? MachineConnectors::DescribeAttachmentFailure (device, path) : std::string());
         m_serialCard->NoteMachineBuilt();
@@ -680,7 +699,32 @@ HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, 
 
 HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 {
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetParallelPrinter (slot, attached); });
+
     return m_machine.GetConnectors().ConnectParallelPrinter (slot, attached);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateRunningConfig
+//
+//  CPU thread. The UI thread reads the running cards under the shared side of
+//  the machine's lifetime lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateRunningConfig (const std::function<bool (MachineConfig &)> & update)
+{
+    std::unique_lock<std::shared_mutex>  lifetime (m_machine.GetLifetimeLock());
+    bool                                 found    = update (m_machine.GetConfig());
+
+
+
+    IGNORE_RETURN_VALUE (found, false);
 }
 
 
@@ -692,17 +736,20 @@ HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 //  SetSerialCardSwitches
 //
 //  On the CPU thread, where the card reads its switches. A bank that does not
-//  parse does not change the card's current positions.
+//  parse does not change the card's current positions. A slot with no Super
+//  Serial Card is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::string & sw2)
+void EmulatorShell::SetSerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    SuperSerialCard  * card     = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card     = m_machine.GetConnectors().GetSerialCard (slot);
     SscSwitches        switches;
     bool               parsed   = false;
 
 
+
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetSerialCardSwitches (slot, sw1, sw2); });
 
     if (card != nullptr)
     {
@@ -713,7 +760,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
         parsed = switches.TryParseBankText (SscBank::Sw2, sw2);
         IGNORE_RETURN_VALUE (parsed, false);
 
-        m_machine.GetConnectors().SetSerialCardSwitches (switches);
+        m_machine.GetConnectors().SetSerialCardSwitches (slot, switches);
     }
 }
 
@@ -745,8 +792,8 @@ bool EmulatorShell::RequestReset()
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
     foreground  = processId == GetCurrentProcessId();
-    openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
-    closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    openApple   = foreground && m_input->IsAppleKeyDown (AppleKeyId::Open);
+    closedApple = foreground && m_input->IsAppleKeyDown (AppleKeyId::Closed);
     escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
@@ -924,7 +971,7 @@ void EmulatorShell::RunCpuThreadFrame()
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();
     UpdateAcceleratorSlowdown();
-    ReportUthernetListenFailures();
+    ReportListenProblems();
     CheckImageFiles();
 
     isPublishDue = m_renderer->PublishFrameIfChanged();
@@ -1163,6 +1210,8 @@ void EmulatorShell::ExecuteCpuSlices()
 
         sliceActual = RunWatchedSlice (sliceTarget, hooks);
         executed   += sliceActual;
+
+        m_debugger->NotifyDebugSliceEnded();
 
         // Behind live, the slice ended after a read that input held back
         // would change: the machine stops there and the user is asked.

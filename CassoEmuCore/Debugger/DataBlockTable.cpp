@@ -12,27 +12,20 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::Add (const std::string & name, Word first, Word last, DataBlockKind kind, int perLine)
+void DataBlockTable::Add (const std::string & name, Word first, Word last, DataBlockKind kind, int perLine, ProjectLevel level)
 {
     DataBlockEntry  entry;
 
 
-
-    if (last < first)
-    {
-        return;
-    }
-
-    Remove (first, last);
 
     entry.name    = name.empty() ? MakeName (kind, first) : name;
     entry.first   = first;
     entry.last    = last;
     entry.kind    = kind;
     entry.perLine = perLine;
+    entry.level   = level;
 
-    m_entries.push_back (entry);
-    std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
+    Insert (entry);
 }
 
 
@@ -52,9 +45,14 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
         return;
     }
 
-    Remove (entry.first, entry.last);
-    m_entries.push_back (entry);
-    std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
+    for (auto & entries : std::span (m_levels).subspan ((size_t) entry.level))
+    {
+        RemoveFrom (entries, entry.first, entry.last);
+    }
+
+    m_levels[(size_t) entry.level].push_back (entry);
+    std::ranges::sort (m_levels[(size_t) entry.level], {}, &DataBlockEntry::first);
+    Combine();
 }
 
 
@@ -65,15 +63,35 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
 //
 //  DataBlockTable::Remove
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::Remove (Word first, Word last)
+{
+    for (Entries & level : m_levels)
+    {
+        RemoveFrom (level, first, last);
+    }
+
+    Combine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::RemoveFrom
+//
 //  A block inside the range goes; one straddling an end is trimmed; one
 //  that contains the range is split around it, both halves keeping the
 //  name. A range that ends before it begins covers nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::Remove (Word first, Word last)
+void DataBlockTable::RemoveFrom (Entries & entries, Word first, Word last)
 {
-    std::vector<DataBlockEntry>  kept;
+    Entries  kept;
 
 
 
@@ -82,7 +100,7 @@ void DataBlockTable::Remove (Word first, Word last)
         return;
     }
 
-    for (const DataBlockEntry & entry : m_entries)
+    for (const DataBlockEntry & entry : entries)
     {
         DataBlockEntry  head = entry;
         DataBlockEntry  tail = entry;
@@ -108,7 +126,35 @@ void DataBlockTable::Remove (Word first, Word last)
         }
     }
 
-    m_entries = kept;
+    entries = std::move (kept);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::Combine
+//
+//  Each level's blocks over the ones of the levels outside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::Combine()
+{
+    m_entries = m_levels[0];
+
+    for (size_t level = 1; level < m_levels.size(); level++)
+    {
+        for (const DataBlockEntry & entry : m_levels[level])
+        {
+            RemoveFrom (m_entries, entry.first, entry.last);
+            m_entries.push_back (entry);
+        }
+    }
+
+    std::ranges::sort (m_entries, {}, &DataBlockEntry::first);
 }
 
 
@@ -123,7 +169,65 @@ void DataBlockTable::Remove (Word first, Word last)
 
 void DataBlockTable::Clear()
 {
+    m_levels = {};
     m_entries.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::ClearLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::ClearLevel (ProjectLevel level)
+{
+    m_levels[(size_t) level].clear();
+    Combine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::TrySetLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DataBlockTable::TrySetLevel (Word address, ProjectLevel level)
+{
+    DataBlockEntry  shown;
+    Entries         moved;
+
+
+
+    if (!TryFindAt (address, shown))
+    {
+        return false;
+    }
+
+    //  The whole block, which an inner level's block may cover part of.
+    for (const DataBlockEntry & entry : m_levels[(size_t) shown.level])
+    {
+        if (address >= entry.first && address <= entry.last)
+        {
+            moved.push_back (entry);
+        }
+    }
+
+    for (DataBlockEntry & entry : moved)
+    {
+        RemoveFrom (m_levels[(size_t) shown.level], entry.first, entry.last);
+        entry.level = level;
+        Insert (entry);
+    }
+
+    return true;
 }
 
 

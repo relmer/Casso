@@ -48,8 +48,6 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
                     m_shell.m_settings->GetConfigStore(),
                     &m_shell.m_settings->GetPrefs(),
                     &m_shell.m_settings->GetFileSystem(),
-                    m_shell.m_settings->GetThemeManager(),
-                    nullptr,
                     nullptr,
                     nullptr);
 

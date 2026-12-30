@@ -83,6 +83,13 @@ public:
     virtual void  OpenSource    (int fileId, int line) = 0;
     virtual void  ShowBasicLine (Word line) = 0;
 
+    //  The Profiler, with the profile of the cycles in [first, last).
+    virtual void  ShowProfile   (uint64_t first, uint64_t last) = 0;
+
+    //  Moves the machine to the first instruction boundary at or after a
+    //  cycle in its history, stopping it first when it is running.
+    virtual void  GoToHistory (uint64_t cycle) = 0;
+
     //  Goes back to the machine's present from a point in its history.
     virtual void  GoLive () = 0;
 };
@@ -107,6 +114,10 @@ public:
     //  Opens a pane and brings it forward, as its row on the View menu does,
     //  and moves the focus to it when isFocused.
     virtual void  OpenPane (const std::wstring & pane, bool isFocused) = 0;
+
+    //  Opens a pane that opens by itself, with the tab in front of its group
+    //  left there. A pane the user closed stays closed.
+    virtual void  OpenPaneBehind (const std::wstring & pane) = 0;
 
     //  Whether a pane is open and not closed from its close button, as the
     //  View menu's check has it; and whether two panes are tabs of one group,

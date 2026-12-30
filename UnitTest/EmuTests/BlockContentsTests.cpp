@@ -388,11 +388,11 @@ public:
         contents.SelectItem (games);
         key.kind = DxuiKeyEventKind::Down;
         key.vk   = VK_LEFT;
-        Assert::IsTrue  (contents.OnArrowKey (key));
+        Assert::IsTrue  (contents.GetList().OnKey (key));
         Assert::IsFalse (tree.GetItem (games).isExpanded, L"Left closes it");
 
         key.vk = VK_RIGHT;
-        Assert::IsTrue (contents.OnArrowKey (key));
+        Assert::IsTrue (contents.GetList().OnKey (key));
         Assert::IsTrue (tree.GetItem (games).isExpanded, L"Right opens it");
     }
 

@@ -27,7 +27,7 @@ static constexpr int     s_kInfoLabelWidthDp = 140;
 static constexpr int     s_kInfoRowHeightDp  = 28;
 static constexpr int     s_kInfoValueGapDp   = 8;
 static constexpr int     s_kBigSectionGapDp  = 14;
-static constexpr int     s_kDropdownWidthDp  = 200;
+static constexpr int     s_kDropdownWidthDp  = 300;
 static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
@@ -142,11 +142,20 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_tree);
 
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
+    // Set once, not in Rebuild: a pick rebuilds this page from inside the
+    // callback, and replacing the callback there would destroy it while it
+    // runs.
+    m_machineDropdown.SetSelect ([this] (int idx)
     {
-        Adopt (m_serialLabels[i]);
-        Adopt (m_serialDropdowns[i]);
-    }
+        if (idx >= 0 && idx < (int) m_machines.size())
+        {
+            m_activeMachineIndex = idx;
+            if (m_onMachineSelected)
+            {
+                m_onMachineSelected (m_machines[(size_t) idx]);
+            }
+        }
+    });
 
     m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
     Adopt (m_runningNotice);
@@ -192,8 +201,124 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
         }
     }
 
-    m_machineDropdown.SetItems    (displayNames);
+    m_machineDisplayNames = displayNames;
+    m_editedMachines.clear();
+
+    RefreshMachineItems();
     m_machineDropdown.SetSelected (m_activeMachineIndex);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SelectMachine
+//
+//  Select a machine in the dropdown without calling the machine-selected
+//  callback, for a pick that is taken back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SelectMachine (const std::string & machineId)
+{
+    auto  found = std::find (m_machines.begin(), m_machines.end(), machineId);
+
+
+
+    if (found != m_machines.end())
+    {
+        m_activeMachineIndex = (int) (found - m_machines.begin());
+        m_machineDropdown.SetSelected (m_activeMachineIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetEditedMachines
+//
+//  Called on every dialog tick, so the items are set only when the set of
+//  edited machines changes. The selected item doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
+{
+    if (machineIds != m_editedMachines)
+    {
+        m_editedMachines = machineIds;
+        RefreshMachineItems();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RefreshMachineItems
+//
+//  Sets the dropdown's text for every machine. The selection doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RefreshMachineItems()
+{
+    std::vector<std::wstring>  labels;
+    int                        selected  = m_machineDropdown.GetSelectedIndex();
+    size_t                     i         = 0;
+    bool                       isRunning = false;
+    bool                       isEdited  = false;
+
+
+
+    for (i = 0; i < m_machines.size(); ++i)
+    {
+        isRunning = m_machines[i] == m_runningMachineId;
+        isEdited  = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isRunning, isEdited));
+    }
+
+    m_machineDropdown.SetItems    (labels);
+    m_machineDropdown.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeMachineListLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited)
+{
+    std::wstring  label = displayName;
+
+
+
+    if (isRunning && isEdited)
+    {
+        label += L" (running, unsaved)";
+    }
+    else if (isRunning)
+    {
+        label += L" (running)";
+    }
+    else if (isEdited)
+    {
+        label += L" (unsaved)";
+    }
+
+    return label;
 }
 
 
@@ -296,23 +421,6 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_acceleratorLabel.Layout (m_acceleratorLabel.GetBounds(), scaler);
     m_accelerator.Layout      (m_accelerator.GetBounds(), scaler);
-
-    // A //c's two serial ports, below that, on a machine that has them.
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
-    {
-        m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
-        m_serialLabels[i].SetVisible (m_showSerial);
-        m_serialDropdowns[i].SetVisible (m_showSerial);
-        m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
-        m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
-
-        if (m_showSerial)
-        {
-            m_serialLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-            m_serialDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
-            y += rowHeight + sectionGap;
-        }
-    }
 
     // A //c's memory expansion.
     m_memoryLabel.SetText       (L"Memory expansion:");
@@ -434,11 +542,6 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
-
-    for (DxuiComboBox & dropdown : m_serialDropdowns)
-    {
-        dropdown.SetPopupHost (host);
-    }
 
     for (DxuiInfoTip & tip : m_runningTips)
     {
@@ -563,17 +666,6 @@ void HardwarePage::Rebuild()
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
         m_machineDropdown.SetSelected (m_activeMachineIndex);
 
-        m_machineDropdown.SetSelect ([this] (int idx)
-        {
-            if (idx >= 0 && idx < (int) m_machines.size())
-            {
-                m_activeMachineIndex = idx;
-                if (m_onMachineSelected)
-                {
-                    m_onMachineSelected (m_machines[(size_t) idx]);
-                }
-            }
-        });
         m_speed.SetSelect ([state] (int idx) { state->SetSpeedMode ((SettingsSpeedMode) idx); });
 
         info    = &state->GetMachineInfo();
@@ -592,7 +684,6 @@ void HardwarePage::Rebuild()
             SetRect (m_baseRect, m_scaler);
         }
 
-        RebuildSerialPorts (*state);
         RebuildRunningCards();
         RebuildMemory      (*state);
 
@@ -695,15 +786,9 @@ void HardwarePage::Rebuild()
 
             if (candidate == label)
             {
-                HRESULT       hr     = state->SetHardwareEnabled (i, checked);
-                std::wstring  notice = state->TakeNotice();
+                HRESULT  hr = state->SetHardwareEnabled (i, checked);
 
                 IGNORE_RETURN_VALUE (hr, S_OK);
-
-                if (!notice.empty() && m_onNotice)
-                {
-                    m_onNotice (notice);
-                }
 
                 return;
             }
@@ -985,51 +1070,6 @@ std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::RebuildSerialPorts
-//
-//  A change in whether the machine has serial ports moves every row below
-//  them, so the page is laid out again.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
-{
-    bool  show = state.HasSerialPorts();
-
-
-
-    for (int port = 1; port <= kSerialPortCount; port++)
-    {
-        std::vector<std::wstring>  labels;
-        int                        selected = 0;
-        size_t                     index    = (size_t) (port - 1);
-
-        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected);
-
-        m_serialDropdowns[index].SetItems    (labels);
-        m_serialDropdowns[index].SetSelected (selected);
-        m_serialDropdowns[index].SetSelect ([this, statePtr = &state, port, index] (int choice)
-        {
-            if (choice >= 0 && choice < (int) m_serialDevices[index].size())
-            {
-                statePtr->SetSerialPortDevice (port, m_serialDevices[index][(size_t) choice]);
-            }
-        });
-    }
-
-    if (show != m_showSerial)
-    {
-        m_showSerial = show;
-        SetRect (m_baseRect, m_scaler);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::RebuildMemory
 //
 //  The //c's memory expansion sizes, after None. A change in whether the
@@ -1076,100 +1116,6 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::BuildSerialChoices
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected)
-{
-    SerialPortDevice  tcp;
-
-
-
-    outLabels.clear();
-    outDevices.clear();
-
-    tcp.kind    = SerialPortDevice::Kind::Tcp;
-    tcp.tcpPort = (uint16_t) (kSerialTcpBasePort + port);
-
-    //  The ImageWriter II is connected on the Printing tab, so it is listed
-    //  below, with any other device not offered, only while the port has it.
-    outDevices.push_back (std::string());
-    outDevices.push_back (SerialPortDevice::Format (tcp));
-
-    for (const std::wstring & comPort : comPorts)
-    {
-        SerialPortDevice  com;
-
-        com.kind    = SerialPortDevice::Kind::Com;
-        com.comPort = comPort;
-        outDevices.push_back (SerialPortDevice::Format (com));
-    }
-
-    if (std::find (outDevices.begin(), outDevices.end(), current) == outDevices.end())
-    {
-        outDevices.push_back (current);
-    }
-
-    for (const std::string & device : outDevices)
-    {
-        outLabels.push_back (DescribeSerialDevice (device));
-    }
-
-    outSelected = (int) (std::find (outDevices.begin(), outDevices.end(), current) - outDevices.begin());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HardwarePage::DescribeSerialDevice
-//
-//  A device that does not parse is displayed verbatim.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
-{
-    SerialPortDevice  parsed;
-    HRESULT           hr    = SerialPortDevice::Parse (device, parsed);
-    std::wstring      label = Widen (device);
-
-
-
-    if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Loopback)
-    {
-        label = L"Not connected";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Printer)
-    {
-        label = L"ImageWriter II";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Tcp)
-    {
-        label = std::format (L"TCP port {} on this PC", parsed.tcpPort);
-    }
-    else if (SUCCEEDED (hr) && parsed.baud != SerialPortDevice::kDefaultBaud)
-    {
-        label = std::format (L"{} at {} baud", parsed.comPort, parsed.baud);
-    }
-    else if (SUCCEEDED (hr))
-    {
-        label = parsed.comPort;
-    }
-
-    return label;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::SetRunningCardChanges
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1184,6 +1130,7 @@ void HardwarePage::SetRunningCardChanges (
     m_runningMachineName = machineDisplayName;
     m_runningChanges     = changes;
 
+    RefreshMachineItems();
     Rebuild();
 }
 

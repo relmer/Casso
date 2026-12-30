@@ -3,6 +3,7 @@
 #include "Ui/Debugger/BreakpointDialog.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/BreakpointActions.h"
+#include "Ui/Debugger/ProjectLevelText.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/Source/SourcePathList.h"
 
@@ -1020,6 +1021,7 @@ void BreakpointDialog::ShowFieldsForType()
     m_log.SetVisible       (shown.log);
     m_logGo.SetVisible     (shown.log);
     m_accessRead.SetVisible  (shown.access);
+    m_level.SetVisible       (!m_levelChoices.empty());
     ShowDiskFields (type == Type::Disk);
 
     //  A new breakpoint's address is the PC only while its type is Execute.
@@ -1061,7 +1063,7 @@ void BreakpointDialog::ShowFieldsForType()
 
     default:
         m_addressLabel.SetText   (L"Address");
-        m_address.SetPlaceholder (L"An address, symbol or range");
+        m_address.SetPlaceholder (L"An address, symbol, or range");
         break;
     }
 
@@ -1318,6 +1320,7 @@ void BreakpointDialog::OnCreate()
     DxuiButton                 * ok     = nullptr;
     Fields                       fields = GetFields (m_info);
     std::vector<std::wstring>    drives;
+    std::vector<std::wstring>    levels;
 
 
 
@@ -1337,7 +1340,7 @@ void BreakpointDialog::OnCreate()
 
     m_type = fields.type;
 
-    for (DxuiLabel * label : { &m_accessLabel, &m_eventLabel, &m_driveLabel, &m_fileLabel, &m_modeLabel, &m_addressLabel, &m_valueLabel, &m_conditionLabel, &m_logLabel })
+    for (DxuiLabel * label : { &m_accessLabel, &m_eventLabel, &m_driveLabel, &m_fileLabel, &m_modeLabel, &m_addressLabel, &m_valueLabel, &m_conditionLabel, &m_logLabel, &m_levelLabel })
     {
         label->SetTextRole  (DxuiTextRole::Body);
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
@@ -1351,6 +1354,7 @@ void BreakpointDialog::OnCreate()
     m_addressLabel.SetText   (L"Address or range");
     m_conditionLabel.SetText (L"Condition");
     m_logLabel.SetText       (L"Log message");
+    m_levelLabel.SetText     (ProjectLevelText::s_kpszKeepFor);
     m_logGo.SetLabel         (L"Don't break");
     m_logGo.SetChecked       (fields.isLogGo);
     m_log.SetPlaceholder     (L"Text with {expressions}");
@@ -1379,6 +1383,15 @@ void BreakpointDialog::OnCreate()
     m_drive.SetItems     (drives);
     m_drive.SetSelected  (GetDriveChoice (m_driveChoices, fields.slot, fields.drive));
     m_drive.SetPopupHost (GetPopupHost());
+
+    for (const LevelChoice & choice : m_levelChoices)
+    {
+        levels.push_back (choice.has_value() ? ProjectLevelText::GetChoiceText (*choice) : s_kpszAutomatic);
+    }
+
+    m_level.SetItems     (levels);
+    m_level.SetSelected  ((m_info.id < 0) ? 0 : (int) (std::ranges::find (m_levelChoices, LevelChoice (m_info.level)) - m_levelChoices.begin()));
+    m_level.SetPopupHost (GetPopupHost());
 
     m_file.SetItems     (m_sourceFiles);
     m_file.SetSelected  (std::ranges::contains (m_sourceFiles, SourcePathList::Utf8ToWide (fields.file))
@@ -1441,7 +1454,7 @@ void BreakpointDialog::OnCreate()
     m_condition.SetText (SourcePathList::Utf8ToWide (fields.condition));
     m_log.SetText       (SourcePathList::Utf8ToWide (fields.log));
 
-    for (DxuiInfoTip * tip : { &m_conditionTip, &m_eventTip, &m_choiceTip, &m_logTip })
+    for (DxuiInfoTip * tip : { &m_conditionTip, &m_eventTip, &m_choiceTip, &m_logTip, &m_levelTip })
     {
         tip->SetPopupHost (GetPopupHost());
     }
@@ -1449,6 +1462,7 @@ void BreakpointDialog::OnCreate()
     m_conditionTip.SetText (GetConditionTip (fields.type));
     m_eventTip.SetText     (GetDiskEventTip());
     m_logTip.SetText       (GetLogTip (fields.type));
+    m_levelTip.SetText     (s_kpszKeepTip);
 
     m_body = CreateDialogContent<BreakpointDialogPanel>();
     m_body->SetTextMeasure (GetTextRenderer(), m_theme);
@@ -1474,6 +1488,7 @@ void BreakpointDialog::OnCreate()
     m_body->Add (m_conditionLabel,           m_condition, &m_conditionTip);
     m_body->Add (m_logLabel,                 m_log, &m_logTip);
     m_body->Add (m_logGoLabel,               m_logGo);
+    m_body->Add (m_levelLabel,               m_level, &m_levelTip);
     m_body->AddError (m_error);
 
     ShowFieldsForType();
@@ -1509,6 +1524,8 @@ void BreakpointDialog::Confirm()
 {
     BreakpointDefinition  definition = MakeEditedDefinition();
     std::string           reason     = m_validator ? m_validator (definition) : std::string();
+    int                   choice     = m_level.GetSelectedIndex();
+    LevelChoice           level      = (choice >= 0 && choice < (int) m_levelChoices.size()) ? m_levelChoices[(size_t) choice] : std::nullopt;
 
 
 
@@ -1520,7 +1537,7 @@ void BreakpointDialog::Confirm()
         return;
     }
 
-    m_result = Result { definition, SourcePathList::WideToUtf8 (m_log.GetText()), m_logGo.IsChecked() };
+    m_result = Result { definition, SourcePathList::WideToUtf8 (m_log.GetText()), m_logGo.IsChecked(), level };
     EndDialog (IDOK);
 }
 
@@ -1623,8 +1640,8 @@ std::wstring BreakpointDialog::GetConditionTip (Type type)
 
 
     tip  = std::format (L"{} breakpoint can set conditions using these items:\n", GetTypeArticle (type));
-    tip += L"The registers: A, X, Y, S, P and PC\n";
-    tip += L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V and P.N, each 0 or 1\n";
+    tip += L"The registers: A, X, Y, S, P, and PC\n";
+    tip += L"The flags: P.C, P.Z, P.I, P.D, P.B, P.V, and P.N, each 0 or 1\n";
     tip += L"Memory: *addr for the byte at addr, and symbols by name\n";
 
     if (isMemory)
@@ -1785,7 +1802,7 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 
 
     tip  = L"Each hit writes this message to the console, with each expression in braces evaluated at the hit, in hex.\n";
-    tip += L"An expression reads the registers, the flags, memory and symbols, as a condition does.\n";
+    tip += L"An expression reads the registers, the flags, memory, and symbols, as a condition does.\n";
     tip += L"A .b or .w after a symbol reads its byte or word.\n";
 
     if (isMemory)
@@ -1819,7 +1836,7 @@ std::wstring BreakpointDialog::GetLogTip (Type type)
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type, Validator validator,
-                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace)
+                                                                    std::vector<std::wstring> sourceFiles, std::optional<SourcePlace> sourcePlace, std::vector<ProjectLevel> levels)
 {
     HRESULT                            hr     = S_OK;
     std::unique_ptr<BreakpointDialog>  dialog = std::make_unique<BreakpointDialog>();
@@ -1835,6 +1852,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
     dialog->m_validator  = std::move (validator);
     dialog->m_sourceFiles = std::move (sourceFiles);
     dialog->m_sourcePlace = std::move (sourcePlace);
+    dialog->m_levelChoices = GetLevelChoices (levels, type.value_or (GetType (info)), info.id < 0);
 
     params.title                    = GetTitle (dialog->m_sourcePlace.has_value() ? Type::SourceLine : type.value_or (GetType (info)), (info.id < 0) ? std::nullopt : std::optional<int> (info.id));
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -1871,7 +1889,7 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunModal (HWND owner, 
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator,
-                                                                  std::vector<std::wstring> sourceFiles)
+                                                                  std::vector<std::wstring> sourceFiles, std::vector<ProjectLevel> levels)
 {
     BreakpointInfo  info;
 
@@ -1882,7 +1900,38 @@ std::optional<BreakpointDialog::Result> BreakpointDialog::RunNew (HWND owner, co
     info.address = pc;
     info.last    = pc;
 
-    return RunModal (owner, theme, info, std::move (diskSlots), type, std::move (validator), std::move (sourceFiles));
+    return RunModal (owner, theme, info, std::move (diskSlots), type, std::move (validator), std::move (sourceFiles), std::nullopt, std::move (levels));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDialog::GetLevelChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<BreakpointDialog::LevelChoice> BreakpointDialog::GetLevelChoices (const std::vector<ProjectLevel> & levels, Type type, bool isNew)
+{
+    std::vector<LevelChoice>  choices;
+    bool                      hasId = type != Type::VideoLine && type != Type::Beam && type != Type::UnwrittenRead && type != Type::UnstableOpcode;
+
+
+
+    if (levels.size() < 2 || !hasId)
+    {
+        return choices;
+    }
+
+    if (isNew)
+    {
+        choices.push_back (std::nullopt);
+    }
+
+    choices.insert (choices.end(), levels.begin(), levels.end());
+    return choices;
 }
 
 
@@ -1911,6 +1960,7 @@ void BreakpointDialog::OnDialogTick()
     m_eventTip.Tick     (nowMs);
     m_choiceTip.Tick    (nowMs);
     m_logTip.Tick       (nowMs);
+    m_levelTip.Tick     (nowMs);
 
     if (m_isCheckDue && !isPressed)
     {

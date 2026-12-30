@@ -12,7 +12,7 @@
 //
 //  ProfileDialogOverlay
 //
-//  The Controllers page's profile dialogs, hosted as the Settings sheet's
+//  The Controllers page's profile dialogs, hosted as Machine configuration's
 //  modal overlay: New and Rename, which take a name, the Delete confirmation,
 //  and the save-or-discard prompt shown when switching away from a profile
 //  with unapplied edits.

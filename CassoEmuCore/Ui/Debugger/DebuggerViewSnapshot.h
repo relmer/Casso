@@ -166,6 +166,7 @@ struct DebuggerViewSnapshot
         bool         isValueEditable = true;
         std::string  error;
         bool         isRegister      = false;
+        ProjectLevel level           = ProjectLevel::Machine;
 
         //  A C watch's value, then its members, elements, or target.
         std::vector<CWatchRow>  cRows;
@@ -206,7 +207,8 @@ struct DebuggerViewSnapshot
     struct SourceState
     {
         std::wstring                  debugFilePath;
-        std::string                   programKey;
+        std::string                   programKey;      // the debug file's path, which its source folders are found by
+        std::string                   contentKey;      // the SHA-1 of its text, which changes when it is rebuilt
         std::vector<DebugSourceFile>  files;
 
         //  The text of each file by its id, for a walkthrough's sample, which
@@ -265,6 +267,9 @@ struct DebuggerViewSnapshot
         //  whether the flags as they stand take it.
         std::optional<Word>           pcTarget;
         bool                          isPcTargetTaken = true;
+
+        //  The address of the branch, jump or call the last step took to the PC.
+        std::optional<Word>           branchedFrom;
     };
 
     //  A window of the instruction trace: the entries from first, of the
@@ -321,6 +326,9 @@ struct DebuggerViewSnapshot
     std::string                  runNotice;
     std::string                  machine;
 
+    //  Whether the machine has aux RAM or a language card.
+    bool                         hasBankedMemory = false;
+
     //  The error or result of the last action run from the window, not the
     //  console, and where the window displays it: over a pane, or in a
     //  message box. The console has no line of it. The serial changes with
@@ -341,7 +349,6 @@ struct DebuggerViewSnapshot
     //  model's directory name, which labels the parts of its system ROM.
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
-    std::string                         machineDisplayName;      // as "Apple //e"
 
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was
@@ -425,16 +432,33 @@ struct DebuggerViewSnapshot
         bool                      enabled = true;
         SymbolTableId             id      = SymbolTableId::Main;
         std::vector<std::string>  origins;   // the files the table was loaded from, by file name
-        std::wstring              path;      // the full path of the file last loaded into it, or empty
+    };
+
+    struct SymbolFileRow
+    {
+        SymbolTableId  table = SymbolTableId::Main;
+        std::wstring   path;
+        ProjectLevel   level = ProjectLevel::Machine;
+
+        bool operator== (const SymbolFileRow &) const = default;
     };
 
     struct SymbolsState
     {
         std::vector<SymbolTableRow>  tables;
         std::vector<SymbolInfo>      symbols;
+
+        //  The tables those rows are from, to look an address up in.
+        std::shared_ptr<const SymbolTable>  lookup;
     };
 
     std::shared_ptr<const SymbolsState>   symbols;
+
+    //  The file each symbol table was loaded from, and its debug project level.
+    std::vector<SymbolFileRow>            symbolFiles;
+
+    //  The debug project's levels in effect; null with no debug projects.
+    std::shared_ptr<const ProjectData>    projects;
 
     //  The bytes at each symbol's address, for a symbol that is not a
     //  constant or an I/O switch: as many as its size, from one to
@@ -456,6 +480,10 @@ struct DebuggerViewSnapshot
     //  step filter's entries.
     std::optional<ProfileData>            profile;
     std::optional<ProfileData>            profileByAddress;
+
+    //  While the machine runs, the last profile built from history since it
+    //  was paused; null for none. Every running snapshot has the same one.
+    std::shared_ptr<const BuiltProfile>   builtProfile;
 
     //  Whether the profile is a walkthrough's sample, not the machine's.
     bool                                  isSampleProfile = false;

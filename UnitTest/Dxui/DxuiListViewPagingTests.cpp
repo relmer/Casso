@@ -197,6 +197,29 @@ public:
 
 
 
+    //  At 310 px ten whole rows fit and part of another, so the list at its end
+    //  has its rows lifted. Once the view is put back, rows added at the end
+    //  don't move the ones on screen.
+    TEST_METHOD (Details_ScrollPlaceKeepsTheLift)
+    {
+        DxuiListView               list;
+        DxuiListView::ScrollPlace  place;
+
+        ConfigureDetails (list, 40, 310);
+        list.SetTopRow (100);
+        place = list.GetScrollPlace();
+
+        Assert::IsTrue (place.isLifted);
+
+        SetLongNames (list, 45);
+        list.SetScrollPlace (place);
+
+        Assert::AreEqual (place.topRow, list.GetTopRow());
+        Assert::IsTrue   (list.GetScrollPlace().isLifted);
+    }
+
+
+
     //  Alternating, the keys go between the top and bottom rows and the view
     //  stays where it is; from the top row, Page Up goes a page back.
     TEST_METHOD (Details_AlternatingKeysStayOnTheEdgeRows)

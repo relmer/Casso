@@ -4,6 +4,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/BackgroundWorkQueue.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineConnectors.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Core/MachineConfig.h"
 #include "AssetBootstrap.h"
@@ -56,15 +57,23 @@ ShellSerialCard::~ShellSerialCard() = default;
 
 void ShellSerialCard::NoteMachineBuilt()
 {
-    SuperSerialCard  * card        = m_shell.m_machine.GetRefs().superSerialCard;
-    bool               hasFirmware = (card != nullptr) && card->HasFirmware();
-    string             problem     = (card != nullptr) ? card->GetAttachmentProblem() : string();
-    SerialCardNotice   notice      = SerialCardNotice::MakeForMachine (m_shell.m_machine.GetConfig(),
-                                                                       hasFirmware,
-                                                                       problem);
-    lock_guard<mutex>  guard (m_pendingLock);
+    vector<SerialCardState>  cards;
+    SerialCardNotice         notice;
+    lock_guard<mutex>        guard (m_pendingLock);
 
 
+
+    for (int slot = 1; slot <= MachineConnectors::kPortCount; slot++)
+    {
+        SuperSerialCard  * card = m_shell.m_machine.GetConnectors().GetSerialCard (slot);
+
+        if (card != nullptr)
+        {
+            cards.push_back ({ slot, card->HasFirmware(), card->GetAttachmentProblem() });
+        }
+    }
+
+    notice = SerialCardNotice::MakeForMachine (m_shell.m_machine.GetConfig(), cards);
 
     m_pendingNotice = move (notice);
     ++m_pendingGeneration;
@@ -102,6 +111,16 @@ void ShellSerialCard::Tick()
         {
             Show (notice);
         }
+
+        if (!m_isDownloading && notice.kind == SerialCardNoticeKind::None)
+        {
+            ShowLinkReports();
+        }
+    }
+
+    if (m_shell.m_machine.GetSerialLinkReports().GetGeneration() != m_appliedLinkGeneration && !m_isDownloading)
+    {
+        ShowLinkReports();
     }
 
     if (m_downloadFinished.exchange (false))
@@ -258,10 +277,17 @@ bool ShellSerialCard::OfferMouseToBanner (DxuiMouseEventKind kind, int x, int y)
 
 void ShellSerialCard::Show (const SerialCardNotice & notice)
 {
-    bool  isGood = notice.kind == SerialCardNoticeKind::FirmwareInstalled ||
-                   notice.kind == SerialCardNoticeKind::Downloading;
+    bool  isGood       = notice.kind == SerialCardNoticeKind::FirmwareInstalled ||
+                         notice.kind == SerialCardNoticeKind::Downloading;
+    bool  isLinkNotice = notice.kind == SerialCardNoticeKind::LinkProblem || notice.kind == SerialCardNoticeKind::None;
 
 
+
+    // A card's notice that replaces a report is followed by the report again.
+    if (m_notice.kind == SerialCardNoticeKind::LinkProblem && !isLinkNotice)
+    {
+        m_appliedLinkGeneration = 0;
+    }
 
     m_notice = notice;
 
@@ -285,6 +311,33 @@ void ShellSerialCard::Show (const SerialCardNotice & notice)
     if (m_shell.m_chrome != nullptr)
     {
         m_shell.m_chrome->ReflowChromeForChangeBand();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowLinkReports
+//
+//  The serial attachments' newest report. While the card's notice is up, the
+//  report is not applied, so Tick displays it once the notice is dismissed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSerialCard::ShowLinkReports()
+{
+    SerialLinkReports  & reports  = m_shell.m_machine.GetSerialLinkReports();
+    bool                 isLinkUp = m_notice.kind == SerialCardNoticeKind::None || m_notice.kind == SerialCardNoticeKind::LinkProblem;
+
+
+
+    if (isLinkUp)
+    {
+        m_appliedLinkGeneration = reports.GetGeneration();
+        Show (SerialCardNotice::MakeForLinks (reports.GetReports()));
     }
 }
 

@@ -787,12 +787,24 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
     if (auto * v = std::get_if<ProjectData> (&data))
     {
-        return JsonValue (Members { { "kind",        MakeString ("project") },
-                                    { "scope",       MakeString (v->scope) },
-                                    { "key",         MakeString (v->key) },
-                                    { "label",       MakeString (v->label) },
-                                    { "file",        MakeString (v->file) },
-                                    { "isAutomatic", JsonValue (v->isAutomatic) } });
+        std::vector<JsonValue>  levels;
+
+
+
+        for (const ProjectData::Entry & entry : v->levels)
+        {
+            levels.push_back (JsonValue (Members { { "level",       MakeString (ProjectLevelNames::GetName (entry.level)) },
+                                                   { "scope",       MakeString (entry.scope) },
+                                                   { "key",         MakeString (entry.key) },
+                                                   { "label",       MakeString (entry.label) },
+                                                   { "file",        MakeString (entry.file) },
+                                                   { "isAutomatic", JsonValue (entry.isAutomatic) },
+                                                   { "items",       JsonValue ((double) entry.items) } }));
+        }
+
+        return JsonValue (Members { { "kind",     MakeString ("project") },
+                                    { "levels",   JsonValue (std::move (levels)) },
+                                    { "newItems", MakeString (ProjectLevelNames::GetName (v->newItems)) } });
     }
 
     if (auto * v = std::get_if<TextScreenData> (&data))
@@ -1141,7 +1153,8 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
                                 { "addresses",    JsonValue (std::move (addresses)) },
                                 { "routines",     JsonValue (std::move (routines)) },
                                 { "tree",         JsonValue (std::move (tree)) },
-                                { "frames",       JsonValue (std::move (frames)) } });
+                                { "frames",       JsonValue (std::move (frames)) },
+                                { "frameCycles",  MakeNumber ((int64_t) data.frameCycles) } });
 }
 
 

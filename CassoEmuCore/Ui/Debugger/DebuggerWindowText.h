@@ -15,7 +15,7 @@
 class DebuggerWindowText
 {
 public:
-    static constexpr LPCWSTR  kpszWindowTitle = L"Debugger";
+    static constexpr LPCWSTR  kpszWindowTitle = L"Casso Debugger";
 
     static std::wstring  GetCaption   (const std::wstring & titlePrefix, const std::wstring & projectLabel = {});
     static std::wstring  GetUndoLabel (bool redo, const std::wstring & text);

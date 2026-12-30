@@ -183,9 +183,10 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
 {
     std::vector<std::pair<std::wstring, std::function<void()>>>  items;
     std::vector<DxuiPopupMenuItem>                               menu;
-    int                                                          row    = -1;
-    int                                                          held   = -1;
-    RECT                                                         bounds = {};
+    int                                                          row     = -1;
+    int                                                          heading = -1;
+    int                                                          held    = -1;
+    RECT                                                         bounds  = {};
 
 
 
@@ -223,7 +224,8 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
             return true;
         }
 
-        row = list->HitTestRow (clientPx.x - bounds.left, clientPx.y - bounds.top);
+        row     = list->HitTestRow         (clientPx.x - bounds.left, clientPx.y - bounds.top);
+        heading = list->HitTestGroupHeader (clientPx.x - bounds.left, clientPx.y - bounds.top);
 
         for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
         {
@@ -237,11 +239,15 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
         {
             list->SetSelectedRow (row);
         }
+        else if (heading >= 0)
+        {
+            list->SelectGroup (heading);
+        }
 
         //  And the list takes the focus, as Explorer's does, so the row the
         //  menu acts on is drawn selected rather than in the faint color of a
         //  selection in a list without the focus.
-        if (row >= 0)
+        if (row >= 0 || heading >= 0)
         {
             SetFocusedControl (list);
         }

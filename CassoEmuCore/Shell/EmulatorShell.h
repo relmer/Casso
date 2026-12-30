@@ -6,6 +6,7 @@
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
 #include "Seams/Win32HostNetwork.h"
+#include "Seams/Win32HostSerialPorts.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
 #include "Seams/Win32FirewallChanges.h"
@@ -44,6 +45,7 @@ class WindowCommandManager;
 struct DialogDefinition;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
+class MachineConfigSheet;
 class SettingsSheet;
 class SettingsPanelState;
 class DriveWidget;
@@ -125,7 +127,7 @@ class EmulatorShell : public IDxuiHostClient,
                       private ICpuMachineCommands
 {
 public:
-    // The input component, for the Settings sheet's Controllers page.
+    // The input component, for Machine configuration's Controllers page.
     ShellInput       &  GetInput ()       { return *m_input; }
     const ShellInput &  GetInput () const { return *m_input; }
 
@@ -204,7 +206,6 @@ public:
     // --no-image-watch and read by the two places that install notification.
     void                        SetImageWatchDisabled (bool disabled) { m_imageWatchDisabled = disabled; }
     bool                        IsImageWatchDisabled  () const        { return m_imageWatchDisabled; }
-    class IByteStreamFactory  * GetStreamFactory      () const { return m_streamFactory.get(); }
 
     // --debugger: open the debug channel as the CPU thread starts. The machine
     // is not paused, so a client can attach to a program already running.
@@ -274,8 +275,9 @@ public:
     void  SetRunBlockAttachments (const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & hd,
                                   const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & smartPort);
 
-    // The preferences and the Settings dialog: the global preferences, the
-    // config store, the theme catalog and the Settings sheet.
+    // The preferences and the windows that edit them: the global
+    // preferences, the config store, the theme catalog, and the Settings
+    // and Machine configuration sheets.
     ShellSettings &  GetSettings();
 
     bool                 IsTracing      () const { return m_traceCapacity > 0; }
@@ -406,15 +408,16 @@ private:
     DxuiMessageResult  OnMouseLeave    () override;
 
     //  The drives' tip at a point in the client area, for the chrome's hit test.
-    bool               TryGetDriveTip  (POINT clientPx, DxuiTip & tip);
-    DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
-    DxuiMessageResult  OnActivateApp   (bool active) override;
-    DxuiMessageResult  OnKillFocus     () override;
+    bool               TryGetDriveTip        (POINT clientPx, DxuiTip & tip);
+    DxuiMessageResult  OnLButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnLButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonDown         (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp           (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnAppMessage          (UINT msg, WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnSetCursor           (WORD hitTest) override;
+    DxuiMessageResult  OnActivateApp         (bool active) override;
+    DxuiMessageResult  OnInputLanguageChange () override;
+    DxuiMessageResult  OnKillFocus           () override;
 
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
@@ -448,7 +451,7 @@ private:
     // the drive status.
     void  ServiceCpuThread             ();
     void  ExecuteCpuSlices             ();
-    void  ReportUthernetListenFailures ();
+    void  ReportListenProblems         ();
     void  CheckImageFiles              ();
 
     // One slice of a frame, watching input held back behind live.
@@ -472,7 +475,7 @@ private:
     bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
-    void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
+    void     SetSerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) override;
 
     // Posts a reset with the Apple keys as they are at this moment, read on
     // the UI thread where the key state is valid. The strip, the toolbar and
@@ -487,7 +490,7 @@ private:
     void  ShowLoadStateDialog ();
     void  SaveMachineState    (const std::filesystem::path & path) override;
     void  LoadMachineState    (const std::filesystem::path & path) override;
-    void  LoadBasicProgram    (const std::vector<Byte> & tokenized) override;
+    void  LoadBasicProgram    (const std::filesystem::path & path, const std::vector<Byte> & tokenized) override;
 
     static HRESULT       ReadStateFile    (const std::filesystem::path & path, std::vector<Byte> & outBytes);
     static std::wstring  FormatStateError (const wchar_t * verb, const struct MachineStateError & error);
@@ -644,6 +647,7 @@ private:
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
     void    QueueImageNotices               ();
+    void    AttachMissingHardDisk           (int slot, int drive, const std::string & path);
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
@@ -729,7 +733,7 @@ private:
     void    OnViewportBoundsChanged       (const RECT & boundsPx);
 
     // WM_KEYDOWN/WM_KEYUP helpers. HandleHostMetaShortcut consumes host-meta
-    // keys (menu navigation, paste); ApplyAppleModifierKeys mirrors the host
+    // keys (menu navigation); ApplyAppleModifierKeys mirrors the host
     // Alt/Shift state onto the //e Open/Closed-Apple and Shift soft switches;
     // The pure VK classifiers moved to AppleKeyMapping, where a test can
     // reach them without a window to press keys into.
@@ -880,6 +884,9 @@ private:
     // interface, and a test hands its own in.
     IHostDialogs &  GetHostDialogs () noexcept { return m_hostDialogs; }
 
+    //  The PC's COM ports, which the serial pages list.
+    IHostSerialPorts &  GetHostSerialPorts () noexcept { return m_hostSerialPorts; }
+
     // Keyboard chrome-focus ring (see m_chromeFocusIndex). SetChromeFocusIndex
     // updates the index and refreshes which widget paints its focus visual;
     // HandleChromeFocusKey owns all keydown handling while the ring is active
@@ -951,6 +958,11 @@ private:
     DxuiMessageResult  OnInputAppMessage        (UINT msg);
     void               ApplyPostedGamePortInput ();
     void               ReflectMachineChange     ();
+
+    // Changes the running machine's config to match a setting that took effect
+    // with no power cycle.
+    void               UpdateRunningConfig      (const std::function<bool (MachineConfig &)> & update);
+
     // Shows the supplied dialog modally as a MessageDialog (a DxuiWindow
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
@@ -1007,8 +1019,9 @@ private:
     friend class EmulatorUpdaterHost;
     friend class MachineManager;
     friend class WindowCommandManager;
+    friend class MachineConfigSheet;
     friend class SettingsSheet;
-    friend class SettingsApplyController;
+    friend class SettingsApplyHost;
     friend class SettingsDisplayCrtBridge;
     friend class SettingsMachineCatalog;
 
@@ -1025,9 +1038,11 @@ private:
     // thicknesses through this member.
     DxuiDpiScaler       m_scaler;
 
-    //  Winsock for the Uthernet II. Declared ahead of the machine so it is
-    //  destroyed after it: the card's host sockets close before WSACleanup.
+    //  Winsock for the Uthernet II and the serial attachments, and the PC's
+    //  COM ports. Declared ahead of the machine so they are destroyed after
+    //  it: the host sockets close before WSACleanup.
     Win32HostNetwork        m_hostNetwork;
+    Win32HostSerialPorts    m_hostSerialPorts;
 
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
@@ -1035,7 +1050,7 @@ private:
     Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
-    ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens
+    ListenGate              m_listenGate;   // the firewall's verdicts, for the CPU thread's listens
 
     //  Notices raised before the window exists, displayed once it does.
     std::vector<std::wstring>                                          m_pendingNotices;
@@ -1056,7 +1071,6 @@ private:
     uint64_t               m_prngSeed      = 0;       // power-on DRAM seed; --seed overrides
     bool                   m_imageWatchDisabled = false;  // --no-image-watch (undocumented)
     bool                                         m_openDebuggerAtStart = false; // --debugger
-    std::unique_ptr<class IByteStreamFactory>  m_streamFactory;   // opens the stream for each serial port's device
     std::unique_ptr<class SerialTrafficLog>    m_serialLog;       // --serial-log; null without it
 
     //  The files through which Casso Explorer finds this Casso's serial ports
@@ -1071,7 +1085,7 @@ private:
     std::unique_ptr<ShellAudio>  m_audio;
 
     // The preferences, the store that keeps them, the UI thread's file system,
-    // the theme catalog and the Settings sheet. Declared early so it outlives
+    // the theme catalog and both settings sheets. Declared early so it outlives
     // every component and manager that holds a reference into it.
     std::unique_ptr<ShellSettings>  m_settings;
 
@@ -1097,9 +1111,8 @@ protected:
     //  guest. Everything else here stays private.
 
     // Set when OnKeyDown claims a keydown whose synthesized WM_CHAR must not
-    // reach the guest keyboard latch -- an open picker, the focus ring, Esc
-    // leaving paddle mode, or a host-meta shortcut (the ^V of a paste would
-    // land in the input line ahead of the pasted text). One shot: OnChar
+    // reach the guest keyboard latch -- an open picker, the focus ring, or
+    // Esc leaving paddle mode. One shot: OnChar
     // consumes it, and OnKeyDown clears it on the way in.
     bool                       m_swallowMetaChar = false;
 

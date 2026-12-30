@@ -1009,6 +1009,14 @@ void UthernetCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     for (socket = 0; socket < W5100::kSocketCount; socket++)
     {
         sockets.rows.push_back (MakeTextRow (std::format ("Socket {}", socket), FormatSocket (socket)));
+
+        if (m_chip.GetSocketStatus (socket) != W5100Registers::kSockClosed)
+        {
+            sockets.rows.push_back (MakeTextRow (std::format ("Socket {} buffers", socket),
+                                                 std::format ("{} of {} bytes to receive, {} of {} to send",
+                                                              m_chip.GetRxBufferSize (socket) - m_chip.GetRxFree (socket), m_chip.GetRxBufferSize (socket),
+                                                              m_chip.GetTxPending (socket), m_chip.GetTxBufferSize (socket))));
+        }
     }
 
     snapshot.groups.push_back (std::move (card));
@@ -1074,8 +1082,11 @@ std::string UthernetCard::FormatIp (Word address) const
 
 std::string UthernetCard::FormatSocket (int socket) const
 {
-    Byte         status = m_chip.GetSocketStatus (socket);
-    std::string  name;
+    constexpr uint32_t  kByteMask = 0xFF;
+    Byte                status    = m_chip.GetSocketStatus    (socket);
+    uint32_t            ip        = m_chip.GetDestinationIp   (socket);
+    uint16_t            peerPort  = m_chip.GetDestinationPort (socket);
+    std::string         name;
 
 
 
@@ -1103,5 +1114,12 @@ std::string UthernetCard::FormatSocket (int socket) const
         return name;
     }
 
-    return std::format ("{}, port {}", name, m_chip.GetSourcePort (socket));
+    name = std::format ("{}, port {}", name, m_chip.GetSourcePort (socket));
+
+    if (ip != 0 && status != W5100Registers::kSockInit && status != W5100Registers::kSockListen)
+    {
+        name += std::format (" to {}.{}.{}.{}:{}", ip >> 24, (ip >> 16) & kByteMask, (ip >> 8) & kByteMask, ip & kByteMask, peerPort);
+    }
+
+    return name;
 }

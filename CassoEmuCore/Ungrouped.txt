@@ -38,9 +38,12 @@ Ui\Settings\DiskPage.cpp
 Ui\Settings\DiskPortPage.cpp
 Ui\Settings\DisplayPage.cpp
 Ui\Settings\HardwarePage.cpp
+Ui\Settings\KeyboardPage.cpp
 Ui\Settings\NetworkPage.cpp
+Ui\Settings\PortsPage.cpp
 Ui\Settings\ProfileDialogOverlay.cpp
 Ui\Settings\ScreenshotsPage.cpp
+Ui\Settings\SerialAttachmentView.cpp
 Ui\Settings\SerialCardPage.cpp
 Ui\Settings\SlotsPage.cpp
 Update\Inflate.cpp

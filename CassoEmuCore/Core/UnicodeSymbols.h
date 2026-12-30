@@ -31,8 +31,6 @@ static constexpr LPCWSTR s_kpszHeatBlock     = L"\x25A0";       // U+25A0 BLACK 
 static constexpr LPCWSTR s_kpszEnDash        = L"\x2013";       // U+2013 EN DASH, for ranges
 static constexpr LPCWSTR s_kpszBullet        = L"\x2022";       // U+2022 BULLET, the mark of a chosen radio row
 static constexpr LPCWSTR s_kpszChevronRight  = L"\x203A";       // U+203A SINGLE RIGHT-POINTING ANGLE QUOTATION MARK
-static constexpr LPCWSTR s_kpszSmallTriangleRight = L"\x25B8";   // U+25B8 BLACK RIGHT-POINTING SMALL TRIANGLE, a closed row
-static constexpr LPCWSTR s_kpszSmallTriangleDown  = L"\x25BE";   // U+25BE BLACK DOWN-POINTING SMALL TRIANGLE, an open row
 static constexpr LPCWSTR s_kpszIdenticalTo   = L"\x2261";       // U+2261 IDENTICAL TO (three bars), find in selection
 static constexpr LPCWSTR s_kpszMicro         = L"\x00B5";       // U+00B5 MICRO SIGN (µ)
 static constexpr LPCWSTR s_kpszBallotX       = L"\x2717";       // U+2717 BALLOT X (✗)
@@ -78,6 +76,7 @@ static constexpr LPCWSTR s_kpszMdl2ThisPc    = L"\xE7F4";       // U+E7F4 Segoe 
 static constexpr LPCWSTR s_kpszMdl2Sort      = L"\xE8CB";       // U+E8CB Segoe MDL2 Sort (up and down arrows)
 static constexpr LPCWSTR s_kpszMdl2List      = L"\xE8FD";       // U+E8FD Segoe MDL2 BulletedList (Explorer's View)
 static constexpr LPCWSTR s_kpszMdl2Palette   = L"\xE790";       // U+E790 Segoe MDL2 Color (palette)
+static constexpr LPCWSTR s_kpszMdl2Keyboard  = L"\xE765";       // U+E765 Segoe MDL2 KeyboardClassic
 static constexpr LPCWSTR s_kpszMdl2Monitor   = L"\xE7F4";       // U+E7F4 Segoe MDL2 TVMonitor (a monitor and its base)
 static constexpr LPCWSTR s_kpszMdl2Info      = L"\xE946";       // U+E946 Segoe MDL2 Info ("i" in a ring)
 static constexpr LPCWSTR s_kpszMdl2Warning   = L"\xE7BA";       // U+E7BA Segoe MDL2 Warning (outlined triangle)
@@ -136,6 +135,9 @@ static constexpr LPCWSTR s_kpszMdl2Export      = L"\xEDE1";   // U+EDE1 Segoe MD
 static constexpr LPCWSTR s_kpszMdl2Import      = L"\xE8B5";   // U+E8B5 Segoe MDL2 Import (arrow into a bar)
 static constexpr LPCWSTR s_kpszMdl2ZoomIn      = L"\xE8A3";   // U+E8A3 Segoe MDL2 ZoomIn (magnifier with a plus)
 static constexpr LPCWSTR s_kpszMdl2ZoomOut     = L"\xE71F";   // U+E71F Segoe MDL2 ZoomOut (magnifier with a minus)
+static constexpr LPCWSTR s_kpszMdl2Stopwatch   = L"\xE916";   // U+E916 Segoe MDL2 Stopwatch
+static constexpr LPCWSTR s_kpszMdl2FitPage     = L"\xE9A6";   // U+E9A6 Segoe MDL2 FitPage (arrows out to a frame)
+static constexpr LPCWSTR s_kpszMdl2ClearSel    = L"\xE8E6";   // U+E8E6 Segoe MDL2 ClearSelection (list with an X)
 
 // Casso's own symbol font (Resources/Fonts/CassoSymbols.ttf, embedded and
 // registered by AssetBootstrap::RegisterSymbolFont). These need no family at

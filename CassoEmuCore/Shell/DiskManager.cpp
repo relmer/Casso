@@ -5,6 +5,7 @@
 
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Shell/MachineHost.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
@@ -1820,5 +1821,11 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     m_diskStore.SetBayMovedSink ([this] (int slot, int drive, const std::string & path)
     {
         OnBayMoved (slot, drive, path);
+    });
+
+    //  The disk log's row for a change in a disk's file.
+    m_diskStore.SetFileChangeSink ([this] (int slot, int drive, const std::string & path, uint64_t modified, ChangeAction action)
+    {
+        m_machine.GetHostInput().RecordDiskFileChange ({ DiskLoad::Drive::Floppy525, slot, drive, action, modified, path });
     });
 }

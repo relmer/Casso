@@ -8,6 +8,7 @@
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
@@ -67,7 +68,6 @@ bool WatchHandlers::TryExecute (DebugSession & session, const DebugCommand & com
 std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kind)
 {
     static constexpr const char * kClear[]   = { "WC *", "ZPC *", "BMC *" };
-    static constexpr const char * kAdd[]     = { "WA", "ZP", "BMA" };
     static constexpr const char * kDisable[] = { "WD", "ZPD", nullptr };
     const WatchTable            & table      = GetTable (session, kind);
     std::string                   script     = std::string (kClear[(int) kind]) + "\n";
@@ -77,10 +77,7 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
 
     for (const WatchItem & item : table.GetAll())
     {
-        script += (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}\n", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
-                : !item.basicName.empty()           ? std::format ("{} BASIC {}\n", kAdd[(int) kind], item.basicName)
-                : !item.expression.empty()          ? std::format ("{} EXPR {}\n",  kAdd[(int) kind], item.expression)
-                :                                     std::format ("{} {}\n",      kAdd[(int) kind], AppleWinText::FormatAddress (item.address));
+        script += MakeDefinition (kind, item) + "\n";
     }
 
     for (const WatchItem & item : table.GetAll())
@@ -94,6 +91,28 @@ std::string WatchHandlers::MakeScript (DebugSession & session, WatchListKind kin
     }
 
     return script;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchHandlers::MakeDefinition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string WatchHandlers::MakeDefinition (WatchListKind kind, const WatchItem & item)
+{
+    static constexpr const char * kAdd[] = { "WA", "ZP", "BMA" };
+
+
+
+    return (kind == WatchListKind::ZeroPage) ? std::format ("{}{} {}", kAdd[(int) kind], item.id, AppleWinText::FormatAddress (item.address))
+         : !item.basicName.empty()           ? std::format ("{} BASIC {}", kAdd[(int) kind], item.basicName)
+         : !item.expression.empty()          ? std::format ("{} EXPR {}",  kAdd[(int) kind], item.expression)
+         :                                     std::format ("{} {}",      kAdd[(int) kind], AppleWinText::FormatAddress (item.address));
 }
 
 
@@ -125,6 +144,7 @@ WatchListData WatchHandlers::MakeList (DebugSession & session, WatchListKind kin
         entry.enabled    = item.enabled;
         entry.basicName  = item.basicName;
         entry.expression = item.expression;
+        entry.level      = item.level.value_or (ProjectLevel::Machine);
         entry.isRegister = item.kind == WatchItem::Kind::Register;
 
         if (!item.basicName.empty())
@@ -556,12 +576,13 @@ bool WatchHandlers::IsTextAt (DebugSession & session, Word address)
 
 bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string & text, std::string & name)
 {
-    static constexpr std::string_view  kBasic   = "BASIC ";
+    static constexpr std::string_view  kBasic    = "BASIC ";
     BasicReference                     reference;
-    std::string                        trimmed  = text;
-    Word                               address  = 0;
-    bool                               isForced = false;
-    bool                               isMarked = false;
+    std::string                        trimmed   = text;
+    Word                               address   = 0;
+    bool                               isForced  = false;
+    bool                               isMarked  = false;
+    bool                               isLiteral = false;
     ApplesoftProgram                   program ([&session] (Word at) { Byte value = 0; session.TryPeek (at, value); return value; });
 
 
@@ -574,7 +595,9 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     name.erase (0, std::min (name.size(), name.find_first_not_of (" \t")));
     std::erase (name, ' ');
 
-    if (!ApplesoftProgram::TryParseReference (name, reference))
+    isLiteral = ApplesoftProgram::TryParseReference (name, reference);
+
+    if (!isLiteral && !BasicReferenceText::IsReference (name))
     {
         return false;
     }
@@ -589,6 +612,13 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     if (session.TryResolveSymbol (name, address))
     {
         return false;
+    }
+
+    //  With an expression as a subscript, only a string's name is BASIC's
+    //  alone: S(I) can also be C.
+    if (!isLiteral)
+    {
+        return name.substr (0, name.find ('(')).ends_with ('$') || IsProgramRunning (session, program);
     }
 
     isMarked = name.find_first_of ("$%(") != std::string::npos;
@@ -608,19 +638,23 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
 
 std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session, const std::string & name)
 {
-    BasicReference    reference;
-    std::string       value;
-    ApplesoftProgram  program ([&session] (Word at) { Byte peeked = 0; session.TryPeek (at, peeked); return peeked; });
+    BasicReference              reference;
+    std::optional<std::string>  value;
+    ApplesoftProgram            program ([&session] (Word at) { Byte peeked = 0; session.TryPeek (at, peeked); return peeked; });
+    auto                        read    = [&program] (const BasicReference & each)
+    {
+        return (each.subscripts.empty() || program.HasValue (each)) ? std::optional<std::string> (program.GetValueText (each)) : std::nullopt;
+    };
 
 
 
-    if (!ApplesoftProgram::TryParseReference (name, reference) || !IsProgramRunning (session, program))
+    if (!IsProgramRunning (session, program) || !BasicReferenceText::TryResolve (name, read, reference))
     {
         return std::nullopt;
     }
 
-    value = program.GetValueText (reference);
-    return (reference.type == BasicType::String) ? "\"" + value + "\"" : value;
+    value = read (reference);
+    return (value.has_value() && reference.type == BasicType::String) ? "\"" + *value + "\"" : value;
 }
 
 

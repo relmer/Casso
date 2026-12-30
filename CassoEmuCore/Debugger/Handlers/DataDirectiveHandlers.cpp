@@ -265,7 +265,7 @@ void DataDirectiveHandlers::Define (DebugSession & session, const DebugCommand &
         session.GetSymbols().TryFindName (command.a1, name, table);
     }
 
-    session.GetDataBlocks().Add (name, command.a1, last, kind, perLine);
+    session.GetDataBlocks().Add (name, command.a1, last, kind, perLine, command.level.value_or (session.GetLevels().GetNewItemLevel()));
     session.GetDataBlocks().TryFindAt (command.a1, entry);
 
     list.blocks.push_back ({ entry.name, entry.first, entry.last, entry.kind });

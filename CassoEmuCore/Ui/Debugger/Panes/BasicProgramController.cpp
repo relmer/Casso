@@ -131,7 +131,7 @@ std::vector<DxuiToolbar::Entry> BasicProgramController::MakeBarEntries()
 
     std::vector<Row>                 rows    =
     {
-        { L"Load",  s_kpszMdl2OpenFile, L"Load an Applesoft listing from a file as the program in memory", [this] { LoadPicked(); } },
+        { L"Load",  s_kpszMdl2OpenFile, L"Load a BASIC listing from a file as the program in memory", [this] { LoadPicked(); } },
         { L"Save",  s_kpszMdl2Save,     L"Save the program in memory to a file as a listing",              [this] { Save(); } },
         { L"Clear", s_kpszMdl2Delete,   L"Clear the program in memory, as NEW does",                       [this] { Clear(); } },
     };
@@ -245,6 +245,7 @@ void BasicProgramController::Follow (const DebuggerViewSnapshot & snapshot)
     if (m_isStop)
     {
         line = basic->line;
+        m_panePlaces.OpenPaneBehind (DebuggerLayout::kBasicVariables);
     }
 
     if (isStop && snapshot.stopReason != StopReason::Step && snapshot.stopReason != StopReason::RunTo && IsMachineStop (snapshot) && m_list->IsVisible())
@@ -716,7 +717,7 @@ void BasicProgramController::LoadPicked()
 
 
 
-    spec.filters = { { L"Applesoft listings", L"*.bas" }, { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
+    spec.filters = { { L"Applesoft BASIC listings", L"*.bas" }, { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
 
     hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "basic", spec, chosen, picked);
     CHR (hr);
@@ -827,7 +828,7 @@ void BasicProgramController::Save()
 
     BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
 
-    spec.filters          = { { L"Applesoft listings", L"*.bas" }, { L"All files", L"*.*" } };
+    spec.filters          = { { L"Applesoft BASIC listings", L"*.bas" }, { L"All files", L"*.*" } };
     spec.defaultExtension = L"bas";
     spec.defaultFileName  = L"program.bas";
 

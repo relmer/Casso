@@ -23,6 +23,12 @@ class ProfileProgress : public IDxuiControl
 public:
     static constexpr int  kHeightDip = 20;
 
+    //  The part of the pane under the bar that the loading profile replaces,
+    //  dimmed while it loads; none for a profile that is current.
+    using DimAreaFn = std::function<std::optional<RECT> ()>;
+
+    void    SetDimArea (DimAreaFn getArea) { m_getDimArea = std::move (getArea); }
+
     void    SetShare (double share) { m_share = std::clamp (share, 0.0, 1.0); }
     double  GetShare () const       { return m_share; }
 
@@ -37,4 +43,5 @@ public:
 private:
     DxuiDpiScaler  m_scaler;
     double         m_share = 0.0;
+    DimAreaFn      m_getDimArea;
 };

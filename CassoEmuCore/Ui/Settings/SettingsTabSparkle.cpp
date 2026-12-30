@@ -2,7 +2,7 @@
 
 #include "Ui/Settings/SettingsTabSparkle.h"
 
-#include "Ui/Settings/SettingsSheet.h"
+#include "Ui/Settings/ITabSparkleHost.h"
 
 
 
@@ -19,7 +19,7 @@ void SettingsTabSparkle::Start (int pageIndex)
     if (pageIndex >= 0 && DxuiSystemSettings::Instance().AreAnimationsEnabled())
     {
         m_startMs[pageIndex] = (int64_t) GetTickCount64();
-        m_sheet.UpdateTickInterval();
+        m_host.OnSparkleStarted();
     }
 }
 
@@ -41,8 +41,7 @@ std::optional<float> SettingsTabSparkle::GetProgress (int pageIndex) const
     std::optional<float>  progress;
     int64_t               phase   = 0;
     auto                  start   = m_startMs.find (pageIndex);
-    bool                  running = start != m_startMs.end() && m_sheet.IsPageVisible (pageIndex) &&
-                                    m_sheet.GetActiveIndex() != pageIndex;
+    bool                  running = start != m_startMs.end() && !m_host.IsTabHiddenOrOpen (pageIndex);
 
 
 
@@ -100,7 +99,7 @@ void SettingsTabSparkle::Update()
 {
     std::erase_if (m_startMs, [this] (const auto & entry)
     {
-        return !m_sheet.IsPageVisible (entry.first) || m_sheet.GetActiveIndex() == entry.first;
+        return m_host.IsTabHiddenOrOpen (entry.first);
     });
 }
 
@@ -153,7 +152,7 @@ void SettingsTabSparkle::Paint (IDxuiTextRenderer & text, int pageIndex, float p
 
 
     HRESULT                    hr      = S_OK;
-    const DxuiTabStrip::Tab *  tab     = m_sheet.FindTabOfPage (pageIndex);
+    const DxuiTabStrip::Tab *  tab     = m_host.FindSparklingTab (pageIndex);
     DxuiDpiScaler              scaler;
     float                      fontPx  = 0.0f;
     float                      padX    = 0.0f;
@@ -168,7 +167,7 @@ void SettingsTabSparkle::Paint (IDxuiTextRenderer & text, int pageIndex, float p
 
     BAIL_OUT_IF (tab == nullptr, S_OK);
 
-    scaler.SetDpi (m_sheet.GetDpi());
+    scaler.SetDpi (m_host.GetSparkleDpi());
     fontPx = scaler.ToPxf (DxuiTabStrip::kLabelFontDip);
     padX   = scaler.ToPxf (DxuiTabStrip::kLabelPadXDip);
     x      = (float) tab->rect.left + padX;

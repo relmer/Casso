@@ -3,7 +3,7 @@
 #include "Pch.h"
 
 class IDxuiTextRenderer;
-class SettingsSheet;
+class ITabSparkleHost;
 
 
 
@@ -29,7 +29,7 @@ public:
 
     static_assert (DxuiShimmer::kSweepMs < kPeriodMs, "a sweep ends before the next starts");
 
-    explicit SettingsTabSparkle (SettingsSheet & sheet) : m_sheet (sheet) {}
+    explicit SettingsTabSparkle (ITabSparkleHost & host) : m_host (host) {}
 
     void  Start         (int pageIndex);
     void  Update        ();
@@ -40,7 +40,7 @@ private:
     std::optional<float>  GetProgress (int pageIndex) const;
     void                  Paint       (IDxuiTextRenderer & text, int pageIndex, float progress);
 
-    SettingsSheet           & m_sheet;
+    ITabSparkleHost         & m_host;
     std::map<int, int64_t>    m_startMs;
     DxuiSweepGlints           m_glints = DxuiShimmer::MakeEvenSweepGlints();
 };

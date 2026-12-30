@@ -176,8 +176,9 @@ bool DebuggerLayout::TryGetDiagnosticsId (const std::wstring & pane, std::string
 std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 {
     std::vector<std::wstring>  ids = { kCode, kSource, kConsole, kRegisters, kBreakpoints, kWatches, kStack, kCallStack, kTrace, kHeatMap, kHeatRanges, kDiskLog, kInputLog,
-                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDriveLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog,
-                                       kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kAutos, kLocals, kSoftRegisters, kSoftStack };
+                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog,
+                                       kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kAutos, kLocals, kBasicVariables,
+                                       kSoftRegisters, kSoftStack };
 
 
 
@@ -265,6 +266,7 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
     for (const std::wstring & pane : ids)
     {
         std::wstring  successor;
+        std::wstring  front;
 
 
 
@@ -274,10 +276,17 @@ void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
         }
 
         successor = GetDefaultTabSuccessor (layout, pane);
+        front     = (pane == kBasicVariables) ? layout.GetActive (kWatches) : std::wstring();
 
         if (successor.empty() || !layout.AddBefore (pane, successor))
         {
             layout.Add (pane, GetDefaultTabHost (layout, pane));
+        }
+
+        //  The BASIC variables open at a stop, behind the tab in front.
+        if (!front.empty())
+        {
+            layout.Activate (front);
         }
 
         addedAutos = addedAutos || pane == kAutos;
@@ -469,7 +478,7 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
     //  A layout saved before the autos, the locals, the imaginary registers
     //  and the soft stack had panes gets them as tabs beside the watches, the
     //  registers and the stack, so the panes already placed keep their sizes.
-    if ((pane == kAutos || pane == kLocals) && layout.Contains (kWatches))
+    if ((pane == kAutos || pane == kLocals || pane == kBasicVariables) && layout.Contains (kWatches))
     {
         return kWatches;
     }
@@ -548,7 +557,7 @@ std::wstring DebuggerLayout::GetDefaultTabSuccessor (const DxuiPaneLayout & layo
 
 bool DebuggerLayout::IsBasicPane (const std::wstring & pane)
 {
-    return pane == kBasicProgram;
+    return pane == kBasicProgram || pane == kBasicVariables;
 }
 
 
@@ -584,37 +593,37 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
 {
     static const std::pair<const wchar_t *, int>  kFixed[] =
     {
-        { kBasicProgram,   89 },
-        { kCallStack,      90 },
-        { kBreakpoints,    91 },
-        { kBookmarks,      92 },
-        { kSymbols,        93 },
-        { kMachineSymbols, 94 },
-        { kStepFilters,    95 },
-        { kRegisters,     100 },
-        { kStack,         101 },
-        { kAutos,         102 },
-        { kLocals,        103 },
-        { kWatches,       104 },
-        { kSoftRegisters, 105 },
-        { kSoftStack,     106 },
-        { kDataBlocks,    120 },
-        { kHeatMap,       121 },
-        { kHeatRanges,    122 },
-        { kConsole,       200 },
-        { kTrace,         201 },
-        { kProfiler,      202 },
-        { kDiskLog,       300 },
-        { kInputLog,      301 },
-        { kVideoLog,      302 },
-        { kSoundLog,      303 },
-        { kSerialLog,     304 },
-        { kNetworkLog,    305 },
-        { kDriveLog,      306 },
-        { kDosLog,        307 },
-        { kMemoryLog,     308 },
-        { kInterruptLog,  309 },
-        { kDeviceLog,     310 },
+        { kBasicProgram,    89 },
+        { kCallStack,       90 },
+        { kBreakpoints,     91 },
+        { kBookmarks,       92 },
+        { kSymbols,         93 },
+        { kMachineSymbols,  94 },
+        { kStepFilters,     95 },
+        { kRegisters,      100 },
+        { kStack,          101 },
+        { kAutos,          102 },
+        { kLocals,         103 },
+        { kWatches,        104 },
+        { kBasicVariables, 105 },
+        { kSoftRegisters,  106 },
+        { kSoftStack,      107 },
+        { kDataBlocks,     120 },
+        { kHeatMap,        121 },
+        { kHeatRanges,     122 },
+        { kConsole,        200 },
+        { kTrace,          201 },
+        { kProfiler,       202 },
+        { kMemoryLog,      300 },
+        { kInterruptLog,   301 },
+        { kDiskLog,        302 },
+        { kDosLog,         303 },
+        { kInputLog,       304 },
+        { kVideoLog,       305 },
+        { kSoundLog,       306 },
+        { kSerialLog,      307 },
+        { kNetworkLog,     308 },
+        { kDeviceLog,      309 },
     };
     std::string  diagnosticsId;
 
@@ -711,6 +720,45 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
     }
 
     return order;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetLogSection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> DebuggerLayout::GetLogSection (const std::wstring & pane)
+{
+    static const std::pair<const wchar_t *, int>  s_kSections[] =
+    {
+        { kMemoryLog,    0 },
+        { kInterruptLog, 0 },
+        { kDiskLog,      1 },
+        { kDosLog,       1 },
+        { kInputLog,     2 },
+        { kVideoLog,     3 },
+        { kSoundLog,     4 },
+        { kSerialLog,    5 },
+        { kNetworkLog,   5 },
+        { kDeviceLog,    6 },
+    };
+
+
+
+    for (const auto & [id, section] : s_kSections)
+    {
+        if (pane == id)
+        {
+            return section;
+        }
+    }
+
+    return std::nullopt;
 }
 
 
@@ -864,7 +912,7 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 
 bool DebuggerLayout::IsLog (const std::wstring & pane)
 {
-    static constexpr const wchar_t *  s_kLogs[] = { kDiskLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDriveLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog };
+    static constexpr const wchar_t *  s_kLogs[] = { kDiskLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog };
 
 
 
@@ -893,7 +941,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     static constexpr const wchar_t  * s_kpszTree =
         L"(split h 0.7479 (split h 0.6150 (split v 0.8001 "
         L"(tabs 0 \"console\" \"trace\" \"source\" \"source2\" \"source3\" \"source4\" \"source5\" \"source6\" \"source7\" \"source8\" \"code\" \"code2\" \"code3\" \"code4\" \"basicprogram\") "
-        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"drivelog\" \"doslog\" \"memorylog\" \"interruptlog\" \"devicelog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
+        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"doslog\" \"memorylog\" \"interruptlog\" \"devicelog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
         L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
         L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
         L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "

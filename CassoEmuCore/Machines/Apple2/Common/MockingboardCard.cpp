@@ -649,15 +649,16 @@ void MockingboardCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     {
         DiagnosticsSoundHalf  half;
 
-        m_via[index].AppendDiagnostics (std::format ("6522 #{}", index + 1), snapshot);
-        m_psg[index].AppendDiagnostics (std::format ("AY #{}",   index + 1), snapshot);
-
         half.index       = index;
         half.baseAddress = (Word) (m_base + (index != 0 ? kVia2Select : 0));
         half.busState    = GetBusState (m_via[index].GetPortB());
 
         m_via[index].AppendSoundBoard ((double) kAppleCpuClock, half.via);
         m_psg[index].AppendSoundBoard (half.psg);
+
+        m_via[index].AppendDiagnostics (std::format ("6522 #{}", index + 1), snapshot);
+        snapshot.groups.back().rows.push_back (MakeTextRow ("T1 rate", (half.via.t1RateHz > 0.0) ? std::format ("{:.1f} a second", half.via.t1RateHz) : std::string ("not repeating")));
+        m_psg[index].AppendDiagnostics (std::format ("AY #{}",   index + 1), snapshot);
 
         board.halves.push_back (std::move (half));
     }

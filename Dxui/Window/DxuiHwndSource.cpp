@@ -911,11 +911,16 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
 
     if (params.createSwapChain)
     {
-        hr = CreateDeviceAndSwapChain();
+        hr = CreateDevice (m_device, m_context);
+        CHRA (hr);
+
+        hr = CreateSwapChain ({});
         CHRA (hr);
 
         hr = CreateRenderResources();
         CHRA (hr);
+
+        WatchDevice();
 
         m_ownsPaintPump = true;
     }
@@ -1543,6 +1548,7 @@ void DxuiHwndSource::Destroy()
 {
     DXUI_ASSERT_UI_THREAD();
 
+    m_deviceWatch.Stop();
     ReleaseRenderResources();
 
     if (m_frameWait != nullptr)
@@ -2460,29 +2466,25 @@ void DxuiHwndSource::UpdateKeepAliveTimer()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CreateDeviceAndSwapChain
+//  CreateDevice
 //
-//  D3D11 device with BGRA support (R2 — Direct2D interop requirement);
-//  DXGI 1.2 flip-discard swap chain bound to the host HWND.
+//  D3D11 device with BGRA support (R2, a Direct2D interop requirement).
+//  Doesn't assert, since creating a device can fail while a driver is being
+//  replaced. EnsureDevice calls RecoverDevice again later.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
+HRESULT DxuiHwndSource::CreateDevice (ComPtr<ID3D11Device> & outDevice, ComPtr<ID3D11DeviceContext> & outContext)
 {
-    HRESULT                hr            = S_OK;
-    UINT                   createFlags   = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-    D3D_FEATURE_LEVEL      featureLevels[] =
+    HRESULT            hr              = S_OK;
+    UINT               createFlags     = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    D3D_FEATURE_LEVEL  featureLevels[] =
     {
         D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
         D3D_FEATURE_LEVEL_10_1,
     };
-    D3D_FEATURE_LEVEL      obtainedLevel = D3D_FEATURE_LEVEL_11_0;
-    ComPtr<IDXGIDevice>    dxgiDevice;
-    ComPtr<IDXGIAdapter>   dxgiAdapter;
-    ComPtr<IDXGIFactory2>  dxgiFactory;
-    DXGI_SWAP_CHAIN_DESC1  scd           = {};
-    RECT                   clientRect    = {};
+    D3D_FEATURE_LEVEL  obtainedLevel   = D3D_FEATURE_LEVEL_11_0;
 
 
 
@@ -2497,9 +2499,9 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
                             featureLevels,
                             (UINT) _countof (featureLevels),
                             D3D11_SDK_VERSION,
-                            m_device.GetAddressOf(),
+                            outDevice.GetAddressOf(),
                             &obtainedLevel,
-                            m_context.GetAddressOf());
+                            outContext.GetAddressOf());
 
 #if defined(_DEBUG)
     // If the debug runtime is missing (clean Windows install without the
@@ -2514,13 +2516,13 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
                                 featureLevels,
                                 (UINT) _countof (featureLevels),
                                 D3D11_SDK_VERSION,
-                                m_device.GetAddressOf(),
+                                outDevice.GetAddressOf(),
                                 &obtainedLevel,
-                                m_context.GetAddressOf());
+                                outContext.GetAddressOf());
     }
 #endif
 
-    CHRA (hr);
+    CHR (hr);
 
 #if defined(_DEBUG)
     // Wire the D3D11 + DXGI InfoQueues so the debug layer DebugBreak()s
@@ -2531,7 +2533,7 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
     // emitted at WARNING severity.
     {
         ComPtr<ID3D11InfoQueue>  d3dInfoQueue;
-        HRESULT                  hrD3dInfo = m_device.As (&d3dInfoQueue);
+        HRESULT                  hrD3dInfo = outDevice.As (&d3dInfoQueue);
 
 
         if (SUCCEEDED (hrD3dInfo) && d3dInfoQueue)
@@ -2571,6 +2573,35 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
     }
 #endif
 
+Error:
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CreateSwapChain
+//
+//  DXGI 1.2 flip-discard swap chain bound to the host HWND. A size of zero
+//  is the window's client size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiHwndSource::CreateSwapChain (SIZE sizePx)
+{
+    HRESULT                hr          = S_OK;
+    ComPtr<IDXGIDevice>    dxgiDevice;
+    ComPtr<IDXGIAdapter>   dxgiAdapter;
+    ComPtr<IDXGIFactory2>  dxgiFactory;
+    DXGI_SWAP_CHAIN_DESC1  scd         = {};
+    RECT                   clientRect  = {};
+
+
+
     hr = m_device.As (&dxgiDevice);
     CHRA (hr);
 
@@ -2580,8 +2611,8 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
     hr = dxgiAdapter->GetParent (IID_PPV_ARGS (dxgiFactory.GetAddressOf()));
     CHRA (hr);
 
-    scd.Width            = 0;
-    scd.Height           = 0;
+    scd.Width            = (UINT) sizePx.cx;
+    scd.Height           = (UINT) sizePx.cy;
     scd.Format           = DXGI_FORMAT_B8G8R8A8_UNORM;
     scd.SampleDesc.Count = 1;
     scd.BufferUsage      = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -2601,9 +2632,13 @@ HRESULT DxuiHwndSource::CreateDeviceAndSwapChain()
         // when passed 0). Seed from the current client area; HandleSize
         // resizes it thereafter. Premultiplied alpha lets the desktop
         // compositor blend the frame over the windows behind it.
-        GetClientRect (m_hwnd, &clientRect);
-        scd.Width      = (UINT) std::max<LONG> (1, clientRect.right  - clientRect.left);
-        scd.Height     = (UINT) std::max<LONG> (1, clientRect.bottom - clientRect.top);
+        if (scd.Width == 0 || scd.Height == 0)
+        {
+            GetClientRect (m_hwnd, &clientRect);
+            scd.Width  = (UINT) std::max<LONG> (1, clientRect.right  - clientRect.left);
+            scd.Height = (UINT) std::max<LONG> (1, clientRect.bottom - clientRect.top);
+        }
+
         scd.Scaling    = DXGI_SCALING_STRETCH;
         scd.AlphaMode  = DXGI_ALPHA_MODE_PREMULTIPLIED;
 
@@ -3284,6 +3319,7 @@ void DxuiHwndSource::PresentFrame()
     BAIL_OUT_IF (m_swapChain == nullptr, S_OK);
 
     hr = m_swapChain->Present (m_params.presentSyncInterval, 0);
+    NoteDeviceResult (hr);
     CHRA (hr);
 
     // The frame reached the screen, so it counts. Measured here rather
@@ -3343,8 +3379,11 @@ void DxuiHwndSource::PaintPump()
         return;
     }
 
-    WaitForFrameSlot();
-    RenderFrame (m_theme);
+    if (EnsureDevice())
+    {
+        WaitForFrameSlot();
+        RenderFrame (m_theme);
+    }
 }
 
 
@@ -3368,7 +3407,7 @@ bool DxuiHwndSource::PaintTopLayer()
 
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr && !IsIconic (m_hwnd) && GetUpdateRect (m_hwnd, nullptr, FALSE) == FALSE)
+    if (m_hwnd != nullptr && !IsIconic (m_hwnd) && GetUpdateRect (m_hwnd, nullptr, FALSE) == FALSE && EnsureDevice())
     {
         WaitForFrameSlot();
         isDrawn = RenderTopLayer();
@@ -3572,6 +3611,71 @@ bool DxuiHwndSource::IsClaimed (DxuiMessageResult clientResult, RepaintOnClaim r
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::IsSessionBlocked
+//
+//  The reason is replaced at each query, so one from an earlier sign-out the
+//  user canceled is never displayed again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::IsSessionBlocked()
+{
+    std::wstring  reason = m_client->GetSessionBlockReason();
+
+
+
+    SetSessionBlock (nullptr);
+
+    if (!reason.empty())
+    {
+        SetSessionBlock (reason.c_str());
+    }
+
+    return !reason.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::SetSessionBlock
+//
+//  Null removes the reason. With no reason created, Windows lists the app
+//  with no text, so a failure isn't reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetSessionBlock (LPCWSTR reason)
+{
+    BOOL  isSet = FALSE;
+
+
+
+    if (reason == nullptr && !m_isSessionBlocked)
+    {
+        return;
+    }
+
+    m_isSessionBlocked = reason != nullptr;
+
+    if (m_setSessionBlockForTest)
+    {
+        m_setSessionBlockForTest (reason);
+        return;
+    }
+
+    isSet = (reason != nullptr) ? ShutdownBlockReasonCreate (m_hwnd, reason) : ShutdownBlockReasonDestroy (m_hwnd);
+    IGNORE_RETURN_VALUE (isSet, TRUE);
 }
 
 
@@ -3816,6 +3920,11 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
                 TickCaptionTip();
                 result = 0;
             }
+            else if (wp == s_kDeviceRetryTimerId)
+            {
+                InvalidateRect (m_hwnd, nullptr, FALSE);
+                result = 0;
+            }
             else
             {
                 isHandled = false;
@@ -3878,7 +3987,7 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             // synthetic / opt-out-swap-chain modes have no host swap chain to
             // drive, so they fall through to the client's OnPaint() for legacy
             // chrome painters.
-            if (m_swapChain && m_rtv)
+            if ((m_swapChain && m_rtv) || m_isDeviceLost)
             {
                 PAINTSTRUCT  ps = {};
 
@@ -3896,7 +4005,14 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             break;
 
         default:
-            isHandled = false;
+            isHandled = m_deviceWatch.IsRemovedMessage (msg, wp);
+
+            if (isHandled)
+            {
+                MarkDeviceLost();
+                result = 0;
+            }
+
             break;
     }
 
@@ -3952,11 +4068,14 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
         case WM_LBUTTONUP:     isHandled = IsClaimed (m_client->OnLButtonUp   (wp, lp), RepaintOnClaim::No); break;
         case WM_RBUTTONDOWN:   isHandled = IsClaimed (m_client->OnRButtonDown (wp, lp), RepaintOnClaim::No); break;
         case WM_RBUTTONUP:     isHandled = IsClaimed (m_client->OnRButtonUp   (wp, lp), RepaintOnClaim::No); break;
+        case WM_MBUTTONDOWN:   isHandled = IsClaimed (m_client->OnMButtonDown (wp, lp), RepaintOnClaim::No); break;
+        case WM_MBUTTONUP:     isHandled = IsClaimed (m_client->OnMButtonUp   (wp, lp), RepaintOnClaim::No); break;
         case WM_XBUTTONUP:     isHandled = IsClaimed (m_client->OnXButtonUp   (wp, lp), RepaintOnClaim::No); break;
         case WM_MOUSEMOVE:     isHandled = IsClaimed (m_client->OnMouseMove   (wp, lp), RepaintOnClaim::No); break;
         case WM_MOUSELEAVE:    isHandled = IsClaimed (m_client->OnMouseLeave(),   RepaintOnClaim::No); break;
         case WM_ACTIVATEAPP:   isHandled = IsClaimed (m_client->OnActivateApp (wp != 0), RepaintOnClaim::No); break;
         case WM_SETFOCUS:      isHandled = IsClaimed (m_client->OnSetFocus(),     RepaintOnClaim::No); break;
+        case WM_INPUTLANGCHANGE: isHandled = IsClaimed (m_client->OnInputLanguageChange(), RepaintOnClaim::No); break;
         case WM_KILLFOCUS:     isHandled = IsClaimed (m_client->OnKillFocus(),    RepaintOnClaim::No); break;
         case WM_CANCELMODE:    isHandled = IsClaimed (m_client->OnCancelMode(),   RepaintOnClaim::No); break;
         case WM_ENABLE:        isHandled = IsClaimed (m_client->OnEnable (wp != 0), RepaintOnClaim::No); break;
@@ -3964,7 +4083,17 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
             isHandled = IsClaimed (m_client->OnCaptureChanged (reinterpret_cast<HWND> (lp)), RepaintOnClaim::No);
             break;
 
-        case WM_ENDSESSION:    isHandled = IsClaimed (m_client->OnEndSession (wp != 0), RepaintOnClaim::No); break;
+        //  FALSE blocks the sign-out. Unblocked, DefWindowProc returns TRUE.
+        case WM_QUERYENDSESSION:
+            isHandled = IsSessionBlocked();
+            result    = FALSE;
+            break;
+
+        case WM_ENDSESSION:
+            SetSessionBlock (nullptr);
+            isHandled = IsClaimed (m_client->OnEndSession (wp != 0), RepaintOnClaim::No);
+            break;
+
         case WM_COPYDATA:      isHandled = IsClaimed (m_client->OnCopyData (wp, lp), RepaintOnClaim::No); break;
         case WM_DROPFILES:     isHandled = IsClaimed (m_client->OnDropFiles (reinterpret_cast<HDROP> (wp)), RepaintOnClaim::Yes); break;
         case WM_NOTIFY:        isHandled = IsClaimed (m_client->OnNotify (wp, lp), RepaintOnClaim::No); break;
@@ -4805,10 +4934,14 @@ void DxuiHwndSource::ResizeSwapChain (UINT widthPx, UINT heightPx)
                     && IsBufferResizeDue (GetBackBufferSizePx(), widthPx, heightPx))
     {
         ReleaseBackBufferRtv();
-        (void) m_swapChain->ResizeBuffers (0, bufferW, bufferH, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+        hr = m_swapChain->ResizeBuffers (0, bufferW, bufferH, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+        NoteDeviceResult (hr);
 
-        hr = CreateBackBufferRtv();
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        if (!m_isDeviceLost)
+        {
+            hr = CreateBackBufferRtv();
+            NoteDeviceResult (hr);
+        }
     }
 }
 
@@ -5004,7 +5137,7 @@ void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
     // client repaints through its own OnSize.
     // A minimized window has no extent to paint at, and its controls measure
     // text at a zero width.
-    if (m_ownsPaintPump && widthPx > 0 && heightPx > 0)
+    if (m_ownsPaintPump && widthPx > 0 && heightPx > 0 && EnsureDevice())
     {
         WaitForFrameSlot();
         RenderFrame (m_theme);

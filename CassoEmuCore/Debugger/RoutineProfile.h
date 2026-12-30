@@ -34,7 +34,8 @@ enum class RoutineKind : Byte
 //  a BRK or an interrupt starts a routine at the address the next instruction
 //  runs from, and the routine ends when the stack pointer rises back to its
 //  value before the call, so RTS, RTI and a return address pulled off the
-//  stack all end it. Each instruction's cycles are the self cycles of the
+//  stack all end it. A disk that boots ends every one, since the code that
+//  started the boot never gets control back. Each instruction's cycles are the self cycles of the
 //  call tree node running it; a node is a routine under its caller, so a
 //  routine called from two places has two nodes.
 //
@@ -70,10 +71,23 @@ public:
 
     struct Frame
     {
-        uint64_t            index  = 0;     // the first frame of the bar
+        uint64_t            index  = 0;     // the first frame of the bar, in spans of GetFrameCycles
         std::vector<Share>  shares;
         uint64_t            other  = 0;
         uint64_t            count  = 1;     // the frames the bar covers
+    };
+
+    //  A finished profile in flat arrays, without what it takes to record
+    //  more, for storing it.
+    struct Packed
+    {
+        std::vector<Routine>                    routines;
+        std::vector<Node>                       nodes;
+        std::vector<Frame>                      frames;
+        std::vector<std::pair<Word, uint64_t>>  topCycles;
+        uint64_t                                bucket = 1;
+
+        size_t  GetSize () const;
     };
 
     //  A frame is an NTSC frame: 65 cycles a scanline, 262 scanlines.
@@ -82,6 +96,8 @@ public:
     static constexpr size_t    kFrameCount     = 600;
     static constexpr size_t    kSharesPerFrame = 16;
     static constexpr uint64_t  kCyclesPerFrame = 17030;
+    static constexpr uint64_t  kFewFrames      = 60;
+    static constexpr uint64_t  kMinFrameCycles = 16;
     static constexpr Byte      kJsr            = 0x20;
     static constexpr Byte      kBrk            = 0x00;
     static constexpr Byte      kTxs            = 0x9A;
@@ -107,9 +123,18 @@ public:
     //  there are too many, in place of only the last kFrameCount.
     void  SetFramesCoverAll (bool isAll) { m_isAllFrames = isAll; }
 
+    //  The cycles to a frame, for the next Reset on: kCyclesPerFrame, or for
+    //  a period of fewer than kFewFrames of those, the shortest span that has
+    //  no more than kFrameCount to the period.
+    void             SetFrameCycles    (uint64_t cycles) { m_frameCycles = cycles; }
+    uint64_t         GetFrameCycles    () const          { return m_frameCycles; }
+    static uint64_t  GetFrameCyclesFor (uint64_t periodCycles);
+
     //  A profile of what ran after this one's added to it: its routines, its
     //  call tree, joined by each node's chain of callers, and its frames.
-    void  Merge       (const RoutineProfile & later);
+    void    Merge     (const RoutineProfile & later) { Merge (later.Pack()); }
+    void    Merge     (const Packed & later);
+    Packed  Pack      () const;
 
     const std::vector<Routine>  & GetRoutines () const { return m_routines; }
     const std::vector<Node>     & GetNodes    () const { return m_nodes; }
@@ -160,8 +185,11 @@ private:
     std::optional<Pending>                  m_pending;
     std::deque<Frame>                       m_frames;
     Byte                                    m_lastSp      = 0xFF;
+    Word                                    m_lastPc      = 0;
+    Byte                                    m_lastOpcode  = 0;
     int64_t                                 m_depth       = 0;      // the stack's fall since the start, unwrapped, so a deep frame is not taken for a return
     std::unordered_map<Word, uint64_t>      m_topCycles;
     bool                                    m_isAllFrames = false;
+    uint64_t                                m_frameCycles = kCyclesPerFrame;
     uint64_t                                m_bucket      = 1;      // frames a bar covers, with m_isAllFrames
 };

@@ -56,7 +56,9 @@ namespace DxuiWindowWalkthroughTests
         bool  isKeyPreview   = false;
         bool  isOverlay      = false;
 
-        bool  OnMouse (const DxuiMouseEvent &) override { controlMice++; return true; }
+        DxuiMouseEvent  lastMouse;
+
+        bool  OnMouse (const DxuiMouseEvent & ev) override { controlMice++; lastMouse = ev; return true; }
         bool  OnKey   (const DxuiKeyEvent &)   override { controlKeys++; return true; }
 
     protected:
@@ -164,6 +166,32 @@ namespace DxuiWindowWalkthroughTests
     TEST_CLASS (DxuiWindowWalkthroughTests)
     {
     public:
+
+        //  THE MIDDLE BUTTON IS DISPATCHED ONLY IN A WINDOW THAT USES IT, its
+        //  moves with it, so a control elsewhere that tests for a press alone
+        //  doesn't take it as a click.
+        TEST_METHOD (TheMiddleButtonIsDispatchedWhereUsed)
+        {
+            constexpr LPARAM  kPoint = MAKELPARAM (40, 50);
+            Rig               rig;
+
+
+
+            Assert::IsFalse  (rig.Send (WM_MBUTTONDOWN, MK_MBUTTON, kPoint));
+            Assert::AreEqual (0, rig.window.controlMice, L"by default it does nothing");
+
+            rig.window.SetMiddleButtonUsed (true);
+
+            Assert::IsTrue   (rig.Send (WM_MBUTTONDOWN, MK_MBUTTON, kPoint));
+            Assert::IsTrue   (rig.window.lastMouse.kind == DxuiMouseEventKind::Down && rig.window.lastMouse.button == DxuiMouseButton::Middle);
+
+            (void) rig.Send (WM_MOUSEMOVE, MK_MBUTTON, MAKELPARAM (60, 50));
+            Assert::IsTrue   (rig.window.lastMouse.kind == DxuiMouseEventKind::Move && rig.window.lastMouse.button == DxuiMouseButton::Middle, L"a drag");
+
+            Assert::IsTrue   (rig.Send (WM_MBUTTONUP, 0, kPoint));
+            Assert::IsTrue   (rig.window.lastMouse.kind == DxuiMouseEventKind::Up && rig.window.lastMouse.button == DxuiMouseButton::Middle);
+        }
+
 
         TEST_METHOD (AnOpenWalkthroughPaintsInTheOverlayPass)
         {

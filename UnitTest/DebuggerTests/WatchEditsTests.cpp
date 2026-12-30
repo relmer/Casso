@@ -117,6 +117,30 @@ namespace DebuggerViewStateTests
             Assert::IsFalse (WatchEdits::GetWatchError (snapshot, "BASIC 9X").empty(), L"not a variable");
             Assert::IsTrue  (WatchEdits::GetWatchError (snapshot, "BASIC A%").empty());
             Assert::IsTrue  (WatchEdits::GetWatchError (snapshot, "BASIC D(3, 4)").empty(), L"spaces as a program may have them");
+            Assert::IsTrue  (WatchEdits::GetWatchError (snapshot, "BASIC S(I + 1)").empty());
+            Assert::IsFalse (WatchEdits::GetWatchError (snapshot, "BASIC S(INT(I))").empty(), L"a subscript can't call a function");
+        }
+
+
+        //  A string's element is BASIC's anywhere, and any other element with
+        //  an expression as its subscript once a BASIC program is stopped.
+        TEST_METHOD (AnElementWithAnExpressionIsAWatchInABasicProgram)
+        {
+            DebuggerViewSnapshot  snapshot;
+
+
+
+            snapshot.basic = DebuggerViewSnapshot::BasicState();
+
+            Assert::IsTrue  (WatchEdits::GetWatchError (snapshot, "N$(I)").empty());
+            Assert::IsFalse (WatchEdits::GetWatchError (snapshot, "S(I)").empty(), L"no BASIC program is running");
+
+            snapshot.basic->isApplesoft = true;
+            snapshot.basic->hasValues   = true;
+            snapshot.basic->line        = 10;
+
+            Assert::IsTrue  (WatchEdits::GetWatchError (snapshot, "S(I)").empty());
+            Assert::IsFalse (WatchEdits::GetWatchError (snapshot, "S(I").empty());
         }
 
 

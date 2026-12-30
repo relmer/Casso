@@ -12,19 +12,49 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void StepFilter::Add (const std::string & name, Word first, Word last)
+void StepFilter::Add (const std::string & name, Word first, Word last, ProjectLevel level)
 {
     StepFilterEntry  entry;
 
 
 
-    std::erase_if (m_entries, [first, last] (const StepFilterEntry & e) { return e.first == first && e.last == last; });
+    //  An outer level's entry for the range stays, for when this level ends.
+    std::erase_if (m_entries, [first, last, level] (const StepFilterEntry & e) { return e.first == first && e.last == last && e.level >= level; });
 
     entry.name  = name;
     entry.first = first;
     entry.last  = last;
+    entry.level = level;
 
     m_entries.push_back (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFilter::TrySetLevel
+//
+//  The range is then at that level alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StepFilter::TrySetLevel (Word first, Word last, ProjectLevel level)
+{
+    auto  found = std::ranges::find_if (m_entries, [first, last] (const StepFilterEntry & e) { return e.first == first && e.last == last; });
+
+
+
+    if (found == m_entries.end())
+    {
+        return false;
+    }
+
+    Add (std::string (found->name), first, last, level);
+    std::erase_if (m_entries, [first, last, level] (const StepFilterEntry & e) { return e.first == first && e.last == last && e.level != level; });
+    return true;
 }
 
 

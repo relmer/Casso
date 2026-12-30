@@ -81,6 +81,18 @@ public:
     }
 
 
+    TEST_METHOD (Resolve_ProfileOverride_HasBackslashes)
+    {
+        DataFolderInputs  inputs = MakeInputs (InstallType::Zip, L"C:\\Casso\\Casso.exe", {});
+
+
+
+        inputs.profileOverride = L"D:/Scratch/Profile";
+
+        Assert::AreEqual (std::wstring (L"D:\\Scratch\\Profile"), DataFolderResolver::Resolve (inputs).folder.wstring());
+    }
+
+
     TEST_METHOD (Resolve_ProfileOverride_IsReturnedForADeveloperBuild)
     {
         DataFolderInputs  inputs = MakeInputs (InstallType::Developer,

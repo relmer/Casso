@@ -503,6 +503,7 @@ void DebugFileReader::ReadRecord (std::string_view keyword, const Fields & field
     {
         file.files.push_back ({ GetInt (fields, "id", 0), GetString (fields, "name"), GetNumber (fields, "size", 0),
                                 GetNumber (fields, "mtime", 0), GetString (fields, "sha1"), GetInt (fields, "mod", -1) });
+        file.files.back().modules = GetIdList (fields, "mod");
     }
     else if (keyword == "seg")
     {
@@ -533,7 +534,7 @@ void DebugFileReader::ReadRecord (std::string_view keyword, const Fields & field
     }
     else if (keyword == "mod")
     {
-        file.modules.push_back ({ GetInt (fields, "id", 0), GetString (fields, "name"), GetInt (fields, "file", -1) });
+        file.modules.push_back ({ GetInt (fields, "id", 0), GetString (fields, "name"), GetInt (fields, "file", -1), GetInt (fields, "lib", -1) });
     }
     else if (keyword == "csym")
     {

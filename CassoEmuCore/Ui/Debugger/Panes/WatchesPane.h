@@ -56,7 +56,6 @@ public:
     DebuggerPaneFrame          * GetFindFrame      () const override { return m_frame.get(); }
     void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                         RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                         RouteContentMouse (const DxuiMouseEvent & ev) override;
     bool                         AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                         CanUndo           (bool redo) const override;
     std::wstring                 GetUndoText       (bool redo) const override;
@@ -67,11 +66,11 @@ public:
     static std::wstring          GetWatchType      (const DebuggerViewSnapshot::WatchLine & watch);
 
 protected:
-    //  The rows the pane lists: the user's watches, the Auto rows, or a C
-    //  frame's parameters and locals.
-    enum class Kind { Watches, Autos, Locals };
+    //  The rows the pane lists: the user's watches, the Auto rows, a C
+    //  frame's parameters and locals, or every BASIC variable.
+    enum class Kind { Watches, Autos, Locals, BasicVariables };
 
-    //  The Autos and Locals panes are this pane showing only their rows, each
+    //  The Autos, Locals and BASIC variables panes are this pane showing only their rows, each
     //  with its own id and title.
     WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, Kind kind);
 
@@ -89,7 +88,7 @@ private:
     //  as an automatic watch is a BasicItem. The grid's own last row adds a
     //  watch, and has no entry. A C row, a C local or a member, element, or
     //  target under a C value, has its index into m_cRows.
-    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem, CRow };
+    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicItem, CRow };
 
     struct Row
     {
@@ -110,6 +109,7 @@ private:
 
     static constexpr int  kEditMaxChars     = 64;
     static constexpr int  kFirstFieldColumn = 1;      // the ID cell comes before the watch's cells as rows are built
+    static constexpr int  kKeptForColumn    = 4;      // the Watches pane's last column
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
@@ -119,8 +119,10 @@ private:
     static bool                      IsInRom          (Word pc);
     void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
     void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
+    static void                      AddKeptForCells  (std::vector<DxuiEditableGrid::GridRow> & rows);
 
     //  Only the Watches pane has the ID column. The Autos and Locals panes
     //  list Name, Value and Type, so their rows lose the ID cell, and a grid
@@ -137,11 +139,8 @@ private:
     DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
     static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
     static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
-    bool                             IsOnExpander   (int row, int x) const;
     bool                             TryToggleC     (int row);
     const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
-    bool                             TryMoveInCTree (int row, bool isLeft);
-    bool                             TryArrowKeyC   (bool isLeft);
     const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page
@@ -151,9 +150,23 @@ private:
     void                             RemoveSelected        ();
     void                             RemoveRows            (const std::vector<Row> & rows);
 
-    //  The menu's Remove on a row in a selection of several removes the
+    //  The menu's Remove and Keep for on a row in a selection act on the
     //  selection; on any other row, that row.
     void                             RemoveFromMenu        (const Row & row);
+    std::vector<Row>                 GetActedRows          (const Row & row) const;
+
+    //  Keep for: the watches and pointers moved to a debug project level, as
+    //  an undoable step.
+    struct KeptRows
+    {
+        std::vector<std::string>  watches;
+        std::vector<std::string>  pointers;
+    };
+
+    void                              AddKeepForItems      (const Row & row, PaneMenuItems & items);
+    void                              KeepFor              (const std::vector<Row> & rows, ProjectLevel level);
+    std::map<ProjectLevel, KeptRows>  GetKeptRows          (const std::vector<Row> & rows) const;
+    std::vector<DebuggerAction>       GetKeepActions       (const KeptRows & rows, ProjectLevel level) const;
 
     //  A watch or a zero-page pointer removed, as an undoable step: the undo
     //  adds it back where it was, and the redo removes it again.
@@ -192,8 +205,8 @@ private:
     std::vector<Row>               m_rows;
     Edit                           m_edit;
     Kind                           m_kind                     = Kind::Watches;
-    bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
+    BasicVariableChanges           m_basicVariables;
     std::vector<CWatchRow>         m_cRows;
     std::vector<std::string>       m_cKeys;
     std::set<std::string>          m_cExpanded;

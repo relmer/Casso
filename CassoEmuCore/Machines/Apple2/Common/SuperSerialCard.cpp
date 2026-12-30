@@ -438,6 +438,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatSwitches
+//
+//  The mode and the baud rate the switches set, and in communications mode the
+//  data format. The other modes use those switches for the line width. The
+//  firmware sets the 6551 from them when a program starts it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SuperSerialCard::FormatSwitches (const SscSwitches & switches)
+{
+    static constexpr const char * kModes[]    = { "communications", "printer", "Serial Interface Card (P8)", "Serial Interface Card (P8A)" };
+    constexpr int                 kStopBits   = 1;
+    constexpr int                 kDataBits   = 2;
+    constexpr int                 kEvenParity = 3;
+    constexpr int                 kNoParity   = 4;
+    SscMode                       mode        = switches.GetMode();
+    std::string                   text        = std::format ("{}, {:g} baud", kModes[(size_t) mode], Acia6551::GetBaudRate (switches.GetBaudCode()));
+    const char                  * parity      = "no parity";
+
+
+
+    if (mode != SscMode::Communications)
+    {
+        return text;
+    }
+
+    if (!switches.IsOn (SscBank::Sw2, kNoParity))
+    {
+        parity = switches.IsOn (SscBank::Sw2, kEvenParity) ? "odd parity" : "even parity";
+    }
+
+    return std::format ("{}, {} data bits, {}, {} stop bit{}", text,
+                        switches.IsOn (SscBank::Sw2, kDataBits) ? 8 : 7, parity,
+                        switches.IsOn (SscBank::Sw2, kStopBits) ? 1 : 2,
+                        switches.IsOn (SscBank::Sw2, kStopBits) ? "" : "s");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetDiagnostics
 //
 //  The switch bytes as the guest reads them, with the floating bus as zero.
@@ -453,6 +496,7 @@ void SuperSerialCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     group.rows.push_back (MakeTextRow ("Slot",          std::format ("{}", m_slot)));
     group.rows.push_back (MakeHexRow  ("SW1",           m_switches.GetDipSwitch1Byte (0), kByteDigits));
     group.rows.push_back (MakeHexRow  ("SW2",           m_switches.GetDipSwitch2Byte (m_acia.IsCtsTrue(), 0), kByteDigits));
+    group.rows.push_back (MakeTextRow ("Switches",      FormatSwitches (m_switches)));
     group.rows.push_back (MakeFlagRow ("IRQ connected", m_switches.IsIrqConnected()));
     group.rows.push_back (MakeFlagRow ("Expansion ROM", m_expansionSelected, "the firmware is at $C800-$CEFF"));
     group.rows.push_back (MakeFlagRow ("Firmware",      HasFirmware()));

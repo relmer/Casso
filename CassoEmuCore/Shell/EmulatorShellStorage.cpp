@@ -183,7 +183,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
         return;
     }
 
-    isPosted = PostCommand (IDM_BASIC_LOAD, std::string (tokenized.begin(), tokenized.end()));
+    isPosted = PostCommand (IDM_BASIC_LOAD, CpuCommandDispatcher::MakeBasicPayload (path, tokenized));
 
     //  Not posted after a no to the question about the history.
     if (isPosted)
@@ -205,7 +205,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::LoadBasicProgram (const std::vector<Byte> & tokenized)
+void EmulatorShell::LoadBasicProgram (const std::filesystem::path & path, const std::vector<Byte> & tokenized)
 {
     DebugMemoryView  view (m_machine);
     Byte             low  = 0;
@@ -225,6 +225,7 @@ void EmulatorShell::LoadBasicProgram (const std::vector<Byte> & tokenized)
     }
 
     m_machine.NoteDebuggerEdit();
+    m_machine.GetStartMonitor().NoteHostFile (TextEncoding::WideToNarrow (path.native()));
 }
 
 
@@ -624,7 +625,7 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 //  EmulatorShell::ChangePortDrive
 //
 //  The chain is saved with the machine, and the machine is rebuilt from it
-//  on the CPU thread, as the Settings sheet's machine switch does. A swap
+//  on the CPU thread, as Machine configuration's machine switch does. A swap
 //  removes the drive and plugs in one of the other size, which goes where
 //  the firmware looks for its kind.
 //
@@ -757,7 +758,7 @@ void EmulatorShell::BrowseHardDisk (const DeskDrive & drive)
 //  Applies `edit` to the machine's saved settings, through the same document
 //  Settings writes.
 //
-//  Read fresh from disk each time, so a Settings sheet open alongside is not
+//  Read fresh from disk each time, so a Machine configuration sheet open alongside is not
 //  overwritten by a stale copy -- and Settings re-reads the drive state on OK
 //  for the same reason.
 //

@@ -36,7 +36,6 @@ struct DebugSourceFile
     int          module = -1;
     std::string  md5;               // 32 hex digits from a DWARF line table, or empty
 
-    //  For DebugFileWriter::FormatLinked.
     std::vector<int>  modules;      // every module that includes the file
 };
 
@@ -121,7 +120,7 @@ struct DebugModule
     int          id      = 0;
     std::string  name;
     int          file    = -1;
-    int          library = -1;          // for DebugFileWriter::FormatLinked
+    int          library = -1;          // the library the module came from, or -1 for the program's
 };
 
 struct DebugLibrary

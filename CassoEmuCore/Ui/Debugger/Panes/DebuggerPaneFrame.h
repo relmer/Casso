@@ -65,9 +65,13 @@ public:
     void  Relayout ();
 
     //  The least height the parts fit in at a width: the visible fixed
-    //  parts, the gaps between them, the bottom margin, and kMinFillDip for a
+    //  parts, the gaps between them, the bottom margin, and the least fill for a
     //  part that fills.
     int   GetMinimumHeightPx (int widthPx, const DxuiDpiScaler & scaler) const;
+
+    //  The least height of the part that fills: kMinFillDip, or more for a
+    //  pane that is no use with a single row.
+    void  SetMinFillDip      (int dip) { m_minFillDip = dip; }
 
     void                Layout              (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint               (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -106,4 +110,5 @@ private:
     std::vector<Part>  m_parts;
     DxuiDpiScaler      m_scaler;
     int                m_bottomMarginDip = 0;
+    int                m_minFillDip      = kMinFillDip;
 };

@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleSpeaker.h"
+#include "Core/MachineConfig.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 
 
@@ -173,6 +175,54 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ClearTimestamps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSpeaker::ClearTimestamps()
+{
+    m_lastTimestamps.swap (m_toggleTimestamps);
+    m_toggleTimestamps.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetToneHz
+//
+//  Two toggles make one cycle of the tone, so its rate is half the average rate
+//  of the last frame's toggles. 0 with too few to measure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double AppleSpeaker::GetToneHz() const
+{
+    constexpr size_t          kFewest  = 3;
+    constexpr double          kToggles = 2.0;
+    const vector<uint32_t>  & toggles  = m_lastTimestamps;
+    double                    cycles   = 0.0;
+
+
+
+    if (toggles.size() < kFewest)
+    {
+        return 0.0;
+    }
+
+    cycles = (double) (toggles.back() - toggles.front()) / (double) (toggles.size() - 1);
+
+    return (cycles > 0.0) ? kAppleCpuClock / (kToggles * cycles) : 0.0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AppleSpeaker::GetDiagnostics
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -183,6 +233,7 @@ void AppleSpeaker::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
+    group.rows.push_back (MakeTextRow ("Tone",  DeviceValueText::FormatTone (GetToneHz())));
     group.rows.push_back (MakeTextRow ("Cone",  (m_speakerState > 0.0f) ? "Out" : "In"));
     group.rows.push_back (MakeFlagRow ("Muted", m_isMuted));
 

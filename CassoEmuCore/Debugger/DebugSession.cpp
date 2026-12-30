@@ -281,6 +281,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
         if (handler->TryExecute (*this, command, reply))
         {
             m_parts->hostFiles.ApplyHostAccessFailure (failuresBefore, reply);
+            m_parts->levels.Assign (*this, &command);
 
             if (IsMachineWrite (command.verb))
             {
@@ -742,12 +743,11 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
     bool           isCode   = stop.breakpoint.has_value() && stop.breakpoint->kind == BreakpointKind::Address;
     bool           isMemory = stop.breakpoint.has_value() && stop.breakpoint->last <= stop.breakpoint->address &&
                               (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
-    SymbolTableId  table    = SymbolTableId::Main;
     std::string    name;
 
 
 
-    if ((isCode || isMemory) && m_parts->symbols.TryFindName (isCode ? stop.pc : stop.breakpoint->address, name, table))
+    if ((isCode || isMemory) && m_parts->symbols.TryFindRoutineName (isCode ? stop.pc : stop.breakpoint->address, name))
     {
         stop.breakpoint->symbol = name;
     }
@@ -1394,7 +1394,7 @@ void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & repl
     switch (command.verb)
     {
     case DebugVerb::AddStepFilter:
-        m_parts->stepFilter.Add (command.text, command.a1, command.a2);
+        m_parts->stepFilter.Add (command.text, command.a1, command.a2, command.level.value_or (m_parts->levels.GetNewItemLevel()));
         break;
 
     case DebugVerb::RemoveStepFilter:

@@ -38,7 +38,7 @@ bool DisassemblySourceText::TryGet (int fileId, int line, std::wstring & text)
     }
 
     source = &*snapshot->source;
-    key    = source->debugFilePath + TextEncoding::NarrowToWide (source->programKey);
+    key    = source->debugFilePath + TextEncoding::NarrowToWide (source->contentKey);
 
     if (m_key != key)
     {
@@ -55,9 +55,15 @@ bool DisassemblySourceText::TryGet (int fileId, int line, std::wstring & text)
 
     if (!m_text.contains (fileId) && !m_misses.contains (fileId))
     {
+        if (source->sampleText != nullptr && source->sampleText->contains (fileId))
+        {
+            lookup.match = SourceMatch::Exact;
+            lookup.text  = source->sampleText->at (fileId);
+        }
+
         for (const DebugSourceFile & record : source->files)
         {
-            if (record.id == fileId)
+            if (record.id == fileId && lookup.match == SourceMatch::NotFound)
             {
                 lookup = host->FindDebuggerSource (record, source->debugFilePath, source->programKey);
             }

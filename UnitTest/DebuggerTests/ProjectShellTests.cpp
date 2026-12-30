@@ -4,6 +4,7 @@
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Project/DebugProjectStore.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "EmuTests/FixtureRomSource.h"
@@ -48,17 +49,17 @@ namespace ProjectShellTests
         InMemoryFileSystem               files;
         InMemoryFileSystem               channelFiles;
         std::unique_ptr<EmulatorShell>   shell    = std::make_unique<EmulatorShell>();
+        MachineBuildServices             services;
+        MachineBuilder                   builder  { shell->GetMachine(), services };     // the machine's memory calls it on each bank switch
         DebuggerController             * debugger = nullptr;
 
 
 
         explicit ProjectRig (TestMachine::Slots slots = TestMachine::Slots::Empty)
         {
-            MachineBuildServices  services;
-            MachineBuilder        builder (shell->GetMachine(), services);
-            FixtureRomSource      source;
-            std::string           error;
-            HRESULT               hr      = S_OK;
+            FixtureRomSource  source;
+            std::string       error;
+            HRESULT           hr      = S_OK;
 
 
 
@@ -121,6 +122,41 @@ namespace ProjectShellTests
         }
 
 
+
+        //  A disk booted, or a program started, on the machine.
+        void Start (const std::string & disk, const std::string & file = {})
+        {
+            ProgramStarts  starts;
+
+
+
+            starts.bootDisk    = disk;
+            starts.program     = file.empty() ? ProgramStarts::Program::None : ProgramStarts::Program::DiskFile;
+            starts.programPath = file.empty() ? std::string() : disk;
+            starts.programFile = file;
+
+            shell->GetMachine().GetStartMonitor().SetStarts (starts);
+            shell->GetDebugger().GetProject().Service();
+        }
+
+        //  The labels of the levels in effect, the machine's first left out.
+        std::vector<std::string> GetLabels()
+        {
+            Reply                       reply  = Run ("PROJECT");
+            const ProjectData         * data   = std::get_if<ProjectData> (&reply.data);
+            std::vector<std::string>    labels;
+
+
+
+            Assert::IsNotNull (data, L"PROJECT lists the levels");
+
+            for (size_t i = 1; i < data->levels.size(); i++)
+            {
+                labels.push_back (data->levels[i].label);
+            }
+
+            return labels;
+        }
 
         std::vector<Word> GetBreakpointAddresses()
         {
@@ -203,11 +239,11 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  ProjectReportsTheOpenProject
+        //  ProjectListsTheLevels
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (ProjectReportsTheOpenProject)
+        TEST_METHOD (ProjectListsTheLevels)
         {
             ProjectRig            rig;
             Reply                 reply;
@@ -216,13 +252,51 @@ namespace ProjectShellTests
 
 
             rig.Attach();
+            rig.Start ("C:\\Disks\\game.dsk", "EDIT.SYSTEM");
+            rig.Run ("BP 300");
             reply = rig.Run ("PROJECT");
             data  = std::get_if<ProjectData> (&reply.data);
 
-            Assert::IsTrue  (reply.status == CommandStatus::Ok, L"PROJECT succeeds");
-            Assert::IsNotNull (data, L"PROJECT replies with the project");
-            Assert::AreEqual (std::string ("machine"), data->scope, L"with no disk, program or debug file, the scope is the machine");
-            Assert::IsTrue  (data->isAutomatic, L"the project is in its automatic file");
+            Assert::IsTrue    (reply.status == CommandStatus::Ok, L"PROJECT succeeds");
+            Assert::IsNotNull (data);
+            Assert::AreEqual  ((size_t) 3, data->levels.size());
+            Assert::AreEqual  (std::string ("machine"),     data->levels[0].scope);
+            Assert::AreEqual  (std::string ("game.dsk"),    data->levels[1].label);
+            Assert::AreEqual  (std::string ("EDIT.SYSTEM"), data->levels[2].label);
+            Assert::AreEqual  ((size_t) 0, data->levels[1].items);
+            Assert::AreEqual  ((size_t) 1, data->levels[2].items, L"the breakpoint is the program's");
+            Assert::IsTrue    (data->levels[2].isAutomatic);
+            Assert::IsTrue    (data->newItems == ProjectLevel::Program, L"new items go to the innermost");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  TheSessionHasTheLevelsAndTheirCounts
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (TheSessionHasTheLevelsAndTheirCounts)
+        {
+            ProjectRig                          rig;
+            std::shared_ptr<const ProjectData>  data;
+
+
+
+            rig.Attach();
+            rig.Start ("C:\\Disks\\game.dsk");
+            rig.Run ("BP 300");
+            rig.Run ("PROJECT NEW machine");
+            data = rig.debugger->GetSession().GetLevels().GetProjects();
+
+            Assert::IsNotNull (data.get(), L"the windows' copy of the levels");
+            Assert::AreEqual  ((size_t) 2, data->levels.size());
+            Assert::AreEqual  (std::string ("game.dsk"), data->levels[1].label);
+            Assert::AreEqual  ((size_t) 1, data->levels[1].items, L"the breakpoint is counted");
+            Assert::IsTrue    (data->newItems == ProjectLevel::Machine, L"new items go to the machine now");
         }
 
 
@@ -292,141 +366,14 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  ABloadOpensTheBinarysProject
+        //  ABloadOpensTheProgramsLevel
         //
-        //  A binary new to the store starts from the breakpoints set so far;
-        //  the next session's machine project has only its own, and the BLOAD
-        //  brings the binary's back.
-        //
-        ////////////////////////////////////////////////////////////////////////////////
-
-        TEST_METHOD (ABloadOpensTheBinarysProject)
-        {
-            ProjectRig            rig;
-            Reply                 reply;
-            const ProjectData   * data  = nullptr;
-
-
-
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            rig.Attach();
-            rig.Run ("BP 300");
-            rig.Detach();
-
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 400");
-            reply = rig.Run ("PROJECT");
-            data  = std::get_if<ProjectData> (&reply.data);
-
-            Assert::IsNotNull (data, L"PROJECT replies with the project");
-            Assert::AreEqual (std::string ("binary"), data->scope, L"the binary's project is open");
-            Assert::AreEqual (std::string ("prog.bin"), data->label, L"labeled with the binary's name");
-
-            rig.Detach();
-            Assert::AreEqual ((size_t) 2, rig.files.FileCount(), L"the machine's project and the binary's");
-
-            rig.Attach();
-            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300 }, L"the machine's project has its own breakpoint");
-
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0400 }, L"the binary's project has both");
-        }
-
-
-
-
-
-        ////////////////////////////////////////////////////////////////////////////////
-        //
-        //  ABootFromAnotherDiskLeavesTheBinarysProject
-        //
-        //  A binary outranks the boot disk in the scope, so booting another
-        //  disk unloads it, and the new disk's project opens.
+        //  Both levels' breakpoints are set. A disk's boot removes the program's,
+        //  and the next BLOAD sets it again.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (ABootFromAnotherDiskLeavesTheBinarysProject)
-        {
-            ProjectRig            rig (TestMachine::Slots::DiskOnly);
-            std::vector<Byte>     blank (NibbleFormat::kImageByteSize, 0);
-            DiskImageStore      & disks = rig.shell->GetMachine().GetDiskStore();
-            Reply                 reply;
-            const ProjectData   * data  = nullptr;
-
-
-
-            disks.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-            Assert::AreEqual (S_OK, disks.MountFromBytes (6, 0, "C:\\Disks\\first.dsk", DiskFormat::Dsk, blank));
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            data = std::get_if<ProjectData> (&(reply = rig.Run ("PROJECT")).data);
-            Assert::IsNotNull (data);
-            Assert::AreEqual (std::string ("binary"), data->scope, L"the binary's project, on the first disk");
-
-            Assert::AreEqual (S_OK, disks.MountFromBytes (6, 0, "C:\\Disks\\second.dsk", DiskFormat::Dsk, blank));
-            rig.shell->GetDebugger().NotifyDebugReset (true);
-            rig.shell->GetDebugger().GetProject().Service();
-
-            data = std::get_if<ProjectData> (&(reply = rig.Run ("PROJECT")).data);
-            Assert::IsNotNull (data);
-            Assert::AreEqual (std::string ("machineBoot"), data->scope, L"the second disk's project");
-            Assert::IsTrue   (rig.debugger->GetSession().GetFiles().GetBinaryKey().empty(), L"the binary is unloaded");
-        }
-
-
-
-
-
-        ////////////////////////////////////////////////////////////////////////////////
-        //
-        //  TheDiskMountedAfterABuildsPowerCycleIsTheBootDisk
-        //
-        //  A machine is built with a power cycle while its drives are empty,
-        //  and then its disks are mounted, so the machine boots the disk in
-        //  drive 1: its project is the disk's, as after a restart.
-        //
-        ////////////////////////////////////////////////////////////////////////////////
-
-        TEST_METHOD (TheDiskMountedAfterABuildsPowerCycleIsTheBootDisk)
-        {
-            ProjectRig            rig (TestMachine::Slots::DiskOnly);
-            std::vector<Byte>     blank (NibbleFormat::kImageByteSize, 0);
-            DiskImageStore      & disks = rig.shell->GetMachine().GetDiskStore();
-            Reply                 reply;
-            const ProjectData   * data  = nullptr;
-
-
-
-            disks.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-            rig.shell->GetDebugger().NotifyDebugReset (true);
-
-            Assert::AreEqual (S_OK, disks.MountFromBytes (6, 0, "C:\\Disks\\boot.dsk", DiskFormat::Dsk, blank));
-            rig.shell->GetDebugger().NotifyDebugDisksMounted();
-
-            rig.Attach();
-            data = std::get_if<ProjectData> (&(reply = rig.Run ("PROJECT")).data);
-            Assert::IsNotNull (data);
-            Assert::AreEqual (std::string ("machineBoot"), data->scope, L"the boot disk's project, not the machine's");
-        }
-
-
-
-
-
-        ////////////////////////////////////////////////////////////////////////////////
-        //
-        //  MergeAddsTheLastProjectsItems
-        //
-        //  The binary's project replaces the machine's breakpoints with its
-        //  own; PROJECT MERGE adds the machine project's back.
-        //
-        ////////////////////////////////////////////////////////////////////////////////
-
-        TEST_METHOD (MergeAddsTheLastProjectsItems)
+        TEST_METHOD (ABloadOpensTheProgramsLevel)
         {
             ProjectRig  rig;
 
@@ -435,20 +382,22 @@ namespace ProjectShellTests
             rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
 
             rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 500");
-            rig.Detach();
-
-            rig.Attach();
-            rig.Run ("BPC *");
             rig.Run ("BP 300");
             rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+            rig.Run ("BP 400");
 
-            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project replaces the breakpoints");
+            Assert::IsTrue (rig.GetLabels() == std::vector<std::string> { "prog.bin" });
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0400 }, L"both levels' breakpoints");
 
-            rig.Run ("PROJECT MERGE");
+            rig.Start ("C:\\Disks\\game.dsk");
+            Assert::IsTrue (rig.GetLabels() == std::vector<std::string> { "game.dsk" }, L"the boot ends the program's level");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300 }, L"the machine's alone");
 
-            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500, 0x0300 }, L"the machine project's breakpoint is added");
+            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0400 }, L"the program's is back");
+
+            rig.Detach();
+            Assert::AreEqual ((size_t) 3, rig.files.FileCount(), L"a file a level");
         }
 
 
@@ -457,49 +406,78 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  MergeSkipsAnItemTheProjectHas
-        //
-        //  A breakpoint in both projects is listed once after the merge, and
-        //  a disabled one merged is disabled under the id it was given; the
-        //  machine project's mode is a setting, and is not merged.
+        //  AStartReplacesItsLevelAndTheOnesInsideIt
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (MergeSkipsAnItemTheProjectHas)
+        TEST_METHOD (AStartReplacesItsLevelAndTheOnesInsideIt)
+        {
+            ProjectRig  rig;
+
+
+
+            rig.Attach();
+            rig.Start ("C:\\Disks\\one.dsk");
+            rig.Run   ("BP 300");
+            rig.Start ("C:\\Disks\\one.dsk", "FIRST");
+            rig.Run   ("BP 400");
+
+            rig.Start ("C:\\Disks\\one.dsk", "SECOND");
+            rig.Run   ("BPC 1");
+            rig.Run   ("BP 500");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0500 }, L"the disk's stays");
+
+            rig.Start ("C:\\Disks\\one.dsk", "FIRST");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0400 });
+
+            rig.Start ("C:\\Disks\\two.dsk");
+            Assert::IsTrue (rig.GetBreakpointAddresses().empty(), L"another disk ends both");
+
+            rig.Start ("C:\\Disks\\one.dsk", "SECOND");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0500 });
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  MergeAddsTheItemsOfTheLevelsThatEnded
+        //
+        //  A breakpoint both have is not added again, and a disabled one is
+        //  added disabled.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (MergeAddsTheItemsOfTheLevelsThatEnded)
         {
             ProjectRig                  rig;
             Reply                       reply;
-            const BreakpointListData  * list  = nullptr;
+            const BreakpointListData  * list = nullptr;
 
 
-
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
 
             rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 500");
-            rig.Detach();
+            rig.Start ("C:\\Disks\\one.dsk", "SECOND");
+            rig.Run   ("BP 500");
+            rig.Start ("C:\\Disks\\one.dsk", "FIRST");
+            rig.Run   ("BP 300");
+            rig.Run   ("BPD 1");
+            rig.Start ("C:\\Disks\\one.dsk", "SECOND");
 
-            rig.Attach();
-            rig.Run ("BPC *");
-            rig.Run ("BP 500");
-            rig.Run ("BP 300");
-            rig.Run ("BP 400");
-            rig.Run ("BPD 2");
-            rig.Run ("MODE CASSO");
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("MODE APPLEWIN");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 });
+
             rig.Run ("PROJECT MERGE");
-
-            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500, 0x0300, 0x0400 }, L"$0500 is not added twice");
-
-            reply = rig.debugger->GetSession().ExecuteLine ("BPL", CommandMode::AppleWin);
+            reply = rig.Run ("BPL");
             list  = std::get_if<BreakpointListData> (&reply.data);
 
             Assert::IsNotNull (list);
-            Assert::IsTrue    (list->breakpoints[0].enabled && list->breakpoints[1].enabled, L"the BPD of the machine project's third is not run on the binary's");
-            Assert::IsFalse   (list->breakpoints[2].enabled, L"the merged $0400 is disabled");
-            Assert::IsTrue    (rig.debugger->GetSession().GetMode() == CommandMode::AppleWin, L"the machine project's mode is not merged");
+            Assert::AreEqual  ((size_t) 2, list->breakpoints.size(), L"$0500 is not added twice");
+            Assert::IsTrue    (list->breakpoints[0].enabled);
+            Assert::AreEqual  ((Word) 0x0300, list->breakpoints[1].address);
+            Assert::IsFalse   (list->breakpoints[1].enabled);
+            Assert::IsTrue    (list->breakpoints[1].level == ProjectLevel::Program);
         }
 
 
@@ -508,46 +486,11 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  ALoadTheUserMakesOffersTheItems
+        //  AProgramWithNoFileStartsWithTheLastOnesItems
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (ALoadTheUserMakesOffersTheItems)
-        {
-            ProjectRig  rig;
-
-
-
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 500");
-            rig.Detach();
-
-            rig.Attach();
-            rig.Run ("BP 300");
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-
-            Assert::IsTrue (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the machine project's breakpoint is offered");
-        }
-
-
-
-
-
-        ////////////////////////////////////////////////////////////////////////////////
-        //
-        //  AnotherProgramStartsEmptyAndIsOfferedTheItems
-        //
-        //  A program's breakpoints mean nothing in another program, so a
-        //  program with no project yet, loaded after another, starts with
-        //  none, is offered the other's, and the console says the project
-        //  started.
-        //
-        ////////////////////////////////////////////////////////////////////////////////
-
-        TEST_METHOD (AnotherProgramStartsEmptyAndIsOfferedTheItems)
+        TEST_METHOD (AProgramWithNoFileStartsWithTheLastOnesItems)
         {
             ProjectRig                                    rig;
             std::shared_ptr<const DebuggerViewSnapshot>   snapshot;
@@ -567,10 +510,14 @@ namespace ProjectShellTests
             rig.Run ("BLOAD C:\\Work\\two.bin 300");
             (void) rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
 
-            Assert::IsTrue (rig.GetBreakpointAddresses().empty(), L"two.bin starts with no breakpoints");
-            Assert::IsTrue (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"one.bin's breakpoint is offered");
-            Assert::IsTrue (std::ranges::any_of (lines, [&] (const std::string & line) { return ConsoleLinks::Parse (line, links) == L"Started a debug project for two.bin"; }),
-                            L"the console says the project started");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300 });
+            Assert::IsTrue (std::ranges::any_of (lines, [&] (const std::string & line) { return ConsoleLinks::Parse (line, links) == L"Started the program project for two.bin: 1 breakpoint"; }),
+                            L"the console's line");
+
+            rig.Run ("BPC *");
+            rig.Run ("BLOAD C:\\Work\\one.bin 300");
+            rig.Run ("BLOAD C:\\Work\\two.bin 300");
+            Assert::IsTrue (rig.GetBreakpointAddresses().empty(), L"a file with no items is not a missing one");
         }
 
 
@@ -579,42 +526,39 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  ALoadTheProjectMakesOffersNothing
-        //
-        //  The machine project's startup BLOAD opens the binary's project as
-        //  part of restoring the machine's, so its breakpoint is not offered.
+        //  KeepMovesAnItemAndClearRemovesALevels
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (ALoadTheProjectMakesOffersNothing)
+        TEST_METHOD (KeepMovesAnItemAndClearRemovesALevels)
         {
-            ProjectRig            rig;
-            Reply                 reply;
-            const ProjectData   * data  = nullptr;
+            ProjectRig  rig;
+            Reply       reply;
 
 
-
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
 
             rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
+            rig.Start ("C:\\Disks\\one.dsk", "FIRST");
+            rig.Run   ("BP 300");
+            rig.Run   ("BP 400");
+            rig.Run   ("WA 300");
+            rig.Run   ("PROJECT KEEP DISK BP 0");
+            rig.Run   ("PROJECT KEEP DISK W 0");
+
+            reply = rig.Run ("PROJECT KEEP DISK BP 9");
+            Assert::IsTrue (reply.status == CommandStatus::Error, L"no such breakpoint");
+
+            rig.Start ("C:\\Disks\\one.dsk");
+            Assert::IsTrue   (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300 }, L"the disk has it now");
+            Assert::AreEqual ((size_t) 1, rig.debugger->GetSession().GetWatches().GetAll().size());
+
+            reply = rig.Run ("PROJECT NEW PROGRAM");
+            Assert::IsTrue (reply.status == CommandStatus::Error, L"no program is running");
+
+            rig.Run ("PROJECT NEW MACHINE");
             rig.Run ("BP 500");
-            rig.Detach();
-
-            rig.Attach();
-            rig.Run ("BP 300");
-            rig.shell->GetDebugger().SetDebuggerStartupCommands ({ { "BLOAD C:\\Work\\prog.bin 300", CommandMode::AppleWin } });
-            rig.shell->GetDebugger().GetProject().Service();
-            rig.Detach();
-
-            rig.Attach();
-            rig.shell->GetDebugger().GetProject().Service();
-            reply = rig.Run ("PROJECT");
-            data  = std::get_if<ProjectData> (&reply.data);
-
-            Assert::IsNotNull (data, L"PROJECT replies with the project");
-            Assert::AreEqual (std::string ("binary"), data->scope, L"the startup BLOAD opens the binary's project");
-            Assert::IsFalse  (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"nothing is offered");
+            rig.Run ("PROJECT CLEAR DISK");
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the machine's alone");
         }
 
 
@@ -623,56 +567,29 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  AProjectOpenedThatLoadsABinaryOffersNothing
-        //
-        //  A project PROJECT OPEN opens, whose startup BLOAD opens the
-        //  binary's existing project, offers nothing: the switch is part of
-        //  opening it, as for a restore.
+        //  OpenReplacesOneLevelsItems
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (AProjectOpenedThatLoadsABinaryOffersNothing)
+        TEST_METHOD (OpenReplacesOneLevelsItems)
         {
-            ProjectRig            saved;
-            ProjectRig            rig;
-            std::string           content;
-            Reply                 reply;
-            const ProjectData   * data  = nullptr;
+            ProjectRig  rig;
+            Reply       reply;
 
 
-
-            saved.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            saved.Attach();
-            saved.Run ("BP 500");
-            saved.shell->GetDebugger().SetDebuggerStartupCommands ({ { "BLOAD C:\\Work\\prog.bin 300", CommandMode::AppleWin } });
-            saved.shell->GetDebugger().GetProject().Service();
-            saved.Run ("PROJECT SAVEAS \"C:\\Work\\game.cassoproj\"");
-
-            content = saved.files.PeekContent (L"C:\\Work\\game.cassoproj");
-
-            rig.files.WriteAllText        (L"C:\\Work\\game.cassoproj", content);
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            //  The binary's project exists, so the switch to it could offer
-            //  the open project's items.
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 600");
-            rig.Detach();
 
             rig.Attach();
-            rig.Run ("BP 300");
-            reply = rig.Run ("PROJECT OPEN \"C:\\Work\\game.cassoproj\"");
-            Assert::IsTrue (reply.status == CommandStatus::Ok, L"PROJECT OPEN succeeds");
+            rig.Start ("C:\\Disks\\one.dsk", "FIRST");
+            rig.Run   ("BP 300");
+            rig.Run   ("PROJECT KEEP DISK BP 0");
+            rig.Run   ("PROJECT SAVEAS DISK \"C:\\Work\\one.cassoproj\"");
+            rig.Run   ("BPC 0");
+            rig.Run   ("BP 400");
 
-            rig.shell->GetDebugger().GetProject().Service();
-            reply = rig.Run ("PROJECT");
-            data  = std::get_if<ProjectData> (&reply.data);
+            reply = rig.Run ("PROJECT OPEN DISK \"C:\\Work\\one.cassoproj\"");
 
-            Assert::IsNotNull (data, L"PROJECT replies with the project");
-            Assert::AreEqual  (std::string ("binary"), data->scope, L"the startup BLOAD opens the binary's project");
-            Assert::IsFalse   (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"nothing is offered");
+            Assert::IsTrue (reply.status == CommandStatus::Ok);
+            Assert::IsTrue (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0300, 0x0400 }, L"the disk's from the file, and the program's");
         }
 
 
@@ -681,28 +598,25 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  AProjectWithOnlySettingsOffersNothing
+        //  AnotherMachineEndsTheOldOnesItems
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (AProjectWithOnlySettingsOffersNothing)
+        TEST_METHOD (AnotherMachineEndsTheOldOnesItems)
         {
             ProjectRig  rig;
 
 
 
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
             rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 500");
-            rig.Detach();
+            rig.Run ("BP 300");
+            rig.Run ("WA 300");
+            rig.shell->GetMachine().GetConfig().name = "Other";
+            rig.shell->GetDebugger().NotifyDebugMachineChanged ("Other");
+            rig.shell->GetDebugger().GetProject().Service();
 
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-
-            Assert::IsTrue  (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project is open");
-            Assert::IsFalse (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the machine project has no items, so nothing is offered");
+            Assert::IsTrue (rig.GetBreakpointAddresses().empty());
+            Assert::IsTrue (rig.debugger->GetSession().GetWatches().GetAll().empty());
         }
 
 
@@ -711,32 +625,20 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  AProjectWithOnlyItemsTheOpenOneHasOffersNothing
-        //
-        //  The machine project's breakpoint is the binary's too, so a merge
-        //  would add nothing, and nothing is offered.
+        //  EndSliceEndsOneSlice
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (AProjectWithOnlyItemsTheOpenOneHasOffersNothing)
+        TEST_METHOD (EndSliceEndsOneSlice)
         {
-            ProjectRig  rig;
+            ProjectRig       rig;
+            MachineRunner  & runner = rig.shell->GetMachine().GetRunner();
 
 
 
-            rig.channelFiles.WriteAllText (L"C:\\Work\\prog.bin", std::string ("\xA9\x41\x60", 3));
-
-            rig.Attach();
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-            rig.Run ("BP 500");
-            rig.Detach();
-
-            rig.Attach();
-            rig.Run ("BP 500");
-            rig.Run ("BLOAD C:\\Work\\prog.bin 300");
-
-            Assert::IsTrue  (rig.GetBreakpointAddresses() == std::vector<Word> { 0x0500 }, L"the binary's project is open");
-            Assert::IsFalse (rig.shell->GetDebugger().GetProject().GetMerge().HasOffer(), L"the binary's project has the machine project's breakpoint");
+            runner.EndSlice();
+            Assert::IsTrue (runner.RunCycles (1000) < 10, L"after the instruction in progress");
+            Assert::IsTrue (runner.RunCycles (1000) >= 1000, L"the next one runs in full");
         }
 
 
@@ -770,36 +672,38 @@ namespace ProjectShellTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  TheProjectLineLinksTheProjectAndItsFile
+        //  TheLevelsLineLinksTheProjectAndItsFile
         //
-        //  "project" is linked to the project's file and the debug file's name
-        //  to the debug file; neither path is written out.
+        //  "project" is linked to the project's file and the disk's name to its
+        //  image file; neither path is written out.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (TheProjectLineLinksTheProjectAndItsFile)
+        TEST_METHOD (TheLevelsLineLinksTheProjectAndItsFile)
         {
-            ProjectScope                     scope = { ProjectScopeKind::DebugFile, "0123", "symbols-demo.dbg" };
+            DebugProject                     project;
             std::vector<ConsoleLinks::Link>  links;
             std::wstring                     shown;
 
 
 
-            shown = ConsoleLinks::Parse (ShellDebugProject::GetProjectLine (scope, L"C:\\Projects\\debugFile-1.cassoproj", L"C:\\Src\\symbols-demo.dbg"), links);
+            project.scope    = { ProjectScopeKind::Disk, "0123", "demo.dsk", "C:\\Disks\\demo.dsk" };
+            project.filePath = L"C:\\Projects\\disk-1.cassoproj";
+            shown            = ConsoleLinks::Parse (ShellDebugProject::GetLevelLine ("Opened", project), links);
 
-            Assert::AreEqual (std::wstring (L"Loaded the debug project for symbols-demo.dbg"), shown);
+            Assert::AreEqual (std::wstring (L"Opened the disk project for demo.dsk: 0 breakpoints"), shown);
             Assert::AreEqual ((size_t) 2, links.size());
-            Assert::AreEqual (17, links[0].start, L"the word project");
+            Assert::AreEqual (16, links[0].start, L"the word project");
             Assert::AreEqual (7,  links[0].length);
-            Assert::AreEqual (std::wstring (L"C:\\Projects\\debugFile-1.cassoproj"), links[0].path);
-            Assert::AreEqual (29, links[1].start, L"the debug file's name");
-            Assert::AreEqual (16, links[1].length);
-            Assert::AreEqual (std::wstring (L"C:\\Src\\symbols-demo.dbg"), links[1].path);
+            Assert::AreEqual (project.filePath, links[0].path);
+            Assert::AreEqual (28, links[1].start, L"the disk's name");
+            Assert::AreEqual (8, links[1].length);
+            Assert::AreEqual (std::wstring (L"C:\\Disks\\demo.dsk"), links[1].path);
 
-            scope = { ProjectScopeKind::Machine, "Apple2e", "Apple2e" };
-            shown = ConsoleLinks::Parse (ShellDebugProject::GetProjectLine (scope, L"C:\\Projects\\machine-1.cassoproj", L""), links);
+            project.scope = { ProjectScopeKind::Machine, "Apple2e", "Apple2e" };
+            shown         = ConsoleLinks::Parse (ShellDebugProject::GetLevelLine ("Opened", project), links);
 
-            Assert::AreEqual (std::wstring (L"Loaded the debug project for Apple2e"), shown, L"a machine's project");
+            Assert::AreEqual (std::wstring (L"Opened the machine project for Apple2e: 0 breakpoints"), shown);
             Assert::AreEqual ((size_t) 1, links.size(), L"has no file to link");
         }
 
@@ -832,7 +736,7 @@ namespace ProjectShellTests
 
             for (const std::string & line : lines)
             {
-                if (ConsoleLinks::Parse (line, links).starts_with (L"Loaded the debug project for ") && !links.empty())
+                if (ConsoleLinks::Parse (line, links).starts_with (L"Opened the machine project for ") && !links.empty())
                 {
                     isFound = links[0].path.starts_with (L"C:\\Projects\\") && links[0].path.ends_with (L".cassoproj");
                 }

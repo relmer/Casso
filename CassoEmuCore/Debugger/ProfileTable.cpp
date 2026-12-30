@@ -87,22 +87,65 @@ void ProfileTable::Reset()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTable::Add (const ProfileTable & other)
+void ProfileTable::Add (const Packed & other)
 {
     for (size_t i = 0; i < kOpcodeCount; i++)
     {
-        m_byOpcode[i].count  += other.m_byOpcode[i].count;
-        m_byOpcode[i].cycles += other.m_byOpcode[i].cycles;
+        m_byOpcode[i].count  += other.byOpcode[i].count;
+        m_byOpcode[i].cycles += other.byOpcode[i].cycles;
     }
 
-    for (const auto & [address, cycles] : other.m_byAddress)
+    for (size_t i = 0; i < other.addresses.size(); i++)
     {
-        m_byAddress[address] += cycles;
+        m_byAddress[other.addresses[i]] += other.addressCycles[i];
     }
 
-    m_penalties.pageCross   += other.m_penalties.pageCross;
-    m_penalties.branchTaken += other.m_penalties.branchTaken;
-    m_penalties.branchCross += other.m_penalties.branchCross;
-    m_totalCycles           += other.m_totalCycles;
-    m_instructions          += other.m_instructions;
+    m_penalties.pageCross   += other.penalties.pageCross;
+    m_penalties.branchTaken += other.penalties.branchTaken;
+    m_penalties.branchCross += other.penalties.branchCross;
+    m_totalCycles           += other.totalCycles;
+    m_instructions          += other.instructions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTable::Pack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProfileTable::Packed ProfileTable::Pack() const
+{
+    Packed  packed = { m_byOpcode, m_penalties, {}, {}, m_totalCycles, m_instructions };
+
+
+
+    packed.addresses.reserve     (m_byAddress.size());
+    packed.addressCycles.reserve (m_byAddress.size());
+
+    for (const auto & [address, cycles] : m_byAddress)
+    {
+        packed.addresses.push_back     (address);
+        packed.addressCycles.push_back (cycles);
+    }
+
+    return packed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTable::Packed::GetSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t ProfileTable::Packed::GetSize() const
+{
+    return sizeof (Packed) + byOpcode.size() * sizeof (OpcodeCounts) + addresses.size() * (sizeof (Word) + sizeof (uint64_t));
 }

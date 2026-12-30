@@ -443,7 +443,8 @@ void DebuggerWindow::ClipPaneControls()
 //
 //  A framed pane's least height: a tool window's title bar, its tab band
 //  and the lines round them, over the least height the frame's parts fit in
-//  at its width. A pane of one control has no minimum.
+//  at its width. A pane of one control has room for a few rows, so a log
+//  opened over it doesn't cover it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -451,17 +452,16 @@ SIZE DebuggerWindow::GetPaneMinimum (const std::wstring & pane) const
 {
     const DebuggerPaneFrame  * frame  = dynamic_cast<const DebuggerPaneFrame *> (m_dockSite->GetPaneContent (pane));
     RECT                       bounds = {};
-    long                       chrome = 0;
+    long                       chrome = m_scaler.ToPx (DxuiTabGroup::kTitleDip + DxuiTabGroup::kStripDip) + 2 * DxuiPaneMetrics::GetLinePx (m_scaler);
 
 
 
     if (frame == nullptr)
     {
-        return SIZE {};
+        return SIZE { 0, chrome + m_scaler.ToPx (kMinContentDip) };
     }
 
     bounds = frame->GetBounds();
-    chrome = m_scaler.ToPx (DxuiTabGroup::kTitleDip + DxuiTabGroup::kStripDip) + 2 * DxuiPaneMetrics::GetLinePx (m_scaler);
 
     return SIZE { 0, chrome + frame->GetMinimumHeightPx ((int) (bounds.right - bounds.left), m_scaler) };
 }
@@ -790,7 +790,7 @@ bool DebuggerWindow::HasTopLayer() const
         const SourceDocumentPane  & document = m_sources->GetDocument (slot);
 
         if (document.IsShown() && document.GetModel().IsActive() && m_latest.Get() != nullptr &&
-            m_latest.Get()->source.has_value() && m_latest.Get()->source->pcTarget.has_value())
+            m_latest.Get()->source.has_value() && (m_latest.Get()->source->pcTarget.has_value() || m_latest.Get()->source->branchedFrom.has_value()))
         {
             return true;
         }
@@ -991,6 +991,31 @@ void DebuggerWindow::ShowPane (const std::wstring & pane, bool isFocused)
     SaveLayout();
     Invalidate();
     NoteWalkthroughPane (pane);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::OpenPaneBehind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OpenPaneBehind (const std::wstring & pane)
+{
+    if (IsPaneShown (pane) || m_closedPanes.contains (pane))
+    {
+        return;
+    }
+
+    m_basicOpened.insert (pane);
+    m_floating->MarkSyncNeeded();
+    m_dockSite->Relayout();
+    SetWindowMenus();
+    SaveLayout();
+    Invalidate();
 }
 
 
@@ -1599,31 +1624,34 @@ void DebuggerWindow::ApplySavedPlacement()
         return;
     }
 
-    //  What was saved is the frame the user sees. The window rect around it
-    //  is this window's own invisible border wider, and only this window can
-    //  say how wide that is.
-    placed = DxuiWindowFrame::ToWindowRect (GetHwnd(), visible);
-
     WindowTrace::LogRect ("restore.hit", "debugger", visible, "the visible rect that was saved");
 
     //  TWICE, ON PURPOSE. Landing on a monitor of a different scale makes
     //  Windows send WM_DPICHANGED and resize the window by the ratio of the
     //  two: a rect saved at 120dpi came back on a 144dpi screen exactly 1.2x
-    //  too big. The first call takes that rescale, and the border is measured
-    //  again afterwards because it scales with the window.
+    //  too big. The first call takes that rescale, and the second applies the
+    //  saved size.
 
-    SetWindowPos (GetHwnd(), nullptr, placed.left, placed.top,
-                  placed.right - placed.left, placed.bottom - placed.top,
+    SetWindowPos (GetHwnd(), nullptr, visible.left, visible.top,
+                  visible.right - visible.left, visible.bottom - visible.top,
                   SWP_NOZORDER | SWP_NOACTIVATE);
 
-    placed = DxuiWindowFrame::ToWindowRect (GetHwnd(), visible);
-
-    SetWindowPos (GetHwnd(), nullptr, placed.left, placed.top,
-                  placed.right - placed.left, placed.bottom - placed.top,
+    SetWindowPos (GetHwnd(), nullptr, visible.left, visible.top,
+                  visible.right - visible.left, visible.bottom - visible.top,
                   SWP_NOZORDER | SWP_NOACTIVATE);
 
     //  A rect saved on a larger or less scaled screen can exceed this one.
     DxuiHwndSource::FitWindowToWorkArea (GetHwnd());
+
+    //  The rect so far is the visible frame. Add the invisible border around
+    //  it last, since the fit would count that border as visible. The window
+    //  is hidden here, so the border comes from its DPI.
+    (void) GetWindowRect (GetHwnd(), &placed);
+    placed = DxuiWindowFrame::AddBorder (placed, DxuiWindowFrame::GetRestoredBorder (GetHwnd()));
+
+    SetWindowPos (GetHwnd(), nullptr, placed.left, placed.top,
+                  placed.right - placed.left, placed.bottom - placed.top,
+                  SWP_NOZORDER | SWP_NOACTIVATE);
 
     WindowTrace::LogWindow ("restore.applied", "debugger", GetHwnd(), "window rect after placing");
 }

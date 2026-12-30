@@ -682,6 +682,7 @@ void ExternalChangeActions::CarryOutChangeAction (int slot, int drive, ChangeAct
     result.action   = action;
     result.author   = author;
     result.original = entry.path;
+    result.modified = identity.recorded ? (uint64_t) identity.stamp.modifiedUnix : 0;
 
     if (action == ChangeAction::KeepHeld)
     {
@@ -1016,6 +1017,11 @@ void ExternalChangeActions::FinishAction (int slot, int drive, Entry & entry, Ac
     bool              isCopyCurrent    = entry.sharedState.IsPreservedWritten() && entry.image != nullptr && !entry.image->IsDirty();
 
 
+
+    if (m_hooks.fileChangeSink && result.action != ChangeAction::Ignore)
+    {
+        m_hooks.fileChangeSink (slot, drive, result.original, result.modified, isPreserveFailed ? ChangeAction::Conflict : result.action);
+    }
 
     if (!isPreserveFailed && !isLost)
     {

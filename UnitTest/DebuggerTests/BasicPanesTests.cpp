@@ -2,6 +2,8 @@
 
 #include "Core/UnicodeSymbols.h"
 #include "DebuggerTests/HandlerTestRig.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
@@ -734,20 +736,24 @@ namespace DebuggerTests
             rig.RunOk ("W X(1)");
             rig.RunOk ("W SC");
             rig.RunOk ("W BASIC Q");
+            rig.RunOk ("W X(X(2)+1)");
+            rig.RunOk ("W BASIC X(HI)");
             listed = rig.RunOk ("WL").text;
 
-            Assert::AreEqual ((size_t) 5, listed.size());
+            Assert::AreEqual ((size_t) 7, listed.size());
             Assert::AreEqual (std::string ("#0 HI = 7"),        listed[0], L"a plain name the program has");
             Assert::AreEqual (std::string ("#1 S$ = \"AB\""),   listed[1]);
             Assert::AreEqual (std::string ("#2 X(1) = 5"),      listed[2]);
             Assert::IsTrue   (listed[3].starts_with ("#3 $0300"), L"the symbol SC comes before SCUD's SC");
             Assert::AreEqual (std::string ("#4 Q = 0"),         listed[4], L"BASIC makes any name one");
+            Assert::AreEqual (std::string ("#5 X(X(2)+1) = 5"), listed[5], L"X(2) is 0, so X(1)");
+            Assert::AreEqual (std::string ("#6 X(HI) = --"),    listed[6], L"past the array's size");
 
             Assert::IsTrue (WatchHandlers::MakeScript (rig.session, WatchListKind::Watch).find ("WA BASIC S$\n") != std::string::npos);
         }
 
-        //  The statement being run's simple variables, each once; a keyword,
-        //  text in quotes and an array are not listed.
+        //  The statement being run's variables and elements, each once; a
+        //  keyword, text in quotes and an element with no value are not listed.
         TEST_METHOD (TheStatementsVariablesAreTheAutomaticWatches)
         {
             BasicLine                         line  = MakeLine (0x0801, 10, { "A", "=", "H", "I", "G", "H", "+", "A", ":", " PRINT ", "S", "$", ";", "\"", "B", "\"", ";", "X", "(", "1", ")" });
@@ -767,8 +773,91 @@ namespace DebuggerTests
             state.textPointer = (Word) (line.address + kBodyOffset + 9);
             items             = BasicWatches::GetStatementItems (state);
 
-            Assert::AreEqual ((size_t) 1, items.size(), L"S$ only: B is in quotes and X is an array");
+            Assert::AreEqual ((size_t) 1, items.size(), L"S$ only: B is in quotes and X has two subscripts");
             Assert::AreEqual (std::string ("S$"), items[0].name);
+        }
+
+        //  An element is listed as the statement writes it, with its subscript
+        //  evaluated, ahead of the variables in the subscript. A call of an FN
+        //  function is not an element, and its argument is a variable.
+        TEST_METHOD (TheStatementsArrayElementsAreAutomaticWatches)
+        {
+            BasicLine                         line  = MakeLine (0x0801, 10, { "Q", " = ", "X", "(", "A", " + ", "1", ",", "J", ")", " + ", "X", "(", "9", ",", "0", ")", " + ", " FN ", "F", "(", "H", "I", ")" });
+            DebuggerViewSnapshot::BasicState  state = MakeValues();
+            std::vector<BasicWatches::Item>   items;
+
+
+
+            state.lines              = { line };
+            state.textPointer        = (Word) (line.address + kBodyOffset);
+            state.variables[0].value = "0";
+            state.variables.push_back ({ "J", BasicType::Real, 0, "2" });
+            items                    = BasicWatches::GetStatementItems (state);
+
+            Assert::AreEqual ((size_t) 5, items.size(), L"Q, X(A+1,J), A, J and HI; X(9,0) is past the array's end");
+            Assert::AreEqual (std::string ("X(A+1,J)"), items[1].name);
+            Assert::AreEqual (std::string ("5"),        items[1].value, L"X(1,2)");
+            Assert::AreEqual (std::string ("A"),        items[2].name);
+            Assert::AreEqual (std::string ("HI"),       items[4].name);
+        }
+
+        //  A subscript is evaluated and truncated as Applesoft does it. A
+        //  function, a string, a keyword and a value out of range have no
+        //  element.
+        TEST_METHOD (ASubscriptIsAnExpression)
+        {
+            DebuggerViewSnapshot::BasicState  state = MakeValues();
+            auto                              read  = [&state] (const char * text) { return BasicWatches::TryGetValue (state, text).value_or ("none"); };
+
+
+
+            Assert::AreEqual (std::string ("3"),    read ("X(A,1)"),              L"A is 1.5");
+            Assert::AreEqual (std::string ("5"),    read ("x( hi - 6, 4 / 2 )"));
+            Assert::AreEqual (std::string ("4"),    read ("X(0,(A+.5)*1)"));
+            Assert::AreEqual (std::string ("1"),    read ("X(X(1,0),-0)"),        L"an element as a subscript");
+            Assert::AreEqual (std::string ("0"),    read ("X(Q,Q)"),              L"a variable not set is 0");
+            Assert::AreEqual (std::string ("none"), read ("X(-1,0)"));
+            Assert::AreEqual (std::string ("none"), read ("X(A/Q,0)"),            L"a division by zero");
+            Assert::AreEqual (std::string ("none"), read ("X(S$,0)"));
+            Assert::AreEqual (std::string ("none"), read ("X(HI,0)"),             L"past the size");
+
+            for (const char * text : { "S(I)", "N$(I+1)", "X(A(2),J*4)", "X(1/Q)", "SCORE(I)" })
+            {
+                Assert::IsTrue (BasicReferenceText::IsReference (text), TextEncoding::NarrowToWide (text).c_str());
+            }
+
+            for (const char * text : { "S(INT(I))", "PEEK(I)", "FNA(X)", "S(I", "S(I))", "S()", "S(I+)", "S(I AND J)", "S(N$)", "(I)", "" })
+            {
+                Assert::IsFalse (BasicReferenceText::IsReference (text), TextEncoding::NarrowToWide (text).c_str());
+            }
+
+            Assert::IsFalse (BasicReferenceText::IsReference ("S(" + std::string (5000, '(')), L"nested too deep");
+        }
+
+        //  A value that differs from the stop before's is marked, and the same
+        //  stop again has the same marks.
+        TEST_METHOD (AChangedVariableIsMarked)
+        {
+            DebuggerViewSnapshot::BasicState    state = MakeValues();
+            BasicVariableChanges                changes;
+            std::vector<BasicAutoWatches::Row>  rows  = changes.Update (state, 100);
+
+
+
+            Assert::AreEqual ((size_t) 9, rows.size());
+            Assert::IsTrue   (std::ranges::none_of (rows, &BasicAutoWatches::Row::isChanged), L"no stop before this one");
+
+            state.variables[0].value  = "2";
+            state.arrays[0].values[1] = "8";
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                rows = changes.Update (state, 200);
+
+                Assert::IsTrue  (rows[0].isChanged, L"A");
+                Assert::IsFalse (rows[1].isChanged, L"S$");
+                Assert::IsTrue  (rows[4].isChanged, L"X(1,0)");
+            }
         }
 
         //  After a step from I = I + 1 to GOTO 10, I is among the automatic

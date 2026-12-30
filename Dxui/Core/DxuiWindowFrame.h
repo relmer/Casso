@@ -41,4 +41,19 @@ public:
 
     //  The window rect that puts this window's VISIBLE frame at `visible`.
     static RECT  ToWindowRect   (HWND hwnd, const RECT & visible);
+
+    //  The invisible margin a resizable window has while it is restored, at
+    //  its DPI. GetBorder can't measure it on a hidden window, which has no
+    //  composited frame, or on a maximized one, which extends past its
+    //  monitor by the whole frame on all four sides.
+    static RECT  GetRestoredBorder (HWND hwnd);
+
+    //  The same margin from the frame's thickness and the part of it that is
+    //  drawn. The top edge has no margin.
+    static RECT  GetRestoredBorder (int framePx, int drawnPx);
+
+    //  Convert between a window rect and a visible rect with a border that is
+    //  already known. Each is the inverse of the other.
+    static RECT  AddBorder      (const RECT & visible, const RECT & border);
+    static RECT  RemoveBorder   (const RECT & window,  const RECT & border);
 };

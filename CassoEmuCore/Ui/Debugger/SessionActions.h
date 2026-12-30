@@ -34,4 +34,8 @@ public:
     static DebuggerAction  GetSaveBasic  (const std::string & path, CommandMode mode);
     static DebuggerAction  GetClearBasic (CommandMode mode);
     static DebuggerAction  GetProject    (const std::string & subcommand, const std::string & path, CommandMode mode);
+
+    //  PROJECT KEEP: items of one kind, by number, range or table, moved to a
+    //  level of the debug project.
+    static DebuggerAction  GetKeep       (ProjectLevel level, const std::string & kind, const std::vector<std::string> & items, CommandMode mode);
 };
