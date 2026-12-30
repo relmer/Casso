@@ -85,16 +85,26 @@ With the card in every //e, these tests failed. Each one checks something other 
 
 ### Speed
 
-Release build, median of 101 pairs of runs, alternating with and without the card.
+Release build, median of 101 pairs of runs, alternating with and without the card, after the merge of the Z80 branch.
 
 | Benchmark | Without | With | Difference | Target |
 |---|---|---|---|---|
-| BASIC prompt, 3 million cycles, 1 MB card (SC-004) | 32.21 ms | 32.19 ms | none measured | 2% |
-| History on, 1.7 million cycles, 3 MB card (SC-005) | 18.70 ms | 19.39 ms | 3.6% slower | 5% |
-| Heat map on, 1 million cycles, 3 MB card (SC-008) | 24.15 ms | 24.49 ms | 1.3% slower | 2% |
+| BASIC prompt, 3 million cycles, 1 MB card (SC-004) | 32.81 ms | 32.45 ms | none measured | 2% |
+| History on, 1.7 million cycles, 3 MB card (SC-005) | 19.08 ms | 19.80 ms | 3.7% slower | 5% |
+| Heat map on, 1 million cycles, 3 MB card (SC-008) | 24.65 ms | 24.79 ms | 0.6% slower | 2% |
+
+These run at full speed, about 90 times the speed of a //e. The history's cost is per keyframe, and there is one for every 10 frames of emulated time:
+
+| Part of a keyframe | No card | 1 MB | 3 MB |
+|---|---|---|---|
+| State size | 192 KB | 1152 KB | 3200 KB |
+| Save the state, copying only the RAM written since the last one | 3.2 us | 4.5 us | 6.4 us |
+| Copy the state into one buffer to compress | 2.7 us | 17.9 us | 51.3 us |
+
+The second copy is of the whole state, and is most of the 72 us that a 3 MB card adds to each keyframe. At a //e's normal speed there are 6 keyframes a second, so the card adds 0.04% of the time.
 
 ### History memory (SC-007)
 
-A program selected every bank of a 3 MB card in turn and wrote to each for 60 emulated seconds. The history used 12 MB of its 64 MB limit, and the oldest keyframe was 60 seconds back. A seek to an early keyframe took 2.3 ms, and the machine's state was identical after returning to the end.
+A program selected every bank of a 3 MB card in turn and wrote to each for 60 emulated seconds. The history used 12 MB of its 64 MB limit, and the oldest keyframe was 60 seconds back. A seek to an early keyframe took 2.7 ms, and the machine's state was identical after returning to the end.
 
-The limit is for the history only. The buffers that compress it are separate, and their size depends on the size of the machine's state. With a 3 MB card, the history and buffers reserve 171 MB, compared with 67 MB without a card.
+With the first version, SC-007 failed. The history's memory always had room for a group of 36 keyframes that don't compress, and with a 3 MB card that is about 140 MB. A group now ends early when the memory left is only enough to finish it, so the memory needs room for 12 of them, and the 64 MB limit applies. History and its compression buffers reserve 87 MB with a 3 MB card, 171 MB before this change, and 67 MB without a card. The 23 MB over the limit is the buffers, which are 7 copies of the state.
