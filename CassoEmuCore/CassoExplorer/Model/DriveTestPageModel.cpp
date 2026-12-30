@@ -359,7 +359,7 @@ std::wstring DriveTestPageModel::GetIntroText (DriveTestKind kind) const
             break;
 
         case DriveTestKind::Capture:
-            text = L"Reads one position of the disk, which you can then save as a WOZ image.";
+            text = L"Reads one track or quarter track, to examine its raw data. The saved WOZ image contains only that track.";
             break;
 
         case DriveTestKind::Scan:

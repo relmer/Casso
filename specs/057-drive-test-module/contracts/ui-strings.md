@@ -142,9 +142,12 @@ approval before a merge to master. `{}` is a value filled in at run time.
 
 | String | File | Status |
 |---|---|---|
-| `Test this drive`, `Test the disk in this drive`, headings | DrivePageModel.cpp | awaiting approval |
-| `Erases the disk`, `Only reads the disk`, labels beside the buttons | DrivePage.h | awaiting approval |
+| `Casso Drive Test`, window title and message box captions | DriveTestWindow.cpp | approved 2026-12-29 |
+| `Test this drive`, `Test the disk in this drive`, `Other tools`, headings | DrivePageModel.cpp | awaiting approval |
+| `These tests are destructive, use a scratch disk:`, `Non-destructive, read-only tests:`, labels above the buttons | DrivePage.h | approved 2026-12-29 |
 | `{:.1f} RPM, which is too {fast or slow}. The {upper or lower} limit is {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
+| `Recommended: {:.1f} to {:.1f} RPM, midpoint {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
+| `This drive is {:.2f}% {slower or faster} than the midpoint.`, `This drive's speed is at the midpoint.` | DriveCheckReason.cpp | awaiting approval |
 | `Run the speed test and adjust the drive's speed to between {:.1f} and {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
 | `{} of {} sectors failed, on {tracks}.` | DriveCheckReason.cpp | awaiting approval |
 | `{} {sector or sectors} failed on one pass and passed on a later one, on {tracks}.` | DriveCheckReason.cpp | awaiting approval |
@@ -156,7 +159,6 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Run this test on the same disk in another drive, to see whether the disk is the cause.` | DriveCheckReason.h | awaiting approval |
 | `Clean the rails that the head moves on, then run this test again.` | DriveCheckReason.h | awaiting approval |
 | `{} of the last {} runs had a warning or failed.` | DriveCheckHistory.cpp | awaiting approval |
-| `Click or press Enter for every run of this test.`, a tooltip | DrivePageModel.h | awaiting approval |
 | `Retest`, `Erases the disk in the drive` | DrivePage.h, DrivePageModel.h | awaiting approval |
 | `Retest speed`, `Retest stepper`, `Retest format and verify`, `Retest alignment`, titles | DrivePageModel.cpp | awaiting approval |
 | `Put {disk} in the "{drive}" drive, then choose Start.`, where the disk is `any formatted disk`, `a disk that you don't need`, or `a disk that another drive wrote, such as an original commercial disk,` | DrivePageModel.cpp | awaiting approval |
@@ -185,7 +187,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Checks that the head stops on each track. Use a disk you don't need.` | DriveTestPageModel.cpp | awaiting approval |
 | `Formats every track of the disk and reads every sector back. Use a disk you don't need.` | DriveTestPageModel.cpp | awaiting approval |
 | `Use a commercial disk without copy protection. The alignment test only reads it.` | DriveTestPageModel.cpp | awaiting approval |
-| `Reads one position of the disk, which you can then save as a WOZ image.` | DriveTestPageModel.cpp | awaiting approval |
+| `Reads one track or quarter track, to examine its raw data. The saved WOZ image contains only that track.` | DriveTestPageModel.cpp | awaiting approval |
 | `Tracks read: {} of {}`, `Whole tracks: {} of {} read`, `Quarter tracks: {} of {} read` | DriveTestPageModel.cpp | awaiting approval |
 | `{Writing or Reading} track {}, pass {} of {}` | DriveTestPageModel.cpp | awaiting approval |
 | `Formatting the disk as {}, track {} of {}` | DriveTestPageModel.cpp | awaiting approval |

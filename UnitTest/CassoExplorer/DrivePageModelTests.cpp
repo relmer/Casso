@@ -224,14 +224,16 @@ public:
         Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[3].label);
         Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[4].label);
         Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[5].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[6].label);
-        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[7].label);
-        Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[8].label);
-        Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[9].label);
-        Assert::IsTrue (model.GetButtons()[9].isDiskTest);
-        Assert::IsFalse (model.GetButtons()[6].isDiskTest);
-        Assert::IsTrue (model.GetButtons()[7].isDiskTest);
-        Assert::IsTrue (model.GetButtons()[8].isDiskTest);
+        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
+        Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[7].label);
+        Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[8].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[9].label);
+        Assert::IsTrue (model.GetButtons()[5].group == DriveButtonGroup::DriveTests);
+        Assert::IsTrue (model.GetButtons()[6].group == DriveButtonGroup::DiskTests);
+        Assert::IsTrue (model.GetButtons()[7].group == DriveButtonGroup::DiskTests);
+        Assert::IsTrue (model.GetButtons()[8].group == DriveButtonGroup::DiskTests);
+        Assert::IsTrue (model.GetButtons()[9].group == DriveButtonGroup::Tools);
+        Assert::AreEqual (std::wstring (L"Other tools"), DrivePageModel::GetToolsHeadingText());
         Assert::AreEqual (std::wstring (L"Test the disk in this drive"),       DrivePageModel::GetDiskTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));
@@ -389,6 +391,9 @@ public:
 
         Assert::AreEqual (L"Warning, " + DriveTestTreeModel::GetLastTestText (runs.runs[Runs::kDriveV]), model.GetTiles()[2].statusText);
         Assert::AreEqual (std::wstring (L"2 of 560 sectors failed, on tracks 5 to 6."), model.GetTiles()[2].reasonText);
+
+        //  Every finding is on the tile, so it has no tip.
+        Assert::IsTrue   (model.GetTiles()[2].tipText.empty());
         Assert::AreEqual (std::wstring (DriveCheckReasons::kOtherDisk), model.GetTiles()[2].nextText);
         Assert::AreEqual (std::wstring (L"Erases the disk in the drive"), model.GetTiles()[2].noteText);
         Assert::IsTrue  (model.GetTiles()[2].hasHistory);
@@ -429,6 +434,9 @@ public:
 
         Assert::AreEqual (L"Good, " + DriveTestTreeModel::GetLastTestText (runs.runs[Runs::kDriveV]), model.GetTiles()[2].statusText);
         Assert::IsTrue   (model.GetTiles()[2].reasonText.empty());
+
+        //  A good result's finding isn't on the tile, so it is the tip.
+        Assert::IsFalse  (model.GetTiles()[2].tipText.empty());
         Assert::IsTrue   (model.GetTiles()[2].nextText.empty());
         Assert::IsTrue   (model.GetTiles()[2].noteText.empty());
         Assert::IsFalse  (model.GetTiles()[2].hasRetest);

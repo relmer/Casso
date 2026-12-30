@@ -180,12 +180,9 @@ DriveCheckTile DrivePageModel::MakeTile (DriveCheck check) const
         tile.statusText += L", " + DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (run->timestamp));
         tile.reasonText  = (tile.hasRetest || check == DriveCheck::Speed) ? run->reason.summary : std::wstring();
         tile.nextText   += (recent.empty() || run->reason.nextStep.empty() ? L"" : L"\n") + run->reason.nextStep;
-        tile.tipText     = run->reason.details + L"\n";
-    }
 
-    if (tile.hasHistory)
-    {
-        tile.tipText += kHistoryTip;
+        //  A tip is only for findings that aren't on the tile.
+        tile.tipText     = (run->reason.details != tile.reasonText) ? run->reason.details : std::wstring();
     }
 
     return tile;
@@ -314,8 +311,8 @@ void DrivePageModel::AddSuiteButtons()
 
 
 
-    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,  isFullHere  ? kRunningText : L"Run full suite",  isFullHere  || canStart, false, true });
-    m_buttons.push_back (DriveActionButton { DriveAction::QuickSuite, isQuickHere ? kRunningText : L"Run quick suite", isQuickHere || canStart, false, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,  isFullHere  ? kRunningText : L"Run full suite",  isFullHere  || canStart, DriveButtonGroup::DriveTests, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::QuickSuite, isQuickHere ? kRunningText : L"Run quick suite", isQuickHere || canStart, DriveButtonGroup::DriveTests, true });
 }
 
 
@@ -335,10 +332,9 @@ void DrivePageModel::AddSingleTestButtons()
 
 
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled, false, true });
-    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled, false, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled, DriveButtonGroup::DriveTests, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled, DriveButtonGroup::DriveTests, true });
     m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   isEnabled });
 }
 
 
@@ -358,9 +354,13 @@ void DrivePageModel::AddDiskTestButtons()
 
 
 
-    m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,     L"Read test",     isEnabled, true });
-    m_buttons.push_back (DriveActionButton { DriveAction::RecoveryScan, L"Recovery scan", isEnabled, true });
-    m_buttons.push_back (DriveActionButton { DriveAction::SurfaceTest,  L"Surface test",  isSurface, true, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,     L"Read test",     isEnabled, DriveButtonGroup::DiskTests });
+    m_buttons.push_back (DriveActionButton { DriveAction::RecoveryScan, L"Recovery scan", isEnabled, DriveButtonGroup::DiskTests });
+    m_buttons.push_back (DriveActionButton { DriveAction::SurfaceTest,  L"Surface test",  isSurface, DriveButtonGroup::DiskTests, true });
+
+    //  The capture is last, in a separate section: it examines one track
+    //  and doesn't test the drive or the disk.
+    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack, L"Capture a track", isEnabled, DriveButtonGroup::Tools });
 }
 
 
@@ -376,6 +376,21 @@ void DrivePageModel::AddDiskTestButtons()
 std::wstring DrivePageModel::GetDiskTestsHeadingText()
 {
     return L"Test the disk in this drive";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetToolsHeadingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetToolsHeadingText()
+{
+    return L"Other tools";
 }
 
 

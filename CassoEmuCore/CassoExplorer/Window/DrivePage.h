@@ -45,9 +45,9 @@ public:
     static constexpr int              kButtonGapDip = 8;
     static constexpr int              kTileColumns  = 2;
     static constexpr const wchar_t  * kRetestText   = L"Retest";
-    static constexpr const wchar_t  * kErasesText   = L"Erases the disk";
-    static constexpr const wchar_t  * kReadsText    = L"Only reads the disk";
-    static constexpr int              kRowLabelDip  = 136;
+    static constexpr const wchar_t  * kErasesText   = L"These tests are destructive, use a scratch disk:";
+    static constexpr const wchar_t  * kReadsText    = L"Non-destructive, read-only tests:";
+    static constexpr int              kRowLabelHeightDip = 24;
 
     void  SetOnAction  (ActionFn fn) { m_onAction  = std::move (fn); }
     void  SetOnHistory (CheckFn fn)  { m_onHistory = std::move (fn); }
@@ -95,8 +95,8 @@ private:
 
     DxuiButton  * CreateActionButton (const DriveActionButton & each);
     Tile          CreateTile         (const DriveCheckTile & each);
-    Group         CreateGroup        (const std::wstring & heading, bool isDiskTests);
-    ButtonRow     CreateRow          (bool isDiskTests, bool isErasing);
+    Group         CreateGroup        (const std::wstring & heading, DriveButtonGroup kind);
+    ButtonRow     CreateRow          (DriveButtonGroup kind, bool isErasing);
     void          RunLater           (const CheckFn & fn, DriveCheck check);
     int           PlaceTiles         (int left, int right, int top);
     int           PlaceTile          (const Tile & tile, int left, int right, int top, int height);

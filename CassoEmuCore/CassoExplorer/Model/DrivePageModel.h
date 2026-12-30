@@ -45,7 +45,9 @@ enum class DriveAction : Byte
 //  A check's newest result about the drive. statusText is the health and the
 //  date. reasonText and nextText are empty for a good result, other than the
 //  speed's. noteText is about the retest, which a result that isn't good has.
-//  tipText has every finding. A check with no run has no history to open.
+//  tipText has every finding, and is empty when they are all on the tile. A
+//  speed's has the recommended range. A check with no run has no history to
+//  open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,17 +72,36 @@ struct DriveCheckTile
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveButtonGroup
+//
+//  The section of the drive's page that a button is in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveButtonGroup
+{
+    DriveTests,
+    DiskTests,
+    Tools,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveActionButton
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveActionButton
 {
-    DriveAction   action     = DriveAction::Speed;
-    std::wstring  label;
-    bool          isEnabled  = false;
-    bool          isDiskTest = false;
-    bool          isErasing  = false;
+    DriveAction       action    = DriveAction::Speed;
+    std::wstring      label;
+    bool              isEnabled = false;
+    DriveButtonGroup  group     = DriveButtonGroup::DriveTests;
+    bool              isErasing = false;
 };
 
 
@@ -165,6 +186,7 @@ public:
 
     static std::wstring  GetSingleTestsHeadingText ();
     static std::wstring  GetDiskTestsHeadingText   ();
+    static std::wstring  GetToolsHeadingText       ();
 
     //  The prompt before a check is run again: the disk it needs, and whether
     //  the test erases it.
@@ -181,7 +203,6 @@ private:
     static constexpr DriveCheck  kChecks[kCheckCount] = { DriveCheck::Speed, DriveCheck::Stepper, DriveCheck::FormatAndVerify, DriveCheck::Alignment };
     static constexpr const wchar_t  * kNoTestsText = L"No tests are available for this drive yet.";
     static constexpr const wchar_t  * kErasesNote  = L"Erases the disk in the drive";
-    static constexpr const wchar_t  * kHistoryTip  = L"Click or press Enter for every run of this test.";
 
     void  BuildHeader          ();
     void  BuildTiles           ();

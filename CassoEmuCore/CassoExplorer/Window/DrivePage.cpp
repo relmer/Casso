@@ -123,8 +123,9 @@ void DrivePage::CreateControls()
         m_tiles.push_back (CreateTile (tile));
     }
 
-    m_groups.push_back (CreateGroup (DrivePageModel::GetSingleTestsHeadingText(), false));
-    m_groups.push_back (CreateGroup (DrivePageModel::GetDiskTestsHeadingText(),   true));
+    m_groups.push_back (CreateGroup (DrivePageModel::GetSingleTestsHeadingText(), DriveButtonGroup::DriveTests));
+    m_groups.push_back (CreateGroup (DrivePageModel::GetDiskTestsHeadingText(),   DriveButtonGroup::DiskTests));
+    m_groups.push_back (CreateGroup (DrivePageModel::GetToolsHeadingText(),       DriveButtonGroup::Tools));
 }
 
 
@@ -233,18 +234,28 @@ DrivePage::Tile DrivePage::CreateTile (const DriveCheckTile & each)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, bool isDiskTests)
+DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, DriveButtonGroup kind)
 {
     Group  group;
+    bool   isFirstErasing = kind == DriveButtonGroup::DriveTests;
 
 
 
     group.heading = CreateSectionHeading (heading);
 
-    //  The full suite is the first button of the page.
-    for (bool isErasing : { !isDiskTests, isDiskTests })
+    //  The full suite is the first button of the page. A row with no buttons
+    //  isn't made.
+    for (bool isErasing : { isFirstErasing, !isFirstErasing })
     {
-        group.rows.push_back (CreateRow (isDiskTests, isErasing));
+        bool  hasButtons = std::ranges::any_of (m_model.GetButtons(), [kind, isErasing] (const DriveActionButton & each)
+        {
+            return each.group == kind && each.isErasing == isErasing;
+        });
+
+        if (hasButtons)
+        {
+            group.rows.push_back (CreateRow (kind, isErasing));
+        }
     }
 
     return group;
@@ -260,7 +271,7 @@ DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, bool isDi
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DrivePage::ButtonRow DrivePage::CreateRow (bool isDiskTests, bool isErasing)
+DrivePage::ButtonRow DrivePage::CreateRow (DriveButtonGroup kind, bool isErasing)
 {
     ButtonRow  row;
 
@@ -271,7 +282,7 @@ DrivePage::ButtonRow DrivePage::CreateRow (bool isDiskTests, bool isErasing)
 
     for (const DriveActionButton & each : m_model.GetButtons())
     {
-        if (each.isDiskTest != isDiskTests || each.isErasing != isErasing)
+        if (each.group != kind || each.isErasing != isErasing)
         {
             continue;
         }
@@ -519,7 +530,7 @@ int DrivePage::PlaceGroup (const Group & group, int left, int right, int top)
 //  DrivePage::PlaceRow
 //
 //
-//  The buttons are beside the row's label and wrap at the right edge.
+//  The buttons are under the row's label and wrap at the right edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -527,13 +538,14 @@ int DrivePage::PlaceRow (const ButtonRow & row, int left, int right, int top)
 {
     int  gap     = ToPx (kRowGapDip);
     int  rowH    = ToPx (kRowHeightDip);
-    int  buttonL = left + ToPx (kRowLabelDip);
+    int  buttonL = left;
     int  x       = buttonL;
     int  buttonW = 0;
 
 
 
-    m_panel->PlaceChild (*row.label, RECT { left, top, buttonL, top + rowH });
+    m_panel->PlaceChild (*row.label, RECT { left, top, right, top + ToPx (kRowLabelHeightDip) });
+    top += ToPx (kRowLabelHeightDip);
 
     for (size_t index = 0; index < row.buttons.size(); index++)
     {
