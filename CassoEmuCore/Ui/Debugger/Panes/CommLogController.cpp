@@ -655,7 +655,10 @@ std::vector<size_t> CommLogController::GetSelectedRows() const
 
     for (int row : m_list->GetSelectedRows())
     {
-        if (row >= 0 && (size_t) row < view.size() && view[(size_t) row] >= 0)
+        bool  isListed = row >= 0 && (size_t) row < view.size() && view[(size_t) row] >= 0;
+
+        //  An open group and its first entry are the same row of the log.
+        if (isListed && (rows.empty() || rows.back() != (size_t) view[(size_t) row]))
         {
             rows.push_back ((size_t) view[(size_t) row]);
         }
@@ -917,9 +920,8 @@ void CommLogController::UpdateHex (bool isByteChoice)
 
 void CommLogController::OnByteChosen (size_t row)
 {
-    const std::vector<int>            & view  = m_model->GetView();
-    const std::vector<IoLogRow>       & rows  = m_model->GetRows().GetRows();
-    std::vector<int>::const_iterator    found = std::ranges::find (view, (int) m_model->GetListedRow (row));
+    const std::vector<IoLogRow>  & rows  = m_model->GetRows().GetRows();
+    int                            found = m_model->FindViewRow (m_model->GetListedRow (row));
 
 
 
@@ -928,9 +930,9 @@ void CommLogController::OnByteChosen (size_t row)
         return;
     }
 
-    if (found != view.end() && (m_hexContent->IsWhole() || m_list->GetSelectedRows().size() <= 1))
+    if (found >= 0 && (m_hexContent->IsWhole() || m_list->GetSelectedRows().size() <= 1))
     {
-        m_list->SetSelectedRow ((int) std::distance (view.begin(), found));
+        m_list->SetSelectedRow (found);
     }
 
     //  The mark's cycle is on the graph, at its middle when the graph has to

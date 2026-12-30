@@ -124,7 +124,9 @@ protected:
     ColumnSpecs                               GetColumnSpecs        () const override;
     void                                      PrepareView           (const std::vector<Row> & rows, size_t from) override;
     size_t                                    GetGroupFirst         (size_t index) const override;
+    size_t                                    GetGroupLast          (size_t first) const override;
     bool                                      IsGroupOpen           (size_t first) const override;
+    void                                      ClearGroupCells       (Cells & out) const override;
     size_t                                    GetLastEntry          (size_t index) const override;
     bool                                      HasOpenGroups         () const override { return m_isVideo ? !m_opened.empty() : EventLogPane::HasOpenGroups(); }
     bool                                      Matches               (const Row & row, size_t index) const override;

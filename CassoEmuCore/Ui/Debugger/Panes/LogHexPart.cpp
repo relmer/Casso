@@ -224,6 +224,7 @@ void LogHexPart::Update (const ILogHexRows & rows)
     ILogHexRows::Stamp              stamp    = rows.GetHexStamp();
     std::vector<int>                selected = m_list->GetSelectedRows();
     std::vector<ILogHexRows::Part>  parts;
+    std::optional<int>              group;
 
 
 
@@ -232,9 +233,17 @@ void LogHexPart::Update (const ILogHexRows & rows)
         return;
     }
 
+    //  The rows under an open group follow its row, and their bytes are among
+    //  that row's.
     for (int row : selected)
     {
+        if (group.has_value() && rows.IsUnderRow (row, *group))
+        {
+            continue;
+        }
+
         parts.append_range (rows.GetHexParts (row));
+        group = row;
     }
 
     //  None is selected, or only the row over the log's first entry.

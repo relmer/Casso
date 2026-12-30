@@ -203,7 +203,7 @@ namespace LogGrouperTests
 
             pane.OpenGroup (1, true);
             pane.Refresh();
-            Assert::AreEqual ((size_t) 101, pane.GetView().size(), L"an open row has its toggles under it");
+            Assert::AreEqual ((size_t) 102, pane.GetView().size(), L"an open row has each of its toggles under it");
 
             pane.OpenGroup (1, false);
             pane.Refresh();
@@ -517,21 +517,21 @@ namespace LogGrouperTests
 
             pane.OpenGroup (1, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 1 }, L"the other switch's row is after them");
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 1 }, L"the first entry is under the row too, and the other switch's row is after them");
 
             //  Newer entries of both, with the first one's row open.
             delta.newer = MakeTurns (6, 3);
             pane.Apply (delta);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 6, 8, 1 });
 
-            pane.OpenGroup (6, true);
+            pane.OpenGroup (7, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 2, 4, 6, 8, 1, 3, 5, 7 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 0, 2, 4, 6, 8, 1, 1, 3, 5, 7 });
 
             pane.OpenGroup (1, false);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1, 3, 5, 7 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DeviceLogPane::kTopRow, 0, 1, 1, 3, 5, 7 });
         }
 
 
@@ -551,7 +551,7 @@ namespace LogGrouperTests
 
             pane.OpenGroup (0, true);
             pane.Refresh();
-            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 3, 5, 0 });
+            Assert::IsTrue (pane.GetView() == std::vector<int> { 1, 1, 3, 5, 0 });
         }
 
 
@@ -567,14 +567,95 @@ namespace LogGrouperTests
             Show (pane, MakeTurns (0, 6));
             pane.OpenGroup (1, true);
             pane.Refresh();
-            list.SetSelectedRow (4);
+            list.SetSelectedRow (5);
 
             delta.newer = MakeTurns (6, 1);
             pane.Apply (delta);
             pane.Refresh();
 
-            Assert::AreEqual (5, list.GetSelectedRow());
-            Assert::AreEqual (1, pane.GetView()[5]);
+            Assert::AreEqual (6, list.GetSelectedRow());
+            Assert::AreEqual (1, pane.GetView()[6]);
+        }
+
+
+        //  The first of the three blocks has a row too, so the rows' bytes add up
+        //  to the group's. The hex view has the group's bytes once, whether or
+        //  not the group is open.
+        TEST_METHOD (AnOpenRowsBytesAreThoseOfTheRowsUnderIt)
+        {
+            DxuiListView                     list;
+            DiskLogPane                      pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<DiskLogRow>          rows;
+            DiskLogDelta                     delta;
+            std::vector<DxuiListView::Cell>  cells;
+
+
+
+            for (uint32_t i = 0; i < 3; i++)
+            {
+                rows.push_back (MakeBlock (i + 1, BlockDeviceOp::Read, 6 + i, Bytes (ProDosFileMap::kBlockBytes, (Byte) i)));
+            }
+
+            Show (pane, rows);
+            Assert::AreEqual (std::wstring (L"1,536 bytes"), GetColumn (pane, DiskLogPane::kDetail)[1]);
+            Assert::AreEqual ((size_t) 3, pane.GetHexParts (1).size());
+
+            pane.OpenGroup (1, true);
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 5, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Blocks 6-8"), GetColumn (pane, DiskLogPane::kLocation)[1]);
+
+            for (int i = 0; i < 3; i++)
+            {
+                pane.ProvideRow (2 + i, cells);
+                Assert::AreEqual (std::format (L"Block {}", 6 + i), cells[DiskLogPane::kLocation].text);
+                Assert::IsTrue   (cells[DiskLogPane::kDetail].text.starts_with (L"512 bytes"), cells[DiskLogPane::kDetail].text.c_str());
+                Assert::AreEqual (1, cells[DiskLogPane::kDetail].treeDepth);
+                Assert::IsTrue   (cells[DiskLogPane::kDetail].twisty == DxuiListView::Cell::Twisty::None);
+
+                Assert::AreEqual ((size_t) 1, pane.GetHexParts (2 + i).size());
+                Assert::AreEqual ((Byte) i,   pane.GetHexParts (2 + i).front().bytes->front());
+                Assert::IsTrue   (pane.IsUnderRow (2 + i, 1));
+            }
+
+            Assert::AreEqual ((size_t) 3, pane.GetHexParts (1).size());
+            Assert::IsFalse  (pane.IsUnderRow (1, 2));
+
+            //  The first entry stays selected, and not the group's row.
+            list.SetSelectedRow (2);
+            delta.newer = { MakeBlock (4, BlockDeviceOp::Read, 9, Bytes (ProDosFileMap::kBlockBytes, 3)) };
+            pane.Apply (delta);
+            pane.Refresh();
+            Assert::IsTrue (list.GetSelectedRows() == std::vector<int> { 2 });
+
+            pane.OpenGroup (2, false);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"closed from its first entry");
+        }
+
+
+        //  A column's filter is on the first entry's text for its row, and on the
+        //  group's for the group's row.
+        TEST_METHOD (AFilterHidesTheFirstEntryUnderAnOpenRow)
+        {
+            DxuiListView             list;
+            DiskLogPane              pane (&list, [] (const DebugLogRequest &) {});
+            std::vector<DiskLogRow>  rows;
+
+
+
+            for (uint32_t i = 0; i < 3; i++)
+            {
+                rows.push_back (MakeBlock (i + 1, BlockDeviceOp::Read, 6 + i, Bytes (ProDosFileMap::kBlockBytes, (Byte) i)));
+            }
+
+            Show (pane, rows);
+            pane.OpenGroup    (1, true);
+            pane.SetTextMatch (DiskLogPane::kLocation, { L"8", false });
+            pane.Refresh();
+
+            Assert::IsTrue (pane.GetView() == std::vector<int> { DiskLogPane::kTopRow, 0, 2 }, L"\"Blocks 6-8\" and \"Block 8\"");
         }
 
 

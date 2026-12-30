@@ -364,10 +364,14 @@ namespace VideoLogTests
 
             pane.OpenRepeats (1, true);
             pane.Refresh();
-            Assert::AreEqual ((size_t) 7, pane.GetView().size(), L"and the first one's other four");
+            Assert::AreEqual ((size_t) 8, pane.GetView().size(), L"and the first one's five");
 
             pane.ProvideRow (1, cells);
             Assert::IsTrue (cells[IoLogPane::kRepeats].twisty == DxuiListView::Cell::Twisty::Expanded);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[IoLogPane::kRepeats].twisty == DxuiListView::Cell::Twisty::None);
+            Assert::AreEqual (std::wstring(), cells[IoLogPane::kRepeats].text, L"the first of the five is one frame");
 
             pane.OpenRepeats (3, false);
             pane.Refresh();

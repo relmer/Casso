@@ -49,4 +49,8 @@ public:
     //  and those of the newest row with any, whose bytes are null for none.
     virtual std::vector<Part>  GetHexParts   (int viewRow) const = 0;
     virtual Part               GetNewestPart () const = 0;
+
+    //  Whether a row of the list is under the open row at groupRow, whose bytes
+    //  include that row's.
+    virtual bool               IsUnderRow    (int viewRow, int groupRow) const = 0;
 };

@@ -192,7 +192,8 @@ DeviceLogPane::Bytes DeviceLogPane::GetPrintedBytes (size_t index) const
 
 std::vector<DeviceLogPane::Part> DeviceLogPane::GetHexParts (int viewRow) const
 {
-    const std::vector<int>  & view = GetView();
+    const std::vector<int>  & view  = GetView();
+    size_t                    index = 0;
 
 
 
@@ -206,7 +207,14 @@ std::vector<DeviceLogPane::Part> DeviceLogPane::GetHexParts (int viewRow) const
         return {};
     }
 
-    return { { GetPrintedBytes ((size_t) view[(size_t) viewRow]), {} } };
+    index = (size_t) view[(size_t) viewRow];
+
+    if (IsFirstEntryRow (viewRow) && GetRows().GetRows()[index].event.kind == IoEventKind::PrinterByte)
+    {
+        return { { std::make_shared<const std::vector<Byte>> (1, GetRows().GetRows()[index].event.value), {} } };
+    }
+
+    return { { GetPrintedBytes (index), {} } };
 }
 
 
