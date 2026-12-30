@@ -217,6 +217,7 @@ HRESULT DebuggerWindow::Create (HINSTANCE hInstance, HWND hwndOwner, const Casso
 
     ApplyKeyScheme        (GetSavedKeyScheme());
     ApplySavedPlacement();
+    FitDefaultLayout();
 
     ApplyTheme (m_host != nullptr ? m_host->GetDebuggerTheme() : std::string());
     //  A window opened by the launch, rather than by the user, leaves the

@@ -296,7 +296,7 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
       L"divided into the colors of its busiest routines. For a long period, each bar shows several frames. Hover over a bar for its "
       L"routines.\n\n"
       L"Drag across bars to select a region, and double-click the region to zoom in to it. The wheel zooms in and out too. "
-      L"Alt+Left and Alt+Right, or the mouse's back and forward buttons, go back and forward through zooms.",
+      L"Alt+Left and Alt+Right, or the mouse's back and forward buttons, step back and forward through the zoom levels.",
       DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::ProfilerView, L"Views",

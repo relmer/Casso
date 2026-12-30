@@ -435,6 +435,12 @@ pane wherever it is dropped. The arrangement, including floating windows and
 the monitor each is on, is saved between sessions, and **View > Reset window
 layout** puts back the default arrangement.
 
+There are two default arrangements. On a landscape monitor, the logs open in a
+column between the code and the memory windows. On a portrait monitor, or in a
+window taller than it is wide, they open in a band across the bottom. The larger
+device panels, such as **Mockingboard** and **Video**, open as tabs with the
+logs. The small ones, such as **Speaker**, open in a strip under the code.
+
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to
 four memory windows, and one panel for each device the machine has. The View
@@ -1587,7 +1593,7 @@ on a Memory pane's menu over a byte in zero page, run `ZP`.
 
 ### The heat map
 
-The heat map is a tab beside **Memory 1** in the default layout, and **View >
+The heat map is below the memory windows in the default layout, and **View >
 Heat map** (Ctrl+Alt+H) brings it forward. Each memory region, such as zero
 page, the text and hi-res pages, the I/O, each slot's ROM, and the ROM, is
 outlined and labeled. Where the outline's top edge has room, the label lists
@@ -2196,11 +2202,12 @@ select a region from the cursor. Press Enter to zoom to the region.
 
 The graph shows the whole log until you zoom in. The **Timeline** strip over it
 always shows the whole log, with taller marks where there are more entries,
-and a window over the part that is on the graph. Drag the window to move the
-graph, or drag one of its ends to zoom. Click anywhere else on the strip to move
-the window there. Double-click the strip to show the whole log again. When the
-strip has the focus, Left and Right move the window, Up and Down zoom, Home and
-End go to the ends of the log, and Enter zooms out to all of it.
+with the part that is on the graph highlighted. Drag the highlighted part to
+move the graph, or drag one of its edges to zoom. Click anywhere else on the
+strip to move the highlight there. Double-click the strip to show the whole log
+again. When the strip has the focus, Left and Right move the highlight, Up and
+Down zoom, Home and End go to the ends of the log, and Enter zooms out to all of
+it.
 
 The graphs of the other logs work the same way. To choose the lanes in one, use
 **Lanes** on its bar, or right-click a lane and choose **Hide**. **Show all lanes**
@@ -2865,8 +2872,8 @@ around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
-timeline. The strip over the timeline shows the whole period, with a window over
-the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
+timeline. The strip over the timeline shows the whole period, with the part on
+the timeline highlighted, and works as [the logs' strip](#serial-and-network-logs)
 does.
 
 Drag across the timeline to select a region. The list and the flame graph then

@@ -1012,7 +1012,7 @@ DxuiMessageResult DebuggerWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 
 void DebuggerWindow::ResetPaneLayout()
 {
-    DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
+    DxuiPaneLayout  layout = DebuggerLayout::MakeDefault (GetOrientation());
 
 
 

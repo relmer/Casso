@@ -223,7 +223,7 @@ std::wstring VideoFrameView::GetNearText (POINT point, const VideoFrameModes::Sp
 
         if (&other != &span && bottom - top < slack && (float) point.y >= top - slack && (float) point.y <= bottom + slack)
         {
-            text += L"\n\nThin band beside it: " + GetSpanText (other);
+            text += L"\n\nAlso here, too thin to point to: " + GetSpanText (other);
         }
     }
 
