@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/DiskFileChange.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -926,7 +927,9 @@ uint64_t DebugEventLogs::GetOldest() const
 //
 //  CutBack
 //
-//  The next delta drops the pane's rows from position on, when it has any.
+//  The next delta drops the pane's rows from position on, when it has any, and
+//  sends the journal's entries from there again: a disk that goes in or comes
+//  out is at the position of the keyframe taken for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -935,17 +938,13 @@ void DebugEventLogs::CutBack (
     Log<T>    & log,
     uint64_t    position)
 {
-    InputJournal  & journal = m_machine.GetHostInput().GetJournal();
-
-
-
     log.cache.CutBack (position);
 
     if (log.isOpen && !log.isResetDue)
     {
         log.cutFrom     = std::min (log.cutFrom, position);
         log.sentSerial  = std::min (log.sentSerial, log.cache.GetEndSerial());
-        log.sentJournal = std::min (log.sentJournal, journal.GetEndIndex());
+        log.sentJournal = std::min (log.sentJournal, FindJournalIndex (position));
     }
 }
 
@@ -1353,8 +1352,15 @@ bool DebugEventLogs::TryMakeRow (
 {
     std::string  path;
     uint64_t     modified = 0;
+    DiskLoad     load;
 
 
+
+    if (DiskLoad::TryRead (record, load))
+    {
+        MakeRow (record, load, outRow);
+        return true;
+    }
 
     if (record.kind != InputKind::DiskFileChanged)
     {
@@ -1377,6 +1383,63 @@ bool DebugEventLogs::TryMakeRow (
     outRow.data               = std::make_shared<const std::vector<Byte>> (path.begin(), path.end());
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeRow
+//
+//  A disk that went in or came out, as an event of its type of drive. The
+//  slot of a 3.5-inch drive's events is 0, so it is here too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::MakeRow (
+    const InputRecord  & record,
+    const DiskLoad     & load,
+    DiskLogRow         & outRow)
+{
+    constexpr int8_t   kNoDrive = -1;
+    Disk2Event       & event    = outRow.event;
+    BlockDeviceKind    kind     = BlockDeviceKind::Scsi;
+
+
+
+    outRow          = DiskLogRow();
+    outRow.position = record.position;
+    outRow.cycle    = record.cycle;
+    outRow.data     = std::make_shared<const std::vector<Byte>> (load.path.begin(), load.path.end());
+
+    event.category = EventCategory::Controller;
+
+    switch (load.type)
+    {
+        case DiskLoad::Drive::Floppy525:
+            event.type          = load.isLoaded ? Disk2EventType::DiskInserted : Disk2EventType::DiskEjected;
+            event.drive         = (int8_t) load.drive;
+            event.slot          = (uint8_t) load.slot;
+            event.payload.drive = { load.drive };
+            return;
+
+        case DiskLoad::Drive::Floppy35:
+            event.type             = Disk2EventType::Floppy35;
+            event.drive            = (int8_t) load.drive;
+            event.payload.floppy35 = { load.isLoaded ? Floppy35Op::Insert : Floppy35Op::Eject, 0, 0, 0 };
+            return;
+
+        case DiskLoad::Drive::Scsi:    kind = BlockDeviceKind::Scsi;    break;
+        case DiskLoad::Drive::ProFile: kind = BlockDeviceKind::ProFile; break;
+        case DiskLoad::Drive::Sider:   kind = BlockDeviceKind::Sider;   break;
+    }
+
+    event.type          = Disk2EventType::BlockDrive;
+    event.drive         = kNoDrive;
+    event.slot          = (uint8_t) load.slot;
+    event.payload.block = { 0, 0, (uint8_t) load.drive, kind, load.isLoaded ? BlockDeviceOp::Attach : BlockDeviceOp::Eject, 0 };
 }
 
 

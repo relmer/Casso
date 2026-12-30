@@ -2115,6 +2115,23 @@ void DiskImageStore::SetDecisionSink (DiskStoreHooks::DecisionSink sink)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageStore::SetDiskLoadSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDiskLoadSink (DiskStoreHooks::DiskLoadSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.diskLoadSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageStore::SetFileChangeSink
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2197,9 +2214,52 @@ void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
         m_hooks.questionOverSink (slot, drive);
     }
 
+    if (DiskBayTable::IsValidBay (slot, drive) && !isSameDisk)
+    {
+        EmitDiskLoad (slot, drive, change);
+    }
+
     if (m_hooks.bayChangeSink)
     {
         m_hooks.bayChangeSink (slot, drive, change);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::EmitDiskLoad
+//
+//  A mount over a disk is one bay change, of the disk that came out and the one
+//  that went in. The same file again is only the one that went in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::EmitDiskLoad (int slot, int drive, BayChange change)
+{
+    Entry   & entry     = m_bays.GetBay (slot, drive);
+    string    removed   = std::exchange (entry.removedPath, string());
+    bool      isEject   = change == BayChange::Ejected;
+    bool      isRemoved = isEject || (!removed.empty() && !MountedImageState::IsSamePath (removed, entry.path));
+
+
+
+    if (!m_hooks.diskLoadSink || change == BayChange::Restored)
+    {
+        return;
+    }
+
+    if (isRemoved)
+    {
+        m_hooks.diskLoadSink (slot, drive, false, removed);
+    }
+
+    if (!isEject)
+    {
+        m_hooks.diskLoadSink (slot, drive, true, entry.path);
     }
 }
 

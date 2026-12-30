@@ -653,9 +653,15 @@ void DiskLogPane::MakeCells (
     out[kDetail].text   = DiskLogText::GetDetail (row.event, row.data.get());
     out[kDetail].tip    = (row.data != nullptr && row.data->size() <= kMaxDumpBytes) ? DiskLogText::GetHexDump (*row.data) : std::wstring();
 
-    if (row.event.type == Disk2EventType::FileChanged)
+    if (DiskLogText::HasFilePath (row.event))
     {
         out[kDetail].tip = DiskLogText::GetFilePath (row.data.get());
+    }
+
+    //  A path alone is cut from its start, so the file's name is visible.
+    if (DiskLogText::HasFilePath (row.event) && row.event.type != Disk2EventType::FileChanged)
+    {
+        out[kDetail].elide = DxuiElide::PathHead;
     }
 
     for (DxuiListView::Cell & cell : out)

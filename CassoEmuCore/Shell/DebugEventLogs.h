@@ -13,6 +13,7 @@
 #include "Shell/ProfileHistory.h"
 #include "Shell/TraceHistory.h"
 
+struct DiskLoad;
 class MachineHost;
 class ReverseController;
 
@@ -198,6 +199,7 @@ private:
     void      AppendEntries (const std::vector<DebugEventEntry<T>> & entries, std::vector<DebugLogRow<T>> & rows);
 
     static bool  TryMakeRow (const InputRecord & record, DiskLogRow & outRow);
+    static void  MakeRow    (const InputRecord & record, const DiskLoad & load, DiskLogRow & outRow);
     bool         TryMakeRow (const InputRecord & record, InputLogRow & outRow) const;
     static bool  TryMakeRow (const InputRecord & record, IoLogRow & outRow);
 

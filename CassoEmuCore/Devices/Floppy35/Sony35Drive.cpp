@@ -134,6 +134,11 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
 
     m_diskSwitched = true;
 
+    if (m_onLoad)
+    {
+        m_onLoad (true, GetImagePath());
+    }
+
 Error:
     return hr;
 }
@@ -173,6 +178,11 @@ HRESULT Sony35Drive::Eject()
     if (!newPath.empty() && m_onMove)
     {
         m_onMove (path, newPath, reason, false);
+    }
+
+    if (m_onLoad)
+    {
+        m_onLoad (false, path);
     }
 
 Error:

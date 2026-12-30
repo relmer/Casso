@@ -34,6 +34,7 @@ struct DiskStoreHooks
     using AskSink        = std::function<bool (int slot, int drive, const ChangePrompt &)>;
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
+    using DiskLoadSink   = std::function<void (int slot, int drive, bool isLoaded, const string & path)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
     using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz)>;
     using QuestionOver   = std::function<void (int slot, int drive)>;
@@ -168,6 +169,11 @@ struct DiskStoreHooks
     //  change a bay already runs. The handler does its controller and audio
     //  work there, exactly as the mount path did before this was central.
     BayChangeSink              bayChangeSink;
+
+    //  A disk came out of a bay or went into it, with its file's path, ahead of
+    //  the BayChange. One for a disk that replaced another is after the one
+    //  for the disk it replaced.
+    DiskLoadSink               diskLoadSink;
 
     //  A bay moved onto another file, such as a copy of its disk. The disk is
     //  the same and it stays in the drive, so this is not a BayChange.

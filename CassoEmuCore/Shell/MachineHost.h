@@ -23,6 +23,7 @@ class Apple2cRomBank;
 class Apple2eMmu;
 class AppleMouse;
 class CharacterRomData;
+struct DiskLoad;
 class HeldInputWatch;
 class Prng;
 class SiriusJoyport;
@@ -280,6 +281,7 @@ private:
     void    BindDiskDrives () override       { m_storage.BindDiskDrives(); }
 
     void  OnMediaChanged        ();
+    void  RecordDiskLoad        (DiskLoad load);
     void  ApplyPowerOnOverrides ();
     void  PressEscapeForReset   ();
     int   GetStartupDiskSlot    () const;

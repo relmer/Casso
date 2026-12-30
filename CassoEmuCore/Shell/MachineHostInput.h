@@ -7,6 +7,7 @@
 
 class HeldInputWatch;
 class IMachineState;
+struct DiskLoad;
 struct MachineParts;
 class StateWriter;
 
@@ -42,6 +43,9 @@ public:
     //  Stamps a host input with the CPU's cycle; with the journal off it
     //  does nothing.
     void  Record (InputKind kind, Byte value, uint16_t detail, std::string_view payload);
+
+    //  The disk log's record of a disk going in or coming out.
+    void  RecordDiskLoad (const DiskLoad & load);
 
     //  Turn the journal on or off and point the devices whose reads see host
     //  input at it (see InputJournal::RecordObserved). AttachJournal runs

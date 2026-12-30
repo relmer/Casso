@@ -347,6 +347,11 @@ uint64_t DiskLogText::GetPlaceOrder (const Disk2Event & event)
 
 std::wstring DiskLogText::GetDetail (const Disk2Event & event, const std::vector<Byte> * bytes)
 {
+    if (HasFilePath (event) && event.type != Disk2EventType::FileChanged)
+    {
+        return GetFilePath (bytes);
+    }
+
     switch (event.type)
     {
         case Disk2EventType::HeadStep:
@@ -402,6 +407,36 @@ std::wstring DiskLogText::GetDetail (const Disk2Event & event, const std::vector
 std::wstring DiskLogText::GetFilePath (const std::vector<Byte> * bytes)
 {
     return (bytes != nullptr) ? TextEncoding::Utf8ToWide (std::string (bytes->begin(), bytes->end())) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLogText::HasFilePath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskLogText::HasFilePath (const Disk2Event & event)
+{
+    switch (event.type)
+    {
+        case Disk2EventType::FileChanged:
+        case Disk2EventType::DiskInserted:
+        case Disk2EventType::DiskEjected:
+            return true;
+
+        case Disk2EventType::BlockDrive:
+            return event.payload.block.op == BlockDeviceOp::Attach || event.payload.block.op == BlockDeviceOp::Eject;
+
+        case Disk2EventType::Floppy35:
+            return event.payload.floppy35.op == Floppy35Op::Insert || event.payload.floppy35.op == Floppy35Op::Eject;
+
+        default:
+            return false;
+    }
 }
 
 

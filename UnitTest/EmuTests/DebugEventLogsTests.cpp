@@ -3,15 +3,19 @@
 #include "EmuTests/EventCacheRebuild.h"
 #include "EmuTests/InlineWorkQueue.h"
 #include "EmuTests/ReverseSessionRig.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Events/DebugEventHistory.h"
 #include "Debugger/Events/MachineEventFeed.h"
 #include "Debugger/Reverse/DiskFileChange.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/ReverseController.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Shell/DebugEventLogs.h"
 #include "Shell/ScratchEventReplayer.h"
+#include "Ui/Debugger/Panes/DiskLogPane.h"
+#include "Ui/Debugger/Panes/DiskLogText.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -918,6 +922,148 @@ namespace DebugEventLogsTests
 
             hr = session.controller.GetSeeker().SeekToPosition (row->position + 10, result);
             AssertSucceeded (hr, L"a replay across the change");
+        }
+
+
+        //  Each type of drive's row for a disk that went in or came out has the
+        //  image file's path, in the log as the machine runs and in rows rebuilt
+        //  from history.
+        TEST_METHOD (ADiskThatGoesInOrComesOutIsADiskLogRowWithItsPath)
+        {
+            using Drive = DiskLoad::Drive;
+
+            const std::vector<DiskLoad>  loads =
+            {
+                { Drive::Floppy525, 6, 1, false, "C:\\Disks\\Old.dsk"  },
+                { Drive::Floppy525, 6, 1, true,  "C:\\Disks\\New.dsk"  },
+                { Drive::Floppy35,  5, 0, true,  "C:\\Disks\\Big.po"   },
+                { Drive::Scsi,      7, 3, true,  "C:\\Disks\\Hard.hdv" },
+                { Drive::ProFile,   4, 0, false, "C:\\Disks\\Pro.hdv"  },
+                { Drive::Sider,     2, 1, true,  "C:\\Disks\\Side.hdv" },
+            };
+            const std::vector<std::pair<std::wstring, std::wstring>>  expected =
+            {
+                { L"5.25-inch drive 2", L"Disk ejected"  },
+                { L"5.25-inch drive 2", L"Disk inserted" },
+                { L"3.5-inch drive 1",  L"Disk inserted" },
+                { L"SCSI ID 3",         L"Disk attached" },
+                { L"ProFile",           L"Disk ejected"  },
+                { L"Sider drive 2",     L"Disk attached" },
+            };
+            Session                  session;
+            DiskLogDelta             delta;
+            std::vector<DiskLogRow>  rows;
+            auto                     check = [&] (std::vector<DiskLogRow> found)
+            {
+                std::erase_if (found, [] (const DiskLogRow & row) { return row.kind != DebugLogRowKind::Event || !DiskLogText::HasFilePath (row.event); });
+
+                Assert::AreEqual (loads.size(), found.size());
+
+                for (size_t i = 0; i < found.size(); i++)
+                {
+                    Assert::AreEqual (expected[i].first,  DiskLogText::GetDrive (found[i].event));
+                    Assert::AreEqual (expected[i].second, std::wstring (DiskLogText::GetEventLabel (found[i].event)));
+                    Assert::AreEqual (TextEncoding::Utf8ToWide (loads[i].path), DiskLogText::GetDetail (found[i].event, found[i].data.get()));
+                }
+            };
+
+
+
+            Run (session.machine, 0, 20);
+
+            for (const DiskLoad & load : loads)
+            {
+                session.machine.GetHostInput().RecordDiskLoad (load);
+            }
+
+            Run (session.machine, 20, 20);
+
+            session.logs.Start   (&session.controller);
+            session.logs.SetOpen (DebugLogKind::Disk, true);
+
+            Run (session.machine, 40, 20);
+            session.WaitForKeyframes();
+
+            session.logs.TakeDelta      (delta);
+            session.logs.RequestEarlier (DebugLogKind::Disk);
+
+            for (int tries = 0; tries < 10 && rows.empty(); tries++)
+            {
+                session.logs.TakeDelta (delta);
+                session.queue.WaitAll();
+                session.logs.Pump();
+
+                rows = delta.older;
+            }
+
+            check (rows);
+
+            for (const DiskLoad & load : loads)
+            {
+                session.machine.GetHostInput().RecordDiskLoad (load);
+            }
+
+            Run (session.machine, 60, 4);
+            session.logs.TakeDelta (delta);
+            check (delta.newer);
+        }
+
+
+        //  A disk put in the drive and taken out, from the store to the pane. The
+        //  pane gets the insert's row before the next keyframe cuts its rows at
+        //  that position.
+        TEST_METHOD (AMountAndAnEjectAreInTheDiskLogsPane)
+        {
+            constexpr size_t                 kImageBytes = 143360;
+            const std::string                path        = "C:\\Disks\\Mounted.dsk";
+            std::unique_ptr<Session>         owner       = std::make_unique<Session>();
+            Session                        & session     = *owner;
+            DxuiListView                     list;
+            DiskLogPane                      pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta                     delta;
+            HRESULT                          hr          = S_OK;
+            std::vector<std::wstring>        events;
+            std::vector<DxuiListView::Cell>  cells;
+
+
+
+            pane.Configure();
+
+            session.logs.Start   (&session.controller);
+            session.logs.SetOpen (DebugLogKind::Disk, true);
+
+            Run (session.machine, 0, 20);
+            session.logs.TakeDelta (delta);
+            pane.Apply (delta);
+
+            hr = session.machine.GetDiskStore().MountFromBytes (6, 0, path, DiskFormat::Dsk, std::vector<Byte> (kImageBytes, 0));
+            AssertSucceeded (hr, L"MountFromBytes");
+
+            session.logs.TakeDelta (delta);
+            pane.Apply (delta);
+            session.machine.GetDiskStore().NotifyMediaChanged();
+
+            Run (session.machine, 20, 20);
+            session.machine.GetDiskStore().Eject (6, 0);
+            Run (session.machine, 40, 20);
+
+            session.logs.TakeDelta (delta);
+            pane.Apply (delta);
+            pane.Refresh();
+
+            for (size_t i = 0; i < pane.GetView().size(); i++)
+            {
+                pane.ProvideRow ((int) i, cells);
+
+                if (cells[DiskLogPane::kEvent].text == L"Disk inserted" || cells[DiskLogPane::kEvent].text == L"Disk ejected")
+                {
+                    events.push_back (cells[DiskLogPane::kEvent].text + L" " + cells[DiskLogPane::kDetail].text);
+                    Assert::IsTrue (cells[DiskLogPane::kDetail].elide == DxuiElide::PathHead, L"a narrow column has the file's name");
+                }
+            }
+
+            Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (events, L"Disk inserted C:\\Disks\\Mounted.dsk"));
+            Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (events, L"Disk ejected C:\\Disks\\Mounted.dsk"));
         }
 
 

@@ -4,6 +4,7 @@
 #include "Core/IMachineState.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -70,6 +71,21 @@ void MachineHostInput::Record (
     }
 
     m_journal.Record (cycle, kind, value, detail, payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDiskLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskLoad (const DiskLoad & load)
+{
+    Record (InputKind::DiskLoaded, static_cast<Byte> (load.drive), load.GetDetail(), load.path);
 }
 
 

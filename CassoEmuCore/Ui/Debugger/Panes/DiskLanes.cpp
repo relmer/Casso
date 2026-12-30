@@ -606,7 +606,7 @@ void DiskLanes::AddMark (const DiskLogRow & row, Range range, Drive & drive)
     note[0] = (wchar_t) towlower (note[0]);
     note   += place.empty() ? std::wstring() : L", " + place;
 
-    if (row.event.type == Disk2EventType::FileChanged)
+    if (DiskLogText::HasFilePath (row.event) && row.data != nullptr && !row.data->empty())
     {
         note += L": " + DiskLogText::GetDetail (row.event, row.data.get());
     }

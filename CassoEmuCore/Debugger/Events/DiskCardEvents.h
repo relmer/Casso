@@ -44,8 +44,11 @@ public:
     void  OnDataWithoutAddress   (std::span<const Byte> bytes) override;
     void  OnWriteProtected       () override;
     void  OnDriveSelect          (int drive) override;
-    void  OnDiskInserted         (int drive) override;
-    void  OnDiskEjected          (int drive) override;
+
+    //  The disk log's rows for these are from the input journal, which has the
+    //  image's path.
+    void  OnDiskInserted         (int drive) override { (void) drive; }
+    void  OnDiskEjected          (int drive) override { (void) drive; }
 
 private:
     void  Emit (Disk2EventType type, int drive, const Disk2Event::Payload & payload, std::span<const Byte> bytes = {});

@@ -272,6 +272,7 @@ public:
     void                        SetAskSink                (DiskStoreHooks::AskSink sink);
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink);
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink);
+    void                        SetDiskLoadSink           (DiskStoreHooks::DiskLoadSink sink);
     void                        SetBayMovedSink           (DiskStoreHooks::BayMovedSink sink);
     void                        SetLostWriteSink          (DiskStoreHooks::LostWriteSink sink);
     void                        SetQuestionOverSink       (DiskStoreHooks::QuestionOver sink);
@@ -298,6 +299,7 @@ private:
     //  Every path that changes a bay calls this, so the door and its sounds
     //  follow every change.
     void                        EmitBayChange               (int slot, int drive, BayChange change) override;
+    void                        EmitDiskLoad                (int slot, int drive, BayChange change);
 
     //  Eject's step after the save, and the disk out of the drive while an
     //  eject's save or a conflict's copy runs.

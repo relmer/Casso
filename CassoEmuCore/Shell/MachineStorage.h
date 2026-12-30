@@ -19,6 +19,7 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct DiskLoad;
 struct Floppy35Sample;
 struct HardDiskSample;
 struct RestoredImage;
@@ -178,6 +179,11 @@ public:
     //  or didn't open. Runs on the CPU thread.
     void     ReturnImagesToFiles       ();
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
+
+    //  Called when a 3.5-inch or hard disk goes in a drive or comes out.
+    using DiskLoadListener = std::function<void (const DiskLoad & load)>;
+
+    void     SetDiskLoadListener       (DiskLoadListener listener) { m_diskLoadListener = std::move (listener); }
 
     //  Called for a disk whose file another program changed or removed, once
     //  the disk is in memory or in a new file.
@@ -356,6 +362,7 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void      NoteImageChanged        (bool isHardDisk, int slot, int drive);
+    void      ReportDiskLoad          (const DiskLoad & load);
     void      ReturnFloppies35ToFiles ();
     bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
     void      SaveOrReportLostWrites  (HistoryEnd end);
@@ -381,6 +388,7 @@ private:
     std::string                         m_copyFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
+    DiskLoadListener                    m_diskLoadListener;
 
     //  GetImageId's numbers, each from the last change of the drive's disk. The
     //  drive isn't in the map until its first change after every disk changed.

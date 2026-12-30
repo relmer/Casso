@@ -41,8 +41,11 @@ public:
     static uint64_t      GetPlaceOrder (const Disk2Event & event);
 
     static std::wstring  GetDetail     (const Disk2Event & event, const std::vector<Byte> * bytes = nullptr);
-    //  The path in the bytes of a file change's row.
+
+    //  The path in the bytes of a row for a disk image's file, and whether an
+    //  event's row is one: a change in it, or its disk going in or coming out.
     static std::wstring  GetFilePath   (const std::vector<Byte> * bytes);
+    static bool          HasFilePath   (const Disk2Event & event);
 
     static std::wstring  GetHexDump    (const std::vector<Byte> & bytes);
     static std::wstring  FormatPlace   (int track, int sector);

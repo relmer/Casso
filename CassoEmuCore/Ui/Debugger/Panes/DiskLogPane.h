@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/ExternalChangePolicy.h"
+#include "Ui/Debugger/Panes/DiskLogText.h"
 #include "Ui/Debugger/Panes/EventLogPane.h"
 #include "Ui/Debugger/TrackSectorPredicate.h"
 
@@ -116,7 +117,7 @@ protected:
     bool                     Matches        (const Row & row, size_t index) const override;
     IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column >= kSeverity && column <= kFile && column != kLocation) ? IEventLogFilter::Kind::Values : EventLogPane::GetFilterKind (column); }
     void                     MakeCells      (const Row & row, Cells & out) const override;
-    bool                     HasHexBytes    (const Row & row) const override { return row.event.type != Disk2EventType::FileChanged; }
+    bool                     HasHexBytes    (const Row & row) const override { return !DiskLogText::HasFilePath (row.event); }
     size_t                   GetLabelColumn () const override { return kEvent; }
     size_t                   GetTextColumn  () const override { return kDetail; }
     std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;

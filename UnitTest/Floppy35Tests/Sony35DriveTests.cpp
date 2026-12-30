@@ -205,6 +205,25 @@ public:
     }
 
 
+    //  An insert and an eject by the guest each report the image's path.
+    TEST_METHOD (LoadListener_GetsThePathOfEachDisk)
+    {
+        FakeDiskFileIo            io;
+        Sony35Drive               drive (0);
+        std::vector<std::string>  loads;
+
+
+
+        drive.SetLoadListener ([&loads] (bool isLoaded, const std::string & path) { loads.push_back ((isLoaded ? "in " : "out ") + path); });
+
+        Insert  (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdEject);
+        drive.Advance (kSecondNs);
+
+        Assert::IsTrue (loads == std::vector<std::string> { std::string ("in ") + kPath, std::string ("out ") + kPath });
+    }
+
+
     TEST_METHOD (Insert_RejectsOtherSizes)
     {
         FakeDiskFileIo     io;

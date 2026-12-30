@@ -97,7 +97,8 @@ public:
 
     TEST_METHOD (AnEject_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 
@@ -111,7 +112,8 @@ public:
     {
         for (BenchStep answer : { BenchStep::SaveAs, BenchStep::Discard })
         {
-            Rig  rig;
+            std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+            Rig                   & rig   = *owner;
 
 
 
@@ -132,7 +134,8 @@ public:
 
     TEST_METHOD (ADiscardedDiskWhoseFileIsGone_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 
@@ -191,7 +194,8 @@ public:
     //  An eject with a changed file saves the guest's disk to a copy first.
     TEST_METHOD (AnEjectThatMovesTheDiskFirst_ClearsThePath)
     {
-        Rig  rig;
+        std::unique_ptr<Rig>    owner = std::make_unique<Rig>();
+        Rig                   & rig   = *owner;
 
 
 

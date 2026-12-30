@@ -740,6 +740,9 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
 //
 //  MachineEventFeed::OnFloppy35Event
 //
+//  The disk log's rows for an insert and an eject are from the input journal,
+//  which has the image's path.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
@@ -749,7 +752,7 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
 
 
 
-    if (event.op == Floppy35Op::AddressMark)
+    if (event.op == Floppy35Op::AddressMark || event.op == Floppy35Op::Insert || event.op == Floppy35Op::Eject)
     {
         return;
     }
