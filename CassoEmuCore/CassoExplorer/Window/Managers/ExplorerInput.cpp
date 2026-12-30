@@ -745,6 +745,63 @@ LPCWSTR ExplorerInput::GetCursorForPoint (POINT clientPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerInput::TryToolbarMenuKey
+//
+//  Keys go to an open drop-down on any of the toolbars before the focused
+//  pane, since a click on a toolbar button doesn't move the focus. The
+//  window's shortcuts, Tab and the Alt keys are passed over.
+//
+//  Characters are dropped while a menu is open. So is the one a Space sends
+//  after it closes the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::TryToolbarMenuKey (const DxuiKeyEvent & ev)
+{
+    DxuiToolbar  * open    = nullptr;
+    bool           isTaken = false;
+
+
+
+    for (DxuiToolbar * bar : { &m_context.toolbars.GetCommandBar(), &m_context.toolbars.GetNavToolbar(), &m_context.preview.GetToolbar() })
+    {
+        open = (open == nullptr && bar->OwnsKeyboard()) ? bar : open;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Char)
+    {
+        isTaken          = open != nullptr || (m_dropsMenuSpace && ev.vk == L' ');
+        m_dropsMenuSpace = false;
+
+        return isTaken;
+    }
+
+    if (ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = false;
+
+    if (open == nullptr || ev.alt || ev.vk == VK_TAB || CassoExplorerCommands::TranslateKey (ev.vk, ev.ctrl, ev.alt, ev.shift) != 0)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = ev.vk == VK_SPACE;
+    isTaken          = open->HandleKey (ev.vk);
+
+    m_context.window.Invalidate();
+
+    return isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerInput::HandleKey
 //
 //  Command keys first, then the menu bar's mnemonics and its open dropdown,
@@ -786,6 +843,11 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     if (m_context.rename.IsRenaming())
     {
         m_context.rename.HandleRenameKey (ev);
+        return true;
+    }
+
+    if (TryToolbarMenuKey (ev))
+    {
         return true;
     }
 
