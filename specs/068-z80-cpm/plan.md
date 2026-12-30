@@ -218,6 +218,9 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 - `CpuTrace::Entry` gets a processor tag in a byte that is padding today, and stays 32 bytes. A Z80 entry has `AF BC DE HL SP IX IY` and a fourth instruction byte in place of the 6502's registers, interrupt tags, and access fields. The alternates, `I`, and `R` aren't in the trace.
 - `MachineRunner::StepOneCoprocessor` pushes the entry when the trace is on. `Replayer::MakeStep` makes the same entry for a Z80 position, so the live trace and the one rebuilt from history match (FR-066).
 - `ReplayStep` and `TraceRecord` get the processor and the Z80's registers. `TraceRowText` writes a Z80 row with the Z80 disassembly and the register columns `AF BC DE HL SP IX IY`. `TraceFinder` matches the Z80's registers on Z80 rows.
+- The rows of the two processors are in one trace, in the order the instructions ran. With a SoftCard or a Z-RAM they are in blocks, because one processor runs at a time. With a Premium SoftCard IIe each 6502 row is followed by the Z80 rows that ran in that instruction's time.
+- `TraceEntryFilter` gets a processor choice of both, 6502, or Z80, applied before the skipped routines and the condition. The skipped routines are followed on 6502 rows only, and a Z80 row inside one passes. `TraceRowMap` maps the rows that pass, as it does for a condition today, and `TraceFinder` searches only those rows. A saved trace has the rows the pane lists.
+- The Trace pane gets a list labeled "Show:" with "Both processors", "6502" or "65C02", and "Z-80". It is hidden when `HasZ80` is false, and the choice is saved with the pane's layout. The labels go to the owner with T084.
 - `TraceLookahead` for the Z80 disassembles forward from the PC and ends at the first jump, call, or return that it can't follow without running. It doesn't simulate.
 
 #### History
@@ -262,6 +265,7 @@ Status: proposed. The owner approves this section before T078 starts. The open d
 3. The trace has the Z80's main registers and not the alternates, `I`, or `R`.
 4. The list under "Not in this feature".
 5. The command is `CPU`, and the control's label is "Processor:".
+6. The Trace pane's processor list, which the owner approved 2026-12-30: one trace with the rows of both processors, and a "Show:" list to limit it to one.
 
 ## Risks
 
