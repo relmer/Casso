@@ -341,6 +341,22 @@ after the walk. New text needs the owner's approval.
   and read/write tests, in `DriveCheckGraph` and `DriveCheckGraphView`
 - [X] T212 Rename Format and verify to Read/write
 
+## Phase 23: US15, find the drive test and learn how it works (P2)
+
+Added 2026-12-30. T213 to T216 are the node and its page. T217 to T219 are the tour. T220 and T221 are the help page. T220 can start first. T221 needs T220.
+
+- [ ] T213 [US15] Add the Drive Test node under CassoLink, after the connections, with its label, icon, and location, in `CassoEmuCore/CassoExplorer/Model/TreeModel.cpp`, and Open Casso Drive Test on its right-click menu in `CassoEmuCore/CassoExplorer/Window/Managers/CassoLinkManager.cpp` (FR-076)
+- [ ] T214 [P] [US15] Add `DriveTestHomeModel`: the catalog's drives that have a result, under their computers, each with its health, kind, and the date of its last test, and the line for a catalog with no results, in `CassoEmuCore/CassoExplorer/Model/DriveTestHomeModel.h` and `.cpp`, with unit tests (FR-078)
+- [ ] T215 [US15] Add `DriveTestHomePage`, drawn in the list's place as `CassoLinkEmptyState` is: the description, a picture, the Open Casso Drive Test, Take the tour, and How the tests work buttons, and the drive list, each a Tab stop, in `CassoEmuCore/CassoExplorer/Window/Panes/DriveTestHomePage.h` and `.cpp` and `ExplorerListPane.cpp`. Needs T213 and T214 (FR-077, FR-015)
+- [ ] T216 [US15] Open the window with the chosen drive selected from the page's list, and build the list again when a run is saved. Needs T215 (FR-078)
+- [ ] T217 [US15] Add the tour's steps in `CassoEmuCore/CassoExplorer/Model/DriveTestWalkthrough.h` and `.cpp`, and a `DxuiWalkthrough` in `DriveTestWindow` that is painted last and offered each mouse and key event first, with a Tour button in the window's header. Open it the first time the window opens when walkthroughs open automatically, with Show later, and mark it seen in the prefs when it closes (FR-079)
+- [ ] T218 [US15] Add the example computer, its drives, and its runs for the tour's duration, select the page of each step, and remove the example when the tour closes, with a unit test that no example run is saved. Needs T217 (FR-080)
+- [ ] T219 [US15] Add Drive Test to Help > Walkthroughs in `ExplorerWalkthroughTopics.cpp`, which opens the window and starts the tour, and add a step on the Drive Test node to the CassoLink walkthrough. Needs T213 and T217 (FR-079)
+- [ ] T220 [P] [US15] Add the Drive Test page to `CassoEmuCore/CassoExplorer/Model/ExplorerHelpTopics.cpp`, with a section for speed, read/write and its patterns, stepper, alignment, cross-check, read test, surface test, recovery scan, track capture, the full suite, and the quick suite. Add a unit test that each limit in the text is the value of the test's constant (FR-081)
+- [ ] T221 [US15] Open the help window at a section in `CassoEmuCore/CassoExplorer/ExplorerHelpWindow.cpp`, and add the How this test works link to each test's page and each saved run's page. Needs T220 (FR-081)
+- [ ] T222 [US15] Add every new string to `contracts/ui-strings.md` as awaiting approval, and the CHANGELOG and README entries
+- [ ] T223 [US15] Walk the node's page, the tour, and each help link on screen with an emulated //c, by mouse and by Tab
+
 ## Dependencies after the redesign
 
 - Phase 9 first. Phase 10 blocks Phases 11 to 19.

@@ -698,6 +698,49 @@ under the same disk.
 
 ---
 
+### User Story 15 - Find the drive test and learn how it works (Priority: P2)
+
+The drive test opens only from right-click menus, so a user who never
+right-clicks a connection never finds it. Its window has many pages and no
+introduction, and the method of each test isn't written anywhere.
+
+Casso Explorer's tree has a Drive Test node under CassoLink. Its page takes the
+place of the file list. The page has a description of the drive test, buttons
+that open the window, start a tour of it, and open its help page, and a list of
+the drives that have results with the health of each. The tour is a walkthrough
+in the drive test window. The help page has a section for each test, and each
+test's page has a link to its section.
+
+**Why this priority**: The tests are of no use to a user who can't find them or
+doesn't trust a result they can't account for.
+
+**Independent Test**: Start Casso Explorer with nothing connected, select Drive
+Test under CassoLink, take the tour from its page, and open the help page's
+section on the alignment test from a saved alignment run.
+
+**Acceptance Scenarios**:
+
+1. **Given** Casso Explorer with or without a connection, **Then** the tree has
+   Drive Test under CassoLink, after the connections.
+2. **Given** the node is selected, **Then** its page is displayed in place of
+   the file list, with the description, the three buttons, and the drive list.
+3. **Given** a drive in the page's list, **When** the user chooses it, **Then**
+   the drive test window opens with that drive selected.
+4. **Given** no drive has a result, **Then** one line in the list's place states
+   that a drive is listed after its first test.
+5. **Given** a run is saved while the page is displayed, **Then** the list has
+   the drive's new health and date.
+6. **Given** the drive test window opens for the first time, and walkthroughs
+   open automatically, **Then** the tour opens, and it has Show later.
+7. **Given** the tour, **Then** it runs on an example computer with example
+   results, and the example is gone from the tree when the tour closes.
+8. **Given** a test's page or a saved run's page, **When** the user chooses How
+   this test works, **Then** the help window opens at that test's section.
+9. **Given** the keyboard alone, **Then** every button and every drive on the
+   node's page, and every button of the tour, can be reached and chosen.
+
+---
+
 ### Edge Cases
 
 - The drive has no disk, the door is open, or the disk is upside down.
@@ -766,6 +809,7 @@ under the same disk.
   Opened from a drive, the window MUST select that drive. "Drive test..." MUST
   be on a connection's menu whether or not the connection is live, and on the
   CassoLink root's menu, so the window opens with nothing connected.
+  The Drive Test node's page (FR-077) MUST open it too.
 - **FR-019**: The window MUST have a tree of computers, the drives on each, and
   the saved runs of each drive by date, plus a "Not attached" group of drives
   that are on no computer. Every computer in the catalog MUST be in the tree,
@@ -1150,6 +1194,38 @@ under the same disk.
 - **FR-075**: After a clean read, the read test page MUST have Read in another
   drive as an ordinary button, and MUST NOT suggest it. A disk that every drive
   reads with no errors has the verdict that all of them read it cleanly.
+
+**Finding and learning the drive test**
+
+- **FR-076**: Casso Explorer's tree MUST have a Drive Test node under
+  CassoLink, after the connections, whether or not anything is connected. Its
+  right-click menu MUST have Open Casso Drive Test.
+- **FR-077**: The node's page MUST take the place of the file list. It MUST
+  have a description of what the drive test is for and what it needs, a picture,
+  and three buttons: one that opens the window, one that opens the window and
+  starts the tour, and one that opens the help page (FR-081).
+- **FR-078**: The page MUST list every drive in the catalog that has a result,
+  under its computer, with the drive's health, its kind, and the date of its
+  last test. Choosing a drive MUST open the window with that drive selected.
+  The list MUST change when a run is saved. With no results, one line MUST take
+  the list's place.
+- **FR-079**: The drive test window MUST have a walkthrough with a step for
+  each of: what the drive test is for, the tree, a drive's page, the tests that
+  erase the disk and the tests that only read it, the two suites, a test while
+  it runs, disks, saved runs, and where the help page is. It MUST open the first
+  time the window opens when walkthroughs open automatically, and MUST have Show
+  later. A Tour button in the window and Help > Walkthroughs in Casso Explorer
+  MUST start it. The CassoLink walkthrough MUST have a step on the Drive Test
+  node.
+- **FR-080**: The tour MUST run on an example computer with example results, so
+  that every step has a page to point at. The example MUST NOT be saved, and
+  MUST be removed from the tree when the tour closes.
+- **FR-081**: The help window MUST have a Drive Test page with a section for
+  each test and each suite. A section MUST have what the test checks, what it
+  does to the disk, what the result means, and what to do when the test fails.
+  A limit in the text MUST be the value the test uses. Each test's page and each
+  saved run's page MUST have a How this test works link that opens the help
+  window at that test's section.
 
 **Raw capture**
 
