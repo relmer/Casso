@@ -26,7 +26,8 @@ static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
-static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board.";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not "
+                                                   L"the cards for slots 1 to 7.";
 static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
 static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds the same 64K of RAM and 80-column display, plus a Z-80 for CP/M.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
