@@ -165,7 +165,8 @@ ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
         driveBarCounts = m_chrome->GetDriveBarFan().GetFan().GetEntryCounts();
     }
 
-    return ChromeFocusOrder (m_chrome->m_toolbar.GetEntryCount(), m_chrome->m_status.GetBar().GetEntryCount(), driveBarCounts);
+    return ChromeFocusOrder (m_chrome->m_toolbar.GetEntryCount(), m_chrome->m_status.GetBar().GetEntryCount(), driveBarCounts,
+                             m_scene->GetExtraFocusOrder());
 }
 
 
@@ -178,9 +179,9 @@ ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
 //
 //  The stop after `index`, wrapping at either end. A stop with nothing on
 //  screen is skipped: a bar entry that is in its See more menu, a drive the
-//  machine doesn't have, a drive in a closed fan on the drive bar, and a
-//  recorder that isn't connected. A Disk II on the drive bar has its stop
-//  there.
+//  machine doesn't have, a drive that isn't drawn on the desk, a drive in a
+//  closed fan on the drive bar, and a recorder that isn't connected. A Disk II
+//  on the drive bar has its stop there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -200,11 +201,13 @@ int EmulatorShell::GetNextChromeFocusStop (int index, bool isForward) const
         int                toolbarEntry = order.GetToolbarEntry (stop);
         int                statusEntry  = order.GetStatusEntry  (stop);
         int                drive        = order.GetDrive        (stop);
+        int                extra        = order.GetExtra        (stop);
         DriveBarFan::Stop  onBar        = order.GetDriveBarStop (stop);
 
         if ((toolbarEntry >= 0 && !m_chrome->m_toolbar.IsEntryShown (toolbarEntry))              ||
             (statusEntry  >= 0 && !status.IsEntryShown (statusEntry))                            ||
             (drive        >= 0 && (drive >= driveCount || m_chrome->IsDiskIiOnDriveBar (drive))) ||
+            (extra        >= 0 && !m_scene->CanFocusExtra (extra))                               ||
             (onBar.IsValid()   && !fan.IsStopShown (onBar))                                      ||
             (order.IsTape (stop) && !hasTape))
         {
@@ -224,7 +227,7 @@ int EmulatorShell::GetNextChromeFocusStop (int index, bool isForward) const
 //  EmulatorShell::IsDriveRowFocused
 //
 //  Whether the keyboard focus is on a drive or the recorder, which raises the
-//  strip they slide up on.
+//  strip they slide up on. A hard disk on the desk doesn't slide.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -234,7 +237,8 @@ bool EmulatorShell::IsDriveRowFocused() const
 
 
 
-    return order.GetDrive (m_chromeFocusIndex) >= 0 || order.GetDriveBarStop (m_chromeFocusIndex).IsValid() || order.IsTape (m_chromeFocusIndex);
+    return order.GetDrive (m_chromeFocusIndex) >= 0 || order.IsTape (m_chromeFocusIndex) ||
+           order.GetDriveBarStop (m_chromeFocusIndex).IsValid() || m_scene->IsExtraOnSlide (order.GetExtra (m_chromeFocusIndex));
 }
 
 
@@ -415,6 +419,10 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
         if (order.GetDrive (index) >= 0)
         {
             m_disks->BrowseForDisk (m_disks->GetDriveChrome()[(size_t) order.GetDrive (index)].GetDrive());
+        }
+        else if (order.GetExtra (index) >= 0)
+        {
+            m_scene->BrowseExtraDrive (order.GetExtra (index));
         }
         else if (order.IsTape (index))
         {

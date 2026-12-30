@@ -102,6 +102,18 @@ public:
     static bool  IsSecondDiskII     (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
+
+    // The extra drives' indices in Tab order: the floppy drives, which slide
+    // together, and then the hard disks.
+    std::vector<int>         GetExtraFocusOrder () const;
+    static std::vector<int>  GetExtraFocusOrder (const std::vector<DeskDrive> & extras);
+
+    // Whether an extra drive has a keyboard focus stop, and whether focus on
+    // it slides the auto-hidden drives up. A docked drive has a stop while the
+    // slide is down, since the focus raises it.
+    bool         CanFocusExtra      (int index) const;
+    bool         IsExtraOnSlide     (int index) const;
+    static bool  CanFocusExtra      (bool isOnSlide, bool isFullscreen, bool isShown);
     void         BrowseDeskDrive    (const DeskDrive & drive);
 
     // The image in a 3.5-inch drive or a hard disk, or an empty string; the

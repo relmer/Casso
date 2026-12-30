@@ -12,9 +12,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ChromeFocusOrder::ChromeFocusOrder (int toolbarCount, int statusCount, const std::vector<int> & driveBarCounts) :
+ChromeFocusOrder::ChromeFocusOrder (int toolbarCount, int statusCount, const std::vector<int> & driveBarCounts, const std::vector<int> & extras) :
     m_toolbarCount (toolbarCount),
-    m_statusCount  (statusCount)
+    m_statusCount  (statusCount),
+    m_extras       (extras)
 {
     for (int c = 0; c < (int) driveBarCounts.size(); c++)
     {
@@ -36,13 +37,32 @@ ChromeFocusOrder::ChromeFocusOrder (int toolbarCount, int statusCount, const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChromeFocusOrder::GetExtra
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ChromeFocusOrder::GetExtra (int stop) const
+{
+    int  index = GetIndex (stop, GetDriveStop (kDriveCount), (int) m_extras.size());
+
+
+
+    return (index >= 0) ? m_extras[(size_t) index] : kNone;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChromeFocusOrder::GetDriveBarStop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveBarFan::Stop ChromeFocusOrder::GetDriveBarStop (int stop) const
 {
-    int  index = GetIndex (stop, GetDriveStop (kDriveCount), (int) m_driveBarStops.size());
+    int  index = GetIndex (stop, GetBarStart(), (int) m_driveBarStops.size());
 
 
 
@@ -65,7 +85,7 @@ int ChromeFocusOrder::FindDriveBarStop (const DriveBarFan::Stop & stop) const
 
 
 
-    return (it != m_driveBarStops.end()) ? GetDriveStop (kDriveCount) + (int) (it - m_driveBarStops.begin()) : kNone;
+    return (it != m_driveBarStops.end()) ? GetBarStart() + (int) (it - m_driveBarStops.begin()) : kNone;
 }
 
 

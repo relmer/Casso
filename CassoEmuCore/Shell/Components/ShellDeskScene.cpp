@@ -1914,6 +1914,7 @@ void ShellDeskScene::SyncFocusOutline()
     ChromeFocusOrder              order   = m_shell.GetChromeFocusOrder();
     int                           stop    = m_shell.m_chromeFocusIndex;
     int                           drive   = order.GetDrive (stop);
+    int                           extra   = order.GetExtra (stop);
     RECT                          rc      = {};
 
 
@@ -1928,6 +1929,12 @@ void ShellDeskScene::SyncFocusOutline()
         {
             rc = comp.recorderRectPx;
         }
+    }
+
+    // The strip has no extra drives, so they are always in the desk's picture.
+    if (m_shell.DeskSceneActive() && m_deskScene.Composition().IsExtraShown (extra))
+    {
+        rc = m_deskScene.Composition().extraRectPx[extra];
     }
 
     m_focusOutline.Layout     (rc, m_shell.m_scaler);
@@ -4477,6 +4484,113 @@ void ShellDeskScene::BrowseExtraDrive (int index)
     {
         BrowseDeskDrive (m_deskScene.GetExtraDrive (index));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::GetExtraFocusOrder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> ShellDeskScene::GetExtraFocusOrder() const
+{
+    std::vector<DeskDrive>  extras;
+
+
+
+    for (int i = 0; i < m_deskScene.GetExtraCount(); i++)
+    {
+        extras.push_back (m_deskScene.GetExtraDrive (i));
+    }
+
+    return GetExtraFocusOrder (extras);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::GetExtraFocusOrder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> ShellDeskScene::GetExtraFocusOrder (const std::vector<DeskDrive> & extras)
+{
+    std::vector<int>  order (extras.size());
+
+
+
+    std::iota (order.begin(), order.end(), 0);
+
+    std::stable_partition (order.begin(), order.end(), [&extras] (int index)
+    {
+        return DeskDrivePlan::GetClass (extras[(size_t) index].model) == DeskDriveClass::Floppy;
+    });
+
+    return order;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::IsExtraOnSlide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsExtraOnSlide (int index) const
+{
+    bool  isExtra = index >= 0 && index < m_deskScene.GetExtraCount();
+
+
+
+    return isExtra && m_shell.IsDeskSlideActive() &&
+           DeskDrivePlan::GetClass (m_deskScene.GetExtraDrive (index).model) == DeskDriveClass::Floppy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::CanFocusExtra
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::CanFocusExtra (int index) const
+{
+    bool  isExtra = index >= 0 && index < m_deskScene.GetExtraCount() && m_shell.DeskSceneActive();
+
+
+
+    return isExtra && TakesImage (m_deskScene.GetExtraDrive (index)) &&
+           CanFocusExtra (IsExtraOnSlide (index), m_shell.m_renderer->GetD3D().IsFullscreen(), m_deskScene.Composition().IsExtraShown (index));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::CanFocusExtra
+//
+//  Fullscreen draws the tube and the sliding drives alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::CanFocusExtra (bool isOnSlide, bool isFullscreen, bool isShown)
+{
+    return isOnSlide || (!isFullscreen && isShown);
 }
 
 

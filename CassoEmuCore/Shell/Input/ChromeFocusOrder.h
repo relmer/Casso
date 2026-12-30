@@ -13,9 +13,11 @@
 //  ChromeFocusOrder
 //
 //  The stops of the main window's keyboard focus ring, in Tab order: the menu
-//  titles, the toolbar's entries, the two Disk II drives, the drive bar's
-//  drives, the cassette recorder and the status bar's entries. The two bars'
-//  parts are as long as the bars, so every entry has a stop.
+//  titles, the toolbar's entries, the two Disk II drives, the desk's extra
+//  drives (its 3.5-inch drives, hard disks and second card's Disk IIs), the
+//  drive bar's drives, the cassette recorder and the status bar's entries. The
+//  two bars' parts are as long as the bars, so every entry has a stop. `extras`
+//  has the extra drives' indices in the order of their stops.
 //
 //  On the drive bar, each class's stops are the drive in its widget, the
 //  arrow that opens its fan, and its fan's drives from the bottom up. The
@@ -30,11 +32,11 @@ public:
     static constexpr int  kMenuCount  = 7;    // File..Help
     static constexpr int  kDriveCount = 2;
 
-    ChromeFocusOrder (int toolbarCount, int statusCount, const std::vector<int> & driveBarCounts = {});
+    ChromeFocusOrder (int toolbarCount, int statusCount, const std::vector<int> & driveBarCounts = {}, const std::vector<int> & extras = {});
 
     int  GetToolbarStop (int entry) const { return kMenuCount + entry; }
     int  GetDriveStop   (int drive) const { return GetToolbarStop (m_toolbarCount) + drive; }
-    int  GetTapeStop    () const          { return GetDriveStop (kDriveCount) + (int) m_driveBarStops.size(); }
+    int  GetTapeStop    () const          { return GetBarStart() + (int) m_driveBarStops.size(); }
     int  GetStatusStop  (int entry) const { return GetTapeStop() + 1 + entry; }
     int  GetCount       () const          { return GetStatusStop (m_statusCount); }
 
@@ -42,6 +44,7 @@ public:
     int  GetMenu         (int stop) const { return GetIndex (stop, 0,                  kMenuCount); }
     int  GetToolbarEntry (int stop) const { return GetIndex (stop, GetToolbarStop (0), m_toolbarCount); }
     int  GetDrive        (int stop) const { return GetIndex (stop, GetDriveStop (0),   kDriveCount); }
+    int  GetExtra        (int stop) const;
     int  GetStatusEntry  (int stop) const { return GetIndex (stop, GetStatusStop (0),  m_statusCount); }
     bool IsTape          (int stop) const { return stop == GetTapeStop(); }
 
@@ -57,9 +60,12 @@ public:
     int                GetStopBelow     (int stop) const;
 
 private:
+    int  GetBarStart    () const          { return GetDriveStop (kDriveCount) + (int) m_extras.size(); }
+
     static int  GetIndex (int stop, int first, int count) { return (stop >= first && stop < first + count) ? stop - first : -1; }
 
     int                             m_toolbarCount = 0;
     int                             m_statusCount  = 0;
+    std::vector<int>                m_extras;
     std::vector<DriveBarFan::Stop>  m_driveBarStops;
 };
