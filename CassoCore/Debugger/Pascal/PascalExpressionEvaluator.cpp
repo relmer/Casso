@@ -1060,7 +1060,7 @@ bool PascalExpressionEvaluator::FindTarget (PascalPlace & ioPlace)
 
     if (type.kind == PascalType::Kind::File && GetTypes().IsType (type.base))
     {
-        ioPlace = ioPlace.GetPart ({ type.base, PascalTypes::kFileBufferStart, 0, 0 });
+        ioPlace = ioPlace.GetPart ({ type.base, GetTypes().GetFileBufferStart(), 0, 0 });
         return true;
     }
 
@@ -1085,7 +1085,6 @@ bool PascalExpressionEvaluator::FindTarget (PascalPlace & ioPlace)
 bool PascalExpressionEvaluator::FindFileState (const PascalSyntax & syntax, PascalPlace & outPlace)
 {
     Function  function = FindFunction (syntax.identifier);
-    int       word     = (function == Function::Eof) ? PascalValueText::kFileEof : PascalValueText::kFileEoln;
 
 
 
@@ -1104,6 +1103,6 @@ bool PascalExpressionEvaluator::FindFileState (const PascalSyntax & syntax, Pasc
         return Fail (std::format ("{} needs a file.", syntax.identifier));
     }
 
-    outPlace = outPlace.GetPart ({ PascalTypes::kBoolean, word, 0, 0 });
+    outPlace = outPlace.GetPart ((function == Function::Eof) ? GetTypes().GetFileEof() : GetTypes().GetFileEoln());
     return true;
 }

@@ -1,11 +1,9 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalListingFinder.h"
-#include "Debugger/IDebugTarget.h"
+#include "Debugger/Pascal/PascalDiskFiles.h"
 #include "Debugger/Pascal/PascalListingReader.h"
-#include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
-#include "Machines/Apple2/Common/VolumeTypes.h"
 
 
 
@@ -19,39 +17,28 @@
 
 void PascalListingFinder::SetDisks (const std::vector<DebugMountedDisk> & disks)
 {
+    //  SOS's type for a file of text with no header is Pascal's for an information
+    //  file, which isn't a listing.
+    static constexpr Byte  kKinds[] = { PascalVolume::kKindText, PascalVolume::kKindData, PascalVolume::kKindInfo };
+
+
+
     m_found.clear();
     m_volumes.clear();
 
-    for (const DebugMountedDisk & disk : disks)
+    for (const PascalDiskVolume & volume : PascalDiskFiles::Read (disks, kKinds))
     {
-        PascalVolume   volume (disk.sectors);
-        VolumeListing  listing;
-        HRESULT        hr = PascalVolume::IsFound (disk.sectors) ? volume.Enumerate (listing) : E_FAIL;
+        m_volumes.insert (volume.name);
 
-        if (FAILED (hr))
+        for (const PascalDiskFile & file : volume.files)
         {
-            continue;
-        }
-
-        m_volumes.insert (listing.volumeName);
-
-        for (const FileEntry & entry : listing.entries)
-        {
-            FilePayload        payload;
             PascalDiskListing  found;
 
-            if (entry.type != PascalVolume::kKindText && entry.type != PascalVolume::kKindData)
+            if (TryReadText (file.kind, file.bytes, found.text))
             {
-                continue;
-            }
-
-            hr = volume.Read (FilePath::FromName (entry.name), payload);
-
-            if (SUCCEEDED (hr) && TryReadText (entry.type, payload.bytes, found.text))
-            {
-                found.volume = listing.volumeName;
-                found.path   = listing.volumeName + ":" + entry.name;
-                found.date   = PascalVolume::FromProDosDate (payload.modifiedDate);
+                found.volume = volume.name;
+                found.path   = volume.name + ":" + file.name;
+                found.date   = file.date;
                 m_found.push_back (std::move (found));
             }
         }

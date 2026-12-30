@@ -21,6 +21,7 @@ struct CByteTarget
     bool           isRegister = false;
     Word           address    = 0;
     CRegisterKind  reg        = CRegisterKind::Unmapped;
+    std::string    space;                                 // the memory the address is in, empty for the one the CPU has mapped
 };
 
 

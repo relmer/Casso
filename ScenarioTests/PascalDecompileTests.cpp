@@ -25,7 +25,7 @@ TEST_CLASS (PascalDecompileTests)
 public:
 
     static constexpr const char  * kPrograms[]    = { "asmcall", "builtins", "errors", "figures", "forms", "layouts", "loops", "loops2", "segments", "tour", "types" };
-    static constexpr const char  * kVersions[]    = { "1.0", "1.1", "1.2", "1.3" };
+    static constexpr const char  * kVersions[]    = { "1.0", "1.1", "1.2", "1.3", "Apple3-1.0", "Apple3-1.1", "Apple3-1.2" };
     static constexpr const char  * kSystemDisks[] =
     {
         "apple-pascal-1.0-apple0.dsk", "apple-pascal-1.0-apple1.dsk", "apple-pascal-1.0-apple2.dsk", "apple-pascal-1.0-apple3.dsk",
@@ -390,6 +390,9 @@ public:
     TEST_METHOD (DecompiledLinesInOrderOnPascal12128K) { CheckLines (s_kPascalSystems[3]); }
     TEST_METHOD (DecompiledLinesInOrderOnPascal13)     { CheckLines (s_kPascalSystems[4]); }
     TEST_METHOD (DecompiledLinesInOrderOnPascal13128K) { CheckLines (s_kPascalSystems[5]); }
+    TEST_METHOD (DecompiledLinesInOrderOnApple3Pascal10) { CheckLines (s_kPascalSystems[6]); }
+    TEST_METHOD (DecompiledLinesInOrderOnApple3Pascal11) { CheckLines (s_kPascalSystems[7]); }
+    TEST_METHOD (DecompiledLinesInOrderOnApple3Pascal12) { CheckLines (s_kPascalSystems[8]); }
 
     static std::string GetReply (PascalGuestRig & guest, const std::string & command)
     {

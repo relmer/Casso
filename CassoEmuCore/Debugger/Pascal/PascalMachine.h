@@ -32,15 +32,16 @@ enum class PascalRegister
 
 struct PascalRegisters
 {
-    Word  ipc  = 0;
-    Word  sp   = 0;     // the 6502's stack pointer, as an address in page 1
-    Word  mp   = 0;
-    Word  base = 0;
-    Word  seg  = 0;
-    Word  jtab = 0;
-    Word  np   = 0;
-    Word  kp   = 0;
+    PCodeAddress  ipc  = 0;
+    Word          sp   = 0;     // the 6502's stack pointer, as an address in page 1
+    Word          mp   = 0;
+    Word          base = 0;
+    PCodeAddress  seg  = 0;
+    PCodeAddress  jtab = 0;
+    Word          np   = 0;
+    Word          kp   = 0;
 
+    //  Without the extension byte an address of code has on the Apple ///.
     Word  Get (PascalRegister which) const;
 };
 
@@ -59,14 +60,14 @@ struct PascalRegisters
 
 struct PascalLocation
 {
-    int   segment    = 0;
-    int   procedure  = 0;
-    int   offset     = 0;
-    int   lexLevel   = 0;
-    int   parameters = 0;     // in bytes
-    int   data       = 0;     // in bytes
-    Word  enter      = 0;     // the first instruction's address
-    Word  end        = 0;     // the attribute table's first byte
+    int           segment    = 0;
+    int           procedure  = 0;
+    int           offset     = 0;
+    int           lexLevel   = 0;
+    int           parameters = 0;     // in bytes
+    int           data       = 0;     // in bytes
+    PCodeAddress  enter      = 0;     // the first instruction's address
+    PCodeAddress  end        = 0;     // the attribute table's first byte
 };
 
 struct PascalStackWord
@@ -93,13 +94,14 @@ class PascalMachine
 {
 public:
     //  The words of a mark stack frame, in bytes from MP.
-    static constexpr int  kStaticLink  = 0;
-    static constexpr int  kDynamicLink = 2;
-    static constexpr int  kSavedJtab   = 4;
-    static constexpr int  kSavedSeg    = 6;
-    static constexpr int  kSavedIpc    = 8;
-    static constexpr int  kSavedSp     = 10;
-    static constexpr int  kFirstWord   = 10;     // word n is at MP + kFirstWord + 2n
+    static constexpr int  kStaticLink     = 0;
+    static constexpr int  kDynamicLink    = 2;
+    static constexpr int  kSavedJtab      = 4;
+    static constexpr int  kSavedSeg       = 6;
+    static constexpr int  kSavedIpc       = 8;
+    static constexpr int  kSavedSp        = 10;   // a byte
+    static constexpr int  kSavedExtension = 11;   // of the saved IPC, on the Apple ///
+    static constexpr int  kFirstWord      = 10;   // word n is at MP + kFirstWord + 2n
 
     explicit PascalMachine (IPascalMemory & memory) : m_memory (memory) {}
 
@@ -131,7 +133,7 @@ public:
     bool                           TryGetLocation  (PascalLocation & outLocation) const;
 
     //  The same for a frame, from the SEG, JTAB, and IPC it has.
-    bool                           TryGetLocation  (Word seg, Word jtab, Word ipc, PascalLocation & outLocation) const;
+    bool                           TryGetLocation  (PCodeAddress seg, PCodeAddress jtab, PCodeAddress ipc, PascalLocation & outLocation) const;
 
     //  The words the running procedure pushed, the newest first.
     void                           GetStack        (std::vector<PascalStackWord> & outWords) const;

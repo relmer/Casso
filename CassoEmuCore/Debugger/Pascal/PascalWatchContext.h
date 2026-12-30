@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/CDebug/CValue.h"
 #include "Debugger/Pascal/IPascalExpressionContext.h"
 #include "Debugger/Pascal/PascalSources.h"
 
@@ -61,8 +62,8 @@ public:
     //  The procedure's scope, -1 with no declarations.
     int   GetScope () const override { return m_scope; }
 
-    //  The memory space the variables are in, empty for the CPU's view.
-    const char *  GetSpace() const;
+    //  Where an edit writes a byte of a variable.
+    CByteTarget  GetTarget (Word address) const;
 
     //  A variable by its identifier, as a statement of the procedure finds it.
     //  False with outError for one that isn't declared or can't be read.
@@ -77,9 +78,7 @@ public:
     bool  TryReadWord (Word address, Word & outValue) const;
 
 private:
-    //  No variable is on the zero page, the 6502's stack, or the text screen.
-    static constexpr Word  kHeapFirst = 0x0800;
-    static constexpr int   kWordBytes = 2;
+    static constexpr int  kWordBytes = 2;
 
     bool  TryPeek      (Word address, Byte & outValue) const;
     bool  IsBeforeCopy (const PascalVariable & variable) const;

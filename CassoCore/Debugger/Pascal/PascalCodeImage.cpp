@@ -561,7 +561,8 @@ HRESULT PascalCodeImage::Read (
             ReadVariables (bytes, (start + length + kBlockBytes - 1) / kBlockBytes * kBlockBytes, segment);
         }
 
-        hashes += segment.hash;
+        hashes           += segment.hash;
+        image.m_compiler  = bytes[kInfoAt + slot * 2 + 1] >> kCompilerShift;
         image.m_segments.push_back (std::move (segment));
     }
 

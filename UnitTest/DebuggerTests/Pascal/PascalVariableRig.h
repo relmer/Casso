@@ -24,6 +24,12 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
 {
     static constexpr const char  * kFile     = "vars.lst";
     static constexpr Word  kCode      = 0x8000;
+
+    //  As on a 256K Apple ///, whose frames and code are in different banks.
+    static constexpr Byte  kDataExtension = 0x84;
+    static constexpr Byte  kCodeExtension = 0x83;
+    static constexpr int   kBanks         = 7;
+
     static constexpr Word  kInner     = 0x6800;   // the running call's frame
     static constexpr Word  kCaller    = 0x6900;
     static constexpr Word  kOuter     = 0x6A00;
@@ -41,8 +47,10 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
     Word                seg = 0;
 
     //  `offset` is where INNER is, 0 before its copy of TAG and 5 after it.
-    explicit PascalVariableRig (int offset = 5, bool is128K = false, bool hasListing = true) :
-        builder (target, PascalImageBuilder::GetRow (PascalVersion::Apple2_13, is128K).info)
+    //  The interpreters have their memory in one piece, in main and auxiliary
+    //  memory, and in the Apple ///'s banks.
+    explicit PascalVariableRig (int offset = 5, const PascalInterpreterTable::Row & row = PascalImageBuilder::GetRow (PascalVersion::Apple2_13), bool hasListing = true) :
+        builder (target, row.info)
     {
         BuiltFrame  inner  = { .mp = kInner,  .staticLink = kOuter, .dynamicLink = kCaller };
         BuiltFrame  caller = { .mp = kCaller, .staticLink = kOuter, .dynamicLink = kOuter };
@@ -54,7 +62,12 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
         cpu.InitForTest();
         session.AddHandler (&memory);
         session.AddHandler (&watches);
-        builder.PutInterpreter (PascalImageBuilder::GetRow (PascalVersion::Apple2_13, is128K));
+        if (row.info.IsApple3())
+        {
+            builder.SetExtensions (kDataExtension, kCodeExtension, kBanks);
+        }
+
+        builder.PutInterpreter (row);
         seg = builder.LoadSegment (MakeSegment(), kCode);
 
         inner.jtab  = builder.GetJtab (seg, 3);
@@ -84,8 +97,8 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
         builder.PokeData (kTitle,         0x4902);
         builder.PokeData (kTitle + 2,     0x004E);
         builder.Run      (seg, 3, offset, kInner);
-        builder.PokeData (PascalImageBuilder::GetRow (PascalVersion::Apple2_13, is128K).info.base, kBase);
-        builder.PokeData (PascalImageBuilder::GetRow (PascalVersion::Apple2_13, is128K).info.np,   kNp);
+        builder.PokeSystem (row.info.base, kBase);
+        builder.PokeSystem (row.info.np,   kNp);
         target.registers.sp   = inner.sp;
         target.instructionSet = cpu.GetInstructionSet();
 
@@ -149,7 +162,21 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
                Rig::MakeRow (31, 1, 1, 0,  5,   "END.");
     }
 
-    Word PeekWord (Word address) const { return (Word) (target.memory[address] | (target.memory[(Word) (address + 1)] << 8)); }
+    Word PeekWord (Word address)
+    {
+        Word  value = 0;
+
+
+
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (session.GetPascal().GetMachine().GetMemory().TryPeekDataWord (address, value));
+        return value;
+    }
+
+    //  An interpreter of each layout of memory.
+    static std::vector<const PascalInterpreterTable::Row *> GetLayouts()
+    {
+        return { &PascalImageBuilder::GetRow (PascalVersion::Apple2_13), &PascalImageBuilder::GetRow (PascalVersion::Apple2_13, true), &PascalImageBuilder::GetRow (PascalVersion::Apple3_12) };
+    }
 
     std::string GetText (const Reply & reply)
     {

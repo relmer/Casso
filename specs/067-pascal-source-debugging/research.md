@@ -75,6 +75,23 @@ evaluation stack is page 1.
   code. One row matches all three.
 - The table on the 1.0 boot disk's interpreter is the same as APPLE3's.
 
+**Settled for the Apple ///** (2026-12-30), from `SOS.INTERP` on the three
+versions' disks and from fixtures run on each. The registers are at the same
+offsets as on the Apple II, in SOS's zero page for programs at $1A00. The
+evaluation stack is the 6502 stack, which SOS has at $1B00. The interpreter is
+in the highest bank of memory.
+
+| Version | Loads at | Opcode table | Fetch | Error, code in A | Segment loader |
+|---------|----------|--------------|-------|------------------|----------------|
+| 1.0 | $760E | $8200 | $8A11 | $B296 | $ACF8 |
+| 1.1 | $730E | $7F00 | $870E | $AFE5 | $AA29 |
+| 1.2 | $720E | $7E00 | $85F4, $8610, $862C, $863D | $AFD6 | $AA44 |
+
+- 1.2 has a copy of the fetch in each of three handlers, so a row has up to
+  four fetch addresses.
+- BASE, MP, JTAB, SEG, IPC, NP, and KP are extended addresses: each has a third
+  byte, the bank byte, at $1600 plus the pointer's zero-page address plus 1.
+
 ## R-002 Stopping at p-code and line boundaries
 
 **Decision**: `PascalStopMonitor` tests breakpoints and steps at the fetch
@@ -331,6 +348,14 @@ static link 0, dynamic link 2, caller's JTAB 4, caller's SEG 6, caller's IPC 8,
 caller's SP 10. The word at offset n is at MP + 10 + 2n, for a local and for a
 global from BASE.
 
+**Settled for the Apple ///** (2026-12-30): the same fields at the same places.
+The caller's SP is one byte at 10, and the byte at 11 is the bank byte of the
+caller's IPC, which is for its SEG and JTAB too. Every frame is in one bank pair,
+whose bank byte is MP's. A file variable's state differs: word 0 is the buffer variable's
+address as on the Apple II, bits 0 and 1 of word 1 are `EOLN` and `EOF`, and word 3
+is whether the file is open (words 1, 2, and 5 on the Apple II). These are from the
+operating system's procedures that start a file and return `EOF` and `EOLN`.
+
 ## R-009 Versions
 
 **Decision**: `PCodeDisassembler` takes a dialect: Apple II (1.0 to 1.3) or
@@ -348,6 +373,18 @@ standard procedures or the call that starts a unit do, and in the bytes past
 the end of a procedure. One table serves all four. From 1.1 on, a segment's
 place in the dictionary is not its number, which is in the low byte of the
 segment information word.
+
+**Settled for the Apple ///** (2026-12-30): the three compilers write the same
+p-code as the Apple II's, and the opcodes and standard procedures are the
+same, so there is one table and no dialect. Two things differ:
+
+- A file variable is larger: an untyped file is 550 words, and a `FILE OF T` is 550
+  words and the size of T. On the Apple II they are 40 words, and 300 and the
+  size of T. The declaration parser runs with the Apple II's sizes, and
+  again with the Apple ///'s when those don't match the listing's columns.
+- The compiler number in the segment information word is 3 for 1.0, 4 for 1.1,
+  and 6 for 1.2. 6 is Apple II 1.3's too, so the size of a file variable is the
+  only difference between the two.
 
 ## R-010 Segments in memory
 
@@ -368,6 +405,14 @@ run-time system. The operating system's segment 0 is in two parts, in the
 language card and below the I/O page, so a segment is read one procedure at a
 time. SYSCOM's table of units, blocks, and
 lengths is at $BE40 on 1.1.
+
+**Settled for the Apple ///** (2026-12-30): there are 64 segments. The counts of
+active calls are words at $1E00, the addresses are words at $1F00, and the bank
+bytes are at $1F80. A segment is in one bank pair. Bank byte X and address a are
+the byte at (X AND $0F) * $8000 + a of the banked memory, so the bank is that
+number divided by $8000, and the 6502's address is the remainder plus $2000. On a
+256K machine the frames, the program, and the system's segments have different
+bank bytes, and on a 128K machine they are all $80.
 
 ## R-011 User labels
 
@@ -427,6 +472,12 @@ stays in scope.
 | Apple /// 1.0, 1.1, 1.2 | `images/apple3/programming/pascal/` on the same mirror (for T105) |
 
 - 1.1 on both archives is the same, bytes for bytes.
+- Every image of Apple /// Pascal 1.0's first disk in the archives has the damaged
+  Filer. No fixture or test runs the Filer, so the image is used.
+- Apple /// Pascal 1.2 is an update: two disks whose files replace 1.1's. A test's
+  boot disk is 1.1's with `SOS.INTERP` and `SYSTEM.PASCAL` from the update.
+- The Apple /// compilers run headless too, from a SOS boot disk and a work disk that
+  `scripts/BuildPascalFixtures.ps1` makes. A compile is about 10 seconds.
 - 1.2's APPLE1 has a damaged editor. The repaired copy beside it is used.
 - 1.3's APPLE0 has seven damaged bytes in SYSTEM.COMPILER, at $8135, and
   reports errors in correct programs. APPLE2's copy is not damaged.
@@ -457,6 +508,14 @@ starts. If 050 is not ready, the phase waits and nothing ships. The fixtures for
 Apple /// Pascal 1.0, 1.1, and 1.2 are compiled, and the Apple /// **Confirm** items settled, in that
 phase and not in phase 1, since both need the machine.
 
+**Settled** (2026-12-30): 050 is merged. The memory differences are in
+`PascalTargetMemory` and `PascalAddress`, whose code addresses have the bank byte, and
+the other classes are the same for both machines. An assembly procedure runs with its
+bank mapped at $2000, so the stop monitor compares places in memory and not 6502
+addresses. The interpreter's fetch address is a fetch only while its bank is
+mapped, since SOS and assembly procedures have code at the same address in other
+banks.
+
 ## R-015 Which code file a loaded segment came from
 
 **Decision**: `PascalSegmentTable` matches a loaded segment to a code file by
@@ -485,6 +544,10 @@ which bytes the loader changes in a segment with an assembly procedure.
 segment of `loops`, `asmcall`, and `segments` on 1.0, 1.1, and 1.3. An assembly
 procedure with no relocation entries is equal too. A segment has to be
 hashed while it is loaded: `SETUP`'s memory has `REPORT`'s code after it ends.
+
+**Settled for the Apple ///** (2026-12-30): the bytes are equal there too. Its disks
+are SOS disks, which have the ProDOS volume format, with code files of type $02 and
+text files of type $03. The files in every folder are read.
 
 A segment that doesn't match a file on a mounted volume, such as one whose disk was
 removed, is identified by its hash alone and debugs as decompiled Pascal from

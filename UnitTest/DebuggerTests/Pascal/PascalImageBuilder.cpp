@@ -284,14 +284,22 @@ const PascalInterpreterTable::Row & PascalImageBuilder::GetRow (PascalVersion ve
 
 void PascalImageBuilder::PutInterpreter (const PascalInterpreterTable::Row & row)
 {
-    std::copy (row.signature.begin(), row.signature.end(), m_target.memory.begin() + row.info.loader);
+    if (m_info.IsApple3() && m_target.banks.empty())
+    {
+        SetExtensions (0x80, 0x80, kDefaultBanks);
+    }
 
-    for (Word fetch : { m_info.fetch, m_info.secondFetch })
+    for (size_t i = 0; i < row.signature.size(); i++)
+    {
+        PokeAt (DebugAddress ((Word) (row.info.loader + i)), row.signature[i]);
+    }
+
+    for (Word fetch : { m_info.fetch, m_info.otherFetches[0], m_info.otherFetches[1], m_info.otherFetches[2] })
     {
         if (fetch != 0)
         {
-            m_target.memory[fetch]     = 0xB1;
-            m_target.memory[fetch + 1] = m_info.ipc;
+            PokeAt (DebugAddress (fetch),              0xB1);
+            PokeAt (DebugAddress ((Word) (fetch + 1)), m_info.ipc);
         }
     }
 
@@ -302,6 +310,112 @@ void PascalImageBuilder::PutInterpreter (const PascalInterpreterTable::Row & row
     {
         m_target.spaces = { { "MAIN", 0, 0xBFFF }, { "AUX", 0, 0xBFFF } };
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::SetExtensions
+//
+//  The 6502 has the highest bank mapped, which has the interpreter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalImageBuilder::SetExtensions (Byte data, Byte code, int banks)
+{
+    constexpr size_t  kBankBytes = 0x8000;
+
+
+
+    m_dataExtension = data;
+    m_codeExtension = code;
+
+    for (int bank = (int) m_target.banks.size(); bank < banks; bank++)
+    {
+        m_target.banks[(Byte) bank] = std::vector<Byte> (kBankBytes, 0);
+        m_target.spaces.push_back ({ DebugAddress::MakeBank ((Byte) bank, 0).GetWord(), DebugAddress::kFirstBanked, DebugAddress::kLastBanked });
+    }
+
+    m_interpreterBank   = (Byte) (banks - 1);
+    m_target.mappedBank = m_interpreterBank;
+
+    for (Byte pointer : { m_info.base, m_info.mp, m_info.np, m_info.kp })
+    {
+        m_target.memory[(size_t) 0x1601 + pointer] = data;
+    }
+
+    for (Byte pointer : { m_info.seg, m_info.jtab, m_info.ipc })
+    {
+        m_target.memory[(size_t) 0x1601 + pointer] = code;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::MapCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word PascalImageBuilder::MapCode (Word address)
+{
+    DebugAddress  at = PascalAddress::GetDebugAddress (GetCode (address));
+
+
+
+    if (!at.IsCurrentView())
+    {
+        m_target.mappedBank = at.GetBank();
+    }
+
+    return at.GetAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::MapInterpreter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalImageBuilder::MapInterpreter()
+{
+    if (!m_target.banks.empty())
+    {
+        m_target.mappedBank = m_interpreterBank;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::PokeAt
+//
+//  A byte of the interpreter, whose addresses are those the 6502 has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalImageBuilder::PokeAt (const DebugAddress & address, Byte value)
+{
+    if (address.IsInBankedRegion() && !m_target.banks.empty())
+    {
+        m_target.banks[m_interpreterBank][(size_t) address.GetAddress() - DebugAddress::kFirstBanked] = value;
+        return;
+    }
+
+    m_target.memory[address.GetAddress()] = value;
 }
 
 
@@ -326,7 +440,13 @@ Word PascalImageBuilder::LoadSegment (const BuiltSegment & segment, Word first)
         PokeCode ((Word) (first + i), bytes[i]);
     }
 
-    PokeData ((Word) (m_info.segmentTable + segment.number * 2), seg);
+    PokeSystem ((Word) (m_info.segmentTable + segment.number * 2), seg);
+
+    if (m_info.IsApple3())
+    {
+        m_target.memory[(size_t) m_info.GetExtensions() + segment.number] = m_codeExtension;
+    }
+
     SetCount (segment.number, 1);
 
     return seg;
@@ -382,7 +502,7 @@ Word PascalImageBuilder::GetEnter (Word seg, int procedure) const
 
 void PascalImageBuilder::SetCount (int segment, Word count)
 {
-    PokeData ((Word) (m_info.segmentCounts + segment * 2), count);
+    PokeSystem ((Word) (m_info.segmentCounts + segment * 2), count);
 }
 
 
@@ -402,7 +522,7 @@ void PascalImageBuilder::PutFrame (const BuiltFrame & frame)
     PokeData ((Word) (frame.mp + 4),  frame.jtab);
     PokeData ((Word) (frame.mp + 6),  frame.seg);
     PokeData ((Word) (frame.mp + 8),  frame.ipc);
-    PokeData ((Word) (frame.mp + 10), frame.sp);
+    PokeData ((Word) (frame.mp + 10), (Word) (frame.sp | (m_codeExtension << 8)));
 
     for (size_t i = 0; i < frame.words.size(); i++)
     {
@@ -422,10 +542,10 @@ void PascalImageBuilder::PutFrame (const BuiltFrame & frame)
 
 void PascalImageBuilder::Run (Word seg, int procedure, int offset, Word mp)
 {
-    PokeData (m_info.seg,  seg);
-    PokeData (m_info.jtab, GetJtab (seg, procedure));
-    PokeData (m_info.ipc,  (Word) (GetEnter (seg, procedure) + offset));
-    PokeData (m_info.mp,   mp);
+    PokeSystem (m_info.seg,  seg);
+    PokeSystem (m_info.jtab, GetJtab (seg, procedure));
+    PokeSystem (m_info.ipc,  (Word) (GetEnter (seg, procedure) + offset));
+    PokeSystem (m_info.mp,   mp);
 }
 
 
@@ -441,7 +561,29 @@ void PascalImageBuilder::Run (Word seg, int procedure, int offset, Word mp)
 void PascalImageBuilder::Push (Word value)
 {
     m_target.registers.sp -= 2;
-    PokeData ((Word) (0x101 + m_target.registers.sp), value);
+    PokeSystem ((Word) (0x101 + m_target.registers.sp), value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::PokeSystem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalImageBuilder::PokeSystem (Word address, Word value)
+{
+    constexpr Word  kPages    = 0x0200;
+    constexpr Word  kZeroPage = 0x1A00;
+    Word            at        = (m_info.IsApple3() && address < kPages) ? (Word) (address + kZeroPage) : address;
+
+
+
+    m_target.memory[at]              = (Byte) value;
+    m_target.memory[(Word) (at + 1)] = (Byte) (value >> 8);
 }
 
 
@@ -456,6 +598,13 @@ void PascalImageBuilder::Push (Word value)
 
 void PascalImageBuilder::PokeData (Word address, Word value)
 {
+    if (m_info.IsApple3())
+    {
+        m_target.TryPoke (PascalAddress::GetDebugAddress (PascalAddress::Make (m_dataExtension, address)),                (Byte) value);
+        m_target.TryPoke (PascalAddress::GetDebugAddress (PascalAddress::Make (m_dataExtension, (Word) (address + 1))), (Byte) (value >> 8));
+        return;
+    }
+
     m_target.memory[address]              = (Byte) value;
     m_target.memory[(Word) (address + 1)] = (Byte) (value >> 8);
 }
@@ -472,6 +621,12 @@ void PascalImageBuilder::PokeData (Word address, Word value)
 
 void PascalImageBuilder::PokeCode (Word address, Byte value)
 {
+    if (m_info.IsApple3())
+    {
+        m_target.TryPoke (PascalAddress::GetDebugAddress (PascalAddress::Make (m_codeExtension, address)), value);
+        return;
+    }
+
     (m_info.is128K ? m_target.auxMemory : m_target.memory)[address] = value;
 }
 
@@ -488,8 +643,17 @@ void PascalImageBuilder::PokeCode (Word address, Byte value)
 Word PascalImageBuilder::PeekCode (Word address) const
 {
     const std::vector<Byte> & memory = m_info.is128K ? m_target.auxMemory : m_target.memory;
+    Byte                      low    = 0;
+    Byte                      high   = 0;
 
 
+
+    if (m_info.IsApple3())
+    {
+        m_target.TryPeek (PascalAddress::GetDebugAddress (PascalAddress::Make (m_codeExtension, address)),                low);
+        m_target.TryPeek (PascalAddress::GetDebugAddress (PascalAddress::Make (m_codeExtension, (Word) (address + 1))), high);
+        return (Word) (low | (high << 8));
+    }
 
     return (Word) (memory[address] | (memory[(Word) (address + 1)] << 8));
 }

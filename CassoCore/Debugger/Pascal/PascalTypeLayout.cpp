@@ -1275,6 +1275,11 @@ void PascalTypeLayout::Run (PascalDeclarations & outDeclarations)
 {
     m_declarations = &outDeclarations;
 
+    if (m_tree.isApple3)
+    {
+        m_declarations->types.SetApple3();
+    }
+
     for (size_t i = 0; i < m_tree.procedures.size(); i++)
     {
         AddProcedure ((int) i);

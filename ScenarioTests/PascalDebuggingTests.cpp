@@ -63,6 +63,9 @@ public:
     TEST_METHOD (TheRunningProgramIsFoundOnPascal12128K) { CheckProgramIsFound (s_kPascalSystems[3]); }
     TEST_METHOD (TheRunningProgramIsFoundOnPascal13)     { CheckProgramIsFound (s_kPascalSystems[4]); }
     TEST_METHOD (TheRunningProgramIsFoundOnPascal13128K) { CheckProgramIsFound (s_kPascalSystems[5]); }
+    TEST_METHOD (TheRunningProgramIsFoundOnApple3Pascal10) { CheckProgramIsFound (s_kPascalSystems[6]); }
+    TEST_METHOD (TheRunningProgramIsFoundOnApple3Pascal11) { CheckProgramIsFound (s_kPascalSystems[7]); }
+    TEST_METHOD (TheRunningProgramIsFoundOnApple3Pascal12) { CheckProgramIsFound (s_kPascalSystems[8]); }
 
 
 
@@ -242,6 +245,9 @@ public:
     TEST_METHOD (PCodeDebuggingOnPascal12128K) { CheckPCodeDebugging (s_kPascalSystems[3]); }
     TEST_METHOD (PCodeDebuggingOnPascal13)     { CheckPCodeDebugging (s_kPascalSystems[4]); }
     TEST_METHOD (PCodeDebuggingOnPascal13128K) { CheckPCodeDebugging (s_kPascalSystems[5]); }
+    TEST_METHOD (PCodeDebuggingOnApple3Pascal10) { CheckPCodeDebugging (s_kPascalSystems[6]); }
+    TEST_METHOD (PCodeDebuggingOnApple3Pascal11) { CheckPCodeDebugging (s_kPascalSystems[7]); }
+    TEST_METHOD (PCodeDebuggingOnApple3Pascal12) { CheckPCodeDebugging (s_kPascalSystems[8]); }
 
 
 
@@ -577,6 +583,9 @@ public:
     TEST_METHOD (TheListingOnTheDiskOnPascal12128K) { CheckListingOnDisk (s_kPascalSystems[3]); }
     TEST_METHOD (TheListingOnTheDiskOnPascal13)     { CheckListingOnDisk (s_kPascalSystems[4]); }
     TEST_METHOD (TheListingOnTheDiskOnPascal13128K) { CheckListingOnDisk (s_kPascalSystems[5]); }
+    TEST_METHOD (TheListingOnTheDiskOnApple3Pascal10) { CheckListingOnDisk (s_kPascalSystems[6]); }
+    TEST_METHOD (TheListingOnTheDiskOnApple3Pascal11) { CheckListingOnDisk (s_kPascalSystems[7]); }
+    TEST_METHOD (TheListingOnTheDiskOnApple3Pascal12) { CheckListingOnDisk (s_kPascalSystems[8]); }
 
     TEST_METHOD (LogsTheCostOfAPascalBreakpoint)
     {

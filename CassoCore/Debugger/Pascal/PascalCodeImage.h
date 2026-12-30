@@ -119,18 +119,25 @@ public:
     void                                    SetSource   (const std::string & volume, const std::string & file, Word date = 0);
     Word                                    GetDate     () const { return m_date; }
     const std::vector<PascalCodeSegment>  & GetSegments () const { return m_segments; }
+
+    //  Whether version 1.0 or 1.1 of the Apple /// compiler made the file. Version
+    //  1.2 has the number that 1.3 on the Apple II has.
+    bool                                    IsApple3    () const { return m_compiler == kApple3Compiler10 || m_compiler == kApple3Compiler11; }
     const PascalCodeSegment               * FindSegment (int number) const;
 
 private:
-    static constexpr size_t  kBlockBytes      = 512;
-    static constexpr int     kSlots           = 16;
-    static constexpr size_t  kNameBytes       = 8;
-    static constexpr size_t  kNamesAt         = 0x40;
-    static constexpr size_t  kInfoAt          = 0x100;
-    static constexpr size_t  kKindsAt         = 0xC0;
-    static constexpr size_t  kUnitKind        = 3;          // a unit that isn't linked
-    static constexpr size_t  kPCodeTableBytes = 8;
-    static constexpr int     kFirstVariable   = 3;          // a program's first word after INPUT and OUTPUT
+    static constexpr size_t  kBlockBytes       = 512;
+    static constexpr int     kSlots            = 16;
+    static constexpr size_t  kNameBytes        = 8;
+    static constexpr size_t  kNamesAt          = 0x40;
+    static constexpr size_t  kInfoAt           = 0x100;
+    static constexpr size_t  kKindsAt          = 0xC0;
+    static constexpr int     kCompilerShift    = 5;   // the compiler's number, in the high byte of a segment's information
+    static constexpr int     kApple3Compiler10 = 3;
+    static constexpr int     kApple3Compiler11 = 4;
+    static constexpr size_t  kUnitKind         = 3;   // a unit that isn't linked
+    static constexpr size_t  kPCodeTableBytes  = 8;
+    static constexpr int     kFirstVariable    = 3;   // a program's first word after INPUT and OUTPUT
 
     //  The Linker's records, after the segment's code from the next block.
     static constexpr size_t  kRecordBytes     = 16;
@@ -148,6 +155,7 @@ private:
     static std::string          ComputeHash       (const PascalCodeSegment & segment);
 
     PascalCodeFileId                m_id;
-    Word                            m_date = 0;
+    Word                            m_date     = 0;
+    int                             m_compiler = 0;
     std::vector<PascalCodeSegment>  m_segments;
 };

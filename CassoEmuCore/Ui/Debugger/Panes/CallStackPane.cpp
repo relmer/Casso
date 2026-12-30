@@ -367,7 +367,8 @@ std::vector<CallStackPane::Row> CallStackPane::GetPascalRows (const std::vector<
                                            : TextEncoding::NarrowToWide (PascalBreakSpec::FormatPosition (frame.position));
         row.routine     = TextEncoding::NarrowToWide (std::format ("{} in {}", frame.procedureName, frame.segmentName));
         row.foundBy     = L"Pascal";
-        row.address     = frame.frame.ipc;
+        row.space       = PascalAddress::GetDebugAddress (frame.frame.ipc);
+        row.address     = row.space.GetAddress();
         row.pascalFrame = i;
         rows.push_back (row);
     }

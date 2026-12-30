@@ -94,14 +94,44 @@ int PascalDeclarationParser::FindUsesEnd (const PascalListing & listing, int hom
 //
 //  PascalDeclarationParser::Parse
 //
-//  The compiler prints the interface of each unit that a program uses before the
-//  line that ends USES, with the unit's segment number.
+//  A listing has nothing that indicates the machine it is from, but the offsets
+//  of the variables after a file fit the sizes of one machine only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 PascalDeclarations PascalDeclarationParser::Parse (const PascalListing & listing)
 {
-    PascalDeclarations       declarations;
+    PascalDeclarations  apple2 = ParseWith (listing, {});
+    PascalDeclarations  apple3;
+
+
+
+    if (apple2.problems.empty())
+    {
+        return apple2;
+    }
+
+    apple3.types.SetApple3();
+    apple3 = ParseWith (listing, std::move (apple3));
+
+    return (apple3.problems.size() < apple2.problems.size()) ? apple3 : apple2;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDeclarationParser::ParseWith
+//
+//  The compiler prints the interface of each unit that a program uses before the
+//  line that ends USES, with the unit's segment number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalDeclarations PascalDeclarationParser::ParseWith (const PascalListing & listing, PascalDeclarations declarations)
+{
     PascalDeclarationParser  parser (declarations);
     Lines                    lines;
     std::map<int, Lines>     interfaces;

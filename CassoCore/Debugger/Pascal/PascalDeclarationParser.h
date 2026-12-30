@@ -32,6 +32,7 @@ public:
     static bool  TryParseType (std::string_view text, int scope, PascalDeclarations & ioDeclarations, int & outType, std::string & outError);
 
 private:
+    static PascalDeclarations  ParseWith (const PascalListing & listing, PascalDeclarations declarations);
 
     using Lines = std::vector<const PascalListingLine *>;
 

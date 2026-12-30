@@ -50,7 +50,7 @@ namespace DebuggerTests
                 spec.position.segment     = 1;
                 spec.position.procedure   = procedure;
                 spec.position.offset      = offset;
-                spec.position.segmentHash = monitor.GetHash (seg);
+                spec.position.segmentHash = monitor.GetHash (builder.GetCode (seg));
 
                 return spec;
             }
@@ -106,7 +106,7 @@ namespace DebuggerTests
 
 
             rig.builder.Run (rig.seg, 2, offset, PascalRig::kMp);
-            rig.builder.PokeData (error, (Word) 0x8D);
+            rig.builder.PokeSystem (error, rig.row.info.GetErrorOpcode());
             rig.context.registers["A"] = (Word) number;
             rig.target.registers.pc    = error;
             isStop                     = rig.monitor.Poll (error, rig.context);
@@ -253,7 +253,7 @@ namespace DebuggerTests
             spec                      = rig.GetSpec (2, 3);
             spec.position.segment     = 7;
             seg                       = rig.builder.LoadSegment (segment, kFirst);
-            spec.position.segmentHash = rig.monitor.GetHash (seg);
+            spec.position.segmentHash = rig.monitor.GetHash (rig.builder.GetCode (seg));
             rig.monitor.Rebase();
             rig.table.AddPascal (spec);
 

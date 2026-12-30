@@ -59,12 +59,6 @@ public:
     static Byte         GetByte     (std::span<const Word> value, size_t index);
     static void         SetByte     (Words & ioValue, size_t index, Byte byte);
 
-    //  The words of a file variable's state.
-    static constexpr int  kFileBuffer  = 0;     // the address of the buffer variable
-    static constexpr int  kFileEoln    = 1;
-    static constexpr int  kFileEof     = 2;
-    static constexpr int  kFileIsOpen  = 5;
-
     static constexpr Word  kNil        = 0;
 
 private:

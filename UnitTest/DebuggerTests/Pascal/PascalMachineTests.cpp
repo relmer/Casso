@@ -190,8 +190,8 @@ namespace DebuggerTests
 
                 Assert::AreEqual ((size_t) 1, segments.size());
                 Assert::AreEqual (1, segments[0].code.number);
-                Assert::AreEqual (rig.seg, segments[0].last);
-                Assert::AreEqual (PascalRig::kCode, segments[0].first);
+                Assert::AreEqual (rig.builder.GetCode (rig.seg), segments[0].last);
+                Assert::AreEqual (rig.builder.GetCode (PascalRig::kCode), segments[0].first);
                 Assert::AreEqual (ReadFile (PascalRig::MakeSegment (5)).GetSegments()[0].hash, segments[0].code.hash);
                 Assert::AreNotEqual (ReadFile (PascalRig::MakeSegment (6)).GetSegments()[0].hash, segments[0].code.hash);
             }

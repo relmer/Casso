@@ -28,7 +28,7 @@ public:
 
     static constexpr const char * kpszVersions[] =
     {
-        "1.0", "1.1", "1.2", "1.3",
+        "1.0", "1.1", "1.2", "1.3", "Apple3-1.0", "Apple3-1.1", "Apple3-1.2",
     };
 
     static constexpr const char * kpszPrograms[] =

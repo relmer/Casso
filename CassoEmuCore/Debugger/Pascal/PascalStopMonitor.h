@@ -145,7 +145,7 @@ public:
     bool                TryTest       (const std::string & text, bool & outIsTrue, std::string & outError);
 
     //  The hash of the segment that ends at `last`, or an empty string.
-    const std::string & GetHash       (Word last);
+    const std::string & GetHash       (PCodeAddress last);
 
 private:
     //  mp is the frame the step began in.
@@ -163,26 +163,28 @@ private:
     //  to another segment, which can load at the call.
     struct Call
     {
-        int   segment   = 0;
-        int   procedure = 0;
-        Word  seg       = 0;
+        int           segment   = 0;
+        int           procedure = 0;
+        PCodeAddress  seg       = 0;
     };
 
-    bool  IsArmed          () const;
+    bool         IsArmed     () const;
+    static void  MarkFetches (const PascalInterpreterInfo & info, DebugHookFilter::Table & pages);
+
     void  NoteCall         (const PascalRegisters & registers, const PascalLocation & location);
     bool  PollAssembly     (Word pc);
     bool  IsFetchOfAnother (Word pc) const;
     bool  PollInstruction  (const IDebugExpressionContext & context);
     bool  PollError        (const IDebugExpressionContext & context);
-    bool  IsAt             (const Breakpoint & entry, const PascalLocation & location, Word seg);
-    bool  IsStepDone       (Word mp, const PascalLocation & location, Word seg);
-    bool  IsLineStepDone   (Word mp, const PascalLocation & location, Word seg);
+    bool  IsAt             (const Breakpoint & entry, const PascalLocation & location, PCodeAddress seg);
+    bool  IsStepDone       (Word mp, const PascalLocation & location, PCodeAddress seg);
+    bool  IsLineStepDone   (Word mp, const PascalLocation & location, PCodeAddress seg);
 
-    std::optional<PascalStepLine>  FindLine (const PascalLocation & location, Word seg, bool & outIsAtStart);
+    std::optional<PascalStepLine>  FindLine (const PascalLocation & location, PCodeAddress seg, bool & outIsAtStart);
     bool                           IsSystem (const std::optional<PascalStepLine> & line) const;
-    void                           NoteLoad (Word ipc);
+    void                           NoteLoad (PCodeAddress ipc);
 
-    std::shared_ptr<const PascalCodeSegment>  FindCode      (Word last);
+    std::shared_ptr<const PascalCodeSegment>  FindCode      (PCodeAddress last);
     void                                      MakeFrameView (const PascalFrame & frame, const PascalRegisters & registers, PascalView & outView);
     bool                                      ReadChange    (const Breakpoint & entry, const PascalFrame & running, const PascalRegisters & registers, int runningSource, PascalChangeSample & outSample);
     bool                                      FindFrame     (const PascalPosition & scope, const PascalFrame & running, PascalFrame & outFrame);
@@ -201,6 +203,6 @@ private:
 
     //  The segments that were looked at, by the address of the last word. Null
     //  for one that can't be read.
-    std::map<Word, std::shared_ptr<const PascalCodeSegment>>  m_segments;
+    std::map<PCodeAddress, std::shared_ptr<const PascalCodeSegment>>  m_segments;
     bool                                       m_isReplay = false;
 };

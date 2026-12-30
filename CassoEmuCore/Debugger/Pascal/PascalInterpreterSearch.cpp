@@ -311,7 +311,7 @@ bool PascalInterpreterSearch::TryFind (const IPascalMemory & source, PascalInter
         {
             if (IsFetch (memory, before) && memory[before + 1] == info.ipc)
             {
-                info.secondFetch = (Word) before;
+                info.otherFetches[0] = (Word) before;
             }
         }
 

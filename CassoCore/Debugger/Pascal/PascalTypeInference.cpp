@@ -289,7 +289,8 @@ void PascalTypeInference::FindWiths (int procedure, std::vector<Statement> & ioB
 
 void PascalTypeInference::NoteFiles (int procedure)
 {
-    const PascalTreeProcedure  & owner = m_tree.procedures[(size_t) procedure];
+    const PascalTreeProcedure  & owner  = m_tree.procedures[(size_t) procedure];
+    int                          buffer = m_tree.isApple3 ? PascalTypes::kApple3FileBufferStart : PascalTypes::kFileBufferStart;
 
 
 
@@ -303,16 +304,16 @@ void PascalTypeInference::NoteFiles (int procedure)
         if (file.words > 0)
         {
             m_graph.SetWords (component, file.words);
-            m_graph.Get (node).words = PascalTypes::kFileBufferStart + file.words;
+            m_graph.Get (node).words = buffer + file.words;
         }
         else if (file.words == PascalFileOpening::kUntyped)
         {
-            m_graph.Get (node).words = PascalTypes::kFileStateSize;
+            m_graph.Get (node).words = m_tree.isApple3 ? buffer : PascalTypes::kFileStateSize;
         }
         else
         {
             m_graph.NeedWord (component, Node::kChar);
-            m_graph.Get (node).words = PascalTypes::kFileBufferStart + 1;
+            m_graph.Get (node).words = buffer + 1;
         }
     }
 }

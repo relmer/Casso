@@ -133,11 +133,18 @@ public:
         driver  (machine, target.GetRunHook()),
         session (target, sink, RunState::Paused)
     {
-        target.SetRunDriver         (&driver);
-        machine.PowerCycle();
-        session.AddHandler          (&handlers);
-        session.GetHostFiles().SetFileSystem (&files);
-        session.GetHostFiles().SetCurrentDirectory (L"C:\\Work");
+        Attach();
+    }
+
+    //  A machine with its video timing, for a program that waits
+    //  for the vertical blank.
+    MachineHandlerRig (const std::string & id, TestMachine::Video video, const std::function<void (MachineConfig &)> & configure = {}) :
+        machine (id, video, configure),
+        target  (machine),
+        driver  (machine, target.GetRunHook()),
+        session (target, sink, RunState::Paused)
+    {
+        Attach();
     }
 
     // Writes bytes and points the CPU at start with interrupts masked.
@@ -199,5 +206,16 @@ public:
     {
         Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsFalse (sink.stops.empty(), L"no stop was delivered");
         return sink.stops.back();
+    }
+
+private:
+
+    void Attach()
+    {
+        target.SetRunDriver         (&driver);
+        machine.PowerCycle();
+        session.AddHandler          (&handlers);
+        session.GetHostFiles().SetFileSystem (&files);
+        session.GetHostFiles().SetCurrentDirectory (L"C:\\Work");
     }
 };

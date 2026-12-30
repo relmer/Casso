@@ -367,6 +367,7 @@ void PascalDecompiler::MakeTree (const PascalCodeImage & image, PascalTree & out
     PCodeUnknownCallees::Add (image, callees);
 
     AddProcedures (image, outTree);
+    outTree.isApple3 = image.IsApple3();
 
     for (PascalTreeProcedure & procedure : outTree.procedures)
     {

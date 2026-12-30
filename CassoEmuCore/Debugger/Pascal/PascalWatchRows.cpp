@@ -217,7 +217,6 @@ CWatchRow PascalWatchRows::MakeRow (const std::string & path, const std::string 
     row.typeName     = types.GetText (place.type);
     row.depth        = depth;
     row.isExpandable = IsExpandable (types.Get (place.type)) && depth < kMaxDepth;
-    row.space        = m_context.GetSpace();
     row.declarations       = m_context.GetDeclarations();
     row.type         = place.type;
     row.bitOffset    = (uint32_t) place.bitOffset;
@@ -229,7 +228,7 @@ CWatchRow PascalWatchRows::MakeRow (const std::string & path, const std::string 
 
         if (!place.isShared)
         {
-            row.targets.push_back ({ .address = (Word) (place.address + i) });
+            row.targets.push_back (m_context.GetTarget ((Word) (place.address + i)));
         }
     }
 
@@ -419,20 +418,19 @@ void PascalWatchRows::AddTarget (const std::string & path, const PascalPlace & p
 
 void PascalWatchRows::AddFileState (const std::string & path, const PascalPlace & place, int depth, Rows & ioRows) const
 {
-    int          element = m_context.GetDeclarations()->types.Get (place.type).base;
-    PascalPart   eof     = { PascalTypes::kBoolean, PascalValueText::kFileEof,  0, 0 };
-    PascalPart   eoln    = { PascalTypes::kBoolean, PascalValueText::kFileEoln, 0, 0 };
-    PascalPart   buffer  = { element, PascalTypes::kFileBufferStart, 0, 0 };
-    std::string  name    = "EOF(" + path + ")";
+    const PascalTypes  & types   = m_context.GetDeclarations()->types;
+    int                  element = types.Get (place.type).base;
+    PascalPart           buffer  = { element, types.GetFileBufferStart(), 0, 0 };
+    std::string          name    = "EOF(" + path + ")";
 
 
 
-    AddRows (name, name, place.GetPart (eof), depth, ioRows);
+    AddRows (name, name, place.GetPart (types.GetFileEof()), depth, ioRows);
 
     if (element == PascalTypes::kChar)
     {
         name = "EOLN(" + path + ")";
-        AddRows (name, name, place.GetPart (eoln), depth, ioRows);
+        AddRows (name, name, place.GetPart (types.GetFileEoln()), depth, ioRows);
     }
 
     if (element >= 0)

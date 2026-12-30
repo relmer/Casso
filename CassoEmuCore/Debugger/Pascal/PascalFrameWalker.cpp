@@ -45,6 +45,10 @@ void PascalFrameWalker::Walk (const PascalMachine & machine, std::vector<PascalF
     while (outFrames.size() < kMostFrames && frame.mp > previous && machine.TryGetLocation (frame.seg, frame.jtab, frame.ipc, frame.location))
     {
         Word  dynamicLink = 0;
+        Word  seg         = 0;
+        Word  jtab        = 0;
+        Word  ipc         = 0;
+        Byte  extension   = 0;
 
 
 
@@ -53,10 +57,18 @@ void PascalFrameWalker::Walk (const PascalMachine & machine, std::vector<PascalF
         outFrames.push_back (frame);
 
         previous = frame.mp;
-        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedSeg),  frame.seg);
-        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedJtab), frame.jtab);
-        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedIpc),  frame.ipc);
+        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedSeg),  seg);
+        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedJtab), jtab);
+        memory.TryPeekDataWord ((Word) (previous + PascalMachine::kSavedIpc),  ipc);
 
+        if (machine.GetInterpreter().IsApple3())
+        {
+            memory.TryPeekData ((Word) (previous + PascalMachine::kSavedExtension), extension);
+        }
+
+        frame.seg      = PascalAddress::Make (extension, seg);
+        frame.jtab     = PascalAddress::Make (extension, jtab);
+        frame.ipc      = PascalAddress::Make (extension, ipc);
         frame.mp       = dynamicLink;
         frame.location = {};
         frame.isCaller = true;

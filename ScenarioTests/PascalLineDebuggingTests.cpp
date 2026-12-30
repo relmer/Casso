@@ -121,6 +121,9 @@ public:
     TEST_METHOD (EveryLineInOrderOnPascal12128K) { CheckLines (s_kPascalSystems[3]); }
     TEST_METHOD (EveryLineInOrderOnPascal13)     { CheckLines (s_kPascalSystems[4]); }
     TEST_METHOD (EveryLineInOrderOnPascal13128K) { CheckLines (s_kPascalSystems[5]); }
+    TEST_METHOD (EveryLineInOrderOnApple3Pascal10) { CheckLines (s_kPascalSystems[6]); }
+    TEST_METHOD (EveryLineInOrderOnApple3Pascal11) { CheckLines (s_kPascalSystems[7]); }
+    TEST_METHOD (EveryLineInOrderOnApple3Pascal12) { CheckLines (s_kPascalSystems[8]); }
 
     static void CheckCalls (const PascalSystem & system)
     {
@@ -202,6 +205,9 @@ public:
     TEST_METHOD (CallsByLineOnPascal12128K) { CheckCalls (s_kPascalSystems[3]); }
     TEST_METHOD (CallsByLineOnPascal13)     { CheckCalls (s_kPascalSystems[4]); }
     TEST_METHOD (CallsByLineOnPascal13128K) { CheckCalls (s_kPascalSystems[5]); }
+    TEST_METHOD (CallsByLineOnApple3Pascal10) { CheckCalls (s_kPascalSystems[6]); }
+    TEST_METHOD (CallsByLineOnApple3Pascal11) { CheckCalls (s_kPascalSystems[7]); }
+    TEST_METHOD (CallsByLineOnApple3Pascal12) { CheckCalls (s_kPascalSystems[8]); }
 
     //  The steps back go through the lines a run forward stopped at, latest
     //  first, and by p-code through the instructions.

@@ -18,12 +18,12 @@ Word PascalRegisters::Get (PascalRegister which) const
 {
     switch (which)
     {
-        case PascalRegister::Ipc:  return ipc;
+        case PascalRegister::Ipc:  return (Word) ipc;
         case PascalRegister::Sp:   return sp;
         case PascalRegister::Mp:   return mp;
         case PascalRegister::Base: return base;
-        case PascalRegister::Seg:  return seg;
-        case PascalRegister::Jtab: return jtab;
+        case PascalRegister::Seg:  return (Word) seg;
+        case PascalRegister::Jtab: return (Word) jtab;
         case PascalRegister::Np:   return np;
         case PascalRegister::Kp:   return kp;
         default:                   return 0;
@@ -111,8 +111,8 @@ bool PascalMachine::IsInterpreterThere() const
         return PascalInterpreterTable::Matches (*m_row, m_memory);
     }
 
-    return m_memory.TryPeekData (m_info->fetch, opcode) &&
-           m_memory.TryPeekData ((Word) (m_info->fetch + 1), ipc) &&
+    return m_memory.TryPeekSystem (m_info->fetch, opcode) &&
+           m_memory.TryPeekSystem ((Word) (m_info->fetch + 1), ipc) &&
            opcode == 0xB1 && ipc == m_info->ipc;
 }
 
@@ -155,10 +155,7 @@ bool PascalMachine::Update (bool isSearching)
         m_info           = m_isUnrecognized ? std::nullopt : std::optional<PascalInterpreterInfo> (found);
     }
 
-    if (m_info.has_value() && m_info->is128K)
-    {
-        m_memory.SelectBanks ("MAIN", "AUX");
-    }
+    m_memory.SelectInterpreter (m_info.has_value() ? &*m_info : nullptr);
 
     return m_info.has_value();
 }
@@ -178,7 +175,7 @@ void PascalMachine::Clear()
     m_info.reset();
     m_row            = nullptr;
     m_isUnrecognized = false;
-    m_memory.SelectBanks ("", "");
+    m_memory.SelectInterpreter (nullptr);
 }
 
 
@@ -190,7 +187,7 @@ void PascalMachine::Clear()
 //  PascalMachine::IsAtFetch
 //
 //  The code at the address is read too, since the language card's other bank
-//  has other code there.
+//  has other code there, as another bank of the Apple /// has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,12 +199,12 @@ bool PascalMachine::IsAtFetch() const
 
 
 
-    if (!m_info.has_value() || pc == 0 || (pc != m_info->fetch && pc != m_info->secondFetch))
+    if (!m_info.has_value() || !m_info->IsFetch (pc) || !m_memory.IsSystemMapped (pc))
     {
         return false;
     }
 
-    return m_memory.TryPeekData (pc, opcode) && m_memory.TryPeekData ((Word) (pc + 1), ipc) && opcode == 0xB1 && ipc == m_info->ipc;
+    return m_memory.TryPeekSystem (pc, opcode) && m_memory.TryPeekSystem ((Word) (pc + 1), ipc) && opcode == 0xB1 && ipc == m_info->ipc;
 }
 
 
@@ -223,20 +220,26 @@ bool PascalMachine::IsAtFetch() const
 bool PascalMachine::TryGetRegisters (PascalRegisters & outRegisters) const
 {
     bool  read = m_info.has_value();
+    Word  ipc  = 0;
+    Word  seg  = 0;
+    Word  jtab = 0;
 
 
 
     if (read)
     {
-        read = m_memory.TryPeekDataWord (m_info->ipc,  outRegisters.ipc)  &&
-               m_memory.TryPeekDataWord (m_info->mp,   outRegisters.mp)   &&
-               m_memory.TryPeekDataWord (m_info->base, outRegisters.base) &&
-               m_memory.TryPeekDataWord (m_info->seg,  outRegisters.seg)  &&
-               m_memory.TryPeekDataWord (m_info->jtab, outRegisters.jtab) &&
-               m_memory.TryPeekDataWord (m_info->np,   outRegisters.np)   &&
-               m_memory.TryPeekDataWord (m_info->kp,   outRegisters.kp);
+        read = m_memory.TryPeekSystemWord (m_info->ipc,  ipc)               &&
+               m_memory.TryPeekSystemWord (m_info->mp,   outRegisters.mp)   &&
+               m_memory.TryPeekSystemWord (m_info->base, outRegisters.base) &&
+               m_memory.TryPeekSystemWord (m_info->seg,  seg)               &&
+               m_memory.TryPeekSystemWord (m_info->jtab, jtab)              &&
+               m_memory.TryPeekSystemWord (m_info->np,   outRegisters.np)   &&
+               m_memory.TryPeekSystemWord (m_info->kp,   outRegisters.kp);
 
-        outRegisters.sp = (Word) (kStackPage | m_memory.GetStackPointer());
+        outRegisters.ipc  = PascalAddress::Make (m_memory.GetExtension (m_info->ipc),  ipc);
+        outRegisters.seg  = PascalAddress::Make (m_memory.GetExtension (m_info->seg),  seg);
+        outRegisters.jtab = PascalAddress::Make (m_memory.GetExtension (m_info->jtab), jtab);
+        outRegisters.sp   = (Word) (kStackPage | m_memory.GetStackPointer());
     }
 
     return read;
@@ -273,7 +276,7 @@ bool PascalMachine::TrySetRegister (PascalRegister which, Word value)
         return isStackPage;
     }
 
-    return m_memory.TryPokeDataWord (GetZeroPage (which), value);
+    return m_memory.TryPokeSystemWord (GetZeroPage (which), value);
 }
 
 
@@ -311,12 +314,12 @@ bool PascalMachine::TryGetLocation (PascalLocation & outLocation) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalMachine::TryGetLocation (Word seg, Word jtab, Word ipc, PascalLocation & outLocation) const
+bool PascalMachine::TryGetLocation (PCodeAddress seg, PCodeAddress jtab, PCodeAddress ipc, PascalLocation & outLocation) const
 {
     Word            last       = 0;
     Word            first      = 0;
     Word            distance   = 0;
-    Word            pointer    = 0;
+    PCodeAddress    pointer    = 0;
     Word            parameters = 0;
     Word            data       = 0;
     PascalLocation  location;
@@ -325,9 +328,9 @@ bool PascalMachine::TryGetLocation (Word seg, Word jtab, Word ipc, PascalLocatio
 
     if (!m_info.has_value() || seg == 0 || jtab < PascalMachine::kFirstWord ||
         !m_memory.TryPeekCodeWord (seg, last) || !m_memory.TryPeekCodeWord (jtab, first) ||
-        !m_memory.TryPeekCodeWord ((Word) (jtab - 2), distance) ||
-        !m_memory.TryPeekCodeWord ((Word) (jtab - 6), parameters) ||
-        !m_memory.TryPeekCodeWord ((Word) (jtab - 8), data))
+        !m_memory.TryPeekCodeWord (jtab - 2, distance) ||
+        !m_memory.TryPeekCodeWord (jtab - 6, parameters) ||
+        !m_memory.TryPeekCodeWord (jtab - 8, data))
     {
         return false;
     }
@@ -335,16 +338,16 @@ bool PascalMachine::TryGetLocation (Word seg, Word jtab, Word ipc, PascalLocatio
     location.segment    = last & 0xFF;
     location.procedure  = first & 0xFF;
     location.lexLevel   = (int8_t) (first >> 8);
-    location.enter      = (Word) (jtab - 2 - distance);
-    location.end        = (Word) (jtab - 8);
-    location.offset     = ipc - location.enter;
+    location.enter      = jtab - 2 - distance;
+    location.end        = jtab - 8;
+    location.offset     = (int) (ipc - location.enter);
     location.parameters = parameters;
     location.data       = data;
 
-    pointer = (Word) (seg - location.procedure * 2);
+    pointer = seg - (PCodeAddress) location.procedure * 2;
 
     if (location.procedure == 0 || location.procedure > (last >> 8) || !m_memory.TryPeekCodeWord (pointer, distance) ||
-        (Word) (pointer - distance) != jtab || location.offset < 0 || ipc >= location.end)
+        pointer - distance != jtab || location.offset < 0 || ipc >= location.end)
     {
         return false;
     }
@@ -387,7 +390,7 @@ void PascalMachine::GetStack (std::vector<PascalStackWord> & outWords) const
 
         word.address = at;
 
-        if (m_memory.TryPeekDataWord (at, word.value))
+        if (m_memory.TryPeekSystemWord (at, word.value))
         {
             outWords.push_back (word);
         }
@@ -412,5 +415,5 @@ bool PascalMachine::TrySetStackWord (size_t index, Word value)
 
     GetStack (words);
 
-    return index < words.size() && m_memory.TryPokeDataWord (words[index].address, value);
+    return index < words.size() && m_memory.TryPokeSystemWord (words[index].address, value);
 }

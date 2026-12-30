@@ -659,7 +659,13 @@ void PascalHandlers::SetVariable (DebugSession & session, const std::string & ar
 
     for (const auto & [target, byte] : writes)
     {
-        if (!session.GetPascal().GetMachine().GetMemory().TryPokeData (target.address, byte))
+        bool  isWritten = session.GetTarget().TrySelectMemorySpace (target.space) && session.GetTarget().TryPoke (target.address, byte);
+
+
+
+        session.GetTarget().TrySelectMemorySpace ({});
+
+        if (!isWritten)
         {
             reply.SetError (CommandStatus::Error, "not written", std::format ("${:04X} can't be written.", target.address));
             return;

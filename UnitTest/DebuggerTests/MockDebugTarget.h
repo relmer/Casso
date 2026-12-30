@@ -52,6 +52,8 @@ public:
     std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
     Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
     std::optional<DebugDiskState>      diskState;          // the Disk II card, where a test sets one
+    std::map<Byte, std::vector<Byte>>  banks;              // an Apple ///'s switched banks, where a test has them; `memory` is then its system bank
+    std::optional<Byte>                selectedBank;       // by TrySelectMemorySpace
     std::optional<Byte>                mappedBank;         // the bank the switched region resolves to, where a test sets one
 
     IRunObserver           * observer         = nullptr;
@@ -94,6 +96,11 @@ public:
             return false;
         }
 
+        if (IsBanked (address))
+        {
+            return TryPeek (DebugAddress::MakeBank (selectedBank.value_or (*mappedBank), address), value);
+        }
+
         value = IsAux (address) ? auxMemory[address] : memory[address];
         return true;
     }
@@ -103,6 +110,11 @@ public:
         if (address >= kIoFirst)
         {
             return false;
+        }
+
+        if (IsBanked (address))
+        {
+            return TryPoke (DebugAddress::MakeBank (selectedBank.value_or (*mappedBank), address), value);
         }
 
         (IsAux (address) ? auxMemory[address] : memory[address]) = value;
@@ -137,7 +149,8 @@ public:
         return (address >= kIoFirst && address <= kIoLast) ? MemoryRegion::Io : MemoryRegion::MainRam;
     }
 
-    bool IsAux (Word address) const { return isAuxSelected && address < kIoFirst; }
+    bool IsAux    (Word address) const { return isAuxSelected && address < kIoFirst; }
+    bool IsBanked (Word address) const { return !banks.empty() && DebugAddress (address).IsInBankedRegion(); }
 
     void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
 
@@ -159,15 +172,58 @@ public:
 
 
 
-        return isBanked ? DebugAddress::MakeBank (*mappedBank, address) : DebugAddress (address);
+        if (isBanked)
+        {
+            return DebugAddress::MakeBank (*mappedBank, address);
+        }
+
+        return banks.empty() ? DebugAddress (address) : DebugAddress::MakeSystem (address);
     }
 
     void GetMachineRegisters (std::vector<DebugMachineRegister> & out) const override { out = machineRegisters; }
 
     void SetRegisterChangeSink (IRegisterChangeSink * sink) override { registerSink = sink; }
 
+    Byte * GetBankCell (const DebugAddress & address) const
+    {
+        auto  found = banks.find (address.GetBank());
+
+
+
+        if (address.GetSpace() == DebugAddressSpace::System)
+        {
+            return const_cast<Byte *> (&memory[address.GetAddress()]);
+        }
+
+        return (found != banks.end() && address.IsInBankedRegion()) ? const_cast<Byte *> (&found->second[address.GetAddress() - DebugAddress::kFirstBanked]) : nullptr;
+    }
+
+    bool TryPoke (const DebugAddress & address, Byte value) override
+    {
+        Byte  * cell = (banks.empty() || address.IsCurrentView()) ? nullptr : GetBankCell (address);
+
+
+
+        if (cell != nullptr)
+        {
+            *cell = value;
+        }
+
+        return cell != nullptr || (address.IsCurrentView() && TryPoke (address.GetAddress(), value));
+    }
+
     bool TryPeek (const DebugAddress & address, Byte & value) const override
     {
+        if (!banks.empty() && !address.IsCurrentView())
+        {
+            const Byte  * cell = GetBankCell (address);
+
+
+
+            value = (cell != nullptr) ? *cell : (Byte) 0;
+            return cell != nullptr;
+        }
+
         value = spaceByte;
         return address.IsCurrentView() ? TryPeek (address.GetAddress(), value) : !spaces.empty();
     }
@@ -190,6 +246,17 @@ public:
     {
         spaceSelections.push_back (word);
         isAuxSelected = (word == "AUX");
+        selectedBank.reset();
+
+        for (const auto & [bank, bytes] : banks)
+        {
+            if (word == DebugAddress::MakeBank (bank, 0).GetWord())
+            {
+                selectedBank = bank;
+                return true;
+            }
+        }
+
         return word.empty() || std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word; });
     }
 

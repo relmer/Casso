@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Debugger/Pascal/PascalAddress.h"
 #include "Debugger/Pascal/PascalCodeImage.h"
 
 class PascalMachine;
@@ -24,14 +25,14 @@ struct PascalLoadedSegment
     //  Where the 6502 code of an assembly procedure is, up to its attribute table.
     struct Assembly
     {
-        int   procedure = 0;
-        Word  first     = 0;
-        Word  end       = 0;
+        int           procedure = 0;
+        PCodeAddress  first     = 0;
+        PCodeAddress  end       = 0;
     };
 
-    Word               first = 0;
-    Word               last  = 0;     // the address SEG has while the segment runs
-    PascalCodeSegment  code;
+    PCodeAddress           first = 0;
+    PCodeAddress           last  = 0;     // the address SEG has while the segment runs
+    PascalCodeSegment      code;
 
     std::vector<Assembly>  assembly;
 };
@@ -57,7 +58,11 @@ public:
     static void  Read (const PascalMachine & machine, std::vector<PascalLoadedSegment> & outSegments);
 
     //  The segment whose last word is at `last`, as SEG has it.
-    static bool  TryRead (const PascalMachine & machine, Word last, PascalLoadedSegment & outSegment);
+    static bool  TryRead (const PascalMachine & machine, PCodeAddress last, PascalLoadedSegment & outSegment);
+
+    //  The address SEG has while a segment runs. False for one that is not in
+    //  memory.
+    static bool  TryGetAddress (const PascalMachine & machine, int number, PCodeAddress & outLast);
 
 private:
     //  An assembly procedure that was moved: which of outSegment.assembly it is, and
@@ -69,8 +74,8 @@ private:
         size_t  index = 0;
     };
 
-    static void  FindEnds (const PascalMachine & machine, std::vector<Moved> & ioMoved, PascalLoadedSegment & ioSegment);
-    static Word  FindEnd  (const PascalMachine & machine, Word first, Word back, int removed);
+    static void          FindEnds (const PascalMachine & machine, std::vector<Moved> & ioMoved, PascalLoadedSegment & ioSegment);
+    static PCodeAddress  FindEnd  (const PascalMachine & machine, PCodeAddress first, Word back, int removed);
 
     //  The longest assembly procedure looked at for its end.
     static constexpr int  kMostAssemblyBytes = 0x4000;

@@ -1,0 +1,50 @@
+     1   1    1:D     1 (*$S+,L+*)
+     2   1    1:D     1 PROGRAM SEGMENTS;
+     3   7    1:D     3 
+     4   7    1:D     3 
+     5   7    1:D     3 TYPE POINT = RECORD
+     6   7    1:D     3                X, Y : INTEGER
+     7   7    1:D     3              END;
+     8   7    1:D     3 VAR ORIGIN : POINT;
+     9   7    1:D     5     MOVES : INTEGER;
+    10   7    1:D     6 
+    11   7    2:D     1 PROCEDURE PLACE (VAR P : POINT; NEWX, NEWY : INTEGER);
+    12   7    3:D     3 FUNCTION DISTANCE (P, Q : POINT) : INTEGER;
+    13   7    3:D     9 
+    14   1    1:D     9 USES (*$U #5:FIGURES.CODE*) FIGURES;
+    15   1    1:D     6 VAR START, FINISH : POINT;
+    16   1    1:D    10     ROUND : INTEGER;
+    17   1    1:D    11 
+    18   8    1:D     1 SEGMENT PROCEDURE SETUP;
+    19   8    1:D     1 VAR I : INTEGER;
+    20   8    1:0     0 BEGIN
+    21   8    1:1     0   MOVES := 0;
+    22   8    1:1     3   ORIGIN.X := 0;
+    23   8    1:1     6   ORIGIN.Y := 0;
+    24   8    1:1     9   FOR I := 1 TO 3 DO
+    25   8    1:2    20     PLACE (START, I, I * 2)
+    26   8    1:0    26 END;
+    27   8    1:0    50 
+    28   9    1:D     1 SEGMENT PROCEDURE REPORT (TITLE : STRING);
+    29   9    1:0     0 BEGIN
+    30   9    1:1     0   WRITELN (TITLE, ' ', MOVES);
+    31   9    1:1    44   WRITELN ('DISTANCE ', DISTANCE (START, FINISH))
+    32   9    1:0    91 END;
+    33   9    1:0   104 
+    33   9    1:0   104 (*$I #5:COMMON.TEXT*
+    34   1    2:D     1 PROCEDURE BANNER (LINES : INTEGER);
+    35   1    2:D     2 VAR N : INTEGER;
+    36   1    2:0     0 BEGIN
+    37   1    2:1     0   FOR N := 1 TO LINES DO
+    38   1    2:2    11     WRITELN ('* * *')
+    39   1    2:0    36 END;
+    40   1    2:0    58 (*$I #5:COMMON.TEXT*)
+    41   1    2:0    58 
+    42   1    1:0     0 BEGIN
+    43   1    1:1     0   SETUP;
+    44   1    1:1     8   PLACE (FINISH, 10, 20);
+    45   1    1:1    15   FOR ROUND := 1 TO 2 DO
+    46   1    1:2    26     REPORT ('MOVES');
+    47   1    1:1    44   BANNER (2);
+    48   1    1:1    47   WRITELN ('SEGMENTS DONE')
+    49   1    1:0    80 END.

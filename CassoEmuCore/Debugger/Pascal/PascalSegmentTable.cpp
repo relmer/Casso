@@ -18,11 +18,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, PascalLoadedSegment & outSegment)
+bool PascalSegmentTable::TryRead (const PascalMachine & machine, PCodeAddress last, PascalLoadedSegment & outSegment)
 {
     const IPascalMemory      & memory = machine.GetMemory();
     Word                       word   = 0;
-    int                        first  = last;
+    int                        first  = (int) last;
     int                        count  = 0;
     std::vector<Byte>          bytes;
     std::vector<AddressRange>  ranges;
@@ -39,21 +39,21 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
 
     count = word >> 8;
 
-    if (count == 0 || count * 2 > last)
+    if (count == 0 || count * 2 > (int) (Word) last)
     {
         return false;
     }
 
     for (int i = 1; i <= count; i++)
     {
-        int   pointer  = last - i * 2;
+        int   pointer  = (int) last - i * 2;
         Word  distance = 0;
         Word  back     = 0;
         Word  number   = 0;
         int   table    = 0;
         bool  isMoved  = false;
 
-        if (!memory.TryPeekCodeWord ((Word) pointer, distance))
+        if (!memory.TryPeekCodeWord ((PCodeAddress) pointer, distance))
         {
             return false;
         }
@@ -65,23 +65,23 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
             continue;
         }
 
-        if (table < 2 || !memory.TryPeekCodeWord ((Word) (table - 2), back) || !memory.TryPeekCodeWord ((Word) table, number))
+        if (table < 2 || !memory.TryPeekCodeWord ((PCodeAddress) (table - 2), back) || !memory.TryPeekCodeWord ((PCodeAddress) table, number))
         {
             return false;
         }
 
-        isMoved = (number & 0xFF) == 0 && back > table - 2;
+        isMoved = (number & 0xFF) == 0 && back > (int) (Word) table - 2;
 
-        if (!isMoved && back > table - 2)
+        if (!isMoved && back > (int) (Word) table - 2)
         {
             return false;
         }
 
         if ((number & 0xFF) == 0)
         {
-            Word  enter = (Word) (table - 2 - back);
+            PCodeAddress  enter = PascalAddress::Make (PascalAddress::GetExtension ((PCodeAddress) table), (Word) (table - 2 - back));
 
-            outSegment.assembly.push_back ({ i, enter, (Word) (table - 2) });
+            outSegment.assembly.push_back ({ i, enter, (PCodeAddress) (table - 2) });
         }
 
         if (isMoved)
@@ -96,17 +96,17 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
 
     FindEnds (machine, moved, outSegment);
 
-    if (first == last || (size_t) (last - first) > kMostBytes)
+    if (first == (int) last || (size_t) ((int) last - first) > kMostBytes)
     {
         return false;
     }
 
-    bytes.resize ((size_t) (last - first) + 2);
-    ranges.push_back ({ last - count * 2, last + 2 });
+    bytes.resize ((size_t) ((int) last - first) + 2);
+    ranges.push_back ({ (int) last - count * 2, (int) last + 2 });
 
     for (const auto & [from, to] : ranges)
     {
-        if (to > last + 2 || !memory.TryPeekCodeSpan ((Word) from, std::span (bytes).subspan ((size_t) (from - first), (size_t) (to - from))))
+        if (to > (int) last + 2 || !memory.TryPeekCodeSpan ((PCodeAddress) from, std::span (bytes).subspan ((size_t) (from - first), (size_t) (to - from))))
         {
             return false;
         }
@@ -117,7 +117,7 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
         return false;
     }
 
-    outSegment.first = (Word) first;
+    outSegment.first = (PCodeAddress) first;
     outSegment.last  = last;
 
     return true;
@@ -151,7 +151,7 @@ void PascalSegmentTable::FindEnds (const PascalMachine & machine, std::vector<Mo
 
 
         procedure.end  = FindEnd (machine, procedure.first, moved.back, removed);
-        removed       += procedure.end - procedure.first;
+        removed       += (int) (procedure.end - procedure.first);
     }
 }
 
@@ -169,14 +169,14 @@ void PascalSegmentTable::FindEnds (const PascalMachine & machine, std::vector<Mo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word PascalSegmentTable::FindEnd (const PascalMachine & machine, Word first, Word back, int removed)
+PCodeAddress PascalSegmentTable::FindEnd (const PascalMachine & machine, PCodeAddress first, Word back, int removed)
 {
     const IPascalMemory  & memory = machine.GetMemory();
-    Word                   end    = first;
+    PCodeAddress           end    = first;
 
 
 
-    for (int distance = 1; distance < kMostAssemblyBytes && first + distance < 0xFFFC && end == first; distance++)
+    for (int distance = 1; distance < kMostAssemblyBytes && (Word) first + distance < 0xFFFC && end == first; distance++)
     {
         Word  found  = 0;
         Word  number = 0;
@@ -186,7 +186,7 @@ Word PascalSegmentTable::FindEnd (const PascalMachine & machine, Word first, Wor
         if (memory.TryPeekDataWord ((Word) (first + distance), found) && (found == back || found == (Word) (back - removed)) &&
             memory.TryPeekDataWord ((Word) (first + distance + 2), number) && (number & 0xFF) == 0)
         {
-            end = (Word) (first + distance);
+            end = first + (PCodeAddress) distance;
         }
     }
 
@@ -218,15 +218,14 @@ void PascalSegmentTable::Read (const PascalMachine & machine, std::vector<Pascal
 
     for (int number = 0; number < machine.GetInterpreter().GetSegmentCount(); number++)
     {
-        const PascalInterpreterInfo  & info  = machine.GetInterpreter();
-        Word                           count = 0;
-        Word                           last  = 0;
-        PascalLoadedSegment            segment;
+        Word                 counts = (Word) (machine.GetInterpreter().segmentCounts + number * 2);
+        Word                 count  = 0;
+        PCodeAddress         last   = 0;
+        PascalLoadedSegment  segment;
 
-        bool  isRead = machine.GetMemory().TryPeekDataWord ((Word) (info.segmentCounts + number * 2), count) &&
-                       machine.GetMemory().TryPeekDataWord ((Word) (info.segmentTable  + number * 2), last);
 
-        if (!isRead || last == 0 || (count == 0 && last != registers.seg))
+
+        if (!machine.GetMemory().TryPeekSystemWord (counts, count) || !TryGetAddress (machine, number, last) || (count == 0 && last != registers.seg))
         {
             continue;
         }
@@ -236,4 +235,34 @@ void PascalSegmentTable::Read (const PascalMachine & machine, std::vector<Pascal
             outSegments.push_back (std::move (segment));
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSegmentTable::TryGetAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSegmentTable::TryGetAddress (const PascalMachine & machine, int number, PCodeAddress & outLast)
+{
+    const PascalInterpreterInfo  & info      = machine.GetInterpreter();
+    const IPascalMemory          & memory    = machine.GetMemory();
+    Word                           last      = 0;
+    Byte                           extension = 0;
+    bool                           isRead    = memory.TryPeekSystemWord ((Word) (info.segmentTable + number * 2), last);
+
+
+
+    if (isRead && info.IsApple3())
+    {
+        isRead = memory.TryPeekSystem ((Word) (info.GetExtensions() + number), extension);
+    }
+
+    outLast = PascalAddress::Make (extension, last);
+
+    return isRead && last != 0;
 }

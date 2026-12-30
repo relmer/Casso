@@ -47,6 +47,24 @@ bool PascalStopMonitor::IsArmed() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalStopMonitor::MarkFetches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalStopMonitor::MarkFetches (const PascalInterpreterInfo & info, DebugHookFilter::Table & pages)
+{
+    for (Word address : { info.fetch, info.otherFetches[0], info.otherFetches[1], info.otherFetches[2], info.error })
+    {
+        pages[address >> 8] = pages[address >> 8] || address != 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalStopMonitor::MarkPages
 //
 //  Every interpreter's fetch is marked, since a breakpoint can be set before
@@ -69,20 +87,12 @@ void PascalStopMonitor::MarkPages (DebugHookFilter::Table & pages)
 
     for (const PascalInterpreterTable::Row & row : PascalInterpreterTable::GetRows())
     {
-        pages[row.info.fetch       >> 8] = true;
-        pages[row.info.secondFetch >> 8] = pages[row.info.secondFetch >> 8] || row.info.secondFetch != 0;
-        pages[row.info.error       >> 8] = true;
+        MarkFetches (row.info, pages);
     }
 
     if (m_machine.HasInterpreter())
     {
-        const PascalInterpreterInfo & info = m_machine.GetInterpreter();
-
-
-
-        pages[info.fetch       >> 8] = true;
-        pages[info.secondFetch >> 8] = pages[info.secondFetch >> 8] || info.secondFetch != 0;
-        pages[info.error       >> 8] = pages[info.error       >> 8] || info.error       != 0;
+        MarkFetches (m_machine.GetInterpreter(), pages);
     }
 }
 
@@ -182,7 +192,7 @@ bool PascalStopMonitor::IsFetchOfAnother (Word pc) const
 
 bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 {
-    bool  isFetch = m_machine.HasInterpreter() && (pc == m_machine.GetInterpreter().fetch || pc == m_machine.GetInterpreter().secondFetch);
+    bool  isFetch = m_machine.HasInterpreter() && m_machine.GetInterpreter().IsFetch (pc);
     Word  before  = m_machine.HasInterpreter() ? m_machine.GetInterpreter().fetch : (Word) 0;
 
 
@@ -311,7 +321,7 @@ bool PascalStopMonitor::PollInstruction (const IDebugExpressionContext & context
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalStopMonitor::IsAt (const Breakpoint & entry, const PascalLocation & location, Word seg)
+bool PascalStopMonitor::IsAt (const Breakpoint & entry, const PascalLocation & location, PCodeAddress seg)
 {
     if (!entry.pascalSpec.has_value() || !entry.pascalSpec->hasPosition || entry.kind == BreakpointKind::PascalChange)
     {
@@ -336,7 +346,7 @@ bool PascalStopMonitor::IsAt (const Breakpoint & entry, const PascalLocation & l
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalStopMonitor::IsStepDone (Word mp, const PascalLocation & location, Word seg)
+bool PascalStopMonitor::IsStepDone (Word mp, const PascalLocation & location, PCodeAddress seg)
 {
     bool  isEnd     = m_step->kind == PascalStepKind::Into ||
                       (m_step->kind == PascalStepKind::Over && mp >= m_step->mp) ||
@@ -381,7 +391,7 @@ bool PascalStopMonitor::IsStepDone (Word mp, const PascalLocation & location, Wo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalStopMonitor::IsLineStepDone (Word mp, const PascalLocation & location, Word seg)
+bool PascalStopMonitor::IsLineStepDone (Word mp, const PascalLocation & location, PCodeAddress seg)
 {
     bool                           isAtStart  = false;
     bool                           isNewFrame = mp != m_step->mp;
@@ -411,7 +421,7 @@ bool PascalStopMonitor::IsLineStepDone (Word mp, const PascalLocation & location
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<PascalStepLine> PascalStopMonitor::FindLine (const PascalLocation & location, Word seg, bool & outIsAtStart)
+std::optional<PascalStepLine> PascalStopMonitor::FindLine (const PascalLocation & location, PCodeAddress seg, bool & outIsAtStart)
 {
     const PascalLineRange  * range    = nullptr;
     PascalPosition           position { GetHash (seg), location.segment, location.procedure, location.offset };
@@ -486,7 +496,7 @@ std::optional<PascalStepLine> PascalStopMonitor::GetLine (bool & outIsAtStart)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<const PascalCodeSegment> PascalStopMonitor::FindCode (Word last)
+std::shared_ptr<const PascalCodeSegment> PascalStopMonitor::FindCode (PCodeAddress last)
 {
     auto  [found, isNew] = m_segments.try_emplace (last);
 
@@ -517,7 +527,7 @@ std::shared_ptr<const PascalCodeSegment> PascalStopMonitor::FindCode (Word last)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & PascalStopMonitor::GetHash (Word last)
+const std::string & PascalStopMonitor::GetHash (PCodeAddress last)
 {
     static const std::string                  kNone;
     std::shared_ptr<const PascalCodeSegment>  code = FindCode (last);
@@ -741,8 +751,8 @@ void PascalStopMonitor::NoteCall (const PascalRegisters & registers, const Pasca
 
 
     memory.TryPeekCode (registers.ipc,              opcode);
-    memory.TryPeekCode ((Word) (registers.ipc + 1), first);
-    memory.TryPeekCode ((Word) (registers.ipc + 2), second);
+    memory.TryPeekCode (registers.ipc + 1, first);
+    memory.TryPeekCode (registers.ipc + 2, second);
 
     if (opcode == (Byte) PCodeOp::Cxp)
     {
@@ -780,24 +790,26 @@ void PascalStopMonitor::NoteCall (const PascalRegisters & registers, const Pasca
 bool PascalStopMonitor::PollAssembly (Word pc)
 {
     const IPascalMemory  & memory   = m_machine.GetMemory();
-    Word                   seg      = m_call->seg;
+    PCodeAddress           seg      = m_call->seg;
     Word                   last     = 0;
     Word                   distance = 0;
     Word                   back     = 0;
     Word                   number   = 0;
-    Word                   pointer  = 0;
-    Word                   table    = 0;
-    bool                   isThere  = seg != 0 || (memory.TryPeekDataWord ((Word) (m_machine.GetInterpreter().segmentTable + m_call->segment * 2), seg) && seg != 0);
+    PCodeAddress           pointer  = 0;
+    PCodeAddress           table    = 0;
+    PCodeAddress           enter    = 0;
+    bool                   isThere  = seg != 0 || PascalSegmentTable::TryGetAddress (m_machine, m_call->segment, seg);
 
 
 
-    pointer = (Word) (seg - m_call->procedure * 2);
+    pointer = seg - (PCodeAddress) m_call->procedure * 2;
     isThere = isThere && memory.TryPeekCodeWord (seg, last) && (last & 0xFF) == m_call->segment && (last >> 8) >= m_call->procedure &&
               memory.TryPeekCodeWord (pointer, distance);
-    table   = (Word) (pointer - distance);
-    isThere = isThere && memory.TryPeekCodeWord (table, number) && memory.TryPeekCodeWord ((Word) (table - 2), back);
+    table   = pointer - distance;
+    isThere = isThere && memory.TryPeekCodeWord (table, number) && memory.TryPeekCodeWord (table - 2, back);
+    enter   = PascalAddress::Make (PascalAddress::GetExtension (table), (Word) (table - 2 - back));
 
-    if (!isThere || (number & 0xFF) != 0 || pc != (Word) (table - 2 - back))
+    if (!isThere || (number & 0xFF) != 0 || memory.GetMappedPlace (pc) != PascalAddress::GetPlace (enter))
     {
         return false;
     }
@@ -822,7 +834,9 @@ bool PascalStopMonitor::PollAssembly (Word pc)
 bool PascalStopMonitor::IsInAssembly (Word pc)
 {
     std::vector<PascalLoadedSegment>  segments;
-    bool                              isIn = false;
+    bool                              isIn  = false;
+    uint32_t                          place = m_machine.GetMemory().GetMappedPlace (pc);
+    auto                              hasIt = [place] (const PascalLoadedSegment::Assembly & each) { return place >= PascalAddress::GetPlace (each.first) && place < PascalAddress::GetPlace (each.end); };
 
 
 
@@ -833,7 +847,7 @@ bool PascalStopMonitor::IsInAssembly (Word pc)
 
     for (const PascalLoadedSegment & segment : segments)
     {
-        isIn = isIn || std::ranges::any_of (segment.assembly, [pc] (const PascalLoadedSegment::Assembly & each) { return pc >= each.first && pc < each.end; });
+        isIn = isIn || std::ranges::any_of (segment.assembly, hasIt);
     }
 
     return isIn;
@@ -854,12 +868,11 @@ bool PascalStopMonitor::IsInAssembly (Word pc)
 
 bool PascalStopMonitor::PollError (const IDebugExpressionContext & context)
 {
-    constexpr Byte          kStoreA  = 0x8D;      // the routine's first instruction, in every build
     PascalConditionContext  pascalContext (*this, context);
     int                     hitId    = -1;
     Word                    number   = 0;
     Byte                    opcode   = 0;
-    bool                    isThere  = m_machine.GetMemory().TryPeekData (m_machine.GetInterpreter().error, opcode) && opcode == kStoreA && context.TryGetRegister ("A", number);
+    bool                    isThere  = m_machine.GetMemory().TryPeekMapped (m_machine.GetInterpreter().error, opcode) && opcode == m_machine.GetInterpreter().GetErrorOpcode() && context.TryGetRegister ("A", number);
     auto                    isMatch  = [number] (const Breakpoint & entry)
     {
         return entry.kind == BreakpointKind::PascalError && entry.pascalSpec.has_value() && entry.pascalSpec->error.value_or (number) == number;
@@ -900,7 +913,7 @@ bool PascalStopMonitor::PollError (const IDebugExpressionContext & context)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PascalStopMonitor::NoteLoad (Word ipc)
+void PascalStopMonitor::NoteLoad (PCodeAddress ipc)
 {
     const PascalInterpreterInfo  & info      = m_machine.GetInterpreter();
     const IPascalMemory          & memory    = m_machine.GetMemory();
@@ -916,7 +929,7 @@ void PascalStopMonitor::NoteLoad (Word ipc)
         return;
     }
 
-    memory.TryPeekCode ((Word) (ipc + 1), operand);
+    memory.TryPeekCode (ipc + 1, operand);
 
     if (opcode == (Byte) PCodeOp::Csp)
     {
@@ -924,7 +937,7 @@ void PascalStopMonitor::NoteLoad (Word ipc)
     }
     else
     {
-        memory.TryPeekDataWord ((Word) (info.segmentCounts + operand * 2), calls);
+        memory.TryPeekSystemWord ((Word) (info.segmentCounts + operand * 2), calls);
         isLoading = calls == 0;
     }
 
@@ -973,18 +986,18 @@ bool PascalStopMonitor::IsLeavingAssembly()
     Word                   pc           = memory.GetPc();
     Word                   to           = 0;
     Byte                   opcode       = 0;
-    bool                   isRead       = IsInAssembly (pc) && memory.TryPeekData (pc, opcode);
+    bool                   isRead       = IsInAssembly (pc) && memory.TryPeekMapped (pc, opcode);
 
 
 
     if (isRead && opcode == kRts)
     {
-        isRead = memory.TryPeekDataWord ((Word) (kStack + (Byte) (memory.GetStackPointer() + 1)), to);
+        isRead = memory.TryPeekSystemWord ((Word) (kStack + (Byte) (memory.GetStackPointer() + 1)), to);
         to++;
     }
     else if (isRead && (opcode == kJmpAbsolute || opcode == kJmpIndirect))
     {
-        isRead = memory.TryPeekDataWord ((Word) (pc + 1), to) && (opcode == kJmpAbsolute || memory.TryPeekDataWord (to, to));
+        isRead = memory.TryPeekMappedWord ((Word) (pc + 1), to) && (opcode == kJmpAbsolute || memory.TryPeekMappedWord (to, to));
     }
     else
     {

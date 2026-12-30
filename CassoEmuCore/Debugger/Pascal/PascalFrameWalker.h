@@ -22,9 +22,9 @@
 struct PascalFrame
 {
     PascalLocation  location;
-    Word            seg        = 0;
-    Word            jtab       = 0;
-    Word            ipc        = 0;
+    PCodeAddress    seg        = 0;
+    PCodeAddress    jtab       = 0;
+    PCodeAddress    ipc        = 0;
     Word            mp         = 0;
     Word            staticLink = 0;
     bool            isCaller   = false;

@@ -130,15 +130,28 @@ public:
     static constexpr int  kMaxSize         = 0x7FFF;     // words in 64K
 
     //  A file variable: its state, and then the block of its disk and the
-    //  buffer variable of a typed one.
-    static constexpr int  kFileStateSize   = 40;
-    static constexpr int  kFileBufferStart = 300;
+    //  buffer variable of a typed one. On the Apple ///, a file with no type has
+    //  the room for a block too.
+    static constexpr int  kFileStateSize         = 40;
+    static constexpr int  kFileBufferStart       = 300;
+    static constexpr int  kApple3FileBufferStart = 550;
 
     PascalTypes();
 
     const PascalType  & Get      (int type) const { return m_types[IsType (type) ? (size_t) type : 0]; }
     bool                IsType   (int type) const { return type >= 0 && type < (int) m_types.size(); }
     size_t              GetCount () const { return m_types.size(); }
+
+    //  Files of the sizes they have on the Apple ///, for every file type made
+    //  after it, TEXT, and INTERACTIVE.
+    void  SetApple3          ();
+    int   GetFileStateSize   () const { return m_isApple3 ? kApple3FileBufferStart : kFileStateSize; }
+    int   GetFileBufferStart () const { return m_isApple3 ? kApple3FileBufferStart : kFileBufferStart; }
+
+    //  The parts of a file's state. The Apple /// has two of them in one word.
+    PascalPart  GetFileEof  () const { return m_isApple3 ? PascalPart { kBoolean, 1, 1, 1 } : PascalPart { kBoolean, 2, 0, 0 }; }
+    PascalPart  GetFileEoln () const { return m_isApple3 ? PascalPart { kBoolean, 1, 0, 1 } : PascalPart { kBoolean, 1, 0, 0 }; }
+    PascalPart  GetFileOpen () const { return PascalPart { kBoolean, m_isApple3 ? 3 : 5, 0, 0 }; }
 
     int   MakeUnknown     (int size);
     int   MakeSubrange    (int base, int first, int last);
@@ -192,4 +205,5 @@ private:
     std::string  GetArrayText (const PascalType & type) const;
 
     std::vector<PascalType>  m_types;
+    bool                     m_isApple3 = false;
 };

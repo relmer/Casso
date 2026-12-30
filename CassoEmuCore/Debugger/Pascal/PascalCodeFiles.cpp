@@ -1,10 +1,8 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalCodeFiles.h"
-#include "Debugger/IDebugTarget.h"
-#include "Devices/Disk/FilePath.h"
+#include "Debugger/Pascal/PascalDiskFiles.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
-#include "Machines/Apple2/Common/VolumeTypes.h"
 
 
 
@@ -18,40 +16,23 @@
 
 void PascalCodeFiles::SetDisks (const std::vector<DebugMountedDisk> & disks)
 {
+    static constexpr Byte  kKinds[] = { PascalVolume::kKindCode };
+
+
+
     m_files.clear();
 
-    for (const DebugMountedDisk & disk : disks)
+    for (const PascalDiskVolume & volume : PascalDiskFiles::Read (disks, kKinds))
     {
-        PascalVolume   volume (disk.sectors);
-        VolumeListing  listing;
-        HRESULT        hr = PascalVolume::IsFound (disk.sectors) ? volume.Enumerate (listing) : E_FAIL;
-
-        if (FAILED (hr))
+        for (const PascalDiskFile & file : volume.files)
         {
-            continue;
-        }
-
-        for (const FileEntry & entry : listing.entries)
-        {
-            FilePayload      payload;
             PascalCodeImage  image;
             std::string      error;
-
-            if (entry.type != PascalVolume::kKindCode)
-            {
-                continue;
-            }
-
-            hr = volume.Read (FilePath::FromName (entry.name), payload);
+            HRESULT          hr    = PascalCodeImage::Read (file.bytes, image, error);
 
             if (SUCCEEDED (hr))
             {
-                hr = PascalCodeImage::Read (payload.bytes, image, error);
-            }
-
-            if (SUCCEEDED (hr))
-            {
-                image.SetSource (listing.volumeName, entry.name, PascalVolume::FromProDosDate (payload.modifiedDate));
+                image.SetSource (volume.name, file.name, file.date);
                 m_files.push_back (std::move (image));
             }
         }

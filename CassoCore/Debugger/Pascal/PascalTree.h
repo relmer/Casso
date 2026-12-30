@@ -355,7 +355,8 @@ public:
 
     std::vector<PascalTreeProcedure>  procedures;
     std::map<int, std::string>        segments;       // identifiers, by number
-    int                               program = -1;   // the index of the outer block, or -1 for a unit alone
+    int                               program  = -1;     // the index of the outer block, or -1 for a unit alone
+    bool                              isApple3 = false;  // its files have the sizes of the Apple ///'s
 
 private:
     std::deque<PascalExpression>      m_expressions;

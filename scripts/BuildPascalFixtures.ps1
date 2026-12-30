@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Compiles each program in UnitTest/Fixtures/Debugger/Pascal with every
-    version of Apple Pascal, in a headless Casso, and copies the listing and
+    version of Apple Pascal, on the Apple II and the Apple ///, in a headless Casso, and copies the listing and
     the code file into the folder of that version. The tests read those files
     and never run a compiler.
 
@@ -47,7 +47,7 @@
 #>
 [CmdletBinding()]
 param (
-    [string[]]$Version = @('1.0', '1.1', '1.2', '1.3'),
+    [string[]]$Version = @('1.0', '1.1', '1.2', '1.3', 'Apple3-1.0', 'Apple3-1.1', 'Apple3-1.2'),
     [string[]]$Program = @(),
     [string]$Cli,
     [switch]$KeepWork,
@@ -96,10 +96,50 @@ $programs = @(
 $systemFiles   = @('SYSTEM.APPLE', 'SYSTEM.PASCAL', 'SYSTEM.MISCINFO', 'SYSTEM.LIBRARY', 'SYSTEM.CHARSET', 'SYSTEM.SYNTAX')
 $compilerFiles = @('SYSTEM.COMPILER')
 
+#  Apple /// Pascal's boot disk has no room for the compiler, so the work disk
+#  has the compiler, the assembler, and the linker, which the system finds on
+#  either drive. 1.2 is two update disks for 1.1.
+$apple3Files       = @('SOS.KERNEL', 'SOS.DRIVER', 'SOS.INTERP', 'SYSTEM.PASCAL', 'SYSTEM.MISCINFO')
+$apple3Compiler    = @('SYSTEM.COMPILER')
+$apple3Linker      = @('SYSTEM.ASSMBLER', 'SYSTEM.LINKER', 'OPCODES.6502', 'ERRORS.6502')
+$apple3SourceDisks = @{
+    'Apple3-1.0' = @('1.0-1', '1.0-2')
+    'Apple3-1.1' = @('1.1-1', '1.1-2')
+    'Apple3-1.2' = @('1.2-update1', '1.2-update2', '1.1-1')
+}
+
+#  The ProDOS types of an Apple /// Pascal text file, code file, and data file.
+$apple3TextType = '$03'
+$apple3CodeType = '$02'
+$apple3DataType = '$05'
+
 #  Where a file comes from. 1.3's APPLE0 image has seven damaged bytes in its
 #  compiler, so the compiler is read from APPLE2, where it is not damaged. The
 #  other versions' compilers are the same on every disk that has one.
 $sourceDisks = @(1, 2, 0, 3)
+
+
+function Test-Apple3
+{
+    param ([string]$PascalVersion)
+
+    return $PascalVersion.StartsWith('Apple3-')
+}
+
+
+function Get-Apple3StockDisk
+{
+    param ([string]$Disk)
+
+    $path = Join-Path $disksDir "apple3-pascal-$Disk.dsk"
+
+    if (-not (Test-Path $path))
+    {
+        throw "$path is not there. Run scripts/FetchStockDisks.ps1."
+    }
+
+    return $path
+}
 
 
 function Get-StockDisk
@@ -139,7 +179,7 @@ function Get-DiskFileNames
 
     $names = foreach ($line in (Invoke-Disk @('list', $Image)))
     {
-        if ("$line" -match '^([A-Z0-9][A-Z0-9./]*)\s+\d+\s')
+        if ("$line" -match '^[ *]?([A-Z0-9][A-Z0-9./]*)\s+(?:\$[0-9A-F]{2}\s+)?\d+\s')
         {
             $Matches[1]
         }
@@ -194,57 +234,167 @@ function New-BootDisk
 }
 
 
+#  Copies files from the version's Apple /// disks to a disk.
+function Copy-Apple3File
+{
+    param ([string]$PascalVersion, [string]$Path, [string[]]$Wanted)
+
+    $temp = "$Path.file"
+
+    foreach ($name in $Wanted)
+    {
+        $source = $apple3SourceDisks[$PascalVersion] | ForEach-Object { Get-Apple3StockDisk $_ } |
+                  Where-Object { (Get-DiskFileNames $_) -contains $name } | Select-Object -First 1
+
+        if (-not $source)
+        {
+            throw "No $PascalVersion disk has $name."
+        }
+
+        $type = if ($apple3Compiler -contains $name -or $name -in 'SYSTEM.ASSMBLER', 'SYSTEM.LINKER') { $apple3CodeType } else { $apple3DataType }
+
+        Invoke-Disk @('get', $source, $name, '--out', $temp) | Out-Null
+        Invoke-Disk @('put', $Path, $temp, '--as', $name, '--type', $type) | Out-Null
+    }
+}
+
+
+#  An Apple /// boot disk with only the files that start Pascal, so it has room
+#  for a listing.
+function New-Apple3BootDisk
+{
+    param ([string]$PascalVersion, [string]$Path)
+
+    $boot     = $apple3SourceDisks[$PascalVersion] | Where-Object { $_ -like '*-1' } | Select-Object -First 1
+    $updates  = @($apple3SourceDisks[$PascalVersion] | Where-Object { $_ -like '*update*' } |
+                  ForEach-Object { Get-DiskFileNames (Get-Apple3StockDisk $_) })
+    $replaced = @($apple3Files | Where-Object { $updates -contains $_ })
+
+    Copy-Item (Get-Apple3StockDisk $boot) $Path
+
+    foreach ($name in (Get-DiskFileNames $Path))
+    {
+        if ($apple3Files -notcontains $name -or $replaced -contains $name)
+        {
+            Invoke-Disk @('delete', $Path, $name) | Out-Null
+        }
+    }
+
+    if ($replaced.Count -gt 0)
+    {
+        Copy-Apple3File $PascalVersion $Path $replaced
+    }
+}
+
+
+#  A work disk for drive 2.
+function New-WorkDisk
+{
+    param ([string]$PascalVersion, [string]$Path)
+
+    if (Test-Path $Path)
+    {
+        Remove-Item $Path
+    }
+
+    $format = if (Test-Apple3 $PascalVersion) { 'prodos' } else { 'pascal' }
+
+    Invoke-Disk @('create', $Path, '--format', $format, '--volume', 'WORK') | Out-Null
+}
+
+
 function Add-TextFile
 {
-    param ([string]$Image, [string]$Source, [string]$Name)
+    param ([string]$PascalVersion, [string]$Image, [string]$Source, [string]$Name)
 
     $temp = "$Image.txt"
     $text = [IO.File]::ReadAllText($Source) -replace "`r`n", "`n"
 
     [IO.File]::WriteAllText($temp, $text, (New-Object Text.ASCIIEncoding))
-    Invoke-Disk @('put', $Image, $temp, '--as', "$Name.TEXT", '--text') | Out-Null
+
+    if (-not (Test-Apple3 $PascalVersion))
+    {
+        Invoke-Disk @('put', $Image, $temp, '--as', "$Name.TEXT", '--text') | Out-Null
+        return
+    }
+
+    #  An Apple /// text file has the same bytes as one on an Apple II Pascal
+    #  disk, so such a disk makes them.
+    $pages = "$Image.pages.dsk"
+
+    New-WorkDisk '1.1' $pages
+    Invoke-Disk @('put', $pages, $temp, '--as', "$Name.TEXT", '--text') | Out-Null
+    Invoke-Disk @('get', $pages, "$Name.TEXT", '--out', $temp) | Out-Null
+    Invoke-Disk @('put', $Image, $temp, '--as', "$Name.TEXT", '--type', $apple3TextType) | Out-Null
 }
 
 
-#  The debugger command that stops when $Text is on the 40-column text screen
-#  at a row's start: a write breakpoint on its last character, with a condition
-#  on the others. Letters are stored as $81 to $9A.
+#  Reads a text file that a Pascal program wrote.
+function Get-TextFile
+{
+    param ([string]$PascalVersion, [string]$Image, [string]$Name, [string]$Path)
+
+    if (-not (Test-Apple3 $PascalVersion))
+    {
+        Invoke-Disk @('get', $Image, $Name, '--text', '--out', $Path) | Out-Null
+        return
+    }
+
+    $temp  = "$Image.txt"
+    $pages = "$Image.pages.dsk"
+
+    New-WorkDisk '1.1' $pages
+    Invoke-Disk @('get', $Image, $Name, '--out', $temp) | Out-Null
+    Invoke-Disk @('put', $pages, $temp, '--as', $Name, '--type', 'TEXT') | Out-Null
+    Invoke-Disk @('get', $pages, $Name, '--text', '--out', $Path) | Out-Null
+}
+
+
+#  The debugger command that stops when $Text is on the text screen at a row's
+#  start: a write breakpoint on its last character, with a condition on the
+#  others. The Apple II's screen has 40 columns, with letters stored as $81 to
+#  $9A. The Apple ///'s has 80, with the odd columns $400 above the even ones.
 function Get-PromptBreakpoint
 {
-    param ([string]$Text, [int]$Row)
+    param ([string]$PascalVersion, [string]$Text, [int]$Row)
 
-    $start = 0x400 + ($Row % 8) * 0x80 + [int][math]::Floor($Row / 8) * 40
-    $last  = $Text.Length - 1
-    $terms = @()
+    $isApple3 = Test-Apple3 $PascalVersion
+    $start    = 0x400 + ($Row % 8) * 0x80 + [int][math]::Floor($Row / 8) * 40
+    $last     = $Text.Length - 1
+    $terms    = @()
 
     for ($i = 0; $i -le $last; $i++)
     {
-        $code = [int][char]::ToUpperInvariant($Text[$i])
-        $code = if ($code -ge 0x40) { ($code -band 0x3F) -bor 0x80 } else { $code -bor 0x80 }
+        $cell = if ($isApple3) { $start + [int][math]::Floor($i / 2) + ($i % 2) * 0x400 } else { $start + $i }
+        $code = [int][char]$(if ($isApple3) { $Text[$i] } else { [char]::ToUpperInvariant($Text[$i]) })
+        $code = if ($code -ge 0x40 -and -not $isApple3) { ($code -band 0x3F) -bor 0x80 } else { $code -bor 0x80 }
 
         if ($Text[$i] -eq ' ')
         {
             continue
         }
 
-        $terms += if ($i -eq $last) { 'VALUE=={0:X2}' -f $code } else { '*{0:X}=={1:X2}' -f ($start + $i), $code }
+        $terms += if ($i -eq $last) { 'VALUE=={0:X2}' -f $code } else { '*{0:X}=={1:X2}' -f $cell, $code }
     }
 
-    return 'BPMW {0:X} IF {1}' -f ($start + $last), ($terms -join ' && ')
+    return 'BPMW {0:X} IF {1}' -f $cell, ($terms -join ' && ')
 }
 
 
 function Get-ScreenText
 {
-    param ([string]$Path)
+    param ([string]$PascalVersion, [string]$Path)
 
-    $bytes = [IO.File]::ReadAllBytes($Path)
-    $rows  = for ($row = 0; $row -lt 24; $row++)
+    $isApple3 = Test-Apple3 $PascalVersion
+    $columns  = if ($isApple3) { 80 } else { 40 }
+    $bytes    = [IO.File]::ReadAllBytes($Path)
+    $rows     = for ($row = 0; $row -lt 24; $row++)
     {
         $start = ($row % 8) * 0x80 + [int][math]::Floor($row / 8) * 40
-        $chars = for ($i = 0; $i -lt 40; $i++)
+        $chars = for ($i = 0; $i -lt $columns; $i++)
         {
-            $code = $bytes[$start + $i] -band 0x7F
+            $cell = if ($isApple3) { $start + [int][math]::Floor($i / 2) + ($i % 2) * 0x400 } else { $start + $i }
+            $code = $bytes[$cell] -band 0x7F
             [char]$(if ($code -lt 0x20) { $code + 0x40 } else { $code })
         }
 
@@ -259,15 +409,17 @@ function Get-ScreenText
 #  the keys typed once it is on the screen.
 function Invoke-Pascal
 {
-    param ([string]$Folder, [string]$BootDisk, [string]$WorkDisk, [object[]]$Steps)
+    param ([string]$PascalVersion, [string]$Folder, [string]$BootDisk, [string]$WorkDisk, [object[]]$Steps)
 
-    $script = Join-Path $Folder 'steps.txt'
-    $screen = Join-Path $Folder 'screen.bin'
-    $lines  = @("BUDGET $promptCycles")
+    $script  = Join-Path $Folder 'steps.txt'
+    $screen  = Join-Path $Folder 'screen.bin'
+    $lines   = @("BUDGET $promptCycles")
+    $machine = if (Test-Apple3 $PascalVersion) { 'Apple3' } else { 'Apple2Plus' }
+    $size    = if (Test-Apple3 $PascalVersion) { '800' } else { '400' }
 
     foreach ($step in $Steps)
     {
-        $lines += 'BPC *', (Get-PromptBreakpoint $step.Prompt $step.Row), 'G', "BSAVE `"$screen`" 400,400"
+        $lines += 'BPC *', (Get-PromptBreakpoint $PascalVersion $step.Prompt $step.Row), 'G', "BSAVE `"$screen`" 400,$size"
 
         if ($step.Keys)
         {
@@ -277,16 +429,16 @@ function Invoke-Pascal
 
     [IO.File]::WriteAllLines($script, $lines)
 
-    $output = & $Cli debug --machine Apple2Plus --disk1 $BootDisk --disk2 $WorkDisk --script $script --write-disks 2>&1
+    $output = & $Cli debug --machine $machine --disk1 $BootDisk --disk2 $WorkDisk --script $script --write-disks 2>&1
 
     if ($LASTEXITCODE -ne 0 -or ($output -match '^Budget at'))
     {
-        $text = if (Test-Path $screen) { Get-ScreenText $screen } else { $output -join "`n" }
+        $text = if (Test-Path $screen) { Get-ScreenText $PascalVersion $screen } else { $output -join "`n" }
 
         throw "A prompt did not appear. The screen was:`n$text"
     }
 
-    return Get-ScreenText $screen
+    return Get-ScreenText $PascalVersion $screen
 }
 
 
@@ -296,6 +448,31 @@ function Get-CompileSteps
 
     $command = @{ Prompt = 'COMMAND:'; Row = 0; Keys = 'C' }
     $end     = @{ Prompt = 'COMMAND:'; Row = 0; Keys = '' }
+
+    if (Test-Apple3 $PascalVersion)
+    {
+        $command.Prompt = $end.Prompt = 'Command:'
+
+        if ($PascalVersion -eq 'Apple3-1.2')
+        {
+            return @($command,
+                     @{ Prompt = 'Compile what text'; Row = 3; Keys = "#5:$Name`r" },
+                     @{ Prompt = 'To what codefile';  Row = 5; Keys = "#5:$Name`r" },
+                     @{ Prompt = 'Listing file';      Row = 7; Keys = "`r" },
+                     $end)
+        }
+
+        $steps = @($command,
+                   @{ Prompt = 'Compile what text'; Row = 1; Keys = "#5:$Name`r" },
+                   @{ Prompt = 'To what codefile';  Row = 2; Keys = "#5:$Name`r" })
+
+        if ($PascalVersion -eq 'Apple3-1.1')
+        {
+            $steps += @{ Prompt = 'Listing file'; Row = 4; Keys = "`r" }
+        }
+
+        return $steps + $end
+    }
 
     if ($PascalVersion -eq '1.3')
     {
@@ -319,6 +496,26 @@ function Get-AssembleSteps
 
     $command = @{ Prompt = 'COMMAND:'; Row = 0; Keys = 'A' }
     $end     = @{ Prompt = 'COMMAND:'; Row = 0; Keys = '' }
+
+    if (Test-Apple3 $PascalVersion)
+    {
+        $command.Prompt = $end.Prompt = 'Command:'
+
+        if ($PascalVersion -eq 'Apple3-1.2')
+        {
+            return @($command,
+                     @{ Prompt = 'Assemble what text'; Row = 3; Keys = "#5:$Name`r" },
+                     @{ Prompt = 'To what codefile';   Row = 5; Keys = "#5:$Name`r" },
+                     @{ Prompt = 'Listing file';       Row = 7; Keys = "`r" },
+                     $end)
+        }
+
+        return @($command,
+                 @{ Prompt = 'Assemble what text'; Row = 1; Keys = "#5:$Name`r" },
+                 @{ Prompt = 'To what codefile';   Row = 2; Keys = "#5:$Name`r" },
+                 @{ Prompt = 'Output file for';    Row = 6; Keys = "`r" },
+                 $end)
+    }
 
     if ($PascalVersion -eq '1.3')
     {
@@ -352,6 +549,30 @@ function Get-LinkSteps
         $Output    = "$Output.CODE"
     }
 
+    if (Test-Apple3 $PascalVersion)
+    {
+        $command.Prompt = $end.Prompt = 'Command:'
+
+        if ($PascalVersion -eq 'Apple3-1.2')
+        {
+            return @($command,
+                     @{ Prompt = 'Link what host file';    Row = 3;  Keys = "#5:$HostName`r" },
+                     @{ Prompt = 'With what library file'; Row = 5;  Keys = "#5:$Library`r" },
+                     @{ Prompt = 'With what library file'; Row = 6;  Keys = "`r" },
+                     @{ Prompt = 'Link map file';          Row = 8;  Keys = "`r" },
+                     @{ Prompt = 'Output code file';       Row = 10; Keys = "#5:$Output`r" },
+                     $end)
+        }
+
+        return @($command,
+                 @{ Prompt = 'Host file';   Row = 9;  Keys = "#5:$HostName`r" },
+                 @{ Prompt = 'Lib file';    Row = 11; Keys = "#5:$Library`r" },
+                 @{ Prompt = 'Lib file';    Row = 13; Keys = "`r" },
+                 @{ Prompt = 'Map file';    Row = 14; Keys = "`r" },
+                 @{ Prompt = 'Output file'; Row = 17; Keys = "#5:$Output`r" },
+                 $end)
+    }
+
     if ($PascalVersion -eq '1.3')
     {
         return @($command,
@@ -382,7 +603,7 @@ function Build-Fixture
     $name     = $Definition.Name
     $upper    = $name.ToUpperInvariant()
     $boot     = Join-Path $Folder 'boot.dsk'
-    $work     = Join-Path $Folder 'work.dsk'
+    $work     = Join-Path $Folder $(if (Test-Apple3 $PascalVersion) { 'work.po' } else { 'work.dsk' })
     $units    = @(if ($Definition.ContainsKey('Units')) { $Definition.Units })
     $texts    = @(if ($Definition.ContainsKey('Texts')) { $Definition.Texts })
     $assembly = if ($Definition.ContainsKey('Assembly')) { $Definition.Assembly } else { $null }
@@ -390,13 +611,18 @@ function Build-Fixture
     $result   = $upper
 
     New-Item -ItemType Directory -Force -Path $Folder | Out-Null
-    Invoke-Disk @('create', $work, '--format', 'pascal', '--volume', 'WORK') | Out-Null
+    New-WorkDisk $PascalVersion $work
+
+    if (Test-Apple3 $PascalVersion)
+    {
+        Copy-Apple3File $PascalVersion $work $(if ($assembly -or $units) { $apple3Compiler + $apple3Linker } else { $apple3Compiler })
+    }
 
     foreach ($file in @($units | ForEach-Object { "$_.pas" }) + $texts + "$name.pas" + @($assembly))
     {
         if ($file)
         {
-            Add-TextFile $work (Join-Path $SourceDir $file) ([IO.Path]::GetFileNameWithoutExtension($file).ToUpperInvariant())
+            Add-TextFile $PascalVersion $work (Join-Path $SourceDir $file) ([IO.Path]::GetFileNameWithoutExtension($file).ToUpperInvariant())
         }
     }
 
@@ -404,17 +630,17 @@ function Build-Fixture
     {
         $library = $unit.ToUpperInvariant()
         Copy-Item $CompileDisk $boot -Force
-        Invoke-Pascal $Folder $boot $work (Get-CompileSteps $PascalVersion $library) | Out-Null
+        Invoke-Pascal $PascalVersion $Folder $boot $work (Get-CompileSteps $PascalVersion $library) | Out-Null
     }
 
     #  The compiler writes the listing to SYSTEM.LST.TEXT on the boot disk.
     Copy-Item $CompileDisk $boot -Force
-    Invoke-Pascal $Folder $boot $work (Get-CompileSteps $PascalVersion $upper) | Out-Null
+    Invoke-Pascal $PascalVersion $Folder $boot $work (Get-CompileSteps $PascalVersion $upper) | Out-Null
 
     #  The decompiler's text doesn't ask for one.
     if ((Get-DiskFileNames $boot) -contains 'SYSTEM.LST.TEXT')
     {
-        Invoke-Disk @('get', $boot, 'SYSTEM.LST.TEXT', '--text', '--out', (Join-Path $OutDir "$name.listing.txt")) | Out-Null
+        Get-TextFile $PascalVersion $boot 'SYSTEM.LST.TEXT' (Join-Path $OutDir "$name.listing.txt")
     }
     elseif (-not $RoundTrip)
     {
@@ -425,7 +651,7 @@ function Build-Fixture
     {
         $library = [IO.Path]::GetFileNameWithoutExtension($assembly).ToUpperInvariant()
         Copy-Item $LinkDisk $boot -Force
-        $screen = Invoke-Pascal $Folder $boot $work (Get-AssembleSteps $PascalVersion $library)
+        $screen = Invoke-Pascal $PascalVersion $Folder $boot $work (Get-AssembleSteps $PascalVersion $library)
 
         if ($screen -notmatch '(?m)^\s*0\s+ERRORS FLAGGED')
         {
@@ -437,7 +663,7 @@ function Build-Fixture
     {
         $result = 'LINKED'
         Copy-Item $LinkDisk $boot -Force
-        Invoke-Pascal $Folder $boot $work (Get-LinkSteps $PascalVersion $upper $library $result) | Out-Null
+        Invoke-Pascal $PascalVersion $Folder $boot $work (Get-LinkSteps $PascalVersion $upper $library $result) | Out-Null
     }
 
     if ((Get-DiskFileNames $work) -notcontains "$result.CODE")
@@ -654,7 +880,7 @@ function Test-RoundTrip
 
         if ($current -eq $name -and $line -match '^USES (\w+);' -and $programs.Count -gt 1)
         {
-            $programs[$current].Add("(*`$U #5:$($Matches[1]).CODE*)")
+            $line = $line.Replace('USES ', "USES (*`$U #5:$($Matches[1]).CODE*) ")
         }
 
         $programs[$current].Add($line)
@@ -744,12 +970,21 @@ try
         $processor = if ($pascal -eq '1.3') { '6502' } else { '6500' }
 
         New-Item -ItemType Directory -Force -Path $folder, $outDir | Out-Null
-        New-BootDisk $pascal $compile ($systemFiles + $compilerFiles)
-        New-BootDisk $pascal $link    ($systemFiles + @('SYSTEM.ASSMBLER', 'SYSTEM.LINKER', "$processor.OPCODES", "$processor.ERRORS"))
+
+        if (Test-Apple3 $pascal)
+        {
+            New-Apple3BootDisk $pascal $compile
+            $link = $compile
+        }
+        else
+        {
+            New-BootDisk $pascal $compile ($systemFiles + $compilerFiles)
+            New-BootDisk $pascal $link    ($systemFiles + @('SYSTEM.ASSMBLER', 'SYSTEM.LINKER', "$processor.OPCODES", "$processor.ERRORS"))
+        }
 
         foreach ($definition in $selected)
         {
-            Write-Host "Apple Pascal ${pascal}: $($definition.Name)"
+            Write-Host "Pascal ${pascal}: $($definition.Name)"
 
             if ($RoundTrip)
             {

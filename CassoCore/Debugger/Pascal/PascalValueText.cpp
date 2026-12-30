@@ -457,7 +457,7 @@ std::string PascalValueText::Format (const PascalTypes & types, int type, std::s
         case PascalType::Kind::Array:        return FormatArray  (types, type, value);
         case PascalType::Kind::Record:       return FormatRecord (types, of, value);
         case PascalType::Kind::Pointer:      return FormatPointer (value[0]);
-        case PascalType::Kind::File:         return (value[kFileIsOpen] & 1) != 0 ? "open" : "closed";
+        case PascalType::Kind::File:         return (value[(size_t) types.GetFileOpen().offset] & 1) != 0 ? "open" : "closed";
         default:                             return FormatWord (value[0]);
     }
 }

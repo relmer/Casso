@@ -295,6 +295,26 @@ int PascalTypes::MakePointer (int target)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalTypes::SetApple3
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalTypes::SetApple3()
+{
+    m_isApple3 = true;
+
+    for (int type : { kText, kInteractive })
+    {
+        m_types[(size_t) type].size = GetFileBufferStart() + Get (kChar).size;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalTypes::MakeFile
 //
 //  An element of -1 is a FILE with no type.
@@ -309,7 +329,7 @@ int PascalTypes::MakeFile (int element)
 
     type.kind = PascalType::Kind::File;
     type.base = element;
-    type.size = IsType (element) ? kFileBufferStart + Get (element).size : kFileStateSize;
+    type.size = IsType (element) ? GetFileBufferStart() + Get (element).size : GetFileStateSize();
     return Add (std::move (type));
 }
 

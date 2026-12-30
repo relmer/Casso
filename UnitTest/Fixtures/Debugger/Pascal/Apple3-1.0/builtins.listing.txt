@@ -1,0 +1,235 @@
+     1   1    1:D     1 (*$S+,L+*)
+     2   1    1:D     1 PROGRAM BUILTINS;
+     3   1    1:D     3 CONST BLOCKSIZE = 512;
+     4   1    1:D     3       MINUS = -300;
+     5   1    1:D     3       SMALL = -3;
+     6   1    1:D     3       ONEHALF = -0.5;
+     7   1    1:D     3       GREETING = 'HELLO';
+     8   1    1:D     3 TYPE LETTERS = SET OF CHAR;
+     9   1    1:D     3      WORDS = SET OF 0..40;
+    10   1    1:D     3      BLOCK = PACKED ARRAY[0..511] OF CHAR;
+    11   1    1:D     3      SHORT = STRING[10];
+    12   1    1:D     3      POINT = RECORD
+    13   1    1:D     3                X, Y : INTEGER
+    14   1    1:D     3              END;
+    15   1    1:D     3      POINTER = ^POINT;
+    16   1    1:D     3 VAR I, J, K : INTEGER;
+    17   1    1:D     6     R, S : REAL;
+    18   1    1:D    10     B, C : BOOLEAN;
+    19   1    1:D    12     CH, DH : CHAR;
+    20   1    1:D    14     A, D : STRING;
+    21   1    1:D    96     N : SHORT;
+    22   1    1:D   102     L, M : INTEGER[9];
+    23   1    1:D   110     BUFFER : BLOCK;
+    24   1    1:D   366     BYTES : PACKED ARRAY[0..9] OF 0..255;
+    25   1    1:D   371     HEAP : ^INTEGER;
+    26   1    1:D   372     P, Q : POINTER;
+    27   1    1:D   374     U, V : POINT;
+    28   1    1:D   378     E, F : LETTERS;
+    29   1    1:D   410     W, X : WORDS;
+    30   1    1:D   416     DATA : FILE OF INTEGER;
+    31   1    1:D   967     NOTES : TEXT;
+    32   1    1:D  1518     RAW : FILE;
+    33   1    1:D  2068 
+    34   1    2:D     1 PROCEDURE STRINGS;
+    35   1    2:0     0 BEGIN
+    36   1    2:1     0   A := GREETING;
+    37   1    2:1    12   D := CONCAT (A, ', ', 'WORLD', A);
+    38   1    2:1    64   I := LENGTH (D);
+    39   1    2:1    70   I := POS ('L', D);
+    40   1    2:1    83   J := POS (A, D);
+    41   1    2:1    94   N := COPY (D, 1, 5);
+    42   1    2:1   109   A := COPY (CONCAT (N, D), I, LENGTH (N));
+    43   1    2:1   150   DELETE (D, 2, 3);
+    44   1    2:1   157   INSERT ('XY', D, 2);
+    45   1    2:1   169   INSERT (N, D, I + 1);
+    46   1    2:1   180   STR (I, N);
+    47   1    2:1   192   A[1] := 'Z';
+    48   1    2:1   198   CH := A[1];
+    49   1    2:1   205   A[2] := D[I];
+    50   1    2:1   215   B := A = D;
+    51   1    2:1   223   B := A <> 'ABC';
+    52   1    2:1   235   C := (A < D) OR (A <= D) AND NOT (A > 'A') OR (A >= N);
+    53   1    2:1   264   A := '';
+    54   1    2:1   271   A := 'Q';
+    55   1    2:1   276   A := CONCAT ('B', '''', N);
+    56   1    2:1   313   WRITELN ('STRINGS ', D, ' ', N, ' ', A)
+    57   1    2:0   394 END;
+    58   1    2:0   406 
+    59   1    3:D     1 PROCEDURE NUMBERS;
+    60   1    3:0     0 BEGIN
+    61   1    3:1     0   I := MINUS;
+    62   1    3:1     6   J := SMALL;
+    63   1    3:1    12   K := -7;
+    64   1    3:1    16   I := -J;
+    65   1    3:1    20   I := J * MINUS + SMALL;
+    66   1    3:1    33   I := ABS (I) + SQR (J) - 128 - 127 + 32767 - MAXINT;
+    67   1    3:1    54   R := ONEHALF;
+    68   1    3:1    64   S := -R;
+    69   1    3:1    73   R := ABS (S) + SQR (R) - 1;
+    70   1    3:1    91   R := I;
+    71   1    3:1    97   R := I + S;
+    72   1    3:1   108   R := S - I * J;
+    73   1    3:1   121   R := I / J;
+    74   1    3:1   130   R := S / (R + 1.0) * 2;
+    75   1    3:1   153   I := TRUNC (R) + ROUND (S);
+    76   1    3:1   168   J := (I DIV 3 + 1) * (I MOD 3 - (4 - I));
+    77   1    3:1   183   B := ODD (I);
+    78   1    3:1   186   C := NOT B;
+    79   1    3:1   190   B := B = C;
+    80   1    3:1   196   B := B <> C;
+    81   1    3:1   202   B := B < C;
+    82   1    3:1   208   B := (I = 3) AND (J <> 4) OR (I < 5) AND ((J > 6) OR (I <= 7)) AND (J >= 8);
+    83   1    3:1   233   B := (R = S) OR (R <> 1.0) OR (R < S) OR (R > S) OR (R <= S) OR (R >= I);
+    84   1    3:1   301   CH := 'A';
+    85   1    3:1   304   DH := SUCC (CH);
+    86   1    3:1   309   DH := PRED (CH);
+    87   1    3:1   314   I := ORD (CH);
+    88   1    3:1   317   CH := CHR (I + 1);
+    89   1    3:1   322   B := CH = DH;
+    90   1    3:1   327   B := CH <= 'Z';
+    91   1    3:1   332   B := P = NIL;
+    92   1    3:1   339   B := P <> Q;
+    93   1    3:1   348   S := PWROFTEN (2) - I;
+    94   1    3:1   358   WRITELN ('NUMBERS ', I, ' ', J:5, ' ', R:8:2, ' ', S:12, ' ', CH, ' ', DH:3)
+    95   1    3:0   504 END;
+    96   1    3:0   516 
+    97   1    4:D     1 PROCEDURE LONGS;
+    98   1    4:0     0 BEGIN
+    99   1    4:1     0   L := 100000;
+   100   1    4:1    34   M := -L;
+   101   1    4:1    52   M := L * 3 + M DIV 7 - 40000;
+   102   1    4:1   122   I := TRUNC (M - L);
+   103   1    4:1   142   B := L < M;
+   104   1    4:1   159   B := L = 5;
+   105   1    4:1   176   STR (L, A);
+   106   1    4:1   188   M := I;
+   107   1    4:1   202   L := M;
+   108   1    4:1   216   WRITELN ('LONGS ', L, ' ', M:14, ' ', A, ' ', L + M)
+   109   1    4:0   349 END;
+   110   1    4:0   362 
+   111   1    5:D     1 PROCEDURE SETS;
+   112   1    5:0     0 BEGIN
+   113   1    5:1     0   E := ['A'..'Z', '0'];
+   114   1    5:1    23   F := E - ['B'..'D', CH];
+   115   1    5:1    53   F := E * F + [CH..'Z'];
+   116   1    5:1    77   B := CH IN E;
+   117   1    5:1    87   B := CH IN ['A', 'E', 'I', 'O', 'U'];
+   118   1    5:1   106   B := I IN [1, 3, 5..9];
+   119   1    5:1   114   B := E = F;
+   120   1    5:1   130   B := E <= F;
+   121   1    5:1   146   B := E >= [];
+   122   1    5:1   157   B := E <> [CH];
+   123   1    5:1   169   W := [];
+   124   1    5:1   177   W := [I, J..K, 40];
+   125   1    5:1   200   X := W - [3];
+   126   1    5:1   216   B := I IN W;
+   127   1    5:1   226   WRITELN ('SETS ', ORD (B))
+   128   1    5:0   261 END;
+   129   1    5:0   274 
+   130   1    6:D     1 PROCEDURE STORAGE;
+   131   1    6:D     1 VAR MARKER : ^INTEGER;
+   132   1    6:0     0 BEGIN
+   133   1    6:1     0   MARK (HEAP);
+   134   1    6:1     5   NEW (P);
+   135   1    6:1    11   NEW (Q);
+   136   1    6:1    17   P^.X := 1;
+   137   1    6:1    24   P^.Y := P^.X + 1;
+   138   1    6:1    34   Q^ := P^;
+   139   1    6:1    42   U := Q^;
+   140   1    6:1    50   V := U;
+   141   1    6:1    58   B := U = V;
+   142   1    6:1    69   B := U <> P^;
+   143   1    6:1    80   U.X := V.Y;
+   144   1    6:1    86   WITH P^ DO
+   145   1    6:2    91     BEGIN
+   146   1    6:3    91       X := Y;
+   147   1    6:3    97       WITH Q^ DO
+   148   1    6:4   102         Y := X
+   149   1    6:2   103     END;
+   150   1    6:1   106   RELEASE (HEAP);
+   151   1    6:1   111   MARKER := HEAP;
+   152   1    6:1   116   I := MEMAVAIL;
+   153   1    6:1   120   FILLCHAR (BUFFER, SIZEOF (BUFFER), ' ');
+   154   1    6:1   129   FILLCHAR (BUFFER[10], 5, 'X');
+   155   1    6:1   141   FILLCHAR (BUFFER[I MOD 8 + 9], 5, CHR (0));
+   156   1    6:1   157   MOVELEFT (BUFFER[0], BUFFER[20], 10);
+   157   1    6:1   176   MOVERIGHT (BUFFER, BUFFER[100], 100);
+   158   1    6:1   190   MOVELEFT (A[1], BUFFER, LENGTH (A));
+   159   1    6:1   203   I := SCAN (100, = 'X', BUFFER);
+   160   1    6:1   214   I := SCAN (-50, <> CH, BUFFER[60]);
+   161   1    6:1   231   WRITELN ('STORAGE ', I)
+   162   1    6:0   269 END;
+   163   1    6:0   282 
+   164   1    7:D     1 PROCEDURE FILES;
+   165   1    7:0     0 BEGIN
+   166   1    7:1     0   REWRITE (DATA, 'WORK.DATA');
+   167   1    7:1    22   FOR I := 1 TO 5 DO
+   168   1    7:2    33     BEGIN
+   169   1    7:3    33       DATA^ := I * I;
+   170   1    7:3    40       PUT (DATA)
+   171   1    7:2    48     END;
+   172   1    7:1    55   CLOSE (DATA, LOCK);
+   173   1    7:1    64   RESET (DATA, 'WORK.DATA');
+   174   1    7:1    86   I := 0;
+   175   1    7:1    89   WHILE NOT EOF (DATA) DO
+   176   1    7:2   100     BEGIN
+   177   1    7:3   100       I := I + DATA^;
+   178   1    7:3   108       GET (DATA)
+   179   1    7:2   116     END;
+   180   1    7:1   118   SEEK (DATA, 2);
+   181   1    7:1   127   GET (DATA);
+   182   1    7:1   135   J := DATA^;
+   183   1    7:1   141   RESET (DATA);
+   184   1    7:1   149   CLOSE (DATA, PURGE);
+   185   1    7:1   158   REWRITE (NOTES, 'WORK.TEXT');
+   186   1    7:1   180   WRITELN (NOTES, 'ONE ', I);
+   187   1    7:1   214   WRITE (NOTES, '12 34.5 X');
+   188   1    7:1   235   WRITE (NOTES, CHR (13));
+   189   1    7:1   245   CLOSE (NOTES, LOCK);
+   190   1    7:1   254   RESET (NOTES, 'WORK.TEXT');
+   191   1    7:1   276   READLN (NOTES, A);
+   192   1    7:1   295   READ (NOTES, I, R);
+   193   1    7:1   315   READ (NOTES, CH, DH);
+   194   1    7:1   335   READLN (NOTES);
+   195   1    7:1   343   B := EOLN (NOTES);
+   196   1    7:1   353   B := EOF (NOTES);
+   197   1    7:1   363   CLOSE (NOTES, PURGE);
+   198   1    7:1   372   (*$I-*)
+   199   1    7:1   372   RESET (RAW, 'NONE.DATA');
+   200   1    7:1   392   I := IORESULT;
+   201   1    7:1   396   RESET (RAW, 'SYSTEM.LIBRARY');
+   202   1    7:1   421   (*$I+*)
+   203   1    7:1   421   J := BLOCKREAD (RAW, BUFFER, 1);
+   204   1    7:1   442   J := BLOCKREAD (RAW, BUFFER, 1, 2);
+   205   1    7:1   460   IF BLOCKWRITE (RAW, BUFFER, 0, 2) <> 0 THEN I := -1;
+   206   1    7:1   484   CLOSE (RAW);
+   207   1    7:1   493   WRITELN ('FILES ', I, ' ', J, ' ', A)
+   208   1    7:0   570 END;
+   209   1    7:0   586 
+   210   1    8:D     1 PROCEDURE DEVICES;
+   211   1    8:0     0 BEGIN
+   212   1    8:1     0   UNITCLEAR (1);
+   213   1    8:1     3   UNITWRITE (1, BUFFER, 0);
+   214   1    8:1    12   UNITWRITE (1, BUFFER[8], 0, 0, 1);
+   215   1    8:1    26   UNITREAD (4, BUFFER, 512, 2);
+   216   1    8:1    37   UNITREAD (4, BUFFER, BLOCKSIZE);
+   217   1    8:1    48   B := UNITBUSY (1);
+   218   1    8:1    53   UNITWAIT (1);
+   219   1    8:1    56   GOTOXY (0, 10);
+   220   1    8:1    61   PAGE (OUTPUT);
+   221   1    8:1    71   TIME (I, J);
+   222   1    8:1    77   WRITE (OUTPUT, 'DEVICES');
+   223   1    8:1    96   WRITELN (OUTPUT, ' ', ORD (B))
+   224   1    8:0   124 END;
+   225   1    8:0   136 
+   226   1    1:0     0 BEGIN
+   227   1    1:1     0   STRINGS;
+   228   1    1:1    40   NUMBERS;
+   229   1    1:1    42   LONGS;
+   230   1    1:1    44   SETS;
+   231   1    1:1    46   STORAGE;
+   232   1    1:1    48   FILES;
+   233   1    1:1    50   DEVICES;
+   234   1    1:1    52   WRITELN ('BUILTINS DONE')
+   235   1    1:0    85 END.

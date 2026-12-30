@@ -61,6 +61,14 @@ variable of the program. In the condition of any other breakpoint, a register or
 a symbol comes before a Pascal variable with the same identifier. A condition
 with no value stops the machine once, with the reason.
 
+## Apple ///
+
+`pascal` prints "Apple /// Pascal 1.0", "1.1", or "1.2" as the interpreter. An
+address in banked memory is `BANK<n>:$<address>` in `pascal segments` and in the
+panes, as elsewhere in the debugger. In JSON a segment's `first` and `last` are
+the 6502's addresses, and `firstBank` and `lastBank` are the banks. A file on a
+SOS disk in a folder is `<VOLUME>:<FOLDER>/<FILE>`.
+
 ## Labels
 
 "Label <identifier>..." on the menus of the source view, the P-code pane,

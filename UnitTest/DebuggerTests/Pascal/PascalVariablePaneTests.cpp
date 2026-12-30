@@ -96,12 +96,13 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("0"), snapshot->watches[1].value);
         }
 
-        //  The memory a pane's edit writes on a 128K system is main memory.
+        //  The memory a pane's edit writes on a 128K system is main memory, and on the
+        //  Apple /// it is a bank.
         TEST_METHOD (An_edit_in_a_pane_writes_the_variable)
         {
-            for (bool is128K : { false, true })
+            for (const PascalInterpreterTable::Row * row : PascalVariableRig::GetLayouts())
             {
-                PascalVariableRig                      rig (5, is128K);
+                PascalVariableRig                      rig (5, *row);
                 PascalPaneWindow                       window;
                 std::shared_ptr<DebuggerViewSnapshot>  snapshot = window.MakeSnapshot (rig.session);
                 std::vector<DebuggerAction>            actions;
@@ -192,7 +193,7 @@ namespace DebuggerTests
 
         TEST_METHOD (With_no_listing_the_words_are_listed)
         {
-            PascalVariableRig  rig (5, false, false);
+            PascalVariableRig  rig (5, PascalImageBuilder::GetRow (PascalVersion::Apple2_13), false);
 
 
 
@@ -203,7 +204,7 @@ namespace DebuggerTests
         //  mapped, which on a 128K system can be the other bank.
         TEST_METHOD (A_128K_systems_variables_are_in_the_view)
         {
-            PascalVariableRig                  rig (5, true);
+            PascalVariableRig                  rig (5, PascalImageBuilder::GetRow (PascalVersion::Apple2_13, true));
             std::shared_ptr<const PascalView>  view    = rig.session.GetPascalView();
             MockDebugTarget                    empty;
             PascalWatchContext                 context (*view, 0, *rig.session.GetPascalSources(), empty);

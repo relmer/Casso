@@ -1,0 +1,318 @@
+     1   1    1:D     1 (*$S+,L+*)
+     2   1    1:D     1 PROGRAM LAYOUTS;
+     3   1    1:D     3 TYPE BITS3 = 0..7;
+     4   1    1:D     3      WIDE = 0..4095;
+     5   1    1:D     3      DAYS = (MON, TUE, WED, THU, FRI);
+     6   1    1:D     3      DAYSET = SET OF DAYS;
+     7   1    1:D     3      TITLE = STRING[5];
+     8   1    1:D     3      LONG = INTEGER[8];
+     9   1    1:D     3      ROW = PACKED ARRAY[0..2] OF BITS3;
+    10   1    1:D     3      PAIR = RECORD
+    11   1    1:D     3               LEFT, RIGHT : INTEGER;
+    12   1    1:D     3               NAMES : ARRAY[1..2] OF TITLE
+    13   1    1:D     3             END;
+    14   1    1:D     3      SHORTREC = PACKED RECORD
+    15   1    1:D     3                   A : 0..7;
+    16   1    1:D     3                   B : 0..3
+    17   1    1:D     3                 END;
+    18   1    1:D     3      MIXED = PACKED RECORD
+    19   1    1:D     3                A : 0..7;
+    20   1    1:D     3                B : 0..3;
+    21   1    1:D     3                C : INTEGER;
+    22   1    1:D     3                D : 0..255;
+    23   1    1:D     3                E : 0..15;
+    24   1    1:D     3                F : BOOLEAN;
+    25   1    1:D     3                G : REAL;
+    26   1    1:D     3                H : CHAR;
+    27   1    1:D     3                I : -3..3;
+    28   1    1:D     3                J : 0..3;
+    29   1    1:D     3                K : TITLE;
+    30   1    1:D     3                L : 0..4095;
+    31   1    1:D     3                M : 0..31;
+    32   1    1:D     3                N : DAYSET;
+    33   1    1:D     3                O : ROW;
+    34   1    1:D     3                P : SHORTREC;
+    35   1    1:D     3                Q, R : BITS3;
+    36   1    1:D     3                S : DAYS
+    37   1    1:D     3              END;
+    38   1    1:D     3      VARIANT = PACKED RECORD
+    39   1    1:D     3                  A : 0..7;
+    40   1    1:D     3                  CASE TAG : BOOLEAN OF
+    41   1    1:D     3                    TRUE : (B : 0..7; C : CHAR);
+    42   1    1:D     3                    FALSE : (D : INTEGER; E : BITS3)
+    43   1    1:D     3                END;
+    44   1    1:D     3      UNTAGGED = RECORD
+    45   1    1:D     3                   A : INTEGER;
+    46   1    1:D     3                   CASE DAYS OF
+    47   1    1:D     3                     MON, TUE : (B, C : INTEGER);
+    48   1    1:D     3                     WED : (D : REAL);
+    49   1    1:D     3                     THU, FRI : ()
+    50   1    1:D     3                 END;
+    51   1    1:D     3      WIDETAG = PACKED RECORD
+    52   1    1:D     3                  A : 0..7;
+    53   1    1:D     3                  CASE T : INTEGER OF
+    54   1    1:D     3                    1 : (B : 0..3);
+    55   1    1:D     3                    2 : (C : REAL)
+    56   1    1:D     3                END;
+    57   1    1:D     3      LATETAG = PACKED RECORD
+    58   1    1:D     3                  A : 0..7;
+    59   1    1:D     3                  B : 0..3;
+    60   1    1:D     3                  CASE T : WIDE OF
+    61   1    1:D     3                    1 : (C : 0..3; D : BOOLEAN; E : INTEGER)
+    62   1    1:D     3                END;
+    63   1    1:D     3      EDGES = PACKED RECORD
+    64   1    1:D     3                A : 0..32767;
+    65   1    1:D     3                B : BOOLEAN;
+    66   1    1:D     3                C : SET OF 3..7;
+    67   1    1:D     3                D : 'A'..'Z';
+    68   1    1:D     3                E : ^INTEGER;
+    69   1    1:D     3                F : BOOLEAN
+    70   1    1:D     3              END;
+    71   1    1:D     3 VAR ONE, TWO, THREE : INTEGER;
+    72   1    1:D     6     MIX : MIXED;
+    73   1    1:D    22     VAR1, VAR2 : VARIANT;
+    74   1    1:D    28     BARE : UNTAGGED;
+    75   1    1:D    31     PAIRS : ARRAY[MON..WED] OF PAIR;
+    76   1    1:D    55     PACK3 : PACKED ARRAY[1..12] OF BITS3;
+    77   1    1:D    58     PACK12 : PACKED ARRAY[0..3] OF 0..4095;
+    78   1    1:D    62     PACKSET : PACKED ARRAY[0..6] OF DAYSET;
+    79   1    1:D    65     PACKGRID : PACKED ARRAY[1..3, 0..19] OF BOOLEAN;
+    80   1    1:D    71     PACKREC : PACKED ARRAY[0..2] OF SHORTREC;
+    81   1    1:D    74     WIDESET : SET OF 0..100;
+    82   1    1:D    81     LONG1 : INTEGER[1];
+    83   1    1:D    83     LONG4 : INTEGER[4];
+    84   1    1:D    85     LONG5 : INTEGER[5];
+    85   1    1:D    88     LONG9 : INTEGER[9];
+    86   1    1:D    92     LONG36 : INTEGER[36];
+    87   1    1:D   102     REALS : ARRAY[0..19] OF REAL;
+    88   1    1:D   142     RAW : FILE;
+    89   1    1:D   692     KEYS : INTERACTIVE;
+    90   1    1:D  1243     PEOPLE : FILE OF PAIR;
+    91   1    1:D  1801     CHARS : SET OF CHAR;
+    92   1    1:D  1817     TAG1 : WIDETAG;
+    93   1    1:D  1821     TAG2 : LATETAG;
+    94   1    1:D  1824     EDGE : EDGES;
+    95   1    1:D  1828     CODES : PACKED RECORD
+    96   1    1:D  1828               A, B : 'A'..'Z';
+    97   1    1:D  1828               C : BOOLEAN;
+    98   1    1:D  1828               D : 0..127;
+    99   1    1:D  1828               E : BOOLEAN;
+   100   1    1:D  1828               F : CHAR
+   101   1    1:D  1828             END;
+   102   1    1:D  1830     CAPITALS : PACKED ARRAY[1..4] OF 'A'..'Z';
+   103   1    1:D  1832     SEVENS : PACKED ARRAY[1..4] OF 0..127;
+   104   1    1:D  1834     BYTES : PACKED ARRAY[0..4] OF 0..255;
+   105   1    1:D  1837     BYCHAR : ARRAY['A'..'E'] OF INTEGER;
+   106   1    1:D  1842     BYFLAG : ARRAY[BOOLEAN] OF CHAR;
+   107   1    1:D  1844     LAST : INTEGER;
+   108   1    1:D  1845 
+   109   1    2:D     3 FUNCTION SCALED (FIRST, SECOND : INTEGER; BY : REAL) : REAL;
+   110   1    2:D     7 VAR WORK : REAL;
+   111   1    2:D     9     MORE : INTEGER;
+   112   1    2:0     0 BEGIN
+   113   1    2:1     0   MORE := FIRST - SECOND;
+   114   1    2:1     5   WORK := MORE * BY;
+   115   1    2:1    16   SCALED := WORK
+   116   1    2:0    18 END;
+   117   1    2:0    36 
+   118   1    3:D     1 PROCEDURE COPIES (S1, S2 : TITLE; M : SHORTREC; VAR V1, V2 : TITLE;
+   119   1    3:D     6                   N : INTEGER; X : REAL; L : LONG; D : DAYSET;
+   120   1    3:D    13                   C : CHAR; P : PAIR; B : BOOLEAN; W : ROW);
+   121   1    3:D    33 VAR K1, K2 : INTEGER;
+   122   1    3:D    35     T : TITLE;
+   123   1    3:D    38     H : 0..9;
+   124   1    3:0     0 BEGIN
+   125   1    3:1     0   K1 := 101;
+   126   1    3:1    28   K2 := 102;
+   127   1    3:1    31   T := 'LOCAL';
+   128   1    3:1    43   H := 7;
+   129   1    3:1    49   S1[1] := 'X';
+   130   1    3:1    55   V1 := S2;
+   131   1    3:1    60   V2 := T;
+   132   1    3:1    65   N := N + 1;
+   133   1    3:1    70   M.B := 2;
+   134   1    3:1    79   P.RIGHT := 77;
+   135   1    3:1    82   W[1] := 6;
+   136   1    3:1    96   L := L + 1;
+   137   1    3:1   119   IF B AND (C = 'C') AND (WED IN D) THEN
+   138   1    3:2   131     LAST := N;
+   139   1    3:1   135   X := X * 2.0
+   140   1    3:0   141 END;
+   141   1    3:0   164 
+   142   1    4:D     1 PROCEDURE NESTED (OUTERARG : INTEGER);
+   143   1    4:D     2 VAR A, B : INTEGER;
+   144   1    4:D     4 
+   145   1    5:D     3   FUNCTION DEEPER (INNERARG : INTEGER) : INTEGER;
+   146   1    5:D     4   VAR A : INTEGER;
+   147   1    5:0     0   BEGIN
+   148   1    5:1     0     A := INNERARG + B;
+   149   1    5:1     7     DEEPER := A + OUTERARG + ONE
+   150   1    5:0    12   END;
+   151   1    5:0    28 
+   152   1    4:0     0 BEGIN
+   153   1    4:1     0   A := 5;
+   154   1    4:1     3   B := 6;
+   155   1    4:1     6   LAST := DEEPER (7)
+   156   1    4:0     7 END;
+   157   1    4:0    26 
+   158   1    6:D     1 PROCEDURE FILLREALS;
+   159   1    6:0     0 BEGIN
+   160   1    6:1     0   REALS[0] := 0.0;
+   161   1    6:1    16   REALS[1] := -1.5;
+   162   1    6:1    33   REALS[2] := 1.0E10;
+   163   1    6:1    50   REALS[3] := 1.25E-5;
+   164   1    6:1    66   REALS[4] := 123456.0;
+   165   1    6:1    82   REALS[5] := 99999.5;
+   166   1    6:1    98   REALS[6] := 100000.0;
+   167   1    6:1   114   REALS[7] := 999999.0;
+   168   1    6:1   130   REALS[8] := 0.1;
+   169   1    6:1   146   REALS[9] := 0.09;
+   170   1    6:1   162   REALS[10] := 3.14159265;
+   171   1    6:1   178   REALS[11] := -2.0E-20;
+   172   1    6:1   195   REALS[12] := 1.0;
+   173   1    6:1   212   REALS[13] := 40.0;
+   174   1    6:1   228   REALS[14] := 1234.5678;
+   175   1    6:1   244   REALS[15] := 1.0E37;
+   176   1    6:1   260   REALS[16] := 0.333333333;
+   177   1    6:1   276   REALS[17] := 9.999996;
+   178   1    6:1   292   REALS[18] := 1000000.0;
+   179   1    6:1   308   REALS[19] := -0.5
+   180   1    6:0   316 END;
+   181   1    6:0   338 
+   182   1    7:D     1 PROCEDURE SHOWREALS;
+   183   1    7:D     1 VAR I : INTEGER;
+   184   1    7:0     0 BEGIN
+   185   1    7:1     0   FOR I := 0 TO 19 DO WRITELN (I, '=', REALS[I], '.')
+   186   1    7:0    69 END;
+   187   1    7:0    90 
+   188   1    8:D     1 PROCEDURE FILLMIX;
+   189   1    8:0     0 BEGIN
+   190   1    8:1     0   WITH MIX DO
+   191   1    8:2     0     BEGIN
+   192   1    8:3     0       A := 5;
+   193   1    8:3     9       B := 2;
+   194   1    8:3    18       C := -1234;
+   195   1    8:3    24       D := 200;
+   196   1    8:3    37       E := 9;
+   197   1    8:3    46       F := TRUE;
+   198   1    8:3    52       G := 0.5;
+   199   1    8:3    62       H := 'H';
+   200   1    8:3    65       I := -2;
+   201   1    8:3    75       J := 1;
+   202   1    8:3    81       K := 'KAY';
+   203   1    8:3    91       L := 4000;
+   204   1    8:3   101       M := 21;
+   205   1    8:3   110       N := [TUE, FRI];
+   206   1    8:3   119       O[0] := 1;
+   207   1    8:3   133       O[1] := 2;
+   208   1    8:3   147       O[2] := 3;
+   209   1    8:3   161       P.A := 6;
+   210   1    8:3   170       P.B := 1;
+   211   1    8:3   179       Q := 4;
+   212   1    8:3   188       R := 3;
+   213   1    8:3   197       S := THU
+   214   1    8:2   201     END
+   215   1    8:0   203 END;
+   216   1    8:0   216 
+   217   1    9:D     1 PROCEDURE FILLREST;
+   218   1    9:D     1 VAR I : INTEGER;
+   219   1    9:0     0 BEGIN
+   220   1    9:1     0   VAR1.A := 3;
+   221   1    9:1     9   VAR1.TAG := TRUE;
+   222   1    9:1    15   VAR1.B := 5;
+   223   1    9:1    24   VAR1.C := 'V';
+   224   1    9:1    30   VAR2.A := 1;
+   225   1    9:1    39   VAR2.TAG := FALSE;
+   226   1    9:1    45   VAR2.D := 4321;
+   227   1    9:1    50   VAR2.E := 6;
+   228   1    9:1    59   BARE.A := 11;
+   229   1    9:1    62   BARE.B := 12;
+   230   1    9:1    65   BARE.C := 13;
+   231   1    9:1    68   PAIRS[TUE].LEFT := 21;
+   232   1    9:1    80   PAIRS[TUE].RIGHT := 22;
+   233   1    9:1    90   PAIRS[TUE].NAMES[1] := 'ONE';
+   234   1    9:1   116   PAIRS[TUE].NAMES[2] := 'TWO';
+   235   1    9:1   142   FOR I := 1 TO 12 DO PACK3[I] := I MOD 8;
+   236   1    9:1   178   FOR I := 0 TO 3 DO PACK12[I] := I * 1000;
+   237   1    9:1   215   FOR I := 0 TO 6 DO PACKSET[I] := [TUE];
+   238   1    9:1   247   PACKSET[4] := [MON, FRI];
+   239   1    9:1   261   FOR I := 0 TO 19 DO
+   240   1    9:2   272     BEGIN
+   241   1    9:3   272       PACKGRID[1, I] := ODD (I);
+   242   1    9:3   291       PACKGRID[2, I] := I > 9;
+   243   1    9:3   312       PACKGRID[3, I] := I = 17
+   244   1    9:2   330     END;
+   245   1    9:1   340   FOR I := 0 TO 2 DO
+   246   1    9:2   351     BEGIN
+   247   1    9:3   351       PACKREC[I].A := I + 1;
+   248   1    9:3   368       PACKREC[I].B := I
+   249   1    9:2   378     END;
+   250   1    9:1   390   WIDESET := [1, 50, 98..100];
+   251   1    9:1   413   CHARS := ['A'..'C', 'Z']
+   252   1    9:0   416 END;
+   253   1    9:0   458 
+   254   1   10:D     1 PROCEDURE FILLEDGES;
+   255   1   10:0     0 BEGIN
+   256   1   10:1     0   TAG1.A := 5;
+   257   1   10:1     7   TAG1.T := 2;
+   258   1   10:1    11   TAG1.C := 3.5;
+   259   1   10:1    22   TAG2.A := 4;
+   260   1   10:1    32   TAG2.B := 3;
+   261   1   10:1    42   TAG2.T := 1;
+   262   1   10:1    54   TAG2.C := 2;
+   263   1   10:1    64   TAG2.D := TRUE;
+   264   1   10:1    71   TAG2.E := -7;
+   265   1   10:1    76   EDGE.A := 12345;
+   266   1   10:1    90   EDGE.B := TRUE;
+   267   1   10:1    97   EDGE.C := [4, 6];
+   268   1   10:1   107   EDGE.D := 'Q';
+   269   1   10:1   117   NEW (EDGE.E);
+   270   1   10:1   123   EDGE.E^ := 1970;
+   271   1   10:1   130   EDGE.F := TRUE;
+   272   1   10:1   137   CODES.A := 'Y';
+   273   1   10:1   147   CODES.B := 'Z';
+   274   1   10:1   157   CODES.C := TRUE;
+   275   1   10:1   164   CODES.D := 99;
+   276   1   10:1   174   CODES.E := TRUE;
+   277   1   10:1   181   CODES.F := 'F';
+   278   1   10:1   188   CAPITALS[1] := 'C';
+   279   1   10:1   205   CAPITALS[2] := 'A';
+   280   1   10:1   222   CAPITALS[3] := 'P';
+   281   1   10:1   239   CAPITALS[4] := 'S';
+   282   1   10:1   256   SEVENS[1] := 77;
+   283   1   10:1   273   SEVENS[2] := 78;
+   284   1   10:1   290   BYTES[0] := 200;
+   285   1   10:1   306   BYTES[1] := 201;
+   286   1   10:1   322   BYTES[4] := 204;
+   287   1   10:1   338   BYCHAR['C'] := 303;
+   288   1   10:1   353   BYFLAG[TRUE] := 'T'
+   289   1   10:0   364 END;
+   290   1   10:0   378 
+   291   1   11:D     1 PROCEDURE FILLLONGS;
+   292   1   11:0     0 BEGIN
+   293   1   11:1     0   LONG1 := 7;
+   294   1   11:1    14   LONG4 := -1234;
+   295   1   11:1    31   LONG5 := 12345;
+   296   1   11:1    47   LONG9 := -987654321;
+   297   1   11:1   107   LONG36 := 123456789012345678901234567890123456
+   298   1   11:0   109 END;
+   299   1   11:0   308 
+   300   1    1:0     0 BEGIN
+   301   1    1:1     0   ONE := 1;
+   302   1    1:1    38   TWO := 2;
+   303   1    1:1    41   THREE := 3;
+   304   1    1:1    44   LAST := 99;
+   305   1    1:1    48   FILLREALS;
+   306   1    1:1    50   FILLMIX;
+   307   1    1:1    52   FILLREST;
+   308   1    1:1    54   FILLEDGES;
+   309   1    1:1    56   FILLLONGS;
+   310   1    1:1    58   REALS[4] := SCALED (9, 4, 1.5);
+   311   1    1:1    80   COPIES ('FIRST', 'NEXT', PACKREC[1], PAIRS[TUE].NAMES[1],
+   312   1    1:1   121           PAIRS[TUE].NAMES[2], 40, 2.5, LONG5, [MON, WED], 'C',
+   313   1    1:1   155           PAIRS[TUE], TRUE, MIX.O);
+   314   1    1:1   168   NESTED (8);
+   315   1    1:1   171   SHOWREALS;
+   316   1    1:1   173   WRITELN ('LAST=', LAST, ' LONG=', LONG36);
+   317   1    1:1   247   WRITELN ('LAYOUTS DONE')
+   318   1    1:0   279 END.

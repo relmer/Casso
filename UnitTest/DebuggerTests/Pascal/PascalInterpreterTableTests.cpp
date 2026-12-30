@@ -53,7 +53,8 @@ namespace DebuggerTests
 
         TEST_METHOD (Every_version_has_a_row_and_a_text)
         {
-            static constexpr PascalVersion  kVersions[] = { PascalVersion::Apple2_10, PascalVersion::Apple2_11, PascalVersion::Apple2_12, PascalVersion::Apple2_13 };
+            static constexpr PascalVersion  kVersions[] = { PascalVersion::Apple2_10, PascalVersion::Apple2_11, PascalVersion::Apple2_12, PascalVersion::Apple2_13,
+                                                             PascalVersion::Apple3_10, PascalVersion::Apple3_11, PascalVersion::Apple3_12 };
             std::set<std::string>           texts;
 
 
@@ -150,7 +151,7 @@ namespace DebuggerTests
             Assert::IsTrue   (info.version == PascalVersion::Unknown);
             Assert::AreEqual (kTable,        info.opcodeTable);
             Assert::AreEqual (kFetch,        info.fetch);
-            Assert::AreEqual ((Word) 0,      info.secondFetch);
+            Assert::AreEqual ((Word) 0,      info.otherFetches[0]);
             Assert::AreEqual ((Word) 0x61C0, info.error);
             Assert::AreEqual ((Word) 0x6400, info.loader);
             Assert::AreEqual ((Word) 0x5D9E, info.segmentTable);

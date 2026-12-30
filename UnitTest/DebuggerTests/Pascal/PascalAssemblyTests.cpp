@@ -76,8 +76,15 @@ namespace DebuggerTests
                 //  With two steps, the first ends at the call and the other in it.
                 Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 2, false, error));
                 Assert::IsFalse (rig.PollAt (rig.row.info.fetch));
+                enter = rig.builder.MapCode (enter);
                 Assert::IsFalse (rig.PollAt ((Word) (enter + 1)), L"inside the procedure");
-                Assert::IsTrue  (rig.PollAt (enter));
+
+                //  The interpreter's code is at the same address in another bank.
+                rig.builder.MapInterpreter();
+                Assert::AreEqual (!row.info.IsApple3(), rig.PollAt (enter));
+
+                rig.builder.MapCode (rig.builder.GetEnter (rig.program, 2));
+                Assert::AreEqual (row.info.IsApple3(), rig.PollAt (enter));
                 Assert::IsTrue  (rig.monitor.GetStop().assembly.has_value());
                 Assert::AreEqual (2, rig.monitor.GetStop().assembly->procedure);
             }

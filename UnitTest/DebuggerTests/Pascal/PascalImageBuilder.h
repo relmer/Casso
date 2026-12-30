@@ -99,6 +99,19 @@ public:
     //  The segment with its first byte at `first`, in the interpreter's table
     //  with one active call. Returns the value SEG has for it.
     Word  LoadSegment    (const BuiltSegment & segment, Word first);
+
+    //  The extension bytes of the frames and of the segments loaded after it, on
+    //  the Apple ///, with the machine's banks. Called before PutInterpreter.
+    void  SetExtensions  (Byte data, Byte code, int banks);
+
+    //  Maps what the 6502 has at an address of code, and the interpreter again.
+    //  MapCode returns the address the 6502 has it at.
+    Word  MapCode        (Word address);
+    void  MapInterpreter ();
+
+    //  An address of code, as the debugger has it.
+    PCodeAddress  GetCode (Word address) const { return PascalAddress::Make (m_codeExtension, address); }
+
     Word  GetJtab        (Word seg, int procedure) const;
     Word  GetEnter       (Word seg, int procedure) const;
     void  SetCount       (int segment, Word count);
@@ -109,11 +122,19 @@ public:
     void  Run            (Word seg, int procedure, int offset, Word mp);
     void  Push           (Word value);
 
+    void  PokeSystem     (Word address, Word value);
     void  PokeData       (Word address, Word value);
     void  PokeCode       (Word address, Byte value);
     Word  PeekCode       (Word address) const;
 
 private:
+    static constexpr int  kDefaultBanks = 3;     // of a 128K Apple ///
+
+    void  PokeAt         (const DebugAddress & address, Byte value);
+
     MockDebugTarget              & m_target;
     const PascalInterpreterInfo    m_info;
+    Byte                           m_interpreterBank = 0;
+    Byte                           m_dataExtension   = 0;
+    Byte                           m_codeExtension   = 0;
 };

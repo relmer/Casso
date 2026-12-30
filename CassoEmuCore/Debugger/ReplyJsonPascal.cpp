@@ -176,12 +176,24 @@ JsonValue ReplyJson::MakePascal (const PascalData & data)
     case PascalData::Part::Segments:
         for (const PascalSegmentView & segment : data.view->segments)
         {
-            rows.push_back (JsonValue (Members { { "number", MakeNumber (segment.number) },
-                                                 { "name",   MakeString (segment.name) },
-                                                 { "file",   MakeString (segment.file) },
-                                                 { "first",  MakeNumber (segment.first) },
-                                                 { "last",   MakeNumber (segment.last) },
-                                                 { "hash",   MakeString (segment.code->hash) } }));
+            DebugAddress  first = PascalAddress::GetDebugAddress (segment.first);
+            DebugAddress  last  = PascalAddress::GetDebugAddress (segment.last);
+            Members       row   = { { "number", MakeNumber (segment.number) },
+                                    { "name",   MakeString (segment.name) },
+                                    { "file",   MakeString (segment.file) },
+                                    { "first",  MakeNumber (first.GetAddress()) },
+                                    { "last",   MakeNumber (last.GetAddress()) },
+                                    { "hash",   MakeString (segment.code->hash) } };
+
+
+
+            if (!first.IsCurrentView())
+            {
+                row.emplace_back ("firstBank", MakeNumber (first.GetBank()));
+                row.emplace_back ("lastBank",  MakeNumber (last.GetBank()));
+            }
+
+            rows.push_back (JsonValue (std::move (row)));
         }
 
         members.emplace_back ("segments", JsonValue (std::move (rows)));

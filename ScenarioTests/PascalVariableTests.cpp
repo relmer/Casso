@@ -86,19 +86,30 @@ public:
 
             rig.RunTo (rig.FindLine ("WRITELN ('LAYOUTS DONE')"));
             rig.Check (system, kLayouts);
-            screen = rig.guest.GetScreen();
+            screen = "\n" + rig.guest.GetScreen();
 
             //  A real is as WRITELN has it, which puts a blank before one that
-            //  isn't negative.
+            //  isn't negative. The Apple ///'s has an exponent in every real.
             for (int i = 0; i < kReals; i++)
             {
                 std::string   value = rig.GetValue (std::format ("REALS[{}]", i).c_str());
                 std::string   shown = std::format ("{}={}{}.", i, value.starts_with ('-') ? "" : " ", value);
                 std::wstring  label = system.GetLabel() + L" " + TextEncoding::NarrowToWide (shown + "\n" + screen);
+                std::string   start = std::format ("\n{}=", i);
+                size_t        at    = screen.find (start);
 
 
 
-                Assert::IsTrue (screen.contains (shown), label.c_str());
+                Assert::AreNotEqual (std::string::npos, at, label.c_str());
+
+                if (system.IsApple3())
+                {
+                    Assert::AreEqual (std::format ("{:.5e}", std::stod (value)), std::format ("{:.5e}", std::stod (screen.substr (at + start.size()))), label.c_str());
+                }
+                else
+                {
+                    Assert::IsTrue (screen.contains (shown), label.c_str());
+                }
             }
         }
     }
@@ -197,4 +208,45 @@ public:
             Assert::IsTrue (rig.guest.GetScreen().contains ("TWO WORDS 1200"), TextEncoding::NarrowToWide (rig.guest.GetScreen()).c_str());
         }
     }
+
+    //  EOF and EOLN of a watch, before each line that has the program's. The
+    //  numbers of the program overflow before it uses files, so the calls
+    //  before the one of FILES are passed over.
+    static void CheckFileState (const PascalSystem & system)
+    {
+        constexpr int    kToFiles = 8;     // from the call of NUMBERS to the call of FILES
+        ListingRig       rig   (system, "builtins");
+        std::wstring     label = system.GetLabel();
+        PascalRegisters  registers;
+        std::string      end;
+
+
+
+        rig.RunTo (rig.FindLine ("  NUMBERS;"));
+        Assert::IsTrue (rig.guest.rig.session.GetPascal().GetMachine().TryGetRegisters (registers));
+        rig.guest.rig.RunOk (std::format ("PASCAL SET IPC {:04X}", (Word) registers.ipc + kToFiles));
+
+        rig.RunTo (rig.FindLine ("I := I + DATA^"));
+        rig.Check (system, { { "EOF (DATA)", "FALSE" }, { "DATA^", "1" } });
+        rig.RunTo (rig.FindLine ("SEEK (DATA, 2)"));
+        rig.Check (system, { { "EOF (DATA)", "TRUE" } });
+
+        rig.RunTo (rig.FindLine ("B := EOLN (NOTES)"));
+        end = rig.GetValue ("EOLN (NOTES)");
+        rig.RunTo (rig.FindLine ("B := EOF (NOTES)"));
+        Assert::AreEqual (end, rig.GetValue ("B"), label.c_str());
+        end = rig.GetValue ("EOF (NOTES)");
+        rig.RunTo (rig.FindLine ("CLOSE (NOTES, PURGE)"));
+        Assert::AreEqual (end, rig.GetValue ("B"), label.c_str());
+    }
+
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_10)         { CheckFileState (s_kPascalSystems[0]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_11)         { CheckFileState (s_kPascalSystems[1]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_12)         { CheckFileState (s_kPascalSystems[2]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_12_128K)    { CheckFileState (s_kPascalSystems[3]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_13)         { CheckFileState (s_kPascalSystems[4]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Pascal_13_128K)    { CheckFileState (s_kPascalSystems[5]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Apple3_Pascal_10)  { CheckFileState (s_kPascalSystems[6]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Apple3_Pascal_11)  { CheckFileState (s_kPascalSystems[7]); }
+    TEST_METHOD (The_end_of_a_file_is_the_programs_on_Apple3_Pascal_12)  { CheckFileState (s_kPascalSystems[8]); }
 };

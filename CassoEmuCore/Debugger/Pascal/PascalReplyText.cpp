@@ -270,7 +270,7 @@ void PascalReplyText::FormatSegments (const PascalData & data, Lines & outLines)
 
     for (const PascalSegmentView & segment : data.view->segments)
     {
-        outLines.push_back (std::format ("{:2}  {:<11}  ${:04X}-${:04X}  {}", segment.number, segment.name, segment.first, (Word) (segment.last + 1),
+        outLines.push_back (std::format ("{:2}  {:<11}  {}-${:04X}  {}", segment.number, segment.name, PascalAddress::Format (segment.first), PascalAddress::GetDebugAddress (segment.last + 1).GetAddress(),
                                          segment.file.empty() ? std::string ("not on a mounted disk") : segment.file));
     }
 }

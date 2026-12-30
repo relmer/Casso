@@ -942,18 +942,32 @@ void PascalDebugger::FillFrames (PascalView & ioView)
 void PascalDebugger::FillData (PascalView & ioView)
 {
     constexpr size_t                    kSpaceBytes = 0xC000;
+    constexpr size_t                    kBankBytes  = 0x8000;
     std::shared_ptr<std::vector<Byte>>  data;
+    bool                                isRead      = false;
 
 
 
-    if (!ioView.interpreter.is128K)
+    if (ioView.interpreter.is128K)
     {
-        return;
+        data   = std::make_shared<std::vector<Byte>> (kSpaceBytes);
+        isRead = m_memory.TryPeekDataSpan (0, *data);
+    }
+    else if (ioView.interpreter.IsApple3())
+    {
+        //  An extension byte selects two banks, and the last bank a machine has can
+        //  be the first of them.
+        data             = std::make_shared<std::vector<Byte>> (kBankBytes * 2);
+        ioView.extension = m_memory.GetExtension (ioView.interpreter.mp);
+        isRead           = m_memory.TryPeekDataSpan (0, std::span (*data).first (kBankBytes));
+
+        if (isRead && !m_memory.TryPeekDataSpan ((Word) kBankBytes, std::span (*data).last (kBankBytes)))
+        {
+            data->resize (kBankBytes);
+        }
     }
 
-    data = std::make_shared<std::vector<Byte>> (kSpaceBytes);
-
-    if (m_memory.TryPeekDataSpan (0, *data))
+    if (isRead)
     {
         ioView.data = data;
     }

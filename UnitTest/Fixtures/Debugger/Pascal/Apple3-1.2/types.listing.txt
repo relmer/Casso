@@ -1,0 +1,164 @@
+     1   1    1:D     1 (*$S+,L+*)
+     2   1    1:D     1 PROGRAM TYPES;
+     3   1    1:D     3 CONST NAMELEN = 12;
+     4   1    1:D     3       LOW = -5;
+     5   1    1:D     3 TYPE COLOR = (RED, GREEN, BLUE, WHITE);
+     6   1    1:D     3      SMALL = 0..15;
+     7   1    1:D     3      COLORS = SET OF COLOR;
+     8   1    1:D     3      NAME = STRING[NAMELEN];
+     9   1    1:D     3      VECTOR = ARRAY[1..5] OF INTEGER;
+    10   1    1:D     3      GRID = ARRAY[0..2, 1..4] OF INTEGER;
+    11   1    1:D     3      LETTERS = PACKED ARRAY[0..7] OF CHAR;
+    12   1    1:D     3      FLAGS = PACKED ARRAY[0..15] OF BOOLEAN;
+    13   1    1:D     3      KIND = (CIRCLE, OBLONG);
+    14   1    1:D     3      FIGURE = RECORD
+    15   1    1:D     3                 TITLE : NAME;
+    16   1    1:D     3                 CASE WHAT : KIND OF
+    17   1    1:D     3                   CIRCLE : (RADIUS : REAL);
+    18   1    1:D     3                   OBLONG : (WIDTH, HEIGHT : INTEGER)
+    19   1    1:D     3               END;
+    20   1    1:D     3      PACKDATE = PACKED RECORD
+    21   1    1:D     3                   MONTH : 0..12;
+    22   1    1:D     3                   DAY : 0..31;
+    23   1    1:D     3                   YEAR : 0..100
+    24   1    1:D     3                 END;
+    25   1    1:D     3      LINK = ^NODE;
+    26   1    1:D     3      NODE = RECORD
+    27   1    1:D     3               VALUE : INTEGER;
+    28   1    1:D     3               NEXT : LINK
+    29   1    1:D     3             END;
+    30   1    1:D     3 VAR WHOLE : INTEGER;
+    31   1    1:D     4     HUGE : INTEGER[12];
+    32   1    1:D     8     RATIO : REAL;
+    33   1    1:D    10     READY : BOOLEAN;
+    34   1    1:D    11     LETTER : CHAR;
+    35   1    1:D    12     TITLE : NAME;
+    36   1    1:D    19     HUE : COLOR;
+    37   1    1:D    20     NIBBLE : SMALL;
+    38   1    1:D    21     PALETTE : COLORS;
+    39   1    1:D    22     DIGITS : SET OF CHAR;
+    40   1    1:D    38     SCORES : VECTOR;
+    41   1    1:D    43     TABLE : GRID;
+    42   1    1:D    55     WORD8 : LETTERS;
+    43   1    1:D    59     BITS : FLAGS;
+    44   1    1:D    60     SHAPE : FIGURE;
+    45   1    1:D    70     TODAY : PACKDATE;
+    46   1    1:D    71     HEAD : LINK;
+    47   1    1:D    72     NOTES : FILE OF INTEGER;
+    48   1    1:D   623     PRINTED : TEXT;
+    49   1    1:D  1174 
+    50   1    2:D     1 PROCEDURE SWAP (VAR A, B : INTEGER);
+    51   1    2:D     3 VAR T : INTEGER;
+    52   1    2:0     0 BEGIN
+    53   1    2:1     0   T := A;
+    54   1    2:1     4   A := B;
+    55   1    2:1     8   B := T
+    56   1    2:0     9 END;
+    57   1    2:0    24 
+    58   1    3:D     3 FUNCTION FACT (N : INTEGER) : INTEGER;
+    59   1    3:0     0 BEGIN
+    60   1    3:1     0   IF N <= 1 THEN
+    61   1    3:2     5     FACT := 1
+    62   1    3:1     5   ELSE
+    63   1    3:2    10     FACT := N * FACT (N - 1)
+    64   1    3:0    14 END;
+    65   1    3:0    34 
+    66   1    4:D     1 PROCEDURE OUTER (DEPTH : INTEGER);
+    67   1    4:D     2 VAR LEVEL : INTEGER;
+    68   1    4:D     3     TAG : NAME;
+    69   1    4:D    10 
+    70   1    5:D     1   PROCEDURE INNER (STEP : INTEGER);
+    71   1    5:D     2   VAR LOCAL : INTEGER;
+    72   1    5:0     0   BEGIN
+    73   1    5:1     0     LOCAL := LEVEL + STEP;
+    74   1    5:1     7     LEVEL := LOCAL * 2;
+    75   1    5:1    13     WHOLE := WHOLE + LOCAL;
+    76   1    5:1    18     IF STEP > 0 THEN INNER (STEP - 1)
+    77   1    5:0    26   END;
+    78   1    5:0    40 
+    79   1    4:0     0 BEGIN
+    80   1    4:1     0   LEVEL := DEPTH;
+    81   1    4:1     3   TAG := 'OUTER';
+    82   1    4:1    15   INNER (2);
+    83   1    4:1    18   WRITELN (TAG, ' ', LEVEL)
+    84   1    4:0    57 END;
+    85   1    4:0    70 
+    86   1    6:D     1 PROCEDURE BUILDLIST (COUNT : INTEGER);
+    87   1    6:D     2 VAR I : INTEGER;
+    88   1    6:D     3     ITEM : LINK;
+    89   1    6:0     0 BEGIN
+    90   1    6:1     0   HEAD := NIL;
+    91   1    6:1     3   FOR I := 1 TO COUNT DO
+    92   1    6:2    14     BEGIN
+    93   1    6:3    14       NEW (ITEM);
+    94   1    6:3    19       ITEM^.VALUE := I * I;
+    95   1    6:3    24       ITEM^.NEXT := HEAD;
+    96   1    6:3    30       HEAD := ITEM
+    97   1    6:2    30     END
+    98   1    6:0    33 END;
+    99   1    6:0    54 
+   100   1    7:D     1 PROCEDURE SHOWLIST;
+   101   1    7:D     1 VAR ITEM : LINK;
+   102   1    7:0     0 BEGIN
+   103   1    7:1     0   ITEM := HEAD;
+   104   1    7:1     4   WHILE ITEM <> NIL DO
+   105   1    7:2     9     WITH ITEM^ DO
+   106   1    7:3    12       BEGIN
+   107   1    7:4    12         WRITE (VALUE, ' ');
+   108   1    7:4    33         ITEM := NEXT
+   109   1    7:3    33       END;
+   110   1    7:1    39   WRITELN
+   111   1    7:0    39 END;
+   112   1    7:0    62 
+   113   1    8:D     1 PROCEDURE FILLARRAYS;
+   114   1    8:D     1 VAR I, J : INTEGER;
+   115   1    8:0     0 BEGIN
+   116   1    8:1     0   FOR I := 1 TO 5 DO SCORES[I] := I * 10;
+   117   1    8:1    32   FOR I := 0 TO 2 DO
+   118   1    8:2    43     FOR J := 1 TO 4 DO
+   119   1    8:3    54       TABLE[I, J] := I * 10 + J;
+   120   1    8:1    90   WORD8 := 'PASCAL  ';
+   121   1    8:1   105   WORD8[7] := '!';
+   122   1    8:1   113   FOR I := 0 TO 15 DO BITS[I] := ODD (I)
+   123   1    8:0   134 END;
+   124   1    8:0   162 
+   125   1    1:0     0 BEGIN
+   126   1    1:1     0   WHOLE := LOW;
+   127   1    1:1    30   HUGE := 123456789012;
+   128   1    1:1    88   HUGE := HUGE + 1;
+   129   1    1:1   111   RATIO := 3.25;
+   130   1    1:1   122   RATIO := RATIO * 2.0 + WHOLE;
+   131   1    1:1   140   READY := TRUE;
+   132   1    1:1   143   LETTER := 'Q';
+   133   1    1:1   146   TITLE := 'CASSO';
+   134   1    1:1   158   TITLE := CONCAT (TITLE, ' ', 'II');
+   135   1    1:1   201   HUE := BLUE;
+   136   1    1:1   204   NIBBLE := 9;
+   137   1    1:1   210   PALETTE := [RED, BLUE];
+   138   1    1:1   216   IF HUE IN PALETTE THEN PALETTE := PALETTE + [WHITE];
+   139   1    1:1   234   DIGITS := ['0'..'9'];
+   140   1    1:1   251   READY := LETTER IN DIGITS;
+   141   1    1:1   260   FILLARRAYS;
+   142   1    1:1   262   WITH SHAPE DO
+   143   1    1:2   262     BEGIN
+   144   1    1:3   262       TITLE := 'BOX';
+   145   1    1:3   272       WHAT := OBLONG;
+   146   1    1:3   275       WIDTH := 30;
+   147   1    1:3   278       HEIGHT := 40
+   148   1    1:2   278     END;
+   149   1    1:1   281   TODAY.MONTH := 12;
+   150   1    1:1   290   TODAY.DAY := 30;
+   151   1    1:1   299   TODAY.YEAR := 82;
+   152   1    1:1   308   SWAP (SCORES[1], SCORES[5]);
+   153   1    1:1   330   WHOLE := WHOLE + FACT (5);
+   154   1    1:1   339   OUTER (3);
+   155   1    1:1   342   BUILDLIST (4);
+   156   1    1:1   345   SHOWLIST;
+   157   1    1:1   347   REWRITE (PRINTED, 'CONSOLE:');
+   158   1    1:1   368   WRITELN (PRINTED, TITLE, ' ', RATIO);
+   159   1    1:1   411   CLOSE (PRINTED);
+   160   1    1:1   420   WRITELN (WHOLE, ' ', HUGE, ' ', ORD (HUE), ' ', NIBBLE);
+   161   1    1:1   509   WRITELN (TODAY.MONTH, '/', TODAY.DAY, '/', TODAY.YEAR);
+   162   1    1:1   579   WRITELN (SHAPE.TITLE, ' ', SHAPE.WIDTH * SHAPE.HEIGHT);
+   163   1    1:1   622   WRITELN ('TYPES DONE')
+   164   1    1:0   652 END.

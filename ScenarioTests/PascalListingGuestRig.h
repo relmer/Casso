@@ -21,7 +21,8 @@ struct PascalListingGuestRig
 {
     using Values = std::vector<std::pair<const char *, const char *>>;
 
-    static constexpr const char  * kFile = "program.lst";
+    static constexpr const char  * kFile         = "program.lst";
+    static constexpr uint64_t      kBudgetCycles = 400'000'000;
 
     PascalGuestRig            guest;
     WatchHandlers             watches;
@@ -37,6 +38,7 @@ struct PascalListingGuestRig
 
 
         guest.rig.session.AddHandler (&watches);
+        guest.rig.session.SetBudget (kBudgetCycles);
         AssertSucceeded (guest.rig.files.WriteAllText (guest.rig.session.GetHostFiles().ResolvePath (kFile), text), L"the listing is not written");
         guest.rig.RunOk (std::string ("PASCAL LISTING ") + kFile);
 
@@ -64,6 +66,7 @@ struct PascalListingGuestRig
         guest.rig.RunOk (std::format ("BP PASCAL {}:{}", kFile, line));
         guest.rig.RunOk ("G");
         guest.rig.RunOk ("BPC *");
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (guest.rig.session.GetLastStopReason() != StopReason::Budget, TextEncoding::NarrowToWide (guest.GetScreen()).c_str());
         Microsoft::VisualStudio::CppUnitTestFramework::Assert::AreEqual (line, guest.rig.session.GetPascalView()->frames.front().line, TextEncoding::NarrowToWide (guest.GetScreen()).c_str());
     }
 

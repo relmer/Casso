@@ -49,8 +49,7 @@ struct CWatchFrame
 //  bit field's bytes as read) are what an edit needs to make its bytes.
 //
 //  A row of a Pascal variable has the program's `declarations`, with
-//  its type in them, and `storage` is every byte of its words. `space` is the
-//  memory an edit is written to, empty for the one the CPU has mapped.
+//  its type in them, and `storage` is every byte of its words.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,7 +68,6 @@ struct CWatchRow
     uint32_t                                   bitOffset    = 0;
     uint32_t                                   bitSize      = 0;
     std::vector<Byte>                          storage;
-    std::string                                space;
     std::shared_ptr<const PascalDeclarations>  declarations;
     bool                                       isMissing    = false;   // the value is optimized out, not live here or not available
     std::string                                detail;   // where a value not live here is live, for the row's tip

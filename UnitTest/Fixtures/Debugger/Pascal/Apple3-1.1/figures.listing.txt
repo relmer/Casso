@@ -1,0 +1,32 @@
+     1   1    1:D     1 (*$S+,L+*)
+     2   1    1:D     1 UNIT FIGURES;
+     3   1    1:D     1 
+     4   7    1:D     1 INTERFACE
+     5   7    1:D     1 
+     6   7    1:D     1 TYPE POINT = RECORD
+     7   7    1:D     1                X, Y : INTEGER
+     8   7    1:D     1              END;
+     9   7    1:D     1 VAR ORIGIN : POINT;
+    10   7    1:D     3     MOVES : INTEGER;
+    11   7    1:D     4 
+    12   7    2:D     1 PROCEDURE PLACE (VAR P : POINT; NEWX, NEWY : INTEGER);
+    13   7    3:D     3 FUNCTION DISTANCE (P, Q : POINT) : INTEGER;
+    14   7    3:D     9 
+    15   7    1:D     9 IMPLEMENTATION
+    16   7    1:D     4 
+    17   7    1:D     4 VAR LASTMOVE : INTEGER;
+    18   7    1:D     5 
+    19   7    2:D     1 PROCEDURE PLACE;
+    20   7    2:0     0 BEGIN
+    21   7    2:1     0   P.X := NEWX;
+    22   7    2:1     5   P.Y := NEWY;
+    23   7    2:1     8   MOVES := MOVES + 1;
+    24   7    2:1    16   LASTMOVE := NEWX + NEWY
+    25   7    2:0    17 END;
+    26   7    2:0    34 
+    27   7    3:D     3 FUNCTION DISTANCE;
+    28   7    3:0     0 BEGIN
+    29   7    3:1     0   DISTANCE := ABS (P.X - Q.X) + ABS (P.Y - Q.Y) + LASTMOVE - LASTMOVE
+    30   7    3:0    23 END;
+    31   7    3:0    42 
+    32   1    1:0     0 END.

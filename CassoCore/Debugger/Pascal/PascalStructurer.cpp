@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalStructurer.h"
+#include "Debugger/Pascal/PascalType.h"
 
 #include "Debugger/Pascal/PascalRoutine.h"
 
@@ -240,6 +241,13 @@ void PascalStructurer::TrimFiles()
         if (call.arguments[0]->kind != PascalExpression::Kind::Variable)
         {
             break;
+        }
+
+        //  The third version of Apple's compiler for the Apple /// marks its files
+        //  as version 1.3 for the Apple II does, so the two differ only in the size.
+        if (call.arguments[1]->kind == PascalExpression::Kind::Variable && call.arguments[1]->cell.offset - call.arguments[0]->cell.offset == PascalTypes::kApple3FileBufferStart)
+        {
+            m_tree.isApple3 = true;
         }
 
         m_procedure.files.push_back ({ call.arguments[0]->cell.offset, words });

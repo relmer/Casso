@@ -97,13 +97,23 @@ PascalWatchContext::PascalWatchContext (const PascalView & view, size_t frame, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalWatchContext::GetSpace
+//  PascalWatchContext::GetTarget
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const char * PascalWatchContext::GetSpace() const
+CByteTarget PascalWatchContext::GetTarget (Word address) const
 {
-    return m_view.interpreter.is128K ? "MAIN" : "";
+    DebugAddress  at     = PascalAddress::GetDebugAddress (PascalAddress::Make (m_view.extension, address));
+    CByteTarget   target = { .address = at.GetAddress(), .space = at.GetWord() };
+
+
+
+    if (m_view.interpreter.is128K)
+    {
+        target.space = "MAIN";
+    }
+
+    return target;
 }
 
 
@@ -343,7 +353,7 @@ bool PascalWatchContext::TryDeref (const PascalPlace & pointer, PascalPlace & ou
         return false;
     }
 
-    if (address < kHeapFirst || end > m_view.registers.np)
+    if (address < m_view.interpreter.GetHeapFirst() || end > m_view.registers.np)
     {
         outError = std::format ("${:04X} is outside the heap.", address);
         return false;

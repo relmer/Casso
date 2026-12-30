@@ -218,7 +218,7 @@ std::vector<DebuggerAction> WatchEdits::GetCEditActions (const CWatchRow & row, 
                           :                                  "P";
 
         actions.push_back (target.isRegister ? MemoryActions::GetSetRegister (name, (Word) value, mode)
-                                             : MemoryActions::GetEnterByte (target.address, value, mode, row.space));
+                                             : MemoryActions::GetEnterByte (target.address, value, mode, target.space));
     }
 
     return actions;

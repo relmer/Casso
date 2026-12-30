@@ -25,8 +25,8 @@ struct PascalSegmentView
     int                                       number = 0;
     std::string                               name;
     std::string                               file;      // VOLUME:FILE, or empty
-    Word                                      first  = 0;
-    Word                                      last   = 0;
+    PCodeAddress                              first  = 0;
+    PCodeAddress                              last   = 0;
     std::shared_ptr<const PascalCodeSegment>  code;
 };
 
@@ -78,8 +78,10 @@ struct PascalView
     std::vector<PascalSegmentView>         segments;
 
     //  On a 128K system, main memory below $C000, which has the variables. The
-    //  CPU can have auxiliary memory mapped there at a stop.
+    //  CPU can have auxiliary memory mapped there at a stop. On the Apple ///, the
+    //  extended memory with the variables, and its extension byte.
     std::shared_ptr<const std::vector<Byte>>  data;
+    Byte                                      extension = 0;
 
     const PascalSegmentView *  FindSegment (int number) const
     {

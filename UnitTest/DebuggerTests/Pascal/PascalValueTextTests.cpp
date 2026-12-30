@@ -218,7 +218,7 @@ namespace DebuggerTests
 
 
             CheckFormat (types, PascalTypes::kText, "closed", value);
-            value[PascalValueText::kFileIsOpen] = 1;
+            value[(size_t) types.GetFileOpen().offset] = 1;
             CheckFormat (types, PascalTypes::kText, "open", value);
         }
 

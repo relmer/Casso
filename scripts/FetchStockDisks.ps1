@@ -15,7 +15,7 @@
     ProDOS, so it is not committed either.
 
     Commercial disks of third parties, Gutenberg, Jr., the Wizardry disks and
-    Zork I, and the Apple Pascal disks are fetched outside the tree, into
+    Zork I, and the disks of Apple Pascal and Apple /// Pascal are fetched outside the tree, into
     `%USERPROFILE%\Downloads\Casso\TestDisks` or the folder CASSO_TEST_DISKS is
     set to, where the scenario cases read them.
 
@@ -395,6 +395,81 @@ $assets = @(
        Size      = 143360
        Sha1      = '10D2187111A1CCAB8ED5B8141DB81329E3E30768'
        Desc      = 'Apple Pascal 1.3, APPLE3: utilities disk' },
+
+    #  Apple /// Pascal, for the same cases and script. The 1.0 boot disk's Filer is
+    #  damaged, which no case runs. 1.2 is 1.1's disks with the files of its two
+    #  update disks.
+    @{ RepoName  = 'apple3-pascal-1.0-1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.0Disk1BadFiler.dsk'
+       Size      = 143360
+       Sha1      = 'FF2C0DC39967B1DDD5DD1DD769DD11D8D916D0E8'
+       Desc      = 'Apple /// Pascal 1.0, PASCAL1: boot disk' },
+
+    @{ RepoName  = 'apple3-pascal-1.0-2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.0Disk2.dsk'
+       Size      = 143360
+       Sha1      = '31796584AEC644164E7A38C409E5386BDA9D4573'
+       Desc      = 'Apple /// Pascal 1.0, PASCAL2' },
+
+    @{ RepoName  = 'apple3-pascal-1.0-3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.0Disk3.dsk'
+       Size      = 143360
+       Sha1      = 'B5718073DE0B3E17F34CDA9C4A745341B316737B'
+       Desc      = 'Apple /// Pascal 1.0, PASCAL3' },
+
+    @{ RepoName  = 'apple3-pascal-1.1-1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.1Disk1.dsk'
+       Size      = 143360
+       Sha1      = '1D7F3BBA9646C010462B18246649A029AAD9B425'
+       Desc      = 'Apple /// Pascal 1.1, PASCAL1: boot disk' },
+
+    @{ RepoName  = 'apple3-pascal-1.1-2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.1Disk2.dsk'
+       Size      = 143360
+       Sha1      = 'DF08271D6A5086C92172DB9CD1BCFFD4C6690EDD'
+       Desc      = 'Apple /// Pascal 1.1, PASCAL2' },
+
+    @{ RepoName  = 'apple3-pascal-1.1-3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.1Disk3.dsk'
+       Size      = 143360
+       Sha1      = '8714321F70CB2C34B32F475B80D175F9C6BDD5DA'
+       Desc      = 'Apple /// Pascal 1.1, PASCAL3' },
+
+    @{ RepoName  = 'apple3-pascal-1.2-update1.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.2UpdateDisk1.dsk'
+       Size      = 143360
+       Sha1      = '3ABDC0DE4329BF8C9E1772619931166F96952AC4'
+       Desc      = 'Apple /// Pascal 1.2, update disk 1' },
+
+    @{ RepoName  = 'apple3-pascal-1.2-update2.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/pascal/Apple3Pascal1.2UpdateDisk2.dsk'
+       Size      = 143360
+       Sha1      = 'C809392F957C508AD4B7A4648DDA89E4C246AAAE'
+       Desc      = 'Apple /// Pascal 1.2, update disk 2' },
 
     #  The Wizardry I to III boot disks, which have Apple's run-time Pascal
     #  interpreter.

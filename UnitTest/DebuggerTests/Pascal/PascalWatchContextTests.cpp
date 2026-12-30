@@ -99,9 +99,9 @@ namespace DebuggerTests
 
         TEST_METHOD (Each_call_of_a_recursive_procedure_has_its_values)
         {
-            for (bool is128K : { false, true })
+            for (const PascalInterpreterTable::Row * row : PascalVariableRig::GetLayouts())
             {
-                PascalVariableRig  rig (5, is128K);
+                PascalVariableRig  rig (5, *row);
                 Rows               inner  = GetRows (rig, 0);
                 Rows               caller = GetRows (rig, 1);
                 Rows               outer  = GetRows (rig, 2);
@@ -253,7 +253,7 @@ namespace DebuggerTests
 
         TEST_METHOD (With_no_listing_there_are_no_variables)
         {
-            PascalVariableRig  rig (5, false, false);
+            PascalVariableRig  rig (5, PascalImageBuilder::GetRow (PascalVersion::Apple2_13), false);
 
 
 
