@@ -388,11 +388,11 @@ protected:
     //  work its zoom popup as a click does.
     static constexpr size_t  kStatusReplay  = 0;
     static constexpr size_t  kStatusProject = 1;     // the debug project's levels in effect
-    static constexpr size_t  kStatusCursor  = 2;     // the source cursor's line and column
+    static constexpr size_t  kStatusSpeed   = 2;
     static constexpr size_t  kStatusBeam    = 3;
     static constexpr size_t  kStatusHistory = 4;
     static constexpr size_t  kStatusStep    = 5;     // steps by source line or by instruction
-    static constexpr size_t  kStatusSpeed   = 6;
+    static constexpr size_t  kStatusCursor  = 6;     // the source cursor's line and column
     static constexpr size_t  kStatusZoom    = 7;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
