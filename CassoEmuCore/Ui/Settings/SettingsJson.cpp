@@ -583,6 +583,10 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.languageCard   = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
     outPrefs.memory         = GetStringOpt  (mergedJson, kpszMemoryKey, "");
     outPrefs.externalDrives = GetIntOpt     (mergedJson, kpszExternalDrivesKey, 0);
+
+    // An unrecognized word loads with emulation off.
+    (void) Apple2EmulationLanguages::TryParse (GetStringOpt (mergedJson, kpszApple2EmulationKey, ""), outPrefs.apple2Emulation);
+
     outPrefs.noSlotClock    = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey, true);
     outPrefs.accelerator    = TryGetBoolOpt (mergedJson, kpszAcceleratorKey, true);
 
@@ -1473,7 +1477,7 @@ JsonValue SettingsJson::BuildJson (
         }
 
         // A banked machine's memory and drives are written from the prefs.
-        if (!prefs.memory.empty() && (key == kpszMemoryKey || key == kpszExternalDrivesKey))
+        if (!prefs.memory.empty() && (key == kpszMemoryKey || key == kpszExternalDrivesKey || key == kpszApple2EmulationKey))
         {
             continue;
         }
@@ -1812,6 +1816,11 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszExternalDrivesKey, JsonValue ((double) prefs.externalDrives));
     }
 
+    if (!prefs.memory.empty() && prefs.apple2Emulation != Apple2EmulationLanguage::None)
+    {
+        root.emplace_back (kpszApple2EmulationKey, JsonValue (std::string (Apple2EmulationLanguages::GetWord (prefs.apple2Emulation))));
+    }
+
     if (!prefs.noSlotClock)
     {
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
@@ -1922,6 +1931,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.languageCard           == b.languageCard
         && a.memory                 == b.memory
         && a.externalDrives         == b.externalDrives
+        && a.apple2Emulation        == b.apple2Emulation
         && a.proFilePlacement       == b.proFilePlacement
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator

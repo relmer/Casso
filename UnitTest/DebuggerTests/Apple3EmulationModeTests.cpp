@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DebuggerTests/HandlerTestRig.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
@@ -51,6 +52,18 @@ namespace DebuggerTests
         static constexpr Byte  kJmp           = 0x4C;
 
         static constexpr const char *  kpszMonitorRoutine = "HOME";
+
+
+        static std::string GetBasicReason (DebugSession & session)
+        {
+            std::string  reason;
+
+
+
+            Assert::IsNull (BasicProgramFactory::Create (session, reason).get());
+
+            return reason;
+        }
 
 
         //  The writes the Apple II Emulation disk ends with.
@@ -230,6 +243,28 @@ namespace DebuggerTests
             rig->machine.GetApple3()->GetVias().Reset();
             rig->RunOk ("SYM");
             Assert::IsFalse (HasSymbol (rig->session, "FRMNUM", SymbolTableId::Basic), L"a reset ends the mode");
+        }
+
+
+        //  The machine's BASIC follows the mode: Business BASIC as an
+        //  Apple ///, the Apple II's in emulation. The system bank has neither
+        //  interpreter here, as with Integer BASIC in emulation.
+        TEST_METHOD (TheBasicCommands_FollowTheMode)
+        {
+            auto  rig = std::make_unique<MachineHandlerRig<MemoryHandlers>> ("Apple3");
+
+
+
+            rig->files.WriteAllText (L"C:\\Work\\prog.bas", "10 PRINT 1\n");
+
+            Assert::AreEqual (std::string (BasicProgramFactory::kUnsupportedRelease), GetBasicReason (rig->session));
+            rig->RunFails ("BASICLOAD prog.bas", "not supported");
+
+            EnterEmulation (rig->machine);
+
+            Assert::AreEqual (std::string (BasicProgramFactory::kNoApplesoft), GetBasicReason (rig->session));
+            rig->RunFails ("BASICLOAD prog.bas", "no Applesoft BASIC");
+            rig->RunFails ("BASICCLEAR",         "no Applesoft BASIC");
         }
 
 

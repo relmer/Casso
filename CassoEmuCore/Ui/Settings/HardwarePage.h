@@ -64,6 +64,17 @@ public:
                           int                       activeIndex);
     void  SetOnMachineSelected (MachineSelectFn fn) { m_onMachineSelected = std::move (fn); }
 
+    //  Called when a language is picked for the Apple ///'s Apple II
+    //  emulation: true when the Apple II Emulation disk is downloaded, after
+    //  an offer to download it when it isn't. With no function set, every
+    //  pick is taken.
+    void  SetOnEmulationDiskNeeded (std::function<bool()> fn) { m_onEmulationDiskNeeded = std::move (fn); }
+
+    //  The Apple II emulation dropdown's choice: 0 is off, then Applesoft
+    //  and Integer BASIC. A language whose disk isn't downloaded is changed
+    //  to off.
+    void  ChooseApple2Emulation (int choice);
+
     // Select a machine without calling the machine-selected callback.
     void  SelectMachine        (const std::string & machineId);
 
@@ -114,6 +125,7 @@ public:
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     const DxuiCheckbox              & GetInterlaceCheckbox  () const { return m_interlace; }
+    DxuiComboBox                    & GetEmulationDropdown  ()       { return m_emulationDropdown; }
     DxuiComboBox                    & GetJoystickDropdown   (int port)   { return m_joystickDropdowns[(size_t) port]; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
@@ -205,6 +217,7 @@ private:
     std::set<std::string>                m_editedMachines;
     int                                  m_activeMachineIndex = -1;
     MachineSelectFn                      m_onMachineSelected;
+    std::function<bool()>                m_onEmulationDiskNeeded;
 
     DxuiLabel                            m_machineLabel;
     DxuiLabel                            m_speedLabel;
@@ -237,6 +250,8 @@ private:
     DxuiComboBox                                             m_memorySizeDropdown;
     DxuiLabel                                                m_proFileLabel;
     DxuiComboBox                                             m_proFileDropdown;
+    DxuiLabel                                                m_emulationLabel;
+    DxuiComboBox                                             m_emulationDropdown;
     bool                                                     m_showBanked  = false;
 
     // The Apple /// Plus's text interlace switch, on that machine only.

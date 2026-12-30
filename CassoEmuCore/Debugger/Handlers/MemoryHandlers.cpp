@@ -835,9 +835,15 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         return;
     }
 
-    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    if (BasicProgramFactory::IsBusinessBasicMachine (session))
     {
         reply.SetError (CommandStatus::Error, "not supported", "BASICLOAD loads an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
+        return;
+    }
+
+    if (!BasicProgramFactory::HasApplesoft (session, target))
+    {
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoApplesoft), BasicProgramFactory::kNoApplesoft);
         return;
     }
 
@@ -987,9 +993,15 @@ void MemoryHandlers::ClearBasic (DebugSession & session, Reply & reply)
 
 
 
-    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    if (BasicProgramFactory::IsBusinessBasicMachine (session))
     {
         reply.SetError (CommandStatus::Error, "not supported", "BASICCLEAR clears an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
+        return;
+    }
+
+    if (!BasicProgramFactory::HasApplesoft (session, target))
+    {
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoApplesoft), BasicProgramFactory::kNoApplesoft);
         return;
     }
 
@@ -1050,7 +1062,7 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
         return;
     }
 
-    if (BasicProgramFactory::IsBankedWithoutApplesoft (session))
+    if (BasicProgramFactory::IsBusinessBasicMachine (session))
     {
         SaveBusinessBasic (session, name, reply);
         return;

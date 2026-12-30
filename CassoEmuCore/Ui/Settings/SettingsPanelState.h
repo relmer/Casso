@@ -122,6 +122,9 @@ struct SettingsUiPrefs
     // empty on every other machine.
     std::string               memory;
     int                       externalDrives   = 0;
+    // The language the machine starts in when it is turned on in Apple II
+    // emulation, saved as the document's top-level "apple2Emulation".
+    Apple2EmulationLanguage   apple2Emulation  = Apple2EmulationLanguage::None;
     SettingsProFilePlacement  proFilePlacement = SettingsProFilePlacement::OnComputer;
     // //e family only: whether the no-slot clock is under the internal ROM.
     // Saved as the machine document's top-level "noSlotClock".
@@ -439,6 +442,7 @@ public:
     bool       HasMemoryChoice          () const { return !m_machineInfo.memoryOptions.empty(); }
     HRESULT    SetMemory                (const std::string & memory);
     HRESULT    SetExternalDrives        (int count);
+    void       SetApple2Emulation       (Apple2EmulationLanguage language) { m_current.prefs.apple2Emulation = language; }
     void       SetProFilePlacement      (SettingsProFilePlacement placement) { m_current.prefs.proFilePlacement = placement; }
     bool       HasProFileCard           () const;
 

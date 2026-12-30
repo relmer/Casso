@@ -472,6 +472,7 @@ public:
     bool          TryPeek           (Word address, Byte & value) const override;
     bool          TryPeekBank       (Byte bank, Word address, Byte & value) const override;
     bool          TryPeekIo         (Word address, Byte & value) const override;
+    bool          IsApple2Emulation () const override { return m_target.IsApple2Emulation(); }
     bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
     NumberSyntax  GetNumberSyntax   () const override;
     uint64_t      GetSymbolRevision (const std::string & name) const override;

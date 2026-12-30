@@ -2,6 +2,7 @@
 
 #include "ApplesoftTokenizer.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/MonitorHandlers.h"
@@ -40,6 +41,13 @@ namespace DebuggerTests
             {
                 rig.target.memory[address++] = b;
             }
+        }
+
+
+        //  The instructions Applesoft BASIC is recognized by, at their address.
+        static void PutApplesoft (Rig & rig)
+        {
+            Store (rig, BasicStopMonitor::kSignature, { 0x20, 0xB1, 0x00, 0x20, 0x28, 0xD8 });
         }
 
 
@@ -519,6 +527,28 @@ namespace DebuggerTests
         }
 
 
+        //  A machine whose BASIC is Integer BASIC: the pointers at
+        //  Applesoft's addresses are another program's.
+        TEST_METHOD (BASICLOAD_And_BASICCLEAR_WithoutApplesoft_WriteNothing)
+        {
+            constexpr Byte  kMarker = 0x5A;
+            Rig             rig;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.bas", "10 PRINT \"HI\"\n");
+            Store (rig, 0x0801, { kMarker });
+            Store (rig, ApplesoftProgram::kTxtTab, { 0x01, 0x08 });
+            Store (rig, ApplesoftProgram::kVarTab, { kMarker });
+
+            rig.RunFails ("BASICLOAD prog.bas", "no Applesoft BASIC");
+            rig.RunFails ("BASICCLEAR",         "no Applesoft BASIC");
+
+            Assert::AreEqual (kMarker, rig.target.memory[0x0801]);
+            Assert::AreEqual (kMarker, rig.target.memory[ApplesoftProgram::kVarTab]);
+        }
+
+
         TEST_METHOD (BASICLOAD_BASICSAVE_RoundTrip)
         {
             Rig                    rig;
@@ -535,6 +565,7 @@ namespace DebuggerTests
             Assert::IsTrue (SUCCEEDED (hr));
             end = (Word) (0x0801 + bytes.size());
 
+            PutApplesoft (rig);
             rig.target.memory[0x73] = 0x00;
             rig.target.memory[0x74] = 0x96;
             rig.files.WriteAllText (L"C:\\Work\\prog.bas", listing);
@@ -582,6 +613,7 @@ namespace DebuggerTests
 
 
 
+            PutApplesoft (rig);
             hr = ApplesoftTokenizer::Tokenize ("10 PRINT \"HI\"\n20 GOTO 10\n", bytes, error);
             Assert::IsTrue (SUCCEEDED (hr));
 
@@ -621,6 +653,7 @@ namespace DebuggerTests
 
 
 
+            PutApplesoft (rig);
             rig.target.memory[0x73] = 0x00;
             rig.target.memory[0x74] = 0x96;
             rig.files.WriteAllText (L"C:\\Work\\prog.bas", "10 PRINT \"HI\"\n20 GOTO 10\n");

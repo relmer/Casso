@@ -92,8 +92,8 @@ public:
     void      PowerOn            (Prng & prng);
     void      Reset              ();
 
-    //  Puts a machine that was just turned on in Apple II emulation, as the
-    //  Apple II Emulation disk does: the image in the system bank and the
+    //  Puts a machine that was just turned on in Apple II emulation, as a
+    //  boot of the Apple II Emulation disk does: the image in the system bank and the
     //  character set, the registers as the disk's loader sets them, and the
     //  lockout. Returns the address the CPU starts at, the image's reset
     //  entry.

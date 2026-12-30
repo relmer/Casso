@@ -700,7 +700,20 @@ and check that the mark moves.
 - **FR-031d**: The debugger MUST follow the mode: Apple II machine symbols,
   the Apple II memory map and the panels that apply, with the lockout state
   in the memory and banking panel. History MUST store the lockout, so a seek
-  across the switch restores the right machine.
+  across the switch restores the right machine. The BASIC commands and the
+  BASIC view MUST follow the mode too: Business BASIC outside emulation and
+  the Apple II's BASIC in it. `BASICLOAD` and `BASICCLEAR` MUST fail on a
+  machine whose BASIC is Integer BASIC.
+- **FR-031e**: The Machine page MUST offer an Apple II emulation setting for
+  the Apple ///: off, Applesoft BASIC or Integer BASIC. With a language
+  chosen, every power-on MUST start the machine in emulation with no boot of
+  the emulation disk, so the disk in the built-in drive is the Apple II disk
+  to boot. The ROM, the card firmware with the disk's saved configuration,
+  and the character set MUST be read from the user's downloaded Apple II
+  Emulation disk image (FR-031c), and the memory and registers MUST match
+  those after a boot of that disk. Picking a language while the disk is not
+  downloaded MUST offer the download; a machine whose disk is missing starts
+  as an Apple ///.
 
 **Apple /// Plus**
 

@@ -60,6 +60,7 @@ public:
     // $cassoUiPrefs key of where its ProFile is drawn.
     static constexpr const char *  kpszMemoryKey           = "memory";
     static constexpr const char *  kpszExternalDrivesKey   = "externalDrives";
+    static constexpr const char *  kpszApple2EmulationKey  = "apple2Emulation";
     static constexpr const char *  kpszProFilePlacementKey = "proFilePlacement";
 
     // Appends every $cassoUiPrefs entry of `mergedJson` that `uiObj` does not

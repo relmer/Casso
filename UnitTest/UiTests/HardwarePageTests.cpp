@@ -395,6 +395,96 @@ public:
     }
 
 
+    //  Tab moves to the Apple ///'s Apple II emulation dropdown, which is
+    //  hidden on every other machine's page.
+    TEST_METHOD (Apple2Emulation_IsReachedByTabOnTheApple3Only)
+    {
+        for (const char * id : { "Apple3", "Apple3Plus", "Apple2c", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            bool                isApple3 = std::string (id).starts_with ("Apple3");
+            bool                isFound  = false;
+
+
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (isApple3, page.GetEmulationDropdown().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetEmulationDropdown();
+            }
+
+            Assert::AreEqual (isApple3, isFound);
+
+            if (isApple3)
+            {
+                Assert::AreEqual ((size_t) 3, page.GetEmulationDropdown().GetItems().size());
+                Assert::AreEqual (std::wstring (L"Off"), page.GetEmulationDropdown().GetItems().front());
+                Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+            }
+        }
+    }
+
+
+    //  A language is staged when the Apple II Emulation disk is downloaded,
+    //  and the choice goes back to Off when it isn't.
+    TEST_METHOD (Apple2Emulation_ALanguageNeedsTheEmulationDisk)
+    {
+        SettingsPanelState  state;
+        HardwarePage        page    (L"Machine");
+        DxuiDpiScaler       scaler;
+        JsonValue           machine;
+        JsonParseError      error;
+        bool                hasDisk = false;
+        int                 checks  = 0;
+
+
+
+        Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple3", machine, machine));
+
+        page.SetState (&state);
+        page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+        page.Rebuild();
+        page.SetOnEmulationDiskNeeded ([&] () { checks++; return hasDisk; });
+
+        page.GetEmulationDropdown().SetSelected (1);
+        page.ChooseApple2Emulation (1);
+
+        Assert::AreEqual (1, checks);
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::None);
+        Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+
+        hasDisk = true;
+        page.ChooseApple2Emulation (2);
+
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::IntegerBasic);
+
+        page.ChooseApple2Emulation (0);
+
+        Assert::AreEqual (2, checks, L"Off is taken without the disk");
+        Assert::IsTrue   (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::None);
+
+        page.Rebuild();
+        Assert::AreEqual (0, page.GetEmulationDropdown().GetSelectedIndex());
+    }
+
+
     //  Tab moves to the Apple /// Plus's Text interlace checkbox and Space
     //  changes the setting. No other machine's page has the checkbox.
     TEST_METHOD (TextInterlace_IsReachedByTabOnTheApple3PlusOnly)

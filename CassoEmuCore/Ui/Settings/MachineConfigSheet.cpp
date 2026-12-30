@@ -535,6 +535,7 @@ HRESULT MachineConfigSheet::OpenModeless (
     m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
 
     m_hardwarePage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_hardwarePage); });
+    m_hardwarePage->SetOnEmulationDiskNeeded ([this] () { return EnsureApple2EmulationDisk(); });
 
     // Pull the running machine into the pages.
     hr = m_stages.Open (runningId);
@@ -1758,6 +1759,53 @@ bool MachineConfigSheet::DownloadSerialFirmware (const std::wstring & intro)
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
 
     return downloaded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnsureApple2EmulationDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfigSheet::EnsureApple2EmulationDisk()
+{
+    HRESULT       hr     = S_OK;
+    int           answer = IDOK;
+    std::wstring  path;
+    std::string   error;
+    std::wstring  message;
+
+
+
+    if (AssetBootstrap::IsStockBootDiskCached (AssetBootstrap::StockBootDisk::Apple2EmulationDisk))
+    {
+        return true;
+    }
+
+    answer = DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(),
+                             L"Apple II emulation runs the Apple II ROM from Apple's Apple II Emulation disk, which hasn't been downloaded. Download it now?",
+                             L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
+
+    if (answer != IDOK)
+    {
+        return false;
+    }
+
+    hr = AssetBootstrap::EnsureStockBootDisk (AssetBootstrap::StockBootDisk::Apple2EmulationDisk, path, error);
+
+    if (FAILED (hr))
+    {
+        message = L"The Apple II Emulation disk could not be downloaded. " + TextEncoding::NarrowToWide (error);
+
+        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), message.c_str(),
+                        L"Apple II emulation", MB_OK | MB_ICONWARNING);
+    }
+
+    return SUCCEEDED (hr);
 }
 
 

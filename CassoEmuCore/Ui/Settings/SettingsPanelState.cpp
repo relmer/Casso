@@ -505,6 +505,7 @@ bool SettingsPanelState::RequiresReset() const
     // The Apple ///'s memory size and external drives.
     changed = changed || m_original.prefs.memory         != m_current.prefs.memory;
     changed = changed || m_original.prefs.externalDrives != m_current.prefs.externalDrives;
+    changed = changed || m_original.prefs.apple2Emulation != m_current.prefs.apple2Emulation;
 
     // The joystick plugged into each of the Apple ///'s joystick ports.
     changed = changed || m_connectors.AreJoystickPortsChanged();

@@ -55,6 +55,11 @@ public:
     //  64K view.
     static constexpr Byte  kSystemBank = 0xFF;
     virtual bool          TryPeekBank      (Byte bank, Word address, Byte & value) const     { (void) bank; (void) address; value = 0; return false; }
+
+    //  True while a machine with banks is locked into Apple II emulation, as
+    //  an Apple /// is by its Apple II Emulation disk: its software is an
+    //  Apple II's.
+    virtual bool          IsApple2Emulation () const                                         { return false; }
     virtual bool          TryResolveSymbol (const std::string & name, Word & address) const  = 0;
     virtual NumberSyntax  GetNumberSyntax  () const                                          { return NumberSyntax::AppleWin; }
 

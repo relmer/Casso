@@ -324,6 +324,10 @@ private:
     // DownloadSerialFirmware returns true when the firmware was written.
     bool           DownloadSerialFirmware (const std::wstring & intro);
 
+    // True when the Apple II Emulation disk is downloaded, after an offer to
+    // download it when it isn't. A failed download is reported here.
+    bool           EnsureApple2EmulationDisk ();
+
     void           SetSerialCardEnabled   (bool enabled);
 
     // The shimmer over a tab that turning a card on adds.

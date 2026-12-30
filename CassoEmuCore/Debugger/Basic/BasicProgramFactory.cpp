@@ -18,7 +18,6 @@
 
 std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressionContext & context, std::string & reason)
 {
-    Byte  probe    = 0;
     auto  peekBank = [&context] (Byte bank, Word address, Byte & value) { return context.TryPeekBank (bank, address, value); };
     auto  peek     = [&context] (Word address)
     {
@@ -32,12 +31,7 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
 
 
 
-    if (BasicStopMonitor::IsApplesoftVisible (context))
-    {
-        return std::make_unique<ApplesoftProgram> (peek);
-    }
-
-    if (context.TryPeekBank (IDebugExpressionContext::kSystemBank, 0, probe))
+    if (IsBusinessBasicMachine (context))
     {
         if (BusinessBasicProgram::IsPresent (peek) || BusinessBasicProgram::IsPresentInBank (peekBank))
         {
@@ -48,7 +42,12 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
         return nullptr;
     }
 
-    reason = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
+    if (BasicStopMonitor::IsApplesoftVisible (context))
+    {
+        return std::make_unique<ApplesoftProgram> (peek);
+    }
+
+    reason = kNoApplesoft;
     return nullptr;
 }
 
@@ -58,17 +57,32 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BasicProgramFactory::IsBankedWithoutApplesoft
+//  BasicProgramFactory::IsBusinessBasicMachine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BasicProgramFactory::IsBankedWithoutApplesoft (const IDebugExpressionContext & context)
+bool BasicProgramFactory::IsBusinessBasicMachine (const IDebugExpressionContext & context)
 {
     Byte  probe = 0;
 
 
 
-    return context.TryPeekBank (IDebugExpressionContext::kSystemBank, 0, probe) && !BasicStopMonitor::IsApplesoftVisible (context);
+    return context.TryPeekBank (IDebugExpressionContext::kSystemBank, 0, probe) && !context.IsApple2Emulation();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::HasApplesoft
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BasicProgramFactory::HasApplesoft (const IDebugExpressionContext & context, const IDebugTarget & target)
+{
+    return BasicStopMonitor::IsApplesoftVisible (context) || BasicStopMonitor::IsApplesoftInRom (target);
 }
 
 

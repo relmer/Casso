@@ -33,6 +33,14 @@ static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
 
+//  The Apple II emulation dropdown's rows.
+static constexpr Apple2EmulationLanguage  s_kEmulationChoices[] =
+{
+    Apple2EmulationLanguage::None,
+    Apple2EmulationLanguage::Applesoft,
+    Apple2EmulationLanguage::IntegerBasic,
+};
+
 // Label of the synthetic Hardware-tree node for the //c mouse peripheral.
 // Not backed by a HardwareEntry, so the tree's toggle handler matches this
 // label to route it to SetMouseConnected instead of SetHardwareEnabled.
@@ -168,6 +176,8 @@ HardwarePage::HardwarePage(std::wstring title)
     Adopt (m_memorySizeDropdown);
     Adopt (m_proFileLabel);
     Adopt (m_proFileDropdown);
+    Adopt (m_emulationLabel);
+    Adopt (m_emulationDropdown);
     Adopt (m_interlace);
 
     m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
@@ -584,6 +594,7 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 
     m_memorySizeDropdown.SetPopupHost (host);
     m_proFileDropdown.SetPopupHost    (host);
+    m_emulationDropdown.SetPopupHost  (host);
     m_memoryDropdown.SetPopupHost     (host);
 
     for (DxuiInfoTip & tip : m_runningTips)
@@ -1323,6 +1334,10 @@ void HardwarePage::RebuildBanked (SettingsPanelState & state)
         statePtr->SetProFilePlacement ((SettingsProFilePlacement) choice);
     });
 
+    m_emulationDropdown.SetItems    ({ L"Off", L"Applesoft BASIC", L"Integer BASIC" });
+    m_emulationDropdown.SetSelected ((int) std::distance (std::begin (s_kEmulationChoices), std::ranges::find (s_kEmulationChoices, prefs.apple2Emulation)));
+    m_emulationDropdown.SetSelect   ([this] (int choice) { ChooseApple2Emulation (choice); });
+
     if (show != m_showBanked)
     {
         m_showBanked = show;
@@ -1382,8 +1397,8 @@ void HardwarePage::SyncInterlace()
 //
 //  HardwarePage::PlaceBankedRows
 //
-//  The Apple ///'s ProFile placement row, below the joystick ports. Returns
-//  the top of the next row.
+//  The Apple ///'s ProFile placement and Apple II emulation rows, below the
+//  joystick ports. Returns the top of the next row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1403,7 +1418,53 @@ int HardwarePage::PlaceBankedRows (int x, int controlsX, int y, int labelWidth, 
     m_proFileLabel.Layout    (m_proFileLabel.GetBounds(), m_scaler);
     m_proFileDropdown.Layout (m_proFileDropdown.GetBounds(), m_scaler);
 
+    m_emulationLabel.SetText        (L"Apple II emulation:");
+    m_emulationLabel.SetVisible     (m_showBanked);
+    m_emulationDropdown.SetVisible  (m_showBanked);
+
+    if (m_showBanked)
+    {
+        m_emulationLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_emulationDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_emulationLabel.Layout    (m_emulationLabel.GetBounds(), m_scaler);
+    m_emulationDropdown.Layout (m_emulationDropdown.GetBounds(), m_scaler);
+
     return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ChooseApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ChooseApple2Emulation (int choice)
+{
+    Apple2EmulationLanguage  language = Apple2EmulationLanguage::None;
+
+
+
+    if (m_state == nullptr || choice < 0 || choice >= (int) std::size (s_kEmulationChoices))
+    {
+        return;
+    }
+
+    language = s_kEmulationChoices[(size_t) choice];
+
+    if (language != Apple2EmulationLanguage::None && m_onEmulationDiskNeeded && !m_onEmulationDiskNeeded())
+    {
+        language = Apple2EmulationLanguage::None;
+        m_emulationDropdown.SetSelected (0);
+    }
+
+    m_state->SetApple2Emulation (language);
 }
 
 

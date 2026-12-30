@@ -5,6 +5,7 @@
 #include "Debugger/Basic/IBasicProgram.h"
 
 class IDebugExpressionContext;
+class IDebugTarget;
 
 
 
@@ -27,10 +28,18 @@ public:
 
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
 
-    //  True on a machine with banks beyond its 64K view while Applesoft
-    //  BASIC is out of view: an Apple /// outside Apple II emulation, where
-    //  an Applesoft program's pointers are other software's memory.
-    static bool  IsBankedWithoutApplesoft (const IDebugExpressionContext & context);
+    //  True on a machine with banks beyond its 64K view that is not in
+    //  Apple II emulation: an Apple /// as an Apple ///, whose BASIC is
+    //  Business BASIC and where an Applesoft program's pointers are other
+    //  software's memory. In Apple II emulation the machine's BASIC is the
+    //  Apple II's.
+    static bool  IsBusinessBasicMachine (const IDebugExpressionContext & context);
+
+    static constexpr const char * kNoApplesoft = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
+
+    //  True when Applesoft BASIC is in view at $D000 or in the machine's
+    //  ROM. False on a machine whose BASIC is Integer BASIC.
+    static bool  HasApplesoft (const IDebugExpressionContext & context, const IDebugTarget & target);
 
     //  A command's short error for a reason from Create.
     static const char *  GetMissingLabel (const std::string & reason);

@@ -201,6 +201,35 @@ public:
     }
 
 
+    TEST_METHOD (Apple2Emulation_IsSavedAndTakesAReset)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  reloaded;
+        JsonValue           defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+        JsonValue           saved;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
+
+        Assert::IsTrue  (state.GetPrefs().apple2Emulation == Apple2EmulationLanguage::None);
+        Assert::IsFalse (Contains (Write (state.BuildCurrentJson()), "apple2Emulation"), L"off isn't written");
+
+        state.SetApple2Emulation (Apple2EmulationLanguage::IntegerBasic);
+        saved = state.BuildCurrentJson();
+
+        Assert::IsTrue  (state.RequiresReset());
+        Assert::IsTrue  (Contains (Write (saved), "\"apple2Emulation\":\"integer\""));
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, saved));
+        Assert::IsTrue  (reloaded.GetPrefs().apple2Emulation == Apple2EmulationLanguage::IntegerBasic);
+
+        reloaded.SetApple2Emulation (Apple2EmulationLanguage::None);
+
+        Assert::IsFalse (Contains (Write (reloaded.BuildCurrentJson()), "apple2Emulation"), L"off removes the saved language");
+    }
+
+
     TEST_METHOD (Memory_TheMachineDoesNotTake_IsRefused)
     {
         SettingsPanelState  state;
