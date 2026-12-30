@@ -38,6 +38,7 @@ Entries before versioning was introduced use dates only.
 #### Casso Explorer
 
 - Draw monitor icons on the picture preview's color and CRT effects buttons.
+- Step through a walkthrough with the mouse's back and forward buttons.
 
 ### Fixed
 
