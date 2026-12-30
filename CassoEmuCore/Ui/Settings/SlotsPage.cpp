@@ -26,10 +26,10 @@ static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
-static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. Apple's extended "
-                                                   L"80-column card goes in it. That card adds 64K of RAM and the 80-column display.";
-static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"This card goes in the auxiliary slot in place of Apple's extended 80-column card. It adds "
-                                                   L"the same 64K of RAM and 80-column display, plus a Z-80 for CP/M.";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. This card adds 64K "
+                                                   L"of RAM and the 80-column display.";
+static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"This card adds the same 64K of RAM and 80-column display as Apple's card, plus a Z-80 for "
+                                                   L"CP/M.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
