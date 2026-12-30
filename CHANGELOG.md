@@ -29,6 +29,9 @@ Entries before versioning was introduced use dates only.
 - Show "No reply" on a CassoLink Apple about a second after the PC stops
   replying. Press Esc to end the operation. After about five seconds, turn off
   the drive and mark a Full Send as incomplete.
+- Open a disk image's thumbnail at 100%. Press Space on the image, or click its
+  picture in the preview. Drag it to move it, and zoom it with the mouse wheel
+  or a two-finger swipe.
 
 #### Debugger
 

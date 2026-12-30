@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/FocusRing.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
@@ -588,6 +589,13 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    //  The wheel zooms the open popup wherever the pointer is.
+    if (ev.kind == DxuiMouseEventKind::Wheel && !ev.wheelHorizontal && m_context.screenPopup.IsOpen())
+    {
+        m_context.screenPopup.ZoomBy (ev.wheelDelta);
+        return true;
+    }
+
     //  Ctrl with the wheel over the preview zooms it, as in a browser. Over a
     //  map, the map zooms instead.
     if (ev.kind == DxuiMouseEventKind::Wheel && ev.ctrl && !ev.wheelHorizontal
@@ -801,6 +809,13 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     }
 
     if (TryListBarKey (ev))
+    {
+        return true;
+    }
+
+    //  Space on a disk image opens its screen at 100%, and the open popup has
+    //  the keys that close it.
+    if (m_context.screenPopup.HandleKey (ev))
     {
         return true;
     }

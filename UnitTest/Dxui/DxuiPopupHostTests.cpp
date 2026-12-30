@@ -719,6 +719,64 @@ TEST_CLASS (DxuiPopupHostCompletionTests)
 {
 public:
 
+    TEST_METHOD (GrowPath_StartsWithThePartOnTheRect_AndEndsInPlace)
+    {
+        static constexpr RECT    kContent = { 500, 200, 1100, 700 };
+        static constexpr RECT    kPart    = { 20, 20, 580, 440 };
+        static constexpr RECT    kFrom    = { 1300, 100, 1580, 310 };
+        DxuiPopupHost::GrowPath  path     = DxuiPopupHost::ComputeGrowPath (kContent, kPart, kFrom);
+
+
+
+        Assert::AreEqual (0.5f, path.scaleX, 0.0001f);
+        Assert::AreEqual (0.5f, path.scaleY, 0.0001f);
+
+        //  The part's corner at the start, on the screen, is the rect's.
+        Assert::AreEqual ((float) kFrom.left, (float) path.window.left + path.startX + 20.0f * path.scaleX, 0.01f);
+        Assert::AreEqual ((float) kFrom.top,  (float) path.window.top  + path.startY + 20.0f * path.scaleY, 0.01f);
+
+        Assert::AreEqual (kContent.left, path.window.left + path.rest.x);
+        Assert::AreEqual (kContent.top,  path.window.top  + path.rest.y);
+
+        //  The window is around both places.
+        Assert::AreEqual (500L,  path.window.left);
+        Assert::AreEqual (90L,   path.window.top);
+        Assert::AreEqual (1590L, path.window.right);
+        Assert::AreEqual (700L,  path.window.bottom);
+    }
+
+
+    TEST_METHOD (Drag_MovesOnlyADraggablePopup)
+    {
+        for (bool isDraggable : { true, false })
+        {
+            DxuiPopupHost              popup;
+            DxuiPopupHost::ShowParams  params;
+            RECT                       before = {};
+            HRESULT                    hr     = S_OK;
+
+
+
+            popup.InitializeForTest();
+            params.anchorRectScreen = { 100, 100, 300, 100 };
+            params.isDraggable      = isDraggable;
+            hr = popup.Show (std::move (params));
+            Assert::IsTrue (SUCCEEDED (hr));
+            before = popup.GetPlacedRectScreenPx();
+
+            popup.BeginDrag (POINT { 10, 10 });
+            popup.DragTo    (POINT { 15, 30 });
+
+            Assert::AreEqual (isDraggable, popup.IsDragging());
+            Assert::AreEqual (before.left + (isDraggable ? 5  : 0), popup.GetPlacedRectScreenPx().left);
+            Assert::AreEqual (before.top  + (isDraggable ? 20 : 0), popup.GetPlacedRectScreenPx().top);
+
+            popup.Close();
+            Assert::IsFalse (popup.IsDragging());
+        }
+    }
+
+
     TEST_METHOD_INITIALIZE (ResetUiThread)
     {
         DxuiResetUiThreadIdForTest();

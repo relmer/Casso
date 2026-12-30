@@ -274,6 +274,7 @@ public:
     const std::vector<int> &  GetSelectedRows () const   { return m_selectedRows; }
     void                      SetSelectedRows (std::vector<int> rows, int anchor);
     bool                      IsRowSelected   (int row) const;
+    bool                      IsTypingAhead   () const { return m_keyboard.IsTypingAhead(); }
     int                       GetAnchorRow    () const   { return m_anchorRow; }
 
     // The set, its anchor and the keyboard's row set again after the rows
