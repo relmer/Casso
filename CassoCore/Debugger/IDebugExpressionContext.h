@@ -59,9 +59,9 @@ public:
     //  True while a machine with banks is locked into Apple II emulation, as
     //  an Apple /// is by its Apple II Emulation disk: its software is an
     //  Apple II's.
-    virtual bool          IsApple2Emulation () const                                         { return false; }
-    virtual bool          TryResolveSymbol (const std::string & name, Word & address) const  = 0;
-    virtual NumberSyntax  GetNumberSyntax  () const                                          { return NumberSyntax::AppleWin; }
+    virtual bool          IsApple2Emulation () const                                          { return false; }
+    virtual bool          TryResolveSymbol  (const std::string & name, Word & address) const  = 0;
+    virtual NumberSyntax  GetNumberSyntax   () const                                          { return NumberSyntax::AppleWin; }
 
     //  A number that changes whenever the symbols the name could resolve to
     //  change, so an expression can skip looking up a name already found not
