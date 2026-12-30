@@ -2018,10 +2018,11 @@ fields that pass on a track before the sector a program is waiting for. A file's
 blocks read one after another are one row, such as `Blocks 63-65`. How to open
 these rows is in [one row for several entries](#one-row-for-several-entries).
 
-When a program outside Casso changes the file of a 5.25-inch disk that is in a
-drive, a row shows it, with the file's new date and what Casso did, such as
-`Work.dsk, saved 12/29/2026 3:41:04.417 PM. Casso loaded the new version.` Changes to the
-files of hard disks and 3.5-inch disks aren't in the log.
+When a program outside Casso changes the file of a disk that is in a drive, a
+row shows it, with the file's new date and what Casso did, such as
+`Work.dsk, saved 12/29/2026 3:41:04.417 PM. Casso loaded the new version.` For a
+hard disk or a 3.5-inch disk, Casso asks which version to use. Your answer
+starts the history again, so the log begins with a row that shows the answer.
 
 The graph over the list has a lane for each drive. The line is gray while a
 5.25-inch or 3.5-inch drive's motor is on, blue while it reads, and orange while it writes.
@@ -2323,8 +2324,8 @@ A request for a movement of the mouse shows its directions.
 | Vector | The address the CPU's interrupt vector points to. |
 | Handler | The address and symbol of the program's interrupt handler. When the vector points to Apple's ROM, this is the address at `$03FE` for an IRQ, or `$03FC` for an NMI. |
 | Latency | Cycles from the request to the first instruction of the handler. Its tip shows how many of them were with interrupts disabled, to finish the instruction, for the CPU to start the interrupt, and in the ROM. |
-| Acknowledged | Cycles from the handler's first instruction until the device ends its request. |
-| Handler time | Cycles from the handler's first instruction to the end of its RTI. |
+| Acknowledged | Cycles from the handler's first instruction until the handler clears the request. |
+| Handler time | Cycles from the handler's first instruction to the end of its RTI. When that RTI is to Apple's ROM, the tip shows how many more cycles the ROM ran before the interrupted program went on. |
 | Rate | How often the device requests an interrupt. |
 
 The ROM of a //c can end a mouse or serial interrupt without a jump to the
@@ -2338,10 +2339,10 @@ hide it as you do the sound log's.
 | ---- | ------------- |
 | One for each device | Up while the device requests an interrupt. |
 | Interrupts disabled | Up while the CPU's I flag is set, and yellow while an IRQ waits for it. |
-| In handler | Up while a handler runs, and higher for a handler inside another. The cycles before the program's handler are gray. The label shows the part of the time on the graph that is spent in handlers. |
-| Handler stack | The most bytes of the stack a handler uses. |
-| Jitter | How many cycles early or late a timer's handler started, compared with the one before it. |
-| Entry scanline | The scanline the display is at when a handler starts. |
+| In handler | Up while a handler runs, and higher for a handler inside another. The cycles in the ROM before and after the program's handler are gray. The label shows the part of the time on the graph that is spent in handlers. |
+| Handler stack size | The most bytes of the stack a handler uses. |
+| Latency | The latency of each interrupt, until the next one. The bottom of the lane is near the lowest latency on the graph and the top near the highest, and the label shows both, so small differences are visible. |
+| Scanline at handler start | The scanline the display is at when a handler starts. |
 | Warnings | A missed timer tick, a handler that ends without ending the request, and other problems. Rest the pointer on a mark for the text. |
 | BRK and reset | Each BRK and reset, when there are any. |
 
