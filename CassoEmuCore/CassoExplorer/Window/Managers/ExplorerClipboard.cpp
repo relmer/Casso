@@ -247,6 +247,7 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
     HRESULT                        hr      = OleGetClipboard (&data);
     HWND                           hwnd    = m_context.window.GetHwnd();
     IShellItemVerbs              & verbs   = m_context.shellVerbs;
+    std::vector<std::wstring>      sources;
 
 
 
@@ -268,6 +269,14 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
         pending->hr = hr;
         FinishPaste (std::move (pending));
         return;
+    }
+
+    if (SUCCEEDED (hr) && IsCut (data.Get()))
+    {
+        hr = DxuiDragDropTarget::ExtractHDropPaths (data.Get(), sources);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        pending->pause.Start (sources);
     }
 
     //  The shell's copy blocks its thread until the last byte is written,
@@ -472,28 +481,21 @@ void ExplorerClipboard::PasteIntoVolume()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerClipboard::ReportPasted
+//  ExplorerClipboard::IsCut
 //
-//  As File Explorer reports a paste of a cut, so the source deletes what it
-//  cut: only when every file landed whole.
+//  Whether the clipboard's items were cut, to be moved by a paste.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerClipboard::ReportPasted (IDataObject * data, const CassoExplorerActions::Outcome & outcome)
+bool ExplorerClipboard::IsCut (IDataObject * data)
 {
     HRESULT    hr        = S_OK;
     FORMATETC  preferred = { (CLIPFORMAT) RegisterClipboardFormatW (CFSTR_PREFERREDDROPEFFECT), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-    FORMATETC  pasted    = { (CLIPFORMAT) RegisterClipboardFormatW (CFSTR_PASTESUCCEEDED), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
     STGMEDIUM  medium    = {};
     DWORD      effect    = DROPEFFECT_NONE;
     DWORD    * locked    = nullptr;
 
 
-
-    if (data == nullptr || !outcome.IsWhole() || outcome.written == 0)
-    {
-        return;
-    }
 
     hr = data->GetData (&preferred, &medium);
 
@@ -510,12 +512,36 @@ void ExplorerClipboard::ReportPasted (IDataObject * data, const CassoExplorerAct
         ReleaseStgMedium (&medium);
     }
 
-    if (effect != DROPEFFECT_MOVE)
+    return effect == DROPEFFECT_MOVE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerClipboard::ReportPasted
+//
+//  As File Explorer reports a paste of a cut, so the source deletes what it
+//  cut: only when every file landed whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerClipboard::ReportPasted (IDataObject * data, const CassoExplorerActions::Outcome & outcome)
+{
+    HRESULT    hr     = S_OK;
+    FORMATETC  pasted = { (CLIPFORMAT) RegisterClipboardFormatW (CFSTR_PASTESUCCEEDED), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM  medium = {};
+    DWORD    * locked = nullptr;
+
+
+
+    if (data == nullptr || !outcome.IsWhole() || outcome.written == 0 || !IsCut (data))
     {
         return;
     }
 
-    medium         = {};
     medium.tymed   = TYMED_HGLOBAL;
     medium.hGlobal = GlobalAlloc (GMEM_MOVEABLE, sizeof (DWORD));
 

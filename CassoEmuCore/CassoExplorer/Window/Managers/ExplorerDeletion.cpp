@@ -7,6 +7,7 @@
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/DiskImagePictures.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
@@ -46,6 +47,7 @@ ExplorerDeletion::ExplorerDeletion (ExplorerContext & context)
 void ExplorerDeletion::DeleteSelectionPermanently()
 {
     std::vector<std::wstring>  ids;
+    FolderWatchPause           pause;
     HRESULT                    hr = S_OK;
 
 
@@ -54,6 +56,8 @@ void ExplorerDeletion::DeleteSelectionPermanently()
     {
         return;
     }
+
+    pause.Start (ids);
 
     hr = m_context.shellVerbs.DeletePermanently (m_context.window.GetHwnd(), ids);
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -80,9 +84,14 @@ void ExplorerDeletion::DeleteSelectionPermanently()
 
 HRESULT ExplorerDeletion::RecycleHostFiles (const std::vector<std::wstring> & paths)
 {
-    HRESULT  hr = m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), paths);
+    HRESULT           hr    = S_OK;
+    FolderWatchPause  pause;
 
 
+
+    pause.Start (paths);
+
+    hr = m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), paths);
 
     return (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED)) ? S_OK : hr;
 }
@@ -128,6 +137,7 @@ void ExplorerDeletion::DeleteHostSelection()
     HRESULT                    hr = S_OK;
     std::vector<std::wstring>  hostPaths;
     std::vector<std::string>   thumbnails;
+    FolderWatchPause           pause;
 
 
 
@@ -148,7 +158,10 @@ void ExplorerDeletion::DeleteHostSelection()
     {
         m_context.browser.GetSelection().GetSelectedHostPaths (hostPaths);
         thumbnails = GetThumbnailKeys (hostPaths);
-        hr         = m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), hostPaths);
+
+        pause.Start (hostPaths);
+
+        hr = m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), hostPaths);
     }
     else if (m_context.browser.GetSelection().TryGetSelectedShellIds (hostPaths))
     {
@@ -164,10 +177,14 @@ void ExplorerDeletion::DeleteHostSelection()
             thumbnails = GetThumbnailKeys (hostPaths);
         }
 
+        pause.Start (hostPaths);
+
         hr = (m_context.browser.GetLocation().kind == Location::Kind::ShellFolder)
            ? m_context.shellVerbs.RunItemVerb (m_context.window.GetHwnd(), hostPaths, "delete")
            : m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), hostPaths);
     }
+
+    pause.Stop();
 
     if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_CANCELLED))
     {

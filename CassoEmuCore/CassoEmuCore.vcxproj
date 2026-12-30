@@ -662,6 +662,7 @@
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
     <ClCompile Include="CassoExplorer\Model\TypedPathHistory.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderWatch.cpp" />
+    <ClCompile Include="CassoExplorer\Model\FolderWatchPause.cpp" />
     <ClCompile Include="CassoExplorer\Model\RefreshAnchor.cpp" />
     <ClCompile Include="Seams\Win32FolderWatcher.cpp" />
     <ClCompile Include="CassoExplorer\Model\CatalogModel.cpp" />
@@ -2157,6 +2158,7 @@
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
     <ClInclude Include="CassoExplorer\Model\TypedPathHistory.h" />
     <ClInclude Include="CassoExplorer\Model\FolderWatch.h" />
+    <ClInclude Include="CassoExplorer\Model\FolderWatchPause.h" />
     <ClInclude Include="CassoExplorer\Model\RefreshAnchor.h" />
     <ClInclude Include="CassoExplorer\Model\IFolderWatcher.h" />
     <ClInclude Include="Seams\Win32FolderWatcher.h" />

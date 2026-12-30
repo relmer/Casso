@@ -44,6 +44,9 @@ public:
     //  What an undo of a copy does; with none, it fails.
     std::function<HRESULT (const std::vector<std::wstring> &)>  onRecycleCopies;
 
+    //  Runs during a Recycle call, before it returns.
+    std::function<void()>         onRecycle;
+
     //  The paths each Recycle call was given.
     std::vector<std::wstring>     recycled;
 
@@ -75,7 +78,7 @@ public:
     HRESULT  ShowShellMenu       (HWND, const std::vector<std::wstring> &, POINT, const std::function<void()> &) override { return E_NOTIMPL; }
     HRESULT  ShowBackgroundMenu  (HWND, const std::wstring &, POINT) override                                     { return E_NOTIMPL; }
     HRESULT  RunItemVerb         (HWND, const std::vector<std::wstring> &, const char *) override       { return E_NOTIMPL; }
-    HRESULT  Recycle             (HWND, const std::vector<std::wstring> & paths) override               { recycled.insert (recycled.end(), paths.begin(), paths.end()); return E_NOTIMPL; }
+    HRESULT  Recycle             (HWND, const std::vector<std::wstring> & paths) override               { recycled.insert (recycled.end(), paths.begin(), paths.end()); if (onRecycle) { onRecycle(); } return E_NOTIMPL; }
     HRESULT  RecycleCopies       (HWND, const std::vector<std::wstring> & paths) override               { return onRecycleCopies ? onRecycleCopies (paths) : E_NOTIMPL; }
     HRESULT  RestoreRecycled     (HWND, const std::vector<std::wstring> &) override                     { return E_NOTIMPL; }
     HRESULT  ListRecycled        (std::vector<RecycledItem> & outItems) override                        { outItems = items; return S_OK; }

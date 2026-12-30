@@ -33,6 +33,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Fix "access denied" when deleting, renaming or moving a folder while one of
+  its subfolders is open in Casso Explorer.
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real
   drive.
 - Fix a CassoLink capture that could stop with a read error when the cable
