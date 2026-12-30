@@ -341,13 +341,20 @@ const char * ReplyJson::GetStatusName (CommandStatus status)
 //
 //  ReplyJson::GetRegionName
 //
+//  The Apple ///'s system bank and banks 0 to E are listed after the
+//  Apple II's regions, in MemoryRegion's order.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 const char * ReplyJson::GetRegionName (MemoryRegion region)
 {
-    static constexpr const char * kNames[] = { "mainRam", "auxRam", "lcBank1", "lcBank2", "rom", "slotRom", "io" };
+    static constexpr const char * kNames[] = { "mainRam", "auxRam", "lcBank1", "lcBank2", "rom", "slotRom", "io", "systemBank",
+                                               "bank0", "bank1", "bank2", "bank3", "bank4", "bank5", "bank6", "bank7",
+                                               "bank8", "bank9", "bankA", "bankB", "bankC", "bankD", "bankE" };
 
 
+
+    static_assert (std::size (kNames) == (size_t) MemoryRegion::BankLast + 1);
 
     return kNames[(int) region];
 }

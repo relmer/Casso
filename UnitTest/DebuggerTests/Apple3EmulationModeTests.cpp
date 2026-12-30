@@ -40,6 +40,11 @@ namespace DebuggerTests
         static constexpr Byte  kLockedOutputs = 0x4F;
         static constexpr Byte  kLockedPort    = 0x00;
         static constexpr Byte  kEmulationEnv  = 0xFC;      // the environment the emulation disk locks
+        static constexpr Byte  kLoadingEnv    = 0x74;      // RAM at $F000, not write protected
+        static constexpr Word  kEnvDdr        = 0xFFD3;    // the D VIA's data direction register A
+        static constexpr Byte  kAllOutputs    = 0xFF;
+        static constexpr Word  kResetVector   = 0xFFFC;
+        static constexpr Byte  kResetLow      = 0x62;
         static constexpr Word  kRwtsJmp       = 0x03D9;
         static constexpr Word  kProDosGlobal  = 0xBF00;
         static constexpr Word  kDriverVector  = 0xBF1C;    // slot 6, drive 1
@@ -278,6 +283,29 @@ namespace DebuggerTests
             rig->session.TakeView (view);
 
             Assert::IsTrue (view.symbols->TryResolveIn (SymbolTableId::Main, kpszMonitorRoutine, home));
+        }
+
+
+        //  The Apple II's ROM is the system bank's RAM, write protected, up
+        //  to $FFFF: under the lockout no VIA is in the top page.
+        TEST_METHOD (TheRom_IsReadableToItsLastByte)
+        {
+            auto  rig   = std::make_unique<Rig> ("Apple3");
+            Byte  value = 0;
+
+
+
+            rig->machine.GetMemoryBus().WriteByte (kEnvDdr, kAllOutputs);
+            rig->machine.GetApple3()->GetVias().SetEnvironment (kLoadingEnv);
+            rig->machine.GetMemoryBus().WriteByte (kResetVector, kResetLow);
+            rig->machine.GetApple3()->GetVias().SetEnvironment (kEmulationEnv);
+            rig->machine.GetMemoryBus().WriteByte (kPort,     kLockedPort);
+            rig->machine.GetMemoryBus().WriteByte (kPortDdra, kLockedOutputs);
+            Assert::IsTrue (rig->machine.GetApple3()->GetMmu().IsLockedOut());
+
+            Assert::IsTrue   (rig->target.TryPeek (kResetVector, value), L"the reset vector");
+            Assert::AreEqual (kResetLow, value);
+            Assert::IsTrue   (rig->target.TryPeek (kPort, value), L"RAM where the VIA was");
         }
 
 

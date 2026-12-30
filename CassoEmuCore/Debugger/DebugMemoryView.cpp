@@ -41,8 +41,10 @@ DebugMemoryView::DebugMemoryView (MachineHost & host) :
 //  $0000-$BFFF and $D000-$FFFF come from the bus's shadow read pages, which
 //  hold what the MMU and language card mapped even while a page is watched.
 //  $C100-$CFFF comes from the Cxxx ROM router's own peek on machines that have
-//  one. Where nothing is mapped, a ROM device's image answers. $C000-$C0FF is
-//  never read.
+//  one. On an Apple /// the slot ROM pages and the top page, where the VIAs
+//  are, have no shadow page, and the MMU reads them without side effects.
+//  Where nothing is mapped, the byte is read from a ROM device's image.
+//  $C000-$C0FF is never read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,6 +79,11 @@ bool DebugMemoryView::TryPeek (Word address, Byte & value) const
     {
         value = page[address & kPageMask];
         return true;
+    }
+
+    if (m_host.GetApple3() != nullptr && address >= kSlotRomFirst)
+    {
+        return m_host.GetApple3()->GetMmu().TryPeekIo (address, value);
     }
 
     return TryPeekRomDevice (address, value);
