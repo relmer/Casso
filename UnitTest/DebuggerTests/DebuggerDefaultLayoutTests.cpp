@@ -15,10 +15,8 @@ namespace DebuggerDefaultLayoutTests
     //
     //  DebuggerDefaultLayoutTests
     //
-    //  The layout the debugger opens with when nothing was saved: the
-    //  disassembly over the console, which carries the trace and the device
-    //  panels as tabs, on the left; on the right the registers beside the
-    //  stack, then watches, call stack, breakpoints and memory, top to bottom.
+    //  The two layouts the debugger opens with when nothing was saved, one for
+    //  a landscape window and one for a portrait one.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -90,16 +88,105 @@ namespace DebuggerDefaultLayoutTests
         }
 
 
-        TEST_METHOD (TheOtherMemoryWindowsAreTabsTogether)
+        //  Every pane but the profiler is docked, and each group's panes are
+        //  together, in both.
+        TEST_METHOD (EachDefaultHasEveryPaneInItsGroup)
         {
-            DxuiPaneLayout  layout = DebuggerLayout::MakeDefault();
+            for (DebuggerLayout::Orientation orientation : { DebuggerLayout::Orientation::Landscape, DebuggerLayout::Orientation::Portrait })
+            {
+                DxuiPaneLayout             layout = DebuggerLayout::MakeDefault (orientation);
+                std::vector<std::wstring>  logs   = layout.GetGroup (DebuggerLayout::kDiskLog);
 
 
 
-            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"Memory 1 alone");
-            Assert::AreEqual ((size_t) 3, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (2)).size(), L"Memory 2 to 4 together");
-            Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kHeatMap, DebuggerLayout::kHeatRanges), L"the heat map's ranges behind the heat map (FR-264)");
-            Assert::IsFalse  (layout.IsFloating (DebuggerLayout::kHeatRanges), L"docked");
+                for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
+                {
+                    Assert::IsTrue (pane == DebuggerLayout::kProfiler ? layout.IsFloating (pane) : layout.IsDocked (pane), pane.c_str());
+
+                    if (DebuggerLayout::IsLog (pane) || DebuggerLayout::IsTallPanel (pane))
+                    {
+                        Assert::IsTrue (IsInGroup (layout, DebuggerLayout::kDiskLog, pane), pane.c_str());
+                    }
+                    else if (pane.starts_with (L"diag-"))
+                    {
+                        Assert::IsTrue (IsInGroup (layout, L"diag-speaker", pane), pane.c_str());
+                    }
+                }
+
+                Assert::IsFalse  (IsInGroup (layout, DebuggerLayout::kDiskLog, L"diag-speaker"), L"the short panels apart from the logs");
+                Assert::IsFalse  (IsInGroup (layout, DebuggerLayout::kConsole, L"diag-speaker"), L"and from the console");
+                Assert::AreEqual ((size_t) DebuggerViewState::kMaxMemoryWindows, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"the memory windows together");
+                Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kHeatMap, DebuggerLayout::kHeatRanges), L"the heat map's ranges behind the heat map");
+                Assert::AreEqual (std::wstring (DebuggerLayout::kConsole), layout.GetActive (DebuggerLayout::kConsole), L"the console in front");
+
+                Assert::IsTrue (logs.size() > 3 && logs[0] == DebuggerLayout::kMemoryLog && logs[1] == DebuggerLayout::kInterruptLog && logs[2] == DebuggerLayout::kDiskLog, L"in the View menu's order");
+            }
+        }
+
+
+        //  In portrait the logs are a band across the bottom.
+        TEST_METHOD (PortraitHasTheLogsAcrossTheBottom)
+        {
+            DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault (DebuggerLayout::Orientation::Portrait);
+            std::vector<DxuiPaneLayout::GroupRect>  groups = layout.Arrange (RECT { 0, 0, 1440, 2500 }, nullptr, nullptr);
+            RECT                                    code   = FindGroup (groups, DebuggerLayout::kCode);
+            RECT                                    panel  = FindGroup (groups, L"diag-speaker");
+            RECT                                    logs   = FindGroup (groups, DebuggerLayout::kDiskLog);
+
+
+
+            Assert::IsTrue (logs.left == 0 && logs.right == 1440 && logs.bottom == 2500, L"the whole width, at the bottom");
+            Assert::IsTrue (panel.top >= code.bottom && logs.top >= panel.bottom, L"the short panels between the code and the logs");
+        }
+
+
+        TEST_METHOD (LandscapeHasTheLogsBesideTheCode)
+        {
+            DxuiPaneLayout                          layout = DebuggerLayout::MakeDefault (DebuggerLayout::Orientation::Landscape);
+            std::vector<DxuiPaneLayout::GroupRect>  groups = layout.Arrange (RECT { 0, 0, 3000, 1500 }, nullptr, nullptr);
+            RECT                                    code   = FindGroup (groups, DebuggerLayout::kCode);
+            RECT                                    logs   = FindGroup (groups, DebuggerLayout::kDiskLog);
+            RECT                                    memory = FindGroup (groups, DebuggerLayout::GetMemoryPaneId (1));
+
+
+
+            Assert::IsTrue (logs.left >= code.right && memory.left >= logs.right, L"between the code and the memory windows");
+            Assert::IsTrue (logs.bottom == 1500, L"to the bottom");
+        }
+
+
+        TEST_METHOD (AWindowTallerThanWideOrOnAPortraitMonitorIsPortrait)
+        {
+            constexpr SIZE  kLandscape = { 3072, 1680 };
+            constexpr SIZE  kPortrait  = { 1440, 2560 };
+            constexpr SIZE  kOpening   = { 1100, 840 };
+
+
+
+            Assert::IsTrue (DebuggerLayout::GetOrientation (kOpening,       kLandscape) == DebuggerLayout::Orientation::Landscape);
+            Assert::IsTrue (DebuggerLayout::GetOrientation (kOpening,       kPortrait)  == DebuggerLayout::Orientation::Portrait);
+            Assert::IsTrue (DebuggerLayout::GetOrientation ({ 1000, 1600 }, kLandscape) == DebuggerLayout::Orientation::Portrait);
+        }
+
+
+        //  A log or a device panel new to a saved layout goes with the others
+        //  of its kind, behind the tab in front.
+        TEST_METHOD (ANewLogOrDevicePanelJoinsItsKindInASavedLayout)
+        {
+            DxuiPaneLayout  saved = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout  restored;
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kSoundLog && pane != L"diag-mouse" && pane != L"diag-printer"; });
+            Assert::IsTrue (saved.Activate (DebuggerLayout::kVideoLog));
+
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::IsTrue   (IsInGroup (restored, DebuggerLayout::kVideoLog, DebuggerLayout::kSoundLog));
+            Assert::IsTrue   (IsInGroup (restored, DebuggerLayout::kVideoLog, L"diag-mouse"));
+            Assert::IsTrue   (IsInGroup (restored, L"diag-speaker", L"diag-printer"));
+            Assert::AreEqual (std::wstring (DebuggerLayout::kVideoLog), restored.GetActive (DebuggerLayout::kVideoLog));
         }
 
 

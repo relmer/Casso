@@ -19,6 +19,7 @@
 #include "Ui/Debugger/BreakpointColumns.h"
 #include "Ui/Debugger/ConsoleHistory.h"
 #include "Ui/Debugger/DebuggerKeySchemes.h"
+#include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerThemes.h"
 #include "Ui/Debugger/DebuggerWindowText.h"
 #include "Ui/Debugger/DensePaneList.h"
@@ -662,6 +663,8 @@ private:
     void                         SaveFocusedPane   ();
     void                         SaveLayout        () override;
     std::wstring                 ReadSavedLayout   ();
+    void                         FitDefaultLayout  ();
+    DebuggerLayout::Orientation  GetOrientation    () const;
     SIZE                         GetPaneMinimum    (const std::wstring & pane) const;
     void                         ShowFocusAccent   ();
 
@@ -753,6 +756,7 @@ private:
     SymbolComments                          m_symbolComments;
     int                                     m_widthDip           = 0;
     int                                     m_heightDip          = 0;
+    bool                                    m_isLayoutDefault    = false;   // no saved layout, so the default follows where the window opens
     DxuiFocusManager                        m_focusMgr;
     DebuggerKeyScheme                       m_keyScheme          = DebuggerKeySchemes::kDefault;
     std::string                             m_themeName;
