@@ -4,6 +4,7 @@
 
 #include "AssetBootstrap.h"
 #include "CommandLineParser.h"
+#include "Gui/CrashDumps.h"
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Config/GlobalUserPrefs.h"
@@ -43,7 +44,6 @@
 #include "CassoExplorer/Model/LaunchCommand.h"
 
 #pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "dbghelp.lib")
 
 
 
@@ -448,6 +448,7 @@ static HRESULT LoadMachineConfig (
         bool             hasDisk    = false;
         string           hasDiskErr;
         GlobalUserPrefs  prefs;
+        GlobalUserPrefs  loaded;
         Win32FileSystem  fs_io;
         std::wstring     assetBase;
         HRESULT          hrLoad;
@@ -460,6 +461,7 @@ static HRESULT LoadMachineConfig (
 
         hrLoad = prefs.Load (assetBase, fs_io);
         IGNORE_RETURN_VALUE (hrLoad, S_OK);
+        loaded = prefs;
 
         // Download any missing required ROMs (and, with consent, Disk ][
         // drive audio) up front in one themed dialog. Boot-disk selection
@@ -468,7 +470,7 @@ static HRESULT LoadMachineConfig (
                                                    romSearchPaths, romDir, hasDisk,
                                                    prefs, outUserExited, error);
 
-        hrSave = prefs.Save (assetBase, fs_io);
+        hrSave = prefs.SaveChanges (assetBase, fs_io, loaded);
         IGNORE_RETURN_VALUE (hrSave, S_OK);
 
         CHRN (hr, format (L"Asset download failed:\n{}",
@@ -926,128 +928,25 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Crash handler
+//  WriteTraceAfterCrash
 //
-//  An unhandled exception in any thread of the process writes a minidump to
-//  <data folder>\CrashDumps, with the time in its file name, for
-//  debugging the crash afterward. When --trace is active it also dumps the CPU
-//  execution-trace ring (including for the illegal-opcode __debugbreak with
-//  no debugger attached). The filter runs on the faulting thread -- for a CPU
-//  fault that is the CPU thread that owns the ring, so the dump is
-//  race-free. s_pTraceShell is set once the shell exists; DumpTrace is
-//  one-shot and self-guards. The exception then goes on to Windows Error
-//  Reporting, which ends the process and logs it.
+//  With --trace active, a crash also writes the CPU execution-trace ring
+//  (including for the illegal-opcode __debugbreak with no debugger attached).
+//  A CPU fault is handled on the CPU thread, which writes the ring, so the
+//  trace is race-free there. s_pTraceShell is set once the shell exists;
+//  DumpTrace is one-shot and self-guards.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static EmulatorShell * s_pTraceShell = nullptr;
 
-// The folder the dump goes to, copied here at startup. The filter must not
-// run the data folder choice, which verifies a signature and allocates.
-static wchar_t         s_szCrashFolder[MAX_PATH] = {};
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrepareCrashDumpFolder
-//
-//  Copies <data folder>\CrashDumps into s_szCrashFolder, so the crash filter
-//  needs only that buffer. Leaves it empty when the data folder is empty or
-//  the path doesn't fit, and then no dump is written.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static void PrepareCrashDumpFolder()
+static void WriteTraceAfterCrash()
 {
-    HRESULT   hr         = S_OK;
-    fs::path  folder;
-    size_t    length     = 0;
-    bool      hasFolder  = false;
-    bool      fitsBuffer = false;
-    errno_t   err        = 0;
-
-
-
-    folder    = PathResolver::GetDataFolder();
-    hasFolder = !folder.empty();
-    CBR (hasFolder);
-
-    folder    /= L"CrashDumps";
-    length     = folder.native().size();
-    fitsBuffer = length < MAX_PATH;
-    CBR (fitsBuffer);
-
-    err = wcscpy_s (s_szCrashFolder, MAX_PATH, folder.c_str());
-    CBRA (err == 0);
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WriteCrashDump
-//
-//  The dump's path is built on the stack, since the heap may be what failed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static void WriteCrashDump (EXCEPTION_POINTERS * info)
-{
-    wchar_t                         path[MAX_PATH]   = {};
-    SYSTEMTIME                      now              = {};
-    HANDLE                          file             = INVALID_HANDLE_VALUE;
-    MINIDUMP_EXCEPTION_INFORMATION  exception        = { GetCurrentThreadId(), info, FALSE };
-
-
-
-    if (s_szCrashFolder[0] != L'\0')
-    {
-        (void) CreateDirectoryW (s_szCrashFolder, nullptr);
-        GetLocalTime (&now);
-
-        if (swprintf_s (path, MAX_PATH, L"%s\\Casso-%04u%02u%02u-%02u%02u%02u.dmp", s_szCrashFolder, now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond) > 0)
-        {
-            file = CreateFileW (path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        }
-    }
-
-    if (file != INVALID_HANDLE_VALUE)
-    {
-        (void) MiniDumpWriteDump (GetCurrentProcess(), GetCurrentProcessId(), file,
-                                  static_cast<MINIDUMP_TYPE> (MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules),
-                                  &exception, nullptr, nullptr);
-        CloseHandle (file);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CrashFilter
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static LONG WINAPI CrashFilter (EXCEPTION_POINTERS * info)
-{
-    WriteCrashDump (info);
-
     if (s_pTraceShell != nullptr)
     {
         s_pTraceShell->DumpTrace (L"crash");
     }
-
-    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 
@@ -1232,8 +1131,7 @@ extern "C" int WINAPI wCassoMain (
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     UNREFERENCED_PARAMETER (hPrevInstance);
-    PrepareCrashDumpFolder();
-    SetUnhandledExceptionFilter (CrashFilter);
+    CrashDumps::Install (PathResolver::GetDataFolder(), WriteTraceAfterCrash);
     shell->SetStartupShowCommand (nCmdShow);
 
     // Per-monitor DPI awareness v2. Without this Windows bitmap-scales
@@ -1372,7 +1270,7 @@ extern "C" int WINAPI wCassoMain (
 
     // --trace: size the CPU ring before the CPU thread starts, so an
     // illegal-opcode/__debugbreak or any unhandled exception flushes the
-    // trace to a file on the way out through CrashFilter.
+    // trace to a file on the way out through CrashDumps.
     if (traceCapacity > 0)
     {
         shell->SetTraceCapacity (traceCapacity);
@@ -1447,7 +1345,7 @@ extern "C" int WINAPI wCassoMain (
 
     // No trace dump on a normal exit: --trace can stay on for weeks waiting
     // for a fault, and a file on every exit would bury the one that matters.
-    // Debug > Save CPU trace writes it on request, and TraceCrashFilter on a
+    // Debug > Save CPU trace writes it on request, and CrashDumps on a
     // crash.
     exitCode = shell->RunMessageLoop();
 

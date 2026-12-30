@@ -57,6 +57,11 @@ public:
     //  when nothing changed.
     bool  TakeChanged (std::vector<std::wstring> & outDirectories);
 
+    //  Every window's watches at or below the paths closed, and opened again.
+    //  A path paused twice stays paused until both pauses are removed.
+    static void  AddPause    (const std::vector<std::wstring> & paths);
+    static void  RemovePause (const std::vector<std::wstring> & paths);
+
     const std::vector<std::wstring> &  GetWatched () const { return m_watched; }
 
 private:
@@ -69,7 +74,18 @@ private:
     void  Record  (const std::wstring & directory);
     void  StopAll ();
 
+    static bool  IsPaused     (const std::wstring & directory);
+    void         ApplyWatches ();
+
+    //  Every FolderWatch in the process, and the paths paused now. The lock
+    //  also guards each one's m_wanted and m_watched. Record never takes it,
+    //  since Unwatch waits for a running callback.
+    static inline std::mutex                  s_watchesLock;
+    static inline std::vector<FolderWatch *>  s_watches;
+    static inline std::vector<std::wstring>   s_paused;
+
     IFolderWatcher           & m_watcher;
+    std::vector<std::wstring>  m_wanted;
     std::vector<std::wstring>  m_watched;
     std::function<void()>      m_onChanged;
 

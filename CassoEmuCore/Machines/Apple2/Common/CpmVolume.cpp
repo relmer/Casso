@@ -297,9 +297,10 @@ vector<size_t> CpmVolume::GetDirectorySectors()
 //  CpmVolume::IsPlausibleEntry
 //
 //  A user of 0 to 31, an extent and record count CP/M 2.2 allows, a printable
-//  name and block numbers inside the volume. The system entry in user 31 can
-//  have blocks on tracks 0 to 2. Block 1 is the directory, and a block number
-//  of 0 in an entry is unused.
+//  name and block numbers on the disk. The blocks of a data disk with no room
+//  set aside for the system, and of the system entry in user 31, continue past
+//  track 34 to tracks 0 to 2. Block 1 is the directory, and a block number of 0
+//  in an entry is unused.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -307,7 +308,7 @@ bool CpmVolume::IsPlausibleEntry (std::span<const Byte> entry) const
 {
     int       user    = entry[0];
     bool      isValid = user <= s_kUserMax && entry[s_kOffExtent] <= s_kExtentMax && entry[s_kOffS2] == 0 && entry[s_kOffRecords] <= s_kRecordsMax;
-    uint32_t  limit   = (user == s_kUserSystem) ? GetUnitCount() : GetVolumeBlocks();
+    uint32_t  limit   = GetUnitCount();
     int       first   = m_parameters.GetDirectoryBlocks();
 
 
@@ -760,6 +761,8 @@ void CpmVolume::WriteBlank (vector<Byte> & outSectors)
 //
 //  CpmVolume::HasSystemTracks
 //
+//  A data disk with files on tracks 0 to 2 has no system there.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CpmVolume::HasSystemTracks (const vector<Byte> & sectors)
@@ -768,7 +771,51 @@ bool CpmVolume::HasSystemTracks (const vector<Byte> & sectors)
 
 
 
-    return sectors.size() >= bytes && std::any_of (sectors.begin(), sectors.begin() + (ptrdiff_t) bytes, [&sectors] (Byte value) { return value != sectors[0]; });
+    return sectors.size() >= bytes
+        && std::any_of (sectors.begin(), sectors.begin() + (ptrdiff_t) bytes, [&sectors] (Byte value) { return value != sectors[0]; })
+        && !HasFilesOnBootTracks (sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::HasFilesOnBootTracks
+//
+//  Whether a file has a block on tracks 0 to 2, where a disk that boots has
+//  the system. The system's entry in user 31 isn't a file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpmVolume::HasFilesOnBootTracks (const vector<Byte> & sectors)
+{
+    CpmVolume     volume (sectors);
+    vector<Byte>  directory;
+    bool          found = false;
+
+
+
+    if (sectors.size() != (size_t) NibbleFormat::kImageByteSize)
+    {
+        return false;
+    }
+
+    volume.ReadDirectory (directory);
+
+    for (size_t at = 0; at + kEntryBytes <= directory.size() && !found; at += kEntryBytes)
+    {
+        std::span<const Byte>  entry  = std::span<const Byte> (directory).subspan (at, kEntryBytes);
+        bool                   isFile = entry[0] <= s_kUserVisibleMax && volume.IsPlausibleEntry (entry);
+
+        for (size_t i = 0; isFile && i < (size_t) s_kBlocksPerEntry; i++)
+        {
+            found = found || volume.GetEntryBlock (entry, i) >= kVolumeBlocks;
+        }
+    }
+
+    return found;
 }
 
 

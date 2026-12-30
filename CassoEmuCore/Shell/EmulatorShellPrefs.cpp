@@ -583,11 +583,9 @@ void EmulatorShell::ApplyPersistedChromePrefs()
     HRESULT            hrOpt        = S_OK;
     JsonValue          doc;
     const JsonValue *  uiPrefs      = nullptr;
-    const JsonValue *  wpArr        = nullptr;
     std::string        speedMode;
     bool               extConnected = false;
     bool               mouseConn    = true;
-    bool               fastFloppies = true;
 
 
 
@@ -659,12 +657,6 @@ void EmulatorShell::ApplyPersistedChromePrefs()
         }
     }
 
-    hrOpt = uiPrefs->GetBool ("fastFloppyLoading", fastFloppies);
-    if (SUCCEEDED (hrOpt))
-    {
-        m_disks->SetFastFloppyLoading (fastFloppies);
-    }
-
     hrOpt = uiPrefs->GetBool ("mouseConnected", mouseConn);
     if (SUCCEEDED (hrOpt))
     {
@@ -675,23 +667,9 @@ void EmulatorShell::ApplyPersistedChromePrefs()
     m_tapeDeck->SetRecorderConnected (false);
     m_tapeDeck->LoadRecorderConnected (*uiPrefs);
 
-
-    // Seed the per-drive user write-protect preference BEFORE the
-    // command-line mount so the very first mount already re-asserts it
-    // onto the image.
-    hrOpt = uiPrefs->GetArray ("writeProtect", wpArr);
-    if (SUCCEEDED (hrOpt) && wpArr != nullptr)
-    {
-        for (size_t wi = 0; wi < wpArr->GetArraySize() && wi < m_disks->GetUserWriteProtect().size(); ++wi)
-        {
-            const JsonValue &  entry = wpArr->GetArrayElement (wi);
-
-            if (entry.GetType() == JsonType::Bool)
-            {
-                m_disks->GetUserWriteProtect()[wi] = entry.GetBool();
-            }
-        }
-    }
+    // BEFORE the command-line mount, so the very first mount already puts the
+    // write protection onto the image.
+    m_disks->ApplyMachinePrefs (*uiPrefs);
 
 Error:
     return;

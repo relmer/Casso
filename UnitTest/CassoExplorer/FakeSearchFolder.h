@@ -52,18 +52,11 @@ public:
     //  The names of the files that match, in the order they were added.
     std::vector<std::wstring> Search (const std::wstring & query, bool contents = true)
     {
-        SearchExpression::MatchOptions      options;
+        SearchExpression                    expression = Parse (query, contents);
         std::vector<std::wstring>           names;
-        Win32SearchSources::ContentsLoader  loader = [this] (const std::wstring & path, std::wstring & outText) { return LoadText (path, outText); };
+        Win32SearchSources::ContentsLoader  loader     = [this] (const std::wstring & path, std::wstring & outText) { return LoadText (path, outText); };
 
 
-
-        options.contents    = contents;
-        options.today.year  = kYear;
-        options.today.month = kMonth;
-        options.today.day   = kDay;
-
-        SearchExpression  expression = SearchExpression::Parse (query, options);
 
         for (const File & file : m_files)
         {
@@ -73,6 +66,65 @@ public:
             if (expression.Matches (Win32ShellSearch::GetFindFacts (path, file.entry, true), sources))
             {
                 names.push_back (file.entry.cFileName);
+            }
+        }
+
+        return names;
+    }
+
+
+
+    //  The names of the files that match with no file read, as a search lists
+    //  first. The rest that need reading are in outUnread, if it isn't null.
+    std::vector<std::wstring> SearchListing (const std::wstring & query, std::vector<std::wstring> * outUnread = nullptr)
+    {
+        SearchExpression           expression = Parse (query);
+        std::vector<std::wstring>  names;
+
+
+
+        for (const File & file : m_files)
+        {
+            DeferringSearchSources  sources;
+            bool                    matches = expression.Matches (Win32ShellSearch::GetFindFacts (GetPath (file), file.entry, true), sources);
+
+            if (sources.IsNeeded() && outUnread != nullptr)
+            {
+                outUnread->push_back (file.entry.cFileName);
+            }
+            else if (matches && !sources.IsNeeded())
+            {
+                names.push_back (file.entry.cFileName);
+            }
+        }
+
+        return names;
+    }
+
+
+
+    //  SearchListing, and then the files it left read, in the order they were
+    //  added.
+    std::vector<std::wstring> SearchInTwoPasses (const std::wstring & query)
+    {
+        std::vector<std::wstring>           unread;
+        std::vector<std::wstring>           listed     = SearchListing (query, &unread);
+        SearchExpression                    expression = Parse (query);
+        std::vector<std::wstring>           names;
+        Win32SearchSources::ContentsLoader  loader     = [this] (const std::wstring & path, std::wstring & outText) { return LoadText (path, outText); };
+
+
+
+        for (const File & file : m_files)
+        {
+            std::wstring        name = file.entry.cFileName;
+            std::wstring        path = GetPath (file);
+            Win32SearchSources  sources (path, loader);
+
+            if (std::find (listed.begin(), listed.end(), name) != listed.end()
+             || (std::find (unread.begin(), unread.end(), name) != unread.end() && expression.Matches (Win32ShellSearch::GetFindFacts (path, file.entry, true), sources)))
+            {
+                names.push_back (name);
             }
         }
 
@@ -98,6 +150,22 @@ private:
     static constexpr WORD  kYear  = 2026;
     static constexpr WORD  kMonth = 11;
     static constexpr WORD  kDay   = 5;
+
+
+
+    static SearchExpression Parse (const std::wstring & query, bool contents = true)
+    {
+        SearchExpression::MatchOptions  options;
+
+
+
+        options.contents    = contents;
+        options.today.year  = kYear;
+        options.today.month = kMonth;
+        options.today.day   = kDay;
+
+        return SearchExpression::Parse (query, options);
+    }
 
 
 

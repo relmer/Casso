@@ -18,6 +18,7 @@
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/Input/ChromeFocusOrder.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
@@ -802,6 +803,7 @@ private:
     void  SetChromeFocusIndex      (int index);
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
+    bool  IsDriveRowFocused        () const;
 
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in
@@ -1000,9 +1002,19 @@ protected:
     // needs to see it.
     DxuiViewport             * m_viewport        = nullptr;
 
+    // Applies the saved settings that the running machine's devices and sounds
+    // use: the drive sounds, the tape settings and the //c case switches. The
+    // one path for startup and for a machine switch. Null for a machine with
+    // no saved $cassoUiPrefs block, which gets the defaults.
+    void  ApplyMachineDevicePrefs    (const JsonValue * uiPrefs);
+
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back
     // where the drives and the recorder landed.
+    // The keyboard focus ring's stops, and the one Tab moves to.
+    ChromeFocusOrder  GetChromeFocusOrder    () const;
+    int               GetNextChromeFocusStop (int index, bool isForward) const;
+
     void  LayoutDriveRowForTest      (int clientW, int clientH, UINT dpi, int visibleCount);
     RECT  GetDriveRectForTest        (size_t drive) const;
     RECT  GetTapeAnchorForTest       () const;

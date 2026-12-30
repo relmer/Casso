@@ -147,6 +147,11 @@ jobs:
             x64/Release/CassoExplorer.exe
             x64/Release/CassoStorageCardBroker.exe
             x64/Release/CassoShellExtension.dll
+            x64/Release/Casso.pdb
+            x64/Release/CassoCli.pdb
+            x64/Release/CassoExplorer.pdb
+            x64/Release/CassoStorageCardBroker.pdb
+            x64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   # The unit suite under Debug AddressSanitizer, the same run as the merge
@@ -266,6 +271,11 @@ jobs:
             ARM64/Release/CassoExplorer.exe
             ARM64/Release/CassoStorageCardBroker.exe
             ARM64/Release/CassoShellExtension.dll
+            ARM64/Release/Casso.pdb
+            ARM64/Release/CassoCli.pdb
+            ARM64/Release/CassoExplorer.pdb
+            ARM64/Release/CassoStorageCardBroker.pdb
+            ARM64/Release/CassoShellExtension.pdb
           retention-days: 1
 
   release:
@@ -626,6 +636,14 @@ jobs:
             $zipName = "Casso-$version-$plat.zip"
             Compress-Archive -Path "staging/Casso-$plat" -DestinationPath "artifacts/$zipName" -Force
             Write-Host "Packaged: artifacts/$zipName"
+
+            # A crash dump can be read only with the symbols of the exact
+            # build that wrote it, so every release has them.
+            $symbolsName = "Casso-$version-$plat-symbols.zip"
+            $symbols     = Get-ChildItem "$plat/Release" -Filter *.pdb
+            if (-not $symbols) { throw "No symbol files for $plat." }
+            Compress-Archive -Path $symbols.FullName -DestinationPath "artifacts/$symbolsName" -Force
+            Write-Host "Packaged: artifacts/$symbolsName"
           }
 
       # The zips cannot be signed -- Authenticode lives inside a PE, and an

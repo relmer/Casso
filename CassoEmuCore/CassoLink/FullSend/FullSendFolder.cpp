@@ -10,6 +10,7 @@
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -75,8 +76,102 @@ HRESULT FullSendFolder::Load()
     hr = ReadManifest (path);
     CHR (hr);
 
+    hr = RefreshFingerprints();
+    CHR (hr);
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::RefreshFingerprints
+//
+//  A manifest from before the fingerprint's formula changed has fingerprints
+//  that no disk matches, so each of those disks would be read again. They are
+//  computed again from the images, once: the manifest is then written with the
+//  version. The row of an image that was edited after its capture, whose hash
+//  is different from the row's, isn't changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendFolder::RefreshFingerprints()
+{
+    HRESULT             hr        = S_OK;
+    HRESULT             hrFile    = S_OK;
+    HRESULT             hrWrite   = S_OK;
+    bool                isCurrent = m_manifest.HasCurrentFingerprints();
+    std::vector<Byte>   bytes;
+    std::vector<Byte>   sectors;
+    SectorDecodeReport  report;
+    std::string         hash;
+    std::string         fingerprint;
+
+
+
+    BAIL_OUT_IF (isCurrent, S_OK);
+
+    for (FullSendRow & row : m_manifest.GetRows())
+    {
+        if (!CanRefresh (row))
+        {
+            continue;
+        }
+
+        hrFile = m_fileIo.ReadAllBytes (GetPath (row.file), bytes);
+        hrFile = SUCCEEDED (hrFile) ? VolumeImage::Load (bytes, GetPath (row.file), sectors, report) : hrFile;
+        hrFile = SUCCEEDED (hrFile) ? FullSendDisk::ComputeHash (sectors, hash) : hrFile;
+
+        if (FAILED (hrFile) || hash != row.hash || sectors.size() != (size_t) NibbleFormat::kImageByteSize)
+        {
+            continue;
+        }
+
+        hrFile = FullSendDisk::ComputeFingerprint (sectors, fingerprint);
+
+        if (SUCCEEDED (hrFile))
+        {
+            row.fingerprint = fingerprint;
+        }
+    }
+
+    m_manifest.SetFingerprintsCurrent();
+
+    //  A folder that can't be written to is refreshed again next time.
+    hrWrite = WriteManifest();
+    IGNORE_RETURN_VALUE (hrWrite, S_OK);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::CanRefresh
+//
+//  Whether a row's fingerprint can be computed from its image: a sector image
+//  in the folder, read with no sector missing or recovered. Any other disk's
+//  fingerprint can be from a read that differs from its image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendFolder::CanRefresh (const FullSendRow & row)
+{
+    std::string  extension = std::filesystem::path (row.file).extension().string();
+    bool         isSectors = _stricmp (extension.c_str(), ".dsk") == 0 || _stricmp (extension.c_str(), ".do") == 0 || _stricmp (extension.c_str(), ".po") == 0;
+    bool         isClean   = row.unreadable == 0 && row.recovered == 0 && row.unreliable == 0;
+
+
+
+    return isSectors && isClean && HasImage (row);
 }
 
 
@@ -546,6 +641,39 @@ const FullSendRow * FullSendFolder::FindWithImage (const RowMatch & matches)
 
 
     return found == rows.end() ? nullptr : &*found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::MakeDiskMatch
+//
+//  An older session listed a duplicate with no file, so its row has the disk's
+//  fingerprint, and the image is in the row it is a duplicate of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FullSendFolder::RowMatch FullSendFolder::MakeDiskMatch (const std::string & fingerprint) const
+{
+    std::set<std::string>  originals;
+
+
+
+    for (const FullSendRow & row : m_manifest.GetRows())
+    {
+        if (row.file.empty() && row.fingerprint == fingerprint)
+        {
+            originals.insert (row.duplicateOf);
+        }
+    }
+
+    return [fingerprint, originals] (const FullSendRow & row)
+    {
+        return row.fingerprint == fingerprint || (!row.file.empty() && originals.contains (row.file));
+    };
 }
 
 

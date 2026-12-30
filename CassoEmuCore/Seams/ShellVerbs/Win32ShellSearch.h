@@ -5,6 +5,8 @@
 #include "CassoExplorer/Model/SearchExpression.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "Seams/IShellItemVerbs.h"
+#include "Seams/ShellVerbs/SearchJobs.h"
+#include "Seams/ShellVerbs/Win32FileContents.h"
 
 class Win32ShellItemVerbs;
 
@@ -41,14 +43,18 @@ public:
 
     //  Where a walk reports: a callback for its paths so far, called from
     //  time to time, and a check for whether the search was stopped. Paths
-    //  already listed, lowercased, are passed over. The disk images the walk
-    //  passes are collected, so they aren't found by a second walk.
+    //  already listed, lowercased, are passed over. The disk images and zips
+    //  the walk passes, and each file the query has to read, are passed to the
+    //  search's background jobs. With no unread callback, the walk reads the
+    //  file itself.
     struct Reporter
     {
-        std::function<void (const std::vector<std::wstring> & paths)>    progress;
-        std::function<bool ()>                                            stopped;
-        const std::unordered_set<std::wstring>                          * known  = nullptr;
-        std::vector<std::wstring>                                       * images = nullptr;
+        std::function<void (const std::vector<std::wstring> & paths)>                              progress;
+        std::function<bool ()>                                                                    stopped;
+        const std::unordered_set<std::wstring>                                                  * known  = nullptr;
+        std::function<void (const std::wstring & path)>                                           image;
+        std::function<void (const std::wstring & path)>                                           zip;
+        std::function<void (const std::wstring & path, const SearchExpression::FileFacts & facts)>  unread;
     };
 
     static HRESULT  RunSearch       (const std::wstring & id, std::vector<IShellItemVerbs::ShellFolderItem> & outItems);
@@ -83,21 +89,11 @@ public:
     //  cannot keep it running for minutes.
     static constexpr size_t  s_kMaxImages = 2000;
 
-    static void     SearchImages    (const std::wstring                             & scope,
-                                     const SearchExpression                         & expression,
-                                     bool                                             currentFolder,
-                                     const std::vector<std::wstring>                * walked,
-                                     const std::function<bool ()>                   & isStopped,
-                                     std::vector<IShellItemVerbs::ShellFolderItem>  & outItems);
-    static void     WalkForImages   (const std::wstring & scope, std::vector<std::wstring> & outImages, bool currentFolder = false);
+    //  The files waiting to be read, at most. A walk of a whole drive finds
+    //  files much faster than they can be read, and it waits at this many.
+    static constexpr size_t  s_kMaxWaitingFiles = 20000;
 
-    static void     SearchFolderImages (const std::wstring                                        & folder,
-                                        const SearchExpression                                    & expression,
-                                        bool                                                        currentFolder,
-                                        const std::map<std::wstring, std::vector<std::wstring>>  & walkedImages,
-                                        std::unordered_set<std::wstring>                          & ioSearched,
-                                        const std::function<bool ()>                              & isStopped,
-                                        std::vector<IShellItemVerbs::ShellFolderItem>             & ioItems);
+    static void     WalkForImages   (const std::wstring & scope, bool currentFolder, const Reporter & reporter);
 
     static void                         WalkZip           (IShellItem * zip, const std::wstring & path, const SearchExpression & expression, std::vector<std::wstring> & ioPaths, int depth);
     static bool                         IsSystemItem      (const std::wstring & path);
@@ -108,10 +104,38 @@ public:
     static void                         RunInParallel     (size_t count, const std::function<void (size_t)> & work);
     static bool                         IsStopped         (const Reporter & reporter);
     static bool                         IsKnown           (const Reporter & reporter, const std::wstring & path);
-    static void                         ReportIfDue       (const Reporter & reporter, const std::vector<std::wstring> & paths, ULONGLONG & ioReportedAt, size_t & ioReported);
+    static void                         ReportIfDue       (const Reporter & reporter, const std::vector<std::wstring> & paths, ULONGLONG & ioReportedAt);
 
 private:
     friend class Win32ShellItemVerbs;
+
+    //  One search. The jobs are last, so their threads end before what they
+    //  read is destroyed.
+    struct Search
+    {
+        Search  (const std::function<bool()> & isStopped);
+
+        SearchExpression                                  expression;
+        SearchQuery::Options                              options;
+        std::vector<std::wstring>                         paths;
+        std::map<std::wstring, int>                       ranks;
+        size_t                                            described = 0;
+        size_t                                            published = 0;
+        size_t                                            images    = 0;        // in the folder being searched
+        std::unordered_set<std::wstring>                  searchedImages;
+        std::vector<IShellItemVerbs::ShellFolderItem>   * items     = nullptr;
+        Reporter                                          reporter;
+        Win32FileContents                                 contents;
+        SearchJobs                                        imageJobs;            // disk images and zips
+        SearchJobs                                        fileJobs;             // host files, one at a time for the reader they share
+    };
+
+    static void  ConnectReporter (Search & search);
+    static void  SearchHostFiles (const std::wstring & folder, const std::wstring & query, Search & ioSearch, bool & outNeedsImages);
+    static void  AddImageJob     (const std::wstring & path, Search & ioSearch);
+    static void  AddZipJob       (const std::wstring & path, Search & ioSearch);
+    static void  AddFileJob      (const std::wstring & path, const SearchExpression::FileFacts & facts, Search & ioSearch);
+    static void  Publish         (Search & ioSearch);
 
     Win32ShellItemVerbs  & m_verbs;
 };

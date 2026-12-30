@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/AppMessages.h"
+#include "Shell/Input/ChromeFocusOrder.h"
 
 #include "Ui/Chrome/ChromeMetrics.h"
 
@@ -218,17 +219,9 @@ static constexpr Byte    s_kPaddleCenterByte         = 127;
 static constexpr uint32_t s_kMonoSourceTextBgra       = 0xFF00FF00;   // green
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
-// -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help; 7..16 =
-// the ten toolbar entries in strip order; 17/18 = drive widgets 1/2. The ring
-// wraps modulo s_kChromeFocusCount when traversed with Tab.
-static constexpr int     s_kChromeFocusNone          = -1;
+// -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help. The
+// stops after the menus depend on the bars, so ChromeFocusOrder has those.
+static constexpr int     s_kChromeFocusNone          = ChromeFocusOrder::kNone;
 static constexpr int     s_kChromeFocusMenuFirst     = 0;
-static constexpr int     s_kChromeFocusMenuLast      = 6;
-static constexpr int     s_kChromeFocusToolbarFirst  = 7;
-static constexpr int     s_kChromeFocusToolbarLast   = 16;
-static constexpr int     s_kChromeFocusDrive0        = 17;
-static constexpr int     s_kChromeFocusDrive1        = 18;
-static constexpr int     s_kChromeFocusStatusFirst   = 19;
-static constexpr int     s_kChromeFocusStatusLast    = 28;
-static constexpr int     s_kChromeFocusCount         = 29;
+static constexpr int     s_kChromeFocusMenuLast      = ChromeFocusOrder::kMenuCount - 1;
 
