@@ -73,6 +73,7 @@ IDR_MODEL_SIDER_MESH               RCDATA "Sider.dmesh"
 IDR_MODEL_DISK3_MESH               RCDATA "Disk3.dmesh"
 IDR_MODEL_APPLE3_MESH              RCDATA "Apple3.dmesh"
 IDR_MODEL_APPLE3_SWITCH_MESH       RCDATA "Apple3Switch.dmesh"
+IDR_MODEL_APPLE3_PROFILE_CARD_MESH RCDATA "Apple3ProFileCard.dmesh"
 IDR_MODEL_MONITOR3_MESH            RCDATA "Monitor3.dmesh"
 
 // Embedded ImageWriter II mechanical sound set (extracted to the asset base by

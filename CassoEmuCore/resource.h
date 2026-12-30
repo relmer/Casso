@@ -399,6 +399,7 @@
 #define IDR_MODEL_APPLE3_MESH                426
 #define IDR_MODEL_APPLE3_SWITCH_MESH         428
 #define IDR_MODEL_MONITOR3_MESH              430
+#define IDR_MODEL_APPLE3_PROFILE_CARD_MESH   432
 
 // Embedded ImageWriter II mechanical sound set (extracted to
 // %LOCALAPPDATA%\Casso\ImageWriter II Sounds\ by EnsureImageWriterSounds).

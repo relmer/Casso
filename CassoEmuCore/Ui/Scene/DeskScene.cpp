@@ -1996,6 +1996,13 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
             CHRA (hr);
         }
 
+        if (extra.drive.model == DeskDriveModel::Apple3Body && !m_cardConnector.GetVerts().empty())
+        {
+            hr = m_renderer.DrawStatic (m_cardConnectorMesh, m_cardConnector.GetVerts().data(), m_cardConnector.GetVerts().size(),
+                                        m_geometryRev, mvp, false, viewport, true);
+            CHRA (hr);
+        }
+
         // The main pair's drive number sticker, on a second card's pair and on
         // the Apple ///'s drives 3 and 4.
         if ((IsDiskIiPairDrive (i) || extra.drive.model == DeskDriveModel::Disk3) && !m_driveLabelVerts[number].empty())
@@ -2196,6 +2203,49 @@ bool DeskScene::TryGetCaseSwitch (int & outExtra, float outMin[3], float outMax[
     m_caseSwitch.GetHitBox (outMin, outMax);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::LoadCardConnector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DeskScene::LoadCardConnector (std::span<const uint8_t> mesh)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_cardConnector.Load (mesh);
+    CHRA (hr);
+
+    TouchGeometry();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::SetCardSlots
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskScene::SetCardSlots (const std::vector<int> & slots)
+{
+    if (m_cardConnector.SetSlots (slots))
+    {
+        TouchGeometry();
+    }
 }
 
 

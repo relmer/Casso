@@ -174,6 +174,36 @@ public:
 
 
 
+    TEST_METHOD (AnAppleThreesProFileCardsAreListedBySlot)
+    {
+        MachineRefs       refs;
+        MachineConfig     config;
+        std::vector<int>  slots;
+
+
+
+        config.machineId = "Apple3";
+        config.slots.resize (3);
+        config.slots[0].slot    = 1;
+        config.slots[0].device  = "apple3-profile-card";
+        config.slots[1].slot    = 2;
+        config.slots[1].device  = "apple3-profile-card";
+        config.slots[1].enabled = false;
+        config.slots[2].slot    = 4;
+        config.slots[2].device  = "apple3-profile-card";
+
+        slots = MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots;
+
+        Assert::IsTrue (slots == std::vector<int> { 1, 4 }, L"a card that is turned off isn't listed");
+
+        config.slots[0].device = "profile-card";
+        config.slots[2].device.clear();
+
+        Assert::IsTrue (MachineChromeFacts::Capture (config, refs, false).apple3ProFileSlots.empty());
+    }
+
+
+
     TEST_METHOD (ACardWithUndeclaredPortsShowsBothDrives)
     {
         std::unique_ptr<Disk2Controller>  controller = std::make_unique<Disk2Controller> (6);

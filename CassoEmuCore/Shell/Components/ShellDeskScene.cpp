@@ -5332,6 +5332,7 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
         }
 
         m_deskScene.SetCaseSwitch (m_shell.GetChromeFacts().hasInterlaceSwitch, TextInterlaceSwitch::IsOn (m_shell.m_machine));
+        m_deskScene.SetCardSlots  (m_shell.GetChromeFacts().apple3ProFileSlots);
 
         // The volume wheel is turned to the tape volume, however it was last
         // set: dragged, or from the Settings slider.
@@ -5890,6 +5891,9 @@ void ShellDeskScene::PlanDrives()
 
 
 
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            hr = m_deskScene.LoadCardConnector (PrinterPanel::LoadBinaryResource (IDR_MODEL_APPLE3_PROFILE_CARD_MESH));
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
     }

@@ -108,8 +108,12 @@ The fins are vertical ribs of even pitch across the whole rear; a few have
 light tabs at the top. Their count and pitch are measured by script from
 `fig06`.
 
-A card installed by default (the ProFile interface card) is modeled where
-its connector appears in its slot opening.
+The ProFile interface card's connector is a separate model,
+`Apple3ProFileCard` (`cad_apple3_profile_card.py`), drawn in the opening of
+each slot with the card. Slot 4 is the leftmost opening from the rear, by the
+ProFile Owner's Manual. The connector is a DB-25 socket on its side in a gold
+flange, from a photograph of an Apple /// sold with a ProFile. Its center is
+180.7 mm from the left and 96.3 mm above the desk.
 
 ## Apple Monitor /// (`Monitor3`, `cad_monitor3.py`)
 

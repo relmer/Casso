@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CrtPostProcess.h"
+#include "Ui/Scene/DeskCardConnector.h"
 #include "Ui/Scene/DeskCaseSwitch.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 #include "Ui/Scene/DeskSceneModel.h"
@@ -147,6 +148,11 @@ public:
     HRESULT  LoadCaseSwitch   (std::span<const uint8_t> mesh);
     void     SetCaseSwitch    (bool isShown, bool isOn);
     bool     TryGetCaseSwitch (int & outExtra, float outMin[3], float outMax[3]) const;
+
+    // The connectors of the Apple ///'s ProFile cards, drawn with the machine
+    // in the slot openings at its back.
+    HRESULT  LoadCardConnector (std::span<const uint8_t> mesh);
+    void     SetCardSlots      (const std::vector<int> & slots);
 
     bool  IsRecorderLoaded   () const { return m_hasRecorder; }
     void  SetRecorderShown   (bool shown);
@@ -684,6 +690,7 @@ private:
     DeskCaseSwitch                           m_caseSwitch;
     bool                                     m_isCaseSwitchShown = false;
     bool                                     m_isCaseSwitchOn    = false;
+    DeskCardConnector                        m_cardConnector;
 
     DeskSceneComposition    m_comp;
     bool                    m_modelsLoaded  = false;
@@ -773,6 +780,7 @@ private:
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
     std::array<Dxui3DRenderer::StaticMesh, 2>                           m_caseSwitchMesh;   // [on]
+    Dxui3DRenderer::StaticMesh                                          m_cardConnectorMesh;
 
     Dxui3DRenderer::StaticMesh            m_padlockMesh;
 

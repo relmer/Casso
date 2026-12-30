@@ -2,6 +2,7 @@
 
 #include "Shell/MachineChromeFacts.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/MachineHost.h"
@@ -35,6 +36,14 @@ MachineChromeFacts MachineChromeFacts::Capture (const MachineConfig & config, co
     facts.externalDriveConnected = externalDriveConnected;
     facts.hasAppleKeys           = refs.iieKeyboard != nullptr || facts.apple3Drives > 0;
     facts.displayName            = TextEncoding::NarrowToWide (config.name);
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (slot.enabled && slot.device == kpszApple3ProFileCardDevice)
+        {
+            facts.apple3ProFileSlots.push_back (slot.slot);
+        }
+    }
 
     return facts;
 }

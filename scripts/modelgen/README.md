@@ -23,6 +23,7 @@ without touching the loader.
 | `cad_monitor3.py` | `Resources/Models/Monitor3/` | Apple Monitor /// A3M0039 (437×318×270) |
 | `cad_apple3.py` | `Resources/Models/Apple3/` | Apple /// with its keyboard (445×462×142) |
 | `cad_apple3_switch.py` | `Resources/Models/Apple3Switch/` | The Apple /// Plus's text interlace switch and green "plus", placed on the Apple /// |
+| `cad_apple3_profile_card.py` | `Resources/Models/Apple3ProFileCard/` | The ProFile interface card's DB-25 socket and board edge, in an Apple /// slot opening |
 | `cad_profile.py` | `Resources/Models/ProFile/` | Apple ProFile 5 MB and 10 MB (439×112×224) |
 | `cad_sider.py` | `Resources/Models/Sider/` | First Class Peripherals Sider (86×191×406) |
 | `cad_unidisk35.py` | `Resources/Models/UniDisk35/` | Apple UniDisk 3.5, the Apple 3.5 Drive's case in Snow White, on `cad_floppy35.py` |
