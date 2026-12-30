@@ -29,8 +29,7 @@ Entries before versioning was introduced use dates only.
   Machine tab in Settings. The Z-RAM II and Ultra 3 run CP/M, the Ultra 2 and
   3 have a clock, and each adds 256 KB to 960 KB of memory.
 - Print from CP/M to the parallel printer card.
-- Shrink the Machine configuration window when the machine picked in it has
-  fewer options.
+- Open the Machine configuration window at the size the machine's options need.
 
 #### Casso Explorer
 

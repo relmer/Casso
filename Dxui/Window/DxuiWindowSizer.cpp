@@ -126,9 +126,8 @@ Error:
 //  It is called before the window is first shown, once its content has been
 //  laid out.
 //
-//  Follow sizes the window the same way without placing it again. Grow only
-//  grows the window toward that size within the work area, and Shrink only
-//  cuts it down to that size.
+//  Grow grows the window toward that size within the work area, and leaves
+//  it alone when the content fits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -147,7 +146,6 @@ void DxuiWindowSizer::ResizeToMaxSize (MaxSizeMode mode)
     bool              hasMax  = false;
     bool              isSame  = false;
     bool              grows   = false;
-    bool              shrinks = false;
     BOOL              done    = FALSE;
 
 
@@ -178,18 +176,10 @@ void DxuiWindowSizer::ResizeToMaxSize (MaxSizeMode mode)
         grows = DxuiWindowSizeMath::TryGetGrownRect (rect, maxPx, info.rcWork, fitted);
         BAIL_OUT_IF (!grows, S_OK);
     }
-    else if (mode == MaxSizeMode::Shrink)
-    {
-        shrinks = DxuiWindowSizeMath::TryGetShrunkRect (rect, maxPx, fitted);
-        BAIL_OUT_IF (!shrinks, S_OK);
-    }
     else
     {
         fitted = DxuiWindowSizeMath::FitRectToMaxSize (rect, maxPx, info.rcWork);
-    }
 
-    if (mode == MaxSizeMode::Fit)
-    {
         // The fit runs while the window is still hidden, once its content can
         // be measured, so it is placed here at the size it really opens at:
         // the creation-time placement measured a size that was only a guess.

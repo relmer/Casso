@@ -854,7 +854,7 @@ void MachineConfigSheet::OnDialogTick()
     }
 
     UpdatePreviewCompose();
-    m_fit.FollowContent();
+    m_fit.GrowToContent();
 
     // The pages' controls get the tick too. Nothing else ticks them, and a
     // timed control -- an info tip's tooltip, which opens only once its

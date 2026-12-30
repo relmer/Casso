@@ -101,28 +101,6 @@ public:
 
 
 
-    //  A window larger than its content is cut to it with its corner where it
-    //  is, and one smaller than its content stays the same.
-    TEST_METHOD (TryGetShrunkRect_ShrinksOnlyWhereTheWindowExceedsTheContent)
-    {
-        RECT  shrunk   = {};
-        RECT  same     = {};
-        bool  isShrunk = DxuiWindowSizeMath::TryGetShrunkRect (RECT { 100, 300, 800, 1200 }, SIZE { 760, 600 }, shrunk);
-        bool  isSame   = DxuiWindowSizeMath::TryGetShrunkRect (RECT { 100, 300, 800, 1200 }, SIZE { 760, 1000 }, same);
-
-        Assert::IsTrue   (isShrunk);
-        Assert::AreEqual (100L, shrunk.left);
-        Assert::AreEqual (300L, shrunk.top);
-        Assert::AreEqual (800L, shrunk.right, L"the content is wider, so the width stays");
-        Assert::AreEqual (900L, shrunk.bottom);
-        Assert::IsFalse  (isSame);
-        Assert::AreEqual (800L,  same.right);
-        Assert::AreEqual (1200L, same.bottom);
-    }
-
-
-
-
     //  The minimum is scaled to the DPI, and a maximum below it is raised to it.
     TEST_METHOD (TryApplyTrackLimits_ScalesTheMinimum_AndKeepsTheMaximumAboveIt)
     {

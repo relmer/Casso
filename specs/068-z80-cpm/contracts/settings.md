@@ -40,8 +40,8 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
 | //e Slots tab | Row label, after slot 7 | "Auxiliary" (proposed) |
 | //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z-80)" (proposed) |
-| //e Slots tab | Note, with Apple's card | "The auxiliary slot is a separate connector on the //e's main board. Apple's extended 80-column card goes in it, with 64K of RAM and the 80-column display." (proposed) |
-| //e Slots tab | Note, with the Premium SoftCard | "This card replaces Apple's 80-column card in the auxiliary slot. It has the same 64K of RAM and 80-column display, and a Z-80 that runs CP/M." (proposed) |
+| //e Slots tab | Note, with Apple's card | "The auxiliary slot is a separate connector on the //e's main board. Apple's extended 80-column card goes in it. That card adds 64K of RAM and the 80-column display." (proposed) |
+| //e Slots tab | Note, with the Premium SoftCard | "This card goes in the auxiliary slot in place of Apple's extended 80-column card. It adds the same 64K of RAM and 80-column display, plus a Z-80 for CP/M." (proposed) |
 
 The size list is hidden while no model is selected, and it is in the tab order only while visible. While a model is selected, the memory expansion card's list is set to none and disabled, because a real //c has room for one of the two boards (FR-033). A file with both loads with the Z-RAM Ultra alone. A change offers the same restart as any other hardware change.
 
