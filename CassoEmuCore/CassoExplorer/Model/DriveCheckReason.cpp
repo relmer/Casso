@@ -75,9 +75,42 @@ HRESULT DriveCheckReasons::GetSpeed (const DiagnosticReport & report, DriveCheck
         outReason.nextStep = std::format (L"Run the speed test and adjust the drive's speed to between {:.1f} and {:.1f} RPM.", DriveSuite::kTargetLowRpm, DriveSuite::kTargetHighRpm);
     }
 
-    outReason.details = outReason.summary;
+    outReason.details = GetSpeedDetails (rpm);
 
     return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveCheckReasons::GetSpeedDetails
+//
+//  The recommended range with its midpoint, then how far the speed is from the
+//  midpoint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveCheckReasons::GetSpeedDetails (double rpm)
+{
+    double        percent = (rpm - DriveSuite::kNominalRpm) / DriveSuite::kNominalRpm * kPercent;
+    std::wstring  offset  = std::format (L"{:.2f}", std::abs (percent));
+    std::wstring  text    = std::format (L"Recommended: {:.1f} to {:.1f} RPM, midpoint {:.1f} RPM.\n", DriveSuite::kTargetLowRpm, DriveSuite::kTargetHighRpm, DriveSuite::kNominalRpm);
+
+
+
+    if (offset == L"0.00")
+    {
+        text += L"This drive's speed is at the midpoint.";
+    }
+    else
+    {
+        text += std::format (L"This drive is {}% {} than the midpoint.", offset, percent < 0 ? L"slower" : L"faster");
+    }
+
+    return text;
 }
 
 
