@@ -31,6 +31,10 @@ public:
     //  grow in either dimension.
     static bool  TryGetGrownRect (const RECT & windowPx, const SIZE & maxPx, const RECT & workPx, RECT & outPx);
 
+    //  The window rect cut to maxPx in whichever dimension it exceeds it;
+    //  false when it would not shrink in either dimension.
+    static bool  TryGetShrunkRect (const RECT & windowPx, const SIZE & maxPx, RECT & outPx);
+
     //  The OS track limits for a window: minSizeDip scaled to the DPI as the
     //  minimum when either dimension is positive, and maxPx, when hasMax, as
     //  a maximum never below the minimum. False when neither limit is set.

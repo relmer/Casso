@@ -81,6 +81,27 @@ bool DxuiWindowSizeMath::TryGetGrownRect (const RECT & windowPx, const SIZE & ma
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiWindowSizeMath::TryGetShrunkRect
+//
+//  The top left corner stays where it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindowSizeMath::TryGetShrunkRect (const RECT & windowPx, const SIZE & maxPx, RECT & outPx)
+{
+    outPx        = windowPx;
+    outPx.right  = std::min (windowPx.right,  windowPx.left + maxPx.cx);
+    outPx.bottom = std::min (windowPx.bottom, windowPx.top  + maxPx.cy);
+
+    return outPx.right < windowPx.right || outPx.bottom < windowPx.bottom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiWindowSizeMath::TryApplyTrackLimits
 //
 //  The minimum track size is the minimum client size scaled to the DPI, and

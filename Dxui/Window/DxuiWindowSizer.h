@@ -51,12 +51,16 @@ class DxuiWindowSizer
 {
 public:
     //  Fit grows or shrinks the window to the content's largest client size,
-    //  for a window opened before its content was laid out. Grow never
-    //  shrinks it, for content that grows while the window is open.
+    //  for a window opened before its content was laid out. The rest are for
+    //  content that changes while the window is open. Follow grows or shrinks
+    //  the window where it is. Grow never shrinks it, and Shrink never grows
+    //  it.
     enum class MaxSizeMode
     {
         Fit,
+        Follow,
         Grow,
+        Shrink,
     };
 
     explicit DxuiWindowSizer (IDxuiWindowSizerHost & host) : m_host (host) {}

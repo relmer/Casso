@@ -534,7 +534,7 @@ void SettingsSheet::OnCancel()
 void SettingsSheet::OnDialogTick()
 {
     SyncRunningMachine();
-    m_fit.GrowToContent();
+    m_fit.FollowContent();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
 }
 

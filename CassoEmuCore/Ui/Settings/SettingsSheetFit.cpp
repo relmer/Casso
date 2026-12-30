@@ -27,27 +27,35 @@ void SettingsSheetFit::FitToContent()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GrowToContent
+//  FollowContent
 //
-//  A page whose content grew after the window opened, such as the Controllers
-//  page gaining a controller's settings, would otherwise scroll in a window
-//  with room to grow. The window grows to fit, within the work area, unless
-//  the user has resized it this visit. It does not shrink when the content
-//  does, so it stays put while the content comes and goes. A page's minimum
-//  width applies even after a resize, so nothing on it is cut short.
+//  The window is never larger than its tallest and widest pages need, and a
+//  page scrolls only when the monitor is too small for it. So the window
+//  shrinks when a machine with fewer options is picked, and grows when a page
+//  gains some, such as the Controllers page with a controller attached.
+//
+//  A window the user made smaller stays that size until its content is
+//  smaller yet. A page's minimum width applies even after a resize, so
+//  nothing on it is cut short. Whether the user resized the window is read
+//  first, because growing to that minimum changes the size too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheetFit::GrowToContent()
+void SettingsSheetFit::FollowContent()
 {
+    bool  isUserResized = IsUserResized();
+
+
+
     m_window.GetSizer().GrowToMinSize();
 
-    if (IsUserResized())
+    if (isUserResized)
     {
+        m_window.GetSizer().ResizeToMaxSize (DxuiWindow::MaxSizeMode::Shrink);
         return;
     }
 
-    m_window.GetSizer().ResizeToMaxSize (DxuiWindow::MaxSizeMode::Grow);
+    m_window.GetSizer().ResizeToMaxSize (DxuiWindow::MaxSizeMode::Follow);
     m_fittedSizeDip = GetSizeDip();
 }
 

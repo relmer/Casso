@@ -13,8 +13,8 @@ enum class PrefsWindow;
 //
 //  SettingsSheetFit
 //
-//  The size of an open settings window: fitted to its pages, grown when they
-//  grow, and stored in the prefs when the user has resized it. Any size other
+//  The size of an open settings window: fitted to its pages, resized as they
+//  change, and stored in the prefs when the user has resized it. Any size other
 //  than the last one set here is one the user chose.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -28,7 +28,8 @@ public:
     // only when the monitor is too small for it.
     void  FitToContent       ();
 
-    void  GrowToContent      ();
+    // Resizes the open window as its content grows or shrinks.
+    void  FollowContent      ();
 
     // Stores the size in the prefs when the user has resized the window since
     // it opened; false when there was nothing new to store.

@@ -552,10 +552,10 @@ HRESULT MachineConfigSheet::OpenModeless (
     // Rebuild time) needs real bounds to flow into, else it collapses to the
     // top-left. ShowModelessDialog re-shows harmlessly below.
     //
-    // The Slots page is filled first and the sheet fit again while hidden,
-    // since its list of cards sets the sheet's width: fit before it is
-    // filled, the sheet would open narrow and widen once shown.
-    m_slotsPage->Rebuild();
+    // The pages are filled first and the sheet fit again while hidden, since
+    // the cards and the machine's options set the sheet's size. With the fit
+    // first, the sheet would change size right after it opens.
+    RebuildMachinePages();
     m_fit.FitToContent();
     SettingsWindowSetup::PlaceBeside (GetHwnd(), besideHwnd, GetCaptionHeightPx());
 
@@ -854,7 +854,7 @@ void MachineConfigSheet::OnDialogTick()
     }
 
     UpdatePreviewCompose();
-    m_fit.GrowToContent();
+    m_fit.FollowContent();
 
     // The pages' controls get the tick too. Nothing else ticks them, and a
     // timed control -- an info tip's tooltip, which opens only once its
