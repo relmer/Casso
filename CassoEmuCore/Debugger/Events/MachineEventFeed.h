@@ -121,6 +121,7 @@ public:
     void  OnReturn         (Word pc)             override;
     void  OnInterrupt      (Word pc, bool isNmi) override;
     void  OnJump           (Word from, Word target) override;
+    void  OnBreak          (Word pc)             override;
 
 private:
     void                 Attach            (MachineHost & machine);

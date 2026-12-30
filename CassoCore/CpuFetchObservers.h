@@ -72,8 +72,9 @@ public:
 //  Gets each JSR a Cpu makes to a page it takes, once the return address is
 //  on the stack and PC is the target; each RTS and RTI while the return
 //  watch is on, with the address returned to; each interrupt taken, before
-//  anything is pushed; and each JMP from or to a page it takes, with the JMP's
-//  address and its target, which PC is at. It is apart from the opcode watch, so it can be
+//  anything is pushed; each JMP from or to a page it takes, with the JMP's
+//  address and its target, which PC is at; and each BRK, with its address,
+//  before anything is pushed. It is apart from the opcode watch, so it can be
 //  on while history, which has the watch, is off.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -87,6 +88,7 @@ public:
     virtual void  OnReturn    (Word pc)              = 0;
     virtual void  OnInterrupt (Word pc, bool isNmi)  = 0;
     virtual void  OnJump      (Word, Word)           {}
+    virtual void  OnBreak     (Word)                 {}
 };
 
 
@@ -100,7 +102,7 @@ public:
 //  What a CPU's opcode fetches go to: the opcode watch, the fetch sink and
 //  the trace. IsObserved is the one test the fetch path makes per
 //  instruction; it is false while none of them is on. The call sink is
-//  tested only by JSR, JMP, RTS, RTI and an interrupt.
+//  tested only by JSR, JMP, RTS, RTI, BRK and an interrupt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -174,6 +176,14 @@ public:
         if (m_isReturnWatched)
         {
             m_callSink->OnReturn (pc);
+        }
+    }
+
+    __forceinline void  ObserveBreak (Word pc)
+    {
+        if (m_callSink != nullptr)
+        {
+            m_callSink->OnBreak (pc);
         }
     }
 

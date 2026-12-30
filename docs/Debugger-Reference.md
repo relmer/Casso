@@ -3097,6 +3097,9 @@ one program, and up to three are open together:
    3.3 or BASIC.SYSTEM it is also a file started with `BRUN` and a BASIC
    program started with `RUN` or loaded with `LOAD`. A host file is one loaded
    with **File > Load file into memory...**, `BLOAD`, `BASICLOAD`, or a drop.
+   On an Apple /// it is the interpreter, `SOS.INTERP`, or a Business BASIC
+   program started with `RUN` or loaded with `LOAD`. Apple /// Pascal programs
+   run in the interpreter, so their project is the interpreter's.
 
 A boot opens the disk's project and closes the last program's, and a program's
 start opens the program's. Its breakpoints are set before its first instruction

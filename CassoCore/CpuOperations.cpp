@@ -213,6 +213,8 @@ void CpuOperations::Branch (Cpu & cpu, Instruction instruction, Word operand)
 
 void CpuOperations::Break (Cpu & cpu)
 {
+    cpu.m_fetchObservers.ObserveBreak (static_cast<Word> (cpu.PC - 1));
+
     cpu.status.flags.brk = 1;
 
     // BRK is a two-byte instruction though it ignores the second 
@@ -1644,6 +1646,8 @@ void CpuOperations::SubtractWithCarryCmos (Cpu & cpu, const Microcode & microcod
 
 void CpuOperations::BreakCmos (Cpu & cpu)
 {
+    cpu.m_fetchObservers.ObserveBreak (static_cast<Word> (cpu.PC - 1));
+
     cpu.status.flags.brk = 1;
 
     cpu.PushWord (cpu.PC + 1, Cpu::kPushCycle);

@@ -14,7 +14,9 @@
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
 #include "Debugger/MachineDebugTarget.h"
+#include "Debugger/Project/ProgramStartMonitor.h"
 #include "Core/MachineConfig.h"
+#include "Shell/DebugEventLogs.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineGamePortSink.h"
 
@@ -317,6 +319,69 @@ public:
 
         Assert::IsFalse (two.empty());
         Assert::IsTrue  (two == three, L"the two copies are the same bytes");
+    }
+
+
+    static void  AssertProgram (const ProgramStarts & starts, const char * disk, const char * file)
+    {
+        Assert::IsTrue   (starts.program == ProgramStarts::Program::DiskFile, L"a file on a disk");
+        Assert::AreEqual (std::string (disk), starts.programPath);
+        Assert::AreEqual (std::string (file), starts.programFile);
+    }
+
+
+    //  The debugger's project for a program is found from the starts: the boot,
+    //  the interpreter, and the startup program.
+    TEST_METHOD (Boot_InterpreterAndStartupProgram_AreFound)
+    {
+        TestMachine                 machine ("Apple3", TestMachine::Video::Timed, Configure128K);
+        DebugEventLogs              logs    (machine);
+        std::vector<ProgramStarts>  changes;
+
+
+
+        logs.Start (nullptr);
+        machine.GetStartMonitor().SetListener ([&] { changes.push_back (machine.GetStartMonitor().GetStarts()); });
+
+        Guest::MountBytes    (machine, Guest::kDrive1, "boot.dsk", DiskFormat::Dsk, GuestSession::RequireRepoImage (Guest::kpszBusinessBasic));
+        Guest::RequireScreen (machine, "BLOCKS FREE");
+        machine.GetStartMonitor().SetListener (nullptr);
+
+        Assert::AreEqual ((size_t) 3, changes.size());
+        Assert::AreEqual (std::string ("boot.dsk"), changes[0].bootDisk);
+        Assert::IsTrue   (changes[0].program == ProgramStarts::Program::None);
+        AssertProgram    (changes[1], "boot.dsk", "SOS.INTERP");
+        AssertProgram    (changes[2], "boot.dsk", "HELLO");
+        Assert::AreEqual (std::string ("boot.dsk"), changes[2].bootDisk);
+    }
+
+
+    //  By a device, a volume, and the prefix, with the drive in none of the
+    //  last two.
+    TEST_METHOD (FourDrives_AProgramsDiskIsFound)
+    {
+        FourDriveMachine       rig;
+        DebugEventLogs         logs    (rig.machine);
+        ProgramStartMonitor  & monitor = rig.machine.GetStartMonitor();
+
+
+
+        logs.Start (nullptr);
+
+        Guest::RunCommand (rig.machine, "10 PRINT \"FOUR DRIVES\"");
+        Guest::RunCommand (rig.machine, "SAVE .D2/SECOND");
+        Guest::RunCommand (rig.machine, "SAVE .D3/THIRD");
+        Assert::IsTrue    (monitor.GetStarts().program == ProgramStarts::Program::None, L"a SAVE isn't a start");
+
+        Guest::RunCommand (rig.machine, "RUN .D3/THIRD");
+        AssertProgram     (monitor.GetStarts(), "three.dsk", "THIRD");
+
+        Guest::RunCommand (rig.machine, "RUN /TWO/SECOND");
+        AssertProgram     (monitor.GetStarts(), "two.dsk", "SECOND");
+
+        Guest::RunCommand (rig.machine, "PREFIX$=\"/THREE\"");
+        Guest::RunCommand (rig.machine, "RUN THIRD");
+        AssertProgram     (monitor.GetStarts(), "three.dsk", "THIRD");
     }
 
 

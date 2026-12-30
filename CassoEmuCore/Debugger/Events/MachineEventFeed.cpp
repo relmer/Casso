@@ -198,7 +198,7 @@ void MachineEventFeed::AttachCpu()
 
     if (m_starts != nullptr)
     {
-        observers->SetJumpPages (ProgramStartMonitor::GetJumpPages());
+        observers->SetJumpPages (m_starts->GetJumpPages());
     }
 
     OnKeyframe();
@@ -338,6 +338,11 @@ void MachineEventFeed::EmitDisk (
     std::shared_ptr<const std::vector<Byte>>  data;
 
 
+
+    if (m_starts != nullptr && type == Disk2EventType::DataRead)
+    {
+        m_starts->OnDiskRead (slot, drive);
+    }
 
     if (m_machine == nullptr || (m_diskCache == nullptr && m_diskOut == nullptr))
     {
@@ -775,6 +780,11 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
     entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
     entry.value   = event.result;
 
+    if (m_starts != nullptr && event.op == BlockDeviceOp::Read)
+    {
+        m_starts->OnDiskRead (event.slot, event.unit);
+    }
+
     OnCommEvent (entry, event.data);
 }
 
@@ -890,6 +900,25 @@ void MachineEventFeed::OnJump (Word from, Word target)
     if (m_starts != nullptr)
     {
         m_starts->OnJump (from, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnBreak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnBreak (Word pc)
+{
+    if (m_starts != nullptr)
+    {
+        m_starts->OnBreak (pc);
+        UpdateReturnWatch();
     }
 }
 
