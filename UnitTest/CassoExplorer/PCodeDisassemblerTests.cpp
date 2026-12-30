@@ -49,7 +49,7 @@ public:
     {
         std::vector<PCodeLine>  lines;
 
-        PCodeDisassembler::Disassemble (bytes, 0, bytes.size(), attributes, lines);
+        PCodeDisassembler::Disassemble (PCodeDialect::Get (PCodeDialectId::Apple2), bytes, 0, bytes.size(), attributes, lines);
 
         return lines;
     }
@@ -68,7 +68,7 @@ public:
 
 
 
-        PCodeDisassembler::Disassemble (segment, 0, 24, 32, lines);
+        PCodeDisassembler::Disassemble (PCodeDialect::Get (PCodeDialectId::Apple2), segment, 0, 24, 32, lines);
 
         AssertLines (lines,
         {
@@ -110,7 +110,7 @@ public:
 
 
 
-        PCodeDisassembler::Disassemble (segment, 0, 5, 16, lines);
+        PCodeDisassembler::Disassemble (PCodeDialect::Get (PCodeDialectId::Apple2), segment, 0, 5, 16, lines);
 
         AssertLines (lines, { { "NOP", "", 1 }, { "FJP", "$0000", 2 }, { "UJP", "$0006", 2 } });
     }

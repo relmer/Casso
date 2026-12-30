@@ -173,6 +173,7 @@
     </ClCompile>
     <ClCompile Include="AutoStateSafetyTests.cpp" />
     <ClCompile Include="CDebugFixtureTests.cpp" />
+    <ClCompile Include="PascalDebuggingTests.cpp" />
     <ClCompile Include="PascalFixtureTests.cpp" />
     <ClCompile Include="CSourceDebuggingTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
@@ -326,6 +327,7 @@
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="FastGuestRig.h" />
     <ClInclude Include="PacedRun.h" />
+    <ClInclude Include="PascalGuestRig.h" />
     <ClInclude Include="..\UnitTest\EmuTests\MachineLoan.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />

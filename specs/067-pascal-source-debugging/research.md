@@ -290,8 +290,12 @@ and the Apple /// in extended memory, through the target's bank access.
 **Settled** (2026-12-30): the table has one word per segment number at the
 address in R-001's table. The word is the address of the segment's last word,
 which has the segment number and the procedure count. A released segment's
-address stays in the table, so the count at the table's address less 128 has to
-be nonzero for the segment to be loaded. SYSCOM's table of units, blocks, and
+address stays in the table, so the segment's count of active calls has to be
+nonzero for the segment to be loaded. The counts are one word per segment
+number, at $BD1E in the 64K builds, $BB9E in the 128K builds, and $940A in the
+run-time system. The operating system's segment 0 is in two parts, in the
+language card and below the I/O page, so a segment is read one procedure at a
+time. SYSCOM's table of units, blocks, and
 lengths is at $BE40 on 1.1.
 
 ## R-011 User labels
@@ -385,11 +389,16 @@ phase and not in phase 1, since both need the machine.
 ## R-015 Which code file a loaded segment came from
 
 **Decision**: `PascalSegmentTable` matches a loaded segment to a code file by
-content. When the stop monitor is at the segment loader's exit, it hashes the
-segment's bytes in memory, leaving out assembly procedures, which the loader
-relocates. `PascalCodeImage` computes the same hash for each segment of each
-code file on the mounted Pascal volumes. A code file's identity is the hash of
-its segments' hashes, in `PascalCodeFileId`.
+content. It hashes the segment's p-code procedures in memory, each from its
+first instruction to its attribute table. Assembly procedures are left out,
+since the loader relocates them. `PascalCodeImage` computes the same hash for
+each segment of each code file on the mounted Pascal volumes. A code file's
+identity is the hash of its segments' hashes, in `PascalCodeFileId`. A
+`PascalPosition` has the segment's hash and not the file's, so a breakpoint
+needs no disk, and a unit linked into two programs has one position.
+
+The stop monitor computes a segment's hash when SEG changes, and uses it until
+a call loads a segment that was released.
 
 **Rationale**: FR-003 and US6 scenario 4. Two programs on one disk can use the
 same segment and procedure numbers, and nothing in memory has the file's name.

@@ -29,6 +29,7 @@ public:
     std::vector<Byte>        memory           = std::vector<Byte> (0x10000, 0);
     std::vector<SoftSwitch>  softSwitches;
     int                      expansionRomSlot = -1;
+    bool                     isCardRamMapped  = false;   // RAM at $D000-$FFFF, as a language card has
     Word                     auxFirst         = 1;   // the span GetRegion reports as aux RAM; empty by default
     Word                     auxLast          = 0;
     const Microcode        * instructionSet   = nullptr;
@@ -117,7 +118,7 @@ public:
     {
         if (address >= kRomFirst)
         {
-            return MemoryRegion::Rom;
+            return isCardRamMapped ? MemoryRegion::LcBank1 : MemoryRegion::Rom;
         }
 
         if (IsAux (address) || (address >= auxFirst && address <= auxLast))

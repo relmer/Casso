@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Debugger/Pascal/PCodeDialect.h"
+
 
 
 
@@ -14,6 +16,11 @@
 //  mnemonic and operand. `isDefined` is false for an opcode that isn't in
 //  the table and for an instruction cut off by the end of the code.
 //
+//  first and second are the operand's numbers in the order they are written:
+//  a level or segment and an offset, a segment and a procedure, a compare's
+//  type and size, or a case's least and greatest value. target is the offset
+//  in the segment that a jump, or a case's word, goes to.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct PCodeLine
@@ -23,6 +30,14 @@ struct PCodeLine
     std::string        mnemonic;
     std::string        operand;
     bool               isDefined = false;
+    bool               isCase    = false;     // a word of XJP's table, which isn't an instruction
+
+    Byte                   opcode = 0;
+    int                    first  = 0;
+    int                    second = 0;
+    std::optional<size_t>  target;
+    std::vector<Word>      words;             // LDC's constant
+    std::string            chars;             // LSA's and LPA's, as they are in the code
 };
 
 
@@ -33,9 +48,9 @@ struct PCodeLine
 //
 //  PCodeDisassembler
 //
-//  The p-code Apple Pascal 1.1 to 1.3 compile, version II.1 of the UCSD
-//  P-machine, with words stored low byte first. The opcodes and their
-//  operands are from the Apple Pascal Operating System Reference Manual.
+//  The p-code Apple Pascal compiles, version II.1 of the UCSD P-machine,
+//  with words stored low byte first. A PCodeDialect has the opcodes and
+//  their operands.
 //
 //  A "big" operand is one byte below 128, or two bytes, the first with its
 //  high bit set and the high seven bits of the value. A jump's operand is a
@@ -52,7 +67,8 @@ public:
     //  The instructions from `start` up to `end`, both offsets in the
     //  segment. `attributes` is the offset of the procedure's attribute
     //  table, the word with the procedure number.
-    static void  Disassemble (std::span<const Byte>     segment,
+    static void  Disassemble (const PCodeDialect      & dialect,
+                              std::span<const Byte>     segment,
                               size_t                    start,
                               size_t                    end,
                               size_t                    attributes,
@@ -61,36 +77,15 @@ public:
     //  `0012  C7 FF 00     LDCI  255`
     static std::string  FormatLine (const PCodeLine & line);
 
-    //  The name of a standard procedure CSP calls, or nullptr.
-    static const char *  GetStandardProcedure (Byte number);
-
     static bool  IsReturn (const PCodeLine & line);
 
-    static constexpr const char *  kUndefinedMnemonic = "???";
+    static constexpr const char *  kUndefinedMnemonic = PCodeDialect::kpszUndefined;
     static constexpr const char *  kWordDirective     = "DW";
 
 private:
-    enum class Operand : Byte
-    {
-        None, UByte, Big, LexBig, SegBig, Jump, Word, TwoBytes, Chars,
-        Constant, Case, Compare, Standard, Undefined,
-    };
-
-    struct Opcode
-    {
-        const char *  mnemonic;
-        Operand       operand;
-    };
-
-    static constexpr Byte    kFirstOpcode   = 0x80;
-    static constexpr Byte    kShortLocal    = 216;
-    static constexpr Byte    kShortGlobal   = 232;
-    static constexpr Byte    kShortIndirect = 248;
-    static constexpr Byte    kRnp           = 173;
-    static constexpr Byte    kRbp           = 193;
-    static constexpr Byte    kCompareByte   = 10;
-    static constexpr Byte    kCompareWord   = 12;
-    static constexpr size_t  kListBytes     = 4;
+    static constexpr Byte    kCompareByte = 10;
+    static constexpr Byte    kCompareWord = 12;
+    static constexpr size_t  kListBytes   = 4;
 
     //  The reader of one instruction's operands.
     struct Cursor
@@ -106,12 +101,11 @@ private:
         void  Align    ();
     };
 
-    static const Opcode &  GetOpcode       (Byte opcode);
-    static std::string     FormatOffset    (size_t offset);
-    static std::string     FormatJump      (std::span<const Byte> segment, int distance, size_t next, size_t attributes);
-    static std::string     FormatCompare   (Cursor & cursor);
-    static std::string     FormatChars     (Cursor & cursor);
-    static std::string     FormatConstant  (Cursor & cursor);
-    static std::string     FormatOperand   (Operand operand, Cursor & cursor, size_t attributes, int & outCases);
-    static void            AddCases        (Cursor & cursor, int cases, std::vector<PCodeLine> & outLines);
+    static std::string  FormatOffset   (size_t offset);
+    static std::string  FormatJump     (std::span<const Byte> segment, int distance, size_t next, size_t attributes, PCodeLine & ioLine);
+    static std::string  FormatCompare  (Cursor & cursor, PCodeLine & ioLine);
+    static std::string  FormatChars    (Cursor & cursor, PCodeLine & ioLine);
+    static std::string  FormatConstant (Cursor & cursor, PCodeLine & ioLine);
+    static std::string  FormatOperand  (const PCodeDialect & dialect, PCodeOperand operand, Cursor & cursor, size_t attributes, PCodeLine & ioLine, int & outCases);
+    static void         AddCases       (Cursor & cursor, int cases, std::vector<PCodeLine> & outLines);
 };

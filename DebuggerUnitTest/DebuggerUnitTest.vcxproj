@@ -523,6 +523,11 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\ReverseKeyPlusModifierTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ApplesoftProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BasicPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalCodeImageTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalImageBuilder.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalInterpreterTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PCodeDialectTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BasicStopTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointNameTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ProjectShellTests.cpp" />
@@ -589,6 +594,7 @@
     <ClInclude Include="..\UnitTest\DebuggerTests\ControllerRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\DebuggerViewStateTestRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\FakeDiagnosticsProvider.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\Pascal\PascalImageBuilder.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\HandlerTestRig.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\FakeHostPathResolver.h" />
     <ClInclude Include="..\UnitTest\DebuggerTests\InMemoryPipeTransport.h" />

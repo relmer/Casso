@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "PCodeDisassembler.h"
+#include "Debugger/Pascal/PCodeDialect.h"
 
 
 
@@ -94,155 +95,13 @@ void PCodeDisassembler::Cursor::Align()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PCodeDisassembler::GetOpcode
-//
-//  Opcodes 128 to 215. Below them are the short constants, and above them
-//  the short loads.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const PCodeDisassembler::Opcode & PCodeDisassembler::GetOpcode (Byte opcode)
-{
-    static constexpr Opcode  kUndefined = { kUndefinedMnemonic, Operand::Undefined };
-    static constexpr Opcode  kOpcodes[] =
-    {
-        { "ABI",  Operand::None     },   // 128
-        { "ABR",  Operand::None     },
-        { "ADI",  Operand::None     },
-        { "ADR",  Operand::None     },
-        { "LAND", Operand::None     },
-        { "DIF",  Operand::None     },
-        { "DVI",  Operand::None     },
-        { "DVR",  Operand::None     },
-        { "CHK",  Operand::None     },   // 136
-        { "FLO",  Operand::None     },
-        { "FLT",  Operand::None     },
-        { "INN",  Operand::None     },
-        { "INT",  Operand::None     },
-        { "LOR",  Operand::None     },
-        { "MODI", Operand::None     },
-        { "MPI",  Operand::None     },
-        { "MPR",  Operand::None     },   // 144
-        { "NGI",  Operand::None     },
-        { "NGR",  Operand::None     },
-        { "LNOT", Operand::None     },
-        { "SRS",  Operand::None     },
-        { "SBI",  Operand::None     },
-        { "SBR",  Operand::None     },
-        { "SGS",  Operand::None     },
-        { "SQI",  Operand::None     },   // 152
-        { "SQR",  Operand::None     },
-        { "STO",  Operand::None     },
-        { "IXS",  Operand::None     },
-        { "UNI",  Operand::None     },
-        { "LDE",  Operand::SegBig   },
-        { "CSP",  Operand::Standard },
-        { "LDCN", Operand::None     },
-        { "ADJ",  Operand::UByte    },   // 160
-        { "FJP",  Operand::Jump     },
-        { "INC",  Operand::Big      },
-        { "IND",  Operand::Big      },
-        { "IXA",  Operand::Big      },
-        { "LAO",  Operand::Big      },
-        { "LSA",  Operand::Chars    },
-        { "LAE",  Operand::SegBig   },
-        { "MOV",  Operand::Big      },   // 168
-        { "LDO",  Operand::Big      },
-        { "SAS",  Operand::UByte    },
-        { "SRO",  Operand::Big      },
-        { "XJP",  Operand::Case     },
-        { "RNP",  Operand::UByte    },
-        { "CIP",  Operand::UByte    },
-        { "EQU",  Operand::Compare  },
-        { "GEQ",  Operand::Compare  },   // 176
-        { "GRT",  Operand::Compare  },
-        { "LDA",  Operand::LexBig   },
-        { "LDC",  Operand::Constant },
-        { "LEQ",  Operand::Compare  },
-        { "LES",  Operand::Compare  },
-        { "LOD",  Operand::LexBig   },
-        { "NEQ",  Operand::Compare  },
-        { "STR",  Operand::LexBig   },   // 184
-        { "UJP",  Operand::Jump     },
-        { "LDP",  Operand::None     },
-        { "STP",  Operand::None     },
-        { "LDM",  Operand::UByte    },
-        { "STM",  Operand::UByte    },
-        { "LDB",  Operand::None     },
-        { "STB",  Operand::None     },
-        { "IXP",  Operand::TwoBytes },   // 192
-        { "RBP",  Operand::UByte    },
-        { "CBP",  Operand::UByte    },
-        { "EQUI", Operand::None     },
-        { "GEQI", Operand::None     },
-        { "GRTI", Operand::None     },
-        { "LLA",  Operand::Big      },
-        { "LDCI", Operand::Word     },
-        { "LEQI", Operand::None     },   // 200
-        { "LESI", Operand::None     },
-        { "LDL",  Operand::Big      },
-        { "NEQI", Operand::None     },
-        { "STL",  Operand::Big      },
-        { "CXP",  Operand::TwoBytes },
-        { "CLP",  Operand::UByte    },
-        { "CGP",  Operand::UByte    },
-        { "LPA",  Operand::Chars    },   // 208
-        { "STE",  Operand::SegBig   },
-        kUndefined,
-        { "EFJ",  Operand::Jump     },
-        { "NFJ",  Operand::Jump     },
-        { "BPT",  Operand::Big      },
-        { "XIT",  Operand::None     },
-        { "NOP",  Operand::None     },
-    };
-
-
-
-    size_t  index = (size_t) opcode - kFirstOpcode;
-
-    return (opcode >= kFirstOpcode && index < std::size (kOpcodes)) ? kOpcodes[index] : kUndefined;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PCodeDisassembler::GetStandardProcedure
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const char * PCodeDisassembler::GetStandardProcedure (Byte number)
-{
-    static constexpr const char *  kNames[] =
-    {
-        "IOC",    "NEW",    "MVL",    "MVR",    "EXIT",   "UREAD",  "UWRITE", "IDS",       // 0
-        "TRS",    "TIM",    "FLC",    "SCN",    "USTAT",  nullptr,  nullptr,  nullptr,     // 8
-        nullptr,  nullptr,  nullptr,  nullptr,  nullptr,  "LDSEG",  "RELSEG", "TRC",       // 16
-        "RND",    "SIN",    "COS",    "LOG",    "ATAN",   "LN",     "EXP",    "SQRT",      // 24
-        "MRK",    "RLS",    "IOR",    "UBUSY",  "POT",    "UWAIT",  "UCLEAR", "HLT",       // 32
-        "MEMAV",                                                                           // 40
-    };
-
-
-
-    return (number < std::size (kNames)) ? kNames[number] : nullptr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  PCodeDisassembler::IsReturn
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PCodeDisassembler::IsReturn (const PCodeLine & line)
 {
-    return line.isDefined && !line.bytes.empty() && (line.bytes[0] == kRnp || line.bytes[0] == kRbp) && line.mnemonic != kWordDirective;
+    return line.isDefined && !line.bytes.empty() && (line.bytes[0] == (Byte) PCodeOp::Rnp || line.bytes[0] == (Byte) PCodeOp::Rbp) && line.mnemonic != kWordDirective;
 }
 
 
@@ -272,7 +131,7 @@ std::string PCodeDisassembler::FormatOffset (size_t offset)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PCodeDisassembler::FormatJump (std::span<const Byte> segment, int distance, size_t next, size_t attributes)
+std::string PCodeDisassembler::FormatJump (std::span<const Byte> segment, int distance, size_t next, size_t attributes, PCodeLine & ioLine)
 {
     size_t  back  = (size_t) -distance;
     size_t  entry = 0;
@@ -282,7 +141,8 @@ std::string PCodeDisassembler::FormatJump (std::span<const Byte> segment, int di
 
     if (distance >= 0)
     {
-        return FormatOffset (next + (size_t) distance);
+        ioLine.target = next + (size_t) distance;
+        return FormatOffset (*ioLine.target);
     }
 
     if (back <= attributes && attributes - back + 1 < segment.size())
@@ -292,7 +152,8 @@ std::string PCodeDisassembler::FormatJump (std::span<const Byte> segment, int di
 
         if (word <= entry)
         {
-            return FormatOffset (entry - word);
+            ioLine.target = entry - word;
+            return FormatOffset (*ioLine.target);
         }
     }
 
@@ -311,7 +172,7 @@ std::string PCodeDisassembler::FormatJump (std::span<const Byte> segment, int di
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PCodeDisassembler::FormatCompare (Cursor & cursor)
+std::string PCodeDisassembler::FormatCompare (Cursor & cursor, PCodeLine & ioLine)
 {
     static constexpr const char *  kTypes[] = { nullptr, "REAL", "STRG", "BOOL", "POWR", "BYTE", "WORD" };
 
@@ -323,6 +184,8 @@ std::string PCodeDisassembler::FormatCompare (Cursor & cursor)
 
 
 
+    ioLine.first = type;
+
     if ((type & 1) != 0 || index == 0 || index >= (int) std::size (kTypes))
     {
         return std::to_string (type);
@@ -332,8 +195,9 @@ std::string PCodeDisassembler::FormatCompare (Cursor & cursor)
 
     if (type == kCompareByte || type == kCompareWord)
     {
-        text += ',';
-        text += std::to_string (cursor.ReadBig());
+        ioLine.second = cursor.ReadBig();
+        text         += ',';
+        text         += std::to_string (ioLine.second);
     }
 
     return text;
@@ -351,7 +215,7 @@ std::string PCodeDisassembler::FormatCompare (Cursor & cursor)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PCodeDisassembler::FormatChars (Cursor & cursor)
+std::string PCodeDisassembler::FormatChars (Cursor & cursor, PCodeLine & ioLine)
 {
     int          count = cursor.ReadByte();
     std::string  text  = "'";
@@ -360,9 +224,11 @@ std::string PCodeDisassembler::FormatChars (Cursor & cursor)
 
     for (int i = 0; i < count && !cursor.overrun; i++)
     {
-        int  c = cursor.ReadByte() & 0x7F;
+        int  c = cursor.ReadByte();
 
-        text += (c >= 0x20 && c < 0x7F) ? (char) c : '.';
+        ioLine.chars += (char) c;
+        c            &= 0x7F;
+        text         += (c >= 0x20 && c < 0x7F) ? (char) c : '.';
     }
 
     text += '\'';
@@ -382,7 +248,7 @@ std::string PCodeDisassembler::FormatChars (Cursor & cursor)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PCodeDisassembler::FormatConstant (Cursor & cursor)
+std::string PCodeDisassembler::FormatConstant (Cursor & cursor, PCodeLine & ioLine)
 {
     int          count = cursor.ReadByte();
     std::string  text;
@@ -393,8 +259,11 @@ std::string PCodeDisassembler::FormatConstant (Cursor & cursor)
 
     for (int i = 0; i < count && !cursor.overrun; i++)
     {
+        int  word = cursor.ReadWord();
+
+        ioLine.words.push_back ((Word) word);
         text += (i == 0) ? "" : ",";
-        text += std::to_string (cursor.ReadWord());
+        text += std::to_string (word);
     }
 
     return text;
@@ -412,60 +281,61 @@ std::string PCodeDisassembler::FormatConstant (Cursor & cursor)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PCodeDisassembler::FormatOperand (Operand operand, Cursor & cursor, size_t attributes, int & outCases)
+std::string PCodeDisassembler::FormatOperand (const PCodeDialect & dialect, PCodeOperand operand, Cursor & cursor, size_t attributes, PCodeLine & ioLine, int & outCases)
 {
-    int           first  = 0;
-    int           second = 0;
-    const char *  name   = nullptr;
+    const char *  name = nullptr;
 
 
 
     switch (operand)
     {
-        case Operand::UByte:
-            return std::to_string (cursor.ReadByte());
+        case PCodeOperand::UByte:
+            ioLine.first = cursor.ReadByte();
+            return std::to_string (ioLine.first);
 
-        case Operand::Big:
-            return std::to_string (cursor.ReadBig());
+        case PCodeOperand::Big:
+            ioLine.first = cursor.ReadBig();
+            return std::to_string (ioLine.first);
 
-        case Operand::Word:
-            return std::to_string (cursor.ReadWord());
+        case PCodeOperand::Word:
+            ioLine.first = cursor.ReadWord();
+            return std::to_string (ioLine.first);
 
-        case Operand::LexBig:
-        case Operand::SegBig:
-            first  = cursor.ReadByte();
-            second = cursor.ReadBig();
-            return std::format ("{},{}", first, second);
+        case PCodeOperand::LexBig:
+        case PCodeOperand::SegBig:
+            ioLine.first  = cursor.ReadByte();
+            ioLine.second = cursor.ReadBig();
+            return std::format ("{},{}", ioLine.first, ioLine.second);
 
-        case Operand::TwoBytes:
-            first  = cursor.ReadByte();
-            second = cursor.ReadByte();
-            return std::format ("{},{}", first, second);
+        case PCodeOperand::TwoBytes:
+            ioLine.first  = cursor.ReadByte();
+            ioLine.second = cursor.ReadByte();
+            return std::format ("{},{}", ioLine.first, ioLine.second);
 
-        case Operand::Jump:
-            first = (int8_t) cursor.ReadByte();
-            return FormatJump (cursor.segment, first, cursor.at, attributes);
+        case PCodeOperand::Jump:
+            ioLine.first = (int8_t) cursor.ReadByte();
+            return FormatJump (cursor.segment, ioLine.first, cursor.at, attributes, ioLine);
 
-        case Operand::Chars:
-            return FormatChars (cursor);
+        case PCodeOperand::Chars:
+            return FormatChars (cursor, ioLine);
 
-        case Operand::Constant:
-            return FormatConstant (cursor);
+        case PCodeOperand::Constant:
+            return FormatConstant (cursor, ioLine);
 
-        case Operand::Compare:
-            return FormatCompare (cursor);
+        case PCodeOperand::Compare:
+            return FormatCompare (cursor, ioLine);
 
-        case Operand::Case:
+        case PCodeOperand::Case:
             cursor.Align();
-            first    = cursor.ReadWord();
-            second   = cursor.ReadWord();
-            outCases = (second >= first) ? second - first + 1 : 0;
-            return std::format ("{},{}", first, second);
+            ioLine.first  = cursor.ReadWord();
+            ioLine.second = cursor.ReadWord();
+            outCases      = (ioLine.second >= ioLine.first) ? ioLine.second - ioLine.first + 1 : 0;
+            return std::format ("{},{}", ioLine.first, ioLine.second);
 
-        case Operand::Standard:
-            first = cursor.ReadByte();
-            name  = GetStandardProcedure ((Byte) first);
-            return (name != nullptr) ? std::string (name) : std::to_string (first);
+        case PCodeOperand::Standard:
+            ioLine.first = cursor.ReadByte();
+            name         = dialect.GetStandardProcedure ((Byte) ioLine.first);
+            return (name != nullptr) ? std::string (name) : std::to_string (ioLine.first);
 
         default:
             break;
@@ -499,6 +369,12 @@ void PCodeDisassembler::AddCases (Cursor & cursor, int cases, std::vector<PCodeL
         line.mnemonic  = kWordDirective;
         line.operand   = (word <= at) ? FormatOffset (at - word) : std::to_string (word);
         line.isDefined = true;
+        line.isCase    = true;
+
+        if (word <= at)
+        {
+            line.target = at - word;
+        }
 
         outLines.push_back (std::move (line));
         cursor.at += 2;
@@ -515,7 +391,8 @@ void PCodeDisassembler::AddCases (Cursor & cursor, int cases, std::vector<PCodeL
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PCodeDisassembler::Disassemble (std::span<const Byte>     segment,
+void PCodeDisassembler::Disassemble (const PCodeDialect      & dialect,
+                                     std::span<const Byte>     segment,
                                      size_t                    start,
                                      size_t                    end,
                                      size_t                    attributes,
@@ -535,34 +412,39 @@ void PCodeDisassembler::Disassemble (std::span<const Byte>     segment,
 
         line.offset    = first;
         line.isDefined = true;
+        line.opcode    = opcode;
 
-        if (opcode < kFirstOpcode)
+        if (opcode < PCodeDialect::kFirstOpcode)
         {
             line.mnemonic = "SLDC";
-            line.operand  = std::to_string (opcode);
+            line.first    = opcode;
+            line.operand  = std::to_string (line.first);
         }
-        else if (opcode >= kShortIndirect)
+        else if (opcode >= (Byte) PCodeOp::Sind)
         {
             line.mnemonic = "SIND";
-            line.operand  = std::to_string (opcode - kShortIndirect);
+            line.first    = opcode - (Byte) PCodeOp::Sind;
+            line.operand  = std::to_string (line.first);
         }
-        else if (opcode >= kShortGlobal)
+        else if (opcode >= (Byte) PCodeOp::Sldo)
         {
             line.mnemonic = "SLDO";
-            line.operand  = std::to_string (opcode - kShortGlobal + 1);
+            line.first    = opcode - (Byte) PCodeOp::Sldo + 1;
+            line.operand  = std::to_string (line.first);
         }
-        else if (opcode >= kShortLocal)
+        else if (opcode >= (Byte) PCodeOp::Sldl)
         {
             line.mnemonic = "SLDL";
-            line.operand  = std::to_string (opcode - kShortLocal + 1);
+            line.first    = opcode - (Byte) PCodeOp::Sldl + 1;
+            line.operand  = std::to_string (line.first);
         }
         else
         {
-            const Opcode &  entry = GetOpcode (opcode);
+            const PCodeOpcode &  entry = dialect.GetOpcode (opcode);
 
             line.mnemonic  = entry.mnemonic;
-            line.operand   = FormatOperand (entry.operand, cursor, attributes, cases);
-            line.isDefined = entry.operand != Operand::Undefined;
+            line.operand   = FormatOperand (dialect, entry.operand, cursor, attributes, line, cases);
+            line.isDefined = entry.operand != PCodeOperand::Undefined;
         }
 
         if (cursor.overrun)

@@ -83,6 +83,8 @@ public:
     void                       SetDiskEventSink      (int bay, IDisk2EventSink * sink) override;
     bool                       TryGetDiskState       (int bay, DebugDiskState & state) const override;
     const Disk2NibbleRecord  * GetDiskRecord         (int bay) const override;
+    uint64_t                   GetMountedDisksStamp  () const override;
+    void                       ReadMountedDisks      (std::vector<DebugMountedDisk> & outDisks) const override;
     bool                       PeekDiskNibbles       (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const override;
     Word                       GetInstructionAddress () const override;
     uint64_t                   GetBusCycle           () const override;

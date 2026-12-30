@@ -12,10 +12,12 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/CassettePort.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Shell/MachineHost.h"
 
@@ -974,6 +976,92 @@ const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord (int bay) const
 
 
     return (controller != nullptr) ? &controller->GetRecorder().GetNibbleRecord() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetMountedDisksStamp
+//
+//  A disk's number changes when it is inserted or a saved state is restored,
+//  and its write counts when a program writes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineDebugTarget::GetMountedDisksStamp() const
+{
+    DiskImageStore  & store = m_host.GetDiskStore();
+    uint64_t          stamp = 0;
+
+
+
+    for (int bay : GetDiskBays())
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            const DiskImage * image = store.GetImageInDrive (bay, drive);
+
+            stamp = stamp * 31 + store.GetViewerMediaId (bay, drive) + 1;
+
+            for (int slot = 0; image != nullptr && slot < image->GetTrackCount(); slot++)
+            {
+                stamp = stamp * 31 + image->GetGuestWriteCount (slot);
+            }
+        }
+    }
+
+    return stamp;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::ReadMountedDisks
+//
+//  A disk with a track that can't be read has zeros there, so the files on its
+//  other tracks can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::ReadMountedDisks (std::vector<DebugMountedDisk> & outDisks) const
+{
+    DiskImageStore  & store = m_host.GetDiskStore();
+
+
+
+    outDisks.clear();
+
+    for (int bay : GetDiskBays())
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            const DiskImage   * image = store.GetImageInDrive (bay, drive);
+            HRESULT             hr    = S_OK;
+            SectorDecodeReport  report;
+            DebugMountedDisk    disk;
+
+            if (image == nullptr || !image->IsLoaded())
+            {
+                continue;
+            }
+
+            hr = Denibblizer::Denibblize (*image, DiskFormat::Dsk, disk.sectors, report);
+
+            if (FAILED (hr))
+            {
+                continue;
+            }
+
+            disk.path = image->GetFilePath();
+            outDisks.push_back (std::move (disk));
+        }
+    }
 }
 
 

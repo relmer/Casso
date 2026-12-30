@@ -102,6 +102,13 @@ struct DebugDiskState
     std::array<std::string, 2>   imageName;
 };
 
+//  A disk in a drive, as the sectors a volume reader takes.
+struct DebugMountedDisk
+{
+    std::string        path;
+    std::vector<Byte>  sectors;
+};
+
 static constexpr size_t  s_kDebugPageCount = 256;
 
 using WatchedPages = std::array<bool, s_kDebugPageCount>;
@@ -238,6 +245,11 @@ public:
     virtual const Disk2NibbleRecord   * GetDiskRecord           (int) const { return nullptr; }
     virtual bool                        PeekDiskNibbles         (int, int, int, std::vector<Byte> &, bool &) const { return false; }
     virtual Word                        GetInstructionAddress   () const { return 0; }
+
+    // The contents of the disks in the drives. The stamp differs after a disk
+    // is inserted, ejected, or written, so a reader can use what it read.
+    virtual uint64_t                    GetMountedDisksStamp    () const { return 0; }
+    virtual void                        ReadMountedDisks        (std::vector<DebugMountedDisk> & outDisks) const { outDisks.clear(); }
 
     // The cassette deck and the bus cycle its transport runs by; null on a
     // target with no deck.

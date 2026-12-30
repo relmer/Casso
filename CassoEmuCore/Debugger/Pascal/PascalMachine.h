@@ -1,0 +1,144 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Debugger/Pascal/PascalCodeImage.h"
+#include "Debugger/Pascal/PascalInterpreterTable.h"
+
+class IPascalMemory;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalRegister / PascalRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PascalRegister
+{
+    Ipc,
+    Sp,
+    Mp,
+    Base,
+    Seg,
+    Jtab,
+    Np,
+    Kp,
+    Count_
+};
+
+struct PascalRegisters
+{
+    Word  ipc  = 0;
+    Word  sp   = 0;     // the 6502's stack pointer, as an address in page 1
+    Word  mp   = 0;
+    Word  base = 0;
+    Word  seg  = 0;
+    Word  jtab = 0;
+    Word  np   = 0;
+    Word  kp   = 0;
+
+    Word  Get (PascalRegister which) const;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalLocation
+//
+//  Where the p-machine is: the segment and procedure SEG and JTAB have, and
+//  the offset of IPC from the procedure's first instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct PascalLocation
+{
+    int   segment    = 0;
+    int   procedure  = 0;
+    int   offset     = 0;
+    int   lexLevel   = 0;
+    int   parameters = 0;     // in bytes
+    int   data       = 0;     // in bytes
+    Word  enter      = 0;     // the first instruction's address
+    Word  end        = 0;     // the attribute table's first byte
+};
+
+struct PascalStackWord
+{
+    Word  address = 0;
+    Word  value   = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalMachine
+//
+//  The p-machine that a Pascal interpreter in memory runs: which
+//  interpreter it is, its registers, where it is, and its evaluation stack.
+//  Every query fails with no interpreter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class PascalMachine
+{
+public:
+    //  The words of a mark stack frame, in bytes from MP.
+    static constexpr int  kStaticLink  = 0;
+    static constexpr int  kDynamicLink = 2;
+    static constexpr int  kSavedJtab   = 4;
+    static constexpr int  kSavedSeg    = 6;
+    static constexpr int  kSavedIpc    = 8;
+    static constexpr int  kSavedSp     = 10;
+    static constexpr int  kFirstWord   = 10;     // word n is at MP + kFirstWord + 2n
+
+    explicit PascalMachine (IPascalMemory & memory) : m_memory (memory) {}
+
+    //  Finds the interpreter, by the table and, when `isSearching`, by a
+    //  search of memory. The one found before is used while ROM is mapped over
+    //  it. False with no interpreter.
+    bool                           Update        (bool isSearching);
+
+    //  After a reset, or for another machine.
+    void                           Clear         ();
+
+    bool                           HasInterpreter() const { return m_info.has_value(); }
+    const PascalInterpreterInfo  & GetInterpreter() const { return *m_info; }
+    IPascalMemory                & GetMemory     () const { return m_memory; }
+
+    //  True when the 6502 is at an instruction that fetches a p-code opcode,
+    //  so IPC is the address of the next one and nothing of it has run.
+    bool                           IsAtFetch     () const;
+
+    bool                           TryGetRegisters (PascalRegisters & outRegisters) const;
+    bool                           TrySetRegister  (PascalRegister which, Word value);
+    static const char            * GetName         (PascalRegister which);
+
+    bool                           TryGetLocation  (PascalLocation & outLocation) const;
+
+    //  The same for a frame, from the SEG, JTAB, and IPC it has.
+    bool                           TryGetLocation  (Word seg, Word jtab, Word ipc, PascalLocation & outLocation) const;
+
+    //  The words the running procedure pushed, the newest first.
+    void                           GetStack        (std::vector<PascalStackWord> & outWords) const;
+    bool                           TrySetStackWord (size_t index, Word value);
+
+private:
+    static constexpr Word  kStackPage = 0x0100;
+
+    bool  IsInterpreterThere() const;
+    Byte  GetZeroPage (PascalRegister which) const;
+
+    IPascalMemory                       & m_memory;
+    std::optional<PascalInterpreterInfo>  m_info;
+    const PascalInterpreterTable::Row   * m_row = nullptr;     // null for one the search found
+};

@@ -416,7 +416,7 @@ void PascalCodefile::ListPCode (std::span<const Byte> code, int number, size_t a
     AddLine (ioFile, std::format ("  Procedure {}: lex level {}, parameters {} bytes, data {} bytes",
                                   number, (int) (int8_t) code[attributes + 1], ReadWord (code, attributes - 6), ReadWord (code, end)));
 
-    PCodeDisassembler::Disassemble (code, enter, end, attributes, lines);
+    PCodeDisassembler::Disassemble (PCodeDialect::Get (PCodeDialectId::Apple2), code, enter, end, attributes, lines);
 
     for (const PCodeLine & line : lines)
     {

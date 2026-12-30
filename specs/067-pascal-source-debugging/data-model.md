@@ -8,26 +8,27 @@ search found (FR-001d) is built in memory and has no signature.
 | Field | Meaning |
 |-------|---------|
 | version | Apple II 1.0, 1.1, 1.2, or 1.3, or Apple /// 1.0, 1.1, or 1.2 |
-| build | development, Apple's run-time, or a publisher's copy, with the program |
+| build | development, or the run-time system |
 | is128K | the 128K build |
-| signatureAddress, signature | bytes that identify the build |
-| fetchAddress | where a p-code instruction is fetched |
+| signature | bytes that identify the build |
+| fetch, secondFetch | where a p-code instruction is fetched; 1.3 has two places |
 | errorAddress | entry of the execution error routine |
-| loaderExitAddress | exit of the segment loader |
+| loader | entry of the segment loader, where the signature is |
+| opcodeTable | the table of the opcodes' routines |
+| segmentCounts | location of each segment's count of active calls |
 | segmentTable | location of each loaded segment's address in the interpreter (R-010) |
 | ipc, sp, mp, base, seg, jtab, np, kp | zero-page locations |
 | dialect | p-code dialect (R-009) |
 
 ## PascalPosition
 
-`codeFileId`, `segment`, `procedure`, `offset`. The identity of an instruction
+`segmentHash`, `segment`, `procedure`, `offset`. The identity of an instruction
 and of a line. `offset` is from the procedure's first code byte.
 
 ## PascalCodeFileId
 
 `hash`, with `volume` and `file` for display only. The hash is of each
-segment's hash, and a segment's hash is of its bytes without its assembly
-procedures (R-015). It can be computed from the file and from a segment in
+segment's hash, and a segment's hash is of its p-code procedures (R-015). It can be computed from the file and from a segment in
 memory.
 
 ## PascalListing
