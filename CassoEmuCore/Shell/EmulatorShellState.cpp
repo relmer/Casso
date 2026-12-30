@@ -392,6 +392,14 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     }
 
     hr = ApplyMachineState (contents, outError, isForked);
+
+    //  A state with history is loaded at live, and nothing was forked for it.
+    //  After a load that failed, the machine goes back to its point in history.
+    if (FAILED (hr) && !isSwitched && !isForked)
+    {
+        m_history->ReturnFromLive (position);
+    }
+
     CHR (hr);
 
 Error:
@@ -434,7 +442,8 @@ Error:
 //  CPU thread. The machine that saved the state is open, with the state's
 //  cards. With areDisksSaved, the disks' files have their newest contents
 //  and the disks in the drives are from earlier in history, so they aren't
-//  written.
+//  written. The state's history replaces the machine's only once the state is
+//  in, so a load that fails doesn't lose the machine's history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -453,25 +462,18 @@ HRESULT EmulatorShell::ApplyMachineState (
     hr = MachineStateFile::Check (m_machine, contents, outError);
     CHR (hr);
 
-    if (hasHistory)
+    m_history->PrepareStateLoad();
+
+    hr = MachineStateFile::Apply (m_machine, contents, images, outError, areDisksSaved);
+
+    if (SUCCEEDED (hr) && hasHistory)
     {
         m_history->StopRecording();
-
-        hr = MachineStateFile::Apply (m_machine, contents, images, outError, areDisksSaved);
-
-        if (SUCCEEDED (hr))
-        {
-            m_history->SetPendingHistory (std::move (contents.historySection));
-        }
-
+        m_history->SetPendingHistory (std::move (contents.historySection));
         m_history->StartRecording();
     }
     else
     {
-        m_history->PrepareStateLoad();
-
-        hr = MachineStateFile::Apply (m_machine, contents, images, outError, areDisksSaved);
-
         m_history->FinishStateLoad (SUCCEEDED (hr));
     }
 

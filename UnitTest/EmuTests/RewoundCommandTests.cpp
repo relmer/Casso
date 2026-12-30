@@ -18,8 +18,8 @@ using namespace RewoundShellRig;
 //  FailingPart
 //
 //  Takes the place of a device in the machine's list of parts, and saves and
-//  loads that device's state. The first load after a state load has forked the
-//  history fails. The bus and the machine's pointers go to the device itself.
+//  loads that device's state. The first load for which isDue returns true
+//  fails. The bus and the machine's pointers go to the device itself.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,15 +27,15 @@ struct FailingPart : public MemoryDevice, public IMachineState
 {
     std::unique_ptr<MemoryDevice>    device;
     IMachineState                  * state    = nullptr;
-    const MachineStorage           & storage;
+    std::function<bool()>            isDue;
     size_t                         & failures;
 
 
 
-    FailingPart (std::unique_ptr<MemoryDevice> theDevice, const MachineStorage & theStorage, size_t & theFailures) :
+    FailingPart (std::unique_ptr<MemoryDevice> theDevice, std::function<bool()> theIsDue, size_t & theFailures) :
         device   (std::move (theDevice)),
         state    (dynamic_cast<IMachineState *> (device.get())),
-        storage  (theStorage),
+        isDue    (std::move (theIsDue)),
         failures (theFailures)
     {
     }
@@ -56,7 +56,7 @@ struct FailingPart : public MemoryDevice, public IMachineState
 
     HRESULT LoadState (StateReader & reader) override
     {
-        if (storage.IsReplacingImages() && failures == 0)
+        if (failures == 0 && isDue())
         {
             failures++;
             return E_FAIL;
@@ -248,6 +248,47 @@ public:
     TEST_METHOD (AHardDiskIsAsItWasAfterAFailedLoad)    { CheckFailedLoad (Drive::HardDisk);  }
     TEST_METHOD (A35InchDiskIsAsItWasAfterAFailedLoad)  { CheckFailedLoad (Drive::Floppy35);  }
     TEST_METHOD (AWozDiskIsAsItWasAfterAFailedLoad)     { CheckFailedLoad (Drive::Woz35);     }
+
+    TEST_METHOD (HistoryWithA525InchDiskIsKeptAfterAFailedLoad) { CheckHistoryAfterAFailedLoad (Drive::Floppy525); }
+    TEST_METHOD (HistoryWithAHardDiskIsKeptAfterAFailedLoad)    { CheckHistoryAfterAFailedLoad (Drive::HardDisk);  }
+    TEST_METHOD (HistoryWithA35InchDiskIsKeptAfterAFailedLoad)  { CheckHistoryAfterAFailedLoad (Drive::Floppy35);  }
+    TEST_METHOD (HistoryWithAWozDiskIsKeptAfterAFailedLoad)     { CheckHistoryAfterAFailedLoad (Drive::Woz35);     }
+
+
+    TEST_METHOD (HistoryIsKeptAfterALoadThatFailsAtLive)
+    {
+        size_t             failures = 0;
+        Rig                rig      (Drive::Floppy525);
+        std::vector<Byte>  state;
+        uint64_t           past     = 0;
+        uint64_t           live     = 0;
+        MachineStateError  error;
+        HRESULT            hr       = S_OK;
+
+
+
+        rig.Run();
+        state = BuildStateWithHistory (rig);
+        past  = rig.GetPosition();
+        rig.Run();
+        live  = rig.GetPosition();
+
+        FailTheNextLoad (rig, [] { return true; }, failures);
+        hr = rig.Load   (state, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual ((size_t) 1, failures);
+
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (live, rig.GetPosition());
+
+        rig.Run();
+        live = rig.GetPosition();
+        rig.Seek         (past);
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        Assert::AreEqual (live, rig.GetPosition(), L"the history from before the load and after it");
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
+    }
 
 
     //  With no input deferred, the notice is for the command that needed the
@@ -587,7 +628,7 @@ private:
 
     //  The last part in the machine's list, so every part ahead of it has loaded
     //  when it fails.
-    static void FailTheNextLoad (Rig & rig, size_t & failures)
+    static void FailTheNextLoad (Rig & rig, std::function<bool()> isDue, size_t & failures)
     {
         std::vector<std::unique_ptr<MemoryDevice>>  & devices = rig.shell->GetMachine().GetOwnedDevices();
         auto                                          last    = std::find_if (devices.rbegin(), devices.rend(), [] (const std::unique_ptr<MemoryDevice> & device)
@@ -598,7 +639,7 @@ private:
 
 
         Assert::IsTrue (last != devices.rend());
-        *last = std::make_unique<FailingPart> (std::move (*last), rig.GetStorage(), failures);
+        *last = std::make_unique<FailingPart> (std::move (*last), std::move (isDue), failures);
     }
 
 
@@ -615,6 +656,85 @@ private:
         }
 
         return isFound;
+    }
+
+
+    static std::vector<Byte> BuildStateWithHistory (Rig & rig)
+    {
+        std::vector<Byte>  history;
+        std::vector<Byte>  state;
+        uint64_t           resumeAt = 0;
+        MachineStateError  error;
+
+
+
+        AssertSucceeded (rig.GetHistory().BuildSavedHistory (history, resumeAt), L"BuildSavedHistory");
+        Assert::IsFalse (history.empty(), L"the state has history");
+        AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), std::vector<Byte>(), history, state, error), L"Build");
+
+        return state;
+    }
+
+
+    //  The state has history, which would replace the machine's. The load
+    //  fails, so the machine is behind live at the same point, and its history
+    //  is the one from before the load. The same state then loads.
+    static void CheckHistoryAfterAFailedLoad (Drive kind)
+    {
+        size_t             failures = 0;
+        Rig                rig      (kind);
+        std::vector<Byte>  state;
+        uint64_t           saved    = 0;
+        uint64_t           before   = 0;
+        uint64_t           live     = 0;
+        MachineStateError  error;
+        HRESULT            hr       = S_OK;
+
+
+
+        rig.Run();
+        state  = BuildStateWithHistory (rig);
+        saved  = rig.GetPosition();
+        rig.Run();
+        rig.Write (kWrittenMark);
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write (kLaterMark);
+        rig.Run();
+        live   = rig.GetPosition();
+        rig.Seek (before);
+
+        //  The machine is moved to live ahead of the load.
+        FailTheNextLoad (rig, [&rig] { return !rig.GetHistory().IsBehindLive(); }, failures);
+        hr = rig.Load (state, error);
+
+        Assert::AreEqual ((size_t) 1, failures);
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("state not loaded"), error.label);
+
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive(), L"behind live, as before the load");
+        Assert::AreEqual (before,       rig.GetPosition());
+        Assert::AreEqual (kWrittenMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark,   rig.ReadFile (rig.GetPath (0)));
+        Assert::AreEqual ((size_t) 0,   rig.GetKeyframes().GetArena().GetBranchCount(), L"no branch");
+
+        rig.Seek         (saved);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk(), L"the history from before the load");
+
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        Assert::AreEqual (live,       rig.GetPosition());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
+
+        hr = rig.Load    (state, error);
+        AssertSucceeded  (hr, TextEncoding::Utf8ToWide (error.detail).c_str());
+        Assert::AreEqual (saved,      rig.GetPosition(), L"the state's history replaces the machine's");
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
     }
 
 
@@ -650,8 +770,9 @@ private:
         rig.Run();
         rig.Seek      (before);
 
-        FailTheNextLoad (rig, failures);
-        hr = rig.Load   (state, error);
+        //  Images are being replaced only once the load has forked the history.
+        FailTheNextLoad (rig, [&rig] { return rig.GetStorage().IsReplacingImages(); }, failures);
+        hr = rig.Load (state, error);
 
         Assert::AreEqual ((size_t) 1, failures, L"the load failed after its fork");
         Assert::IsTrue   (FAILED (hr));

@@ -255,7 +255,7 @@ private:
     std::atomic<bool>               m_isAtOldestForUi   = false;   // the machine is at the oldest point, as last published
     ConfirmFn                       m_confirmTurnOff;              // a test's answer to turning history off; null shows the dialog
     std::vector<Byte>               m_pendingHistory;              // a loaded state's history section, for the next StartRecording
-    uint64_t                        m_cyclesBeforeLoad  = 0;       // the history cycles before a state with no history was loaded
+    uint64_t                        m_cyclesBeforeLoad  = 0;       // the history cycles before a state was loaded
     std::mutex                      m_replayCaptionMutex;
     std::wstring                    m_replayCaption;               // " [Replaying @ ...]" behind live, else empty
     std::wstring                    m_replayIndicatorText;         // "Replaying" and the host's time behind live, else empty
