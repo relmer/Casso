@@ -1990,11 +1990,17 @@ also opens from the panels of those devices. Each row has a Severity of Info,
 Warning, or Error.
 
 - For a 5.25-inch drive, it shows the motor, a head step or bump, an address
-  field, a sector read or written, the door, and the drive selected.
+  field, a sector read or written, a disk inserted or ejected, and the drive
+  selected.
 - For a 3.5-inch drive, it shows the motor, a head step, a change of side, a
   block read or written, and a disk inserted or ejected.
 - For a hard disk, it shows each block read or written and each other command,
-  such as a status check. If a command fails, its row shows the error.
+  such as a status check. If a command fails, its row shows the error. When you
+  change a drive's image, it shows a disk ejected and a disk attached.
+
+A row for a disk inserted, attached, or ejected shows the full path of the image
+file. If you insert a disk while another one is in the drive, a row for the disk
+that came out is first.
 
 The Drive column shows the drive, such as `5.25-inch drive 1`, `3.5-inch drive 2`,
 `SCSI ID 6`, or `ProFile`, and the Slot column shows its card. The Location column
@@ -2344,7 +2350,9 @@ hide it as you do the sound log's.
 In the disk, sound, input, network, DOS, memory, interrupt, and device
 logs, entries that are parts of one thing are one row. Click its arrow, or press
 the Right arrow key, to show each entry under it, and the Left arrow key to hide
-them again. The row's tip shows the number of entries and the first of them.
+them again. The first entry is under the row too, so the bytes of the entries
+add up to the row's. The row's tip shows the number of entries and the first of
+them.
 Turn off **Group entries** on the bar to show every entry on a separate row.
 When a filter hides the row but not an entry under it, the log shows that entry
 on a row. In the DOS log, a call's row shows its result, so it has no arrow.
