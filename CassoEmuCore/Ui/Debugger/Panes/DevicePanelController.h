@@ -40,6 +40,7 @@ public:
     std::optional<int>                 GetViewMenuSection () const override { return DebuggerLayout::GetDevicePanelOrder (m_panelId); }
     void                               AddToDock          (DxuiDockSite & dock) override;
     IDxuiControl                     * GetContent         () const override;
+    IDxuiControl                     * GetMainControl     () const override;
     std::vector<IDxuiControl *>        GetControls        () const override;
     std::vector<DxuiListView *>        GetLists           () const override;
     std::optional<PaneColorKeySpec>    GetColorKey        () const override;
@@ -71,6 +72,7 @@ private:
     IPaneRouting                               & m_paneRouting;
     IPaneTabs                                  & m_paneTabs;
     IPanePlaces                                & m_panePlaces;
+    IPaneFocus                                 & m_paneFocus;
     IPaneCommands                              & m_paneCommands;
     const LatestSnapshot                       & m_latest;
     const DebuggerPaneParts                    & m_parts;
