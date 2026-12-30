@@ -204,6 +204,37 @@ namespace DebuggerTests
             Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp), L"the segment there now is another one");
         }
 
+        TEST_METHOD (A_segment_that_loads_calls_back_once_at_the_next_instruction)
+        {
+            constexpr int    kUnit   = 7;
+            MonitorRig       rig (GetRow());
+            BuiltSegment     segment = PascalRig::MakeSegment (9);
+            PascalBreakSpec  spec    = rig.GetSpec (1, 0);
+            int              calls   = 0;
+
+
+
+            spec.position.segmentHash = "of no segment";
+            rig.table.AddPascal (spec);
+            rig.monitor.SetOnLoad ([&calls] { calls++; });
+
+            segment.number             = 1;
+            segment.procedures[1].code = { (Byte) PCodeOp::Cxp, kUnit, 1, 0xD7, (Byte) PCodeOp::Rnp, 0 };
+            rig.seg = rig.builder.LoadSegment (segment, 0x4000);
+            rig.builder.SetCount (kUnit, 0);
+            rig.builder.Run (rig.seg, 2, 0, PascalRig::kMp);
+            Assert::IsFalse  (rig.monitor.Poll (rig.row.info.fetch, rig.context));
+            Assert::AreEqual (0, calls, L"at the call");
+
+            rig.builder.Run (rig.seg, 1, 0, PascalRig::kMp);
+
+            for (int i = 0; i < 2; i++)
+            {
+                Assert::IsFalse  (rig.monitor.Poll (rig.row.info.fetch, rig.context));
+                Assert::AreEqual (1, calls, L"in the segment");
+            }
+        }
+
         TEST_METHOD (A_breakpoint_stops_wherever_its_segment_loads)
         {
             constexpr Word   kFirst  = 0x4000;

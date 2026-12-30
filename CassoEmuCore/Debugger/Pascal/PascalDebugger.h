@@ -22,8 +22,8 @@ struct PascalStopReport;
 //  PascalDebugger
 //
 //  A debug session's Pascal side: the p-machine in the target, its
-//  breakpoints and steps, the code files on the mounted disks, the listings
-//  that were loaded, and the view of a stop that the panes and commands read.
+//  breakpoints and steps, the code files and listings on the mounted disks, the
+//  listings that were loaded, and the view of a stop that the panes and commands read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,6 +67,9 @@ public:
     //  The same for a file by its path, VOLUME:FILE, or its last part.
     std::shared_ptr<const PascalSource>    Decompile  (const std::string & path);
     const PascalSources                  & GetSources () const { return m_sources; }
+
+    //  The infobar's text about the listing of the program that is running.
+    std::string                            GetNotice  () const { return m_sources.GetNotice (m_running); }
 
     //  The user's labels. A label is for the code file of the segment, and a
     //  target is found in the procedure of the frame, or, with a code file's path and
@@ -120,6 +123,8 @@ private:
     void                                 FillFrames      (PascalView & ioView);
     void                                 FillSegments    (PascalView & ioView);
     void                                 FillData        (PascalView & ioView);
+    void                                 UpdateDisks     ();
+    void                                 OnSegmentLoaded ();
     void                                 MatchSources    (bool isRunning);
     std::shared_ptr<const PascalSource>  Decompile       (const PascalCodeImage & file);
     void                                 AddSource       (const PascalPosition & position, bool isRunning);
@@ -136,6 +141,8 @@ private:
     PascalSources              m_sources;
     PascalUserLabels           m_labels;
     std::string                m_matchedKey;      // the files and segments the listings were last compared with
+    std::optional<uint64_t>    m_disksStamp;
+    std::set<std::string>      m_running;         // the hashes of the segments on the call stack at the last view
     std::optional<BackStep>    m_backStep;
     bool                       m_isUnrecognizedTaken = false;
 };

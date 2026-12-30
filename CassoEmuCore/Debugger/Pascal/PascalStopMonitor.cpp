@@ -207,6 +207,12 @@ bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
         return false;
     }
 
+    if (m_isLoading && isFetch && m_onLoad)
+    {
+        m_isLoading = false;
+        m_onLoad();
+    }
+
     if (!isFetch)
     {
         m_machine.Update (false);
@@ -905,7 +911,7 @@ void PascalStopMonitor::NoteLoad (Word ipc)
 
 
 
-    if (m_segments.empty() || !memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
+    if (!memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
     {
         return;
     }
@@ -925,6 +931,7 @@ void PascalStopMonitor::NoteLoad (Word ipc)
     if (isLoading)
     {
         m_segments.clear();
+        m_isLoading = true;
     }
 }
 

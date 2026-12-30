@@ -106,6 +106,7 @@ public:
         }
 
         GuestSession::Mount (rig.machine, boot);
+        m_boot = std::move (boot);
     }
 
     //  The boot disk as it is, for a test that uses Apple's programs.
@@ -189,6 +190,24 @@ public:
         return (Word) (low | (high << 8));
     }
 
+    //  The boot disk again, with these files in place of the ones it had, as
+    //  after a program is compiled, and the machine turned on again.
+    void ReplaceProgram (const PascalSystem & system, const char * program, const std::string & listing, const char * listingFile)
+    {
+        std::vector<Byte>  disk      = m_boot;
+        std::vector<Byte>  text;
+        size_t             badOffset = 0;
+
+
+
+        ReplaceFile (disk, "SYSTEM.STARTUP", ReadFixture (system, program, ".code"));
+
+        AssertSucceeded (PascalVolume::EncodeText (listing, text, badOffset), L"the listing is not text");
+        WriteFile (disk, listingFile, std::move (text));
+        rig.machine.PowerCycle();
+        GuestSession::Mount (rig.machine, disk);
+    }
+
     //  Until the p-machine is in a segment of the program.
     void RunToProgram (const PascalCodeImage & image)
     {
@@ -257,7 +276,7 @@ private:
 
 
         payload.bytes = std::move (bytes);
-        payload.type  = PascalVolume::kKindCode;
+        payload.type  = std::string (name).ends_with (".TEXT") ? PascalVolume::kKindText : PascalVolume::kKindCode;
 
         AssertSucceeded (PascalVolume (ioSectors).Write (FilePath::FromName (name), payload, changed), TextEncoding::NarrowToWide (name).c_str());
         ioSectors = std::move (changed);
@@ -268,4 +287,6 @@ private:
         RemoveFile (ioSectors, name);
         WriteFile  (ioSectors, name, std::move (bytes));
     }
+
+    std::vector<Byte>  m_boot;
 };

@@ -4,7 +4,6 @@
 
 #include "Debugger/Pascal/PascalCodeImage.h"
 
-class  IDebugTarget;
 struct DebugMountedDisk;
 
 
@@ -16,15 +15,13 @@ struct DebugMountedDisk;
 //  PascalCodeFiles
 //
 //  The code files on the mounted Pascal volumes, for the name of the program
-//  a segment is from. The disks are read again after one is inserted, ejected,
-//  or written.
+//  a segment is from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class PascalCodeFiles
 {
 public:
-    void                                    Update       (const IDebugTarget & target);
     void                                    SetDisks     (const std::vector<DebugMountedDisk> & disks);
 
     const std::vector<PascalCodeImage>    & GetFiles     () const { return m_files; }
@@ -40,5 +37,4 @@ public:
 
 private:
     std::vector<PascalCodeImage>  m_files;
-    std::optional<uint64_t>       m_stamp;
 };

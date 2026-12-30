@@ -135,6 +135,9 @@ public:
 
     PascalMachine     & GetMachine    ()       { return m_machine; }
 
+    //  Called at the first instruction after the interpreter loads a segment.
+    void                SetOnLoad     (std::function<void ()> onLoad) { m_onLoad = std::move (onLoad); }
+
     //  Whether a condition is an expression with a variable of a source, and its
     //  value in the running procedure. TryTest is false with outError for one
     //  that has no value there.
@@ -189,10 +192,12 @@ private:
     PascalMachine                              m_machine;
     std::optional<Step>                        m_step;
     std::optional<PascalStop>                  m_stop;
-    std::optional<Call>                        m_call;
-    std::shared_ptr<const PascalSourceList>    m_sources  = std::make_shared<const PascalSourceList>();
-    PascalExpressionCache                      m_expressions;
-    PascalChangeMonitor                        m_changes;
+    std::function<void ()>                     m_onLoad;
+    bool                                     m_isLoading   = false;
+    std::optional<Call>                      m_call;
+    std::shared_ptr<const PascalSourceList>  m_sources     = std::make_shared<const PascalSourceList>();
+    PascalExpressionCache                    m_expressions;
+    PascalChangeMonitor                      m_changes;
 
     //  The segments that were looked at, by the address of the last word. Null
     //  for one that can't be read.

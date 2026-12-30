@@ -11,6 +11,8 @@
 class  Microcode;
 class  PascalCodeFiles;
 class  PascalCodeImage;
+class  PascalListingFinder;
+struct PascalDiskListing;
 struct PascalCodeSegment;
 
 
@@ -84,8 +86,8 @@ using PascalSourceList = std::vector<std::shared_ptr<const PascalSource>>;
 //
 //  PascalLoadedListing
 //
-//  A listing that was loaded. It waits until its program is found, and one that
-//  is of another version of the program is not used.
+//  A listing that was loaded or is on a mounted disk. It waits until its program is
+//  found, and one that is of another version of the program is not used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,6 +105,15 @@ struct PascalLoadedListing
     std::string                          reason;       // of OtherVersion
     std::string                          codeFile;     // the program's file, VOLUME:FILE, or empty
     std::shared_ptr<const PascalSource>  source;
+    std::set<std::string>                hashes;       // of the segments it was compared with
+
+    //  Of a listing on a disk: what the disk has, and whether its code file has a
+    //  later date.
+    bool                                 isFromDisk = false;
+    std::string                          volume;
+    std::string                          text;
+    Word                                 date       = 0;
+    bool                                 isOlder    = false;
 };
 
 
@@ -129,6 +140,16 @@ public:
 
     void                                        Unload         (const std::string & path);
 
+    //  Adds the listings on the mounted disks, and removes those no longer there.
+    //  One on a disk that was taken out stays, since its program can be running.
+    //  True when anything changed.
+    bool                                        UpdateDisk     (const PascalListingFinder & finder);
+
+    //  Whether a listing on a disk isn't used because one of the same program was
+    //  loaded.
+    bool                                        IsReplaced     (const PascalLoadedListing & listing) const;
+    const PascalLoadedListing                 * FindListing    (const std::string & path) const;
+
     //  Compares every listing with the code files, and one whose program is in
     //  no file with the segments in memory. True when anything changed.
     bool                                        Match          (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory);
@@ -146,8 +167,11 @@ public:
 
     const std::vector<PascalLoadedListing>    & GetListings    () const { return m_listings; }
 
-    //  The text of the infobar for a listing that is not used, empty for none.
-    std::string                                 GetNotice      () const;
+    //  The text of the infobar for a listing that is not used, or else for one on a
+    //  disk that is, empty for neither. `running` has the hashes of the running
+    //  program's segments. A listing on a disk has a text only for that program.
+    std::string                                 GetNotice      (const std::set<std::string> & running) const;
+    static std::string                          DescribeOther  (const PascalLoadedListing & listing);
 
     //  Every source but those of another version, the listings before the
     //  decompiled ones. The list is replaced, not changed, so the panes' thread
@@ -164,7 +188,13 @@ public:
     //  By path, or by the last part of one, in any case.
     static std::shared_ptr<const PascalSource>  FindFile       (const PascalSourceList & sources, const std::string & file);
 
+    //  What FindFile finds the source by: the last part of its path, or the path
+    //  when another source has the same last part.
+    static std::string                          GetShortPath   (const PascalSourceList & sources, const PascalSource & source);
+
 private:
+    HRESULT                                           Read           (const std::string & path, const std::string & text, PascalLoadedListing & outListing, std::string & outError);
+    static bool                                       IsSameProgram  (const PascalLoadedListing & a, const PascalLoadedListing & b);
     static std::string                                MakeText       (const PascalListing & listing);
     static std::string                                GetFilePart    (const std::string & path);
     static bool                                       IsSameText     (std::string_view a, std::string_view b);

@@ -586,10 +586,11 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PascalCodeImage::SetSource (const std::string & volume, const std::string & file)
+void PascalCodeImage::SetSource (const std::string & volume, const std::string & file, Word date)
 {
     m_id.volume = volume;
     m_id.file   = file;
+    m_date      = date;
 }
 
 

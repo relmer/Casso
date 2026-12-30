@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalListingFinder.h"
 #include "Debugger/Pascal/PascalExpressionParser.h"
 
 #include "Debugger/AppleWinText.h"
@@ -27,6 +28,7 @@ PascalDebugger::PascalDebugger (IDebugTarget & target, BreakpointTable & table) 
     m_memory  (target),
     m_monitor (table, m_memory)
 {
+    m_monitor.SetOnLoad ([this] { OnSegmentLoaded(); });
 }
 
 
@@ -47,11 +49,76 @@ bool PascalDebugger::Refresh()
 
     if (isRunning)
     {
-        m_files.Update (m_target);
+        UpdateDisks();
         MatchSources (isRunning);
     }
 
     return isRunning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::UpdateDisks
+//
+//  The disks are read again after one is inserted, ejected, or written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::UpdateDisks()
+{
+    uint64_t                       stamp = m_target.GetMountedDisksStamp();
+    std::vector<DebugMountedDisk>  disks;
+    PascalListingFinder            finder;
+
+
+
+    if (m_disksStamp == stamp)
+    {
+        return;
+    }
+
+    m_target.ReadMountedDisks (disks);
+    m_files.SetDisks (disks);
+    finder.SetDisks  (disks);
+    m_disksStamp = stamp;
+
+    if (m_sources.UpdateDisk (finder))
+    {
+        m_matchedKey.clear();
+        m_monitor.SetSources (m_sources.GetAll());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::OnSegmentLoaded
+//
+//  A program that was compiled again runs with no stop before it, so its line
+//  breakpoints are placed when it loads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::OnSegmentLoaded()
+{
+    bool  isWaiting = std::ranges::any_of (m_table.GetAll(), [] (const Breakpoint & entry)
+    {
+        return entry.pascalSpec.has_value() && (entry.pascalSpec->kind == PascalBreakSpec::Kind::Line || entry.pascalSpec->kind == PascalBreakSpec::Kind::Change);
+    });
+
+
+
+    if (isWaiting)
+    {
+        Refresh();
+    }
 }
 
 
@@ -179,7 +246,7 @@ HRESULT PascalDebugger::LoadListing (const std::string & path, const std::string
     CHR (hr);
 
     m_matchedKey.clear();
-    m_files.Update (m_target);
+    UpdateDisks();
     isRunning = GetMachine().Update (true);
     MatchSources (isRunning);
     m_monitor.SetSources (m_sources.GetAll());
@@ -239,7 +306,7 @@ void PascalDebugger::MatchSources (bool isRunning)
 
     for (const PascalCodeImage & file : m_files.GetFiles())
     {
-        key += file.GetId().hash + "/";
+        key += std::format ("{}:{}/", file.GetId().hash, file.GetDate());
     }
 
     for (const PascalLoadedSegment & segment : loaded)
@@ -317,7 +384,7 @@ bool PascalDebugger::TryResolveLine (PascalBreakSpec & ioSpec, std::string & out
         return false;
     }
 
-    ioSpec.file        = source->file;
+    ioSpec.file        = PascalSources::GetShortPath (*m_sources.GetAll(), *source);
     ioSpec.line        = range->line;
     ioSpec.position    = range->first;
     ioSpec.hasPosition = true;
@@ -531,7 +598,7 @@ std::shared_ptr<const PascalSource> PascalDebugger::Decompile (const std::string
 
 
 
-    m_files.Update (m_target);
+    UpdateDisks();
 
     for (const PascalCodeImage & file : m_files.GetFiles())
     {
@@ -857,6 +924,7 @@ void PascalDebugger::FillFrames (PascalView & ioView)
         view.procedureName = GetProcedureName (view.position);
         FillLine (view.position, view.file, view.line);
         PascalWatchContext::GetWords (GetMachine(), frame, view.words);
+        m_running.insert (view.position.segmentHash);
         ioView.frames.push_back (std::move (view));
     }
 }
@@ -906,6 +974,8 @@ std::shared_ptr<const PascalView> PascalDebugger::MakeView()
     std::shared_ptr<PascalView>  view;
 
 
+
+    m_running.clear();
 
     if (!Refresh())
     {
@@ -991,7 +1061,7 @@ bool PascalDebugger::TryFindSegment (const std::string & name, int & outNumber, 
 
     if (view == nullptr)
     {
-        m_files.Update (m_target);
+        UpdateDisks();
     }
 
     for (size_t i = 0; view != nullptr && i < view->segments.size(); i++)
@@ -1045,7 +1115,7 @@ std::string PascalDebugger::FindHash (int number)
 
     if (view == nullptr)
     {
-        m_files.Update (m_target);
+        UpdateDisks();
     }
 
     for (const PascalCodeImage & file : m_files.GetFiles())
@@ -1087,7 +1157,7 @@ std::shared_ptr<const PascalCodeSegment> PascalDebugger::FindCode (int number, c
 
     if (view == nullptr)
     {
-        m_files.Update (m_target);
+        UpdateDisks();
     }
 
     for (const PascalCodeImage & file : m_files.GetFiles())

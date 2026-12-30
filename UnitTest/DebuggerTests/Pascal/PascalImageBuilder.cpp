@@ -189,8 +189,9 @@ std::vector<Byte> PascalImageBuilder::MakeDisk (const std::string & volume)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PascalImageBuilder::AddFile (std::vector<Byte> & ioSectors, const std::string & name, std::vector<Byte> bytes)
+void PascalImageBuilder::AddFile (std::vector<Byte> & ioSectors, const std::string & name, std::vector<Byte> bytes, int day)
 {
+    constexpr int      kYear = 84;
     PascalVolume       volume (ioSectors);
     FilePayload        payload;
     std::vector<Byte>  changed;
@@ -199,6 +200,12 @@ void PascalImageBuilder::AddFile (std::vector<Byte> & ioSectors, const std::stri
 
     payload.bytes = std::move (bytes);
     payload.type  = PascalVolume::GetKindFromName (name);
+
+    if (day != 0)
+    {
+        payload.hasDates     = true;
+        payload.modifiedDate = (Word) ((kYear << 9) | (1 << 5) | day);
+    }
 
     Assert::AreEqual (S_OK, volume.Write (FilePath::FromName (name), payload, changed));
     ioSectors = std::move (changed);
@@ -214,9 +221,30 @@ void PascalImageBuilder::AddFile (std::vector<Byte> & ioSectors, const std::stri
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PascalImageBuilder::AddCode (std::vector<Byte> & ioSectors, const std::string & name, const BuiltSegment & segment)
+void PascalImageBuilder::AddCode (std::vector<Byte> & ioSectors, const std::string & name, const BuiltSegment & segment, int day)
 {
-    AddFile (ioSectors, name, MakeCodeFile ({ &segment, 1 }));
+    AddFile (ioSectors, name, MakeCodeFile ({ &segment, 1 }), day);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalImageBuilder::AddText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalImageBuilder::AddText (std::vector<Byte> & ioSectors, const std::string & name, const std::string & text, int day)
+{
+    std::vector<Byte>  bytes;
+    size_t             badOffset = 0;
+
+
+
+    Assert::AreEqual (S_OK, PascalVolume::EncodeText (text, bytes, badOffset));
+    AddFile (ioSectors, name, std::move (bytes), day);
 }
 
 

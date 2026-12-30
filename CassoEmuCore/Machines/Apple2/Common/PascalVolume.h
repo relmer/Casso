@@ -150,6 +150,9 @@ public:
     //  A date word from a year, month and day. The year is reduced to two digits.
     static Word  MakeDate (int year, int month, int day);
 
+    //  A date word from ProDOS's, which is what a FilePayload has.
+    static Word  FromProDosDate (Word date);
+
     //  The kind the name's suffix selects, as the Filer does; data otherwise.
     static Byte  GetKindFromName (const std::string & name);
 
@@ -194,7 +197,6 @@ private:
     static void     SetName         (RawEntry & entry, const std::string & name);
     static HRESULT  HandBackResult  (const VolumeIntegrityReport & before, const vector<Byte> & result, vector<Byte> & outBuffer);
     static Word     ToProDosDate    (Word date);
-    static Word     FromProDosDate  (Word date);
     static void     SetWord         (std::span<Byte> bytes, size_t offset, Word value);
     static Word     GetWord         (std::span<const Byte> bytes, size_t offset);
     static void     FillEntry       (const RawEntry & raw, size_t index, FileEntry & outEntry);

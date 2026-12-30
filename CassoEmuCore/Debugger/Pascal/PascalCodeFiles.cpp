@@ -12,34 +12,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalCodeFiles::Update
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PascalCodeFiles::Update (const IDebugTarget & target)
-{
-    uint64_t                       stamp = target.GetMountedDisksStamp();
-    std::vector<DebugMountedDisk>  disks;
-
-
-
-    if (m_stamp == stamp)
-    {
-        return;
-    }
-
-    target.ReadMountedDisks (disks);
-    SetDisks (disks);
-
-    m_stamp = stamp;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  PascalCodeFiles::SetDisks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -79,7 +51,7 @@ void PascalCodeFiles::SetDisks (const std::vector<DebugMountedDisk> & disks)
 
             if (SUCCEEDED (hr))
             {
-                image.SetSource (listing.volumeName, entry.name);
+                image.SetSource (listing.volumeName, entry.name, PascalVolume::FromProDosDate (payload.modifiedDate));
                 m_files.push_back (std::move (image));
             }
         }

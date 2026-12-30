@@ -47,7 +47,12 @@ bool PascalNoticeInfobar::Apply (const std::string & text)
 
     m_text = text;
     m_bar->SetText (TextEncoding::Utf8ToWide (text));
-    SetShown (!text.empty());
+    SetShown (!text.empty() && text != m_closed);
+
+    if (!text.empty() && text != m_closed)
+    {
+        m_closed.clear();
+    }
 
     return true;
 }
@@ -180,6 +185,7 @@ void PascalNoticeInfobar::SetShown (bool isShown)
 
 void PascalNoticeInfobar::OnCloseClicked()
 {
+    m_closed = m_text;
     SetShown (false);
     m_onChanged();
 }

@@ -366,11 +366,11 @@ void PascalHandlers::LoadListing (DebugSession & session, const std::string & pa
         return;
     }
 
-    const PascalLoadedListing & loaded = owner.GetSources().GetListings().back();
+    const PascalLoadedListing & loaded = *owner.GetSources().FindListing (TextEncoding::WideToUtf8 (full));
 
     if (loaded.state == PascalLoadedListing::State::OtherVersion)
     {
-        lines = { owner.GetSources().GetNotice(), std::format ("The first difference: {}.", loaded.reason) };
+        lines = { PascalSources::DescribeOther (loaded), std::format ("The first difference: {}.", loaded.reason) };
     }
     else
     {
@@ -438,7 +438,12 @@ void PascalHandlers::ListListings (DebugSession & session, Reply & reply)
 
     for (const PascalLoadedListing & listing : session.GetPascal().GetSources().GetListings())
     {
-        lines.push_back (std::format ("{}: {}", listing.source->path, kStates[(int) listing.state]));
+        lines.push_back (std::format ("{}: {}", listing.source->path, session.GetPascal().GetSources().IsReplaced (listing) ? "not used, since a listing of its program was loaded" : kStates[(int) listing.state]));
+
+        if (listing.state == PascalLoadedListing::State::OtherVersion)
+        {
+            lines.push_back (std::format ("  The first difference: {}.", listing.reason));
+        }
     }
 
     if (lines.empty())

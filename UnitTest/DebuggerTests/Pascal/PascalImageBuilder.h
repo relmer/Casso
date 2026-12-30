@@ -79,9 +79,11 @@ public:
     static std::vector<Byte>  MakeCodeFile (std::span<const BuiltSegment> segments);
 
     //  A formatted 140K Pascal disk's sectors, and a file added to one.
+    //  A file's day is in January 1984, and 0 is no date.
     static std::vector<Byte>  MakeDisk (const std::string & volume);
-    static void               AddFile  (std::vector<Byte> & ioSectors, const std::string & name, std::vector<Byte> bytes);
-    static void               AddCode  (std::vector<Byte> & ioSectors, const std::string & name, const BuiltSegment & segment);
+    static void               AddFile  (std::vector<Byte> & ioSectors, const std::string & name, std::vector<Byte> bytes, int day = 0);
+    static void               AddCode  (std::vector<Byte> & ioSectors, const std::string & name, const BuiltSegment & segment, int day = 0);
+    static void               AddText  (std::vector<Byte> & ioSectors, const std::string & name, const std::string & text, int day = 0);
 
     //  A procedure that adds two to its first local word and returns.
     static BuiltProcedure     MakeProcedure (int lexLevel = 0);

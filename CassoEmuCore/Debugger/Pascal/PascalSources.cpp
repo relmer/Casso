@@ -5,6 +5,7 @@
 #include "Debugger/Pascal/PascalDecompiler.h"
 #include "Debugger/Pascal/PascalDecompiledText.h"
 #include "Debugger/Pascal/PascalListingCheck.h"
+#include "Debugger/Pascal/PascalListingFinder.h"
 #include "Debugger/Pascal/PascalListingLines.h"
 #include "Debugger/Pascal/PascalUnitPlacer.h"
 #include "Debugger/Pascal/PCodeCalleeTable.h"
@@ -141,32 +142,26 @@ void PascalSource::AddBreakableLines (int file, std::set<std::pair<int, int>> & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalSources::Load
+//  PascalSources::Read
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT PascalSources::Load (const std::string & path, const std::string & text, std::string & outError)
+HRESULT PascalSources::Read (const std::string & path, const std::string & text, PascalLoadedListing & outListing, std::string & outError)
 {
     HRESULT                        hr     = S_OK;
-    PascalLoadedListing            loaded;
     std::shared_ptr<PascalSource>  source = std::make_shared<PascalSource>();
-    auto                           isSame = [&] (const PascalLoadedListing & other)
-    {
-        return IsSameText (other.source->path, path) ||
-               (!loaded.listing.identifier.empty() && other.listing.identifier == loaded.listing.identifier && other.listing.isUnit == loaded.listing.isUnit);
-    };
 
 
 
-    hr = PascalListingReader::Read (text, loaded.listing, outError);
+    hr = PascalListingReader::Read (text, outListing.listing, outError);
     CHR (hr);
 
     source->id    = m_nextId++;
     source->path  = path;
     source->file  = GetFilePart (path);
-    source->text  = MakeText (loaded.listing);
+    source->text  = MakeText (outListing.listing);
 
-    for (const PascalListingLine & line : loaded.listing.lines)
+    for (const PascalListingLine & line : outListing.listing.lines)
     {
         source->places.resize ((size_t) (std::max) (line.number, 0));
 
@@ -176,15 +171,153 @@ HRESULT PascalSources::Load (const std::string & path, const std::string & text,
         }
     }
 
-    source->declarations = std::make_shared<const PascalDeclarations> (PascalDeclarationParser::Parse (loaded.listing));
-    loaded.source        = source;
+    source->declarations = std::make_shared<const PascalDeclarations> (PascalDeclarationParser::Parse (outListing.listing));
+    outListing.source    = source;
 
-    std::erase_if (m_listings, isSame);
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::IsSameProgram
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::IsSameProgram (const PascalLoadedListing & a, const PascalLoadedListing & b)
+{
+    return !a.listing.identifier.empty() && a.listing.identifier == b.listing.identifier && a.listing.isUnit == b.listing.isUnit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::Load
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalSources::Load (const std::string & path, const std::string & text, std::string & outError)
+{
+    HRESULT              hr     = S_OK;
+    PascalLoadedListing  loaded;
+
+
+
+    hr = Read (path, text, loaded, outError);
+    CHR (hr);
+
+    std::erase_if (m_listings, [&] (const PascalLoadedListing & other)
+    {
+        return !other.isFromDisk && (IsSameText (other.source->path, path) || IsSameProgram (other, loaded));
+    });
+
     m_listings.push_back (std::move (loaded));
     Publish();
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::UpdateDisk
+//
+//  A listing that is cut short, as when the disk was full, is left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::UpdateDisk (const PascalListingFinder & finder)
+{
+    const std::vector<PascalDiskListing>  & found   = finder.GetFound();
+    size_t                                  removed = 0;
+    bool                                    isAdded = false;
+    auto                                    isSame  = [] (const PascalLoadedListing & listing, const PascalDiskListing & file)
+    {
+        return listing.isFromDisk && listing.source->path == file.path && listing.date == file.date && listing.text == file.text;
+    };
+
+
+
+    removed = std::erase_if (m_listings, [&] (const PascalLoadedListing & listing)
+    {
+        return listing.isFromDisk && finder.HasVolume (listing.volume) &&
+               std::ranges::none_of (found, [&] (const PascalDiskListing & file) { return isSame (listing, file); });
+    });
+
+    for (const PascalDiskListing & file : found)
+    {
+        PascalLoadedListing  loaded;
+        std::string          error;
+        bool                 isThere = std::ranges::any_of (m_listings, [&] (const PascalLoadedListing & listing) { return isSame (listing, file); });
+        HRESULT              hr      = isThere ? S_FALSE : Read (file.path, file.text, loaded, error);
+
+        if (hr != S_OK)
+        {
+            continue;
+        }
+
+        loaded.isFromDisk = true;
+        loaded.volume     = file.volume;
+        loaded.text       = file.text;
+        loaded.date       = file.date;
+        isAdded           = true;
+        m_listings.push_back (std::move (loaded));
+    }
+
+    if (removed > 0 || isAdded)
+    {
+        Publish();
+    }
+
+    return removed > 0 || isAdded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::IsReplaced
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::IsReplaced (const PascalLoadedListing & listing) const
+{
+    return listing.isFromDisk && std::ranges::any_of (m_listings, [&listing] (const PascalLoadedListing & other)
+    {
+        return !other.isFromDisk && other.state != PascalLoadedListing::State::OtherVersion && IsSameProgram (other, listing);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::FindListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const PascalLoadedListing * PascalSources::FindListing (const std::string & path) const
+{
+    auto  found = std::ranges::find_if (m_listings, [&path] (const PascalLoadedListing & each) { return IsSameText (each.source->path, path); });
+
+
+
+    return (found != m_listings.end()) ? &*found : nullptr;
 }
 
 
@@ -199,7 +332,7 @@ Error:
 
 void PascalSources::Unload (const std::string & path)
 {
-    std::erase_if (m_listings, [&path] (const PascalLoadedListing & each) { return IsSameText (each.source->path, path); });
+    std::erase_if (m_listings, [&path] (const PascalLoadedListing & each) { return !each.isFromDisk && IsSameText (each.source->path, path); });
     Publish();
 }
 
@@ -211,20 +344,66 @@ void PascalSources::Unload (const std::string & path)
 //
 //  PascalSources::GetNotice
 //
+//  With a program compiled again, a listing that was loaded can be of the last
+//  version and the one on the disk of this one, and then nothing is wrong.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalSources::GetNotice() const
+std::string PascalSources::GetNotice (const std::set<std::string> & running) const
 {
+    std::string  used;
+    auto         isRunning = [&running] (const PascalLoadedListing & listing) { return std::ranges::any_of (listing.hashes, [&running] (const std::string & hash) { return running.contains (hash); }); };
+    auto         hasOther  = [this] (const PascalLoadedListing & listing)
+    {
+        return std::ranges::any_of (m_listings, [&listing] (const PascalLoadedListing & other)
+        {
+            return other.state == PascalLoadedListing::State::Matched && IsSameProgram (other, listing);
+        });
+    };
+
+
+
     for (const PascalLoadedListing & listing : m_listings)
     {
-        if (listing.state == PascalLoadedListing::State::OtherVersion)
+        if (listing.isFromDisk && (!isRunning (listing) || IsReplaced (listing)))
         {
-            return std::format ("This listing is from a different version of {}. Casso is showing decompiled Pascal.",
-                                listing.codeFile.empty() ? listing.listing.identifier : GetFilePart (listing.codeFile));
+            continue;
+        }
+
+        if (listing.state == PascalLoadedListing::State::OtherVersion && !hasOther (listing))
+        {
+            return DescribeOther (listing);
+        }
+
+        if (listing.isFromDisk && listing.state == PascalLoadedListing::State::Matched && used.empty())
+        {
+            used = std::format ("Using the listing {} from the disk.", listing.source->file);
         }
     }
 
-    return std::string();
+    return used;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::DescribeOther
+//
+//  The infobar's text for a listing that isn't used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSources::DescribeOther (const PascalLoadedListing & listing)
+{
+    std::string  program = listing.codeFile.empty() ? listing.listing.identifier : GetFilePart (listing.codeFile);
+    std::string  file    = listing.isFromDisk ? "The listing " + listing.source->file : std::string ("This listing");
+
+
+
+    return std::format ("{} is {} {}. Casso is showing decompiled Pascal.", file, listing.isOlder ? "older than" : "from a different version of", program);
 }
 
 
@@ -423,6 +602,8 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
     std::vector<PascalLineRange>   ranges;
     std::string                    reason;
     std::string                    other;
+    std::set<std::string>          hashes;
+    bool                           isOlder  = false;
     bool                           isFound  = false;
     bool                           isChange = false;
 
@@ -435,6 +616,8 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
     source->placed.clear();
     source->interfaces.clear();
     now.codeFile.clear();
+    now.hashes.clear();
+    now.isOlder = false;
 
     for (const PascalCodeImage & file : files.GetFiles())
     {
@@ -455,20 +638,30 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
 
         isFound = true;
 
-        if (TryAddCode (code, now, *source, ranges))
+        for (const PascalCodeSegment * segment : code)
+        {
+            hashes.insert (segment->hash);
+        }
+
+        if (now.isFromDisk && PascalListingCheck::IsOlder (now.date, file.GetDate()))
+        {
+            now.reason = std::format ("the date of {} is after the listing's", name);
+            isOlder    = true;
+        }
+        else if (TryAddCode (code, now, *source, ranges))
         {
             now.codeFile = now.codeFile.empty() ? name : now.codeFile;
+            continue;
         }
-        else
-        {
-            reason = reason.empty() ? now.reason : reason;
-            other  = other.empty()  ? name       : other;
-        }
+
+        reason = reason.empty() ? now.reason : reason;
+        other  = other.empty()  ? name       : other;
     }
 
     //  A segment in memory has no identifier, so it is compared by its code
-    //  alone.
-    if (ranges.empty() && !inMemory.empty())
+    //  alone, and no date, so a listing on a disk whose program is on one too isn't
+    //  compared again.
+    if (ranges.empty() && !inMemory.empty() && !(isFound && now.isFromDisk))
     {
         isFound = TryAddCode (inMemory, now, *source, ranges) || isFound;
     }
@@ -481,9 +674,17 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
     now.state    = ranges.empty() ? PascalLoadedListing::State::OtherVersion : PascalLoadedListing::State::Matched;
     now.reason   = ranges.empty() ? reason : std::string();
     now.codeFile = ranges.empty() ? other  : now.codeFile;
+    now.isOlder  = ranges.empty() && isOlder;
+
+    for (const auto & [hash, number] : source->numbers)
+    {
+        hashes.insert (hash);
+    }
+
+    now.hashes = std::move (hashes);
     source->map.Set (std::move (ranges));
 
-    isChange = now.state != ioListing.state || source->map.GetRanges() != ioListing.source->map.GetRanges();
+    isChange = now.state != ioListing.state || now.hashes != ioListing.hashes || source->map.GetRanges() != ioListing.source->map.GetRanges();
 
     if (isChange)
     {
@@ -816,7 +1017,7 @@ void PascalSources::Publish()
 
     for (const PascalLoadedListing & listing : m_listings)
     {
-        if (listing.state != PascalLoadedListing::State::OtherVersion)
+        if (listing.state != PascalLoadedListing::State::OtherVersion && !IsReplaced (listing))
         {
             all->push_back (listing.source);
         }
@@ -904,4 +1105,23 @@ std::shared_ptr<const PascalSource> PascalSources::FindFile (const PascalSourceL
     return (path != sources.end()) ? *path
          : (part != sources.end()) ? *part
          :                           nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::GetShortPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalSources::GetShortPath (const PascalSourceList & sources, const PascalSource & source)
+{
+    bool  isShared = std::ranges::any_of (sources, [&source] (const std::shared_ptr<const PascalSource> & each) { return each->path != source.path && IsSameText (each->file, source.file); });
+
+
+
+    return isShared ? source.path : source.file;
 }

@@ -77,6 +77,8 @@ and "Cancel". A program with a listing has nothing to label.
 | Stop with no listing | `Stopped in segment <S>, procedure <n>, offset <o>` |
 | Listing does not match | infobar: `This listing is from a different version of <FILE>. Casso is showing decompiled Pascal.` |
 | Interpreter not recognized | console: `Casso doesn't recognize this Pascal interpreter, so the Pascal panes are empty.` |
+| Listing on disk does not match | infobar: `The listing <NAME> is from a different version of <FILE>. Casso is showing decompiled Pascal.` |
+| Listing on disk is older | infobar: `The listing <NAME> is older than <FILE>. Casso is showing decompiled Pascal.` |
 | Listing found on disk | infobar: `Using the listing <NAME> from the disk.` |
 | Procedure not decompiled | first line of the procedure's view: `Casso can't show this procedure as Pascal: <reason>.` |
 | Pointer that can't be followed | `The pointer is NIL.` or `$<address> is outside the heap.` |

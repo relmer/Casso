@@ -539,6 +539,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLabelPaneTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalListingCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalListingFinderTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalListingReaderTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalLongIntegerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalMachineTests.cpp" />

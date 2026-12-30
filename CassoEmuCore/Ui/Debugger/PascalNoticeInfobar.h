@@ -12,7 +12,8 @@
 //
 //  The infobar across the top of the debugger window about a Pascal listing: its
 //  text and a close button. The text comes with each snapshot, and a text that was
-//  closed is not shown again until another one takes its place.
+//  closed is hidden until another one takes its place, so a program that is run
+//  again has no second infobar.
 //
 //  The controls are in the window's tree, so the button is in the tab order while
 //  the infobar is up.
@@ -51,5 +52,6 @@ private:
     DxuiInfoBar  * m_bar         = nullptr;
     DxuiButton   * m_closeButton = nullptr;
     std::string    m_text;
+    std::string    m_closed;        // the text that was up when the button was clicked
     ChangedFn      m_onChanged;
 };

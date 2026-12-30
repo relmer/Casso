@@ -202,7 +202,7 @@ namespace DebuggerTests
             }
 
             Assert::IsFalse (sources.Match (files, {}), L"nothing changed");
-            Assert::AreEqual (std::string(), sources.GetNotice());
+            Assert::AreEqual (std::string(), sources.GetNotice ({}));
         }
 
         TEST_METHOD (A_listing_loaded_again_takes_the_place_of_the_last)

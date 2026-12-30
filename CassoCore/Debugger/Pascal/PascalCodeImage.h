@@ -113,7 +113,11 @@ public:
     static bool  IsCodeFile (std::span<const Byte> bytes);
 
     const PascalCodeFileId                & GetId       () const { return m_id; }
-    void                                    SetSource   (const std::string & volume, const std::string & file);
+
+    //  Where the file is, and its date in the directory as Pascal stores it, 0 for
+    //  none.
+    void                                    SetSource   (const std::string & volume, const std::string & file, Word date = 0);
+    Word                                    GetDate     () const { return m_date; }
     const std::vector<PascalCodeSegment>  & GetSegments () const { return m_segments; }
     const PascalCodeSegment               * FindSegment (int number) const;
 
@@ -144,5 +148,6 @@ private:
     static std::string          ComputeHash       (const PascalCodeSegment & segment);
 
     PascalCodeFileId                m_id;
+    Word                            m_date = 0;
     std::vector<PascalCodeSegment>  m_segments;
 };

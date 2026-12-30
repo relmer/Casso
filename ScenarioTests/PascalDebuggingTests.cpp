@@ -29,6 +29,7 @@ public:
         PascalGuestRig                    guest (system, "loops");
         PascalCodeImage                   image = PascalGuestRig::ReadCode (system, "loops");
         PascalCodeFiles                   files;
+        std::vector<DebugMountedDisk>     disks;
         std::vector<PascalLoadedSegment>  segments;
         int                               known = 0;
 
@@ -40,7 +41,8 @@ public:
         Assert::AreEqual (system.disk128K != nullptr, guest.machine.GetInterpreter().is128K);
 
         PascalSegmentTable::Read (guest.machine, segments);
-        files.Update (guest.rig.target);
+        guest.rig.target.ReadMountedDisks (disks);
+        files.SetDisks (disks);
 
         for (const PascalLoadedSegment & segment : segments)
         {
@@ -469,6 +471,113 @@ public:
     //  breakpoint whose condition is never true; and the time to read the panes'
     //  view at a stop. A shared host varies too much for a bound, so the test
     //  checks only that each ran. The fastest of several runs is logged.
+    static std::string ReadListing (const PascalSystem & system, const char * program)
+    {
+        std::vector<Byte>  bytes = PascalGuestRig::ReadFixture (system, program, ".listing.txt");
+
+
+
+        return std::string (bytes.begin(), bytes.end());
+    }
+
+    //  The number of the line that is only in loops2, or 0.
+    static int FindChangedLine (const std::string & before, const std::string & after)
+    {
+        std::istringstream  first (before);
+        std::istringstream  second (after);
+        std::string         a;
+        std::string         b;
+        int                 number = 0;
+
+
+
+        while (number == 0 && std::getline (first, a, '\r') && std::getline (second, b, '\r'))
+        {
+            number = (a != b) ? std::stoi (b) : 0;
+        }
+
+        return number;
+    }
+
+    //  The compiler's listing is on the disk with the program. The program is then
+    //  another version, first with its listing and then with the last version's.
+    static void CheckListingOnDisk (const PascalSystem & system)
+    {
+        constexpr const char  * kFile = "SYSTEM.LST.TEXT";
+        PascalGuestRig          guest (system, "loops");
+        std::string             loops   = ReadListing (system, "loops");
+        std::string             loops2  = ReadListing (system, "loops2");
+        int                     changed = FindChangedLine (loops, loops2);
+        int                     line    = 0;
+        std::wstring            label   = system.GetLabel();
+
+
+
+        Assert::IsTrue (changed > 0, label.c_str());
+
+        guest.ReplaceProgram (system, "loops", loops, kFile);
+        guest.RunToProgram (PascalGuestRig::ReadCode (system, "loops"));
+
+        Assert::AreEqual (std::string (kFile), GetFrame (guest).file, label.c_str());
+        Assert::AreEqual (std::string ("Using the listing SYSTEM.LST.TEXT from the disk."), guest.rig.session.GetPascalNotice(), label.c_str());
+        guest.rig.RunOk (std::format ("BP PASCAL {}:{}", kFile, changed));
+        line = guest.rig.session.GetBreakpoints().GetAll().front().pascalSpec->line;
+        guest.rig.RunOk ("G");
+        Assert::AreEqual (line, GetFrame (guest).line, label.c_str());
+
+        //  Nothing looks at the program between the disk's change and the stop.
+        guest.ReplaceProgram (system, "loops2", loops2, kFile);
+        guest.rig.RunOk ("G");
+        Assert::AreEqual (line, GetFrame (guest).line, label.c_str());
+        Assert::AreEqual (std::string (kFile), GetFrame (guest).file, label.c_str());
+        Assert::IsTrue   (guest.IsIn (PascalGuestRig::ReadCode (system, "loops2")), label.c_str());
+        CheckText (guest, loops2, changed, label);
+
+        guest.ReplaceProgram (system, "loops2", loops, kFile);
+        guest.rig.RunOk ("BPC *");
+        guest.RunToProgram (PascalGuestRig::ReadCode (system, "loops2"));
+        Assert::AreEqual (std::string ("SYSTEM.STARTUP"), GetFrame (guest).file, label.c_str());
+        Assert::IsTrue   (guest.rig.session.GetPascalSources()->front()->IsDecompiled(), label.c_str());
+        Assert::AreEqual (std::string ("The listing SYSTEM.LST.TEXT is from a different version of SYSTEM.STARTUP. Casso is showing decompiled Pascal."), guest.rig.session.GetPascalNotice(), label.c_str());
+    }
+
+    //  The source view's text has the listing's changed line.
+    static void CheckText (PascalGuestRig & guest, const std::string & listing, int changed, const std::wstring & label)
+    {
+        std::shared_ptr<const PascalSource>  source = PascalSources::FindFile (*guest.rig.session.GetPascalSources(), GetFrame (guest).file);
+        std::istringstream                   rows (listing);
+        std::string                          row;
+        std::string                          wanted;
+        std::istringstream                   shown;
+        std::string                          line;
+
+
+
+        Assert::IsNotNull (source.get(), label.c_str());
+
+        while (std::getline (rows, row, '\r'))
+        {
+            wanted = (std::atoi (row.c_str()) == changed) ? row : wanted;
+        }
+
+        shown.str (source->text);
+
+        for (int i = 0; i < changed; i++)
+        {
+            std::getline (shown, line);
+        }
+
+        Assert::IsFalse (line.empty(), label.c_str());
+        Assert::IsTrue  (wanted.ends_with (line), label.c_str());
+    }
+
+    TEST_METHOD (TheListingOnTheDiskOnPascal10)     { CheckListingOnDisk (s_kPascalSystems[0]); }
+    TEST_METHOD (TheListingOnTheDiskOnPascal11)     { CheckListingOnDisk (s_kPascalSystems[1]); }
+    TEST_METHOD (TheListingOnTheDiskOnPascal12)     { CheckListingOnDisk (s_kPascalSystems[2]); }
+    TEST_METHOD (TheListingOnTheDiskOnPascal12128K) { CheckListingOnDisk (s_kPascalSystems[3]); }
+    TEST_METHOD (TheListingOnTheDiskOnPascal13)     { CheckListingOnDisk (s_kPascalSystems[4]); }
+    TEST_METHOD (TheListingOnTheDiskOnPascal13128K) { CheckListingOnDisk (s_kPascalSystems[5]); }
+
     TEST_METHOD (LogsTheCostOfAPascalBreakpoint)
     {
         using Clock = std::chrono::steady_clock;

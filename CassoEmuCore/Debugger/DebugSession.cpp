@@ -2060,7 +2060,7 @@ std::shared_ptr<const PascalSourceList> DebugSession::GetPascalSources() const
 
 std::string DebugSession::GetPascalNotice() const
 {
-    return m_installedPascal.has_value() ? m_installedPascal->notice : m_parts->pascalDebugger.GetSources().GetNotice();
+    return m_installedPascal.has_value() ? m_installedPascal->notice : m_parts->pascalDebugger.GetNotice();
 }
 
 
