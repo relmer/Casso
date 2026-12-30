@@ -1052,6 +1052,6 @@ public:
         }
 
         Assert::IsFalse (st.IsSlotFilled (5), L"slot 5 stays empty");
-        Assert::AreEqual (std::wstring (L"Only one SoftCard can be installed, and it's in slot 4."), page.GetPromptText());
+        Assert::AreEqual (std::wstring (L"Only one SoftCard can be installed."), page.GetPromptText());
     }
 };
