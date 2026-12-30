@@ -1,11 +1,70 @@
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
+#include "Core/MemoryDevice.h"
 #include "Debugger/DebugCommand.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace RewoundShellRig;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FailingPart
+//
+//  Takes the place of a device in the machine's list of parts, and saves and
+//  loads that device's state. The first load after a state load has forked the
+//  history fails. The bus and the machine's pointers go to the device itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct FailingPart : public MemoryDevice, public IMachineState
+{
+    std::unique_ptr<MemoryDevice>    device;
+    IMachineState                  * state    = nullptr;
+    const MachineStorage           & storage;
+    size_t                         & failures;
+
+
+
+    FailingPart (std::unique_ptr<MemoryDevice> theDevice, const MachineStorage & theStorage, size_t & theFailures) :
+        device   (std::move (theDevice)),
+        state    (dynamic_cast<IMachineState *> (device.get())),
+        storage  (theStorage),
+        failures (theFailures)
+    {
+    }
+
+
+    Byte  Read    (Word address)              override { return device->Read (address); }
+    void  Write   (Word address, Byte value)  override { device->Write (address, value); }
+    Word  GetStart() const                    override { return device->GetStart(); }
+    Word  GetEnd  () const                    override { return device->GetEnd(); }
+    void  Reset   ()                          override { device->Reset(); }
+
+
+    HRESULT SaveState (StateWriter & writer) const override
+    {
+        return state->SaveState (writer);
+    }
+
+
+    HRESULT LoadState (StateReader & reader) override
+    {
+        if (storage.IsReplacingImages() && failures == 0)
+        {
+            failures++;
+            return E_FAIL;
+        }
+
+        return state->LoadState (reader);
+    }
+};
 
 
 
@@ -183,6 +242,12 @@ public:
         Assert::AreEqual (std::string ("The Wayback Machine couldn't start a new branch of history, so the state wasn't loaded. Try again."), error.detail);
         Assert::IsTrue   (rig.GetHistory().IsBehindLive());
     }
+
+
+    TEST_METHOD (A525InchDiskIsAsItWasAfterAFailedLoad) { CheckFailedLoad (Drive::Floppy525); }
+    TEST_METHOD (AHardDiskIsAsItWasAfterAFailedLoad)    { CheckFailedLoad (Drive::HardDisk);  }
+    TEST_METHOD (A35InchDiskIsAsItWasAfterAFailedLoad)  { CheckFailedLoad (Drive::Floppy35);  }
+    TEST_METHOD (AWozDiskIsAsItWasAfterAFailedLoad)     { CheckFailedLoad (Drive::Woz35);     }
 
 
     //  With no input deferred, the notice is for the command that needed the
@@ -517,6 +582,114 @@ private:
         Assert::AreEqual (count, rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex(), L"the journal is the same");
         Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath());
         Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+    }
+
+
+    //  The last part in the machine's list, so every part ahead of it has loaded
+    //  when it fails.
+    static void FailTheNextLoad (Rig & rig, size_t & failures)
+    {
+        std::vector<std::unique_ptr<MemoryDevice>>  & devices = rig.shell->GetMachine().GetOwnedDevices();
+        auto                                          last    = std::find_if (devices.rbegin(), devices.rend(), [] (const std::unique_ptr<MemoryDevice> & device)
+        {
+            return dynamic_cast<IMachineState *> (device.get()) != nullptr;
+        });
+
+
+
+        Assert::IsTrue (last != devices.rend());
+        *last = std::make_unique<FailingPart> (std::move (*last), rig.GetStorage(), failures);
+    }
+
+
+    static bool HasStateLoad (Rig & rig)
+    {
+        const InputJournal  & journal = rig.shell->GetMachine().GetHostInput().GetJournal();
+        bool                  isFound = false;
+
+
+
+        for (size_t i = journal.GetBeginIndex(); i < journal.GetEndIndex() && !isFound; i++)
+        {
+            isFound = journal.GetRecord (i).kind == InputKind::StateLoad;
+        }
+
+        return isFound;
+    }
+
+
+    //  The state's memory and disk replace the machine's, and then the load
+    //  fails. The machine is as it was before the load, live, with the later
+    //  history in a branch. The disk is older than its file, which stays as it
+    //  is after the guest's next write.
+    static void CheckFailedLoad (Drive kind)
+    {
+        constexpr Word               kPoked   = 0x0900;
+        constexpr Byte               kValue   = 0x5A;
+        constexpr Byte               kNewMark = 0x35;
+        size_t                       failures = 0;
+        Rig                          rig      (kind);
+        std::vector<Byte>            state    = rig.BuildState();
+        MemoryBus                  & bus      = rig.shell->GetMachine().GetMemoryBus();
+        uint64_t                     before   = 0;
+        uint64_t                     after    = 0;
+        std::vector<KeyframeBranch>  branches;
+        MachineStateError            error;
+        HRESULT                      hr       = S_OK;
+
+
+
+        Assert::AreNotEqual (kValue, bus.ReadByte (kPoked), L"the state has another value");
+
+        bus.WriteByte (kPoked, kValue);
+        rig.Write     (kWrittenMark);
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write     (kLaterMark);
+        rig.Run();
+        rig.Seek      (before);
+
+        FailTheNextLoad (rig, failures);
+        hr = rig.Load   (state, error);
+
+        Assert::AreEqual ((size_t) 1, failures, L"the load failed after its fork");
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("state not loaded"), error.label);
+
+        Assert::IsFalse  (rig.GetStorage().IsReplacingImages());
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::IsTrue   (rig.GetHistory().IsRecording());
+        Assert::IsFalse  (HasStateLoad (rig), L"no load is in the history");
+        Assert::AreEqual (before,       rig.GetPosition());
+        Assert::AreEqual (kValue,       bus.ReadByte (kPoked), L"memory from before the load");
+        Assert::AreEqual (kWrittenMark, rig.ReadDisk(),        L"the disk from before the load");
+        Assert::AreEqual (kLaterMark,   rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+
+        rig.GetKeyframes().GetArena().GetBranches (branches);
+        Assert::AreEqual ((size_t) 1, branches.size(), L"the later history is a branch");
+        Assert::AreEqual (before, branches[0].forkPosition);
+
+        rig.Run   (1);
+        rig.Write (kNewMark);
+        rig.Run();
+        Assert::AreEqual (kNewMark,   rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after the guest's next write");
+
+        after = rig.GetPosition();
+        rig.Run();
+        rig.Seek         (before);
+        Assert::AreEqual (kWrittenMark, rig.ReadDisk());
+        rig.Seek         (after);
+        Assert::AreEqual (kNewMark,     rig.ReadDisk(), L"the history after the load can be replayed");
+
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        rig.GetHistory().RunCommand (ReverseCommand::SwitchBranch, branches[0].id);
+        Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"the branch has the later write");
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after the switch");
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
     }
 
 

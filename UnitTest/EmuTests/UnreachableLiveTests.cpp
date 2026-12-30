@@ -1,67 +1,15 @@
 #include "Pch.h"
 
-#include "Core/IWorkQueue.h"
 #include "Core/TextEncoding.h"
-#include "Debugger/Reverse/KeyframePackQueue.h"
 #include "Debugger/Reverse/ReverseSeeker.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "EmuTests/DeferredDiskIoQueue.h"
+#include "EmuTests/LatePackQueue.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/SavedImageLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace RewoundShellRig;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  LatePackQueue
-//
-//  Packs each keyframe only once something waits for it, as when the thread
-//  pool is behind. With isFailing, the packing fails, as when memory runs out.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct LatePackQueue : public IWorkQueue
-{
-    struct Item
-    {
-        WorkFunction  function = nullptr;
-        void        * context  = nullptr;
-    };
-
-    std::vector<Item>  items;
-    size_t             failures  = 0;
-    bool               isFailing = false;
-
-
-
-    HRESULT Submit (WorkFunction function, void * context) override
-    {
-        items.push_back (Item { function, context });
-        return S_OK;
-    }
-
-
-    void WaitAll() override
-    {
-        for (const Item & item : items)
-        {
-            item.function (item.context);
-
-            if (isFailing)
-            {
-                static_cast<KeyframePackQueue::Job *> (item.context)->hr = E_OUTOFMEMORY;
-                failures++;
-            }
-        }
-
-        items.clear();
-    }
-};
 
 
 

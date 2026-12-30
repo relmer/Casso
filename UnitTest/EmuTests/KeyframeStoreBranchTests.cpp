@@ -3,6 +3,7 @@
 #include "HResultAssert.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
+#include "EmuTests/LatePackQueue.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -266,6 +267,51 @@ namespace KeyframeStoreBranchTests
             Assert::AreEqual<uint64_t> (900,   branches[0].liveEndPosition, L"ending at 900");
             Assert::AreEqual           (bytes, rig.store.GetArena().GetByteCount(),    L"nothing copied or dropped");
             Assert::AreEqual<size_t>   (5, rig.journal.GetEndIndex(), L"the records from the fork on moved out of the journal");
+        }
+
+
+        //  The newest keyframe can't be packed, which is found when the fork is
+        //  prepared. That keyframe is dropped, and the fork is made.
+        TEST_METHOD (AForkIsMadeWhenTheNewestKeyframeCannotBePacked)
+        {
+            constexpr uint64_t           kNewest  = 800;
+            LatePackQueue                queue;
+            BranchRig                    rig;
+            std::vector<uint64_t>        before   = { 0, 100, 200, 300, 400, 500, 600, 700 };
+            std::vector<KeyframeBranch>  branches;
+            HRESULT                      hr       = S_OK;
+
+
+
+            rig.Fill (0, 700, 1);
+
+            rig.store.SetWorkQueue (&queue);
+            queue.isFailing = true;
+
+            hr = rig.store.Add (kNewest, kNewest / kStride * kInterval, rig.journal.GetEndIndex(), BranchRig::MakeState (kNewest, 1));
+            AssertSucceeded  (hr, L"Add");
+            Assert::AreEqual ((size_t) 0, queue.failures, L"not packed yet");
+
+            hr = rig.store.PrepareFork (500);
+            queue.isFailing = false;
+
+            Assert::AreEqual ((size_t) 1, queue.failures, L"the newest keyframe wasn't packed");
+            AssertSucceeded  (hr, L"PrepareFork");
+            Assert::IsTrue   (before == rig.GetPositions(), L"only that keyframe is dropped");
+
+            rig.Fork (500);
+            rig.Fill (500, 700, 2);
+
+            rig.store.GetArena().GetBranches (branches);
+            Assert::AreEqual<size_t>   (1,   branches.size());
+            Assert::AreEqual<size_t>   (3,   branches[0].keyframeCount, L"500 to 700");
+            Assert::AreEqual<uint64_t> (700, branches[0].liveEndPosition);
+            Assert::IsTrue             (rig.DoesRestore (400, 1), L"before the fork");
+            Assert::IsTrue             (rig.DoesRestore (700, 2), L"after the fork");
+
+            hr = rig.store.SwitchTo (branches[0].id, rig.journal);
+            AssertSucceeded (hr, L"SwitchTo");
+            Assert::IsTrue  (rig.DoesRestore (700, 1), L"the branch left behind");
         }
 
 

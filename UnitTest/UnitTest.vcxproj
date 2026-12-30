@@ -935,6 +935,7 @@
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
+    <ClInclude Include="EmuTests\LatePackQueue.h" />
     <ClInclude Include="EmuTests\BenchHistory.h" />
     <ClInclude Include="EmuTests\DiskLossBench.h" />
     <ClInclude Include="EmuTests\NoFileWriteNotes.h" />
