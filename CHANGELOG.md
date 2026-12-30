@@ -32,6 +32,7 @@ Entries before versioning was introduced use dates only.
 
 - Boot CP/M disks for their thumbnails and boot results, on an Apple with a
   SoftCard or a Z-RAM.
+- Mark CP/M data disks as not bootable without booting them.
 - Add a registry setting that stops the walkthroughs in Casso Explorer and the
   debugger from opening by themselves in any build. The command is in the
   README, under Build.
