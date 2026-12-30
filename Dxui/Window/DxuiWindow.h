@@ -586,8 +586,8 @@ private:
     DxuiMessageResult  OnKeyDown        (WPARAM vk, LPARAM lParam) override;
     DxuiMessageResult  OnChar           (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnSetCursor      (WORD hitTest) override;
-    DxuiMessageResult  OnSetFocus       () override;
-    DxuiMessageResult  OnKillFocus      () override;
+    DxuiMessageResult  OnSetFocus       () final;
+    DxuiMessageResult  OnKillFocus      () final;
     DxuiMessageResult  OnCancelMode     () override;
     DxuiMessageResult  OnEnable         (bool enabled) override { OnWindowEnabled (enabled); return DxuiMessageResult::NotHandled; }
     DxuiMessageResult  OnCaptureChanged (HWND newCapture) override;
