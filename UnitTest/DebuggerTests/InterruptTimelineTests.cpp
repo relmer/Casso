@@ -147,6 +147,54 @@ public:
     }
 
 
+    //  The ROM's jump has the ROM's bytes on the stack, and the handler's RTI
+    //  returns to the ROM.
+    TEST_METHOD (TheHandlersTimeEndsAtItsRtiToTheRom)
+    {
+        Rows                      rows = MakeRows ({ Request (1000), Irq (1005, 0xF0), End (1063), Return (1064, 0xE9), Return (1200, 0xF0) });
+        InterruptTimeline         timeline;
+        InterruptTimeline::Added  added;
+
+
+
+        rows.insert (rows.begin() + 2, Row (2, { .cycle = 1055, .kind = IoEventKind::InterruptHandler, .address = 0x0300, .reg = 0xE6, .length = 5 }));
+        rows[1].event.turnedOn  = 0xFA40;
+        rows[1].event.turnedOff = 0x0300;
+
+        for (size_t i = 0; i + 1 < rows.size(); i++)
+        {
+            added = timeline.Add (rows, i);
+        }
+
+        Assert::AreEqual ((size_t) 0, added.first, L"the request's row changed");
+        Assert::AreEqual ((uint64_t) 3,  *timeline.GetAcknowledged (timeline.GetRequests()[0]));
+        Assert::AreEqual ((uint64_t) 10, *InterruptTimeline::GetHandlerTime (timeline.GetServices()[0]));
+        Assert::IsFalse  (timeline.GetServices()[0].returned.has_value());
+
+        (void) timeline.Add (rows, rows.size() - 1);
+
+        Assert::AreEqual ((uint64_t) 10,   *InterruptTimeline::GetHandlerTime (timeline.GetServices()[0]));
+        Assert::AreEqual ((uint64_t) 136,  InterruptTimeline::GetExitCycles   (timeline.GetServices()[0]));
+        Assert::AreEqual ((uint64_t) 1206, *timeline.GetServices()[0].returned);
+
+        const std::vector<CommLane>  lanes   = MakeLanes (rows, 1000, 1300);
+        const CommLane             & handler = GetLane (lanes, L"In handler");
+
+        Assert::AreEqual (std::wstring (L"IRQ at $0000, in the ROM before the handler at $0300"), GetNoteAt (handler, 1030));
+        Assert::IsTrue   (GetNoteAt (handler, 1065).ends_with (L"9.8 microseconds"));
+        Assert::AreEqual (std::wstring (L"IRQ at $0000, in the ROM after the handler at $0300"),  GetNoteAt (handler, 1150));
+        Assert::AreEqual (CommGraph::FindSegment (handler, 1030)->argb, CommGraph::FindSegment (handler, 1150)->argb);
+    }
+
+
+    TEST_METHOD (ALongTimeIsInMilliseconds)
+    {
+        Assert::AreEqual (std::wstring (L"1 cycle, 1.0 microseconds"),   InterruptTimeline::FormatCycles (1));
+        Assert::AreEqual (std::wstring (L"26 cycles, 25.5 microseconds"), InterruptTimeline::FormatCycles (26));
+        Assert::AreEqual (std::wstring (L"65,536 cycles, 64.2 ms"),       InterruptTimeline::FormatCycles (65'536));
+    }
+
+
     TEST_METHOD (AnRtiInsideAHandlerDoesNotEndIt)
     {
         InterruptTimeline  timeline = Build (MakeRows ({ Request (1000), Irq (1005, 0xF0), Return (1050, 0xED), Return (1100, 0xF0) }));
@@ -235,11 +283,11 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"no"),                           GetNoteAt (mask, 950));
-        Assert::AreEqual (std::wstring (L"yes"),                          GetNoteAt (mask, 1050));
-        Assert::AreEqual (std::wstring (L"yes, and an IRQ is waiting"),   GetNoteAt (mask, 1200));
-        Assert::AreEqual (0u,                                             CommGraph::FindSegment (mask, 1050)->argb);
-        Assert::AreNotEqual (0u,                                          CommGraph::FindSegment (mask, 1200)->argb);
+        Assert::AreEqual (std::wstring (L"enabled"),                 GetNoteAt (mask, 950));
+        Assert::AreEqual (std::wstring (L"disabled"),                GetNoteAt (mask, 1050));
+        Assert::AreEqual (std::wstring (L"disabled, IRQ pending"),   GetNoteAt (mask, 1200));
+        Assert::AreEqual (0u,                                       CommGraph::FindSegment (mask, 1050)->argb);
+        Assert::AreNotEqual (0u,                                    CommGraph::FindSegment (mask, 1200)->argb);
     }
 
 
@@ -264,18 +312,25 @@ public:
     }
 
 
-    TEST_METHOD (JitterIsTheChangeInLatency)
+    //  Each level lasts until the next interrupt, and the lane's height is
+    //  from the least latency to the most.
+    TEST_METHOD (TheLatencyLaneHasEachInterruptsLatency)
     {
         std::vector<CommLane>  lanes = MakeLanes (MakeRows ({ Request (1000), Irq (1005, 0xF0), End (1020), Return (1030, 0xF0),
                                                               Request (2000), Irq (2025, 0xF0), End (2040), Return (2050, 0xF0),
                                                               Request (3000), Irq (3005, 0xF0), End (3020), Return (3030, 0xF0) }), 900, 3400);
-        const CommLane       & jitter = GetLane (lanes, L"Jitter");
+        const CommLane       & latency = GetLane (lanes, L"Latency");
 
 
 
-        Assert::AreEqual (std::wstring (L"20 cycles late"),  GetNoteAt (jitter, 2035));
-        Assert::AreEqual (std::wstring (L"20 cycles early"), GetNoteAt (jitter, 3015));
-        Assert::AreEqual ((size_t) 2, jitter.segments.size(), L"none for the first");
+        Assert::AreEqual (std::wstring (L"Latency 12-32"), latency.label);
+        Assert::AreEqual ((size_t) 3, latency.segments.size());
+        Assert::IsNull   (CommGraph::FindSegment (latency, 1005), L"none before the first");
+        Assert::IsTrue   (GetNoteAt (latency, 1500).ends_with (L", 12 cycles, 11.8 microseconds"));
+        Assert::IsTrue   (GetNoteAt (latency, 2500).ends_with (L", 32 cycles, 31.4 microseconds"));
+        Assert::IsTrue   (CommGraph::FindSegment (latency, 1500)->level == CommGraph::FindSegment (latency, 3100)->level);
+        Assert::IsTrue   (CommGraph::FindSegment (latency, 1500)->level * 2 < CommGraph::FindSegment (latency, 2500)->level);
+        Assert::IsTrue   (CommGraph::FindSegment (latency, 2500)->level < latency.maxLevel);
     }
 
 
@@ -298,8 +353,8 @@ public:
         const CommLane  & warnings = GetLane (lanes, L"Warnings");
 
         Assert::AreEqual ((size_t) 4, warnings.segments.size());
-        Assert::IsTrue   (GetNoteAt (warnings, 1106).contains (L"right after an RTI"));
-        Assert::IsTrue   (GetNoteAt (warnings, 3000).contains (L"after its request ended"));
+        Assert::IsTrue   (GetNoteAt (warnings, 1106).contains (L"handler returned without clearing the request"));
+        Assert::IsTrue   (GetNoteAt (warnings, 3000).contains (L"spurious IRQ"));
         Assert::IsTrue   (GetNoteAt (warnings, 4000).contains (L"(ALTZP)"));
         Assert::AreEqual (std::wstring (L"3 missed timer ticks"), GetNoteAt (warnings, 5000));
     }

@@ -345,10 +345,9 @@ Byte InterruptTimeline::GetWarnings (const IoEvent & event) const
 
 void InterruptTimeline::AddService (const IoEvent & event, size_t index, Added & added)
 {
-    constexpr int     kPushedBytes = 3;
     InterruptService  service;
-    bool              isNmi        = event.kind == IoEventKind::InterruptTaken && event.value != 0;
-    size_t            number       = m_services.size();
+    bool              isNmi   = event.kind == IoEventKind::InterruptTaken && event.value != 0;
+    size_t            number  = m_services.size();
 
 
 
@@ -453,8 +452,9 @@ void InterruptTimeline::AddHandler (const IoEvent & event, Added & added)
         return;
     }
 
-    m_services[m_active.back()].handler = event.cycle + event.length;
-    m_services[m_active.back()].target  = event.address;
+    m_services[m_active.back()].handler   = event.cycle + event.length;
+    m_services[m_active.back()].handlerSp = event.reg;
+    m_services[m_active.back()].target    = event.address;
 
     AddRequestRow (m_active.back(), m_services[m_active.back()].row, added);
 }
@@ -472,6 +472,9 @@ void InterruptTimeline::AddHandler (const IoEvent & event, Added & added)
 //  finished an interrupt with no jump to the program, the ROM's handler is the
 //  only one.
 //
+//  The first RTI that has the stack where the ROM's jump had it, with an RTI's
+//  bytes off it, is the end of the program's handler.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void InterruptTimeline::AddReturn (const IoEvent & event, Added & added)
@@ -482,14 +485,30 @@ void InterruptTimeline::AddReturn (const IoEvent & event, Added & added)
         m_active.pop_back();
     }
 
-    if (m_active.empty() || event.reg != m_services[m_active.back()].sp)
+    if (m_active.empty())
     {
         return;
     }
 
     InterruptService  & service = m_services[m_active.back()];
 
+    if (!service.finished.has_value() && service.handlerSp.has_value() && event.reg == (Byte) (*service.handlerSp + kPushedBytes))
+    {
+        service.finished = event.cycle + kReturnCycles;
+    }
+
+    if (event.reg != service.sp)
+    {
+        if (service.finished == event.cycle + kReturnCycles)
+        {
+            AddRequestRow (m_active.back(), service.row, added);
+        }
+
+        return;
+    }
+
     service.returned   = event.cycle + kReturnCycles;
+    service.finished   = service.finished.value_or (*service.returned);
     service.stackBytes = event.length;
 
     if (!service.handler.has_value())
@@ -516,11 +535,14 @@ void InterruptTimeline::AddReturn (const IoEvent & event, Added & added)
 
 std::wstring InterruptTimeline::FormatCycles (uint64_t cycles)
 {
-    constexpr double  kMicroseconds = 1000000.0;
+    constexpr double  kPerSecond = 1000000.0;
+    constexpr double  kPerMs     = 1000.0;
+    double            time       = kPerSecond * (double) cycles / ToggleRuns::kClockHz;
+    std::wstring      text       = std::format (L"{} {}, ", DebuggerStatusText::FormatCount (cycles), (cycles == 1) ? L"cycle" : L"cycles");
 
 
 
-    return std::format (L"{} {}, {:.1f} microseconds", DebuggerStatusText::FormatCount (cycles), (cycles == 1) ? L"cycle" : L"cycles", kMicroseconds * (double) cycles / ToggleRuns::kClockHz);
+    return text + ((time >= kPerMs) ? std::format (L"{:.1f} ms", time / kPerMs) : std::format (L"{:.1f} microseconds", time));
 }
 
 
@@ -621,10 +643,30 @@ std::optional<uint64_t> InterruptTimeline::GetAcknowledged (const InterruptReque
 
 std::optional<uint64_t> InterruptTimeline::GetHandlerTime (const InterruptService & service)
 {
-    if (!service.handler.has_value() || !service.returned.has_value())
+    if (!service.handler.has_value() || !service.finished.has_value())
     {
         return std::nullopt;
     }
 
-    return *service.returned - std::min (*service.returned, *service.handler);
+    return *service.finished - std::min (*service.finished, *service.handler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptTimeline::GetExitCycles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t InterruptTimeline::GetExitCycles (const InterruptService & service)
+{
+    if (!service.finished.has_value() || !service.returned.has_value())
+    {
+        return 0;
+    }
+
+    return *service.returned - std::min (*service.returned, *service.finished);
 }

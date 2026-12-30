@@ -102,7 +102,7 @@ private:
 
     IoEvent                         MakeEvent  (IrqSourceId source, IoEventKind kind) const;
     void                            UpdateLine ();
-    void                            SetSources (uint32_t aggregate);
+    void                            SetSources (uint32_t aggregate, uint64_t cycle = 0);
 
     ICpu      *                     m_cpu        = nullptr;
     uint32_t                        m_aggregate  = 0;

@@ -676,7 +676,10 @@ void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
 //
 //  MachineEventFeed::OnCommEvent
 //
-//  Stamped with the machine's cycle.
+//  Stamped with the machine's cycle, which is the start of the instruction in
+//  progress. An access inside the instruction ends an interrupt request, so
+//  that is at the access's cycle. After the instruction the last access is
+//  earlier than the machine's cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -693,7 +696,15 @@ void MachineEventFeed::OnCommEvent (
         return;
     }
 
-    stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
+    if (event.kind != IoEventKind::InterruptOn || event.cycle == 0)
+    {
+        stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
+    }
+
+    if (event.kind == IoEventKind::InterruptOff)
+    {
+        stamped.cycle = std::max (stamped.cycle, *m_machine->GetCpu()->GetBusCyclePtr());
+    }
 
     if (DeviceEventText::HasInstruction (event))
     {

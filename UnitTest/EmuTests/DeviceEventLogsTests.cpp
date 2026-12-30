@@ -624,6 +624,9 @@ done:   CLC
                 Assert::IsTrue (*service->handler > service->entered + InterruptTimeline::kEntryCycles, L"the ROM has a part");
                 Assert::IsTrue (*service->handler < service->entered + kMostInRom,                      L"and a short one");
                 Assert::IsTrue (timeline.GetAcknowledged (request).has_value(),                         L"the handler ends the request");
+                Assert::IsTrue (*timeline.GetAcknowledged (request) > 0,                                L"at the access, after the handler starts");
+                Assert::IsTrue (*InterruptTimeline::GetHandlerTime (*service) > *timeline.GetAcknowledged (request));
+                Assert::IsTrue (*service->returned >= *service->finished);
                 Assert::IsTrue (*service->returned > *request.ended);
                 Assert::IsTrue (service->stackBytes >= 3,                                               L"the CPU pushes three bytes");
                 Assert::AreEqual ((int) 0, (int) service->warnings);

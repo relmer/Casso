@@ -115,6 +115,11 @@ void InterruptLogGrouper::SetServiceCells (const InterruptService & service, Cel
     }
 
     SetCycles (InterruptTimeline::GetHandlerTime (service), out[DeviceLogPane::kHandlerTime]);
+
+    if (InterruptTimeline::GetExitCycles (service) > 0)
+    {
+        out[DeviceLogPane::kHandlerTime].tip += std::format (L"\n{} more in the ROM after it", DebuggerStatusText::FormatCount (InterruptTimeline::GetExitCycles (service)));
+    }
 }
 
 

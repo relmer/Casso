@@ -323,9 +323,9 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Vector",  DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address the CPU's interrupt vector points to" },
              { L"Handler", DxuiTextHAlign::Left,  kFit, isInterrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
              { L"Latency", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the request to the first instruction of the program's handler" },
-             { L"Acknowledged", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction until the device ends its request" },
+             { L"Acknowledged", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction until the handler clears the request" },
              { L"Handler time", DxuiTextHAlign::Right, kFit, isInterrupt, L"Cycles from the handler's first instruction to the end of its RTI" },
-             { L"Rate",    DxuiTextHAlign::Right, kFit, isInterrupt, L"How often the device requests an interrupt, from the time since its last request" },
+             { L"Rate",    DxuiTextHAlign::Right, kFit, isInterrupt, L"How often the device requests an interrupt" },
              { L"Memory",  DxuiTextHAlign::Left,  kFit, m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
              { L"File",    DxuiTextHAlign::Left,  kFit, hasFile,    L"The file read or written. Blank until the program reads the directory." },
              { L"Event",   DxuiTextHAlign::Left,  0,    true,       L"What happened" } };

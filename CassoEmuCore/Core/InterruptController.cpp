@@ -111,7 +111,7 @@ void InterruptController::AssertAt (IrqSourceId source, uint64_t cycle)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    SetSources (m_aggregate | mask);
+    SetSources (m_aggregate | mask, cycle);
 
     if (m_cpu != nullptr)
     {
@@ -306,11 +306,12 @@ void InterruptController::NoteMissed (IrqSourceId source, uint32_t count)
 //  SetSources
 //
 //  The sources requesting an interrupt now, with an interrupt log entry for each
-//  that was not and each that was.
+//  that was not and each that was. `cycle` is when a request began, or 0 when
+//  the source has no cycle for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void InterruptController::SetSources (uint32_t aggregate)
+void InterruptController::SetSources (uint32_t aggregate, uint64_t cycle)
 {
     uint32_t     changed = m_aggregate ^ aggregate;
     IrqSourceId  source  = 0;
@@ -334,6 +335,7 @@ void InterruptController::SetSources (uint32_t aggregate)
             if (event.kind == IoEventKind::InterruptOn)
             {
                 event.value = m_labels[source].cause;
+                event.cycle = cycle;
             }
             else
             {

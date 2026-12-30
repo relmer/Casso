@@ -35,7 +35,8 @@ struct InterruptService
     Kind                     kind        = Kind::Irq;
     uint64_t                 entered     = 0;       // the CPU begins to push the PC
     std::optional<uint64_t>  handler;               // the first instruction of the program's handler
-    std::optional<uint64_t>  returned;              // the end of its RTI
+    std::optional<uint64_t>  finished;              // the end of that handler's RTI, which can be to the ROM
+    std::optional<uint64_t>  returned;              // the end of the RTI to the interrupted program
     std::optional<uint64_t>  abandoned;             // or when its return address was no longer on the stack
     Word                     pc          = 0;
     std::array<Byte, 3>      code        = {};
@@ -45,6 +46,7 @@ struct InterruptService
     uint16_t                 scanline    = 0;
     uint16_t                 cycleInLine = 0;
     Byte                     sp          = 0;
+    std::optional<Byte>      handlerSp;             // the stack pointer at the ROM's jump to the handler
     uint16_t                 stackBytes  = 0;       // the most on the stack, or 0 for unknown
     Byte                     warnings    = 0;
     int                      depth       = 1;       // 1, or 1 more than the handler it interrupted
@@ -73,8 +75,10 @@ struct InterruptRequest
 //  The interrupt log's requests and services, from its rows in order. The log's
 //  columns and its graph are both from this.
 //
-//  An IRQ is for every request that hasn't been serviced. A handler ends at the
-//  RTI that has the stack where it was before the interrupt.
+//  An IRQ is for every request that hasn't been serviced. An interrupt ends at the
+//  RTI that has the stack where it was before the interrupt. The ROM of a //e or
+//  a //c pushes an address in the ROM for the program's handler to return to, so
+//  that handler ends at an RTI before that one.
 //
 //  UI thread only.
 //
@@ -114,11 +118,14 @@ public:
     const InterruptService  * GetService  (const InterruptRequest & request) const { return request.service.has_value() ? &m_services[*request.service] : nullptr; }
 
     //  From the request to the handler's first instruction; from there to the end of
-    //  the request; and to the end of the RTI. None while it isn't known.
+    //  the request; and to the end of the handler's RTI. None while it isn't known.
     std::optional<uint64_t>  GetLatency      (const InterruptRequest & request) const;
     std::optional<uint64_t>  GetAcknowledged (const InterruptRequest & request) const;
 
     static std::optional<uint64_t>  GetHandlerTime (const InterruptService & service);
+
+    //  The cycles in the ROM after the handler's RTI.
+    static uint64_t                 GetExitCycles  (const InterruptService & service);
 
     //  The cycles in [first, last) with interrupts disabled.
     uint64_t  GetDisabledCycles (uint64_t first, uint64_t last) const;
@@ -134,7 +141,7 @@ public:
 
     const std::vector<Stretch>  & GetDisabled () const { return m_disabled; }
 
-    //  "26 cycles, 25.5 microseconds".
+    //  "26 cycles, 25.5 microseconds", or "65,536 cycles, 64.1 ms".
     static std::wstring  FormatCycles (uint64_t cycles);
 
     static DeviceKey  GetKey (const IoEvent & event) { return { event.slot, event.chip, event.reg }; }
@@ -142,6 +149,7 @@ public:
 private:
     static constexpr uint64_t  kNmiJumpCycles = 3;          // the JMP at $03FB
     static constexpr uint64_t  kRepeatCycles  = 7;          // an IRQ within one instruction of an RTI
+    static constexpr Byte      kPushedBytes   = 3;          // by the CPU, and off the stack after an RTI
     static constexpr Byte      kNone          = 0;
 
     void      AddRequest    (const IoEvent & event, size_t index);

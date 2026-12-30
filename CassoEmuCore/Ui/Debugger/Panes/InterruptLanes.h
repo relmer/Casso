@@ -19,12 +19,12 @@
 //      Interrupts disabled on while the CPU ignores IRQs, in another color while
 //                          a request waits for that
 //      In handler          the handlers that haven't returned, one level each,
-//                          with the CPU's and the ROM's part in gray, and a color
+//                          with the CPU's and the ROM's parts in gray, and a color
 //                          each for an IRQ, an NMI, and a BRK
-//      Handler stack       the most bytes each handler had on the stack
-//      Jitter              how far each handler of a timer's interrupt is from
-//                          the timer's interval
-//      Entry scanline      the beam's scanline when each interrupt began
+//      Handler stack size  the most bytes each handler had on the stack
+//      Latency             each interrupt's latency until the next one's
+//      Scanline at handler start
+//                          the beam's scanline when each interrupt began
 //      Warnings            missed ticks, and what InterruptService::Warning has
 //      BRK and reset       each one, once the log has any
 //
@@ -56,16 +56,28 @@ private:
     static CommLane  MakeMask    (const InterruptTimeline & timeline, Range range);
     static CommLane  MakeHandler (const InterruptTimeline & timeline, Range range);
     static CommLane  MakeStack   (const InterruptTimeline & timeline, Range range);
-    static CommLane  MakeJitter  (const InterruptTimeline & timeline, Range range);
+    static CommLane  MakeLatency (const InterruptTimeline & timeline, Range range);
     static CommLane  MakeBeam    (const InterruptTimeline & timeline, Range range);
     static CommLane  MakeWarning (const InterruptTimeline & timeline, Range range);
     static CommLane  MakeBreaks  (const Rows & rows, const InterruptTimeline & timeline, uint64_t before, Range range);
+
+    //  An interrupt's latency from the cycle its handler began.
+    struct Latency
+    {
+        uint64_t      cycle  = 0;
+        uint64_t      cycles = 0;
+        std::wstring  note;
+    };
+
+    static std::vector<Latency>  GetLatencies (const InterruptTimeline & timeline, Range range);
 
     static std::vector<Range>  GetWaits     (const InterruptTimeline & timeline, uint64_t last);
     static uint64_t            GetEnd       (const InterruptService & service, uint64_t last);
     static uint64_t            GetMarkWidth (Range range) { return std::max<uint64_t> (1, (range.second - range.first) / kMarksAcross); }
     static void                AddMark      (uint64_t cycle, Range range, const std::wstring & note, CommLane & lane);
     static void                AddSegment   (CommSegment segment, Range range, CommLane & lane);
+    static std::wstring        GetName      (const InterruptService & service);
     static std::wstring        GetNote      (const InterruptService & service);
+    static std::wstring        GetRomNote   (const InterruptService & service, const wchar_t * place);
     static std::wstring        GetWarning   (const InterruptService & service);
 };

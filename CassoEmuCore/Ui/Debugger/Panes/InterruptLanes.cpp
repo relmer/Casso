@@ -46,7 +46,7 @@ void InterruptLanes::Build (
     outLanes.push_back (MakeMask    (timeline, range));
     outLanes.push_back (MakeHandler (timeline, range));
     outLanes.push_back (MakeStack   (timeline, range));
-    outLanes.push_back (MakeJitter  (timeline, range));
+    outLanes.push_back (MakeLatency (timeline, range));
     outLanes.push_back (MakeBeam    (timeline, range));
     outLanes.push_back (MakeWarning (timeline, range));
 
@@ -237,7 +237,7 @@ std::vector<InterruptLanes::Range> InterruptLanes::GetWaits (const InterruptTime
 
 CommLane InterruptLanes::MakeMask (const InterruptTimeline & timeline, Range range)
 {
-    CommLane            lane  = { .name = L"Interrupts disabled", .restLevel = 0, .restNote = L"no" };
+    CommLane            lane  = { .name = L"Interrupts disabled", .restLevel = 0, .restNote = L"enabled" };
     std::vector<Range>  waits = GetWaits (timeline, range.second);
     size_t              next  = 0;
 
@@ -257,13 +257,13 @@ CommLane InterruptLanes::MakeMask (const InterruptTimeline & timeline, Range ran
         {
             Range  wait = { std::max (waits[i].first, at), std::min (waits[i].second, end) };
 
-            AddSegment ({ .first = at,         .last = wait.first,  .level = 1, .note = L"yes" }, range, lane);
-            AddSegment ({ .first = wait.first, .last = wait.second, .level = 1, .note = L"yes, and an IRQ is waiting", .argb = s_kWarningArgb }, range, lane);
+            AddSegment ({ .first = at,         .last = wait.first,  .level = 1, .note = L"disabled" }, range, lane);
+            AddSegment ({ .first = wait.first, .last = wait.second, .level = 1, .note = L"disabled, IRQ pending", .argb = s_kWarningArgb }, range, lane);
 
             at = std::max (at, wait.second);
         }
 
-        AddSegment ({ .first = at, .last = end, .level = 1, .note = L"yes" }, range, lane);
+        AddSegment ({ .first = at, .last = end, .level = 1, .note = L"disabled" }, range, lane);
     }
 
     return lane;
@@ -281,9 +281,8 @@ CommLane InterruptLanes::MakeMask (const InterruptTimeline & timeline, Range ran
 
 std::wstring InterruptLanes::GetNote (const InterruptService & service)
 {
-    const wchar_t           * name = (service.kind == InterruptService::Kind::Brk) ? L"BRK" : (service.kind == InterruptService::Kind::Nmi) ? L"NMI" : L"IRQ";
-    std::wstring              text = std::format (L"{} at ${:04X}", name, service.pc);
     std::optional<uint64_t>   time = InterruptTimeline::GetHandlerTime (service);
+    std::wstring              text = GetName (service);
 
 
 
@@ -298,6 +297,50 @@ std::wstring InterruptLanes::GetNote (const InterruptService & service)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLanes::GetName
+//
+//  "IRQ at $0C12".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InterruptLanes::GetName (const InterruptService & service)
+{
+    const wchar_t  * name = (service.kind == InterruptService::Kind::Brk) ? L"BRK" : (service.kind == InterruptService::Kind::Nmi) ? L"NMI" : L"IRQ";
+
+
+
+    return std::format (L"{} at ${:04X}", name, service.pc);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLanes::GetRomNote
+//
+//  For the cycles before or after the program's handler. When the CPU goes
+//  straight to the handler, the cycles before it are the CPU's only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InterruptLanes::GetRomNote (const InterruptService & service, const wchar_t * place)
+{
+    bool          isRom  = !service.handler.has_value() || *service.handler > service.entered + InterruptTimeline::kEntryCycles;
+    std::wstring  target = (service.target != 0) ? std::format (L" at ${:04X}", service.target) : std::wstring();
+
+
+
+    return GetName (service) + (isRom ? std::format (L", in the ROM {} the handler{}", place, target) : std::wstring (L", starting the interrupt"));
 }
 
 
@@ -322,10 +365,12 @@ CommLane InterruptLanes::MakeHandler (const InterruptTimeline & timeline, Range 
     {
         const InterruptService  & service = *open.back();
         uint32_t                  argb    = (service.kind == InterruptService::Kind::Nmi) ? s_kNmiArgb : (service.kind == InterruptService::Kind::Brk) ? s_kBrkArgb : 0;
-        uint64_t                  handler = std::clamp (service.handler.value_or (cycle), at, std::max (at, cycle));
+        uint64_t                  handler = std::clamp (service.handler.value_or  (cycle), at,      std::max (at,      cycle));
+        uint64_t                  end     = std::clamp (service.finished.value_or (cycle), handler, std::max (handler, cycle));
 
-        AddSegment ({ .first = at,      .last = handler, .level = service.depth, .note = GetNote (service) + L", before the program's handler", .argb = s_kEntryArgb }, range, lane);
-        AddSegment ({ .first = handler, .last = cycle,   .level = service.depth, .note = GetNote (service),                                     .argb = argb         }, range, lane);
+        AddSegment ({ .first = at,      .last = handler, .level = service.depth, .note = GetRomNote (service, L"before"), .argb = s_kEntryArgb }, range, lane);
+        AddSegment ({ .first = handler, .last = end,     .level = service.depth, .note = GetNote    (service),            .argb = argb         }, range, lane);
+        AddSegment ({ .first = end,     .last = cycle,   .level = service.depth, .note = GetRomNote (service, L"after"),  .argb = s_kEntryArgb }, range, lane);
 
         at = std::max (at, cycle);
     };
@@ -433,7 +478,7 @@ double InterruptLanes::GetHandlerShare (const InterruptTimeline & timeline, uint
 
 CommLane InterruptLanes::MakeStack (const InterruptTimeline & timeline, Range range)
 {
-    CommLane  lane = { .name = L"Handler stack", .restLevel = 0, .restNote = L"no handler" };
+    CommLane  lane = { .name = L"Handler stack size", .restLevel = 0, .restNote = L"no handler" };
 
 
 
@@ -441,7 +486,7 @@ CommLane InterruptLanes::MakeStack (const InterruptTimeline & timeline, Range ra
     {
         if (service.stackBytes > 0)
         {
-            AddSegment ({ .first = service.entered, .last = GetEnd (service, range.second), .level = service.stackBytes, .note = std::format (L"{} bytes at the most", service.stackBytes) }, range, lane);
+            AddSegment ({ .first = service.entered, .last = GetEnd (service, range.second), .level = service.stackBytes, .note = std::format (L"{} bytes peak", service.stackBytes) }, range, lane);
         }
     }
 
@@ -459,53 +504,96 @@ CommLane InterruptLanes::MakeStack (const InterruptTimeline & timeline, Range ra
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InterruptLanes::MakeJitter
+//  InterruptLanes::GetLatencies
 //
-//  The time between two handlers is off from the time between their requests by
-//  the difference in their latencies.
+//  Those in the range, and the last one before it. An interrupt that is for the
+//  requests of more than one device has the longest of their latencies.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CommLane InterruptLanes::MakeJitter (const InterruptTimeline & timeline, Range range)
+std::vector<InterruptLanes::Latency> InterruptLanes::GetLatencies (const InterruptTimeline & timeline, Range range)
 {
-    std::map<InterruptTimeline::DeviceKey, uint64_t>  latencies;
-    CommLane                                          lane    = { .name = L"Jitter", .restLevel = 0, .restNote = L"no handler of a timer's interrupt" };
-    std::optional<uint64_t>                           latency;
-    IrqDevice                                         device  = IrqDevice::Unknown;
-    int                                               cycles  = 0;
+    std::vector<Latency>  latencies;
+    uint64_t              start     = 0;    // of the last handler before the range
 
 
+
+    for (const InterruptService & service : timeline.GetServices())
+    {
+        if (service.handler.value_or (UINT64_MAX) <= range.first)
+        {
+            start = std::max (start, *service.handler);
+        }
+    }
 
     for (const InterruptRequest & request : timeline.GetRequests())
     {
-        InterruptTimeline::DeviceKey  key     = InterruptTimeline::GetKey (request.event);
-        const InterruptService      * service = timeline.GetService (request);
+        std::optional<uint64_t>  cycles = timeline.GetLatency (request);
+        Latency                  next;
 
-        device  = static_cast<IrqDevice> (request.event.chip);
-        latency = timeline.GetLatency (request);
-
-        if ((device != IrqDevice::Mockingboard && device != IrqDevice::MouseVbl) || !latency.has_value())
+        if (!cycles.has_value() || *timeline.GetService (request)->handler < start || *timeline.GetService (request)->handler >= range.second)
         {
-            latencies.erase (key);
             continue;
         }
 
-        if (latencies.contains (key) && request.since.has_value())
-        {
-            cycles = (int) ((int64_t) *latency - (int64_t) latencies[key]);
+        next.cycle  = *timeline.GetService (request)->handler;
+        next.cycles = *cycles;
+        next.note   = TextEncoding::NarrowToWide (DeviceEventText::GetSource (request.event)) + L", " + InterruptTimeline::FormatCycles (*cycles);
 
-            AddSegment ({ .first = *service->handler,
-                          .last  = std::max (GetEnd (*service, range.second), *service->handler + GetMarkWidth (range)),
-                          .level = std::abs (cycles),
-                          .note  = (cycles == 0) ? std::wstring (L"on time") : std::format (L"{} cycles {}", std::abs (cycles), (cycles > 0) ? L"late" : L"early") }, range, lane);
+        if (!latencies.empty() && latencies.back().cycle == next.cycle)
+        {
+            latencies.back().cycles  = std::max (latencies.back().cycles, next.cycles);
+            latencies.back().note   += L"; " + next.note;
+            continue;
         }
 
-        latencies[key] = *latency;
+        latencies.push_back (std::move (next));
     }
 
-    for (const CommSegment & segment : lane.segments)
+    return latencies;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InterruptLanes::MakeLatency
+//
+//  The lane's height is from the least to the most latency on the graph, so a
+//  difference of a few cycles is visible. The label has both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommLane InterruptLanes::MakeLatency (const InterruptTimeline & timeline, Range range)
+{
+    constexpr uint64_t    kFloorPart = 4;       // the least latency's part of the lane
+    CommLane              lane       = { .name = L"Latency", .restLevel = 0, .restNote = L"none" };
+    std::vector<Latency>  latencies  = GetLatencies (timeline, range);
+    uint64_t              least      = 0;
+    uint64_t              most       = 0;
+    uint64_t              floor      = 0;
+
+
+
+    if (latencies.empty())
     {
-        lane.maxLevel = std::max (lane.maxLevel, segment.level);
+        return lane;
+    }
+
+    least         = std::ranges::min (latencies, {}, &Latency::cycles).cycles;
+    most          = std::ranges::max (latencies, {}, &Latency::cycles).cycles;
+    floor         = std::max<uint64_t> (1, (most - least) / kFloorPart);
+    lane.maxLevel = (int) (most - least + 2 * floor);
+    lane.label    = (least == most) ? std::format (L"{} {}", lane.name, least) : std::format (L"{} {}-{}", lane.name, least, most);
+
+    for (size_t i = 0; i < latencies.size(); i++)
+    {
+        AddSegment ({ .first = latencies[i].cycle,
+                      .last  = (i + 1 < latencies.size()) ? latencies[i + 1].cycle : range.second,
+                      .level = (int) (latencies[i].cycles - least + floor),
+                      .note  = latencies[i].note }, range, lane);
     }
 
     return lane;
@@ -524,7 +612,7 @@ CommLane InterruptLanes::MakeJitter (const InterruptTimeline & timeline, Range r
 CommLane InterruptLanes::MakeBeam (const InterruptTimeline & timeline, Range range)
 {
     constexpr int  kLastScanline = 261;
-    CommLane       lane          = { .name = L"Entry scanline", .restLevel = 0, .maxLevel = kLastScanline, .restNote = L"no handler" };
+    CommLane       lane          = { .name = L"Scanline at handler start", .restLevel = 0, .maxLevel = kLastScanline, .restNote = L"no handler" };
 
 
 
@@ -559,12 +647,12 @@ std::wstring InterruptLanes::GetWarning (const InterruptService & service)
 
     if ((service.warnings & InterruptService::kUnclaimed) != 0)
     {
-        text = L"an IRQ after its request ended";
+        text = L"spurious IRQ";
     }
 
     if ((service.warnings & InterruptService::kRepeated) != 0)
     {
-        text = L"an IRQ right after an RTI, because the handler didn't end the request";
+        text = L"handler returned without clearing the request";
     }
 
     if ((service.warnings & InterruptService::kMemory) == 0)
