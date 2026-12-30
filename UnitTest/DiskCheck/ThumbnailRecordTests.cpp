@@ -3,6 +3,7 @@
 #include "../EhmTestHelper.h"
 #include "FakeThumbnailFiles.h"
 #include "CassoExplorer/Model/DiskImagePictures.h"
+#include "DiskCheck/BootProbe.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -146,6 +147,84 @@ public:
         AssertSucceeded (store.Store (rig.image, {}, old));
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
         Assert::IsTrue (found.empty() && read.verdict.empty(), L"An older record with no thumbnail");
+    }
+
+    //  The picture an earlier Casso saved for a disk with no boot code isn't
+    //  returned, from the cache or a stream, so the disk is checked again, on
+    //  the machine of the earlier check. A picture of a saved game is
+    //  returned, and so is one for a disk whose boot code prints a message.
+    TEST_METHOD (APictureOfADiskWithNoBootCode_IsCheckedAgain)
+    {
+        Rig                rig;
+        ThumbnailStore     store   (L"C:\\cache",  &rig.files);
+        ThumbnailStore     another (L"C:\\cache2", &rig.files);
+        std::vector<Byte>  png       = { 0x89, 'P', 'N', 'G', 4 };
+        std::vector<Byte>  found;
+        ThumbnailRecord    record;
+        ThumbnailRecord    read;
+        bool               isUserSet = false;
+
+
+
+        record.verdict = "not-bootable";
+        record.machine = "Apple2c";
+        record.reason  = BootProbe::kpszNoBootCode;
+
+        AssertSucceeded (store.Store (rig.image, png, record));
+
+        for (ThumbnailStore * each : { &store, &another })
+        {
+            AssertSucceeded (each->Find (rig.image, found, read, isUserSet));
+            Assert::IsTrue   (found.empty() && read.verdict.empty(), L"An unwanted picture");
+            Assert::AreEqual (std::string ("Apple2c"), read.machine);
+        }
+
+        AssertSucceeded (store.Store (rig.image, {}, record));
+        AssertSucceeded (store.Find  (rig.image, found, read, isUserSet));
+        Assert::IsTrue   (found.empty());
+        Assert::AreEqual (std::string ("not-bootable"), read.verdict, L"The record alone is current");
+        Assert::IsFalse  (rig.files.HasStream (rig.image, ThumbnailStore::kStreamName), L"The check removed the picture's stream");
+
+        record.isSavedGame = true;
+        AssertSucceeded (store.Store   (rig.image, png, record));
+        AssertSucceeded (another.Find  (rig.image, found, read, isUserSet));
+        Assert::IsTrue   (found == png && read.isSavedGame, L"A saved game's picture");
+
+        record.isSavedGame = false;
+        record.reason      = "The disk is a data disk. Its boot code prompts for another disk.";
+        AssertSucceeded (store.Store (rig.image, png, record));
+        AssertSucceeded (store.Find  (rig.image, found, read, isUserSet));
+        Assert::IsTrue   (found == png, L"A message from the disk's boot code");
+    }
+
+    //  An earlier Casso with the same folder open writes its picture to the
+    //  image's streams again. Find doesn't write over it, and the image isn't
+    //  checked again.
+    TEST_METHOD (AnUnwantedPictureInAStream_IsNotOverwrittenByAFind)
+    {
+        Rig                rig;
+        ThumbnailStore     store   (L"C:\\cache",  &rig.files);
+        ThumbnailStore     earlier (L"C:\\cache2", &rig.files);
+        std::vector<Byte>  png       = { 0x89, 'P', 'N', 'G', 5 };
+        std::vector<Byte>  found;
+        ThumbnailRecord    record;
+        ThumbnailRecord    read;
+        bool               isUserSet = false;
+        int                writes    = 0;
+
+
+
+        record.verdict = "not-bootable";
+        record.reason  = BootProbe::kpszNoBootSector;
+
+        AssertSucceeded (store.Store   (rig.image, {},  record));
+        AssertSucceeded (earlier.Store (rig.image, png, record));
+        writes = rig.files.streamWrites;
+
+        AssertSucceeded (store.Find (rig.image, found, read, isUserSet));
+        Assert::IsTrue   (found.empty());
+        Assert::AreEqual (std::string ("not-bootable"), read.verdict);
+        Assert::AreEqual (writes, rig.files.streamWrites);
     }
 
     //  A disk with a record and no thumbnail has no picture in Casso

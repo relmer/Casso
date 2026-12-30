@@ -46,6 +46,8 @@ Entries before versioning was introduced use dates only.
   list.
 - Speed up search. Files that match by name are listed first, and matches inside
   disk images and zips are added as they are found.
+- Stop saving a thumbnail for a disk with no boot code, and remove the ones
+  already saved.
 
 ## [1.35.1] - 2026-12-26
 
