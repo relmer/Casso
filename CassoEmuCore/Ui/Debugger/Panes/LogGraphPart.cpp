@@ -249,6 +249,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     bool                   isPast    = false;
     bool                   isNewRows = false;
     bool                   isMoved   = false;
+    bool                   isSameLog = false;
 
 
 
@@ -268,6 +269,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
 
     isNewRows   = isNewRows || newestKey != m_newestKey || m_shared.IsChanged();
     isMoved     = m_isDue || selectedKey != m_selectedKey;
+    isSameLog   = !m_isDue && !isNewRows;
 
     if (!isMoved && (!isNewRows || !m_pace.IsDue (rows.size())))
     {
@@ -296,7 +298,7 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
     m_selectedKey = selectedKey;
     m_newestKey   = newestKey;
 
-    Rebuild();
+    Rebuild (isSameLog);
     m_layout.Repaint();
 }
 
@@ -308,9 +310,12 @@ void LogGraphPart::Update (const Rows & rows, std::optional<size_t> selected, ui
 //
 //  LogGraphPart::Rebuild
 //
+//  A step from row to row usually has the range the graph was built for, and
+//  only the marker and the part beside the graph change then.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void LogGraphPart::Rebuild()
+void LogGraphPart::Rebuild (bool isSameLog)
 {
     std::optional<size_t>    oldest = FindOldest();
     std::optional<size_t>    newest = FindNewest();
@@ -344,23 +349,30 @@ void LogGraphPart::Rebuild()
     range = CommGraphZoom::GetRange (m_navigator.GetZoom().GetState(), extent, anchor.has_value() ? rows[*anchor].event.cycle : 0, m_isAtNewest);
 
     m_navigator.SetExtent (extent);
-    AddLanes           (rows, m_before, range.first, range.second, lanes, shown);
-    shown.resize       (lanes.size(), true);
-    m_shared.AddLanes  (range.first, range.second, lanes);
-    HideLanes          (lanes, shown);
+
+    if (!isSameLog || m_builtRange != range)
+    {
+        AddLanes           (rows, m_before, range.first, range.second, lanes, shown);
+        shown.resize       (lanes.size(), true);
+        m_shared.AddLanes  (range.first, range.second, lanes);
+        HideLanes          (lanes, shown);
+
+        m_graph->SetLanes       (std::move (lanes), std::move (shown), range.first, range.second, false);
+        m_graph->SetTimeScale   (LogLanes::GetTimes (rows, m_kind, m_before, range.first, range.second));
+        m_overview->SetTimeline ({ extent.first, extent.last }, range, LogLanes::CountParts (rows, m_kind, m_before, extent.first, extent.last, LogOverview::kParts));
+
+        m_builtRange = range;
+    }
 
     if (m_selected.has_value() && LogLanes::IsEntry (rows[*m_selected], m_kind))
     {
         marked = rows[*m_selected].event.cycle;
     }
 
-    m_graph->SetLanes       (std::move (lanes), std::move (shown), range.first, range.second, false);
-    m_graph->SetTimeScale   (LogLanes::GetTimes (rows, m_kind, m_before, range.first, range.second));
-    m_graph->SetMarker      (marked);
-    m_overview->SetTimeline ({ extent.first, extent.last }, range, LogLanes::CountParts (rows, m_kind, m_before, extent.first, extent.last, LogOverview::kParts));
-    ShowRegion              ();
-    ShowBeside              ();
-    m_pace.End              ();
+    m_graph->SetMarker (marked);
+    ShowRegion         ();
+    ShowBeside         ();
+    m_pace.End         ();
 
     //  With no rows yet, the window is being created.
     if (m_rows != nullptr && m_graph->GetNaturalHeightDip() != height)

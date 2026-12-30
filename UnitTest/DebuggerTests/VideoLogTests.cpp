@@ -240,13 +240,51 @@ namespace VideoLogTests
 
             std::vector<IoLogRow>  rows   = MakeSplit (3);
             std::vector<Span>      spans  = VideoFrameModes::Build (rows, 3, UINT64_MAX);
-            std::vector<Span>      wanted = { { 0, 12, IoEventLog::kText }, { 12, 160 * kLine, IoEventLog::kHires }, { 160 * kLine, kFrame, IoEventLog::kText } };
+            std::vector<Span>      wanted = { { 0, 12, IoEventLog::kText, 1 }, { 12, 160 * kLine, IoEventLog::kHires, 2 }, { 160 * kLine, kFrame, IoEventLog::kText, 3 } };
 
 
 
             Assert::IsTrue   (spans == wanted, L"text until the first change, from either of the frame's rows");
             Assert::AreEqual ((int) IoEventLog::kHires, (int) VideoFrameModes::Find (spans, 100 * kLine)->modeBits);
             Assert::IsTrue   (VideoFrameModes::Build (rows, 3, rows[2].position).empty(), L"the row is after the machine's position");
+        }
+
+
+        //  Each part of the picture has a tip: a mode's band and what turned it
+        //  on, a thin band beside the pointer, the blanking, and the mark.
+        TEST_METHOD (EachPartOfThePictureHasATip)
+        {
+            VideoFrameView         view;
+            VideoFrameView::Frame  frame;
+            DxuiDpiScaler          scaler;
+            std::wstring           tip;
+            RECT                   bounds = { 0, 0, 650, 262 + VideoFrameView::kCaptionDip };
+
+
+
+            frame.spans   = { { 0, 100 * kLine, IoEventLog::kText }, { 100 * kLine, 101 * kLine, 0 }, { 101 * kLine, kFrame, IoEventLog::kHires } };
+            frame.changes = { L"", L"", L"Turned on by STA $C057 at $0800" };
+            frame.mark    = 20 * kLine + 40;
+            frame.time    = L"12:00:00.000";
+            scaler.SetDpi (96);
+            view.Layout   (bounds, scaler);
+            view.SetFrame (frame);
+
+            Assert::IsTrue  (view.TryGetTipAt ({ 500, 150 }, tip));
+            Assert::IsTrue  (tip.starts_with (L"Hi-res\nScanline 101, cycle 0 to scanline 261, cycle 64: "), tip.c_str());
+            Assert::IsTrue  (tip.contains (L"Turned on by STA $C057 at $0800"), tip.c_str());
+            Assert::IsTrue  (tip.contains (L"Pointer: scanline 150, cycle 50"), tip.c_str());
+            Assert::IsFalse (tip.contains (L"Beside it"), tip.c_str());
+
+            Assert::IsTrue  (view.TryGetTipAt ({ 500, 103 }, tip));
+            Assert::IsTrue  (tip.contains (L"Beside it: Lo-res"), tip.c_str());
+
+            Assert::IsTrue  (view.TryGetTipAt ({ 100, 150 }, tip));
+            Assert::IsTrue  (tip.starts_with (L"Horizontal blanking"), tip.c_str());
+            Assert::IsTrue  (view.TryGetTipAt ({ 100, 230 }, tip));
+            Assert::IsTrue  (tip.starts_with (L"Vertical blanking"), tip.c_str());
+            Assert::IsTrue  (view.TryGetTipAt ({ 500, 20 }, tip));
+            Assert::IsTrue  (tip.starts_with (L"The beam at the selected row\nScanline 20, cycle 40"), tip.c_str());
         }
 
 
@@ -484,6 +522,7 @@ namespace VideoLogTests
             DxuiDpiScaler            scaler;
             IoLogController        * log     = nullptr;
             DxuiListView           * list    = nullptr;
+            const CommLane         * lanes   = nullptr;
             DebugLogDeltas           deltas;
             IoLogDelta               delta;
             RECT                     graph   = {};
@@ -518,8 +557,12 @@ namespace VideoLogTests
             Assert::AreEqual ((size_t) 3, log->GetGraphPart()->GetFrameView().GetSpans().size(), L"the last whole frame with no row selected");
             Assert::IsFalse  (log->GetGraphPart()->GetFrameView().GetMark().has_value());
 
+            //  With another row selected and the same time on the graph, the
+            //  lanes aren't built again.
+            lanes = log->GetGraphPart()->GetGraph().GetLanes().data();
             list->SetSelectedRow (2);
             log->ApplyLogDeltas (DebugLogDeltas(), true);
+            Assert::IsTrue (lanes == log->GetGraphPart()->GetGraph().GetLanes().data());
 
             Assert::AreEqual (160 * kLine, log->GetGraphPart()->GetFrameView().GetMark().value_or (0));
             Assert::IsTrue   (log->GetGraphPart()->GetGraph().GetMarker() == std::optional<uint64_t> (kFrame + 160 * kLine));
@@ -533,7 +576,7 @@ namespace VideoLogTests
 
             middle = { (picture.left + picture.right) / 2, (picture.top + picture.bottom) / 2 };
             Assert::IsTrue (log->GetGraphPart()->GetFrameView().TryGetTipAt (middle, tip));
-            Assert::IsTrue (tip.contains (L"\nHi-res\nScanline 14"), tip.c_str());
+            Assert::IsTrue (tip.starts_with (L"Hi-res\nScanline 0, cycle 11 to scanline 159, cycle 64"), tip.c_str());
 
             list->SetSelectedRow (1);
             Assert::IsTrue   (list->AsControl().OnKey ({ DxuiKeyEventKind::Down, VK_RIGHT }));

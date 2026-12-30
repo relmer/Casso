@@ -392,10 +392,10 @@ std::wstring DiskLogText::GetDetail (const Disk2Event & event, const std::vector
             return FormatBytes ((size_t) event.payload.dataMark.byteCount, bytes);
 
         case Disk2EventType::DataChecksumError:
-            return L"the checksum does not match, " + FormatBytes ((size_t) event.payload.dataMark.byteCount, bytes);
+            return L"the checksum doesn't match, " + FormatBytes ((size_t) event.payload.dataMark.byteCount, bytes);
 
         case Disk2EventType::AddrChecksumError:
-            return L"the checksum does not match";
+            return L"the checksum doesn't match";
 
         case Disk2EventType::DataCutOff:
             return L"no epilogue at either sector length";
@@ -652,7 +652,9 @@ std::wstring DiskLogText::FormatBlocks (uint32_t first, uint32_t last)
 //  DiskLogText::GetHexDump
 //
 //  kDumpBytes to a line: the offset, the bytes, then the bytes as Apple II
-//  text with the high bit dropped, "." for a control character.
+//  text with the high bit dropped, "." for a control character. Each row on
+//  screen has one in its tip each time the list paints, so its digits are
+//  from a table, not from std::format.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -662,6 +664,8 @@ std::wstring DiskLogText::GetHexDump (const std::vector<Byte> & bytes)
     constexpr Byte    kHighBit     = 0x80;
     constexpr Byte    kFirstPrint  = 0x20;
     constexpr Byte    kDelete      = 0x7F;
+    constexpr size_t  kLineChars   = 2 * sizeof ("000: ") + 4 * kDumpBytes;
+    constexpr wchar_t kDigits[]    = L"0123456789ABCDEF";
     std::wstring      dump;
     std::wstring      text;
     size_t            line         = 0;
@@ -670,6 +674,8 @@ std::wstring DiskLogText::GetHexDump (const std::vector<Byte> & bytes)
     Byte              ch           = 0;
 
 
+
+    dump.reserve ((bytes.size() / kDumpBytes + 1) * kLineChars);
 
     for (line = 0; line < bytes.size(); line += kDumpBytes)
     {
@@ -685,7 +691,9 @@ std::wstring DiskLogText::GetHexDump (const std::vector<Byte> & bytes)
             }
 
             ch    = (Byte) (bytes[i] & ~kHighBit);
-            dump += std::format (L"{:02X} ", bytes[i]);
+            dump += kDigits[bytes[i] >> 4];
+            dump += kDigits[bytes[i] & 0x0F];
+            dump += L' ';
             text += (ch >= kFirstPrint && ch < kDelete) ? (wchar_t) ch : L'.';
         }
 
