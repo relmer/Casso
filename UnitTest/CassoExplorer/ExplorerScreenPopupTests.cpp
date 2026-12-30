@@ -561,7 +561,9 @@ public:
         Assert::IsTrue (popup->IsOpen());
         popup->Close();
         Assert::IsFalse (folder.Popup().IsOpen());
+#ifdef _DEBUG
         Assert::AreEqual ((size_t) 0, folder.host->GetPopupActiveCount());
+#endif
 
         Assert::IsTrue (folder.Press (VK_SPACE));
         Assert::IsTrue (folder.Popup().IsOpen());
