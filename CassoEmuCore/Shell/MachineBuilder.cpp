@@ -26,6 +26,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Common/AppleDoubleLoResMode.h"
@@ -132,6 +133,7 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     CHR (hr);
 
     WireLanguageCard();
+    WireAuxCard (config);
 
     // //c banked ROM: layer the $C028 bank-switch coordinator + no-slots
     // $Cxxx routing on top of the flat bank-0 split WireLanguageCard just
@@ -1281,6 +1283,47 @@ void MachineBuilder::WireLanguageCard()
         // Seed the $D000-$FFFF read-page mapping now that the ROM image and MMU are
         // wired. Thereafter it re-points on LC switches, reset, and ALTZP flips.
         lc->RebindWindow();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireAuxCard
+//
+//  The //e is the only machine with an auxiliary slot, and it already has the
+//  extended 80-column card's memory. The board goes in the owned devices for
+//  its section of a saved state, and not on the bus, where the soft switch
+//  bank decodes its register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireAuxCard (const MachineConfig & config)
+{
+    const std::wstring             & machine  = m_host.GetCurrentMachineName();
+    Apple2eMmu                     * mmu      = m_host.GetMmu();
+    bool                             isIIe    = machine == L"Apple2e" || machine == L"Apple2eEnhanced";
+    int                              memoryKB = config.auxMemoryKB > 0 ? config.auxMemoryKB : RamWorksCard::kDefaultMemoryKB;
+    DeviceConfig                     device;
+    std::unique_ptr<MemoryDevice>    board;
+
+
+
+    if (config.auxCard != kpszRamWorksDevice || mmu == nullptr || !isIIe)
+    {
+        return;
+    }
+
+    device.type = config.auxCard;
+    board       = m_host.GetRegistry().Create (device.type, device, m_host.GetMemoryBus());
+
+    if (board != nullptr)
+    {
+        static_cast<RamWorksCard *> (board.get())->Connect (*mmu, memoryKB);
+        m_host.GetOwnedDevices().push_back (std::move (board));
     }
 }
 

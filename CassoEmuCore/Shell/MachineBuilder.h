@@ -152,6 +152,7 @@ public:
     HRESULT         CreateMemoryDevices (const MachineConfig & config);
     void            WireDiskControllers (const MachineConfig & config);
     void            WireLanguageCard    ();
+    void            WireAuxCard         (const MachineConfig & config);
     void            WireBankedRom       ();
     static HRESULT  ReadRomFileBytes    (const std::string & path, std::vector<Byte> & out);
 

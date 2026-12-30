@@ -22,6 +22,16 @@
 
 
 
+//  An auxiliary memory board's bank register. Of $C070-$C07F, the RamWorks
+//  decodes a write to an address with A0 set and A3 clear: $C071, $C073, $C075
+//  or $C077.
+static constexpr Word  s_kwBankRegisterMask = 0xFFF9;
+static constexpr Word  s_kwBankRegister     = 0xC071;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Apple2eSoftSwitchBank
@@ -917,7 +927,10 @@ void Apple2eSoftSwitchBank::Write (Word address, Byte value)
 
 
 
-    UNREFERENCED_PARAMETER (value);
+    if ((address & s_kwBankRegisterMask) == s_kwBankRegister && m_mmu != nullptr)
+    {
+        m_mmu->WriteAuxBankRegister (value);
+    }
 
     if (address >= 0xC000 && address <= 0xC00B && m_mmu != nullptr)
     {

@@ -34,7 +34,7 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "parallel-printer",               "Parallel printer card" },
         { kpszThunderClockDevice,           "ThunderClock card" },
         { "videx",                          "Videx 80-Column" },
-        { "ramworks",                       "RamWorks" },
+        { kpszRamWorksDevice,               "RamWorks III" },
         { kpszMemoryExpansionDevice,        "Memory expansion card" },
         { "ramfactor",                      "RAMFactor" },
         { "saturn128",                      "Saturn 128K" },

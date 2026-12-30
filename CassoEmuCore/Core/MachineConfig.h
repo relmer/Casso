@@ -205,6 +205,12 @@ static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
 static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
 static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
 
+// The top-level keys for the card in a //e's auxiliary slot and its size, and
+// the RamWorks memory board.
+static constexpr const char *  kpszAuxCardKey            = "auxCard";
+static constexpr const char *  kpszAuxMemoryKBKey        = "auxMemoryKB";
+static constexpr const char *  kpszRamWorksDevice        = "ramworks";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -425,6 +431,13 @@ struct MachineConfig
     // document's top-level "memoryExpansionKB"; 0 for none. Other machines
     // ignore it.
     int                         memoryExpansionKB = 0;
+
+    // The card in a //e's auxiliary slot and its size, from the document's
+    // top-level "auxCard" and "auxMemoryKB". Empty for Apple's extended
+    // 80-column card, and 0 for the card's default size. Other machines ignore
+    // them.
+    std::string                 auxCard;
+    int                         auxMemoryKB  = 0;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.

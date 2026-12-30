@@ -2249,6 +2249,7 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2e\RamWorksCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
@@ -4351,6 +4352,7 @@
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
+    <ClInclude Include="Machines\Apple2\Apple2e\RamWorksCard.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />

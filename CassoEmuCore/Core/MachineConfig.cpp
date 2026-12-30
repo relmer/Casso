@@ -1852,6 +1852,7 @@ HRESULT MachineConfigLoader::Load (
     HRESULT              hrAccelerator  = S_OK;
     HRESULT              hrFastFloppies = S_OK;
     HRESULT              hrMemory       = S_OK;
+    HRESULT              hrAuxCard      = S_OK;
 
 
 
@@ -1990,6 +1991,14 @@ HRESULT MachineConfigLoader::Load (
 
     outConfig.memoryExpansionKB = 0;
     hrMemory                    = root.GetInt (kpszMemoryExpansionKBKey, outConfig.memoryExpansionKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+    outConfig.auxCard.clear();
+    hrAuxCard = root.GetString (kpszAuxCardKey, outConfig.auxCard);
+    IGNORE_RETURN_VALUE (hrAuxCard, S_OK);
+
+    outConfig.auxMemoryKB = 0;
+    hrMemory              = root.GetInt (kpszAuxMemoryKBKey, outConfig.auxMemoryKB);
     IGNORE_RETURN_VALUE (hrMemory, S_OK);
 
     outConfig.accelerator = true;

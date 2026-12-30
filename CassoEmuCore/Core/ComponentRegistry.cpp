@@ -14,6 +14,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "../Devices/Acia6551.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
@@ -142,5 +143,6 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszSiderCardDevice,     SiderCard::Create);
     registry.Register ("uthernet2",            UthernetCard::Create);
     registry.Register (kpszMemoryExpansionDevice, MemoryExpansionCard::Create);
+    registry.Register (kpszRamWorksDevice,     RamWorksCard::Create);
     registry.Register (kpszThunderClockDevice, ThunderClockCard::Create);
 }
