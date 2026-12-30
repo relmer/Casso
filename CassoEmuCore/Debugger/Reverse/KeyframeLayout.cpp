@@ -60,21 +60,39 @@ size_t KeyframeLayout::GetGroupSlots (const KeyframeSettings & settings)
 //
 //  KeyframeLayout::GetLeastArena
 //
-//  The newest group's first wholeEvery keyframes, every keyframe in flight,
-//  and two more for the room lost where the arena wraps. Past wholeEvery its
-//  differences together pack smaller than its whole snapshot until the last
-//  one, which adds two more.
+//  A group ends when HasGroupRoom is false, so the arena doesn't need room for
+//  wholeEvery keyframes at the packer's worst case. With a state of several
+//  megabytes, that is more than the default budget.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t KeyframeLayout::GetLeastArena (const KeyframeSettings & settings, size_t stateBytes)
+size_t KeyframeLayout::GetLeastArena (const KeyframeSettings & settings, size_t stateBytes, size_t groupBytes)
 {
-    constexpr size_t  kPastLeast = 2;
-    size_t            slots      = GetGroupSlots (settings) + kPastLeast;
+    size_t  bound      = GetPackedBound (stateBytes);
+    size_t  leastGroup = std::min (static_cast<size_t> (settings.wholeEvery), kLeastGroup);
 
 
 
-    return slots * GetPackedBound (stateBytes);
+    return std::max (groupBytes, leastGroup * bound) + (kInFlight + kWrapRoom) * bound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeLayout::HasGroupRoom
+//
+//  The newest group is never dropped, so it ends while the arena has
+//  room for every keyframe in flight, the next whole snapshot, and what is
+//  lost where the arena wraps. Then the group can be dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool KeyframeLayout::HasGroupRoom (size_t arenaBytes, size_t groupBytes, size_t stateBytes)
+{
+    return groupBytes + (kInFlight + kWrapRoom) * GetPackedBound (stateBytes) <= arenaBytes;
 }
 
 
@@ -97,12 +115,13 @@ void KeyframeLayout::ComputeLayout (
     const KeyframeSettings  & settings,
     size_t                    stateBytes,
     size_t                    groupLength,
+    size_t                    groupBytes,
     size_t                    entryBytes,
     size_t                  & outSlotCount,
     size_t                  & outArenaBytes)
 {
     size_t  groupSlots   = std::max (GetGroupSlots (settings), groupLength + kInFlight);
-    size_t  minimumArena = GetLeastArena (settings, stateBytes);
+    size_t  minimumArena = GetLeastArena (settings, stateBytes, groupBytes);
     size_t  overhead     = 0;
 
 
@@ -132,6 +151,7 @@ void KeyframeLayout::ComputeFitLayout (
     size_t                    collected,
     size_t                    storedBytes,
     size_t                    wholeBytes,
+    size_t                    groupBytes,
     size_t                    slotCount,
     size_t                    entryBytes,
     size_t                  & outSlotCount,
@@ -139,7 +159,7 @@ void KeyframeLayout::ComputeFitLayout (
 {
     size_t  average    = (collected > 0) ? storedBytes / collected : kBudgetPerEntry;
     size_t  usable     = (settings.budgetBytes > wholeBytes) ? settings.budgetBytes - wholeBytes : 0;
-    size_t  leastArena = GetLeastArena (settings, wholeBytes);
+    size_t  leastArena = GetLeastArena (settings, wholeBytes, groupBytes);
 
 
 

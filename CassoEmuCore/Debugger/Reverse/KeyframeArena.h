@@ -103,12 +103,14 @@ public:
 
     //  The newest group: its keyframes, the unpacked size of its whole
     //  snapshot, the packed sizes of its whole snapshot and of the
-    //  differences placed against it, and how many bytes larger its recent
-    //  differences pack than its first ones.
+    //  differences placed against it, the bytes all of them have in the arena
+    //  with their side bytes, and how many bytes larger its recent differences
+    //  pack than its first ones.
     size_t   GetGroupLength    () const { return m_groupLength; }
     size_t   GetWholeBytes     () const { return m_wholeBytes; }
     size_t   GetGroupWhole     () const { return m_groupWhole; }
     size_t   GetGroupDiffs     () const { return m_groupDiffs; }
+    size_t   GetGroupBytes     () const { return m_groupBytes; }
     size_t   GetGroupDrift     () const;
 
     static constexpr size_t  GetEntryBytes() { return sizeof (Entry); }
@@ -154,6 +156,7 @@ private:
     size_t              m_wholeBytes  = 0;
     size_t              m_groupWhole  = 0;
     size_t              m_groupDiffs  = 0;
+    size_t              m_groupBytes  = 0;
     size_t              m_diffCount   = 0;      // differences placed in the newest group
     double              m_recentDiff  = 0;      // their packed size, averaged toward the newest
     double              m_firstDiffs  = 0;      // that average once the first kFirstDiffs were placed
