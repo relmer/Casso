@@ -8,6 +8,7 @@
 #include "CassoExplorer/Window/DriveTestPromptPresenter.h"
 #include "CassoExplorer/Window/LeaveFormatView.h"
 
+class DriveAlignmentChart;
 class DriveStepperMap;
 class DriveSuiteSegments;
 class DriveVerifyGrid;
@@ -164,4 +165,5 @@ private:
     DxuiLabel                  * m_rpm           = nullptr;
     DriveVerifyGrid            * m_grid          = nullptr;
     DriveStepperMap            * m_stepperMap    = nullptr;
+    DriveAlignmentChart        * m_alignChart    = nullptr;
 };

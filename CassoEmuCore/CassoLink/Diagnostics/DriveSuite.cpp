@@ -34,7 +34,8 @@ DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
 //  format and verify for each pattern, and the pass that leaves the disk
 //  formatted when the settings have one. The surface test has a second speed
 //  measurement in place of the stepper test, after the disk's last write. The
-//  quick suite has two of the patterns (GetPatterns).
+//  quick suite has two of the patterns (GetPatterns). The alignment test is
+//  the last step of a full suite whose settings have it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -66,6 +67,11 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
     if (isSurface)
     {
         plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed, 0 });
+    }
+
+    if (settings.hasAlignment && settings.kind == DriveSuiteKind::Full)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Alignment, 0 });
     }
 
     return plan;
@@ -177,6 +183,10 @@ int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, const DriveSuiteSetting
 
         case DriveSuiteStepKind::Leave:
             usualMs = kUsualPlainPassMs;
+            break;
+
+        case DriveSuiteStepKind::Alignment:
+            usualMs = kUsualAlignmentMs;
             break;
     }
 
@@ -297,7 +307,8 @@ HRESULT DriveSuite::Run (IDriveSuiteSteps & steps, const std::function<bool()> &
 //
 //  The state of a step that was called, and the end it brings: Running when
 //  the suite goes on. A step Done with a red speed ends the suite after the
-//  speed measurement.
+//  speed measurement. A step the user skipped is Skipped, and the suite goes
+//  on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -331,6 +342,10 @@ DriveSuiteEnd DriveSuite::Judge (const DriveSuiteStep & step, HRESULT hr, const 
     {
         outState = DriveSuiteStepState::Failed;
         end      = DriveSuiteEnd::DriveError;
+    }
+    else if (result.end == DriveSuiteStepEnd::Skipped)
+    {
+        outState = DriveSuiteStepState::Skipped;
     }
     else if (isSpeed)
     {

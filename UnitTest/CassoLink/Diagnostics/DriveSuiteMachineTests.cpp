@@ -75,4 +75,35 @@ public:
         Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the suite goes on");
         Assert::IsTrue (GetState (outcome, kSpeed) == DriveSuiteStepState::Warning);
     }
+
+
+    //  The disk check formats track 0 with the suite's disk ID, and the
+    //  alignment step is the only other step on the Apple. The suite's disk is
+    //  in the drive after Continue, so the request is made again, and the
+    //  answer to that is Skip.
+    TEST_METHOD (AlignmentStep_WithTheSuitesDiskInTheDrive_AsksAgain_AndSkipEndsTheSuiteComplete)
+    {
+        ProgramRig          rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        SuiteScope          scope;
+        SuiteOutcome        outcome;
+        DriveSuiteSettings  settings;
+        size_t              last = 0;
+
+
+
+        settings.hasAlignment = true;
+        last                  = DriveSuite::BuildPlan (settings).size() - 1;
+
+        scope.hasAlignment = true;
+        scope.swapAnswers  = { true };
+        scope.realSteps    = { kCheck, last };
+
+        RunSuite (rig, scope, outcome);
+
+        Assert::AreEqual ((size_t) 2, outcome.swapTexts.size(), L"the request, and the one for the suite's disk");
+        Assert::AreEqual (std::string (DriveSuiteSteps::kSwapText),     outcome.swapTexts[0]);
+        Assert::AreEqual (std::string (DriveSuiteSteps::kSameDiskText), outcome.swapTexts[1]);
+        Assert::IsTrue (GetState (outcome, last) == DriveSuiteStepState::Skipped);
+        Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"a skipped alignment test doesn't stop the suite");
+    }
 };

@@ -35,6 +35,7 @@ public:
         Confirm,
         Move,
         SameDisk,
+        Swap,
     };
 
     struct Request
@@ -66,6 +67,11 @@ public:
     //  The request to move the disk to another drive, waited for as the
     //  erase confirmation is. Only Continue returns true.
     bool  ConfirmMove        (const std::string & text);
+
+    //  The request to put a different disk in the drive, waited for as the
+    //  erase confirmation is. Only Continue returns true; Skip, Abandon, and
+    //  no answer in time return false.
+    bool  ConfirmSwap        (const std::string & text);
 
     //  On the window's thread.
     bool  TryTakeRequest     (Request & outRequest);

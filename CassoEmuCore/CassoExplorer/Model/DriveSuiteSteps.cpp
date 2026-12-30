@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "Core/TextEncoding.h"
@@ -76,6 +77,7 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
         case DriveSuiteStepKind::Stepper:        hr = RunStepper        (*m_feeds[index], outResult);   break;
         case DriveSuiteStepKind::Verify:         hr = RunVerify         (step, *m_feeds[index], outResult); break;
         case DriveSuiteStepKind::Leave:          hr = RunLeave          (*m_feeds[index], outResult);   break;
+        case DriveSuiteStepKind::Alignment:      hr = RunAlignment      (*m_feeds[index], outResult);   break;
     }
 
     m_prompt.SetOnRequest (nullptr);
@@ -168,6 +170,7 @@ std::string DriveSuiteSteps::GetAppleLogText (const DriveSuiteStep & step, const
         case DriveSuiteStepKind::Stepper:        text += "stepper test";                                                   break;
         case DriveSuiteStepKind::Verify:         text += "verify, " + TextEncoding::WideToUtf8 (DriveTestPageModel::GetPatternLabels()[step.pattern]); break;
         case DriveSuiteStepKind::Leave:          text += "final format";                                                    break;
+        case DriveSuiteStepKind::Alignment:      text += "alignment test";                                                  break;
     }
 
     return text;
@@ -361,6 +364,93 @@ HRESULT DriveSuiteSteps::RunLeave (DriveSpeedFeed & feed, DriveSuiteStepResult &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteSteps::RunAlignment
+//
+//  The request for a commercial disk, then the alignment test. The request is
+//  made again while the suite's disk is in the drive, since a disk that this
+//  drive formatted is centered under its head whatever the drive's alignment.
+//  Skip ends the step with no test. A test that ends with no disk or no
+//  drive, or with a disk it can't use, is a step that ran to its end and is
+//  Skipped, so the suite isn't one that stopped early.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveSuiteSteps::RunAlignment (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult)
+{
+    HRESULT                hr          = S_OK;
+    DriveTestRuns::Ending  ending;
+    std::vector<Byte>      area;
+    bool                   isContinued = m_prompt.ConfirmSwap (kSwapText);
+    bool                   isCanceled  = false;
+    bool                   isNoResult  = false;
+
+
+
+    while (isContinued && IsSuiteDiskInDrive())
+    {
+        isContinued = m_prompt.ConfirmSwap (kSameDiskText);
+    }
+
+    isCanceled = m_isCanceled && m_isCanceled();
+
+    if (!isContinued)
+    {
+        outResult.end   = isCanceled ? DriveSuiteStepEnd::Canceled : DriveSuiteStepEnd::Skipped;
+        outResult.state = DriveSuiteStepState::Skipped;
+    }
+    else
+    {
+        ending.outcome = DiskCheckOutcome::Go;
+
+        hr = DriveTestRuns::RunAlignmentTest (m_host, m_drive, feed, m_report, &area, &ending.status);
+        hr = Judge (hr, ending, outResult);
+
+        SetHealthState (AlignmentTest::kTestId, area, outResult);
+
+        isNoResult = outResult.end == DriveSuiteStepEnd::DriveError || outResult.end == DriveSuiteStepEnd::DiskStopped ||
+                     (outResult.end == DriveSuiteStepEnd::Done && area.empty());
+
+        if (isNoResult)
+        {
+            outResult.end   = DriveSuiteStepEnd::Done;
+            outResult.state = DriveSuiteStepState::Skipped;
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::IsSuiteDiskInDrive
+//
+//  True when the ID sector of the disk in the drive has the suite's disk ID.
+//  A disk with no ID, and a sector that doesn't read, are a different disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSuiteSteps::IsSuiteDiskInDrive() const
+{
+    DriveSpeedFeed  feed;
+    std::string     suiteId = m_disk.GetText();
+
+
+
+    DriveTestRuns::ReadDiskId (m_host, S_OK, m_drive, feed);
+
+    return !suiteId.empty() && feed.GetDiskId() == suiteId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteSteps::Judge
 //
 //  How the step ended, for the sequence. A step the user stopped is
@@ -419,14 +509,17 @@ HRESULT DriveSuiteSteps::Judge (HRESULT hr, const DriveTestRuns::Ending & ending
 //
 //  DriveSuiteSteps::SetHealthState
 //
-//  The state of a step that ran to its end, from its results area.
+//  The state of a step that ran to its end, from its results area. An
+//  alignment test with no health is one whose disk it couldn't use, which is
+//  Skipped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveSuiteSteps::SetHealthState (Byte testId, const std::vector<Byte> & area, DriveSuiteStepResult & ioResult) const
 {
     DiagnosticReport  report;
-    DriveHealth       health = DriveHealth::Untested;
+    DriveHealth       health      = DriveHealth::Untested;
+    bool              isAlignment = testId == AlignmentTest::kTestId;
 
 
 
@@ -440,9 +533,10 @@ void DriveSuiteSteps::SetHealthState (Byte testId, const std::vector<Byte> & are
     report.results = area;
     health         = DriveTestTreeModel::GetReportHealth (report);
 
-    ioResult.state = (health == DriveHealth::Bad)     ? DriveSuiteStepState::Failed
-                   : (health == DriveHealth::Warning) ? DriveSuiteStepState::Warning
-                                                      : DriveSuiteStepState::Passed;
+    ioResult.state = (health == DriveHealth::Bad)                     ? DriveSuiteStepState::Failed
+                   : (health == DriveHealth::Warning)                 ? DriveSuiteStepState::Warning
+                   : (health == DriveHealth::Untested && isAlignment) ? DriveSuiteStepState::Skipped
+                                                                      : DriveSuiteStepState::Passed;
 }
 
 

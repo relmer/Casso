@@ -117,6 +117,51 @@ public:
     }
 
 
+    TEST_METHOD (ConfirmSwap_IsASwapRequest_AndSkipIsFalse)
+    {
+        DriveTestPrompt           prompt;
+        DriveTestPrompt::Request  request;
+        std::atomic<int>          queued  { 0 };
+        bool                      first   = false;
+        bool                      second  = true;
+        std::thread               asker;
+
+
+
+        prompt.SetOnRequest ([&queued] () { queued++; });
+
+        asker = std::thread ([&prompt, &first, &second] ()
+        {
+            first  = prompt.ConfirmSwap ("Insert a disk.");
+            second = prompt.ConfirmSwap ("Insert a disk.");
+        });
+
+        while (queued < 1)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue (prompt.TryTakeRequest (request), L"the request is queued");
+        Assert::IsTrue (request.kind == DriveTestPrompt::Kind::Swap, L"its kind");
+        Assert::AreEqual (std::string ("Insert a disk."), request.text, L"its text");
+
+        prompt.Answer (true);
+
+        while (queued < 2)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue (prompt.TryTakeRequest (request), L"the second request");
+
+        prompt.Answer (false);
+        asker.join();
+
+        Assert::IsTrue  (first,  L"Continue");
+        Assert::IsFalse (second, L"Skip");
+    }
+
+
     TEST_METHOD (SameDisk_ReturnsTheAnswer_AndStopIsCanceled)
     {
         for (SameDiskAnswer expected : { SameDiskAnswer::Same, SameDiskAnswer::Different, SameDiskAnswer::Canceled })

@@ -30,6 +30,11 @@ class DriveTestPrompt;
 //  passed, and otherwise Failed. A step that ends with an Apple status of no
 //  disk or no drive ends the suite, and the disk check's refusals do too.
 //
+//  The alignment step starts with a prompt for a commercial disk. The user can
+//  skip it, and an alignment test that ends with no disk, or with a disk it
+//  can't use, is Skipped too, so the suite's other results are saved as a
+//  suite that finished.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveSuiteSteps : public IDriveSuiteSteps
@@ -47,18 +52,30 @@ public:
     static const char *  GetAppleTitle   (DriveSuiteKind kind);
     static std::string   GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
 
+    //  The requests for a commercial disk: the first, and the one for a drive
+    //  that has the suite's disk in it.
+    static constexpr const char  * kSwapText     = "The tests on the scratch disk are done.\n\n"
+                                                   "To test the drive's alignment, take out the scratch disk and insert a commercial disk without copy protection, "
+                                                   "then choose Continue. The alignment test only reads it.\n\n"
+                                                   "Choose Skip to finish without the alignment test.";
+    static constexpr const char  * kSameDiskText = "The scratch disk is in the drive. The alignment test needs a disk that a different drive wrote.\n\n"
+                                                   "Insert a commercial disk without copy protection, then choose Continue. "
+                                                   "Choose Skip to finish without the alignment test.";
+
     //  The ID of the suite's disk, or empty before the disk check sets it.
     std::string  GetDiskId () const { return m_disk.GetText(); }
 
 private:
-    HRESULT  RunCheckAndFormat (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
-    HRESULT  RunSpeed          (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
-    HRESULT  RunStepper        (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
-    HRESULT  RunVerify         (const DriveSuiteStep & step, DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
-    HRESULT  RunLeave          (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
-    HRESULT  Judge             (HRESULT hr, const DriveTestRuns::Ending & ending, DriveSuiteStepResult & outResult) const;
-    void     LogOnApple        (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
-    void     SetHealthState    (Byte testId, const std::vector<Byte> & area, DriveSuiteStepResult & ioResult) const;
+    HRESULT  RunCheckAndFormat  (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    HRESULT  RunSpeed           (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    HRESULT  RunStepper         (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    HRESULT  RunVerify          (const DriveSuiteStep & step, DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    HRESULT  RunLeave           (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    HRESULT  RunAlignment       (DriveSpeedFeed & feed, DriveSuiteStepResult & outResult);
+    bool     IsSuiteDiskInDrive () const;
+    HRESULT  Judge              (HRESULT hr, const DriveTestRuns::Ending & ending, DriveSuiteStepResult & outResult) const;
+    void     LogOnApple         (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
+    void     SetHealthState     (Byte testId, const std::vector<Byte> & area, DriveSuiteStepResult & ioResult) const;
 
     CassoLinkHost                  & m_host;
     int                              m_drive;

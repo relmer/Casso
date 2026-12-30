@@ -263,6 +263,65 @@ public:
 
 
 
+    TEST_METHOD (BuildPlan_WithTheAlignmentTest_HasItLastInAFullSuiteOnly)
+    {
+        DriveSuiteSettings           settings;
+        std::vector<DriveSuiteStep>  full;
+        size_t                       plain = DriveSuite::BuildPlan (settings).size();
+
+
+
+        settings.hasAlignment      = true;
+        settings.leave.leaveFormat = VerifyLeaveFormat::ProDos;
+        full                       = DriveSuite::BuildPlan (settings);
+
+        Assert::AreEqual (plain + 2, full.size(), L"the leave step and the alignment test");
+        Assert::IsTrue (full.back().kind == DriveSuiteStepKind::Alignment, L"the alignment test is after the disk's last write");
+        Assert::IsTrue (full[full.size() - 2].kind == DriveSuiteStepKind::Leave);
+
+        for (DriveSuiteKind kind : { DriveSuiteKind::Quick, DriveSuiteKind::Surface })
+        {
+            settings.kind = kind;
+
+            for (const DriveSuiteStep & step : DriveSuite::BuildPlan (settings))
+            {
+                Assert::IsTrue (step.kind != DriveSuiteStepKind::Alignment, L"only the full suite has it");
+            }
+        }
+    }
+
+
+
+    TEST_METHOD (Run_ASkippedStep_IsSkipped_AndTheSuiteEndsComplete)
+    {
+        DriveSuiteSettings  settings;
+        FakeSteps           steps;
+        size_t              last = 0;
+
+
+
+        settings.hasAlignment = true;
+
+        {
+            DriveSuite            suite { settings };
+            DriveSuite::Snapshot  snapshot;
+
+            last                  = suite.GetPlan().size() - 1;
+            steps.results[kSpeed] = MakeSpeed (300.0);
+            steps.results[last]   = MakeEnd (DriveSuiteStepEnd::Skipped);
+
+            AssertSucceeded (suite.Run (steps, nullptr));
+
+            snapshot = suite.GetSnapshot();
+
+            Assert::IsTrue (snapshot.end == DriveSuiteEnd::Complete, L"a skipped step doesn't stop the suite");
+            Assert::IsTrue (snapshot.states[last] == DriveSuiteStepState::Skipped);
+            Assert::IsTrue (snapshot.states[last - 1] == DriveSuiteStepState::Passed);
+        }
+    }
+
+
+
     TEST_METHOD (Run_SpeedInTheRedBand_StopsAfterTheSpeed_AndSkipsTheRest)
     {
         DriveSuite  suite { DriveSuiteSettings() };

@@ -22,7 +22,8 @@ Entries before versioning was introduced use dates only.
   - Take a tour on an example computer, and read how each test works.
   - Run the full suite or a shorter quick suite on a scratch disk, or one test
     at a time: speed, read/write, stepper, and alignment. The speed test
-    updates live while you turn the drive's speed screw.
+    updates live while you turn the drive's speed screw. The full suite ends
+    with an optional alignment test on a commercial disk.
   - Test a disk's files with a read test, which never writes to the disk. It
     lists the files on any bad sectors, and can save the disk as an image.
   - Save what can be read from a failing disk with a recovery scan.

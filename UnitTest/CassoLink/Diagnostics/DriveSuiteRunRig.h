@@ -47,11 +47,13 @@ struct DriveSuiteRunRig
     //  default settings.
     struct SuiteScope
     {
-        int               firstTrack = DriveTestPageModel::kFirstTrack;
-        int               lastTrack  = DriveTestPageModel::kLastTrack;
-        int               passIndex  = -1;                     // -1 leaves the default passes
-        std::set<size_t>  realSteps;                           // empty for every step
-        DriveSuiteKind    kind       = DriveSuiteKind::Full;
+        int                firstTrack   = DriveTestPageModel::kFirstTrack;
+        int                lastTrack    = DriveTestPageModel::kLastTrack;
+        int                passIndex    = -1;   // -1 leaves the default passes
+        std::set<size_t>   realSteps;   // empty for every step
+        DriveSuiteKind     kind         = DriveSuiteKind::Full;
+        bool               hasAlignment = false;   // the full suite's last step
+        std::vector<bool>  swapAnswers;   // the answers to the requests for another disk; Skip after them
     };
 
 
@@ -81,6 +83,7 @@ struct DriveSuiteRunRig
         DiagnosticRun             saved;
         std::vector<uint64_t>     startCycles;
         std::vector<uint64_t>     endCycles;
+        std::vector<std::string>  swapTexts;                  // each request for another disk
         uint64_t                  totalCycles = 0;
         HRESULT                   hr          = S_OK;
     };
@@ -125,6 +128,7 @@ struct DriveSuiteRunRig
         outcome.run.SetDrive (1, ProgramRig::kSlot, DriveController::Iwm);
         outcome.run.SetRange (scope.firstTrack, scope.lastTrack);
         outcome.run.SetKind (scope.kind);
+        outcome.run.SetAlignment (scope.hasAlignment);
 
         if (scope.passIndex >= 0)
         {
@@ -153,7 +157,18 @@ struct DriveSuiteRunRig
             //  Each confirmation request from the disk check is confirmed, as the user would.
             while (prompt->TryTakeRequest (request))
             {
-                prompt->Answer (true);
+                bool  isSwap  = request.kind == DriveTestPrompt::Kind::Swap;
+                bool  hasMore = outcome.swapTexts.size() < scope.swapAnswers.size();
+
+                if (isSwap)
+                {
+                    prompt->Answer (hasMore && scope.swapAnswers[outcome.swapTexts.size()]);
+                    outcome.swapTexts.push_back (request.text);
+                }
+                else
+                {
+                    prompt->Answer (true);
+                }
             }
 
             for (size_t index = 0; index < views.size(); index++)

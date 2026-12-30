@@ -27,6 +27,10 @@
 //  link's thread (GetWork), and the shared part has the DriveSuite, the feeds,
 //  and the prompt.
 //
+//  The full suite's last step is the alignment test, on a commercial disk the
+//  user inserts when prompted. A step the user skipped has no report in the
+//  saved run.
+//
 //  The pass that leaves the disk formatted adds its tracks to the last
 //  pattern's model, which ends once that pass has, or once the suite has when
 //  that pass doesn't run.
@@ -69,7 +73,11 @@ public:
     //  The full suite, the quick suite, or the surface test, set before the
     //  start.
     void            SetKind (DriveSuiteKind kind) { m_settings.kind = kind; }
-    DriveSuiteKind  GetKind () const { return m_settings.kind; }
+
+    //  Whether the full suite ends with the alignment test, which it does
+    //  unless a test turns it off.
+    void            SetAlignment (bool hasAlignment) { m_settings.hasAlignment = hasAlignment; }
+    DriveSuiteKind  GetKind      () const { return m_settings.kind; }
 
     //  The surface test always has two passes of each pattern, one on each side
     //  of the half-sector move, and the quick suite one.

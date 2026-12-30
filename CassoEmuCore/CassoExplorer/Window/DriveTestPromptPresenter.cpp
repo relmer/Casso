@@ -63,6 +63,14 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
             continue;
         }
 
+        if (request.kind == DriveTestPrompt::Kind::Swap)
+        {
+            answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
+                                                MB_OKCANCEL | MB_ICONINFORMATION, { L"Continue", L"Skip" }, -1);
+            prompt.Answer (answer == IDOK);
+            continue;
+        }
+
         if (request.kind == DriveTestPrompt::Kind::SameDisk)
         {
             answer = context.messageBoxes.Show (hwnd, context.theme, text, title,

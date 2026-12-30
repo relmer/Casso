@@ -63,8 +63,9 @@ struct DriveRequirement
 //  What a drive's saved runs contain. The suite is passed by a full suite whose
 //  results are all good, with no later suite that failed, no later surface test
 //  that found a drive fault, and no later failure on the reference disk. The
-//  reference is passed by an alignment test or a cross-check that was good and
-//  that no later one of either failed. isCrossCheck is a reference from a
+//  reference is passed by an alignment test, run alone or as the full suite's
+//  last step, or by a cross-check, that was good and that no later one of
+//  either failed. isCrossCheck is a reference from a
 //  cross-check. A drive is verified with both.
 //
 ////////////////////////////////////////////////////////////////////////////////

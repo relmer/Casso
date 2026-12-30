@@ -88,10 +88,11 @@ public:
 
 
         Assert::IsTrue (run.GetState() == DriveSuiteRun::State::Setup);
-        Assert::AreEqual ((size_t) 8, steps.size());
+        Assert::AreEqual ((size_t) 9, steps.size());
         Assert::AreEqual (std::wstring (L"Disk check and format of track 0"), steps[0].name);
         Assert::AreEqual (std::wstring (L"Speed, 10 seconds"), steps[1].name);
         Assert::AreEqual (std::wstring (L"Stepper test"), steps[2].name);
+        Assert::AreEqual (std::wstring (L"Alignment test, commercial disk"), steps.back().name);
         Assert::AreEqual (std::wstring (L"Waiting"), steps[0].stateText);
     }
 
@@ -105,7 +106,7 @@ public:
 
 
 
-        Assert::AreEqual (3 + patterns.size(), steps.size());
+        Assert::AreEqual (4 + patterns.size(), steps.size());
 
         for (size_t index = 0; index < patterns.size(); index++)
         {
@@ -126,8 +127,13 @@ public:
 
         steps = run.GetSteps();
 
-        Assert::AreEqual ((size_t) 9, steps.size());
-        Assert::AreEqual (std::wstring (L"Leave the disk formatted as ProDOS"), steps.back().name);
+        Assert::AreEqual ((size_t) 10, steps.size());
+        Assert::AreEqual (std::wstring (L"Leave the disk formatted as ProDOS"), steps[steps.size() - 2].name);
+        Assert::AreEqual (std::wstring (L"Alignment test, commercial disk"), steps.back().name);
+
+        run.SetKind (DriveSuiteKind::Quick);
+
+        Assert::AreNotEqual (std::wstring (L"Alignment test, commercial disk"), run.GetSteps().back().name, L"the quick suite has no alignment test");
     }
 
 
@@ -202,6 +208,7 @@ public:
 
 
 
+        run.SetAlignment (false);
         run.SetDrive (1, 6, DriveController::DiskII);
         run.Start();
 
@@ -224,6 +231,87 @@ public:
 
 
     //  Each read of the clock is a second after the last one.
+    TEST_METHOD (Run_WithTheAlignmentTest_SavesItsReport_AndASkippedOneHasNone)
+    {
+        static constexpr size_t  kOffsets = AlignTrack::kOffsetCount;
+
+        //  Steps that end every feed but the alignment test's, which has a
+        //  read of each test track, or nothing when the step is skipped.
+        class AligningSteps : public IDriveSuiteSteps
+        {
+        public:
+            AligningSteps (DriveSuiteRun & run, bool isSkipped) : m_run (run), m_isSkipped (isSkipped) {}
+
+            HRESULT  RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult) override
+            {
+                DriveSpeedFeed     * feed = m_run.GetFeed (index);
+                CassoLinkStatus      status;
+                AlignmentRun         aligned;
+                std::vector<Byte>    area;
+
+
+
+                outResult = {};
+
+                if (step.kind == DriveSuiteStepKind::Speed)
+                {
+                    feed->AddReading (1000, 300.0);
+                    outResult.hasSpeed = true;
+                    outResult.meanRpm  = 300.0;
+                }
+
+                if (step.kind == DriveSuiteStepKind::Alignment && m_isSkipped)
+                {
+                    outResult.end = DriveSuiteStepEnd::Skipped;
+                    return S_OK;
+                }
+
+                if (step.kind == DriveSuiteStepKind::Alignment)
+                {
+                    AlignmentTest::InitRun (aligned);
+                    AlignmentTest::BuildResults (aligned, 0, 6, 1, area);
+                    feed->SetResults (area);
+                }
+
+                feed->Finish (S_OK, status);
+
+                return S_OK;
+            }
+
+        private:
+            DriveSuiteRun  & m_run;
+            bool             m_isSkipped;
+        };
+
+        for (bool isSkipped : { false, true })
+        {
+            DriveSuiteRun      run;
+            AligningSteps      steps (run, isSkipped);
+            DiagnosticRun      saved;
+            std::vector<Byte>  ids;
+
+
+
+            run.SetDrive (1, 6, DriveController::DiskII);
+            run.Start();
+
+            AssertSucceeded (run.RunSteps (steps, nullptr));
+
+            Assert::IsTrue (run.Refresh());
+            Assert::IsTrue (run.GetEnd() == DriveSuiteEnd::Complete, L"a skipped alignment test doesn't stop the suite");
+
+            AssertSucceeded (run.BuildRun ("2026-12-14T10:00:00Z", saved));
+
+            ids = GetTestIds (saved);
+
+            Assert::AreEqual (isSkipped ? (size_t) 0 : (size_t) 1, (size_t) std::count (ids.begin(), ids.end(), AlignmentTest::kTestId));
+            Assert::AreEqual (DriveSuite::kResultTestId, ids.back(), L"the suite's result is last");
+            Assert::AreEqual (isSkipped, run.GetSummaryText().find (L"1 skipped") != std::wstring::npos);
+        }
+    }
+
+
+
     TEST_METHOD (Run_EachStepAndTheSuite_HaveTheirTimes)
     {
         DriveSuiteRun                         run;
@@ -235,6 +323,7 @@ public:
 
 
         run.SetNow ([now] () { return *now += 1000; });
+        run.SetAlignment (false);
         run.SetDrive (1, 6, DriveController::DiskII);
         run.Start();
 
@@ -359,6 +448,7 @@ public:
 
 
         run.GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::ProDos);
+        run.SetAlignment (false);
         run.SetDrive (1, 6, DriveController::DiskII);
         run.Start();
 

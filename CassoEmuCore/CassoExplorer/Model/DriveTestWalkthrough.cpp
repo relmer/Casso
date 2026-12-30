@@ -42,7 +42,7 @@ static const DriveTestWalkthrough::Step  s_kSteps[] =
 
     { Area::DriveTests, Node::Drive, L"Which test to run first",
       L"Start with the full suite and a scratch disk. It tests the speed, the stepper, and reading and writing, and takes about "
-      L"30 minutes. Then run the alignment test with a commercial disk to verify the drive.\n\n"
+      L"30 minutes. At the end, insert a commercial disk for the alignment test, which verifies the drive.\n\n"
       L"After you clean the head or adjust the speed, the quick suite rechecks the drive in about 5 minutes." },
 
     { Area::RunGrid, Node::Run, L"While a test runs",

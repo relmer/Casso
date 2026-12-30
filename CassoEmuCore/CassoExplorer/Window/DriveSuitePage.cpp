@@ -5,6 +5,7 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveSuiteSegments.h"
@@ -319,6 +320,7 @@ void DriveSuitePage::CreateControls()
 
         AddStop (*m_grid);
         AddStop (*m_stepperMap);
+        AddStop (*m_alignChart);
     }
 
     ApplyModel();
@@ -340,7 +342,8 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
     {
         L"Full suite",
         L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
-        L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk.",
+        L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk. "
+        L"At the end, you can insert a commercial disk for the alignment test.",
         L"The suite couldn't be started."
     };
     static const KindText  s_kSurface =
@@ -392,6 +395,7 @@ void DriveSuitePage::ClearControls()
     m_rpm        = nullptr;
     m_grid       = nullptr;
     m_stepperMap = nullptr;
+    m_alignChart = nullptr;
 }
 
 
@@ -525,7 +529,8 @@ int DriveSuitePage::PlaceSettings (int left, int right, int top)
 //  DriveSuitePage::CreateLive
 //
 //  The controls of the live results: the speed's reading, the verify's
-//  grid, and the stepper test's map. Only the running step's is shown.
+//  grid, the stepper test's map, and the alignment test's chart. Only the
+//  running step's is visible.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -537,9 +542,11 @@ void DriveSuitePage::CreateLive()
 
     m_grid       = m_panel->CreateChild<DriveVerifyGrid>();
     m_stepperMap = m_panel->CreateChild<DriveStepperMap>();
+    m_alignChart = m_panel->CreateChild<DriveAlignmentChart>();
 
     m_grid->GetTips().SetHost       (m_host.GetPopupHost(), m_panel);
     m_stepperMap->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+    m_alignChart->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 }
 
 
@@ -654,8 +661,8 @@ void DriveSuitePage::ApplyOptions()
 //  DriveSuitePage::ApplyLive
 //
 //  The running step's results: the speed's latest reading, the verify's
-//  sectors, or the stepper test's reads. After the suite ends, none is
-//  displayed, since the saved run has them.
+//  sectors, the stepper test's reads, or the alignment test's. After the
+//  suite ends, none is displayed, since the saved run has them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -668,13 +675,16 @@ void DriveSuitePage::ApplyLive()
     bool                        isSpeed   = model != nullptr && kind == DriveSuiteStepKind::Speed;
     bool                        isVerify  = model != nullptr && (kind == DriveSuiteStepKind::Verify || kind == DriveSuiteStepKind::Leave);
     bool                        isStep    = model != nullptr && kind == DriveSuiteStepKind::Stepper;
-    bool                        isChanged = m_rpm->IsVisible() != isSpeed || m_grid->IsVisible() != isVerify || m_stepperMap->IsVisible() != isStep;
+    bool                        isAlign   = model != nullptr && kind == DriveSuiteStepKind::Alignment;
+    bool                        isChanged = m_rpm->IsVisible() != isSpeed || m_grid->IsVisible() != isVerify || m_stepperMap->IsVisible() != isStep ||
+                                            m_alignChart->IsVisible() != isAlign;
 
 
 
     m_rpm->SetVisible         (isSpeed);
     m_grid->SetVisible        (isVerify);
     m_stepperMap->SetVisible  (isStep);
+    m_alignChart->SetVisible  (isAlign);
 
     if (isChanged)
     {
@@ -706,6 +716,16 @@ void DriveSuitePage::ApplyLive()
     if (isStep)
     {
         m_stepperMap->SetRun (model->GetStepperRun());
+    }
+
+    if (isAlign)
+    {
+        m_alignChart->SetRun       (model->GetAlignmentRun());
+        m_alignChart->SetFocusable (model->HasAlignmentReads());
+    }
+    else
+    {
+        m_alignChart->GetTips().Hide();
     }
 }
 
@@ -910,4 +930,5 @@ void DriveSuitePage::PlaceLive (int left, int right, int top)
     m_panel->PlaceChild (*m_rpm,        RECT { liveL, top, right, top + ToPx (kRpmHeightDip) });
     m_panel->PlaceChild (*m_grid,       RECT { liveL, top, right, top + ToPx (kGridHeightDip) });
     m_panel->PlaceChild (*m_stepperMap, RECT { liveL, top, right, top + ToPx (kMapHeightDip) });
+    m_panel->PlaceChild (*m_alignChart, RECT { liveL, top, right, top + ToPx ((int) std::ceil (DriveAlignmentChart::GetHeightDip())) });
 }

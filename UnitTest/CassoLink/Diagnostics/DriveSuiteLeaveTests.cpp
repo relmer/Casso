@@ -109,6 +109,7 @@ public:
         apple.Attach (appleEnd);
 
         run.GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) VerifyLeaveFormat::ProDos);
+        run.SetAlignment (false);
         run.SetDrive (1, 6, DriveController::Iwm);
         run.Start();
 

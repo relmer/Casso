@@ -38,7 +38,8 @@ enum class DriveSuiteKind : Byte
 //  The kinds of step in the full suite. CheckAndFormat is the disk check and
 //  the format of track 0; Verify is format and verify with one pattern, for
 //  the passes setting's number of passes; Leave is the pass that leaves the
-//  disk formatted as an empty volume.
+//  disk formatted as an empty volume. Alignment is the alignment test, on a
+//  commercial disk that the user puts in the drive, or skips.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,7 +49,8 @@ enum class DriveSuiteStepKind : Byte
     Speed,
     Stepper,
     Verify,
-    Leave
+    Leave,
+    Alignment
 };
 
 
@@ -85,8 +87,9 @@ enum class DriveSuiteStepState : Byte
 //  How a step ended, as the sequence treats it. Done is any step that ran to its
 //  end, with any result. Canceled is a step the user stopped. DiskStopped is
 //  a disk check that stopped the step: a blocked disk, a write-protected
-//  disk, or a confirmation the user declined. DriveError is an Apple that
-//  returned no drive, no disk, or an unformatted disk.
+//  disk, or a confirmation the user declined. DriveError is a drive
+//  that isn't there, has no disk, or has an unformatted disk. Skipped is a
+//  step the user chose not to run, after which the suite goes on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,7 +98,8 @@ enum class DriveSuiteStepEnd : Byte
     Done,
     Canceled,
     DiskStopped,
-    DriveError
+    DriveError,
+    Skipped
 };
 
 
@@ -153,7 +157,8 @@ struct DriveSuiteStep
 //  the neighbor-track check, and "Leave the disk formatted as". reads is the
 //  reads of each write. firstTrack and lastTrack are the tracks the stepper test and format and verify cover,
 //  all 35 for a suite that is run by a user; a test sets fewer to run the
-//  suite in less time.
+//  suite in less time. hasAlignment is the alignment test as the last step of
+//  a full suite.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -167,6 +172,7 @@ struct DriveSuiteSettings
     int             passes          = kDefaultPasses;
     int             reads           = 1;
     bool            isNeighborCheck = true;
+    bool            hasAlignment    = false;
     VerifyFindings  leave;
     int             firstTrack      = 0;
     int             lastTrack       = TrackVerifyTest::kTrackCount - 1;
@@ -230,12 +236,15 @@ public:
 //  the settings have one. The disk check and its confirmation happen once,
 //  in the first step. The surface test has no stepper test, and measures the
 //  speed again last. The quick suite has only the Dense and Sparse patterns.
+//  A full suite whose settings have the alignment test runs it last, after the
+//  scratch disk's last write, since it needs a different disk.
 //
 //  The suite stops, and every step after it is Skipped, at a Cancel, at a
 //  disk check that stops a step, at an Apple that returns no drive or no
 //  disk, at a failed link, and after a speed measurement whose mean is in the
 //  red band. A step whose results are bad, such as a failing stepper test or
-//  failing sectors, does not stop the suite.
+//  failing sectors, does not stop the suite, and neither does a step the user
+//  skips.
 //
 //  Run is called on the link's thread. GetSnapshot is called on any thread.
 //
@@ -266,6 +275,7 @@ public:
     static constexpr int64_t  kUsualWholeTracksMs = 68'000;
     static constexpr int64_t  kUsualPassMs        = 165'000;
     static constexpr int64_t  kUsualPlainPassMs   = 70'000;
+    static constexpr int64_t  kUsualAlignmentMs   = 75'000;
 
     //  The test ids of the sections that are not a test's results.
     static constexpr Byte    kCheckTestId   = 4;

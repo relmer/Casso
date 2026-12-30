@@ -20,6 +20,8 @@ DriveSuiteRun::DriveSuiteRun()
 {
     m_options.SelectPassIndex (1);
     m_options.SetNeighborCheck (true);
+
+    m_settings.hasAlignment = true;
 }
 
 
@@ -141,6 +143,7 @@ void DriveSuiteRun::Start()
     settings.reads           = (settings.kind == DriveSuiteKind::Surface) ? SurfaceTest::kReads : 1;
     settings.passes          = DriveTestPageModel::kPassChoices[(size_t) GetPassIndex()];
     settings.isNeighborCheck = settings.kind != DriveSuiteKind::Quick && m_options.IsNeighborCheck();
+    settings.hasAlignment    = m_settings.hasAlignment;
     settings.leave           = m_options.GetLeave (DriveTestKind::Verify);
     settings.firstTrack      = m_firstTrack;
     settings.lastTrack       = m_lastTrack;
@@ -383,10 +386,11 @@ void DriveSuiteRun::StartModel (size_t model)
 
     switch (m_plan[model].kind)
     {
-        case DriveSuiteStepKind::Speed:   m_models[model].Start();        break;
-        case DriveSuiteStepKind::Stepper: m_models[model].StartStepper(); break;
-        case DriveSuiteStepKind::Verify:  m_models[model].StartVerify();  break;
-        default:                                                          break;
+        case DriveSuiteStepKind::Speed:     m_models[model].Start();          break;
+        case DriveSuiteStepKind::Stepper:   m_models[model].StartStepper();   break;
+        case DriveSuiteStepKind::Verify:    m_models[model].StartVerify();    break;
+        case DriveSuiteStepKind::Alignment: m_models[model].StartAlignment(); break;
+        default:                                                              break;
     }
 }
 
@@ -938,6 +942,7 @@ std::wstring DriveSuiteRun::GetStepName (const DriveSuiteStep & step, const Driv
         case DriveSuiteStepKind::Stepper:        name = (settings.kind == DriveSuiteKind::Quick) ? L"Stepper test, whole tracks" : L"Stepper test";      break;
         case DriveSuiteStepKind::Verify:         name = L"Read/write test, " + DriveTestPageModel::GetPatternLabels()[step.pattern];          break;
         case DriveSuiteStepKind::Leave:          name = L"Leave the disk formatted as " + DriveTestPageModel::GetLeaveFormatName (settings.leave.leaveFormat); break;
+        case DriveSuiteStepKind::Alignment:      name = L"Alignment test, commercial disk";                                                    break;
     }
 
     return name;
@@ -1260,9 +1265,10 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
 
     for (size_t index = 0; index < m_plan.size(); index++)
     {
-        DriveTestKind  kind = (m_plan[index].kind == DriveSuiteStepKind::Speed)   ? DriveTestKind::Speed
-                            : (m_plan[index].kind == DriveSuiteStepKind::Stepper) ? DriveTestKind::Stepper
-                                                                                  : DriveTestKind::Verify;
+        DriveTestKind  kind = (m_plan[index].kind == DriveSuiteStepKind::Speed)     ? DriveTestKind::Speed
+                            : (m_plan[index].kind == DriveSuiteStepKind::Stepper)   ? DriveTestKind::Stepper
+                            : (m_plan[index].kind == DriveSuiteStepKind::Alignment) ? DriveTestKind::Alignment
+                                                                                    : DriveTestKind::Verify;
 
 
 
