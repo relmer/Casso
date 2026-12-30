@@ -349,11 +349,6 @@ uint64_t RoutineProfile::GetFrameCyclesFor (uint64_t periodCycles)
 
 
 
-    if (periodCycles >= kFewFrames * kCyclesPerFrame)
-    {
-        return cycles;
-    }
-
     while (cycles / 2 >= kMinFrameCycles && periodCycles / (cycles / 2) < kFrameCount)
     {
         cycles /= 2;
@@ -563,17 +558,47 @@ int RoutineProfile::FindChild (int parent, size_t routine)
 //
 //  RoutineProfile::AddToFrame
 //
-//  A frame is a span of cyclesPerFrame cycles; a new one starts when an
-//  instruction starts past the last, and the oldest goes past kFrameCount.
-//  The cycles of a routine past kSharesPerFrame are added to the frame's
-//  other cycles.
+//  A frame is a span of cyclesPerFrame cycles. An instruction that runs past
+//  the end of the one it starts in has the rest of its cycles in the next.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RoutineProfile::AddToFrame (size_t routine, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame)
 {
     uint64_t  index = (cyclesPerFrame != 0) ? startCycle / cyclesPerFrame : 0;
-    Frame   * frame = nullptr;
+    uint64_t  room  = (cyclesPerFrame != 0) ? (index + 1) * cyclesPerFrame - startCycle : cycles;
+
+
+
+    while (cycles > room)
+    {
+        AddShare (routine, room, index);
+
+        cycles -= room;
+        room    = cyclesPerFrame;
+        index++;
+    }
+
+    AddShare (routine, cycles, index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RoutineProfile::AddShare
+//
+//  A new frame starts when its first cycles are added, and the oldest goes
+//  past kFrameCount. The cycles of a routine past kSharesPerFrame are added to
+//  the frame's other cycles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RoutineProfile::AddShare (size_t routine, uint64_t cycles, uint64_t index)
+{
+    Frame  * frame = nullptr;
 
 
 

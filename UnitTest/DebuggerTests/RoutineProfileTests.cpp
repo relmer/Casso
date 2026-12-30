@@ -343,14 +343,14 @@ namespace DebuggerTests
 
 
         //  A SHORT PERIOD HAS MANY SHORT FRAMES, no more than kFrameCount of
-        //  them, and a period of a second or more has frames of video.
+        //  them, and a period of many frames of video has those.
         TEST_METHOD (AShortPeriodHasShorterFrames)
         {
             Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (600 * kFrame));
-            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (RoutineProfile::kFewFrames * kFrame));
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (RoutineProfile::kFrameCount * kFrame));
             Assert::AreEqual (RoutineProfile::kMinFrameCycles, RoutineProfile::GetFrameCyclesFor (100));
 
-            for (uint64_t period : { (uint64_t) 14'565, (uint64_t) 100'000, RoutineProfile::kFewFrames * kFrame - 1 })
+            for (uint64_t period : { (uint64_t) 14'565, (uint64_t) 100'000, (uint64_t) 1'152'424 })
             {
                 uint64_t  frames = period / RoutineProfile::GetFrameCyclesFor (period);
 
@@ -358,6 +358,23 @@ namespace DebuggerTests
 
                 Assert::IsTrue (frames <= RoutineProfile::kFrameCount && frames >= RoutineProfile::kFrameCount / 4, std::format (L"{} frames in {} cycles", frames, period).c_str());
             }
+        }
+
+
+
+        //  An instruction over the end of a short frame has cycles in both.
+        TEST_METHOD (AnInstructionOverTwoFramesIsSplit)
+        {
+            constexpr uint64_t  kShort = 16;
+            RoutineProfile      profile;
+
+
+
+            profile.Record (0x0300, kRts, 6, 0xFF, kShort - 2, kShort);
+
+            Assert::AreEqual ((size_t) 2,   profile.GetFrames().size());
+            Assert::AreEqual ((uint64_t) 2, profile.GetFrames()[0].shares[0].cycles);
+            Assert::AreEqual ((uint64_t) 4, profile.GetFrames()[1].shares[0].cycles);
         }
 
 

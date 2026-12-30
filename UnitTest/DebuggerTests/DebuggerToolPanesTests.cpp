@@ -913,6 +913,29 @@ namespace DebuggerToolPanesTests
             snapshot = std::make_shared<DebuggerViewSnapshot> (*snapshot);
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetZoom().CanGoBack(), L"the stack is the same after the same build again");
+
+            //  A click outside a region clears it, and one inside doesn't.
+            ev.button = DxuiMouseButton::Left;
+
+            for (int x : { 200, 100 })
+            {
+                ev.kind          = DxuiMouseEventKind::Down;
+                ev.positionDip.x = bounds.left + 50;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Move;
+                ev.positionDip.x = bounds.left + 150;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Up;
+                (void) pane.RouteContentMouse (ev);
+                Assert::IsTrue (pane.GetNavigator().GetRegion().has_value());
+
+                ev.kind          = DxuiMouseEventKind::Down;
+                ev.positionDip.x = bounds.left + x;
+                (void) pane.RouteContentMouse (ev);
+                ev.kind          = DxuiMouseEventKind::Up;
+                (void) pane.RouteContentMouse (ev);
+                Assert::AreEqual (x == 100, pane.GetNavigator().GetRegion().has_value());
+            }
         }
 
 
@@ -990,14 +1013,14 @@ namespace DebuggerToolPanesTests
             const std::vector<ProfileRoutineEntry>  & routines = pane.GetNavigator().GetLists().byOpcode->routines;
 
             Assert::AreEqual ((size_t) 2, routines.size(), L"the lists are of the region");
-            Assert::AreEqual ((size_t) 1, routines[0].colorIndex.value());
-            Assert::AreEqual ((size_t) 2, routines[1].colorIndex.value());
+            Assert::AreEqual ((size_t) 1, routines[0].colorIndex.value(), L"FILL in the region");
+            Assert::AreEqual ((size_t) 2, routines[1].colorIndex.value(), L"Top level in the region");
 
             //  The zoom's profile is the region's, which is built already.
             Assert::IsTrue   (window.OnKey (enter));
             Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == region, L"Enter zooms to it");
             Assert::AreEqual ((size_t) 1, host.commands.size());
-            Assert::IsFalse  (pane.GetNavigator().GetLists().byOpcode->routines[0].colorIndex.has_value(), L"one profile again, so one set of colors");
+            Assert::AreEqual ((size_t) 1, pane.GetNavigator().GetLists().byOpcode->routines[0].colorIndex.value(), L"in the same color zoomed in");
 
             //  Back at the whole period, with the region the lists are of.
             Assert::IsTrue   (pane.GetNavigator().GoBack());
@@ -1007,6 +1030,37 @@ namespace DebuggerToolPanesTests
 
             Assert::IsTrue   (pane.GetNavigator().ClearRegion());
             Assert::AreEqual ((size_t) 4, pane.GetNavigator().GetLists().byOpcode->routines.size(), L"the lists are of the timeline's cycles again");
+        }
+
+
+        //  A routine that is hot only in a zoomed view has the next color, and
+        //  the ones already in color have the same as before the zoom.
+        TEST_METHOD (ARoutinesColorIsTheSameInEveryView)
+        {
+            ProfileColors                     colors;
+            std::vector<ProfileRoutineEntry>  whole;
+            std::vector<ProfileRoutineEntry>  zoomed;
+
+
+
+            for (Word i = 0; i < 12; i++)
+            {
+                whole.push_back ({ (Word) (0x1000 + i), RoutineKind::Call, "", 100u - i, 100u - i, 1 });
+            }
+
+            zoomed = { whole[10], whole[3] };
+            colors.Add   (whole);
+            colors.Apply (whole);
+            Assert::IsTrue   (whole[7].isColored);
+            Assert::IsFalse  (whole[10].isColored);
+
+            colors.Add   (zoomed);
+            colors.Apply (zoomed);
+            colors.Apply (whole);
+            Assert::AreEqual ((size_t) 3, *ProfileTimeline::GetColorIndex (zoomed[1], 1));
+            Assert::AreEqual ((size_t) 10, *ProfileTimeline::GetColorIndex (zoomed[0], 0));
+            Assert::IsTrue   (whole[10].isColored, L"in color in the whole period too, from then on");
+            Assert::IsFalse  (ProfileTimeline::GetColorIndex (whole[11], 11).has_value());
         }
 
 
@@ -1751,7 +1805,7 @@ namespace DebuggerToolPanesTests
 
             for (const RecordedPaintCall & call : painter.Calls())
             {
-                if (call.argb == ProfileTimeline::GetShareColor (0, theme.Divider()))
+                if (call.argb == FlameGraphView::GetRoutineColor (0))
                 {
                     heights.push_back (call.height);
                 }
@@ -1923,7 +1977,7 @@ namespace DebuggerToolPanesTests
                 dimmed += ((call.argb & 0x00FFFFFF) == (theme.Background() & 0x00FFFFFF) && call.argb != theme.Background()) ? 1 : 0;
             }
 
-            for (size_t i = 0; i < ProfileTimeline::kColoredRoutines; i++)
+            for (size_t i = 0; i < ProfileColors::kHottest; i++)
             {
                 Assert::AreNotEqual (theme.Foreground(), FlameGraphView::GetRoutineColor (i));
             }
