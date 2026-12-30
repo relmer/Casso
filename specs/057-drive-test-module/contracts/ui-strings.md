@@ -266,3 +266,21 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | The steps of the tour | DriveTestWalkthrough.cpp | awaiting approval |
 | The Drive Test step of the CassoLink walkthrough, and `Drive Test` under Walkthroughs | ExplorerWalkthroughTopics.cpp | awaiting approval |
 | The Casso Drive Test help page | DriveTestHelp.cpp | awaiting approval |
+
+## Alignment step of the full suite, and the drive page verdict
+
+| String | File | Status |
+|---|---|---|
+| `Alignment test, commercial disk`, the step in the suite list | DriveSuiteRun.cpp | awaiting approval |
+| `The tests on the scratch disk are done.` then `To test the drive's alignment, take out the scratch disk and insert a commercial disk without copy protection, then choose Continue. The alignment test only reads it.` then `Choose Skip to finish without the alignment test.` | DriveSuiteSteps.h | awaiting approval |
+| `The scratch disk is in the drive. The alignment test needs a disk that a different drive wrote.` then `Insert a commercial disk without copy protection, then choose Continue. Choose Skip to finish without the alignment test.` | DriveSuiteSteps.h | awaiting approval |
+| `Continue`, `Skip`, the buttons of those two messages | DriveTestPromptPresenter.cpp | awaiting approval |
+| `{Check} test failed`, `{Check} test has a warning`, `{} tests need a look`, `Verified: this drive passed every test`, `No problems found`, `Not tested yet`, the verdict's heading | DrivePageModel.cpp | awaiting approval |
+| `To verify this drive, pass the full suite and either the alignment test or a cross-check.`, followed by ` The full suite ends with the alignment test.` until the suite has passed | DrivePageModel.cpp | awaiting approval |
+| `Run full suite`, `Run alignment test`, the buttons of the steps that verify a drive | DrivePageModel.cpp | awaiting approval |
+| `Run`, the button of a tile with no result | DrivePage.h | awaiting approval |
+| `Not run.`, `Not run. Needs a commercial disk.`, `Not run. Needs any formatted disk.` | DrivePageModel.cpp | awaiting approval |
+| `Speed test`, `Stepper test`, `Read/write test`, `Alignment test`, titles of the message before a first run | DrivePageModel.cpp | awaiting approval |
+| Full suite help: `Last, you can insert a commercial disk for the alignment test, or skip that step.` and `The alignment test at the end needs a commercial disk without copy protection, and only reads it.` | DriveTestHelp.cpp | awaiting approval |
+| Tour: `At the end, insert a commercial disk for the alignment test, which verifies the drive.` | DriveTestWalkthrough.cpp | awaiting approval |
+| Full suite page: `At the end, you can insert a commercial disk for the alignment test.`, after the intro | DriveSuitePage.cpp | awaiting approval |

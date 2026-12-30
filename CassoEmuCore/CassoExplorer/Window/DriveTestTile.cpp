@@ -138,7 +138,7 @@ void DriveTestTile::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     hr      = text.MeasureString (m_status.c_str(), m_scaler.ToPxf (kStatusDip), DxuiTheme::GetUiFace(), statusW, statusH);
     statusW = SUCCEEDED (hr) ? (std::min) (std::ceil (statusW), room) : room * kHalf;
 
-    hr = text.DrawString (m_title.c_str(), textX, top, room - statusW, lineH, theme.Foreground(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
+    hr = text.DrawString (m_title.c_str(), textX, top, room - statusW, lineH, theme.Foreground(), m_scaler.ToPxf (m_titleDip), DxuiTheme::GetUiFace(),
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 

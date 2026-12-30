@@ -1591,7 +1591,7 @@ void DriveTestWindow::Retest (const std::string & driveId, DriveCheck check)
     }
 
     text   = DrivePageModel::GetRetestText (check, TextEncoding::Utf8ToWide (drive->label));
-    answer = m_context.messageBoxes.Show (GetHwnd(), m_context.theme, text, DrivePageModel::GetRetestTitle (check),
+    answer = m_context.messageBoxes.Show (GetHwnd(), m_context.theme, text, m_drivePage.GetModel().HasResult (check) ? DrivePageModel::GetRetestTitle (check) : DrivePageModel::GetRunTitle (check),
                                           MB_OKCANCEL | (DrivePageModel::IsErasing (check) ? MB_ICONWARNING : MB_ICONINFORMATION), { L"Start", L"Cancel" }, -1);
 
     //  Another test may have started while the prompt was open.

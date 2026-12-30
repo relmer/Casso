@@ -42,6 +42,9 @@ public:
     void  SetDetail   (const std::wstring & detail)   { m_detail = detail; }
     void  SetOnOpen   (OpenFn fn)                     { m_onOpen = std::move (fn); }
 
+    //  The title's font size, for a card whose title is a heading.
+    void  SetTitleFontDip (float sizeDip)             { m_titleDip = sizeDip; }
+
     //  The left edge of the text, from the card's.
     static int  GetTextInsetPx (const DxuiDpiScaler & scaler);
 
@@ -64,6 +67,7 @@ private:
     std::wstring   m_detail;
     std::wstring   m_tip;
     DriveHealth    m_health    = DriveHealth::Untested;
+    float          m_titleDip  = kFontDip;
     OpenFn         m_onOpen;
     DxuiTooltip    m_tooltip;
     DxuiDpiScaler  m_scaler;

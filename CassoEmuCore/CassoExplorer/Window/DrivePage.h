@@ -26,11 +26,14 @@
 //  Retest button. Then the tests are in two groups: the ones that test the
 //  drive, and the ones that test the disk in it. Each group has a row of the
 //  tests that erase the disk and a row of the ones that only read it.
+//  Above the tiles is the verdict: a card with the state of the drive as a
+//  heading, what the tests found, the next step, and the steps that verify
+//  the drive, each with the button that runs its test.
 //  A button calls the action handler the window set. A tile calls the history
 //  handler, and Retest the retest handler, at the next ApplyPending, since the
 //  window may rebuild the page. A 3.5-inch drive has the header and a note that
-//  no tests are available. Tab visits the header's pencil, each tile with a
-//  run and its button, and each enabled button.
+//  no tests are available. Tab visits the header's pencil, the verdict's
+//  buttons, each tile with a run and its button, and each enabled button.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,6 +49,7 @@ public:
     static constexpr int              kButtonGapDip = 8;
     static constexpr int              kTileColumns  = 2;
     static constexpr const wchar_t  * kRetestText   = L"Retest";
+    static constexpr const wchar_t  * kRunText      = L"Run";
     static constexpr const wchar_t  * kErasesText   = L"These tests are destructive, use a scratch disk:";
     static constexpr const wchar_t  * kReadsText    = L"Non-destructive, read-only tests:";
     static constexpr int              kRowLabelHeightDip = 24;
@@ -91,6 +95,25 @@ private:
         DriveCheckGraphView  * graph       = nullptr;
         int                    graphH      = 0;
         bool                   isTextFirst = false;
+        std::wstring           buttonText;
+    };
+
+    //  A step that verifies the drive. A step that passed has no button.
+    struct StepRow
+    {
+        DxuiLabel     * label  = nullptr;
+        DxuiButton    * button = nullptr;
+        std::wstring    buttonText;
+    };
+
+    //  The verdict's card and what is on it. A part with no text is null.
+    struct Verdict
+    {
+        DriveTestTile         * card    = nullptr;
+        DxuiLabel             * finding = nullptr;
+        DxuiLabel             * advice  = nullptr;
+        DxuiLabel             * verify  = nullptr;
+        std::vector<StepRow>    steps;
     };
 
     struct ButtonRow
@@ -108,10 +131,13 @@ private:
 
     DxuiButton  * CreateActionButton (const DriveActionButton & each);
     Tile          CreateTile         (const DriveCheckTile & each);
+    void          CreateVerdict      (const DriveVerdict & verdict);
+    StepRow       CreateStep         (const DriveVerifyStep & each);
     Group         CreateGroup        (const std::wstring & heading, DriveButtonGroup kind);
     ButtonRow     CreateRow          (DriveButtonGroup kind, bool isErasing);
     void          RunLater           (const CheckFn & fn, DriveCheck check);
     RECT          GetGroupRect       (const Group & group) const;
+    int           PlaceVerdict       (int left, int right, int top);
     int           PlaceTiles         (int left, int right, int top);
     int           PlaceTile          (const Tile & tile, int left, int right, int top, int height);
     int           PlaceGroup         (const Group & group, int left, int right, int top);
@@ -126,7 +152,6 @@ private:
     std::function<void()>     m_pending;
     std::vector<Tile>         m_tiles;
     std::vector<Group>        m_groups;
+    Verdict                   m_verdict;
     DxuiLabel               * m_noTests      = nullptr;
-    DxuiLabel               * m_requirements = nullptr;
-    DxuiLabel               * m_diagnosis    = nullptr;
 };

@@ -595,16 +595,17 @@ public:
 
         Assert::AreEqual (L"Full suite, " + GetNowText(), page.GetHeader().title);
         Assert::AreEqual<size_t> (3, page.GetSections().size());
-        Assert::AreEqual (std::wstring (L"Disk check"),         page.GetSections()[0].heading);
-        Assert::AreEqual (std::wstring (L"The disk was checked and track 0 was formatted."), page.GetSections()[0].summaryText);
-        Assert::AreEqual (std::wstring (L"Full suite result"), page.GetSections()[2].heading);
-        Assert::AreEqual (std::wstring (L"The suite finished."), page.GetSections()[2].summaryText);
+        //  The result is first, ahead of the steps.
+        Assert::AreEqual (std::wstring (L"Full suite result"), page.GetSections()[0].heading);
+        Assert::AreEqual (std::wstring (L"The suite finished."), page.GetSections()[0].summaryText);
+        Assert::AreEqual (std::wstring (L"Disk check"),         page.GetSections()[1].heading);
+        Assert::AreEqual (std::wstring (L"The disk was checked and track 0 was formatted."), page.GetSections()[1].summaryText);
 
         run.kind = DiagnosticRunKind::Quick;
         page     = MakePage (run);
 
         Assert::AreEqual (L"Quick suite, " + GetNowText(), page.GetHeader().title);
-        Assert::AreEqual (std::wstring (L"Quick suite result"), page.GetSections()[2].heading);
+        Assert::AreEqual (std::wstring (L"Quick suite result"), page.GetSections()[0].heading);
     }
 
 
@@ -627,8 +628,8 @@ public:
 
         page = MakePage (run);
 
-        Assert::AreEqual (std::wstring (L"A step failed."), page.GetSections().back().outcomeText);
-        Assert::IsTrue (page.GetSections().back().summaryText.empty());
+        Assert::AreEqual (std::wstring (L"A step failed."), page.GetSections().front().outcomeText);
+        Assert::IsTrue (page.GetSections().front().summaryText.empty());
     }
 
 

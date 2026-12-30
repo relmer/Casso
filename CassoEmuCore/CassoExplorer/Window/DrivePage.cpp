@@ -84,9 +84,8 @@ void DrivePage::CreateControls()
     m_tiles.clear();
     m_groups.clear();
 
-    m_noTests      = nullptr;
-    m_requirements = nullptr;
-    m_diagnosis    = nullptr;
+    m_verdict = Verdict();
+    m_noTests = nullptr;
 
     if (drive == nullptr)
     {
@@ -108,15 +107,7 @@ void DrivePage::CreateControls()
         return;
     }
 
-    if (!m_model.GetDiagnosisText().empty())
-    {
-        m_diagnosis = CreateLabel (m_model.GetDiagnosisText());
-    }
-
-    if (!m_model.GetRequirementText().empty())
-    {
-        m_requirements = CreateLabel (m_model.GetRequirementText(), DxuiTextRole::Muted);
-    }
+    CreateVerdict (m_model.GetVerdict());
 
     for (const DriveCheckTile & tile : m_model.GetTiles())
     {
@@ -181,6 +172,85 @@ void DrivePage::RunLater (const CheckFn & fn, DriveCheck check)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DrivePage::CreateVerdict
+//
+//  The card is created first, so its text and buttons are drawn on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePage::CreateVerdict (const DriveVerdict & verdict)
+{
+    m_verdict.card = m_panel->CreateChild<DriveTestTile>();
+
+    m_verdict.card->Set             (verdict.heading, std::wstring(), verdict.health);
+    m_verdict.card->SetTitleFontDip (kHeadingFontDip);
+    m_verdict.card->SetDetail       (verdict.findingText);
+
+    m_verdict.finding = verdict.findingText.empty() ? nullptr : CreateLabel (verdict.findingText);
+    m_verdict.advice  = verdict.adviceText.empty()  ? nullptr : CreateLabel (verdict.adviceText);
+    m_verdict.verify  = verdict.verifyText.empty()  ? nullptr : CreateLabel (verdict.verifyText, DxuiTextRole::Muted);
+
+    for (const DriveVerifyStep & each : verdict.steps)
+    {
+        m_verdict.steps.push_back (CreateStep (each));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::CreateStep
+//
+//  The full suite's button calls the action handler. The alignment test's
+//  starts the test after the message about its disk, as a tile's button does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DrivePage::StepRow DrivePage::CreateStep (const DriveVerifyStep & each)
+{
+    StepRow      row;
+    DriveAction  action = each.action;
+
+
+
+    row.label      = CreateLabel (each.text);
+    row.buttonText = each.buttonText;
+
+    row.label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+
+    if (!each.buttonText.empty())
+    {
+        row.button = m_panel->CreateChild<DxuiButton> (each.buttonText);
+
+        row.button->SetEnabled (each.isEnabled);
+        row.button->SetVariant (each.isPrimary ? DxuiButton::Variant::Primary : DxuiButton::Variant::Default);
+        row.button->SetOnClick ([this, action]()
+        {
+            if (action == DriveAction::Alignment)
+            {
+                RunLater (m_onRetest, DriveCheck::Alignment);
+            }
+            else if (m_onAction)
+            {
+                m_onAction (action);
+            }
+        });
+
+        AddStop (*row.button);
+    }
+
+    return row;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DrivePage::CreateTile
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -222,9 +292,10 @@ DrivePage::Tile DrivePage::CreateTile (const DriveCheckTile & each)
         tile.note->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     }
 
-    if (each.hasRetest)
+    if (each.hasRetest || each.hasRun)
     {
-        tile.retest = m_panel->CreateChild<DxuiButton> (kRetestText);
+        tile.buttonText = each.hasRetest ? kRetestText : kRunText;
+        tile.retest     = m_panel->CreateChild<DxuiButton> (tile.buttonText);
         tile.retest->SetEnabled (each.canRetest);
         tile.retest->SetOnClick ([this, check]() { RunLater (m_onRetest, check); });
 
@@ -359,7 +430,6 @@ DxuiButton * DrivePage::CreateActionButton (const DriveActionButton & each)
 void DrivePage::PlaceControls (int left, int right, int top)
 {
     int  rowH  = ToPx (kRowHeightDip);
-    int  textH = 0;
 
 
 
@@ -376,23 +446,78 @@ void DrivePage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    for (DxuiLabel * label : { m_diagnosis, m_requirements })
-    {
-        if (label != nullptr)
-        {
-            textH = GetTextHeightPx (*label, right - left);
-
-            m_panel->PlaceChild (*label, RECT { left, top, right, top + textH });
-            top += textH + ToPx (kSectionGapDip);
-        }
-    }
-
+    top = PlaceVerdict (left, right, top) + ToPx (kTileGapDip);
     top = PlaceTiles (left, right, top) + ToPx (kSectionGapDip);
 
     for (const Group & group : m_groups)
     {
         top = PlaceGroup (group, left, right, top) + ToPx (kSectionGapDip);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::PlaceVerdict
+//
+//  The finding and the next step are under the heading, then the steps that
+//  verify the drive, each with its button at the right edge. Returns the
+//  bottom of the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DrivePage::PlaceVerdict (int left, int right, int top)
+{
+    int  pad   = ToPx (DriveTestTile::kPadDip);
+    int  gap   = ToPx (kRowGapDip);
+    int  rowH  = ToPx (kRowHeightDip);
+    int  textL = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
+    int  textR = right - pad;
+    int  at    = top + pad + ToPx (DriveTestTile::kLineDip);
+
+
+
+    if (m_verdict.card == nullptr)
+    {
+        return top;
+    }
+
+    for (DxuiLabel * label : { m_verdict.finding, m_verdict.advice, m_verdict.verify })
+    {
+        if (label != nullptr)
+        {
+            int  textH = GetTextHeightPx (*label, textR - textL);
+
+            //  The steps are a section of the card, apart from the finding.
+            at += (label == m_verdict.verify && at > top + pad + ToPx (DriveTestTile::kLineDip)) ? pad : gap;
+
+            m_panel->PlaceChild (*label, RECT { textL, at, textR, at + textH });
+            at += textH;
+        }
+    }
+
+    for (const StepRow & row : m_verdict.steps)
+    {
+        int  buttonL = (row.button != nullptr) ? textR - GetButtonWidthPx (row.buttonText) : textR;
+
+        at += gap;
+
+        m_panel->PlaceChild (*row.label, RECT { textL, at, buttonL - gap, at + rowH });
+
+        if (row.button != nullptr)
+        {
+            m_panel->PlaceChild (*row.button, RECT { buttonL, at, textR, at + rowH });
+        }
+
+        at += rowH;
+    }
+
+    m_panel->PlaceChild (*m_verdict.card, RECT { left, top, right, at + pad });
+
+    return at + pad;
 }
 
 
@@ -498,7 +623,7 @@ int DrivePage::PlaceTile (const Tile & tile, int left, int right, int top, int h
 
     if (tile.retest != nullptr)
     {
-        int  buttonL = textR - GetButtonWidthPx (kRetestText);
+        int  buttonL = textR - GetButtonWidthPx (tile.buttonText);
 
 
 

@@ -18,7 +18,9 @@
 //  RunPageModel::Set
 //
 //  The header's line has the drive, the computer, and the result. A drive or
-//  computer the catalog no longer has is given as unknown.
+//  computer the catalog no longer has is given as unknown. A suite's result
+//  is the first section, ahead of its steps. The surface test's steps are
+//  after its results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +28,7 @@ void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Co
 {
     std::vector<DriveHealth>  healths;
     bool                      isSurface = SurfaceTest::FindReport (run) != nullptr;
+    bool                      isResult  = false;
 
 
 
@@ -52,6 +55,13 @@ void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Co
         }
 
         healths.push_back (m_sections.back().health);
+
+        isResult = report.testId == DriveSuite::kResultTestId && !isSurface;
+
+        if (isResult)
+        {
+            std::rotate (m_sections.begin(), m_sections.end() - 1, m_sections.end());
+        }
     }
 
     m_health = DriveTestTreeModel::GetWorstHealth (healths);

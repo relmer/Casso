@@ -26,7 +26,6 @@ void DrivePageModel::Set (
 {
     std::wstring             lastTest   = DriveTestTreeModel::GetLastTestText (runs);
     bool                     isAttached = computer != nullptr && !drive.computerId.empty();
-    DriveVerificationStatus  status;
 
 
 
@@ -53,18 +52,30 @@ void DrivePageModel::Set (
         m_histories[(size_t) check].Set (check, runs, diagnosis);
     }
 
-    status           = DriveVerification::Evaluate (runs, diagnosis);
-    m_isVerified     = status.IsVerified();
-    m_verifyHelpText = DriveVerification::GetHelpText (status);
+    m_status         = DriveVerification::Evaluate (runs, diagnosis);
+    m_isVerified     = m_status.IsVerified();
+    m_verifyHelpText = DriveVerification::GetHelpText (m_status);
 
     m_requirementText.clear();
+    m_driveVerdictText.clear();
+    m_requestText.clear();
+    m_problems.clear();
 
-    for (const std::wstring & line : DriveVerification::GetRequirementLines (status))
+    for (const std::wstring & line : DriveVerification::GetRequirementLines (m_status))
     {
         m_requirementText += (m_requirementText.empty() ? L"" : L"\n") + line;
     }
 
+    for (DriveCheck check : kChecks)
+    {
+        if (m_hasTests && IsProblem (check))
+        {
+            m_problems.push_back (check);
+        }
+    }
+
     BuildHeader();
+    BuildVerdict();
     BuildTiles();
     BuildButtons();
 }
@@ -77,17 +88,192 @@ void DrivePageModel::Set (
 //
 //  DrivePageModel::SetDiagnosis
 //
+//  The verdict's heading and its next step are from the diagnosis when it has
+//  them, so the tiles are built again without that step.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DrivePageModel::SetDiagnosis (const DiagnosticCatalogData & catalog, const DiskDiagnosis & diagnosis)
 {
     const DiagnosisVerdict  verdict = diagnosis.GetDriveVerdict (m_driveId);
-    std::string             text    = (verdict.verdict == DiskVerdict::Undetermined) ? DiskDiagnosisText::kUndeterminedText : DiskDiagnosisText::FormatDrive (verdict.verdict);
-    std::string             request = DiskDiagnosisText::FormatRequest (catalog, verdict);
 
 
 
-    m_diagnosisText = TextEncoding::Utf8ToWide (text.empty() || request.empty() ? text : text + "\n" + request);
+    m_driveVerdictText = TextEncoding::Utf8ToWide (DiskDiagnosisText::FormatDrive (verdict.verdict));
+    m_requestText      = TextEncoding::Utf8ToWide (DiskDiagnosisText::FormatRequest (catalog, verdict));
+
+    BuildVerdict();
+    BuildTiles();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::IsProblem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DrivePageModel::IsProblem (DriveCheck check) const
+{
+    DriveHealth  health = m_histories[(size_t) check].GetHealth();
+
+
+
+    return health == DriveHealth::Warning || health == DriveHealth::Bad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetProblemHeading
+//
+//  "Read/write test failed" or "Read/write test has a warning" for one check,
+//  and the number of them for more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetProblemHeading() const
+{
+    bool  isBad = !m_problems.empty() && m_histories[(size_t) m_problems.front()].GetHealth() == DriveHealth::Bad;
+
+
+
+    if (m_problems.size() == 1)
+    {
+        return GetCheckName (m_problems.front()) + (isBad ? L" test failed" : L" test has a warning");
+    }
+
+    return std::format (L"{} tests need a look", m_problems.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::BuildVerdict
+//
+//  The heading is the diagnosis of the drive when there is one, and the checks
+//  that aren't good otherwise. The finding is each of those checks' results,
+//  and the next step is the diagnosis's, or the first of those checks'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::BuildVerdict()
+{
+    bool  hasResults = false;
+
+
+
+    m_verdict = DriveVerdict();
+
+    if (!m_hasTests)
+    {
+        return;
+    }
+
+    for (DriveCheck check : kChecks)
+    {
+        hasResults = hasResults || HasResult (check);
+    }
+
+    for (DriveCheck check : m_problems)
+    {
+        const DriveCheckRun  * run     = m_histories[(size_t) check].GetCurrent();
+        std::wstring           summary = (run != nullptr) ? run->reason.summary : std::wstring();
+        std::wstring           line    = (m_problems.size() == 1) ? summary : GetCheckName (check) + L": " + summary;
+
+        m_verdict.health       = DriveTestTreeModel::GetWorstHealth ({ m_verdict.health, m_histories[(size_t) check].GetHealth() });
+        m_verdict.findingText += (m_verdict.findingText.empty() ? L"" : L"\n") + line;
+
+        if (m_verdict.adviceText.empty() && run != nullptr)
+        {
+            m_verdict.adviceText = run->reason.nextStep;
+        }
+    }
+
+    if (!m_requestText.empty())
+    {
+        m_verdict.adviceText = m_requestText;
+    }
+
+    if (!m_driveVerdictText.empty())
+    {
+        m_verdict.heading = m_driveVerdictText.substr (0, m_driveVerdictText.find_last_not_of (L'.') + 1);
+        m_verdict.health  = DriveHealth::Bad;
+    }
+    else if (!m_problems.empty())
+    {
+        m_verdict.heading = GetProblemHeading();
+    }
+    else
+    {
+        m_verdict.heading = m_isVerified ? L"Verified: this drive passed every test" : hasResults ? L"No problems found" : L"Not tested yet";
+        m_verdict.health  = hasResults ? DriveHealth::Good : DriveHealth::Untested;
+    }
+
+    BuildVerifySteps();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::BuildVerifySteps
+//
+//  A step for the full suite and one for the alignment test or a cross-check,
+//  with the state of each. The alignment step's button runs the alignment
+//  test, which needs one drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::BuildVerifySteps()
+{
+    std::vector<std::wstring>  lines       = DriveVerification::GetRequirementLines (m_status);
+    bool                       isSuiteHere = m_runState == DriveRunState::SuiteHere;
+    DriveVerifyStep            suite;
+    DriveVerifyStep            reference;
+
+
+
+    if (m_isVerified || lines.size() != 2)
+    {
+        return;
+    }
+
+    m_verdict.verifyText = std::wstring (L"To verify this drive, pass the full suite and either the alignment test or a cross-check.") +
+                           (m_status.suite.IsPassed() ? L"" : L" The full suite ends with the alignment test.");
+
+    suite.text      = lines[0];
+    suite.action    = DriveAction::FullSuite;
+    suite.isEnabled = isSuiteHere || CanStartSuite();
+
+    reference.text      = lines[1];
+    reference.action    = DriveAction::Alignment;
+    reference.isEnabled = m_canRun && m_runState == DriveRunState::Idle;
+
+    if (!m_status.suite.IsPassed())
+    {
+        suite.buttonText = isSuiteHere ? kRunningText : L"Run full suite";
+        suite.isPrimary  = true;
+    }
+
+    if (!m_status.reference.IsPassed())
+    {
+        reference.buttonText = L"Run alignment test";
+        reference.isPrimary  = !suite.isPrimary;
+    }
+
+    m_verdict.steps = { suite, reference };
 }
 
 
@@ -155,16 +341,20 @@ void DrivePageModel::BuildTiles()
 //  DrivePageModel::MakeTile
 //
 //
-//  A result with no graph has the reason it isn't good.
+//  A result with no graph has the reason it isn't good. The next step of the
+//  first check that isn't good is in the verdict, and so is the diagnosis's,
+//  which is in place of every check's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveCheckTile DrivePageModel::MakeTile (DriveCheck check) const
 {
     DriveCheckTile             tile;
-    const DriveCheckHistory  & history = m_histories[(size_t) check];
-    const DriveCheckRun      * run     = history.GetCurrent();
-    std::wstring               recent  = history.GetRecentText();
+    const DriveCheckHistory  & history     = m_histories[(size_t) check];
+    const DriveCheckRun      * run         = history.GetCurrent();
+    std::wstring               recent      = history.GetRecentText();
+    bool                       isInVerdict = !m_requestText.empty() || (!m_problems.empty() && m_problems.front() == check);
+    std::wstring               nextStep;
 
 
 
@@ -174,16 +364,19 @@ DriveCheckTile DrivePageModel::MakeTile (DriveCheck check) const
     tile.statusText = DriveTestTreeModel::GetHealthText (tile.health);
     tile.hasHistory = !history.GetRuns().empty();
     tile.hasRetest  = tile.health == DriveHealth::Warning || tile.health == DriveHealth::Bad;
-    tile.canRetest  = tile.hasRetest && m_canRun && m_runState == DriveRunState::Idle;
-    tile.noteText   = (tile.hasRetest && IsErasing (check)) ? kErasesNote : L"";
+    tile.hasRun     = !tile.hasHistory;
+    tile.canRetest  = (tile.hasRetest || tile.hasRun) && m_canRun && m_runState == DriveRunState::Idle;
+    tile.noteText   = ((tile.hasRetest || tile.hasRun) && IsErasing (check)) ? kErasesNote : L"";
     tile.nextText   = recent;
+    tile.reasonText = tile.hasRun ? GetNotRunText (check) : std::wstring();
 
     if (run != nullptr)
     {
         tile.statusText += L", " + DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (run->timestamp));
         tile.graph       = run->graph;
         tile.reasonText  = (tile.graph.kind != DriveGraphKind::None) ? tile.graph.text : tile.hasRetest ? run->reason.summary : std::wstring();
-        tile.nextText   += (recent.empty() || run->reason.nextStep.empty() ? L"" : L"\n") + run->reason.nextStep;
+        nextStep         = isInVerdict ? std::wstring() : run->reason.nextStep;
+        tile.nextText   += (recent.empty() || nextStep.empty() ? L"" : L"\n") + nextStep;
 
         //  A tip is only for findings that aren't on the tile. A bar and the
         //  text under it have them all.
@@ -253,6 +446,41 @@ std::wstring DrivePageModel::GetRetestTitle (DriveCheck check)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DrivePageModel::GetRunTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetRunTitle (DriveCheck check)
+{
+    return GetCheckName (check) + L" test";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetNotRunText
+//
+//  The text of a tile with no result, with the disk a test that only reads
+//  needs. A test that erases has the tile's note.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetNotRunText (DriveCheck check)
+{
+    return (check == DriveCheck::Alignment) ? L"Not run. Needs a commercial disk."
+         : (check == DriveCheck::Speed)     ? L"Not run. Needs any formatted disk."
+                                            : L"Not run.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DrivePageModel::GetRetestText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -309,8 +537,7 @@ void DrivePageModel::BuildButtons()
 
 void DrivePageModel::AddSuiteButtons()
 {
-    static constexpr const wchar_t  * kRunningText = L"Show running suite";
-    bool                              canStart     = m_canRun && m_runState == DriveRunState::Idle;
+    bool                              canStart     = CanStartSuite();
     bool                              isFullHere   = m_runState == DriveRunState::SuiteHere;
     bool                              isQuickHere  = m_runState == DriveRunState::QuickHere;
 
@@ -332,7 +559,7 @@ void DrivePageModel::AddSuiteButtons()
 
 void DrivePageModel::AddSingleTestButtons()
 {
-    bool  isEnabled = m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere);
+    bool  isEnabled = CanStartTest();
 
 
 
@@ -354,7 +581,7 @@ void DrivePageModel::AddSingleTestButtons()
 
 void DrivePageModel::AddDiskTestButtons()
 {
-    bool  isEnabled = m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere);
+    bool  isEnabled = CanStartTest();
     bool  isSurface = m_runState == DriveRunState::SurfaceHere || (m_canRun && m_runState == DriveRunState::Idle);
 
 

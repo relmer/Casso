@@ -196,6 +196,32 @@ public:
     }
 
 
+    TEST_METHOD (Evaluate_ASuiteWithItsAlignmentTest_IsBothRequirements)
+    {
+        DriveVerificationStatus  status;
+        DiagnosticRun            good      = MakeSuite (true, kT1);
+        DiagnosticRun            offCenter = MakeSuite (true, kT1);
+
+
+
+        good.reports.push_back      (MakeAlignment (true,  kT1).reports[0]);
+        offCenter.reports.push_back (MakeAlignment (false, kT1).reports[0]);
+
+        status = DriveVerification::Evaluate ({ good });
+
+        Assert::IsTrue (status.suite.IsPassed());
+        Assert::IsTrue (status.reference.IsPassed());
+        Assert::IsFalse (status.isCrossCheck);
+        Assert::IsTrue (IsVerified ({ good }), L"one full suite with its alignment test verifies a drive");
+
+        status = DriveVerification::Evaluate ({ offCenter });
+
+        Assert::IsTrue  (status.suite.IsPassed(), L"the alignment test isn't part of the suite's health");
+        Assert::IsFalse (status.reference.IsPassed());
+        Assert::IsFalse (IsVerified ({ offCenter }));
+    }
+
+
     TEST_METHOD (Evaluate_AnAlignmentPassAlone_NeedsAFullSuitePass)
     {
         std::vector<DiagnosticRun>  runs   = { MakeAlignment (true, kT1) };
@@ -486,6 +512,13 @@ public:
         Assert::AreEqual (std::wstring (L"A verified drive has passed the full suite, and either the alignment test or a cross-check. To verify this drive, run the alignment test or a cross-check."),
                           model.GetHeader().badgeTip);
 
+        //  The suite passed, so the alignment test is the primary step, and the
+        //  suite's has no button.
+        Assert::IsTrue (model.GetVerdict().steps[0].buttonText.empty());
+        Assert::IsTrue (model.GetVerdict().steps[1].isPrimary);
+        Assert::AreEqual (std::wstring (L"No problems found"), model.GetVerdict().heading);
+        Assert::AreEqual (std::wstring (L"To verify this drive, pass the full suite and either the alignment test or a cross-check."), model.GetVerdict().verifyText);
+
         model.Set (drive, &computer, true, {});
         Assert::IsTrue (model.GetHeader().badgeTip.ends_with (L"run the full suite, then the alignment test or a cross-check. The quick suite doesn't count."));
 
@@ -498,6 +531,9 @@ public:
         Assert::IsTrue (model.GetHeader().badgeKind == DriveBadgeKind::Success);
         Assert::IsTrue (model.GetRequirementText().empty());
         Assert::IsTrue (model.GetHeader().badgeTip.empty());
+        Assert::IsTrue (model.GetVerdict().steps.empty(), L"a verified drive has no steps");
+        Assert::AreEqual (std::wstring (L"Verified: this drive passed every test"), model.GetVerdict().heading);
+        Assert::IsTrue (model.GetVerdict().health == DriveHealth::Good);
         Assert::IsTrue (model.GetTiles()[3].health == DriveHealth::Good, L"the alignment tile has the latest alignment result");
     }
 };

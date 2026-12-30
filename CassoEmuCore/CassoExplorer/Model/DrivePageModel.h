@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveCheckHistory.h"
 #include "CassoExplorer/Model/DriveHeaderModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Model/DriveVerification.h"
 
 
 
@@ -44,9 +45,11 @@ enum class DriveAction : Byte
 //
 //  A check's newest result about the drive. statusText is the health and the
 //  date. reasonText is what the graph doesn't have, and nextText is empty for
-//  a good result. noteText is about the retest, which a result that isn't good
-//  has. tipText has every finding, and is empty when they are all on the tile.
-//  A check with no run has no history to open.
+//  a good result and for the check whose next step is in the verdict. A check
+//  with a result that isn't good has a button that runs it again, and a check
+//  with no result has one that runs it. noteText is about that run. tipText
+//  has every finding, and is empty when they are all on the tile. A check with
+//  no run has no history to open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -63,7 +66,55 @@ struct DriveCheckTile
     DriveCheckGraph  graph;
     bool             hasHistory = false;
     bool             hasRetest  = false;
+    bool             hasRun     = false;
     bool             canRetest  = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerifyStep
+//
+//  A result that a verified drive has, and the button that runs its test. A
+//  result that passed has no button. The first one that hasn't passed is the
+//  primary step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveVerifyStep
+{
+    std::wstring  text;
+    std::wstring  buttonText;
+    DriveAction   action    = DriveAction::FullSuite;
+    bool          isEnabled = false;
+    bool          isPrimary = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerdict
+//
+//  The top of a drive's page: the state of the drive as a heading with its
+//  health, what the tests found, the one thing to do next, and the steps that
+//  verify the drive. A verified drive has no steps.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DriveVerdict
+{
+    std::wstring                  heading;
+    DriveHealth                   health = DriveHealth::Untested;
+    std::wstring                  findingText;
+    std::wstring                  adviceText;
+    std::wstring                  verifyText;
+    std::vector<DriveVerifyStep>  steps;
 };
 
 
@@ -156,8 +207,8 @@ public:
                DriveRunState                    runState  = DriveRunState::Idle,
                const DiskDiagnosis            & diagnosis = DiskDiagnosis());
 
-    //  The verdict on the drive from the runs on more than one disk, with the
-    //  run to do next on a second line.
+    //  The verdict on the drive from the runs on more than one disk, and the
+    //  run to do next.
     void  SetDiagnosis (const DiagnosticCatalogData & catalog, const DiskDiagnosis & diagnosis);
 
     bool  IsValid   () const { return m_isValid; }
@@ -170,6 +221,7 @@ public:
     const std::wstring                    & GetWhereText     () const { return m_whereText; }
     const std::wstring                    & GetLastTestedText() const { return m_lastTestedText; }
     const DriveHeaderModel                & GetHeader        () const { return m_header; }
+    const DriveVerdict                    & GetVerdict       () const { return m_verdict; }
     const std::vector<DriveCheckTile>     & GetTiles         () const { return m_tiles; }
     const std::vector<DriveActionButton>  & GetButtons       () const { return m_buttons; }
 
@@ -181,16 +233,15 @@ public:
     const std::wstring  & GetRequirementText () const { return m_requirementText; }
     std::wstring          GetNoTestsText     () const { return kNoTestsText; }
 
-    //  Empty for a drive with no verdict.
-    const std::wstring  & GetDiagnosisText () const { return m_diagnosisText; }
-
     static std::wstring  GetSingleTestsHeadingText ();
     static std::wstring  GetDiskTestsHeadingText   ();
     static std::wstring  GetToolsHeadingText       ();
 
-    //  The prompt before a check is run again: the disk it needs, and whether
-    //  the test erases it.
+    //  The prompt before a check is run from its tile: the disk it needs, and
+    //  whether the test erases it. The title is for a check that has a result.
     static std::wstring  GetRetestTitle (DriveCheck check);
+    static std::wstring  GetRunTitle    (DriveCheck check);
+    bool                 HasResult      (DriveCheck check) const { return !m_histories[(size_t) check].GetRuns().empty(); }
     static std::wstring  GetRetestText  (DriveCheck check, const std::wstring & drive);
     static DriveAction   GetAction      (DriveCheck check);
     static bool          IsErasing      (DriveCheck check) { return check == DriveCheck::Stepper || check == DriveCheck::ReadWrite; }
@@ -203,15 +254,24 @@ private:
     static constexpr DriveCheck  kChecks[kCheckCount] = { DriveCheck::Speed, DriveCheck::Stepper, DriveCheck::ReadWrite, DriveCheck::Alignment };
     static constexpr const wchar_t  * kNoTestsText = L"No tests are available for this drive yet.";
     static constexpr const wchar_t  * kErasesNote  = L"Erases the disk in the drive";
+    static constexpr const wchar_t  * kRunningText = L"Show running suite";
 
     void  BuildHeader          ();
+    void  BuildVerdict         ();
+    void  BuildVerifySteps     ();
     void  BuildTiles           ();
     void  BuildButtons         ();
     void  AddSuiteButtons      ();
     void  AddSingleTestButtons ();
     void  AddDiskTestButtons   ();
 
-    DriveCheckTile  MakeTile (DriveCheck check) const;
+    DriveCheckTile  MakeTile          (DriveCheck check) const;
+    bool            IsProblem         (DriveCheck check) const;
+    std::wstring    GetProblemHeading () const;
+    bool            CanStartSuite     () const { return m_canRun && m_runState == DriveRunState::Idle; }
+    bool            CanStartTest      () const { return m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere); }
+
+    static std::wstring  GetNotRunText (DriveCheck check);
 
     std::string                                 m_driveId;
     std::string                                 m_label;
@@ -219,13 +279,17 @@ private:
     std::wstring                                m_whereText;
     std::wstring                                m_lastTestedText;
     DriveHeaderModel                            m_header;
+    DriveVerdict                                m_verdict;
+    DriveVerificationStatus                     m_status;
+    std::vector<DriveCheck>                     m_problems;
     std::vector<DriveCheckTile>                 m_tiles;
     std::vector<DriveActionButton>              m_buttons;
     std::array<DriveCheckHistory, kCheckCount>  m_histories;
     bool                                        m_isVerified      = false;
     std::wstring                                m_requirementText;
     std::wstring                                m_verifyHelpText;
-    std::wstring                                m_diagnosisText;
+    std::wstring                                m_driveVerdictText;
+    std::wstring                                m_requestText;
     bool                                        m_isValid         = false;
     bool                                        m_hasTests        = false;
     bool                                        m_canRun          = false;

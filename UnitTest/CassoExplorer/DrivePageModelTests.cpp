@@ -339,24 +339,110 @@ public:
         model.Set (drive, &computer, true, {});
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::IsTrue (model.GetDiagnosisText().empty(), L"no runs");
+        Assert::AreEqual (std::wstring (L"Not tested yet"), model.GetVerdict().heading, L"no runs");
+        Assert::IsTrue (model.GetVerdict().health == DriveHealth::Untested);
+        Assert::IsTrue (model.GetVerdict().adviceText.empty());
 
         runs.Add (Runs::kDriveV, Runs::kDiskA, { { 5, 1 } }, FailureCause::Drive);
+        model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::AreEqual (std::wstring (L"Cause not determined.\nClean the head, then run the read/write test on a second scratch disk."), model.GetDiagnosisText());
+        //  The cause isn't determined, so the heading is the check's, and the
+        //  one next step is the diagnosis's.
+        Assert::AreEqual (std::wstring (L"Read/write test has a warning"), model.GetVerdict().heading);
+        Assert::IsTrue (model.GetVerdict().health == DriveHealth::Warning);
+        Assert::AreEqual (std::wstring (L"1 of 560 sectors failed, on track 5."), model.GetVerdict().findingText);
+        Assert::AreEqual (std::wstring (L"Clean the head, then run the read/write test on a second scratch disk."), model.GetVerdict().adviceText);
+        Assert::IsTrue (model.GetTiles()[2].nextText.find (DriveCheckReasons::kOtherDisk) == std::wstring::npos, L"the tile doesn't have a second next step");
 
         runs.Add (Runs::kDriveV, Runs::kDiskB, { { 9, 2 } }, FailureCause::Drive);
+        model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::IsTrue (model.GetDiagnosisText().starts_with (L"This drive is likely bad.\nTo confirm, run the read/write test on "));
+        Assert::AreEqual (std::wstring (L"This drive is likely bad"), model.GetVerdict().heading);
+        Assert::IsTrue (model.GetVerdict().health == DriveHealth::Bad);
+        Assert::IsTrue (model.GetVerdict().adviceText.starts_with (L"To confirm, run the read/write test on "));
 
         badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
         badDisk.Add (Runs::kDriveV, Runs::kDiskB);
         badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
+        model.Set (drive, &computer, true, {});
         model.SetDiagnosis (catalog, badDisk.Compare());
 
-        Assert::IsTrue (model.GetDiagnosisText().empty(), L"the disk is bad, not the drive");
+        Assert::AreEqual (std::wstring (L"Not tested yet"), model.GetVerdict().heading, L"the disk is bad, not the drive");
+        Assert::IsTrue (model.GetVerdict().adviceText.empty());
+    }
+
+
+    TEST_METHOD (Verdict_OfADriveWithNoRuns_HasBothStepsAndTheSuiteIsPrimary)
+    {
+        DrivePageModel  model;
+        Drive           drive    = MakeDrive (DriveKind::DiskII, true);
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (drive, &computer, true, {});
+
+        Assert::AreEqual ((size_t) 2, model.GetVerdict().steps.size());
+        Assert::AreEqual (std::wstring (L"Full suite: not run yet"), model.GetVerdict().steps[0].text);
+        Assert::AreEqual (std::wstring (L"Run full suite"), model.GetVerdict().steps[0].buttonText);
+        Assert::IsTrue  (model.GetVerdict().steps[0].action == DriveAction::FullSuite);
+        Assert::IsTrue  (model.GetVerdict().steps[0].isPrimary);
+        Assert::IsTrue  (model.GetVerdict().steps[0].isEnabled);
+        Assert::AreEqual (std::wstring (L"Alignment or cross-check: not run yet"), model.GetVerdict().steps[1].text);
+        Assert::AreEqual (std::wstring (L"Run alignment test"), model.GetVerdict().steps[1].buttonText);
+        Assert::IsTrue  (model.GetVerdict().steps[1].action == DriveAction::Alignment);
+        Assert::IsFalse (model.GetVerdict().steps[1].isPrimary);
+        Assert::AreEqual (std::wstring (L"To verify this drive, pass the full suite and either the alignment test or a cross-check. The full suite ends with the alignment test."),
+                          model.GetVerdict().verifyText);
+
+        model.Set (drive, &computer, true, {}, DriveRunState::SuiteHere);
+
+        Assert::AreEqual (std::wstring (L"Show running suite"), model.GetVerdict().steps[0].buttonText);
+        Assert::IsTrue  (model.GetVerdict().steps[0].isEnabled);
+        Assert::IsFalse (model.GetVerdict().steps[1].isEnabled, L"no test starts during the suite");
+
+        model.Set (drive, &computer, false, {});
+
+        Assert::IsFalse (model.GetVerdict().steps[0].isEnabled, L"the computer isn't connected");
+
+        drive.kind = DriveKind::Unidisk35;
+        model.Set (drive, &computer, true, {});
+
+        Assert::IsTrue (model.GetVerdict().heading.empty(), L"a drive with no tests has no verdict");
+        Assert::IsTrue (model.GetVerdict().steps.empty());
+    }
+
+
+    TEST_METHOD (Tiles_OfChecksWithNoResult_HaveARunButtonAndTheDiskTheyNeed)
+    {
+        DrivePageModel  model;
+        Drive           drive    = MakeDrive (DriveKind::DiskII, true);
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (drive, &computer, true, {});
+
+        for (const DriveCheckTile & tile : model.GetTiles())
+        {
+            Assert::IsTrue  (tile.hasRun);
+            Assert::IsFalse (tile.hasRetest);
+            Assert::IsTrue  (tile.canRetest);
+            Assert::AreEqual (DrivePageModel::IsErasing (tile.check), !tile.noteText.empty(), L"a test that erases has the note");
+            Assert::IsFalse (model.HasResult (tile.check));
+        }
+
+        Assert::AreEqual (std::wstring (L"Not run. Needs any formatted disk."), model.GetTiles()[0].reasonText);
+        Assert::AreEqual (std::wstring (L"Not run."),                           model.GetTiles()[1].reasonText);
+        Assert::AreEqual (std::wstring (L"Not run. Needs a commercial disk."),  model.GetTiles()[3].reasonText);
+        Assert::AreEqual (std::wstring (L"Alignment test"),  DrivePageModel::GetRunTitle (DriveCheck::Alignment));
+        Assert::AreEqual (std::wstring (L"Read/write test"), DrivePageModel::GetRunTitle (DriveCheck::ReadWrite));
+
+        model.Set (drive, &computer, false, {});
+
+        Assert::IsFalse (model.GetTiles()[3].canRetest, L"the computer isn't connected");
     }
 
 
@@ -394,12 +480,17 @@ public:
 
         //  Every finding is on the tile, so it has no tip.
         Assert::IsTrue   (model.GetTiles()[2].tipText.empty());
-        Assert::AreEqual (std::wstring (DriveCheckReasons::kOtherDisk), model.GetTiles()[2].nextText);
+        //  The check's next step is in the verdict, with its finding.
+        Assert::IsTrue   (model.GetTiles()[2].nextText.find (DriveCheckReasons::kOtherDisk) == std::wstring::npos);
+        Assert::AreEqual (std::wstring (DriveCheckReasons::kOtherDisk), model.GetVerdict().adviceText);
+        Assert::AreEqual (std::wstring (L"2 of 560 sectors failed, on tracks 5 to 6."), model.GetVerdict().findingText);
+        Assert::AreEqual (std::wstring (L"Read/write test has a warning"), model.GetVerdict().heading);
         Assert::AreEqual (std::wstring (L"Erases the disk in the drive"), model.GetTiles()[2].noteText);
         Assert::IsTrue  (model.GetTiles()[2].hasHistory);
         Assert::IsTrue  (model.GetTiles()[2].hasRetest);
         Assert::IsTrue  (model.GetTiles()[2].canRetest);
         Assert::IsFalse (model.GetTiles()[0].hasRetest, L"an untested check");
+        Assert::IsTrue  (model.GetTiles()[0].hasRun);
         Assert::IsFalse (model.GetTiles()[0].hasHistory);
 
         for (DriveRunState state : { DriveRunState::Busy, DriveRunState::TestHere, DriveRunState::SuiteHere })
