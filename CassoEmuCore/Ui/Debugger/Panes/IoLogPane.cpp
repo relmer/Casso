@@ -364,7 +364,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Scanline",   DxuiTextHAlign::Right, kFit, m_isVideo,  L"The scanline the beam was on, 0 at the top of the frame" },
              { L"Line cycle", DxuiTextHAlign::Right, kFit, m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
              { L"Beam",       DxuiTextHAlign::Left,  kFit, m_isVideo,  L"Where the beam was: in the picture, in the horizontal blanking at the start of each scanline, or in the vertical blanking from scanline 192 on" },
-             { L"Interval",   DxuiTextHAlign::Right, kFit, !m_isVideo, L"The cycles between this entry and the one before it from the same sound source: the speaker, or the Mockingboards" },
+             { L"Interval",   DxuiTextHAlign::Right, kFit, !m_isVideo, L"The cycles between this entry and the one before it from the same source: the speaker, or any Mockingboard" },
              { L"Address",    DxuiTextHAlign::Left,  kFit, true,       L"The address the CPU read or wrote" },
              { L"Slot",       DxuiTextHAlign::Right, kFit, !m_isVideo, L"The slot of the Mockingboard written to" },
              { L"Source",     DxuiTextHAlign::Left,  kFit, !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
