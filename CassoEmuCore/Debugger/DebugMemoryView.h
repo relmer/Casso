@@ -74,5 +74,5 @@ private:
     Word            m_spaceFirst   = 0;
     Word            m_spaceLast    = 0;
     MemoryRegion    m_spaceRegion  = MemoryRegion::MainRam;
-    bool            m_isSpaceEmpty = false;   // whether the space is a memory board's bank that isn't installed
+    bool            m_isSpaceEmpty = false;     // whether the space is a memory board's bank that isn't installed
 };

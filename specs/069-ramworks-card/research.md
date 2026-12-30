@@ -65,3 +65,36 @@ The card is an owned device, so `MachineHost::GetStateParts` finds its section w
 ## R9. Test disks
 
 `Disks/` has the ProDOS Users Disk and Kermit-65, and neither uses a RamWorks. The software that does, such as Applied Engineering's RamDrive and ProDrive, the ProSEL RAM driver, and AppleWorks, has to come from the owner.
+
+## R10. Results (2026-12-30)
+
+### Compatibility (SC-002)
+
+| Run | Unit, machine, and debugger suites | Scenario suite |
+|---|---|---|
+| No card | Passed | Passed |
+| 1 MB card in every //e | No boot, memory, or guest program test failed | Every guest program passed. The test of released state files failed, since those files' machines have no card |
+
+There is no run of the code before this feature. The editing started while the baseline build was running, so its results weren't usable. The golden state files are from before the feature, and the states without a card match them byte for byte.
+
+With the card in every //e, these tests failed. Each one checks something other than what a program does:
+
+- The tests that compare a saved state's bytes with a golden file, since the state has the card's section.
+- This feature's tests of a //e without the card.
+- History tests with a limit of 512 KB to 2 MB, or a fixed count of saved chunks. The card adds 960 KB to the state.
+
+### Speed
+
+Release build, median of 101 pairs of runs, alternating with and without the card.
+
+| Benchmark | Without | With | Difference | Target |
+|---|---|---|---|---|
+| BASIC prompt, 3 million cycles, 1 MB card (SC-004) | 32.21 ms | 32.19 ms | none measured | 2% |
+| History on, 1.7 million cycles, 3 MB card (SC-005) | 18.70 ms | 19.39 ms | 3.6% slower | 5% |
+| Heat map on, 1 million cycles, 3 MB card (SC-008) | 24.15 ms | 24.49 ms | 1.3% slower | 2% |
+
+### History memory (SC-007)
+
+A program selected every bank of a 3 MB card in turn and wrote to each for 60 emulated seconds. The history used 12 MB of its 64 MB limit, and the oldest keyframe was 60 seconds back. A seek to an early keyframe took 2.3 ms, and the machine's state was identical after returning to the end.
+
+The limit is for the history only. The buffers that compress it are separate, and their size depends on the size of the machine's state. With a 3 MB card, the history and buffers reserve 171 MB, compared with 67 MB without a card.

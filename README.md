@@ -872,6 +872,14 @@ in Machine configuration, with 256 KB to 8 MB. It runs firmware written for Cass
 and //c Plus, choose 256 KB to 1 MB on the **Machine** tab, and the machine's
 ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
 
+A **RamWorks III** goes in the auxiliary slot of a //e or //e Enhanced, in place
+of the extended 80-column card. Pick it in the **Auxiliary** row of the **Slots**
+tab, with 256 KB to 3 MB. Programs written for a RamWorks use all of it. ProDOS
+needs a RamWorks RAM disk driver, and without one has the same 64 KB `/RAM` disk
+as with the extended 80-column card. The RamWorks is off by default, since a
+program that writes to `$C073` for another reason would switch memory banks. A
+//e can have a RamWorks and a memory expansion card.
+
 ### Clocks
 
 ProDOS dates your files from the PC's clock, through either of two devices:

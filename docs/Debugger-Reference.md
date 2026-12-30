@@ -1497,7 +1497,9 @@ BSAVE main.bin MAIN:0000:BFFF
 The word can be in any case. The Monitor and GSSquared modes separate it with
 a slash: `AUX/300.3FF`. A prefix works in the memory commands: dump, enter,
 move, compare, fill, search, `BLOAD`, `BSAVE` and the Monitor's examine,
-deposit, verify, `R` and `W`. `MAIN` and `AUX` cover `$0000-$BFFF`.
+deposit, verify, `R` and `W`. `MAIN` and `AUX` cover `$0000-$BFFF`. With a
+RamWorks, the `AUX` prefixes are for the bank selected with `$C073`. Its
+number is on the MMU panel.
 
 On a machine with a language card, `LC1:` and `LC2:` choose its RAM at
 `$D000-$FFFF` with bank 1 or bank 2 at `$D000-$DFFF`, whichever is switched
