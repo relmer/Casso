@@ -121,7 +121,7 @@ struct SettingsUiPrefs
     int                zramModel              = 0;
     int                zramKB                 = 0;
 
-    // //e family only: whether the auxiliary slot has a Premium SoftCard //e
+    // //e family only: whether the auxiliary slot has a Premium SoftCard IIe
     // and not the extended 80-column card. Saved as the machine document's
     // top-level "auxCard".
     bool               premiumSoftCard        = false;

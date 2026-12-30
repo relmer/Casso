@@ -268,7 +268,7 @@ public:
         Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"The current boot check's result");
 
         record.version = ThumbnailRecord::kVersion - 1;
-        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"From before the Premium SoftCard //e");
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"From before the Premium SoftCard IIe");
 
         record.version = ThumbnailRecord::kVersionNoZ80s - 1;
         record.reason.clear();

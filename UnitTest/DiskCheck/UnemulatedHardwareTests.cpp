@@ -138,7 +138,7 @@ public:
     }
 
 
-    //  CP/M for the Premium SoftCard //e, which goes in the auxiliary slot,
+    //  CP/M for the Premium SoftCard IIe, which goes in the auxiliary slot,
     //  doesn't run on a SoftCard or a Z-RAM.
     TEST_METHOD (IsPremiumSoftCardDisk_IsADiskWithThatCardsCpm)
     {

@@ -74,7 +74,7 @@ struct MachineRefs
     // The Z80 card, stepped in place of the 6502 while it has the bus.
     class ICoprocessor *          coprocessor      = nullptr;
 
-    // The Premium SoftCard //e, which runs after each 6502 instruction.
+    // The Premium SoftCard IIe, which runs after each 6502 instruction.
     class IParallelProcessor *    parallelProcessor = nullptr;
 
     // The $C800-$CFFF expansion space the slot cards share, created with the

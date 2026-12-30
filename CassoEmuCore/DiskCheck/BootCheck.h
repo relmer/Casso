@@ -28,7 +28,7 @@ public:
     //  after it for its Disk II with the 13-sector boot ROM,
     //  BootCheck::kHardDisk for the card --launch adds for a hard disk,
     //  with no image on it, BootCheck::kZ80Card for a Z-80 card, or
-    //  BootCheck::kPremiumCard for a Premium SoftCard //e. Fails with
+    //  BootCheck::kPremiumCard for a Premium SoftCard IIe. Fails with
     //  outError when the configuration or a ROM isn't installed.
     HRESULT           Build      (const std::string & machineId, std::string & outError);
 
@@ -43,7 +43,7 @@ public:
     static HRESULT  AddHardDiskCard (const std::string & machineId, const std::vector<fs::path> & searchPaths, MachineConfig & ioConfig, std::string & outError);
 
     //  The config with the Z-80 card for the end of the machine's id: a
-    //  Premium SoftCard //e, a Z-RAM II for a //c, or a SoftCard in slot 4. An
+    //  Premium SoftCard IIe, a Z-RAM II for a //c, or a SoftCard in slot 4. An
     //  id with none of them adds no card.
     static void     AddZ80Card (const std::string & machineId, MachineConfig & ioConfig);
 
@@ -100,7 +100,7 @@ public:
     static constexpr const char *  kThirteen    = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
     static constexpr const char *  kHardDisk    = "/hd";                  // after a machine's id, it has the card --launch adds for a hard disk
     static constexpr const char *  kZ80Card     = "/z80";                 // after a machine's id, it has a Z-80 card
-    static constexpr const char *  kPremiumCard = "/premium";             // after a //e's id, it has a Premium SoftCard //e
+    static constexpr const char *  kPremiumCard = "/premium";             // after a //e's id, it has a Premium SoftCard IIe
     static constexpr const char *  kRom13       = "Disk2_13Sector.rom";
     static constexpr const char *  kHdImage     = "probe.hdv";            // the hard disk's path in the placement; BootProbe attaches the image
 
@@ -118,7 +118,7 @@ public:
     //  A CP/M disk's machines, each with a Z-80 card, in order: the one the
     //  disk was captured from, the enhanced //e, and the //c, as some CP/M
     //  disks have a loader for one kind of card. A //c Plus has no such card.
-    //  CP/M for the Premium SoftCard //e runs only on a //e with that card.
+    //  CP/M for the Premium SoftCard IIe runs only on a //e with that card.
     static std::vector<std::string>  GetCpmMachines (const std::string & capturedFrom, bool isPremium = false);
 
     //  Whether an image is a WOZ whose boot sector format is 13-sector.

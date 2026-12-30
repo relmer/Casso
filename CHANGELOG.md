@@ -23,17 +23,19 @@ Entries before versioning was introduced use dates only.
 - GH #65: Add the Microsoft SoftCard to the Slots tab for the ][, ][+, and
   //e. CP/M boots from a CP/M disk and runs programs such as WordStar and
   Turbo Pascal.
-- Add the Microsoft Premium SoftCard //e to the //e's Machine tab in Settings.
-  It runs CP/M from the auxiliary slot.
+- Add the Microsoft Premium SoftCard IIe to the Slots tab for the //e. It runs
+  CP/M from the auxiliary slot.
 - Add the Applied Engineering Z-RAM II and Z-RAM Ultra boards to the //c's
   Machine tab in Settings. The Z-RAM II and Ultra 3 run CP/M, the Ultra 2 and
   3 have a clock, and each adds 256 KB to 960 KB of memory.
 - Print from CP/M to the parallel printer card.
+- Shrink the Machine configuration window when the machine picked in it has
+  fewer options.
 
 #### Casso Explorer
 
 - Boot CP/M disks for their thumbnails and boot results, on an Apple with a
-  SoftCard, a Premium SoftCard //e, or a Z-RAM.
+  SoftCard, a Premium SoftCard IIe, or a Z-RAM.
 - Mark CP/M data disks as not bootable without booting them.
 - Add a registry setting that stops the walkthroughs in Casso Explorer and the
   debugger from opening by themselves in any build. The command is in the

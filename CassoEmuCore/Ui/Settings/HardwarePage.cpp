@@ -41,13 +41,6 @@ static constexpr wchar_t s_kMouseLabel[]         = L"Mouse";
 // Label of the synthetic node for the no-slot clock, routed to SetNoSlotClock.
 static constexpr wchar_t s_kNoSlotClockLabel[]    = L"No-slot clock";
 
-//  The auxiliary slot list's choices, in order: the Premium SoftCard //e is 1.
-static constexpr const wchar_t  * s_kAuxSlotChoices[] =
-{
-    L"Extended 80-column card",
-    L"Premium SoftCard //e (Z-80)",
-};
-
 //  The Z-RAM list's choices, in order.
 struct ZRamChoice
 {
@@ -198,8 +191,6 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_memoryLabel);
     Adopt (m_memoryDropdown);
-    Adopt (m_auxSlotLabel);
-    Adopt (m_auxSlotDropdown);
     Adopt (m_zramLabel);
     Adopt (m_zramDropdown);
     Adopt (m_zramSizeLabel);
@@ -468,21 +459,6 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         y += rowHeight + sectionGap;
     }
 
-    // The card in a //e's auxiliary slot, in a box wide enough for its longest
-    // choice.
-    m_auxSlotLabel.SetText       (L"Auxiliary slot:");
-    m_auxSlotLabel.SetVisible    (m_showAuxSlot);
-    m_auxSlotDropdown.SetVisible (m_showAuxSlot);
-    m_auxSlotLabel.Layout        (m_auxSlotLabel.GetBounds(), scaler);
-    m_auxSlotDropdown.Layout     (m_auxSlotDropdown.GetBounds(), scaler);
-
-    if (m_showAuxSlot)
-    {
-        m_auxSlotLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-        m_auxSlotDropdown.SetRect (MakeRect (controlsX, y, std::max (dropWidth, m_auxSlotDropdown.GetWidthForItemsPx()), rowHeight));
-        y += rowHeight + sectionGap;
-    }
-
     // A //c's Z-RAM, in a box wide enough for its longest choice, and its size.
     m_zramLabel.SetText           (L"Z-RAM:");
     m_zramLabel.SetVisible        (m_showZRam);
@@ -622,7 +598,6 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     }
 
     m_memoryDropdown.SetPopupHost   (host);
-    m_auxSlotDropdown.SetPopupHost  (host);
     m_zramDropdown.SetPopupHost     (host);
     m_zramSizeDropdown.SetPopupHost (host);
 }
@@ -761,7 +736,6 @@ void HardwarePage::Rebuild()
 
         RebuildRunningCards();
         RebuildMemory      (*state);
-        RebuildAuxSlot     (*state);
         RebuildZRam        (*state);
 
         ShowClockSpeeds();
@@ -1195,42 +1169,6 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::RebuildAuxSlot
-//
-//  The card in the //e's auxiliary slot.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::RebuildAuxSlot (SettingsPanelState & state)
-{
-    std::vector<std::wstring>  labels (std::begin (s_kAuxSlotChoices), std::end (s_kAuxSlotChoices));
-    bool                       show   = state.IsAuxSlotAvailable();
-
-
-
-    m_auxSlotDropdown.SetItems    (labels);
-    m_auxSlotDropdown.SetSelected (state.GetPrefs().premiumSoftCard ? 1 : 0);
-    m_auxSlotDropdown.SetSelect   ([statePtr = &state] (int choice)
-    {
-        if (choice >= 0 && choice < (int) std::size (s_kAuxSlotChoices))
-        {
-            statePtr->SetPremiumSoftCard (choice == 1);
-        }
-    });
-
-    if (show != m_showAuxSlot)
-    {
-        m_showAuxSlot = show;
-        SetRect (m_baseRect, m_scaler);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::RebuildZRam
 //
 //  The //c's Z-RAM boards, after None. A choice updates the memory expansion
@@ -1361,6 +1299,7 @@ void HardwarePage::SetRunningCardChanges (
 void HardwarePage::RebuildRunningCards()
 {
     constexpr const char *          kpszSlotPlace    = "Slot ";
+    constexpr const char *          kpszAuxPlace     = "Auxiliary slot";
     bool                            isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
     bool                            hasSlotsTab      = m_state != nullptr && !m_state->GetMachineInfo().supportsExternalDrive;
     bool                            isNoticeShown    = isRunningMachine && !m_runningChanges.empty();
@@ -1372,7 +1311,9 @@ void HardwarePage::RebuildRunningCards()
 
     for (const MachineCardChange & change : m_runningChanges)
     {
-        if (isRunningMachine && !(hasSlotsTab && change.place.starts_with (kpszSlotPlace)))
+        bool  isSlot = change.place.starts_with (kpszSlotPlace) || change.place == kpszAuxPlace;
+
+        if (isRunningMachine && !(hasSlotsTab && isSlot))
         {
             rows.push_back (change);
         }

@@ -877,13 +877,13 @@ ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
 CP/M needs a Z-80, and Casso has three ways to add one:
 
 - The **Microsoft SoftCard** for the ][, ][+, and //e. Put it in a slot on the
-  **Slots** tab in Settings.
-- The Microsoft **Premium SoftCard //e** for the //e. Choose it for the
-  auxiliary slot on the **Machine** tab.
+  **Slots** tab in Machine configuration.
+- The Microsoft **Premium SoftCard IIe** for the //e. Choose it for the
+  auxiliary slot, below slot 7 on the **Slots** tab.
 - An Applied Engineering **Z-RAM** board for the //c. Choose a **Z-RAM II** or
   a **Z-RAM Ultra 3** on the **Machine** tab.
 
-Boot a CP/M disk and CP/M starts at its `A>` prompt. The Premium SoftCard //e
+Boot a CP/M disk and CP/M starts at its `A>` prompt. The Premium SoftCard IIe
 needs the CP/M that Microsoft made for it. WordStar, Turbo Pascal,
 and Microsoft BASIC run, and CP/M prints to the parallel printer card. The
 Z-RAM boards also add 256 KB to 960 KB of memory, which CP/AM uses as a RAM

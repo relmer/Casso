@@ -18,7 +18,7 @@ A Z-RAM Ultra is two keys on a //c machine:
 - `zramKB`: read only when the model isn't 0. Missing means 256.
 - A file written before this feature has neither key and no `softcard` entry, and loads with no Z80.
 
-A Premium SoftCard //e is one key on a //e machine:
+A Premium SoftCard IIe is one key on a //e machine:
 
 ```json
 { "auxCard": "premium-softcard" }
@@ -38,8 +38,10 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 | //c Machine tab | Choices | "None", "Z-RAM II (memory, Z-80)", "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z-80)" |
 | //c Machine tab | Drop-down label | "Z-RAM size" |
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
-| //e Machine tab | Drop-down label | "Auxiliary slot" (proposed) |
-| //e Machine tab | Choices | "Extended 80-column card", "Premium SoftCard //e (Z-80)" (proposed) |
+| //e Slots tab | Row label, after slot 7 | "Auxiliary" (proposed) |
+| //e Slots tab | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z-80)" (proposed) |
+| //e Slots tab | Note, with Apple's card | "The auxiliary slot is a separate connector on the //e's main board. Apple's extended 80-column card goes in it, with 64K of RAM and the 80-column display." (proposed) |
+| //e Slots tab | Note, with the Premium SoftCard | "This card replaces Apple's 80-column card in the auxiliary slot. It has the same 64K of RAM and 80-column display, and a Z-80 that runs CP/M." (proposed) |
 
 The size list is hidden while no model is selected, and it is in the tab order only while visible. While a model is selected, the memory expansion card's list is set to none and disabled, because a real //c has room for one of the two boards (FR-033). A file with both loads with the Z-RAM Ultra alone. A change offers the same restart as any other hardware change.
 
@@ -47,7 +49,7 @@ The size list is hidden while no model is selected, and it is in the tab order o
 
 A CP/M system disk is booted on machines that have a Z80 card: the machine it was captured from, an enhanced //e, and a //c. A disk whose sectors can't be read is booted without a card first, and then with one if its loader prints that it found no card. `BootProbe::kpszNoZ80` is the reason only when no such machine could be built.
 
-A disk with CP/M for Microsoft's Premium SoftCard //e is booted on an enhanced //e with that card.
+A disk with CP/M for Microsoft's Premium SoftCard IIe is booted on an enhanced //e with that card.
 
 The owner approved these strings on 2026-12-30, apart from the ones marked as proposed.
 

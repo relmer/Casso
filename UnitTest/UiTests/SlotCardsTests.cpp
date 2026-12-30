@@ -851,6 +851,100 @@ public:
     }
 
 
+    //  Both //e models have a row for the auxiliary slot, after slot 7. The
+    //  row is a tab stop, and a pick in it takes a restart.
+    TEST_METHOD (Page_AuxiliarySlotTakesThePremiumSoftCard)
+    {
+        JsonValue  machine = Parse (kMachineJson);
+
+
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  st;
+            SlotsPage           page;
+            DxuiDpiScaler       scaler;
+            DxuiComboBox      & box = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+            AssertSucceeded (st.LoadFromMachine (machineId, machine, machine));
+            page.SetState (&st);
+            page.Layout   (RECT { 0, 0, 760, 700 }, scaler);
+
+            Assert::IsTrue   (box.IsVisible());
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, box.GetTabIndex());
+            Assert::IsTrue   (box.GetBounds().top >= page.GetSlotDropdown (SlotsPage::kLastSlot).GetBounds().bottom, L"below slot 7");
+            Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+
+            box.OnFocusChanged (true);
+            Assert::AreEqual ((int) SlotsPage::kAuxSlot, page.GetSelectedSlot());
+            Assert::IsTrue   (page.GetPromptText().find (L"main board") != std::wstring::npos, page.GetPromptText().c_str());
+
+            page.ChooseCard (1);
+            Assert::IsTrue   (st.GetPrefs().premiumSoftCard);
+            Assert::IsTrue   (st.RequiresReset());
+            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe (Z-80)"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::IsTrue   (page.GetPromptText().find (L"CP/M") != std::wstring::npos, page.GetPromptText().c_str());
+
+            page.ChooseCard (0);
+            Assert::IsFalse  (st.GetPrefs().premiumSoftCard);
+            Assert::IsFalse  (st.RequiresReset());
+        }
+    }
+
+
+    //  A machine picked while the auxiliary slot's row is selected can have no
+    //  such row. It is hidden then, and slot 1 is selected.
+    TEST_METHOD (Page_AuxiliarySlotIsHiddenOnOtherMachines)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 height  = 0;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.Layout     (RECT { 0, 0, 760, 100 }, scaler);
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        height = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.Rebuild();
+
+        Assert::IsFalse  (page.GetSlotDropdown (SlotsPage::kAuxSlot).IsVisible());
+        Assert::AreEqual (1, page.GetSelectedSlot());
+        Assert::IsFalse  (page.GetSlotDropdown (1).IsQuiet());
+        Assert::IsTrue   (page.GetContentHeightPx() < height, L"the page is a row shorter");
+
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::AreEqual ((int) SlotsPage::kLastSlot, page.GetSelectedSlot());
+    }
+
+
+    //  The auxiliary slot lists a running card that differs from settings,
+    //  until a card is picked for it.
+    TEST_METHOD (Page_AuxiliarySlotListsItsRunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        DxuiComboBox      & box     = page.GetSlotDropdown (SlotsPage::kAuxSlot);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z-80)", "Extended 80-column card" } });
+        page.SelectSlot (SlotsPage::kAuxSlot);
+        Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"Microsoft Premium SoftCard IIe"));
+
+        page.ChooseCard (0);
+        Assert::AreEqual (std::wstring (L"Extended 80-column card"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+    }
+
+
     //  Only the selected slot's card is drawn as a dropdown. A click on
     //  another slot's card selects that slot and focuses its dropdown
     //  without opening it.

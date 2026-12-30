@@ -19,7 +19,7 @@ class Prng;
 //
 //  PremiumSoftCard
 //
-//  The Microsoft Premium SoftCard //e, a card for the auxiliary slot with a
+//  The Microsoft Premium SoftCard IIe, a card for the auxiliary slot with a
 //  Z80B, 64 KB, and an 80-column display. The 64 KB is the //e's auxiliary
 //  memory. Until a program writes to $C07E, the //e works as it does with
 //  Apple's extended 80-column card.

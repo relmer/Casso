@@ -15,6 +15,9 @@
 //  The Z-RAM models' device types, by the numbers in the machine document.
 static constexpr const char  * s_kZRamDevices[] = { "", "zram-ultra-1", "zram-ultra-2", "zram-ultra-3", "zram-2" };
 
+//  The key of a //e's auxiliary slot among a machine's places.
+static constexpr const char  * s_kpszAuxSlotPlace = "auxSlot";
+
 
 
 
@@ -199,8 +202,8 @@ HRESULT MachineCards::Compare (
         }
 
         change.place   = place.label;
-        change.saved   = Describe (*savedEntry);
-        change.current = Describe (*currentEntry);
+        change.saved   = DescribePlace (place, *savedEntry);
+        change.current = DescribePlace (place, *currentEntry);
 
         if (change.saved == change.current)
         {
@@ -329,8 +332,8 @@ HRESULT MachineCards::Merge (
         if (userText != baseText && stockText != baseText && stockText != userText)
         {
             conflict.place = place.label;
-            conflict.user  = Describe (userPlace  != nullptr ? userPlace->entry  : none);
-            conflict.stock = Describe (stockPlace != nullptr ? stockPlace->entry : none);
+            conflict.user  = DescribePlace (place, userPlace  != nullptr ? userPlace->entry  : none);
+            conflict.stock = DescribePlace (place, stockPlace != nullptr ? stockPlace->entry : none);
 
             if (conflict.user == conflict.stock)
             {
@@ -570,7 +573,7 @@ void MachineCards::AddBoards (const JsonValue & root, std::vector<Place> & ioPla
     if (hasAux)
     {
         place.order   = kFirstBoardOrder;
-        place.key     = "auxSlot";
+        place.key     = s_kpszAuxSlotPlace;
         place.label   = "Auxiliary slot";
         place.entry   = JsonValue (Entries { { "device",       JsonValue (auxCard) } });
         place.listing = JsonValue (Entries { { kpszAuxCardKey, JsonValue (auxCard) } });
@@ -663,6 +666,29 @@ std::string MachineCards::GetComparedText (const JsonValue & entry)
 
 Error:
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::DescribePlace
+//
+//  A //e's auxiliary slot with no card in the machine document has Apple's
+//  card, so it isn't empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::DescribePlace (const Place & place, const JsonValue & entry)
+{
+    constexpr const char *  kpszAppleCard = "extended-80-column";
+    bool                    isAppleCard   = place.key == s_kpszAuxSlotPlace && entry.GetType() != JsonType::Object;
+
+
+
+    return isAppleCard ? GetDeviceName (kpszAppleCard) : Describe (entry);
 }
 
 

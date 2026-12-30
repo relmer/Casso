@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  PremiumSoftCardTests
 //
-//  The Microsoft Premium SoftCard //e in the auxiliary slot.
+//  The Microsoft Premium SoftCard IIe in the auxiliary slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -176,7 +176,7 @@
 
 ---
 
-## Phase 10: User Story 7 - Premium SoftCard //e (P2)
+## Phase 10: User Story 7 - Premium SoftCard IIe (P2)
 
 **Goal**: CP/M 2.25 boots on a //e with the card.
 
@@ -189,7 +189,7 @@
 - [X] T072 [US7] Add machine key `auxCard` to `MachineConfig`, build the card in `MachineBuilder` for the //e and the enhanced //e, and set the bus's I/O observer in `MachineHost`
 - [X] T073 [US7] Boot a disk that `UnemulatedHardware::IsPremiumSoftCardDisk` accepts on an enhanced //e with the card in `BootCheck`, remove `BootProbe::kpszNoPremiumSoftCard`, make `ThumbnailRecord::kVersion` 4, and update the tests in `UnitTest/DiskCheck/`
 - [X] T074 [US7] Add an on-demand test to `ScenarioTests/CpmBootTests.cpp` that boots the owner's WordStar disk to `A>`, lists its directory, and starts WordStar
-- [X] T075 [US7] Add the auxiliary slot list to the //e's Machine tab in `HardwarePage`, `SettingsPanelState`, and `SettingsJson`, with tests in `UnitTest/UiTests/`, and send the owner the labels for approval (FR-037, FR-038)
+- [X] T075 [US7] Add the auxiliary slot row to the //e's Slots tab in `SlotsPage`, `SettingsPanelState`, and `SettingsJson`, with tests in `UnitTest/UiTests/`, and send the owner the labels for approval (FR-037, FR-038)
 - [X] T076 [US7] Update `CHANGELOG.md` and `README.md`
 
 **Checkpoint**: Commit.
@@ -206,7 +206,7 @@
 - [ ] T078 [P] [US8] Add the Z80 disassembler to `CassoCore/Z80/`, with tests in `UnitTest/Z80/` over every opcode (FR-057, FR-069)
 - [ ] T079 [US8] Add the current processor and the Z80's registers and memory space to the debug target and the console, with tests in `UnitTest/Debugger/` (FR-058 to FR-060)
 - [ ] T080 [US8] Add the processor to breakpoints and to the stop hook in `MachineRunner`, and to memory breakpoints' stops, with tests on each card (FR-061, FR-062)
-- [ ] T081 [US8] Add the steps for Z80 code, with tests across a control change and on a Premium SoftCard //e (FR-063 to FR-065)
+- [ ] T081 [US8] Add the steps for Z80 code, with tests across a control change and on a Premium SoftCard IIe (FR-063 to FR-065)
 - [ ] T082 [US8] Add Z80 instructions to the trace and its lookahead, with a test that the order is the one the processors ran in (FR-066)
 - [ ] T083 [US8] Add tests for step back, reverse run, and moving the history through Z80 code, and fix what fails (FR-067)
 - [ ] T084 [US8] Change the Disassembly, Registers, Stack, and Flags panes to the current processor, add the control that changes it, with keyboard access, and send the owner the labels for approval (FR-037, FR-038, FR-058, FR-059, FR-068)
@@ -228,7 +228,7 @@
 - Phase 8 needs Phases 3 and 4. T055 and T056 need Phases 6 and 7.
 - Phase 9 needs the branch to be based on `Debugger`. The feature then can't go to master before `Debugger` does.
 - Phase 11 needs T061 and T062. T078 needs neither. T067 and T084 both change the debugger window, so one follows the other.
-- Phase 10 needs Phase 2. T062 and T066 in Phase 9 include the Premium SoftCard //e once Phase 10 is done.
+- Phase 10 needs Phase 2. T062 and T066 in Phase 9 include the Premium SoftCard IIe once Phase 10 is done.
 
 ## Parallel opportunities
 

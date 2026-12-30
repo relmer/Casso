@@ -154,6 +154,7 @@ private:
     static const Place  * FindPlace       (const std::vector<Place> & places, const std::string & key);
     static std::string    GetComparedText (const JsonValue & entry);
     static std::string    Describe        (const JsonValue & entry);
+    static std::string    DescribePlace   (const Place & place, const JsonValue & entry);
     static void           AddDevices      (const JsonValue & ports, std::vector<std::string> & ioNames);
     static std::string    GetDeviceName   (const std::string & device);
     static JsonValue      WriteSlot       (const SlotConfig & slot);

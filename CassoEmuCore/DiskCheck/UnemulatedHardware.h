@@ -25,7 +25,7 @@
 //  A CP/M disk needs a Z-80 card, which Casso emulates, so the boot check
 //  builds machines that have one for it. It is found here from a CP/M
 //  directory on track 3, and CP/M's name in the system on tracks 0 to 2. The
-//  CP/M for the Premium SoftCard //e doesn't run on another Z-80 card.
+//  CP/M for the Premium SoftCard IIe doesn't run on another Z-80 card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,7 +52,7 @@ public:
     static bool         IsCpmSystem (const std::vector<Byte> & sectors);
 
     //  Whether the disk, as BootImage::GetDisk returns it, has the CP/M for
-    //  the Premium SoftCard //e; false for one whose sectors can't be read.
+    //  the Premium SoftCard IIe; false for one whose sectors can't be read.
     static bool         IsPremiumSoftCardDisk (const std::vector<Byte> & disk, DiskFormat format);
 
     //  Whether a ProDOS volume boots the GS/OS loader, which stops on a

@@ -32,7 +32,7 @@ The owner's decisions:
 
 ### Session 2026-12-30
 
-- Q: Is the Premium SoftCard //e in scope? → A: Yes. The owner's WordStar and FORTRAN-80 disks have its CP/M, so the owner added the card (User Story 7).
+- Q: Is the Premium SoftCard IIe in scope? → A: Yes. The owner's WordStar and FORTRAN-80 disks have its CP/M, so the owner added the card (User Story 7).
 - Q: Which branch is the feature based on? → A: `Debugger`, because Z80 code has to be debuggable. Z80 debugging is now in this spec (User Story 8). `claude/z80-cpm-1d4c01` has the cards on master, without the debugger.
 - Q: What is the tip for a second SoftCard? → A: "Only one SoftCard can be installed." The card works in any free slot, so the tip doesn't mention one.
 
@@ -137,9 +137,9 @@ A developer runs the Z80 test suite and gets a pass or a list of failing instruc
 3. **Given** the exerciser for all flags, **When** it runs to the end, **Then** every group reports OK.
 4. **Given** a missing vector file, **When** the suite runs, **Then** it fails and doesn't report a pass.
 
-### User Story 7 - Boot CP/M on a Premium SoftCard //e (Priority: P2)
+### User Story 7 - Boot CP/M on a Premium SoftCard IIe (Priority: P2)
 
-A user selects the Premium SoftCard //e for the auxiliary slot of a //e and restarts. A CP/M 2.25 disk for the card boots from slot 6 to the `A>` prompt in 80 columns, and `DIR` lists the disk's files. With any other disk the //e works as it does with an extended 80-column card.
+A user selects the Premium SoftCard IIe for the auxiliary slot of a //e and restarts. A CP/M 2.25 disk for the card boots from slot 6 to the `A>` prompt in 80 columns, and `DIR` lists the disk's files. With any other disk the //e works as it does with an extended 80-column card.
 
 **Why this priority**: Microsoft's WordStar and FORTRAN-80 packages for the //e came with this card's CP/M, and no other card runs it.
 
@@ -167,7 +167,7 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 3. **Given** the Z80 stopped at a `CALL`, **When** the user steps over, **Then** the machine stops at the instruction after it, also when the 6502 ran during the call.
 4. **Given** the Z80 stopped at the write that passes control, **When** the user steps, **Then** the machine stops at the 6502's next instruction, and the panes change to the 6502.
 5. **Given** history is on, **When** the user steps back from Z80 code, **Then** the registers, memory, and disassembly are those of the moment before.
-6. **Given** a Premium SoftCard //e, where both processors run, **When** the Z80 stops at a breakpoint, **Then** the 6502 stops too, and the user can change the panes to either one.
+6. **Given** a Premium SoftCard IIe, where both processors run, **When** the Z80 stops at a breakpoint, **Then** the 6502 stops too, and the user can change the panes to either one.
 
 ### Edge Cases
 
@@ -183,9 +183,9 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - A reset on a //c with a bank other than 0 selected: the bank register doesn't change, as the manual warns.
 - A settings file has a Z-RAM Ultra size that the model can't have: the nearest smaller size is used.
 - The debugger is open while the Z80 runs: see FR-034.
-- On a Premium SoftCard //e, the 6502 reads auxiliary memory while the Z80 runs: the read returns the Z80's I register, except in the text page.
-- On a Premium SoftCard //e, the Z80 executes `HALT`: the card has no interrupt line, so the Z80 stays halted until the 6502 resets it through the register. The 6502 runs throughout.
-- A //e has a Premium SoftCard //e and a SoftCard in a slot: both work. Each Z80 follows the rules of the card it is on.
+- On a Premium SoftCard IIe, the 6502 reads auxiliary memory while the Z80 runs: the read returns the Z80's I register, except in the text page.
+- On a Premium SoftCard IIe, the Z80 executes `HALT`: the card has no interrupt line, so the Z80 stays halted until the 6502 resets it through the register. The 6502 runs throughout.
+- A //e has a Premium SoftCard IIe and a SoftCard in a slot: both work. Each Z80 follows the rules of the card it is on.
 
 ## Requirements *(mandatory)*
 
@@ -252,9 +252,9 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **FR-032**: The Z80 on the Z-RAM II and on Ultra 3 MUST pass control and translate addresses as the SoftCard does. Each board's control page and Z80 rate MUST be one constant in the code (see Sources and Unknowns). The Z-RAM II's constants MUST be the values measured on the owner's //c, once measured.
 - **FR-033**: The Z-RAM Ultra and the //c's memory expansion card MUST be separate settings, and a //c MUST have at most one of them. Selecting a Z-RAM Ultra model MUST set the memory expansion card to none and disable its list. A settings file with both MUST load with the Z-RAM Ultra alone.
 
-#### Premium SoftCard //e
+#### Premium SoftCard IIe
 
-- **FR-045**: The //e and the enhanced //e MUST offer the Premium SoftCard //e for the auxiliary slot, in place of the extended 80-column card. It MUST be off by default. No other machine offers it.
+- **FR-045**: The //e and the enhanced //e MUST offer the Premium SoftCard IIe for the auxiliary slot, in place of the extended 80-column card. It MUST be off by default. No other machine offers it.
 - **FR-046**: For a program that doesn't write to $C07E, auxiliary memory, 80-column text, and double hi-res on a //e with the card MUST work as on a //e with an extended 80-column card.
 - **FR-047**: A 6502 write to $C07E MUST set the card's control register, and MUST also do what the write does on a //e without the card. A read of $C07E MUST return what a //e without the card returns. In the register:
   - Bit 0 clear MUST reset the Z80, so that it starts at address 0.
@@ -280,12 +280,12 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **FR-057**: Casso MUST disassemble every Z80 instruction, documented and undocumented, in Zilog's mnemonics, with its bytes and its length.
 - **FR-058**: The debugger MUST have a current processor. It is the one that has control when the machine stops, and the user MUST be able to change it. On a machine with no Z80 card there is no choice to make and no control for it.
 - **FR-059**: The Disassembly, Registers, Stack, and Flags views MUST be those of the current processor. The Z80's registers are AF, BC, DE, HL, their alternates, IX, IY, SP, PC, I, R, the interrupt mode, IFF1, and IFF2, and each MUST be editable where the 6502's are.
-- **FR-060**: An address in a Z80 view MUST be the Z80's. The memory panes and the console MUST have a memory space for Z80 addresses, translated as the card translates it. On a Premium SoftCard //e it is the card's 64 KB.
+- **FR-060**: An address in a Z80 view MUST be the Z80's. The memory panes and the console MUST have a memory space for Z80 addresses, translated as the card translates it. On a Premium SoftCard IIe it is the card's 64 KB.
 - **FR-061**: A breakpoint MUST be for one processor. A Z80 breakpoint MUST stop the machine before the Z80 executes the instruction at its address, and its condition and actions MUST be able to use the Z80's registers. A saved breakpoint with no processor is the 6502's.
 - **FR-062**: A memory breakpoint MUST stop the machine for an access by either processor, and the stop MUST indicate which one it was. One that is set at a Z80 address is at the Apple address that the card translates it to.
 - **FR-063**: Step into, step over, step out, and run to cursor MUST work on Z80 code. A step over a `CALL`, an `RST`, or a repeating block instruction MUST stop at the instruction after it. A 6502 turn during a step over or out MUST NOT end it.
 - **FR-064**: A step over the instruction that passes control MUST run the other processor's turn and stop when control returns. A step into it MUST stop at the other processor's next instruction.
-- **FR-065**: On a Premium SoftCard //e, a step MUST execute one instruction of the current processor, and the other processor MUST advance by the time it took.
+- **FR-065**: On a Premium SoftCard IIe, a step MUST execute one instruction of the current processor, and the other processor MUST advance by the time it took.
 - **FR-066**: The trace MUST have the Z80's instructions with its registers, in the order the two processors ran.
 - **FR-067**: Step back, reverse run, and moving the history MUST work through Z80 code.
 - **FR-068**: Where a view is only for 6502 programs, such as Applesoft BASIC or C source, it MUST be empty or as it is for a 6502 stop outside such a program. It MUST NOT have values made from Z80 memory.
@@ -320,7 +320,7 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **SC-004**: On each card, the first menu or prompt of at least one of WordStar, dBASE II, and Turbo Pascal appears.
 - **SC-005**: At each Z-RAM Ultra size, the manual's bank-finding routine reports the banks in the manual's chart.
 - **SC-006**: With no Z80 card, every existing suite passes and the 6502's speed at full throttle is within 2% of the speed measured before the change.
-- **SC-008**: A CP/M 2.25 disk for the Premium SoftCard //e boots to `A>` on a //e with the card, and WordStar's first menu appears.
+- **SC-008**: A CP/M 2.25 disk for the Premium SoftCard IIe boots to `A>` on a //e with the card, and WordStar's first menu appears.
 - **SC-009**: With a Z80 breakpoint at $0100, each program on the stock CP/M 2.23 disk stops at its first instruction, with its disassembly and registers in the panes.
 - **SC-007**: Each stock disk boots to `A>` within 30 seconds of emulated time.
 
@@ -370,10 +370,10 @@ This is a clean-room implementation. No other emulator's source was read for it,
 - **What the Z80's I/O port instructions do on either card.** Neither manual mentions ports. FR-016 is an assumption.
 - **What an unpopulated Z-RAM Ultra bank returns.** The manual's routine works whether such a bank is empty or repeats another bank. The edge case above is an assumption.
 - **Whether a Z-RAM Ultra and Apple's //c memory expansion card fit in one //c.** The Z-RAM Ultra plugs into the CPU and MMU sockets and lies under the keyboard, where Apple's card also goes. No source has the two together, so FR-033 allows one or the other.
-- **The Premium SoftCard //e's register bits other than 0, 2, and 6, and what a read of $C07E returns.** The disks' code uses values 0, 1, 4, 5, and $41, and doesn't use the result of a read.
-- **The Premium SoftCard //e's Z80 clock.** FR-049's 6 MHz is the Z80B's rating and three times the first SoftCard's rate. Wait states, if any, aren't in a source.
-- **Whether a reset changes the Premium SoftCard //e's register.** FR-053 follows from the auxiliary slot's signals, and no source has it directly.
-- **Whether the Premium SoftCard //e's display memory is separate from the 64 KB when no CP/M runs.** No program can observe the difference, because the Z80 is in reset then.
+- **The Premium SoftCard IIe's register bits other than 0, 2, and 6, and what a read of $C07E returns.** The disks' code uses values 0, 1, 4, 5, and $41, and doesn't use the result of a read.
+- **The Premium SoftCard IIe's Z80 clock.** FR-049's 6 MHz is the Z80B's rating and three times the first SoftCard's rate. Wait states, if any, aren't in a source.
+- **Whether a reset changes the Premium SoftCard IIe's register.** FR-053 follows from the auxiliary slot's signals, and no source has it directly.
+- **Whether the Premium SoftCard IIe's display memory is separate from the 64 KB when no CP/M runs.** No program can observe the difference, because the Z80 is in reset then.
 - **The 6502's one bus cycle after each Z80 opcode fetch** (the SoftCard's "6502 refresh") is not modeled. No software can observe it.
 
 ## Assumptions
