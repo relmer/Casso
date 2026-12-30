@@ -78,9 +78,9 @@ public:
 
     // The banks of an auxiliary memory board. Bank 0 is the machine's 64 KB,
     // which GetAuxBuffer returns and the video always comes from. `banks` lists
-    // the board's other numbers in ascending order. With any other number
-    // selected, reads return $FF and writes are dropped. A power cycle selects
-    // bank 0, and a reset doesn't change the bank.
+    // the board's other numbers. With any other number selected, reads return
+    // $FF and writes are dropped. A power cycle selects bank 0, and a reset
+    // doesn't change the bank.
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
 
@@ -106,10 +106,26 @@ public:
     // Every bank other than 0, one after the other.
     std::span<const Byte>  GetAuxBankRam () const { return m_bankRam; }
 
-    // Whether a byte is in one of the auxiliary banks, and whether it is where
-    // the accesses to a bank the board doesn't have go.
-    bool  IsAuxCell (const Byte * cell) const { return IsInside (m_auxRam, cell) || IsInside (m_bankRam, cell); }
-    bool  IsNoCell  (const Byte * cell) const { return IsInside (m_noRam,  cell) || IsInside (m_droppedRam, cell); }
+    // Whether a byte is in one of the auxiliary banks or the text page of a
+    // card's processor, and whether it is where the accesses go to a bank the
+    // board doesn't have or to memory that a card's processor is using.
+    bool  IsAuxCell (const Byte * cell) const { return IsInside (m_auxRam, cell) || IsInside (m_bankRam, cell) || IsUnderText (cell); }
+    bool  IsNoCell  (const Byte * cell) const { return IsInside (m_noRam, cell) || IsInside (m_droppedRam, cell) || IsInside (m_processorValue, cell); }
+
+    // A card in the auxiliary slot with a processor that uses the auxiliary
+    // memory. The language card's auxiliary RAM is then at $C000 of
+    // GetAuxBuffer, so that the buffer is the processor's 64 KB. `underText` is
+    // the card's, 1 KB for the processor's $0400-$07FF, where the buffer has
+    // the display's text page.
+    void  ConnectAuxProcessor  (Byte * underText);
+
+    // What the 6502 accesses at an auxiliary address outside the text page:
+    // with `isInverted`, the byte $8000 away, and with `isRunning`, `value` on
+    // every read and nothing on a write.
+    void  SetAuxProcessorState (bool isInverted, bool isRunning, Byte value);
+
+    // For a write the processor makes to GetAuxBuffer without the bus.
+    void  MarkAuxWritten       (Word address) { m_auxPages.MarkWritten (address); }
 
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
@@ -170,7 +186,13 @@ private:
     void            AddMapDiagnostics     (DiagnosticsSnapshot & snapshot) const;
     HRESULT         LoadClockState        (StateReader & reader);
     Byte          * FindAuxBank           (Byte bank);
+    bool            IsUnderText           (const Byte * cell) const;
     static bool     IsInside              (const vector<Byte> & ram, const Byte * cell);
+    void            MapProcessorPages     (int firstPage, int lastPage, Byte * readBank, Byte * writeBank);
+    Byte          * GetProcessorReadPage  (int page);
+    Byte          * GetProcessorWritePage (int page);
+    Byte          * GetProcessorPage      (int page);
+    void            BindProcessorMemory   ();
 
     // The pages of the board's memory in one chunk of a keyframe's save.
     static constexpr size_t  kBankChunkPages = 64;
@@ -194,6 +216,15 @@ private:
     Byte                 *   m_auxWrite        = nullptr;
     Byte                     m_auxBank         = 0;
     bool                     m_hasBankRegister = false;
+
+    // For a card with a processor in the auxiliary slot; m_underText is null
+    // with any other card. The 6502 reads m_processorValue while the processor
+    // runs. Every byte in it has the same value, and its size is the language
+    // card's window.
+    Byte                 *   m_underText          = nullptr;
+    vector<Byte>             m_processorValue;
+    bool                     m_isAuxInverted      = false;
+    bool                     m_isProcessorRunning = false;
 
     CxxxRomRouter            m_cxxxRouter;
 

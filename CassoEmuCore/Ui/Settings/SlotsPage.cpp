@@ -27,10 +27,11 @@ static constexpr int  s_kIndentDp       = 20;
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr LPCWSTR  s_kpszAuxSlotLabel     = L"Auxiliary:";
-static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. Apple's extended "
-                                                   L"80-column card goes in it, with 64K of RAM and the 80-column display.";
-static constexpr LPCWSTR  s_kpszRamWorksNote     = L"This card replaces Apple's 80-column card in the auxiliary slot. It has the same "
-                                                   L"80-column display, and more RAM for programs written to use it.";
+static constexpr LPCWSTR  s_kpszAuxSlotNote      = L"The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not "
+                                                   L"the cards for slots 1 to 7.";
+static constexpr LPCWSTR  s_kpszAuxCardNote      = L"The extended 80-column card adds 64K of RAM and the 80-column display.";
+static constexpr LPCWSTR  s_kpszPremiumCardNote  = L"The Premium SoftCard IIe adds the same 64K of RAM and 80-column display, plus a Z-80 for CP/M.";
+static constexpr LPCWSTR  s_kpszRamWorksNote     = L"The RamWorks III adds the same 80-column display, plus up to 3 MB of RAM for programs written to use it.";
 static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
 static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 
@@ -777,6 +778,7 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
     {
         { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
         { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
+        { kpszSoftCardDevice,                        L"Only one SoftCard can be installed."                                     },
     };
 
 
@@ -820,16 +822,19 @@ void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choi
 void SlotsPage::BuildAuxChoices (const std::string & device, std::vector<SlotCardChoice> & outChoices, int & outIndex)
 {
     SlotCardChoice  apple;
+    SlotCardChoice  premium;
     SlotCardChoice  ramWorks;
 
 
 
     apple.label     = Widen (DeviceDisplayNames::Get ("extended-80-column"));
+    premium.device  = kpszPremiumSoftCard;
+    premium.label   = Widen (DeviceDisplayNames::Get (kpszPremiumSoftCard));
     ramWorks.device = kpszRamWorksDevice;
     ramWorks.label  = Widen (DeviceDisplayNames::Get (kpszRamWorksDevice));
 
-    outChoices = { apple, ramWorks };
-    outIndex   = (device == ramWorks.device) ? 1 : 0;
+    outChoices = { apple, premium, ramWorks };
+    outIndex   = (device == ramWorks.device) ? 2 : (device == premium.device) ? 1 : 0;
 }
 
 
@@ -955,7 +960,7 @@ void SlotsPage::RebuildDetail()
 
     if (m_selectedSlot == kAuxSlot && m_prompt.empty())
     {
-        m_promptLabel.SetText (IsRamWorksSelected() ? s_kpszRamWorksNote : s_kpszAuxSlotNote);
+        m_promptLabel.SetText (std::format (L"{}\n\n{}", s_kpszAuxSlotNote, GetAuxCardNote()));
     }
 
     if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected() && !IsMemorySelected())
@@ -1847,6 +1852,35 @@ bool SlotsPage::IsMemorySelected() const
 
 
     return entry >= 0 && m_state->GetHardware()[(size_t) entry].type == kpszMemoryExpansionDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetAuxCardNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR SlotsPage::GetAuxCardNote() const
+{
+    const std::string  & device = m_state->GetPrefs().auxCard;
+    LPCWSTR              note   = s_kpszAuxCardNote;
+
+
+
+    if (device == kpszPremiumSoftCard)
+    {
+        note = s_kpszPremiumCardNote;
+    }
+    else if (device == kpszRamWorksDevice)
+    {
+        note = s_kpszRamWorksNote;
+    }
+
+    return note;
 }
 
 

@@ -27,6 +27,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/Z80Card.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
@@ -145,4 +146,5 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszMemoryExpansionDevice, MemoryExpansionCard::Create);
     registry.Register (kpszRamWorksDevice,     RamWorksCard::Create);
     registry.Register (kpszThunderClockDevice, ThunderClockCard::Create);
+    registry.Register (kpszSoftCardDevice,     Z80Card::Create);
 }

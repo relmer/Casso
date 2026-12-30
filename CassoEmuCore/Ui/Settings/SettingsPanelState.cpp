@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Apple2e/RamWorksCard.h"
 #include "SettingsPanelState.h"
@@ -135,6 +136,18 @@ HRESULT SettingsPanelState::LoadFromMachine (
     //  hardware tree needs was just put there.
     hr = SettingsJson::ExtractUiPrefs (m_mergedJson, m_original.prefs);
     CHR (hr);
+
+    //  Only a //c has the sockets for a Z-RAM, and one with a Z-RAM has no
+    //  room for the memory expansion.
+    if (!IsZRamAvailable())
+    {
+        m_original.prefs.zramModel = 0;
+        m_original.prefs.zramKB    = 0;
+    }
+    else if (m_original.prefs.zramModel != 0)
+    {
+        m_original.prefs.memoryExpansionKB = 0;
+    }
 
     if (!IsAuxSlotAvailable())
     {
@@ -392,6 +405,32 @@ void SettingsPanelState::SetAuxMemoryKB (int memoryKB)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetZRam
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetZRam (int model, int memoryKB)
+{
+    ZRam::Model  board = ZRam::GetModelFromNumber (model);
+
+
+
+    m_current.prefs.zramModel = (int) board;
+    m_current.prefs.zramKB    = 0;
+
+    if (board != ZRam::Model::kNone)
+    {
+        m_current.prefs.zramKB            = ZRam::GetNearestSizeKB (board, memoryKB);
+        m_current.prefs.memoryExpansionKB = 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
@@ -431,6 +470,8 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
     changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
+    changed = changed || m_original.prefs.zramModel         != m_current.prefs.zramModel;
+    changed = changed || m_original.prefs.zramKB            != m_current.prefs.zramKB;
     changed = changed || m_original.prefs.auxCard           != m_current.prefs.auxCard;
     changed = changed || m_original.prefs.auxMemoryKB       != m_current.prefs.auxMemoryKB;
 

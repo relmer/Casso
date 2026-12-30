@@ -115,6 +115,12 @@ struct SettingsUiPrefs
     // none. Saved as the machine document's top-level "memoryExpansionKB".
     int                memoryExpansionKB      = 0;
 
+    // //c only: the Z-RAM board, by ZRam::Model's number with 0 for none, and
+    // its size. Saved as the machine document's top-level "zramModel" and
+    // "zramKB".
+    int                zramModel              = 0;
+    int                zramKB                 = 0;
+
     // //e family only: the card in the auxiliary slot, empty for Apple's
     // extended 80-column card, and a RamWorks's size, 0 for any other card.
     // Saved as the machine document's top-level "auxCard" and "auxMemoryKB".
@@ -398,6 +404,11 @@ public:
     // restart.
     void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
+    // The Applied Engineering Z-RAM, which only a //c has the sockets for. A
+    // board uses the memory expansion's space, so selecting one sets the
+    // expansion to none. memoryKB is changed to a size the board was sold in.
+    void       SetZRam                  (int model, int memoryKB);
+    bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
     // The //e's auxiliary slot: a card's device type, or empty for Apple's
     // extended 80-column card. A RamWorks starts at its default size. A change
     // takes effect after a restart.

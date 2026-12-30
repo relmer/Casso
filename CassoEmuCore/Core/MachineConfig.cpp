@@ -1993,6 +1993,14 @@ HRESULT MachineConfigLoader::Load (
     hrMemory                    = root.GetInt (kpszMemoryExpansionKBKey, outConfig.memoryExpansionKB);
     IGNORE_RETURN_VALUE (hrMemory, S_OK);
 
+    outConfig.zramModel = 0;
+    hrMemory            = root.GetInt (kpszZRamModelKey, outConfig.zramModel);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+    outConfig.zramKB = 0;
+    hrMemory         = root.GetInt (kpszZRamKBKey, outConfig.zramKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
     outConfig.auxCard.clear();
     hrAuxCard = root.GetString (kpszAuxCardKey, outConfig.auxCard);
     IGNORE_RETURN_VALUE (hrAuxCard, S_OK);

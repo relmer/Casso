@@ -156,6 +156,7 @@ private:
     bool                 IsParallelSelected     () const;
     bool                 IsMemorySelected       () const;
     bool                 IsRamWorksSelected     () const;
+    LPCWSTR              GetAuxCardNote         () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);

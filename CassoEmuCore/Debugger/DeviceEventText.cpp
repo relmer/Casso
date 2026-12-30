@@ -514,7 +514,12 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
         return "Cassette";
 
     case IoEventKind::ClockRead:
-        return (entry.chip == IoEventLog::kThunderClock) ? "ThunderClock" : "No-Slot Clock";
+        switch (entry.chip)
+        {
+        case IoEventLog::kThunderClock:  return "ThunderClock";
+        case IoEventLog::kZRamClock:     return "Z-RAM Clock";
+        default:                         return "No-Slot Clock";
+        }
 
     default:
         return std::string();

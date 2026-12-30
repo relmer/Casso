@@ -138,7 +138,7 @@ public:
 
 
 
-        old.version = ThumbnailRecord::kVersion - 1;
+        old.version = ThumbnailRecord::kVersionNoZ80s - 1;
 
         AssertSucceeded (store.Store (rig.image, png, old));
         AssertSucceeded (store.Find (rig.image, found, read, isUserSet));

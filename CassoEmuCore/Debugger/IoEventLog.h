@@ -319,6 +319,7 @@ public:
     static constexpr Byte  kMouseUp      = 3;
     static constexpr Byte  kNoSlotClock  = 0;
     static constexpr Byte  kThunderClock = 1;
+    static constexpr Byte  kZRamClock    = 2;
 
     //  A network entry's `chip` for a register of the whole chip.
     static constexpr Byte  kNoSocket     = 0xFF;

@@ -76,13 +76,14 @@ public:
     void SetMmu       (IMmu * mmu) { m_mmu = mmu; }
 
     // The RAM banks, main or aux, for the debugger to tell them apart: bank 1
-    // and bank 2 of $D000-$DFFF, and the high RAM of $E000-$FFFF.
-    const Byte * GetBank1   (bool isAux) const { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
-    const Byte * GetBank2   (bool isAux) const { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
-    const Byte * GetHighRam (bool isAux) const { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
-    Byte       * GetBank1   (bool isAux)       { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
-    Byte       * GetBank2   (bool isAux)       { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
-    Byte       * GetHighRam (bool isAux)       { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
+    // and bank 2 of $D000-$DFFF, and the high RAM of $E000-$FFFF. The aux ones
+    // are SetAuxHome's, if it was called.
+    const Byte * GetBank1   (bool isAux) const { return isAux ? GetAuxBank (0,               m_ramBank1Aux) : m_ramBank1Main.data(); }
+    const Byte * GetBank2   (bool isAux) const { return isAux ? GetAuxBank (kAuxBank2Offset, m_ramBank2Aux) : m_ramBank2Main.data(); }
+    const Byte * GetHighRam (bool isAux) const { return isAux ? GetAuxBank (kAuxHighOffset,  m_ramAuxHigh)  : m_ramMainHigh.data();  }
+    Byte       * GetBank1   (bool isAux)       { return isAux ? GetAuxBank (0,               m_ramBank1Aux) : m_ramBank1Main.data(); }
+    Byte       * GetBank2   (bool isAux)       { return isAux ? GetAuxBank (kAuxBank2Offset, m_ramBank2Aux) : m_ramBank2Main.data(); }
+    Byte       * GetHighRam (bool isAux)       { return isAux ? GetAuxBank (kAuxHighOffset,  m_ramAuxHigh)  : m_ramMainHigh.data();  }
 
     // The RAM byte a write to address in the window lands on now; null when
     // the card is write-protected or the address is outside the window.
@@ -114,6 +115,11 @@ public:
 
     void SelectAuxRam (Byte * ram, bool isWritable);
 
+    // Where the auxiliary side's RAM is on a machine where it isn't in this
+    // card, in SelectAuxRam's layout. What the 6502 accesses can be other
+    // memory at times.
+    void SetAuxHome   (Byte * ram) { m_auxHome = ram; }
+
     void SoftReset    ();
     void PowerCycle   (Prng & prng) override;
 
@@ -140,6 +146,9 @@ private:
     void    MarkAllWritten ();
     bool    IsAuxSelected  () const;
 
+    const Byte  * GetAuxBank (size_t offset, const vector<Byte> & builtIn) const { return (m_auxHome != nullptr) ? m_auxHome + offset : builtIn.data(); }
+    Byte        * GetAuxBank (size_t offset, vector<Byte> & builtIn)             { return (m_auxHome != nullptr) ? m_auxHome + offset : builtIn.data(); }
+
     MemoryBus &    m_bus;
 
     vector<Byte>   m_ramBank1Main;
@@ -160,6 +169,7 @@ private:
     RamPages       m_bank2AuxPages;
     RamPages       m_auxHighPages;
     Byte *         m_auxRam         = nullptr;
+    Byte *         m_auxHome        = nullptr;
     bool           m_isAuxWritable  = true;
 
     IMmu *         m_mmu            = nullptr;

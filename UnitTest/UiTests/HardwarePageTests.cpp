@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/JsonParser.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SettingsPanelState.h"
 
@@ -47,6 +48,46 @@ public:
         e.enabled     = enabled;
         e.lockReason  = lockReason;
         return e;
+    }
+
+    static bool IsReachedByTab (HardwarePage & page, const IDxuiControl & control)
+    {
+        DxuiFocusManager  focus;
+        bool              isFound = false;
+
+
+
+        focus.Attach (&page);
+
+        for (int i = 0; i < 20 && !isFound; i++)
+        {
+            focus.HandleKey (DxuiFocusKey::Tab);
+            isFound = focus.GetFocusedControl() == &control;
+        }
+
+        return isFound;
+    }
+
+    //  Opens a list and moves to an item with the arrow keys.
+    static void ChooseByKey (DxuiComboBox & list, const std::wstring & label)
+    {
+        const std::vector<std::wstring>  & items = list.GetItems();
+        int                                index = (int) (std::find (items.begin(), items.end(), label) - items.begin());
+        int                                moves = index - list.GetSelectedIndex();
+
+
+
+        Assert::IsTrue (index < (int) items.size(), label.c_str());
+
+        list.SetFocused (true);
+        list.HandleKey  (VK_RETURN);
+
+        for (int i = 0; i < std::abs (moves); i++)
+        {
+            list.HandleKey (moves > 0 ? VK_DOWN : VK_UP);
+        }
+
+        list.HandleKey (VK_RETURN);
     }
 
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
@@ -381,6 +422,68 @@ public:
                 Assert::AreEqual (0, page.GetMemoryDropdown().GetSelectedIndex());
             }
         }
+    }
+
+
+    //  Only a //c has the Z-RAM row. The size row is visible and in the tab
+    //  order while a board is selected.
+    TEST_METHOD (ZRam_ChoosingABoardShowsItsSizesAndDisablesTheMemoryExpansion)
+    {
+        SettingsPanelState  state;
+        HardwarePage        page    (L"Machine");
+        DxuiDpiScaler       scaler;
+        JsonValue           machine;
+        JsonParseError      error;
+
+
+
+        Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [], "memoryExpansionKB": 512 })", machine, error));
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple2c", machine, machine));
+
+        page.SetState (&state);
+        page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+        page.Rebuild();
+
+        Assert::AreEqual ((size_t) 5, page.GetZRamDropdown().GetItems().size());
+        Assert::AreEqual (0, page.GetZRamDropdown().GetSelectedIndex());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
+        Assert::IsTrue   (IsReachedByTab (page, page.GetMemoryDropdown()));
+        Assert::IsTrue   (IsReachedByTab (page, page.GetZRamDropdown()));
+        Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
+        Assert::IsFalse  (IsReachedByTab (page, page.GetZRamSizeDropdown()));
+
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z-80)");
+        Assert::AreEqual ((int) ZRam::Model::kUltra3, state.GetPrefs().zramModel);
+        Assert::AreEqual (256, state.GetPrefs().zramKB);
+        Assert::AreEqual (0,   state.GetPrefs().memoryExpansionKB);
+        Assert::IsTrue   (state.RequiresReset());
+        Assert::IsFalse  (page.GetMemoryDropdown().IsEnabled());
+        Assert::AreEqual (0, page.GetMemoryDropdown().GetSelectedIndex());
+        Assert::IsFalse  (IsReachedByTab (page, page.GetMemoryDropdown()));
+        Assert::IsTrue   (page.GetZRamDropdown().GetBounds().right - page.GetZRamDropdown().GetBounds().left >= page.GetZRamDropdown().GetWidthForItemsPx());
+        Assert::IsTrue   (page.GetZRamSizeDropdown().IsVisible());
+        Assert::IsTrue   (IsReachedByTab (page, page.GetZRamSizeDropdown()));
+
+        ChooseByKey (page.GetZRamSizeDropdown(), L"960 KB");
+        Assert::AreEqual (960, state.GetPrefs().zramKB);
+
+        //  The Ultra 1 has room for 512 KB.
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 1 (memory)");
+        Assert::AreEqual (512, state.GetPrefs().zramKB);
+        Assert::AreEqual ((size_t) 2, page.GetZRamSizeDropdown().GetItems().size());
+        Assert::AreEqual (1, page.GetZRamSizeDropdown().GetSelectedIndex());
+
+        ChooseByKey (page.GetZRamDropdown(), L"None");
+        Assert::AreEqual (0, state.GetPrefs().zramModel);
+        Assert::AreEqual (0, state.GetPrefs().zramKB);
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
+        Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
+
+        Assert::AreEqual (S_OK, state.LoadFromMachine ("Apple2cPlus", machine, machine));
+        page.Rebuild();
+        Assert::IsFalse  (page.GetZRamDropdown().IsVisible());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsVisible());
+        Assert::IsTrue   (page.GetMemoryDropdown().IsEnabled());
     }
 
 

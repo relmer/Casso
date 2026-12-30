@@ -45,6 +45,8 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -438,6 +440,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // (owned) + MMU; drop it before those owners are torn down.
         m_shell.m_machine.SetApple2cRomBank (nullptr);
         m_shell.m_machine.SetAccelerator (nullptr);
+        m_shell.m_machine.SetZRam (nullptr);
+        m_shell.m_machine.SetPremiumSoftCard (nullptr);
         m_shell.m_machine.DetachSerialPorts();
         m_shell.m_machine.GetOwnedDevices().clear();
         m_shell.m_machine.GetVideoModes().clear();

@@ -73,7 +73,7 @@ A user opens Machine configuration, picks a RamWorks in the "Auxiliary:" row of 
 
 **Acceptance Scenarios**:
 
-1. **Given** the Slots tab for a //e or enhanced //e, **When** the user opens the list in the Auxiliary row, **Then** the choices are the extended 80-column card and the RamWorks III, and with the RamWorks picked, the Memory list has each size.
+1. **Given** the Slots tab for a //e or enhanced //e, **When** the user opens the list in the Auxiliary row, **Then** the choices are the extended 80-column card, the Premium SoftCard IIe, and the RamWorks III, and with the RamWorks picked, the Memory list has each size.
 2. **Given** any other machine, **When** the user opens the Slots tab, **Then** the row isn't there.
 3. **Given** a saved machine from before this feature, **When** it loads, **Then** the extended 80-column card is selected.
 4. **Given** only a keyboard, **When** the user tabs through the page, **Then** the list gets focus in reading order, and the arrow keys change the choice.

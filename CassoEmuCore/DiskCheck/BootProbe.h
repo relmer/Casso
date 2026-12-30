@@ -66,8 +66,8 @@ struct BootReport
 //  or the trace at the end has direct evidence of a crash. Not bootable:
 //  the screen has ProDOS's message that it found no system file. Not
 //  tested: the screen has a GS/OS or CP/M loader's message that the Apple
-//  IIgs or the Z-80 card it needs isn't there, for a disk that
-//  UnemulatedHardware couldn't read. Any other end, such as a short loop
+//  IIgs or the Z-80 card it needs isn't there. On a machine with a Z-80
+//  card, CP/M's A> prompt is a boot. Any other end, such as a short loop
 //  with no I/O, is unclear. The run ends once booted has been true for
 //  bootedSlices slices.
 //
@@ -105,6 +105,7 @@ public:
         bool                      isTextMode   = true;
         bool                      isBlank      = false;     // the screen at the end, by IsBlank
         bool                      hasDos       = true;      // $3D0 has the JMP that DOS 3.3 and BASIC.SYSTEM put there
+        bool                      hasZ80       = false;     // the machine has a Z-80 card
 
         //  The program counter at short intervals once the boot ended, and
         //  the memory from the lowest to the highest of them and of the
@@ -239,9 +240,9 @@ public:
     static bool         IsBarePrompt (const Trace & trace);
 
     //  A not-tested verdict's reasons.
-    static constexpr const char *  kpszNoApple3 = "Apple /// not available";
-    static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
-    static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
+    static constexpr const char *  kpszNoApple3          = "Apple /// not available";
+    static constexpr const char *  kpszNoIIgs            = "Apple IIgs not available";
+    static constexpr const char *  kpszNoZ80             = "Z-80 card not available";
 
     //  The reasons of a disk with no working boot code.
     static constexpr const char *  kpszNoBootCode   = "The disk has no boot code on it.";
@@ -251,6 +252,7 @@ public:
 
 private:
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
+    static bool         IsCpmPrompt     (const std::string & row);
     static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
     static bool         HasMonitorError (const std::vector<std::string> & rows);
 

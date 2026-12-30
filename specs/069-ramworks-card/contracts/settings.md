@@ -17,13 +17,13 @@ None of these strings is approved yet.
 | Place | Control | Text |
 |---|---|---|
 | Slots tab, //e | Row label | "Auxiliary:" |
-| Slots tab, //e | Choices | "Extended 80-Column Card", "RamWorks III" |
-| Slots tab, extended 80-column card selected | Note | "The auxiliary slot is a separate connector on the //e's main board. Apple's extended 80-column card goes in it, with 64K of RAM and the 80-column display." |
-| Slots tab, RamWorks selected | Note | "This card replaces Apple's 80-column card in the auxiliary slot. It has the same 80-column display, and more RAM for programs written to use it." |
+| Slots tab, //e | Choices | "Extended 80-column card", "Microsoft Premium SoftCard IIe (Z-80)", "RamWorks III" |
+| Slots tab, any auxiliary card | First note | "The auxiliary slot is a separate connector on the //e's main board. It takes only cards made for it, not the cards for slots 1 to 7." |
+| Slots tab, RamWorks selected | Second note | "The RamWorks III adds the same 80-column display, plus up to 3 MB of RAM for programs written to use it." |
 | Slots tab, RamWorks selected | "Memory:" list | "256 KB", "512 KB", "1 MB", "1.5 MB", "3 MB" |
 | Saved state card differences | Place | "Auxiliary slot" |
 | Saved state card differences | Card | "RamWorks III (1 MB)", and the same for each size |
 | Debugger, MMU panel | Row | "Aux bank", with a value such as "$05" or "$20 (not installed)" |
 | Debugger, MMU panel | Tip | "The 64 KB bank that is aux memory now. A write to $C073 selects it. The video is always from bank $00." |
 
-The row label and the first note match the ones on `claude/z80-cpm-debugger`.
+The row label, the first note, and the other two cards' text are from `claude/z80-cpm-debugger`.

@@ -700,6 +700,7 @@
     <ClCompile Include="Core\StateReader.cpp" />
     <ClCompile Include="Core\StateHash.cpp" />
     <ClCompile Include="Core\StateWriter.cpp" />
+    <ClCompile Include="Core\Z80StateSection.cpp" />
     <ClCompile Include="Core\RamPages.cpp" />
     <ClCompile Include="Core\ParallelWorkPool.cpp" />
     <ClCompile Include="Core\ThreadName.cpp" />
@@ -733,6 +734,7 @@
     <ClCompile Include="CassoExplorer\CrtPictureRenderer.cpp" />
     <ClCompile Include="Seams\Win32InfoTips.cpp" />
     <ClCompile Include="Devices\RamDevice.cpp" />
+    <ClCompile Include="Devices\Oki6242.cpp" />
     <ClCompile Include="Devices\RomDevice.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleGamePort.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PaddleTimers.cpp" />
@@ -1803,6 +1805,7 @@
     <ClCompile Include="Devices\Disk\WriteProtectChange.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2e\PremiumSoftCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostTimeInput.cpp" />
@@ -1814,6 +1817,7 @@
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SuperSerialCard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2c\Apple2cRomBank.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2c\ZRam.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleTextMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CharacterRomData.cpp" />
@@ -1842,6 +1846,7 @@
     <ClCompile Include="Audio\PrinterAudioSource.cpp" />
     <ClCompile Include="Devices\Printer\PrinterByteRing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PrinterCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\PrinterCardRom.cpp" />
     <ClCompile Include="Render\SceneCamera.cpp" />
     <ClCompile Include="Render\CurvedDisplayMath.cpp" />
     <ClCompile Include="Devices\Printer\PrintRaster.cpp" />
@@ -2250,6 +2255,7 @@
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\RamWorksCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\Z80Card.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
@@ -2936,6 +2942,8 @@
     <ClInclude Include="Debugger\IRunDriver.h" />
     <ClInclude Include="Debugger\HeatTypes.h" />
     <ClInclude Include="Core\EmuCpu.h" />
+    <ClInclude Include="Core\ICoprocessor.h" />
+    <ClInclude Include="Core\IParallelProcessor.h" />
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
     <ClInclude Include="Core\MemoryBusCpu.h" />
@@ -2980,6 +2988,7 @@
     <ClInclude Include="Core\StateFloat.h" />
     <ClInclude Include="Core\StateHash.h" />
     <ClInclude Include="Core\StateWriter.h" />
+    <ClInclude Include="Core\Z80StateSection.h" />
     <ClInclude Include="Core\RamPages.h" />
     <ClInclude Include="Core\IWorkQueue.h" />
     <ClInclude Include="Core\IParallelRunner.h" />
@@ -3665,6 +3674,7 @@
     <ClInclude Include="Machines\Apple2\Common\VideoScanner.h" />
     <ClInclude Include="Machines\Apple2\Common\VideoTiming.h" />
     <ClInclude Include="Devices\RamDevice.h" />
+    <ClInclude Include="Devices\Oki6242.h" />
     <ClInclude Include="Devices\RomDevice.h" />
     <ClInclude Include="Devices\RomGeneration.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleGamePort.h" />
@@ -3830,6 +3840,7 @@
     <ClInclude Include="Machines\Apple2\Common\Disk2AddressMarkWatcher.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
+    <ClInclude Include="Machines\Apple2\Apple2e\PremiumSoftCard.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
     <ClInclude Include="Machines\Apple2\Common\HostTimeInput.h" />
@@ -3843,6 +3854,7 @@
     <ClInclude Include="Machines\Apple2\Common\SscSwitches.h" />
     <ClInclude Include="Machines\Apple2\Common\SuperSerialCard.h" />
     <ClInclude Include="Machines\Apple2\Apple2c\Apple2cRomBank.h" />
+    <ClInclude Include="Machines\Apple2\Apple2c\ZRam.h" />
     <ClInclude Include="Devices\IRomBankSwitch.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eSoftSwitchBank.h" />
     <ClInclude Include="Video\VideoOutput.h" />
@@ -3881,6 +3893,7 @@
     <ClInclude Include="Devices\Printer\PrinterTypes.h" />
     <ClInclude Include="Devices\Printer\PrinterByteRing.h" />
     <ClInclude Include="Machines\Apple2\Common\PrinterCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\PrinterCardRom.h" />
     <ClInclude Include="Machines\Apple2\Common\ParallelFirmware.h" />
     <ClInclude Include="Devices\Printer\PrintRaster.h" />
     <ClInclude Include="Devices\Printer\PaperRenderer.h" />
@@ -4353,6 +4366,8 @@
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\RamWorksCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\Z80AddressMap.h" />
+    <ClInclude Include="Machines\Apple2\Common\Z80Card.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
     <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />

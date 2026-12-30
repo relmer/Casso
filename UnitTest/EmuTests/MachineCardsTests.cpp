@@ -266,8 +266,8 @@ public:
 
 
 
-        AssertChanges (none, one,   { { "Auxiliary slot", "Extended 80-Column Card", "RamWorks III (1 MB)" } });
-        AssertChanges (one,  none,  { { "Auxiliary slot", "RamWorks III (1 MB)", "Extended 80-Column Card" } });
+        AssertChanges (none, one,   { { "Auxiliary slot", "Extended 80-column card", "RamWorks III (1 MB)" } });
+        AssertChanges (one,  none,  { { "Auxiliary slot", "RamWorks III (1 MB)", "Extended 80-column card" } });
         AssertChanges (one,  three, { { "Auxiliary slot", "RamWorks III (1 MB)", "RamWorks III (3 MB)" } });
         AssertChanges (one,  one,   {});
     }
@@ -388,6 +388,60 @@ public:
                      R"({"languageCard":false,"slots":[],"ports":[{"name":"disk","device":"disk-ii-drive"}]})",
                      {},
                      R"({"languageCard":false,"slots":[],"ports":[{"name":"disk","device":"disk-ii-drive"},{"name":"joystick","device":""}]})",
+                     {});
+    }
+
+
+    //  Neither board is in a slot.
+    TEST_METHOD (TheAuxiliaryCardAndTheZRamAreCards)
+    {
+        MachineConfig  config;
+        MachineConfig  rebuilt;
+        std::string    without;
+
+
+
+        TestMachine::LoadConfig ("Apple2c", config);
+        without = MachineCards::Write (config);
+
+        config.auxCard   = kpszPremiumSoftCard;
+        config.zramModel = 3;
+        config.zramKB    = 768;
+
+        TestMachine::LoadConfigJson ("Apple2c", Splice (TestMachine::GetShippedJson ("Apple2c"), MachineCards::Write (config)), rebuilt);
+
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), rebuilt.auxCard);
+        Assert::AreEqual (3,   rebuilt.zramModel);
+        Assert::AreEqual (768, rebuilt.zramKB);
+
+        TestMachine::LoadConfigJson ("Apple2c", Splice (Splice (TestMachine::GetShippedJson ("Apple2c"), MachineCards::Write (config)), without), rebuilt);
+
+        Assert::AreEqual (std::string(), rebuilt.auxCard, L"cards without the boards remove them");
+        Assert::AreEqual (0, rebuilt.zramModel);
+        Assert::AreEqual (0, rebuilt.zramKB);
+    }
+
+
+    TEST_METHOD (AnotherAuxiliaryCardOrZRamIsAChange)
+    {
+        AssertChanges (R"({"slots":[],"auxCard":"premium-softcard","zramModel":4,"zramKB":256})",
+                       R"({"slots":[]})",
+                       { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z-80)", "Extended 80-column card" },
+                         { "Z-RAM",          "Z-RAM II (memory, Z-80)",               "Empty" } });
+
+        AssertChanges (R"({"slots":[],"zramModel":3,"zramKB":256})",
+                       R"({"slots":[],"zramModel":3,"zramKB":512})",
+                       { { "Z-RAM", "Z-RAM Ultra 3 (memory, clock, Z-80) (different settings)", "Z-RAM Ultra 3 (memory, clock, Z-80) (different settings)" } });
+    }
+
+
+    TEST_METHOD (AMergeKeepsTheUsersAuxiliaryCardAndZRam)
+    {
+        AssertMerge (R"({"slots":[]})",
+                     R"({"slots":[{"slot":5,"device":"super-serial-card"}]})",
+                     R"({"slots":[],"auxCard":"premium-softcard","zramModel":3,"zramKB":256})",
+                     {},
+                     R"({"slots":[{"slot":5,"device":"super-serial-card"}],"auxCard":"premium-softcard","zramModel":3,"zramKB":256})",
                      {});
     }
 

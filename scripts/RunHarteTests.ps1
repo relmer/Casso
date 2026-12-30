@@ -15,13 +15,15 @@
     3. Runs only the Harte tests, with CASSO_HARTE_DIR set to -HarteDir
 
 .PARAMETER Opcode
-    Optional: single opcode (hex) to generate and test, e.g. "A9"
+    Optional: single opcode (hex) to generate and test, e.g. "A9". Not for the
+    z80 set, which is one file with every opcode.
 
 .PARAMETER MaxVectors
     Optional: limit vectors per opcode when generating
 
 .PARAMETER Cpu
-    CPU type folder name to generate (default: "6502")
+    CPU type folder name to generate (default: "6502"). "z80" generates and
+    runs the Z80's vectors, and any other runs the 6502 family's.
 
 .PARAMETER HarteDir
     Where the full set is kept (default: %LOCALAPPDATA%\Casso\HarteTests),
@@ -60,14 +62,19 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 if (-not $SkipGenerate) {
     Write-Host "=== Generating Harte test data ===" -ForegroundColor Cyan
 
-    $genArgs = @("$scriptDir\GenerateHarteTests.py", "--cpu", $Cpu, "--output-dir", (Join-Path $HarteDir $Cpu))
-
-    if ($Opcode) {
-        $genArgs += @("--opcode", $Opcode)
+    if ($Cpu -eq 'z80') {
+        $genArgs = @("$scriptDir\GenerateZ80Vectors.py", "--out", (Join-Path $HarteDir 'z80\z80.bin'))
     }
+    else {
+        $genArgs = @("$scriptDir\GenerateHarteTests.py", "--cpu", $Cpu, "--output-dir", (Join-Path $HarteDir $Cpu))
 
-    if ($MaxVectors -gt 0) {
-        $genArgs += @("--max-vectors", $MaxVectors)
+        if ($Opcode) {
+            $genArgs += @("--opcode", $Opcode)
+        }
+
+        if ($MaxVectors -gt 0) {
+            $genArgs += @("--max-vectors", $MaxVectors)
+        }
     }
 
     & python @genArgs
@@ -94,9 +101,12 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "`n=== Running Harte tests from $HarteDir ===" -ForegroundColor Cyan
 $env:CASSO_HARTE_DIR = $HarteDir
 
+# Each set is generated separately, so a run has only the vectors for its CPU.
+$filter = ($Cpu -eq 'z80') ? 'HarteZ80' : 'FullyQualifiedName~Harte&FullyQualifiedName!~HarteZ80'
+
 try {
     & pwsh -NoProfile -ExecutionPolicy Bypass -File "$scriptDir\RunTests.ps1" `
-        -Configuration $Configuration -Platform $Platform -Filter Harte -NoTimeLimit
+        -Configuration $Configuration -Platform $Platform -Filter $filter -NoTimeLimit
 }
 finally {
     Remove-Item Env:CASSO_HARTE_DIR -ErrorAction SilentlyContinue

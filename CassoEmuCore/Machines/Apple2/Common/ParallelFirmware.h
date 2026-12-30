@@ -29,7 +29,7 @@ static constexpr Word   s_kParallelFirmwareOrigin = 0xC100;
 
 static constexpr Byte   s_kParallelFirmwareBytes[] =
 {
-    0x18, 0x90, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x18, 0x90, 0x0A, 0x00, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x48, 0x98, 0x48, 0x8A, 0x48, 0x08, 0x78, 0xAD, 0xF8, 0x07, 0x48,
     0xA9, 0x60, 0x8D, 0xF8, 0x07, 0x20, 0xF8, 0x07, 0xBA, 0xBD, 0x00, 0x01,
     0xA8, 0x68, 0x8D, 0xF8, 0x07, 0x28, 0x68, 0xAA, 0x98, 0x29, 0x0F, 0xA8,
@@ -61,7 +61,7 @@ static constexpr const char *   s_kParallelFirmwareSource = R"ASM(; ============
 ;  pads the remainder of the page.
 ;
 ;    $Cn00      branch to OUTPUT  -- CSW per-character entry (PR#n output)
-;    $Cn03-$Cn0C  zeroed -- NOT the Pascal 1.1 firmware signature (see above)
+;    $Cn03-$Cn0C  the ID bytes of Apple's parallel card in $Cn05 and $Cn07
 ;    OUTPUT     per-character output routine
 ;
 ;  The same bytes run in any slot. Every jump within the page is a relative
@@ -87,10 +87,12 @@ RTSOP   = $60            ; the RTS opcode
         clc                      ; $Cn00: CSW per-character entry point
         bcc OUTPUT               ; always taken
 
-        ; $Cn03-$Cn0C: deliberately blank. In particular $Cn05 / $Cn07 / $Cn0B
-        ; are NOT $38 / $18 / $01, so the IIe sees no Pascal 1.1 firmware card
-        ; and PR#n takes the simple set-CSW-to-$Cn00 path (output only).
-        .byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+        ; $Cn05 and $Cn07 are $48, the ID bytes of Apple's parallel card. CP/M
+        ; on a SoftCard sends LST: output only to a card that it can identify.
+        ; $Cn05 / $Cn07 / $Cn0B are not $38 / $18 / $01, the ID bytes of a
+        ; Pascal 1.1 firmware card, so PR#n on a IIe only sets CSW to $Cn00
+        ; (output only).
+        .byte $00, $00, $48, $00, $48, $00, $00, $00, $00, $00
 
 ; ----------------------------------------------------------------------------
 ;  OUTPUT -- per-character output (char in A). The COUT-handler contract:

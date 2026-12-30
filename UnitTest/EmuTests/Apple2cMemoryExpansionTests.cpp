@@ -209,6 +209,18 @@ public:
     }
 
 
+    //  A Z-RAM is in the space the memory expansion needs.
+    TEST_METHOD (Apple2c_WithAZRamHasNoRamDisk)
+    {
+        TestMachine  machine ("Apple2c", TestMachine::Video::Timed, [] (MachineConfig & config) { config.memoryExpansionKB = 512; config.zramModel = 3; });
+
+
+
+        PowerOn (machine);
+        Assert::AreEqual (0, Call (machine, kStatus, 0).blocks);
+    }
+
+
 private:
     static constexpr uint64_t  kSlice = 500ULL;
 };

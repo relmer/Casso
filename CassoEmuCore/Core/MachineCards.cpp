@@ -14,6 +14,9 @@
 
 
 
+//  The Z-RAM models' device types, by the numbers in the machine document.
+static constexpr const char  * s_kZRamDevices[] = { "", "zram-ultra-1", "zram-ultra-2", "zram-ultra-3", "zram-2" };
+
 //  The key of a //e's auxiliary slot among a machine's places.
 static constexpr const char  * s_kpszAuxSlotPlace = "auxSlot";
 
@@ -54,6 +57,12 @@ std::string MachineCards::Write (const MachineConfig & config)
     if (config.auxCard == kpszRamWorksDevice)
     {
         root.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (RamWorksCard::GetNearestSizeKB (config.auxMemoryKB))));
+    }
+
+    if (config.zramModel != 0)
+    {
+        root.emplace_back (kpszZRamModelKey, JsonValue (static_cast<double> (config.zramModel)));
+        root.emplace_back (kpszZRamKBKey,    JsonValue (static_cast<double> (config.zramKB)));
     }
 
     options.fPretty = false;
@@ -129,7 +138,9 @@ Error:
 
 bool MachineCards::IsCardKey (const std::string & key)
 {
-    return key == kpszLanguageCardKey || key == kpszSlotsKey || key == kpszPortsKey || key == kpszAuxCardKey || key == kpszAuxMemoryKBKey;
+    return key == kpszLanguageCardKey || key == kpszSlotsKey       || key == kpszPortsKey     ||
+           key == kpszAuxCardKey      || key == kpszAuxMemoryKBKey || key == kpszZRamModelKey ||
+           key == kpszZRamKBKey;
 }
 
 
@@ -546,8 +557,8 @@ Error:
 //
 //  MachineCards::AddBoards
 //
-//  The card in a //e's auxiliary slot. A machine document without one has no
-//  place for it. The listing is the card's keys in the document.
+//  The card in a //e's auxiliary slot, and a //c's Z-RAM. A machine without one
+//  has no place for it. A listing is the board's keys in the machine document.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -556,36 +567,53 @@ void MachineCards::AddBoards (const JsonValue & root, std::vector<Place> & ioPla
     using Entries = std::vector<std::pair<std::string, JsonValue>>;
 
     std::string  auxCard;
+    int          auxKB    = 0;
+    int          model    = 0;
     int          memoryKB = 0;
     bool         hasAux   = root.HasString (kpszAuxCardKey, auxCard) && !auxCard.empty();
-    bool         hasSize  = root.HasInt (kpszAuxMemoryKBKey, memoryKB);
+    bool         hasAuxKB = root.HasInt (kpszAuxMemoryKBKey, auxKB);
+    bool         hasZRam  = root.HasInt (kpszZRamModelKey, model) && model > 0 && model < (int) std::size (s_kZRamDevices);
+    bool         hasSize  = root.HasInt (kpszZRamKBKey, memoryKB);
     Entries      entry;
     Entries      listing;
     Place        place;
 
 
 
-    if (!hasAux)
+    IGNORE_RETURN_VALUE (hasSize, true);
+
+    if (hasAux)
     {
-        return;
+        entry   = { { "device",       JsonValue (auxCard) } };
+        listing = { { kpszAuxCardKey, JsonValue (auxCard) } };
+
+        if (hasAuxKB)
+        {
+            entry.emplace_back   (kpszMemoryKBKey,    JsonValue (static_cast<double> (auxKB)));
+            listing.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (auxKB)));
+        }
+
+        place.order   = kFirstBoardOrder;
+        place.key     = s_kpszAuxSlotPlace;
+        place.label   = "Auxiliary slot";
+        place.entry   = JsonValue (std::move (entry));
+        place.listing = JsonValue (std::move (listing));
+
+        ioPlaces.push_back (place);
     }
 
-    entry   = { { "device",       JsonValue (auxCard) } };
-    listing = { { kpszAuxCardKey, JsonValue (auxCard) } };
-
-    if (hasSize)
+    if (hasZRam)
     {
-        entry.emplace_back   (kpszMemoryKBKey,    JsonValue (static_cast<double> (memoryKB)));
-        listing.emplace_back (kpszAuxMemoryKBKey, JsonValue (static_cast<double> (memoryKB)));
+        place.order   = kFirstBoardOrder + 1;
+        place.key     = "zram";
+        place.label   = "Z-RAM";
+        place.entry   = JsonValue (Entries { { "device",         JsonValue (std::string (s_kZRamDevices[model])) },
+                                             { "memoryKB",       JsonValue (static_cast<double> (memoryKB)) } });
+        place.listing = JsonValue (Entries { { kpszZRamModelKey, JsonValue (static_cast<double> (model)) },
+                                             { kpszZRamKBKey,    JsonValue (static_cast<double> (memoryKB)) } });
+
+        ioPlaces.push_back (place);
     }
-
-    place.order   = kFirstBoardOrder;
-    place.key     = s_kpszAuxSlotPlace;
-    place.label   = "Auxiliary slot";
-    place.entry   = JsonValue (std::move (entry));
-    place.listing = JsonValue (std::move (listing));
-
-    ioPlaces.push_back (place);
 }
 
 

@@ -4,6 +4,7 @@
 #include "Devices/ISerialChannel.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -115,6 +116,11 @@ void MachineObserverWiring::AttachCommEventSink (ICommEventSink * sink)
     for (ThunderClockCard * card : m_parts.refs.thunderClocks)
     {
         card->SetCommEventSink (sink);
+    }
+
+    if (m_parts.zram != nullptr)
+    {
+        m_parts.zram->SetCommEventSink (sink);
     }
 
     if (m_parts.refs.noSlotClock != nullptr)

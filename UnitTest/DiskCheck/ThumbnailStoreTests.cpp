@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "FakeThumbnailFiles.h"
+#include "DiskCheck/BootProbe.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -241,6 +242,37 @@ public:
         Assert::AreEqual (ThumbnailRecord::kVersion, record.version);
         Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false));
         Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
+    }
+
+    //  The boot check before the current one had no machine with a Z-80 card.
+    //  Its record is current unless the disk is for one.
+    TEST_METHOD (ARecordFromBeforeZ80Cards_IsCurrent_UnlessTheDiskIsForOne)
+    {
+        ThumbnailRecord  record;
+
+
+
+        record.version = ThumbnailRecord::kVersionNoZ80s;
+        record.verdict = "booted";
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"A disk that booted");
+
+        record.verdict = "not-tested";
+        record.reason  = BootProbe::kpszNoApple3;
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"A disk for an Apple ///");
+
+        record.reason  = BootProbe::kpszNoZ80;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for a Z-80 card");
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, true),  L"A thumbnail the user set");
+
+        record.version = ThumbnailRecord::kVersion;
+        Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"The current boot check's result");
+
+        record.version = ThumbnailRecord::kVersion - 1;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"From before the Premium SoftCard IIe");
+
+        record.version = ThumbnailRecord::kVersionNoZ80s - 1;
+        record.reason.clear();
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"An older boot check's");
     }
 
     //  Removing the thumbnail the user set from an image with no booted one
