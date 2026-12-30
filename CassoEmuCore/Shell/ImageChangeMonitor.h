@@ -22,7 +22,8 @@ class MachineStorage;
 //  A changed file is never written. Once it has been the same for a second,
 //  the disk comes off it: to a new file beside it when it has writes the file
 //  doesn't, or else to memory. MachineStorage's image listener is then called,
-//  for the prompt. A file with the disk's contents has no prompt.
+//  for the prompt, and its file change listener, for the disk log. A file with
+//  the disk's contents has neither.
 //
 //  A disk whose writes couldn't be written to a file that is the same is
 //  written once more after a second, and then reported, once until a flush

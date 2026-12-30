@@ -263,6 +263,31 @@ public:
     }
 
 
+    //  A change in the file of a disk that is in a 3.5-inch or hard drive is in
+    //  that drive's lane.
+    TEST_METHOD (AFileChangeIsInItsDrivesLane)
+    {
+        DiskLogRow             floppy = Row (100'000, Disk2EventType::FileChanged);
+        DiskLogRow             hard   = Row (200'000, Disk2EventType::FileChanged);
+        std::vector<CommLane>  lanes;
+
+
+
+        floppy.event.slot         = 0;
+        floppy.event.payload.file = { 0, (uint8_t) ChangeAction::Ask, Disk2EventType::Floppy35 };
+        hard.event.slot           = 7;
+        hard.event.drive          = -1;
+        hard.event.payload.file   = { 0, (uint8_t) ChangeAction::Ask, Disk2EventType::BlockDrive, BlockDeviceKind::Scsi, 3 };
+
+        lanes = Build ({ floppy, hard });
+
+        Assert::AreEqual ((size_t) 2, lanes.size());
+        Assert::IsTrue   (lanes[0].name.contains (L"3.5-inch drive 1"), lanes[0].name.c_str());
+        Assert::IsTrue   (lanes[1].name.contains (L"SCSI ID 3"),        lanes[1].name.c_str());
+        Assert::AreEqual (std::wstring (L"idle"), lanes[1].restNote);
+    }
+
+
     TEST_METHOD (AFileChangesTextHasTheFilesTime)
     {
         static constexpr std::string_view  kPath = "C:\\Disks\\Work.dsk";

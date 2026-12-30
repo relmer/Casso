@@ -3,6 +3,7 @@
 #include "Shell/MachineHost.h"
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
 #include "Devices/Disk/DiskImage.h"
@@ -66,7 +67,8 @@ MachineHost::MachineHost() :
         RecordDiskLoad ({ DiskLoad::Drive::Floppy525, slot, drive, isLoaded, path });
     });
 
-    m_storage.SetDiskLoadListener ([this] (const DiskLoad & load) { RecordDiskLoad (load); });
+    m_storage.SetDiskLoadListener   ([this] (const DiskLoad & load)         { RecordDiskLoad (load); });
+    m_storage.SetFileChangeListener ([this] (const DiskFileChange & change) { m_hostInput.RecordDiskFileChange (change); });
 
     m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
     {

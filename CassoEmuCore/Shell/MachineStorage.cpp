@@ -5,6 +5,7 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/DiskLoad.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -594,6 +595,11 @@ HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const
     m_diskStore.NotifyMediaChanged();
 
 Error:
+    if (SUCCEEDED (hr))
+    {
+        ReportFileChange (isHardDisk, slot, drive, path, isHardDisk ? ChangeAction::Restart : ChangeAction::ReloadInPlace);
+    }
+
     return hr;
 }
 
@@ -692,6 +698,51 @@ void MachineStorage::ReportDiskLoad (const DiskLoad & load)
     {
         m_diskLoadListener (load);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportFileChange
+//
+//  A file in an archive has the archive's time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportFileChange (bool isHardDisk, int slot, int drive, const std::string & path, ChangeAction action)
+{
+    const MachineRefs  & refs   = m_parts.refs;
+    DiskFileChange       change { isHardDisk ? DiskLoad::Drive::Scsi : DiskLoad::Drive::Floppy35, slot, drive, action, 0, path };
+    FileStamp            stamp;
+    HRESULT              hr     = S_OK;
+
+
+
+    if (!m_fileChangeListener)
+    {
+        return;
+    }
+
+    if (isHardDisk && std::ranges::any_of (refs.siderCards, [slot] (SiderCard * card) { return card->GetDrive().GetSlot() == slot; }))
+    {
+        change.type = DiskLoad::Drive::Sider;
+    }
+    else if (isHardDisk && std::ranges::any_of (refs.proFileCards, [slot] (ProFileCard * card) { return card->GetDrive().GetSlot() == slot; }))
+    {
+        change.type = DiskLoad::Drive::ProFile;
+    }
+
+    hr = GetBlockMediaFileIo().Stat (path.substr (0, path.find (ContainerPath::kPathSeparator)), stamp);
+
+    if (SUCCEEDED (hr))
+    {
+        change.modified = (uint64_t) stamp.modifiedUnix;
+    }
+
+    m_fileChangeListener (change);
 }
 
 
@@ -1448,6 +1499,11 @@ void MachineStorage::ReportMovedImage (
     moved.found      = ChangeFound::WhileRunning;
     moved.isInDrive  = isInDrive;
     moved.isCut      = !m_discardedPaths.contains (path);
+
+    if (reason == ImageMoveReason::FileChanged)
+    {
+        ReportFileChange (isHardDisk, slot, drive, path, ChangeAction::PreserveCopy);
+    }
 
     ReportImage (moved);
 }

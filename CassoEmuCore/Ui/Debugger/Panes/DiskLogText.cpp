@@ -166,27 +166,53 @@ const wchar_t * DiskLogText::GetFloppyLabel (Floppy35Op op)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskLogText::FindDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskLogText::Drive DiskLogText::FindDrive (const Disk2Event & event)
+{
+    bool            isChange = event.type == Disk2EventType::FileChanged;
+    Disk2EventType  type     = isChange ? event.payload.file.drive : event.type;
+
+
+
+    if (type == Disk2EventType::BlockDrive)
+    {
+        return isChange ? Drive { type, event.payload.file.kind,  event.payload.file.unit }
+                        : Drive { type, event.payload.block.kind, event.payload.block.unit };
+    }
+
+    return { (type == Disk2EventType::Floppy35) ? type : Disk2EventType::DriveSelect, BlockDeviceKind::Scsi, event.drive };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskLogText::GetDrive
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DiskLogText::GetDrive (const Disk2Event & event)
 {
-    const Disk2Event::BlockPayload  & block = event.payload.block;
+    Drive  drive = FindDrive (event);
 
 
 
-    if (event.type != Disk2EventType::BlockDrive)
+    if (drive.type != Disk2EventType::BlockDrive)
     {
-        return (event.drive < 0) ? std::wstring() : std::format (L"{}-inch drive {}", (event.type == Disk2EventType::Floppy35) ? L"3.5" : L"5.25", event.drive + 1);
+        return (drive.unit < 0) ? std::wstring() : std::format (L"{}-inch drive {}", (drive.type == Disk2EventType::Floppy35) ? L"3.5" : L"5.25", drive.unit + 1);
     }
 
-    switch (block.kind)
+    switch (drive.kind)
     {
-        case BlockDeviceKind::Scsi:      return std::format (L"SCSI ID {}", block.unit);
+        case BlockDeviceKind::Scsi:      return std::format (L"SCSI ID {}", drive.unit);
         case BlockDeviceKind::ProFile:   return L"ProFile";
-        case BlockDeviceKind::Sider:     return std::format (L"Sider drive {}", block.unit + 1);
-        case BlockDeviceKind::SmartPort: return std::format (L"SmartPort unit {}", block.unit);
+        case BlockDeviceKind::Sider:     return std::format (L"Sider drive {}", drive.unit + 1);
+        case BlockDeviceKind::SmartPort: return std::format (L"SmartPort unit {}", drive.unit);
     }
 
     return std::wstring();
@@ -488,8 +514,8 @@ const wchar_t * DiskLogText::GetFileAction (ChangeAction action)
         case ChangeAction::ReloadInPlace: return L"Casso loaded the new version.";
         case ChangeAction::Restart:       return L"Casso loaded the new version and restarted the machine.";
         case ChangeAction::Ask:           return L"Casso asked which version to use.";
-        case ChangeAction::Conflict:      return L"Casso couldn't save its version to another file, so it asked for one.";
-        case ChangeAction::Unusable:      return L"The file can't be used as this disk.";
+        case ChangeAction::Conflict:      return L"Casso couldn't save its version to another file, so it asked where to save it.";
+        case ChangeAction::Unusable:      return L"The changed file isn't a disk image this drive can use.";
         case ChangeAction::Deleted:       return L"The file is gone.";
         case ChangeAction::KeepHeld:      return L"Casso kept its version.";
         case ChangeAction::PreserveCopy:  return L"Casso saved its version to another file.";

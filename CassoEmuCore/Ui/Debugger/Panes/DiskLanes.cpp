@@ -97,18 +97,19 @@ size_t DiskLanes::GetEnd (const Rows & rows, uint64_t before)
 
 DiskLanes::Key DiskLanes::GetKey (const Disk2Event & event)
 {
-    constexpr int  kFloppy525 = 0;
-    constexpr int  kFloppy35  = 1;
-    constexpr int  kBlock     = 2;
+    constexpr int       kFloppy525 = 0;
+    constexpr int       kFloppy35  = 1;
+    constexpr int       kBlock     = 2;
+    DiskLogText::Drive  drive      = DiskLogText::FindDrive (event);
 
 
 
-    if (event.type == Disk2EventType::BlockDrive)
+    if (drive.type == Disk2EventType::BlockDrive)
     {
-        return { kBlock + (int) event.payload.block.kind, event.slot, event.payload.block.unit };
+        return { kBlock + (int) drive.kind, event.slot, drive.unit };
     }
 
-    return { (event.type == Disk2EventType::Floppy35) ? kFloppy35 : kFloppy525, event.slot, std::max<int> (event.drive, 0) };
+    return { (drive.type == Disk2EventType::Floppy35) ? kFloppy35 : kFloppy525, event.slot, std::max (drive.unit, 0) };
 }
 
 
@@ -213,14 +214,16 @@ DiskLanes::Drives DiskLanes::FindDrives (const Rows & rows, size_t end)
 
         if (drive.lane.name.empty())
         {
-            drive.hasMotor       = event.type != Disk2EventType::BlockDrive;
+            Disk2EventType  type = DiskLogText::FindDrive (event).type;
+
+            drive.hasMotor       = type != Disk2EventType::BlockDrive;
             drive.slot           = event.slot;
             drive.start          = start;
             drive.lane.name      = DiskLogText::GetDrive (event);
             drive.lane.restLevel = 0;
             drive.lane.argb      = kIdleArgb;
             drive.lane.restNote  = drive.hasMotor ? L"motor off" : L"idle";
-            drive.lane.maxLevel  = !drive.hasMotor ? 1 : (event.type == Disk2EventType::Floppy35) ? kTracks35 : kQuarterTracks;
+            drive.lane.maxLevel  = !drive.hasMotor ? 1 : (type == Disk2EventType::Floppy35) ? kTracks35 : kQuarterTracks;
         }
 
         place = GetPlace (event);

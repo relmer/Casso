@@ -94,9 +94,9 @@ enum class InputLine : uint16_t
 //  Joyport jack's switches, or the host time a clock read, whose
 //  detail is the clock's id (see HostTimeInput).
 //
-//  DiskFileChanged isn't an input either: it is for the disk log, with the
-//  ChangeAction in the low byte of detail, and DiskFileChange's text. Neither
-//  is DiskLoaded, with DiskLoad's detail and the image file's path.
+//  DiskFileChanged isn't an input either: it is for the disk log, and
+//  DiskFileChange writes and reads it. Neither is DiskLoaded, with DiskLoad's
+//  detail and the image file's path.
 //
 //  An observed record was made by a device during the instruction at its
 //  position; any other was applied at the boundary before that instruction.

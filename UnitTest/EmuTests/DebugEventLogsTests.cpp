@@ -889,7 +889,6 @@ namespace DebugEventLogsTests
             Session                    session;
             DiskLogDelta               delta;
             const DiskLogRow         * row       = nullptr;
-            InputRecord                record;
             HRESULT                    hr        = S_OK;
             ReverseResult              result;
 
@@ -900,9 +899,7 @@ namespace DebugEventLogsTests
 
             Run (session.machine, 0, 4);
 
-            record.detail = (uint16_t) ChangeAction::Restart;
-            record.SetDiskBay (5);
-            session.machine.GetHostInput().Record (InputKind::DiskFileChanged, 1, record.detail, DiskFileChange::Pack ("C:\\Disks\\Work.dsk", kModified));
+            session.machine.GetHostInput().RecordDiskFileChange ({ DiskLoad::Drive::Floppy525, 5, 1, ChangeAction::Restart, kModified, "C:\\Disks\\Work.dsk" });
 
             Run (session.machine, 4, 4);
             (void) session.logs.TakeDelta (delta);
@@ -922,6 +919,57 @@ namespace DebugEventLogsTests
 
             hr = session.controller.GetSeeker().SeekToPosition (row->position + 10, result);
             AssertSucceeded (hr, L"a replay across the change");
+        }
+
+
+        TEST_METHOD (AFileChangesRowHasItsDrive)
+        {
+            using Drive = DiskLoad::Drive;
+
+            const std::vector<std::pair<DiskFileChange, std::wstring>>  changes =
+            {
+                { { Drive::Floppy525, 6, 1, ChangeAction::Ask, 1, "C:\\Disks\\A.dsk" }, L"5.25-inch drive 2" },
+                { { Drive::Floppy35,  5, 1, ChangeAction::Ask, 1, "C:\\Disks\\B.po"  }, L"3.5-inch drive 2"  },
+                { { Drive::Scsi,      7, 6, ChangeAction::Ask, 1, "C:\\Disks\\C.hdv" }, L"SCSI ID 6"         },
+                { { Drive::ProFile,   4, 0, ChangeAction::Ask, 1, "C:\\Disks\\D.hdv" }, L"ProFile"           },
+                { { Drive::Sider,     2, 1, ChangeAction::Ask, 1, "C:\\Disks\\E.hdv" }, L"Sider drive 2"     },
+            };
+            Session                  session;
+            DiskLogDelta             delta;
+            std::vector<DiskLogRow>  found;
+            size_t                   records = 0;
+
+
+
+            session.logs.Start   (&session.controller);
+            session.logs.SetOpen (DebugLogKind::Disk, true);
+            Run (session.machine, 0, 4);
+
+            records = session.machine.GetHostInput().GetJournal().GetEndIndex();
+
+            //  The first is deferred, as one is while history starts again.
+            session.machine.GetHostInput().DeferFileChanges();
+            session.machine.GetHostInput().RecordDiskFileChange (changes[0].first);
+            Assert::AreEqual (records, session.machine.GetHostInput().GetJournal().GetEndIndex());
+            session.machine.GetHostInput().RecordDeferredFileChanges();
+            Assert::AreEqual (records + 1, session.machine.GetHostInput().GetJournal().GetEndIndex());
+
+            for (size_t i = 1; i < changes.size(); i++)
+            {
+                session.machine.GetHostInput().RecordDiskFileChange (changes[i].first);
+            }
+
+            Run (session.machine, 4, 4);
+            (void) session.logs.TakeDelta (delta);
+
+            std::ranges::copy_if (delta.newer, std::back_inserter (found), [] (const DiskLogRow & row) { return row.kind == DebugLogRowKind::Event && row.event.type == Disk2EventType::FileChanged; });
+
+            Assert::AreEqual (changes.size(), found.size());
+
+            for (size_t i = 0; i < found.size(); i++)
+            {
+                Assert::AreEqual (changes[i].second, DiskLogText::GetDrive (found[i].event));
+            }
         }
 
 

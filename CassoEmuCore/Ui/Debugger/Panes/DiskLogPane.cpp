@@ -400,7 +400,7 @@ const wchar_t * DiskLogPane::GetKindTip (Kind kind)
         L"Address-field reads (track, sector, volume)",
         L"Data-field sector reads",
         L"Data-field sector writes",
-        L"Disks inserted and ejected, and changes in their files",
+        L"Disk inserts, ejects, and file changes",
         L"Soft-switch drive selection (drive 1 or drive 2)",
     };
 
@@ -742,6 +742,7 @@ std::optional<uint64_t> DiskLogPane::GetFilterKey (const Row & row, size_t colum
     uint64_t            type       = (uint64_t) event.type << kTypeShift;
     bool                isBlock    = event.type == Disk2EventType::BlockDrive;
     bool                isFloppy   = event.type == Disk2EventType::Floppy35;
+    DiskLogText::Drive  drive      = DiskLogText::FindDrive (event);
 
 
 
@@ -750,7 +751,7 @@ std::optional<uint64_t> DiskLogPane::GetFilterKey (const Row & row, size_t colum
         case kSeverity: return GetSeverityOf (event);
         case kEvent:    return type | (isBlock ? (uint64_t) event.payload.block.op : isFloppy ? (uint64_t) event.payload.floppy35.op : 0u);
         case kSlot:     return event.slot;
-        case kDrive:    return isBlock ? type | ((uint64_t) event.payload.block.kind << kKindShift) | event.payload.block.unit : ((uint64_t) isFloppy << kTypeShift) | (uint8_t) event.drive;
+        case kDrive:    return ((uint64_t) drive.type << kTypeShift) | ((uint64_t) drive.kind << kKindShift) | (uint8_t) drive.unit;
         case kFile:     return std::hash<std::string>() (static_cast<const DiskLogGrouper *> (GetGrouper())->GetFile ((size_t) (&row - GetRows().GetRows().data())));
         default:        return std::nullopt;
     }

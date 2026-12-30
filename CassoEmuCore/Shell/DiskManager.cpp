@@ -1826,13 +1826,6 @@ void DiskManager::InstallSharedImageSupport (bool watchDisabled)
     //  The disk log's row for a change in a disk's file.
     m_diskStore.SetFileChangeSink ([this] (int slot, int drive, const std::string & path, uint64_t modified, ChangeAction action)
     {
-        InputRecord  record;
-
-
-
-        record.detail = (uint16_t) action;
-        record.SetDiskBay (slot);
-
-        m_machine.GetHostInput().Record (InputKind::DiskFileChanged, (Byte) drive, record.detail, DiskFileChange::Pack (path, modified));
+        m_machine.GetHostInput().RecordDiskFileChange ({ DiskLoad::Drive::Floppy525, slot, drive, action, modified, path });
     });
 }

@@ -30,7 +30,19 @@ public:
     static const wchar_t *               GetSeekLabel   () { return L"Seek"; }
     static std::vector<const wchar_t *>  GetEventLabels ();
 
-    //  The drive the event is from: "5.25-inch drive 1", "SCSI ID 6".
+    //  The drive an event is from. A change in a disk's file is from the drive the
+    //  disk is in. The type is BlockDrive, Floppy35, or DriveSelect for a 5.25-inch
+    //  drive, and the kind is a hard disk's.
+    struct Drive
+    {
+        Disk2EventType   type = Disk2EventType::DriveSelect;
+        BlockDeviceKind  kind = BlockDeviceKind::Scsi;
+        int              unit = 0;      // -1 for no drive
+    };
+
+    static Drive         FindDrive     (const Disk2Event & event);
+
+    //  "5.25-inch drive 1", "SCSI ID 6".
     static std::wstring  GetDrive      (const Disk2Event & event);
 
     //  A track and sector, "?" for one not read yet, the track of a step, or a

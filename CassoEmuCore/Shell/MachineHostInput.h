@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Shell/HostInputGate.h"
 
@@ -45,7 +46,13 @@ public:
     void  Record (InputKind kind, Byte value, uint16_t detail, std::string_view payload);
 
     //  The disk log's record of a disk going in or coming out.
-    void  RecordDiskLoad (const DiskLoad & load);
+    void  RecordDiskLoad       (const DiskLoad & load);
+    void  RecordDiskFileChange (const DiskFileChange & change);
+
+    //  For a command that starts history again: its file changes go in the
+    //  journal after the start, when the journal is on.
+    void  DeferFileChanges          () { m_isDeferring = true; }
+    void  RecordDeferredFileChanges ();
 
     //  Turn the journal on or off and point the devices whose reads see host
     //  input at it (see InputJournal::RecordObserved). AttachJournal runs
@@ -94,6 +101,8 @@ private:
     InputJournal                            m_journal;
     HostInputGate                           m_gate;
     HeldInputWatch                        * m_heldInputWatch = nullptr;
+    bool                                    m_isDeferring    = false;
+    std::vector<DiskFileChange>             m_deferredChanges;
 
     // The part list the state functions fill, a member so that its capacity
     // is reused.

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/DiskFileChange.h"
+#include "Debugger/Reverse/InputJournal.h"
 
 
 
@@ -8,19 +9,23 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskFileChange::Pack
+//  DiskFileChange::Write
+//
+//  The type of drive is in the high bits of the value, the drive in the low
+//  ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DiskFileChange::Pack (const std::string & path, uint64_t modified)
+void DiskFileChange::Write (InputRecord & outRecord) const
 {
-    std::string  text (sizeof (modified), '\0');
+    outRecord.kind   = InputKind::DiskFileChanged;
+    outRecord.value  = static_cast<Byte> ((static_cast<int> (type) << kTypeShift) | (drive & kDriveMask));
+    outRecord.detail = static_cast<uint16_t> (action);
+    outRecord.SetDiskBay (slot);
 
-
-
-    memcpy (text.data(), &modified, sizeof (modified));
-
-    return text + path;
+    outRecord.payload.assign (sizeof (modified), '\0');
+    memcpy (outRecord.payload.data(), &modified, sizeof (modified));
+    outRecord.payload += path;
 }
 
 
@@ -29,19 +34,24 @@ std::string DiskFileChange::Pack (const std::string & path, uint64_t modified)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskFileChange::TryUnpack
+//  DiskFileChange::TryRead
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFileChange::TryUnpack (std::string_view text, std::string & outPath, uint64_t & outModified)
+bool DiskFileChange::TryRead (const InputRecord & record, DiskFileChange & outChange)
 {
-    if (text.size() < sizeof (outModified))
+    if (record.kind != InputKind::DiskFileChanged || record.payload.size() < sizeof (outChange.modified))
     {
         return false;
     }
 
-    memcpy (&outModified, text.data(), sizeof (outModified));
-    outPath = text.substr (sizeof (outModified));
+    outChange.type   = static_cast<DiskLoad::Drive> (record.value >> kTypeShift);
+    outChange.slot   = record.GetDiskBay();
+    outChange.drive  = record.value & kDriveMask;
+    outChange.action = static_cast<ChangeAction> (record.detail & InputRecord::kDiskFlagMask);
+    outChange.path   = record.payload.substr (sizeof (outChange.modified));
+
+    memcpy (&outChange.modified, record.payload.data(), sizeof (outChange.modified));
 
     return true;
 }

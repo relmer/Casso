@@ -94,6 +94,57 @@ void MachineHostInput::RecordDiskLoad (const DiskLoad & load)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHostInput::RecordDiskFileChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDiskFileChange (const DiskFileChange & change)
+{
+    InputRecord  record;
+
+
+
+    if (m_isDeferring)
+    {
+        m_deferredChanges.push_back (change);
+        return;
+    }
+
+    change.Write (record);
+
+    Record (record.kind, record.value, record.detail, record.payload);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::RecordDeferredFileChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHostInput::RecordDeferredFileChanges()
+{
+    std::vector<DiskFileChange>  changes = std::exchange (m_deferredChanges, {});
+
+
+
+    m_isDeferring = false;
+
+    for (const DiskFileChange & change : changes)
+    {
+        RecordDiskFileChange (change);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHostInput::SetJournalOn
 //
 //  The devices point at the journal, or at nothing, so a device whose reads

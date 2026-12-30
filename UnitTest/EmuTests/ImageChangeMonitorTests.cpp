@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -51,6 +52,7 @@ public:
         std::unique_ptr<TestMachine>         machine;
         std::unique_ptr<ImageChangeMonitor>  monitor;
         std::vector<RestoredImage>           reports;
+        std::vector<DiskFileChange>          changes;     // for the disk log
         int64_t                              nowMs   = 0;
 
 
@@ -90,7 +92,14 @@ public:
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::Empty, std::vector<TestMachine::BlockCard> { config }, io);
             monitor = std::make_unique<ImageChangeMonitor> (machine->GetStorage());
 
-            machine->GetStorage().SetImageListener ([this] (const RestoredImage & image) { reports.push_back (image); });
+            machine->GetStorage().SetImageListener      ([this] (const RestoredImage & image)   { reports.push_back (image); });
+            machine->GetStorage().SetFileChangeListener ([this] (const DiskFileChange & change) { changes.push_back (change); });
+        }
+
+
+        void CheckChanges (std::initializer_list<ChangeAction> actions)
+        {
+            Assert::IsTrue (std::ranges::equal (changes, actions, {}, &DiskFileChange::action), L"the disk log's rows");
         }
 
 
@@ -159,23 +168,23 @@ public:
 
     TEST_METHOD (AChangedScsiDiskIsAskedAbout)
     {
-        CheckChangedHardDisk (kpszAppleScsiCardDevice, kpszHd20scDevice);
+        CheckChangedHardDisk (kpszAppleScsiCardDevice, kpszHd20scDevice, DiskLoad::Drive::Scsi);
     }
 
 
     TEST_METHOD (AChangedProFileIsAskedAbout)
     {
-        CheckChangedHardDisk (kpszProFileCardDevice, kpszProFile5Device);
+        CheckChangedHardDisk (kpszProFileCardDevice, kpszProFile5Device, DiskLoad::Drive::ProFile);
     }
 
 
     TEST_METHOD (AChangedSiderIsAskedAbout)
     {
-        CheckChangedHardDisk (kpszSiderCardDevice, kpszSider10Device);
+        CheckChangedHardDisk (kpszSiderCardDevice, kpszSider10Device, DiskLoad::Drive::Sider);
     }
 
 
-    static void CheckChangedHardDisk (const char * card, const char * device)
+    static void CheckChangedHardDisk (const char * card, const char * device, DiskLoad::Drive type)
     {
         Rig           rig   (card, device, kPath);
         std::wstring  error;
@@ -193,6 +202,11 @@ public:
         Assert::IsTrue   (rig.reports[0].newPath.empty());
         Assert::AreEqual (kSlot, rig.reports[0].slot);
         Assert::AreEqual<int> (0, rig.Read(), L"the guest's disk until the answer");
+        rig.CheckChanges ({ ChangeAction::Ask });
+        Assert::IsTrue   (rig.changes[0].type == type);
+        Assert::AreEqual (kSlot, rig.changes[0].slot);
+        Assert::AreEqual (std::string (kPath), rig.changes[0].path);
+        Assert::AreEqual ((uint64_t) rig.io.stamps[kPath].modifiedUnix, rig.changes[0].modified);
 
         //  The guest writes while the prompt is up.
         rig.Write (kGuest);
@@ -206,7 +220,8 @@ public:
         AssertSucceeded (rig.machine->GetStorage().ReloadImage (true, kSlot, 0, kPath, error), L"ReloadImage");
         Assert::AreEqual<int> (kOutside, rig.Read());
         rig.Wait();
-        CheckSavedCopy (rig, 2);
+        CheckSavedCopy   (rig, 2);
+        rig.CheckChanges ({ ChangeAction::Ask, ChangeAction::PreserveCopy, ChangeAction::Restart });
     }
 
 
@@ -674,6 +689,7 @@ public:
         Assert::IsTrue   (FAILED (hr), L"the changed file isn't written");
 
         rig.Wait();
+        rig.CheckChanges ({ ChangeAction::PreserveCopy });
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::Changed && !rig.reports[0].isInMemory);
@@ -717,6 +733,7 @@ public:
         rig.Wait();
 
         Assert::AreEqual ((size_t) 0, rig.reports.size());
+        rig.CheckChanges ({});
         Assert::IsFalse  (rig.GetHardDisk().IsInMemoryCopy());
 
         rig.Write (kGuest);
@@ -786,6 +803,8 @@ public:
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::Unavailable && rig.reports[0].isInMemory);
         Assert::AreEqual<int> (kGuest, rig.Read());
+        rig.CheckChanges ({ ChangeAction::Deleted });
+        Assert::AreEqual ((uint64_t) 0, rig.changes[0].modified);
 
         rig.io.files[kPath]  = bytes;
         rig.io.stamps[kPath] = stamp;
@@ -840,6 +859,8 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::Changed && !rig.reports[0].isHardDisk);
+        rig.CheckChanges ({ ChangeAction::Ask });
+        Assert::IsTrue   (rig.changes[0].type == DiskLoad::Drive::Floppy35);
 
         //  The motor's stop flushes the disk, and going live in the past
         //  or the end of history doesn't put it on the changed file.
@@ -872,6 +893,7 @@ public:
         rig.ChangeOutside (kOldPath, kDiskBytes - 1);
         WriteTrack (rig.GetFloppy(), kWriteMark);
         rig.Wait();
+        rig.CheckChanges ({ ChangeAction::PreserveCopy });
 
         Assert::AreEqual ((size_t) 1, rig.reports.size());
         Assert::IsTrue   (rig.reports[0].file == RestoredImageFile::Changed && rig.reports[0].isInDrive && !rig.reports[0].isInMemory);

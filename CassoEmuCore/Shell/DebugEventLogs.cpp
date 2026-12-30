@@ -1,7 +1,5 @@
 #include "Pch.h"
 
-#include "Debugger/Reverse/DiskFileChange.h"
-#include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -1350,9 +1348,8 @@ bool DebugEventLogs::TryMakeRow (
     const InputRecord  & record,
     DiskLogRow         & outRow)
 {
-    std::string  path;
-    uint64_t     modified = 0;
-    DiskLoad     load;
+    DiskFileChange  change;
+    DiskLoad        load;
 
 
 
@@ -1362,27 +1359,13 @@ bool DebugEventLogs::TryMakeRow (
         return true;
     }
 
-    if (record.kind != InputKind::DiskFileChanged)
+    if (DiskFileChange::TryRead (record, change))
     {
-        return TryMakeResetRow (record, outRow);
+        MakeRow (record, change, outRow);
+        return true;
     }
 
-    if (!DiskFileChange::TryUnpack (record.payload, path, modified))
-    {
-        return false;
-    }
-
-    outRow                    = DiskLogRow();
-    outRow.position           = record.position;
-    outRow.cycle              = record.cycle;
-    outRow.event.category     = EventCategory::Controller;
-    outRow.event.type         = Disk2EventType::FileChanged;
-    outRow.event.drive        = (int8_t) record.value;
-    outRow.event.slot         = (uint8_t) record.GetDiskBay();
-    outRow.event.payload.file = { modified, (uint8_t) (record.detail & InputRecord::kDiskFlagMask) };
-    outRow.data               = std::make_shared<const std::vector<Byte>> (path.begin(), path.end());
-
-    return true;
+    return record.kind != InputKind::DiskFileChanged && TryMakeResetRow (record, outRow);
 }
 
 
@@ -1405,7 +1388,6 @@ void DebugEventLogs::MakeRow (
 {
     constexpr int8_t   kNoDrive = -1;
     Disk2Event       & event    = outRow.event;
-    BlockDeviceKind    kind     = BlockDeviceKind::Scsi;
 
 
 
@@ -1431,15 +1413,71 @@ void DebugEventLogs::MakeRow (
             event.payload.floppy35 = { load.isLoaded ? Floppy35Op::Insert : Floppy35Op::Eject, 0, 0, 0 };
             return;
 
-        case DiskLoad::Drive::Scsi:    kind = BlockDeviceKind::Scsi;    break;
-        case DiskLoad::Drive::ProFile: kind = BlockDeviceKind::ProFile; break;
-        case DiskLoad::Drive::Sider:   kind = BlockDeviceKind::Sider;   break;
+        default:
+            break;
     }
 
     event.type          = Disk2EventType::BlockDrive;
     event.drive         = kNoDrive;
     event.slot          = (uint8_t) load.slot;
-    event.payload.block = { 0, 0, (uint8_t) load.drive, kind, load.isLoaded ? BlockDeviceOp::Attach : BlockDeviceOp::Eject, 0 };
+    event.payload.block = { 0, 0, (uint8_t) load.drive, GetBlockKind (load.type), load.isLoaded ? BlockDeviceOp::Attach : BlockDeviceOp::Eject, 0 };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeRow
+//
+//  A change to a disk's file. The slot and drive are those of its drive's other
+//  events.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugEventLogs::MakeRow (
+    const InputRecord     & record,
+    const DiskFileChange  & change,
+    DiskLogRow            & outRow)
+{
+    constexpr int8_t  kNoDrive  = -1;
+    bool              isFloppy  = change.type == DiskLoad::Drive::Floppy525 || change.type == DiskLoad::Drive::Floppy35;
+    Disk2EventType    driveType = !isFloppy                                  ? Disk2EventType::BlockDrive
+                                : change.type == DiskLoad::Drive::Floppy35   ? Disk2EventType::Floppy35
+                                                                             : Disk2EventType::FileChanged;
+
+
+
+    outRow                    = DiskLogRow();
+    outRow.position           = record.position;
+    outRow.cycle              = record.cycle;
+    outRow.event.category     = EventCategory::Controller;
+    outRow.event.type         = Disk2EventType::FileChanged;
+    outRow.event.drive        = isFloppy ? (int8_t) change.drive : kNoDrive;
+    outRow.event.slot         = (change.type == DiskLoad::Drive::Floppy35) ? (uint8_t) 0 : (uint8_t) change.slot;
+    outRow.event.payload.file = { change.modified, (uint8_t) change.action, driveType, GetBlockKind (change.type), (uint8_t) change.drive };
+    outRow.data               = std::make_shared<const std::vector<Byte>> (change.path.begin(), change.path.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBlockKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockDeviceKind DebugEventLogs::GetBlockKind (DiskLoad::Drive type)
+{
+    switch (type)
+    {
+        case DiskLoad::Drive::ProFile: return BlockDeviceKind::ProFile;
+        case DiskLoad::Drive::Sider:   return BlockDeviceKind::Sider;
+        default:                       return BlockDeviceKind::Scsi;
+    }
 }
 
 

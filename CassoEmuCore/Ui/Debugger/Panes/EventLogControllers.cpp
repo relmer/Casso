@@ -1440,7 +1440,7 @@ void DiskLogController::SetBarEntries()
 
     m_commands.clear();
     m_hex->ConfigureToggle (*AddHexEntry (entries));
-    AddGraphEntries (entries, L"Show a graph of what each drive does");
+    AddGraphEntries (entries, L"Show a graph of each drive's activity");
     AddGroupEntry (entries);
     entries.push_back (m_paneBars.GetFindEntry (m_id));
     m_bar.GetBar()->SetEntries (std::move (entries));

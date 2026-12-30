@@ -19,6 +19,7 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct DiskFileChange;
 struct DiskLoad;
 struct Floppy35Sample;
 struct HardDiskSample;
@@ -27,6 +28,7 @@ enum class HistoryEnd;
 enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
+enum class ChangeAction;
 
 
 
@@ -184,6 +186,13 @@ public:
     using DiskLoadListener = std::function<void (const DiskLoad & load)>;
 
     void     SetDiskLoadListener       (DiskLoadListener listener) { m_diskLoadListener = std::move (listener); }
+
+    //  Called for a change to the file of a hard disk or a 3.5-inch disk by
+    //  another program, and again for the user's answer about it.
+    using FileChangeListener = std::function<void (const DiskFileChange & change)>;
+
+    void     SetFileChangeListener     (FileChangeListener listener) { m_fileChangeListener = std::move (listener); }
+    void     ReportFileChange          (bool isHardDisk, int slot, int drive, const std::string & path, ChangeAction action);
 
     //  Called for a disk whose file another program changed or removed, once
     //  the disk is in memory or in a new file.
@@ -389,6 +398,7 @@ private:
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
     DiskLoadListener                    m_diskLoadListener;
+    FileChangeListener                  m_fileChangeListener;
 
     //  GetImageId's numbers, each from the last change of the drive's disk. The
     //  drive isn't in the map until its first change after every disk changed.

@@ -193,6 +193,9 @@ struct Disk2Event
     {
         uint64_t            modified;   // the file's time, a FILETIME, or 0
         uint8_t             action;     // a ChangeAction
+        Disk2EventType      drive;      // Floppy35 or BlockDrive, or any other type for a 5.25-inch drive
+        BlockDeviceKind     kind;       // for a BlockDrive
+        uint8_t             unit;       // for a BlockDrive
     };
 
     union Payload

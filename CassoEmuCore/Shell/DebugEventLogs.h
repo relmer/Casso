@@ -8,12 +8,12 @@
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Debugger/Events/IIoEventSource.h"
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Debugger/Reverse/DiskFileChange.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Shell/ScratchEventReplayer.h"
 #include "Shell/ProfileHistory.h"
 #include "Shell/TraceHistory.h"
 
-struct DiskLoad;
 class MachineHost;
 class ReverseController;
 
@@ -200,8 +200,12 @@ private:
 
     static bool  TryMakeRow (const InputRecord & record, DiskLogRow & outRow);
     static void  MakeRow    (const InputRecord & record, const DiskLoad & load, DiskLogRow & outRow);
+    static void  MakeRow    (const InputRecord & record, const DiskFileChange & change, DiskLogRow & outRow);
     bool         TryMakeRow (const InputRecord & record, InputLogRow & outRow) const;
     static bool  TryMakeRow (const InputRecord & record, IoLogRow & outRow);
+
+    //  A hard disk's; SCSI for a floppy drive.
+    static BlockDeviceKind  GetBlockKind (DiskLoad::Drive type);
 
     template <typename T>
     static bool  TryMakeResetRow (const InputRecord & record, DebugLogRow<T> & outRow);
