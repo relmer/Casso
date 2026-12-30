@@ -490,6 +490,24 @@ A segment that doesn't match a file on a mounted volume, such as one whose disk 
 removed, is identified by its hash alone and debugs as decompiled Pascal from
 memory.
 
+## R-017 Units and assembly procedures in a linked program
+
+Read from `figures`, `segments`, and `asmcall` on every Apple II version.
+
+- **A unit's variables**: the compiler writes 0 for the word of each variable of
+  a unit, plus the distance for a field, with a list of the places after the
+  segment. The Linker moves the interface's variables together, after those of
+  the units before it, and puts each variable declared after `IMPLEMENTATION`
+  after the program's. So `PascalUnitPlacer` reads the words from the linked code
+  at those places. With no code file of the unit, the program's listing
+  has the interface's variables, and the others have no place.
+- **A call of an assembly procedure** moves IPC past the call before the 6502
+  code runs. The procedure has no mark stack frame, and MP is its caller's.
+- **On a 128K system** the segment is in auxiliary memory, and the loader moves
+  its assembly procedures and their attribute tables to main memory, below the
+  program's variables. The distance in the table then wraps past $0000. In 1.2
+  the code is in the segment too, and in 1.3 it isn't.
+
 ## R-016 Prior work: Retrocore
 
 **Source**: https://github.com/JeremyKuhne/Retrocore (MIT), `docs/Pascal.md`,

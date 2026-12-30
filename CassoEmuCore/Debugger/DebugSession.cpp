@@ -1003,11 +1003,25 @@ bool DebugSession::TryBeginPascalStep (const DebugCommand & command, DebugComman
                               :                                         PascalStepKind::Into;
     bool            isStep    = command.verb == DebugVerb::StepInto || command.verb == DebugVerb::StepOver || command.verb == DebugVerb::StepOut;
     bool            isStopped = m_state != RunState::DebugRun && m_state != RunState::Stepping;
+    bool            isReturn  = false;
     std::string     error;
 
 
 
-    if (!isStep || !isStopped || command.hasA1 || !IsPascalStep() ||
+    //  In an assembly procedure, the frame is that of the Pascal procedure that
+    //  called it, so a step out, or a step past its return, is one over in that
+    //  frame.
+    if (isStep && isStopped && m_parts->files.GetStepUnit() != StepUnit::Instruction)
+    {
+        PascalStopMonitor  & monitor = m_parts->pascalDebugger.GetMonitor();
+
+
+
+        isReturn = (command.verb == DebugVerb::StepOut) ? monitor.IsInAssembly() : monitor.IsLeavingAssembly();
+        kind     = isReturn ? PascalStepKind::Over : kind;
+    }
+
+    if (!isStep || !isStopped || command.hasA1 || !(isReturn || IsPascalStep()) ||
         !m_parts->pascalDebugger.GetMonitor().TryBeginStep (kind, command.count, m_parts->files.GetStepUnit() == StepUnit::SourceLine, error))
     {
         return false;
@@ -1028,8 +1042,8 @@ bool DebugSession::TryBeginPascalStep (const DebugCommand & command, DebugComman
 //  DebugSession::IsPascalStep
 //
 //  Whether a step goes by p-code instruction or by Pascal line, when Pascal is
-//  running. With the step unit a source line, the assembly procedures a debug file
-//  has the source of are stepped by its lines.
+//  running. An assembly procedure is stepped by 6502 instruction, or by the lines
+//  of a debug file that has its source.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1040,7 +1054,8 @@ bool DebugSession::IsPascalStep() const
 
 
 
-    return unit == StepUnit::PCode || (unit == StepUnit::SourceLine && !hasLine);
+    return (unit == StepUnit::PCode || (unit == StepUnit::SourceLine && !hasLine)) &&
+           !m_parts->pascalDebugger.GetMonitor().IsInAssembly();
 }
 
 

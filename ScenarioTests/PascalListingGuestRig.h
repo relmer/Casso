@@ -27,7 +27,7 @@ struct PascalListingGuestRig
     WatchHandlers             watches;
     std::vector<std::string>  lines;
 
-    PascalListingGuestRig (const PascalSystem & system, const char * program) : guest (system, program)
+    PascalListingGuestRig (const PascalSystem & system, const char * program, std::span<const char * const> others = {}) : guest (system, program, others)
     {
         std::vector<Byte>  bytes = PascalGuestRig::ReadFixture (system, program, ".listing.txt");
         std::string        text (bytes.begin(), bytes.end());

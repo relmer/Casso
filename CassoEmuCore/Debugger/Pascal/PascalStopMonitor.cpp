@@ -61,6 +61,12 @@ void PascalStopMonitor::MarkPages (DebugHookFilter::Table & pages)
         return;
     }
 
+    if (m_step.has_value() && m_step->kind == PascalStepKind::Into && !m_isReplay)
+    {
+        pages.fill (true);
+        return;
+    }
+
     for (const PascalInterpreterTable::Row & row : PascalInterpreterTable::GetRows())
     {
         pages[row.info.fetch       >> 8] = true;
@@ -121,6 +127,7 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, bool 
     }
 
     m_segments.clear();
+    m_call.reset();
     m_step           = Step { kind, (std::max) (count, 1u), registers.mp, isByLine ? GetLine (isAtStart) : std::nullopt };
     m_step->isSystem = IsSystem (m_step->line);
 
@@ -179,6 +186,11 @@ bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
     Word  before  = m_machine.HasInterpreter() ? m_machine.GetInterpreter().fetch : (Word) 0;
 
 
+
+    if (m_call.has_value() && !isFetch && PollAssembly (pc))
+    {
+        return true;
+    }
 
     if (m_machine.HasInterpreter() && pc != 0 && pc == m_machine.GetInterpreter().error)
     {
@@ -268,6 +280,13 @@ bool PascalStopMonitor::PollInstruction (const IDebugExpressionContext & context
     if (isStepDone)
     {
         m_stop = PascalStop { StopReason::PascalStep, std::nullopt };
+    }
+
+    m_call.reset();
+
+    if (hasPlace && !isStepDone && m_step.has_value() && m_step->kind == PascalStepKind::Into)
+    {
+        NoteCall (registers, location);
     }
 
     return isStepDone;
@@ -424,6 +443,9 @@ bool PascalStopMonitor::IsSystem (const std::optional<PascalStepLine> & line) co
 //
 //  PascalStopMonitor::GetLine
 //
+//  In an assembly procedure, IPC is after the call, so the line is that of the
+//  byte before.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<PascalStepLine> PascalStopMonitor::GetLine (bool & outIsAtStart)
@@ -438,6 +460,11 @@ std::optional<PascalStepLine> PascalStopMonitor::GetLine (bool & outIsAtStart)
     if (!m_machine.TryGetRegisters (registers) || !m_machine.TryGetLocation (registers.seg, registers.jtab, registers.ipc, location))
     {
         return std::nullopt;
+    }
+
+    if (IsInAssembly())
+    {
+        location.offset--;
     }
 
     return FindLine (location, registers.seg, outIsAtStart);
@@ -688,6 +715,130 @@ void PascalStopMonitor::PollChanges (const PascalRegisters & registers, const Pa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalStopMonitor::NoteCall
+//
+//  A step by line stops in what the program's lines call, not in what the
+//  operating system or a procedure with no lines calls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalStopMonitor::NoteCall (const PascalRegisters & registers, const PascalLocation & location)
+{
+    const IPascalMemory            & memory    = m_machine.GetMemory();
+    Byte                             opcode    = 0;
+    Byte                             first     = 0;
+    Byte                             second    = 0;
+    bool                             isAtStart = false;
+    bool                             isSkipped = false;
+    std::optional<PascalStepLine>    line;
+
+
+
+    memory.TryPeekCode (registers.ipc,              opcode);
+    memory.TryPeekCode ((Word) (registers.ipc + 1), first);
+    memory.TryPeekCode ((Word) (registers.ipc + 2), second);
+
+    if (opcode == (Byte) PCodeOp::Cxp)
+    {
+        m_call = Call { first, second, 0 };
+    }
+    else if (opcode == (Byte) PCodeOp::Clp || opcode == (Byte) PCodeOp::Cgp || opcode == (Byte) PCodeOp::Cip || opcode == (Byte) PCodeOp::Cbp)
+    {
+        m_call = Call { location.segment, first, registers.seg };
+    }
+
+    if (m_call.has_value() && m_step->line.has_value())
+    {
+        line      = FindLine (location, registers.seg, isAtStart);
+        isSkipped = !line.has_value() || (IsSystem (line) && !m_step->isSystem);
+    }
+
+    if (isSkipped)
+    {
+        m_call.reset();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::PollAssembly
+//
+//  The attribute table of an assembly procedure has 0 for its number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::PollAssembly (Word pc)
+{
+    const IPascalMemory  & memory   = m_machine.GetMemory();
+    Word                   seg      = m_call->seg;
+    Word                   last     = 0;
+    Word                   distance = 0;
+    Word                   back     = 0;
+    Word                   number   = 0;
+    Word                   pointer  = 0;
+    Word                   table    = 0;
+    bool                   isThere  = seg != 0 || (memory.TryPeekDataWord ((Word) (m_machine.GetInterpreter().segmentTable + m_call->segment * 2), seg) && seg != 0);
+
+
+
+    pointer = (Word) (seg - m_call->procedure * 2);
+    isThere = isThere && memory.TryPeekCodeWord (seg, last) && (last & 0xFF) == m_call->segment && (last >> 8) >= m_call->procedure &&
+              memory.TryPeekCodeWord (pointer, distance);
+    table   = (Word) (pointer - distance);
+    isThere = isThere && memory.TryPeekCodeWord (table, number) && memory.TryPeekCodeWord ((Word) (table - 2), back);
+
+    if (!isThere || (number & 0xFF) != 0 || pc != (Word) (table - 2 - back))
+    {
+        return false;
+    }
+
+    m_stop           = PascalStop { .reason = StopReason::PascalStep };
+    m_stop->assembly = PascalPosition { GetHash (seg), m_call->segment, m_call->procedure, 0 };
+    m_call.reset();
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::IsInAssembly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::IsInAssembly (Word pc)
+{
+    std::vector<PascalLoadedSegment>  segments;
+    bool                              isIn = false;
+
+
+
+    if (m_machine.Update (false))
+    {
+        PascalSegmentTable::Read (m_machine, segments);
+    }
+
+    for (const PascalLoadedSegment & segment : segments)
+    {
+        isIn = isIn || std::ranges::any_of (segment.assembly, [pc] (const PascalLoadedSegment::Assembly & each) { return pc >= each.first && pc < each.end; });
+    }
+
+    return isIn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalStopMonitor::PollError
 //
 //  Every execution error goes to one routine, with its number in A. IPC is the
@@ -775,4 +926,63 @@ void PascalStopMonitor::NoteLoad (Word ipc)
     {
         m_segments.clear();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::IsInAssembly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::IsInAssembly()
+{
+    return IsInAssembly (m_machine.GetMemory().GetPc());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::IsLeavingAssembly
+//
+//  Whether the 6502's next instruction ends an assembly procedure: an RTS to an
+//  address outside it, or a JMP there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::IsLeavingAssembly()
+{
+    constexpr Byte         kRts         = 0x60;
+    constexpr Byte         kJmpAbsolute = 0x4C;
+    constexpr Byte         kJmpIndirect = 0x6C;
+    constexpr Word         kStack       = 0x0100;
+    const IPascalMemory  & memory       = m_machine.GetMemory();
+    Word                   pc           = memory.GetPc();
+    Word                   to           = 0;
+    Byte                   opcode       = 0;
+    bool                   isRead       = IsInAssembly (pc) && memory.TryPeekData (pc, opcode);
+
+
+
+    if (isRead && opcode == kRts)
+    {
+        isRead = memory.TryPeekDataWord ((Word) (kStack + (Byte) (memory.GetStackPointer() + 1)), to);
+        to++;
+    }
+    else if (isRead && (opcode == kJmpAbsolute || opcode == kJmpIndirect))
+    {
+        isRead = memory.TryPeekDataWord ((Word) (pc + 1), to) && (opcode == kJmpAbsolute || memory.TryPeekDataWord (to, to));
+    }
+    else
+    {
+        isRead = false;
+    }
+
+    return isRead && !IsInAssembly (to);
 }

@@ -85,7 +85,7 @@ PascalWatchContext::PascalWatchContext (const PascalView & view, size_t frame, c
         if (m_scope < 0 && scope >= 0)
         {
             m_source       = source.get();
-            m_declarations = source->declarations;
+            m_declarations = source->GetDeclarations (m_frame->position.segmentHash);
             m_scope        = scope;
         }
     }
@@ -230,6 +230,12 @@ bool PascalWatchContext::TryGetPlace (const PascalDeclarations::Found & found, P
     bool                    isCopy   = false;
 
 
+
+    if (!variable.isPlaced)
+    {
+        outError = std::format ("{} is a unit's variable, and Casso can't find where the program has it.", variable.identifier);
+        return false;
+    }
 
     for (int at = m_scope; !found.scope->isGlobal && &m_declarations->scopes[(size_t) at] != found.scope; at = m_declarations->scopes[(size_t) at].parent)
     {

@@ -87,6 +87,8 @@ and "Cancel". A program with a listing has nothing to label.
 | `AND` or `OR` of numbers | `AND needs BOOLEAN values. Put each comparison in parentheses.` |
 | Expression with a syntax error | `A value is missing at column <n>.`, `] is missing at column <n>.`, and the like |
 | Variable that changed | `<expression> changed from <old> to <new>, stopped at <FILE> line <n>, <PROCEDURE>` |
+| Step into a 6502 procedure | `Stopped at the start of <PROCEDURE>, a 6502 procedure called at <position>` |
+| Unit's variable with no known place | `<variable> is a unit's variable, and Casso can't find where the program has it.` |
 | Execution error | `Execution error <n>: <Apple's message> at <position>` |
 
 Reasons for a procedure not decompiled: `its p-code was changed after it was

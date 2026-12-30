@@ -74,6 +74,11 @@ std::string PascalReplyText::DescribeResult (const PascalStopReport & report)
         return std::format ("{} changed from {} to {}, stopped {}{}", report.variable, report.previous, report.value, at, GetPlace (report));
     }
 
+    if (!report.assembly.empty())
+    {
+        return std::format ("stopped at the start of {}, a 6502 procedure called {}{}", report.assembly, at, GetPlace (report));
+    }
+
     return std::format ("stopped {}{}", at, GetPlace (report));
 }
 

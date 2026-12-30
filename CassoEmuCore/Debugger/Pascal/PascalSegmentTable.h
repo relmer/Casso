@@ -21,9 +21,19 @@ class PascalMachine;
 
 struct PascalLoadedSegment
 {
+    //  Where the 6502 code of an assembly procedure is, up to its attribute table.
+    struct Assembly
+    {
+        int   procedure = 0;
+        Word  first     = 0;
+        Word  end       = 0;
+    };
+
     Word               first = 0;
     Word               last  = 0;     // the address SEG has while the segment runs
     PascalCodeSegment  code;
+
+    std::vector<Assembly>  assembly;
 };
 
 
@@ -50,6 +60,21 @@ public:
     static bool  TryRead (const PascalMachine & machine, Word last, PascalLoadedSegment & outSegment);
 
 private:
+    //  An assembly procedure that was moved: which of outSegment.assembly it is, and
+    //  its attribute table with the distance in it.
+    struct Moved
+    {
+        int     table = 0;
+        Word    back  = 0;
+        size_t  index = 0;
+    };
+
+    static void  FindEnds (const PascalMachine & machine, std::vector<Moved> & ioMoved, PascalLoadedSegment & ioSegment);
+    static Word  FindEnd  (const PascalMachine & machine, Word first, Word back, int removed);
+
+    //  The longest assembly procedure looked at for its end.
+    static constexpr int  kMostAssemblyBytes = 0x4000;
+
     //  The first address and the one after the last.
     using AddressRange = std::pair<int, int>;
 

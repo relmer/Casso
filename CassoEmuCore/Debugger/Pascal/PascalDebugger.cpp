@@ -827,6 +827,12 @@ void PascalDebugger::FillFrames (PascalView & ioView)
 
     PascalFrameWalker::Walk (GetMachine(), frames);
 
+    //  An assembly procedure has no frame, and IPC is after the call of it.
+    if (!frames.empty() && GetMonitor().IsInAssembly())
+    {
+        frames.front().isCaller = true;
+    }
+
     for (const PascalFrame & frame : frames)
     {
         const PascalSegmentView  * segment = ioView.FindSegment (frame.location.segment);
@@ -941,6 +947,11 @@ std::optional<PascalStopReport> PascalDebugger::MakeReport()
     if (!Refresh() || !GetMachine().TryGetRegisters (registers) || !GetMachine().TryGetLocation (location))
     {
         return std::nullopt;
+    }
+
+    if (GetMonitor().IsInAssembly())
+    {
+        location.offset--;
     }
 
     report.position.segment   = location.segment;

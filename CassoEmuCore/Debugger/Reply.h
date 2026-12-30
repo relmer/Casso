@@ -1106,6 +1106,7 @@ struct PascalStopReport
     std::string         value;
     std::optional<int>  errorNumber;
     std::string         error;
+    std::string         assembly;   // the 6502 procedure the machine is at the start of, called at the position
     bool                isPascalStop  = false;
 };
 

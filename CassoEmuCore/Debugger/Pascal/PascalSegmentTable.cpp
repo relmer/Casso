@@ -26,8 +26,11 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
     int                        count  = 0;
     std::vector<Byte>          bytes;
     std::vector<AddressRange>  ranges;
+    std::vector<Moved>         moved;
 
 
+
+    outSegment.assembly.clear();
 
     if (last < 2 || !memory.TryPeekCodeWord (last, word))
     {
@@ -46,7 +49,9 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
         int   pointer  = last - i * 2;
         Word  distance = 0;
         Word  back     = 0;
+        Word  number   = 0;
         int   table    = 0;
+        bool  isMoved  = false;
 
         if (!memory.TryPeekCodeWord ((Word) pointer, distance))
         {
@@ -60,14 +65,36 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
             continue;
         }
 
-        if (table < 2 || !memory.TryPeekCodeWord ((Word) (table - 2), back) || back > table - 2)
+        if (table < 2 || !memory.TryPeekCodeWord ((Word) (table - 2), back) || !memory.TryPeekCodeWord ((Word) table, number))
         {
             return false;
         }
 
+        isMoved = (number & 0xFF) == 0 && back > table - 2;
+
+        if (!isMoved && back > table - 2)
+        {
+            return false;
+        }
+
+        if ((number & 0xFF) == 0)
+        {
+            Word  enter = (Word) (table - 2 - back);
+
+            outSegment.assembly.push_back ({ i, enter, (Word) (table - 2) });
+        }
+
+        if (isMoved)
+        {
+            moved.push_back ({ table, back, outSegment.assembly.size() - 1 });
+        }
+
+        back  = isMoved ? (Word) 0 : back;
         first = (std::min) (first, table - 2 - back);
         ranges.push_back ({ table - 2 - back, table + 2 });
     }
+
+    FindEnds (machine, moved, outSegment);
 
     if (first == last || (size_t) (last - first) > kMostBytes)
     {
@@ -94,6 +121,76 @@ bool PascalSegmentTable::TryRead (const PascalMachine & machine, Word last, Pasc
     outSegment.last  = last;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSegmentTable::FindEnds
+//
+//  In 1.3 the code that was moved is taken out of the segment, so a table is nearer
+//  the end by the size of the code after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSegmentTable::FindEnds (const PascalMachine & machine, std::vector<Moved> & ioMoved, PascalLoadedSegment & ioSegment)
+{
+    int  removed = 0;
+
+
+
+    std::ranges::sort (ioMoved, std::greater(), &Moved::table);
+
+    for (const Moved & moved : ioMoved)
+    {
+        PascalLoadedSegment::Assembly  & procedure = ioSegment.assembly[moved.index];
+
+
+
+        procedure.end  = FindEnd (machine, procedure.first, moved.back, removed);
+        removed       += procedure.end - procedure.first;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSegmentTable::FindEnd
+//
+//  An assembly procedure's attribute table is moved with its code. It has the
+//  distance that the table in the segment had then, and 0 for the procedure's
+//  number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word PascalSegmentTable::FindEnd (const PascalMachine & machine, Word first, Word back, int removed)
+{
+    const IPascalMemory  & memory = machine.GetMemory();
+    Word                   end    = first;
+
+
+
+    for (int distance = 1; distance < kMostAssemblyBytes && first + distance < 0xFFFC && end == first; distance++)
+    {
+        Word  found  = 0;
+        Word  number = 0;
+
+
+
+        if (memory.TryPeekDataWord ((Word) (first + distance), found) && (found == back || found == (Word) (back - removed)) &&
+            memory.TryPeekDataWord ((Word) (first + distance + 2), number) && (number & 0xFF) == 0)
+        {
+            end = (Word) (first + distance);
+        }
+    }
+
+    return end;
 }
 
 

@@ -25,6 +25,7 @@ struct PascalCodeProcedure
     bool    isPresent      = false;     // the dictionary has a place for it
     bool    isDamaged      = false;     // its attribute table points outside the segment
     bool    isAssembly     = false;
+    bool    isMoved        = false;     // an assembly procedure whose code the interpreter moved out of the segment
     int     lexLevel       = 0;
     size_t  enter          = 0;         // the first instruction
     size_t  exit           = 0;         // the instructions that return

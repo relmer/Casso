@@ -756,6 +756,7 @@ void DebugStopMonitor::AttachPascalReport (StopEvent & event)
         event.pascalReport->value        = monitor.GetStop().value;
         event.pascalReport->errorNumber  = monitor.GetStop().error;
         event.pascalReport->error        = monitor.GetStop().error.has_value() ? PascalReplyText::GetErrorText (*monitor.GetStop().error) : std::string();
+        event.pascalReport->assembly     = monitor.GetStop().assembly.has_value() ? m_pascal.GetProcedureName (*monitor.GetStop().assembly) : std::string();
     }
     else if (event.pascalReport.has_value() && event.history.has_value() && m_pascal.GetBackStep().has_value())
     {

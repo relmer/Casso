@@ -235,6 +235,7 @@
     <ClCompile Include="Debugger\Pascal\PascalTypeGraph.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTypeInference.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTypeLayout.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalUnitPlacer.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalUseCheck.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalUserLabels.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalValue.cpp" />
@@ -436,6 +437,7 @@
     <ClInclude Include="Debugger\Pascal\PascalTypeGraph.h" />
     <ClInclude Include="Debugger\Pascal\PascalTypeInference.h" />
     <ClInclude Include="Debugger\Pascal\PascalTypeLayout.h" />
+    <ClInclude Include="Debugger\Pascal\PascalUnitPlacer.h" />
     <ClInclude Include="Debugger\Pascal\PascalUseCheck.h" />
     <ClInclude Include="Debugger\Pascal\PascalUserLabels.h" />
     <ClInclude Include="Debugger\Pascal\PascalValue.h" />

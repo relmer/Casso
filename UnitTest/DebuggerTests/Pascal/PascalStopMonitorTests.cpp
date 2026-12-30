@@ -204,6 +204,38 @@ namespace DebuggerTests
             Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp), L"the segment there now is another one");
         }
 
+        TEST_METHOD (A_breakpoint_stops_wherever_its_segment_loads)
+        {
+            constexpr Word   kFirst  = 0x4000;
+            constexpr Word   kSecond = 0x4800;
+            MonitorRig       rig (GetRow());
+            BuiltSegment     segment = PascalRig::MakeSegment (9);
+            PascalBreakSpec  spec;
+            Word             seg     = 0;
+
+
+
+            segment.number = 7;
+            Assert::IsTrue (rig.monitor.GetMachine().Update (false));
+
+            //  Set before the segment is in memory, by the hash of the file's code.
+            spec                      = rig.GetSpec (2, 3);
+            spec.position.segment     = 7;
+            seg                       = rig.builder.LoadSegment (segment, kFirst);
+            spec.position.segmentHash = rig.monitor.GetHash (seg);
+            rig.monitor.Rebase();
+            rig.table.AddPascal (spec);
+
+            for (Word first : { kFirst, kSecond })
+            {
+                seg = rig.builder.LoadSegment (segment, first);
+                rig.builder.Run (seg, 2, 0, PascalRig::kMp);
+                Assert::IsFalse (rig.monitor.Poll (rig.row.info.fetch, rig.context));
+                rig.builder.Run (seg, 2, 3, PascalRig::kMp);
+                Assert::IsTrue  (rig.monitor.Poll (rig.row.info.fetch, rig.context));
+            }
+        }
+
         TEST_METHOD (A_step_into_ends_at_the_next_instruction)
         {
             MonitorRig   rig (GetRow());

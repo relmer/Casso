@@ -523,6 +523,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\ReverseKeyPlusModifierTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ApplesoftProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BasicPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalAssemblyTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalBreakpointTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalCodeImageTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalConditionTests.cpp" />
@@ -548,6 +549,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTokenizerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTypeInferenceTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalTypeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalUnitPlacerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalUserLabelsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalValueTextTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Pascal\PascalVariablePaneTests.cpp" />

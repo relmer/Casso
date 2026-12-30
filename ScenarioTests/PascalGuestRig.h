@@ -76,7 +76,8 @@ public:
     PascalTargetMemory                     memory;
     PascalMachine                          machine;
 
-    PascalGuestRig (const PascalSystem & system, const char * program)
+    //  `others` are more fixtures, whose code files are put on the disk.
+    PascalGuestRig (const PascalSystem & system, const char * program, std::span<const char * const> others = {})
         : rig ((system.disk128K != nullptr) ? "Apple2eEnhanced" : "Apple2e", TestMachine::Slots::DiskOnly), memory (rig.target), machine (memory)
     {
         std::vector<Byte>  boot = GuestSession::RequireFetchedDisk (system.bootDisk);
@@ -98,6 +99,11 @@ public:
         }
 
         WriteFile (boot, "SYSTEM.STARTUP", ReadFixture (system, program, ".code"));
+
+        for (const char * other : others)
+        {
+            WriteFile (boot, (std::string (other) + ".CODE").c_str(), ReadFixture (system, other, ".code"));
+        }
 
         GuestSession::Mount (rig.machine, boot);
     }

@@ -529,6 +529,8 @@ void PascalDeclarationParser::ParseBlock (int scope, bool isInterface, int depth
         if (Accept ("INTERFACE") || Accept ("IMPLEMENTATION"))
         {
             isInterface = m_tokens[m_at - 1].token.Is ("INTERFACE");
+
+            m_declarations.scopes[(size_t) scope].interfaceCount = m_declarations.scopes[(size_t) scope].variables.size();
         }
         else if (Accept ("LABEL") || Accept ("USES"))
         {

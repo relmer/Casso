@@ -94,6 +94,11 @@ JsonValue ReplyJson::MakePascalReport (const PascalStopReport & report)
         members.emplace_back ("error",       MakeString (report.error));
     }
 
+    if (!report.assembly.empty())
+    {
+        members.emplace_back ("assembly", MakeString (report.assembly));
+    }
+
     return JsonValue (std::move (members));
 }
 

@@ -6,6 +6,7 @@
 #include "Debugger/Pascal/PascalDecompiledText.h"
 #include "Debugger/Pascal/PascalListingCheck.h"
 #include "Debugger/Pascal/PascalListingLines.h"
+#include "Debugger/Pascal/PascalUnitPlacer.h"
 #include "Debugger/Pascal/PCodeCalleeTable.h"
 
 
@@ -44,6 +45,25 @@ int PascalSource::FindScope (const PascalPosition & position) const
 
 
     return (declarations != nullptr && number != numbers.end()) ? declarations->FindScope (number->second, position.procedure) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::GetDeclarations
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalDeclarations> PascalSource::GetDeclarations (const std::string & hash) const
+{
+    auto  found = placed.find (hash);
+
+
+
+    return (found != placed.end()) ? found->second : declarations;
 }
 
 
@@ -277,6 +297,44 @@ bool PascalSources::IsSameText (std::string_view a, std::string_view b)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalSources::AddInterfaces
+//
+//  The variables of a unit in the program's file are the program's words. A unit that
+//  isn't in the file is one of a library's with a data segment of its variables.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSources::AddInterfaces (std::span<const PascalCodeSegment * const> code, PascalSource & ioSource)
+{
+    std::shared_ptr<PascalDeclarations>  changed = std::make_shared<PascalDeclarations> (*ioSource.declarations);
+
+
+
+    for (int scope : changed->extraScopes)
+    {
+        PascalScope  & unit  = changed->scopes[(size_t) scope];
+        auto           found = std::ranges::find (code, unit.segment, &PascalCodeSegment::number);
+
+        if (found != code.end())
+        {
+            ioSource.interfaces.insert ((*found)->hash);
+        }
+
+        for (PascalVariable & variable : unit.variables)
+        {
+            variable.isPlaced = found != code.end();
+        }
+    }
+
+    ioSource.declarations = changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalSources::TryAddCode
 //
 //  Adds the lines' code in one program's segments. False when the listing is not
@@ -340,6 +398,7 @@ bool PascalSources::TryAddCode (
         }
     }
 
+    AddInterfaces (code, ioSource);
     return true;
 }
 
@@ -373,6 +432,8 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
     source->procedures.clear();
     source->segments.clear();
     source->numbers.clear();
+    source->placed.clear();
+    source->interfaces.clear();
     now.codeFile.clear();
 
     for (const PascalCodeImage & file : files.GetFiles())
@@ -439,6 +500,119 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalSources::PlaceUnit
+//
+//  The program with the unit is the one whose listing has the unit's interface and the
+//  same file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalDeclarations> PascalSources::PlaceUnit (
+    const PascalLoadedListing                   & listing,
+    int                                           segment,
+    const PascalCodeSegment                     & linked,
+    std::span<const PascalCodeSegment * const>    code,
+    const PascalDeclarations                    * program)
+{
+    auto  unit = std::ranges::find_if (code, [&linked] (const PascalCodeSegment * each) { return PascalUnitPlacer::IsSameCode (linked, *each); });
+
+
+
+    return std::make_shared<const PascalDeclarations> (PascalUnitPlacer::Place (*listing.source->declarations, segment, linked, (unit != code.end()) ? *unit : nullptr, program));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::PlaceVariables
+//
+//  Finds where each program has the variables of the units with a listing. A unit's
+//  segment with the Linker's list isn't linked, so no program runs it. True when
+//  any variable has another place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::PlaceVariables (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory)
+{
+    std::vector<const PascalCodeSegment *>  code (inMemory.begin(), inMemory.end());
+    bool                                    isChange = false;
+
+
+
+    for (const PascalCodeImage & file : files.GetFiles())
+    {
+        for (const PascalCodeSegment & segment : file.GetSegments())
+        {
+            code.push_back (&segment);
+        }
+    }
+
+    for (PascalLoadedListing & listing : m_listings)
+    {
+        std::map<std::string, std::shared_ptr<const PascalDeclarations>>  placed;
+        bool                                                              isSame = true;
+
+
+
+        if (!listing.listing.isUnit || listing.state != PascalLoadedListing::State::Matched)
+        {
+            continue;
+        }
+
+        for (const auto & [hash, number] : listing.source->numbers)
+        {
+            auto                        linked  = std::ranges::find (code, hash, &PascalCodeSegment::hash);
+            const PascalDeclarations  * program = nullptr;
+
+            for (const PascalLoadedListing & other : m_listings)
+            {
+                program = (!other.listing.isUnit && other.source->interfaces.contains (hash)) ? other.source->declarations.get() : program;
+            }
+
+            if (linked != code.end() && (*linked)->variables.empty())
+            {
+                placed[hash] = PlaceUnit (listing, number, **linked, code, program);
+            }
+        }
+
+        //  With its disk taken out, a program's code is only in memory, or nowhere.
+        for (const auto & [hash, declarations] : listing.source->placed)
+        {
+            placed.try_emplace (hash, declarations);
+        }
+
+        for (const auto & [hash, declarations] : placed)
+        {
+            auto  before = listing.source->placed.find (hash);
+
+            isSame = isSame && before != listing.source->placed.end() &&
+                     std::ranges::equal (before->second->scopes, declarations->scopes, {}, &PascalScope::variables, &PascalScope::variables);
+        }
+
+        if (!isSame)
+        {
+            std::shared_ptr<PascalSource>  source = std::make_shared<PascalSource> (*listing.source);
+
+
+
+            source->placed = std::move (placed);
+            listing.source = source;
+            isChange       = true;
+        }
+    }
+
+    return isChange;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalSources::Match
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -453,6 +627,8 @@ bool PascalSources::Match (const PascalCodeFiles & files, std::span<const Pascal
     {
         isChange = MatchListing (files, inMemory, listing) || isChange;
     }
+
+    isChange = PlaceVariables (files, inMemory) || isChange;
 
     if (isChange)
     {

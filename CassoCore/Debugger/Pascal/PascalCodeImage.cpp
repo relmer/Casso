@@ -174,7 +174,8 @@ PascalCodeProcedure PascalCodeImage::ReadProcedure (std::span<const Byte> bytes,
 //
 //  Below the attribute table's first word are the distances back to the first
 //  instruction and to the exit code, then the sizes of the parameters and of the
-//  data.
+//  data. On a 128K system the interpreter moves an assembly procedure from
+//  auxiliary memory, where the segment is, to main memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -198,6 +199,15 @@ PascalCodeProcedure PascalCodeImage::ReadTable (std::span<const Byte> bytes, int
 
     enterAt  = attributes - 2;
     isInside = ReadWord (bytes, enterAt) <= enterAt;
+
+    if (!isInside && procedure.isAssembly)
+    {
+        procedure.isMoved = true;
+        procedure.enter   = enterAt;
+        procedure.end     = enterAt;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     CBRF (isInside, procedure.isDamaged = true);
 
     procedure.enter = enterAt - ReadWord (bytes, enterAt);

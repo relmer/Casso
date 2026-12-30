@@ -25,7 +25,8 @@ struct PascalView;
 //  PascalStepKind / PascalStop
 //
 //  breakpointId is absent for a step. variable and its values are those of a
-//  change breakpoint, and error is an execution error's number.
+//  change breakpoint, and error is an execution error's number. assembly is the
+//  6502 procedure a step into its call ended at.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,6 +55,8 @@ struct PascalStop
     std::string         previous;
     std::string         value;
     std::optional<int>  error;
+
+    std::optional<PascalPosition>  assembly;
 };
 
 
@@ -79,6 +82,10 @@ struct PascalStop
 //  unless it began there. In a procedure with none, a step is
 //  by p-code instruction.
 //
+//  A step into a call of an assembly procedure ends at its first 6502
+//  instruction, which is not at a fetch, so every instruction is tested during a
+//  step into.
+//
 //  A replay of history has a monitor with no counting and no stop to report.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -92,12 +99,19 @@ public:
     bool                Poll          (Word pc, const IDebugExpressionContext & context);
 
     bool                TryBeginStep  (PascalStepKind kind, uint32_t count, bool isByLine, std::string & outError);
-    void                EndStep       ()       { m_step.reset(); }
+    void                EndStep       ()       { m_step.reset(); m_call.reset(); }
     bool                HasStep       () const { return m_step.has_value(); }
 
     bool                HasStop       () const { return m_stop.has_value(); }
     const PascalStop  & GetStop       () const { return *m_stop; }
     void                ClearStop     ()       { m_stop.reset(); }
+
+    //  Whether an address is in an assembly procedure of a segment in memory.
+    bool                IsInAssembly  (Word pc);
+
+    //  Whether the 6502 is in one, and whether its next instruction returns.
+    bool                IsInAssembly      ();
+    bool                IsLeavingAssembly ();
 
     void                SetReplay     ()       { m_isReplay = true; }
 
@@ -142,7 +156,18 @@ private:
         bool                           isSystem = false;     // it began in the operating system
     };
 
+    //  The call the last instruction makes, during a step into. seg is 0 for a call
+    //  to another segment, which can load at the call.
+    struct Call
+    {
+        int   segment   = 0;
+        int   procedure = 0;
+        Word  seg       = 0;
+    };
+
     bool  IsArmed          () const;
+    void  NoteCall         (const PascalRegisters & registers, const PascalLocation & location);
+    bool  PollAssembly     (Word pc);
     bool  IsFetchOfAnother (Word pc) const;
     bool  PollInstruction  (const IDebugExpressionContext & context);
     bool  PollError        (const IDebugExpressionContext & context);
@@ -164,6 +189,7 @@ private:
     PascalMachine                              m_machine;
     std::optional<Step>                        m_step;
     std::optional<PascalStop>                  m_stop;
+    std::optional<Call>                        m_call;
     std::shared_ptr<const PascalSourceList>    m_sources  = std::make_shared<const PascalSourceList>();
     PascalExpressionCache                      m_expressions;
     PascalChangeMonitor                        m_changes;

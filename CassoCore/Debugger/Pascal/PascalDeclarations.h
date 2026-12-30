@@ -53,6 +53,7 @@ struct PascalVariable
     bool         isParameter   = false;
     bool         isByReference = false;     // a VAR parameter: the word has the address of the variable
     bool         isResult      = false;     // a function's result, with the function's identifier
+    bool         isPlaced      = true;      // false for one of a unit, when where the program has it isn't known
     std::string  generated;                 // for one with the user's label, the decompiler's identifier
 
     bool  operator== (const PascalVariable & other) const = default;
@@ -73,16 +74,17 @@ struct PascalVariable
 
 struct PascalScope
 {
-    int                                    segment       = 0;
-    int                                    procedure     = 0;
-    int                                    parent        = -1;         // the scope it is declared in, or -1
-    bool                                   isGlobal      = false;      // the variables are words from BASE
+    int                                    segment        = 0;
+    int                                    procedure      = 0;
+    int                                    parent         = -1;   // the scope it is declared in, or -1
+    bool                                   isGlobal       = false;   // the variables are words from BASE
     std::string                            identifier;
-    std::vector<PascalVariable>            variables;                  // a result, the parameters in order, and then the locals
+    std::vector<PascalVariable>            variables;   // a result, the parameters in order, and then the locals
     std::map<std::string, PascalConstant>  constants;
     std::map<std::string, int>             types;
-    int                                    parameterSize = 0;          // in words
-    int                                    dataSize      = 0;          // the words after the parameters
+    int                                    parameterSize  = 0;   // in words
+    int                                    dataSize       = 0;   // the words after the parameters
+    size_t                                 interfaceCount = 0;   // of a unit: how many of the variables are before IMPLEMENTATION
 
     const PascalVariable *  FindVariable (std::string_view identifier) const;
 };

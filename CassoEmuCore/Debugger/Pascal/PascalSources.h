@@ -43,6 +43,13 @@ struct PascalSource
     std::shared_ptr<const PascalDeclarations>            generated;       // those of decompiled Pascal with none of the user's labels
     std::vector<UserLabel>                               labels;
 
+    //  Of a unit's listing: the declarations with its variables where each program
+    //  it is linked into has them, by the hash of the unit's segment there.
+    std::map<std::string, std::shared_ptr<const PascalDeclarations>>  placed;
+
+    //  Of a program's listing: the hashes of the units it has the interfaces of.
+    std::set<std::string>                                interfaces;
+
     //  For Pascal made from the p-code: the hash of the code file, and whether
     //  that is the operating system's.
     std::string                                          codeHash;
@@ -51,6 +58,9 @@ struct PascalSource
     bool         IsDecompiled      () const { return !codeHash.empty(); }
 
     std::string  FindProcedure     (const PascalPosition & position) const;
+
+    //  The declarations for code of the segment with the hash.
+    std::shared_ptr<const PascalDeclarations>  GetDeclarations (const std::string & hash) const;
 
     //  The scope of a procedure's declarations, or of a row's, -1 for none.
     int          FindScope         (const PascalPosition & position) const;
@@ -155,12 +165,15 @@ public:
     static std::shared_ptr<const PascalSource>  FindFile       (const PascalSourceList & sources, const std::string & file);
 
 private:
-    static std::string  MakeText     (const PascalListing & listing);
-    static std::string  GetFilePart  (const std::string & path);
-    static bool         IsSameText   (std::string_view a, std::string_view b);
-    static bool         MatchListing (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory, PascalLoadedListing & ioListing);
-    static bool         TryAddCode   (std::span<const PascalCodeSegment * const> code, PascalLoadedListing & ioListing, PascalSource & ioSource, std::vector<PascalLineRange> & ioRanges);
-    void                Publish      ();
+    static std::string                                MakeText       (const PascalListing & listing);
+    static std::string                                GetFilePart    (const std::string & path);
+    static bool                                       IsSameText     (std::string_view a, std::string_view b);
+    static bool                                       MatchListing   (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory, PascalLoadedListing & ioListing);
+    bool                                              PlaceVariables (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory);
+    static std::shared_ptr<const PascalDeclarations>  PlaceUnit      (const PascalLoadedListing & listing, int segment, const PascalCodeSegment & linked, std::span<const PascalCodeSegment * const> code, const PascalDeclarations * program);
+    static void                                       AddInterfaces  (std::span<const PascalCodeSegment * const> code, PascalSource & ioSource);
+    static bool                                       TryAddCode     (std::span<const PascalCodeSegment * const> code, PascalLoadedListing & ioListing, PascalSource & ioSource, std::vector<PascalLineRange> & ioRanges);
+    void                                              Publish        ();
 
     std::vector<PascalLoadedListing>         m_listings;
     PascalSourceList                         m_decompiled;
