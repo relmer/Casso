@@ -5,7 +5,7 @@
 With `<file>` the file's name without folders:
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables, so C values aren't shown. You can step and set breakpoints by source line, and use functions and globals by name. For full C debugging, build with llvm-mos.
 ```
 
 - Infobar: this text, a "Don't show again" button, and a close button. Shown

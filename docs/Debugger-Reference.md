@@ -2767,7 +2767,8 @@ lists the tools.
 ### cc65 programs
 
 A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types and no reliable
-locations for local variables, so it has no C values. These work:
+locations for local variables, so the debugger can't show C values. It does the
+following:
 
 - Stops, steps, and breakpoints go by C line. A step into a call to cc65's
   library runs the library's code and stops at the next C line. A step into
@@ -2784,15 +2785,15 @@ When a cc65 debug file with C symbols loads, the console and MCP replies end
 with the line
 
 ```text
-<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables. Source lines, breakpoints, stepping, and the names of functions and globals work. For full C debugging, build with llvm-mos.
+<file> is a cc65 debug file. cc65 debug files have no types and no reliable locations for local variables, so C values aren't shown. You can step and set breakpoints by source line, and use functions and globals by name. For full C debugging, build with llvm-mos.
 ```
 
-with `<file>` the file's name without folders. The window also shows an infobar
-with that text the first time a path loads. **Don't show
-again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
-every file, and the choice is saved. The close button, by a click or by Enter or
-Space on it, takes the infobar down for that path. A debug file with no C
-symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
+`<file>` is the file's name without folders. The window also shows an infobar
+with that text the first time a path loads. Tab stops on **Don't show again**
+and the close button, and a click on one focuses it. **Don't show again** turns
+it off for every file, and the choice is saved. The close button closes the
+infobar for that path. Click it, or press Enter or Space on it. A debug file
+with no C symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
 file notice** turns the infobar back on, and it shows again for files it was
 shown for before.
 
