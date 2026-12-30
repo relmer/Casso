@@ -25,9 +25,10 @@ public:
 
     struct Span
     {
-        uint32_t  first    = 0;    // cycles into the frame, [first, last)
-        uint32_t  last     = 0;
-        uint16_t  modeBits = 0;
+        uint32_t               first    = 0;    // cycles into the frame, [first, last)
+        uint32_t               last     = 0;
+        uint16_t               modeBits = 0;
+        std::optional<size_t>  change;          // the row that turned the mode on, when the log has it
 
         bool  operator== (const Span &) const = default;
     };
@@ -40,6 +41,9 @@ public:
     //  The spans of the frame that has a cycle, with a row in it or not, and the
     //  cycle the frame starts at. None with no video row in the log.
     static std::vector<Span>  BuildAt   (const Rows & rows, uint64_t cycle, uint64_t before, uint64_t & outStart);
+
+    //  The row before `end` that turned on the mode there, or none.
+    static std::optional<size_t>  FindChange (const Rows & rows, size_t end);
 
     //  The span with a cycle of the frame, or null.
     static const Span *       Find      (const std::vector<Span> & spans, uint32_t cycleInFrame);
