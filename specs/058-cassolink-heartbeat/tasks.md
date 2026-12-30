@@ -166,7 +166,7 @@
 - [x] T085 Compute the Casso serial rows of `specs/058-cassolink-heartbeat/throughput.md` in guest time in `UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`, and run it from `scripts/LinkThroughput.ps1` (SC-003)
 - [x] T086 Remove the real-time matrix and the Casso throughput scenarios from `ScenarioTests/`, except two on-demand cells over loopback TCP in `CassoLinkFastGuestTests.cpp` that check the virtual-time results against a real line
 - [x] T077 [P] Update the protocol comments at the top of `CassoEmuCore/CassoLink/Apple/Program.s` and `SosInterp.s`, and the comments on Idle, Ready, and silence in `CassoEmuCore/CassoLink/CassoLinkHost.h` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp`
-- [ ] T078 Walk through `specs/058-cassolink-heartbeat/quickstart.md` in emulation, and with the owner on the real //c
+- [x] T078 Walk through `specs/058-cassolink-heartbeat/quickstart.md` in emulation. The owner skipped the real //c steps on 2026-12-29
 - [x] T079 Run `scripts/Build.ps1 -Target Rebuild -RunCodeAnalysis`, the unit suite with `scripts/RunTests.ps1`, and the CassoLink scenario classes again, each time limited.
 - [x] T080 Run `scripts/CheckStyle.ps1 -Mode Tree`
 - [x] T081 Add the `CHANGELOG.md` entry, and update `README.md` where the CassoLink text changed. Check both with `C:/Users/relmer/.claude/scripts/Check-Prose.ps1`, then commit

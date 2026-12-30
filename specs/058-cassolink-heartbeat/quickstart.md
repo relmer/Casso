@@ -57,5 +57,6 @@
 - Two faults were found and fixed. A connection took three seconds longer when
   the PC's first packet came while the Apple drew its start screen, and a Cancel
   sent directly after a heartbeat could be missed.
-- Steps 6, 8, 9, 12, 13, and 15 are next on the real //c. Steps 10, 11, and 14
-  don't apply to it.
+- The owner skipped the steps on the real //c, as emulation has the same Apple
+  program and the PC's code. Captures, raw writes, and transfer speeds were
+  tested on it earlier.

@@ -168,6 +168,8 @@ Entries before versioning was introduced use dates only.
 - Recover from a byte lost or damaged on the CassoLink cable without ending the
   operation.
 - Act at once on F, V, and Q pressed on the Apple while CassoLink is idle.
+- Fix copies of protected disks that didn't boot when CassoLink wrote them over
+  Ethernet.
 - Fix CassoLink not finding the drives of a UniDisk 3.5 card in a IIgs.
 - Fix a Full Send that could end with "The link failed" at a pause.
 
