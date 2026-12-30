@@ -7,6 +7,7 @@
 #include "CassoExplorer/Model/LinkImageDropRule.h"
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/CassoExplorerShell.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
@@ -75,7 +76,8 @@ void ExplorerDragDrop::SetIconDpi (UINT dpi)
 
 void ExplorerDragDrop::BeginTreeDrag (const Location & location)
 {
-    HRESULT  hr = S_OK;
+    HRESULT           hr    = S_OK;
+    FolderWatchPause  pause;
 
 
 
@@ -90,9 +92,14 @@ void ExplorerDragDrop::BeginTreeDrag (const Location & location)
     //  A disk image has Casso's floppy, which the shell has no icon for.
     if (location.kind != Location::Kind::AppleDrive)
     {
+        //  The drop can move the folder.
+        pause.Start ({ location.path });
+
         hr = m_context.shellVerbs.DragItems ({ location.path }, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
                                               (location.kind == Location::Kind::DiskImage) ? m_dragIcons.GetForKind (IShellIcons::Kind::DiskImage).get() : nullptr);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        pause.Stop();
 
         m_context.folderSync.RefreshAfterHostChange();
         m_context.window.Invalidate();
@@ -1300,6 +1307,7 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
     bool                          isSame    = false;
     bool                          isMove    = false;
     HRESULT                       hr        = S_OK;
+    FolderWatchPause              pause;
 
 
 
@@ -1325,7 +1333,14 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
 
     LeaveHostDrop();
 
+    if (isMove)
+    {
+        pause.Start (dropped);
+    }
+
     hr = m_context.shellVerbs.DropInto (m_context.window.GetHwnd(), data, folder, isMove, pasted);
+
+    pause.Stop();
 
     //  The move is made here, so the source is told of a copy and removes
     //  nothing itself.
@@ -1662,6 +1677,7 @@ void ExplorerDragDrop::BeginDragOut()
     bool                                     images   = !m_context.browser.GetSelectedRows().empty();
     std::wstring                             rawFolder;
     std::wstring                             hexFolder;
+    FolderWatchPause                         pause;
 
 
 
@@ -1710,8 +1726,13 @@ void ExplorerDragDrop::BeginDragOut()
     //  formats built here.
     if (m_context.browser.GetSelection().TryGetSelectedShellIds (shellIds))
     {
+        //  The drop can move the folders.
+        pause.Start (shellIds);
+
         hr = m_context.shellVerbs.DragItems (shellIds, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, images ? icon.get() : nullptr);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        pause.Stop();
 
         m_context.folderSync.RefreshAfterHostChange();
         m_context.window.Invalidate();

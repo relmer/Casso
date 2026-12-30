@@ -533,7 +533,7 @@ HRESULT FullSendSession::SendAgain (int drive, const FullSendCheckedDisk & disk)
     HRESULT              hr            = S_OK;
     IFullSendLink      & link          = m_context.link;
     bool                 wasVerify     = link.IsVerifying();
-    const FullSendRow  * first         = m_folder.FindWithImage ([&] (const FullSendRow & row) { return row.fingerprint == disk.fingerprint; });
+    const FullSendRow  * first         = m_folder.FindWithImage (m_folder.MakeDiskMatch (disk.fingerprint));
     bool                 protectedCopy = first != nullptr && first->status == FullSendManifest::kStatusProtected;
     bool                 unclearCopy   = first != nullptr && first->status == FullSendManifest::kStatusUnclear;
     bool                 rawCopy       = first != nullptr && first->status == FullSendManifest::kStatusRawCapture;

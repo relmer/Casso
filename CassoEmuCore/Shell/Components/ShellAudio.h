@@ -102,8 +102,8 @@ public:
     void  SetTapeVolume (float gain) { m_tapeAudioSource.SetVolume (gain); }
 
     // Seeds the drive sounds and the tape's gain from the machine's saved
-    // $cassoUiPrefs block. At startup, before the output first opens; a key
-    // that is absent keeps its default.
+    // $cassoUiPrefs block, at startup and on a machine switch. A key that is
+    // absent gets its default, not the value of the machine switched from.
     void  ApplyMachinePrefs (const JsonValue & uiPrefs);
 
 private:
@@ -130,16 +130,16 @@ private:
     DriveAudioMixer                       m_tapeAudioMixer;
     TapeAudioSource                       m_tapeAudioSource;
 
-    // Live per-sound drive-audio gains (0..1), seeded from $cassoUiPrefs
-    // at startup and updated via SetDriveAudioVolumes. Kept here so they survive
+    // Live per-sound drive-audio gains (0..1), seeded from $cassoUiPrefs by
+    // ApplyMachinePrefs and updated via SetDriveAudioVolumes. Stored here so they survive
     // machine resets (MachineManager re-seeds fresh sources from these).
     float                                 m_driveMotorVolume = Disk2AudioSource::kMotorVolume;
     float                                 m_driveHeadVolume  = Disk2AudioSource::kHeadVolume;
     float                                 m_driveDoorVolume  = Disk2AudioSource::kDoorVolume;
 
     // Live per-drive stereo pan in [-1, +1] (-1 = hard left, +1 = hard
-    // right), index 0 = Drive 1, 1 = Drive 2. Seeded from $cassoUiPrefs at
-    // startup and updated via SetDriveAudioPan; survives machine resets
+    // right), index 0 = Drive 1, 1 = Drive 2. Seeded from $cassoUiPrefs by
+    // ApplyMachinePrefs and updated via SetDriveAudioPan; survives machine resets
     // (MachineManager re-seeds fresh sources from these).
     float                                 m_drivePan[2] = { DriveAudioMixer::kDefaultDriveOnePan,
                                                             DriveAudioMixer::kDefaultDriveTwoPan };

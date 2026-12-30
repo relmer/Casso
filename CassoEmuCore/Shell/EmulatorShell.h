@@ -13,6 +13,7 @@
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/Input/ChromeFocusOrder.h"
 #include "Shell/ImageChangeMonitor.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -895,11 +896,12 @@ private:
     void  SetChromeFocusIndex      (int index);
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
+    bool  IsDriveRowFocused        () const;
 
     // The infobar at a ring index, or null for an index of anything else. Tab
     // passes over one that is hidden or has no button.
     DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
-    void           StepChromeFocus        (int dir);
+    void           StepChromeFocus        (bool isForward);
     bool           TryInfobarFocusKey     (WPARAM vk);
     void           DropHiddenInfobarFocus ();
 
@@ -1132,6 +1134,16 @@ protected:
     // character the guest receives travels through it, which is why a test
     // needs to see it.
     DxuiViewport             * m_viewport        = nullptr;
+
+    // Applies the saved settings that the running machine's devices and sounds
+    // use: the drive sounds, the tape settings and the //c case switches. The
+    // one path for startup and for a machine switch. Null for a machine with
+    // no saved $cassoUiPrefs block, which gets the defaults.
+    void  ApplyMachineDevicePrefs    (const JsonValue * uiPrefs);
+
+    // The keyboard focus ring's stops, and the one Tab moves to.
+    ChromeFocusOrder  GetChromeFocusOrder    () const;
+    int               GetNextChromeFocusStop (int index, bool isForward) const;
 
     // The flat drive band's row, for the band layout tests: lay the row out
     // in a client of the given size with no band below it, and read back

@@ -3,6 +3,8 @@
 #include "../EmuTests/FixtureProvider.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "CassoExplorer/Model/ImageFileSearchSources.h"
+#include "CassoExplorer/Model/PreviewDecoder.h"
+#include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -89,6 +91,37 @@ public:
         ImageFileSearchSources  notes (disk.operations, kImage, "NOTES", Find (disk, "NOTES"), disk.kind);
 
         Assert::IsTrue (notes.ContainsText (L"ordinary printable text"));
+    }
+
+
+    //  A Print Shop graphic, a binary at $5800, is a picture in the preview.
+    TEST_METHOD (APictureIsNotDecodedForASearch)
+    {
+        static constexpr size_t  kGraphicBytes = 572;
+        MemoryBus                bus;
+        FileEntry                entry;
+        FilePayload              payload;
+        DecodeOptions            options;
+        PreviewContent           preview;
+        PreviewContent           searched;
+        std::wstring             text;
+
+
+
+        entry.name             = "GRAPHIC";
+        entry.type             = 0x06;
+        entry.auxType          = 0x5800;
+        payload.loadAddress    = 0x5800;
+        payload.hasLoadAddress = true;
+        payload.bytes.assign (kGraphicBytes, 0x55);
+        options.plainText      = true;
+
+        AssertSucceeded (PreviewDecoder::Render (entry, VolumeKind::ProDos, payload, PreviewDecoder::HexForm::Bytes, bus, preview));
+        AssertSucceeded (PreviewDecoder::Render (entry, VolumeKind::ProDos, payload, PreviewDecoder::HexForm::Bytes, bus, searched, PicturePreview::Monitor(), 0, options));
+
+        Assert::IsTrue  (preview.kind == PreviewContent::Kind::Picture && !preview.bgra.empty());
+        Assert::IsTrue  (searched.kind != PreviewContent::Kind::Picture && searched.bgra.empty());
+        Assert::IsFalse (ImageFileSearchSources::GetPayloadText (entry, VolumeKind::ProDos, payload, text));
     }
 
 

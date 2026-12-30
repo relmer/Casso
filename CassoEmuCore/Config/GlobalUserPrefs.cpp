@@ -5,6 +5,8 @@
 
 
 #include "Config/MachineInputPrefs.h"
+#include "Config/PrefsMerge.h"
+#include "Config/UserConfigStore.h"
 #include "Capture/ScreenshotMode.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
@@ -1250,20 +1252,9 @@ HRESULT GlobalUserPrefs::Save (
     const std::wstring  & baseDir,
     IFileSystem         & fs) const
 {
-    HRESULT              hr               = S_OK;
-    std::wstring         path             = GetFilePath (baseDir);
-    std::string          text;
-    std::string          existingText;
-    JsonValue            existing;
-    JsonParseError       err;
-    JsonWriter::Options  opts;
-    GlobalUserPrefs      onDisk;
-    HRESULT              hrDisk           = S_OK;
-    GlobalUserPrefs      merged           = *this;
-    JsonValue            global;
-    JsonObject           rootEntries;
-    JsonObject           machines;
-    bool                 isObject         = false;
+    GlobalUserPrefs  onDisk;
+    HRESULT          hrDisk = S_OK;
+    GlobalUserPrefs  merged = *this;
 
 
 
@@ -1285,7 +1276,37 @@ HRESULT GlobalUserPrefs::Save (
                           std::to_string (merged.window.debuggerPlacements.size()));
     }
 
-    global = merged.ToJson();
+    return merged.WriteAll (baseDir, fs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::WriteAll
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT GlobalUserPrefs::WriteAll (
+    const std::wstring & baseDir,
+    IFileSystem        & fs) const
+{
+    HRESULT              hr          = S_OK;
+    std::wstring         path        = GetFilePath (baseDir);
+    std::string          text;
+    std::string          existingText;
+    JsonValue            existing;
+    JsonParseError       err;
+    JsonWriter::Options  opts;
+    JsonValue            global      = ToJson();
+    JsonObject           rootEntries;
+    JsonObject           machines;
+    bool                 isObject    = false;
+
+
+
     // Preserve any machines section the file already has on disk so that
     // this "global only" save path doesn't clobber per-machine user prefs
     // written by UserConfigStore. Without this, every Main.cpp pre-flight
@@ -1371,6 +1392,64 @@ void GlobalUserPrefs::MergeUntouched (const GlobalUserPrefs & onDisk)
             window.debuggerPlacements[each.first] = each.second;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::SaveChanges
+//
+//  A file that will not read or parse fails the save, as it does in WriteAll.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT GlobalUserPrefs::SaveChanges (
+    const std::wstring     & baseDir,
+    IFileSystem            & fs,
+    const GlobalUserPrefs  & loaded) const
+{
+    JsonValue  before     = loaded.ToJson();
+    JsonValue  after      = ToJson();
+    bool       hasChanges = !UserConfigStore::AreJsonEqual (before, after);
+    HRESULT    hr         = S_OK;
+
+
+
+    BAIL_OUT_IF (!hasChanges, S_OK);
+
+    hr = fs.RunLocked (GetFilePath (baseDir), [&] ()
+    {
+        HRESULT          hrSave  = S_OK;
+        GlobalUserPrefs  merged  = *this;
+        GlobalUserPrefs  stored;
+        bool             hasFile = fs.Exists (GetFilePath (baseDir));
+
+
+
+        if (hasFile)
+        {
+            hrSave = stored.Load (baseDir, fs);
+        }
+
+        if (SUCCEEDED (hrSave) && hasFile)
+        {
+            hrSave = merged.FromJson (PrefsMerge::ApplyChanges (before, after, stored.ToJson()));
+        }
+
+        if (SUCCEEDED (hrSave))
+        {
+            hrSave = merged.WriteAll (baseDir, fs);
+        }
+
+        return hrSave;
+    });
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

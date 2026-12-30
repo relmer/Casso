@@ -232,6 +232,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     MachineConfig          settingsConfig;
     std::string            settingsCards;
     std::string            builtCards        = cards;
+    JsonValue              noUiPrefs         (std::vector<std::pair<std::string, JsonValue>> {});
 
 
 
@@ -382,6 +383,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
     m_shell.m_input->AdoptInputModeForMachine (incoming.uiPrefs, newConfig.machineId);
     m_shell.m_input->ApplyDefaultPointerForMachine();
 
+    // While the disks are in the drives, so a protected one stays protected.
+    m_shell.m_disks->ApplyMachinePrefs (incoming.uiPrefs != nullptr ? *incoming.uiPrefs : noUiPrefs);
+
     // Snapshot the currently-mounted slot-6 disks so they follow the
     // user across the machine switch. The mental model is physical:
     // the user mounted a disk, changed the host machine, and expects
@@ -468,6 +472,11 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         m_shell.m_input->GetControllers().ApplyJoyportToMachine();
     }
 
+    // The drive sounds, the tape settings and the //c case switches, as at
+    // startup. The build created new disk-audio sources with no samples in
+    // them, and applying the saved mechanism loads the samples.
+    m_shell.ApplyMachineDevicePrefs (incoming.uiPrefs);
+
     // The new devices hold none of the game-port state the mixer wrote to the
     // old ones, and a write refused while the rebuild held the lock is still
     // pending. Both are delivered by this, on the UI thread.
@@ -475,17 +484,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
     // The infobars about the old machine's disks close.
     m_shell.m_disks->ForgetLostImages();
-
-    // The build unregistered the old disk-audio sources and created new
-    // ones. They are registered with the mixer but hold no sample data yet
-    // -- SetMechanism is what triggers LoadSamples on each registered
-    // source. Without this re-poke, the new machine's drive plays in eerie
-    // silence (FR-009).
-    {
-        std::wstring  currentMechanism = m_shell.m_audio->GetDriveMixer().GetMechanism();
-        HRESULT       hrMech           = m_shell.m_audio->GetDriveMixer().SetMechanism (currentMechanism);
-        IGNORE_RETURN_VALUE (hrMech, S_OK);
-    }
 
     // A debugger attached to the old machine is told it is gone. Its
     // breakpoints named addresses on a machine that no longer exists.

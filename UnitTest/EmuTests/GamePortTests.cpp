@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleGamePort.h"
+#include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Core/ComponentRegistry.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
@@ -126,6 +127,89 @@ namespace EmuTests
             cycles = 1000;
             Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064),
                 L"Default paddle position must be center (still counting at 1000 cycles)");
+        }
+
+
+        // A long axis and a short one, strobed again while the long one is
+        // timing. `strobe` is the access that strobes.
+        template <typename Device>
+        static void AssertStrobeRestartsOnlyExpiredAxes (const std::function<void (Device &)> & strobe)
+        {
+            Device    port;
+            uint64_t  cycles = 0;
+
+
+
+            port.Reset();
+            port.SetCpuCycleSource (&cycles);
+            port.SetPaddle (0, 200);     // 2200 cycles
+            port.SetPaddle (1, 10);      // 110 cycles
+
+            cycles = 1000;
+            strobe (port);
+
+            cycles = 2000;
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064), L"The long axis is timing");
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC065), L"The short axis has run out");
+            strobe (port);
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC065), L"The short axis starts again");
+
+            cycles = 2110;
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC065), L"The short axis runs out 110 cycles after the second strobe");
+
+            cycles = 3199;
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064), L"The long axis is timing up to its last cycle");
+
+            cycles = 3200;
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC064), L"The long axis runs out 2200 cycles after the FIRST strobe");
+
+            strobe (port);
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064), L"A strobe after it ran out starts it again");
+        }
+
+
+        TEST_METHOD (Strobe_DoesNotRestartATimingAxis)
+        {
+            AssertStrobeRestartsOnlyExpiredAxes<AppleGamePort>         ([] (AppleGamePort & port)         { port.Read (0xC070); });
+            AssertStrobeRestartsOnlyExpiredAxes<AppleGamePort>         ([] (AppleGamePort & port)         { port.Write (0xC070, 0); });
+            AssertStrobeRestartsOnlyExpiredAxes<Apple2eSoftSwitchBank> ([] (Apple2eSoftSwitchBank & bank) { bank.Read (0xC070); });
+            AssertStrobeRestartsOnlyExpiredAxes<Apple2eSoftSwitchBank> ([] (Apple2eSoftSwitchBank & bank) { bank.Write (0xC079, 0); });
+        }
+
+
+        // Without this, a paddle read could wait for the count to catch up.
+        TEST_METHOD (Paddle_CycleCountGoingBack_ReadsExpired)
+        {
+            AppleGamePort  port;
+            uint64_t       cycles = 1000000;
+
+
+
+            port.Reset();
+            port.SetCpuCycleSource (&cycles);
+            port.Read (0xC070);
+
+            cycles = 0;
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC064));
+
+            port.Read (0xC070);
+            Assert::AreEqual (static_cast<Byte> (0x80), port.Read (0xC064), L"and a strobe starts it");
+        }
+
+
+        TEST_METHOD (SoftReset_StopsATimingAxis)
+        {
+            AppleGamePort  port;
+            uint64_t       cycles = 1000;
+
+
+
+            port.Reset();
+            port.SetCpuCycleSource (&cycles);
+            port.Read (0xC070);
+            port.SoftReset();
+
+            Assert::AreEqual (static_cast<Byte> (0x00), port.Read (0xC064));
         }
 
 

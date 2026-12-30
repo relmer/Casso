@@ -59,6 +59,21 @@ public:
 
 
 
+    TEST_METHOD (FormatHex_HasLeadingZerosAndCapitals)
+    {
+        for (int value = 0; value <= 0xFF; value++)
+        {
+            Assert::AreEqual (std::format ("{:02X}", value), Disassembler::FormatHexByte ((Byte) value));
+        }
+
+        for (int value : { 0x0000, 0x0009, 0x00AF, 0x0C30, 0x1234, 0xABCD, 0xFFFF })
+        {
+            Assert::AreEqual (std::format ("{:04X}", value), Disassembler::FormatHexWord ((Word) value));
+        }
+    }
+
+
+
     TEST_METHOD (Nmos_EveryAddressingMode)
     {
         Cpu                            cpu;

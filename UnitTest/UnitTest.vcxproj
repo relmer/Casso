@@ -928,6 +928,7 @@
     <ClCompile Include="CassoExplorer\ExplorerMenuEndTests.cpp" />
     <ClCompile Include="CassoExplorer\FullSendDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\KrunchMapTests.cpp" />
+    <ClCompile Include="CassoExplorer\SearchJobsTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchQueryTests.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesTests.cpp" />
     <ClCompile Include="CassoExplorer\WozDetailsTests.cpp" />
@@ -1082,6 +1083,7 @@
     <ClCompile Include="Casso\ClipboardSeamTests.cpp" />
     <ClCompile Include="Casso\MenuPredicatesTests.cpp" />
     <ClCompile Include="UiTests\UserConfigStoreTests.cpp" />
+    <ClCompile Include="UiTests\SharedPrefsTests.cpp" />
     <ClCompile Include="UiTests\MachineInputPrefsTests.cpp" />
     <ClCompile Include="UiTests\FileBrowseModelTests.cpp" />
     <ClCompile Include="UiTests\GlobalUserPrefsTests.cpp" />
@@ -1114,6 +1116,7 @@
     <ClCompile Include="UiTests\SettingsWindowOpenerTests.cpp" />
     <ClCompile Include="UiTests\SettingsWindowSetupTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />
+    <ClCompile Include="UiTests\ShellWindowTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />
     <ClCompile Include="Dxui\DxuiRadioGroupTests.cpp" />
@@ -1177,7 +1180,10 @@
     <ClCompile Include="UiTests\ColorUtilTests.cpp" />
     <ClCompile Include="EmuTests\CreateDiskChoicesTests.cpp" />
     <ClCompile Include="UiTests\HardwareTreeTests.cpp" />
+    <ClCompile Include="UiTests\ChromeFocusOrderTests.cpp" />
+    <ClCompile Include="UiTests\CrashDumpsTests.cpp" />
     <ClCompile Include="UiTests\DriveBandTapeLayoutTests.cpp" />
+    <ClCompile Include="UiTests\MachineDevicePrefsTests.cpp" />
     <ClCompile Include="UiTests\ShellModalTickTests.cpp" />
     <ClCompile Include="UiTests\HardwarePageTests.cpp" />
     <ClCompile Include="UiTests\JoyportSwitchViewTests.cpp" />
@@ -1211,6 +1217,7 @@
     <ClCompile Include="UiTests\HitTesterTests.cpp" />
     <ClCompile Include="UiTests\AnimationSyncTests.cpp" />
     <ClCompile Include="Dxui\DxuiLayerFlushTests.cpp" />
+    <ClCompile Include="Dxui\DxuiOcclusionTests.cpp" />
     <ClCompile Include="Dxui\DxuiPainterTests.cpp" />
     <ClCompile Include="Dxui\DxuiCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiFrameRateTests.cpp" />

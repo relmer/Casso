@@ -299,7 +299,7 @@ namespace MemoryState
         Assert::AreEqual (expected.ssw.Is80ColMode(),           actual.ssw.Is80ColMode(),           L"80 columns");
         Assert::AreEqual (expected.ssw.IsDoubleHiRes(),         actual.ssw.IsDoubleHiRes(),         L"double hires");
         Assert::AreEqual (expected.ssw.IsAltCharSet(),          actual.ssw.IsAltCharSet(),          L"alternate character set");
-        Assert::AreEqual (expected.ssw.GetPaddleTriggerCycle(), actual.ssw.GetPaddleTriggerCycle(), L"paddle trigger cycle");
+        Assert::IsTrue   (expected.ssw.GetPaddleTimers() == actual.ssw.GetPaddleTimers(),           L"paddle timers");
 
         for (index = 0; index < AppleSoftSwitchBank::kAnnunciatorCount; index++)
         {
@@ -512,6 +512,8 @@ namespace MemoryState
             source->Load (bytes);
             again = source->Run();
 
+            //  A paddle timer runs against the machine's cycle count.
+            fresh->cycle = kTriggerAt;
             fresh->Load (bytes);
             elsewhere = fresh->Run();
 
@@ -534,6 +536,7 @@ namespace MemoryState
             bytes = source->Save (true);
             first = source->Run();
 
+            fresh->cycle = kTriggerAt;
             fresh->Load (bytes, true);
             elsewhere = fresh->Run();
 

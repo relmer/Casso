@@ -168,7 +168,8 @@ std::wstring PreviewSaveChoices::GetViewText (const PreviewContent & preview)
         default:
             for (const std::wstring & line : preview.lines)
             {
-                text += line + kLineEnd;
+                text += line;
+                text += kLineEnd;
             }
 
             break;

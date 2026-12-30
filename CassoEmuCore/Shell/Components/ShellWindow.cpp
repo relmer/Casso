@@ -415,6 +415,13 @@ void ShellWindow::ReconcileInitialClientSize()
     desiredClientW  = (int) desired.cx;
     desiredClientH  = (int) desired.cy;
 
+    // A minimized window has no client area to measure.
+    if (IsIconic (m_shell.m_hwnd))
+    {
+        SetRestoredClientSize (desired);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     // Force a fresh WM_NCCALCSIZE so DefWindowProc carves the actual
     // thick-frame borders into the client rect. Without this, the
     // post-ShowWindow GetClientRect returns the full window rect
@@ -475,6 +482,75 @@ void ShellWindow::ReconcileInitialClientSize()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellWindow::SetRestoredClientSize
+//
+//  Sets the size a minimized window has once it is restored. The window stays
+//  minimized. SetWindowPos would size the minimized window instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellWindow::SetRestoredClientSize (const SIZE & client)
+{
+    UINT             dpi     = GetDpiForWindow (m_shell.m_hwnd);
+    int              framePx = GetSystemMetricsForDpi (SM_CXFRAME, dpi) + GetSystemMetricsForDpi (SM_CXPADDEDBORDER, dpi);
+    HMONITOR         hMon    = MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO      mi      = { sizeof (mi) };
+    WINDOWPLACEMENT  wp      = { sizeof (wp) };
+
+
+
+    if (hMon != nullptr && GetMonitorInfo (hMon, &mi) && GetWindowPlacement (m_shell.m_hwnd, &wp))
+    {
+        wp.showCmd          = SW_SHOWMINNOACTIVE;
+        wp.rcNormalPosition = GetRestoredRect (client, framePx, mi.rcMonitor, mi.rcWork);
+
+        SetWindowPlacement (m_shell.m_hwnd, &wp);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellWindow::GetRestoredRect
+//
+//  The rect for WINDOWPLACEMENT::rcNormalPosition that centers a window with
+//  this client size in the work area. The frame is on the left, right and
+//  bottom; the caption is part of the client area. rcNormalPosition is
+//  relative to the work area's offset in its monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ShellWindow::GetRestoredRect (
+    const SIZE & client,
+    int          framePx,
+    const RECT & monitor,
+    const RECT & work)
+{
+    int   w    = std::min ((int) client.cx + 2 * framePx, (int) (work.right  - work.left));
+    int   h    = std::min ((int) client.cy + framePx,     (int) (work.bottom - work.top));
+    LONG  x    = 0;
+    LONG  y    = 0;
+    RECT  rect = {};
+
+
+
+    CenterInWorkArea (work, w, h, x, y);
+
+    rect = { x, y, x + w, y + h };
+    OffsetRect (&rect, monitor.left - work.left, monitor.top - work.top);
+
+    return rect;
 }
 
 

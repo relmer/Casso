@@ -2,11 +2,14 @@
 
 #include "BootWorkerRig.h"
 #include "../EmuTests/InspectorTrackBuilder.h"
+#include "../FileTypes/WizardryScenarioBuilder.h"
 #include "../Inspector/RepairFixtures.h"
 #include "CassoExplorer/FullSendDialog.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
+#include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -168,6 +171,111 @@ public:
         AssertSucceeded (rig.store.Find (image, png, record, isUserSet));
         Assert::IsFalse  (png.empty(), L"The thumbnail is stored");
         Assert::AreEqual (std::string ("booted"), record.verdict);
+    }
+
+
+    //  A disk with no boot code has a result and no picture. One whose boot
+    //  code prints a message has both, as does a program that crashes with a
+    //  BRK at $801, the same address as an empty boot sector.
+    TEST_METHOD (ADiskWithNoBootCode_HasNoThumbnail)
+    {
+        struct Case
+        {
+            const char         * file;
+            std::vector<Byte>    program;
+            const char         * verdict;
+            const char         * reason;
+            bool                 hasPicture;
+        };
+
+        const Case  cases[] =
+        {
+            { "empty.dsk", {}, "not-bootable", BootProbe::kpszNoBootSector, false },
+            {
+                "message.dsk",
+                {
+                    0x01,                    //  one sector to load
+                    0x20, 0x58, 0xFC,        //  $801  JSR HOME
+                    0xA2, 0x00,              //  $804  LDX #0
+                    0xBD, 0x18, 0x08,        //  $806  LDA $0818,X
+                    0xF0, 0x07,              //  $809  BEQ $812
+                    0x9D, 0x00, 0x04,        //  $80B  STA $0400,X
+                    0xE8,                    //  $80E  INX
+                    0x4C, 0x06, 0x08,        //  $80F  JMP $0806
+                    0xAD, 0xE8, 0xC0,        //  $812  LDA MOTOROFF
+                    0x4C, 0x15, 0x08,        //  $815  JMP $0815
+                    0xD4, 0xC8, 0xC9, 0xD3, 0xA0, 0xC9, 0xD3, 0xA0, 0xC1, 0xA0,                          //  "THIS IS A "
+                    0xD0, 0xCC, 0xC1, 0xD9, 0xC5, 0xD2, 0xA0, 0xC4, 0xC9, 0xD3, 0xCB, 0x00,              //  "PLAYER DISK"
+                },
+                "not-bootable", "The disk is a data disk. Its boot code prompts for another disk.", true
+            },
+            {
+                "crash.dsk",
+                {
+                    0x01,                    //  one sector to load
+                    0xAD, 0xE8, 0xC0,        //  $801  LDA MOTOROFF
+                    0xA9, 0x00,              //  $804  LDA #0
+                    0x8D, 0x01, 0x08,        //  $806  STA $0801
+                    0x4C, 0x01, 0x08,        //  $809  JMP $0801
+                },
+                "did-not-boot", "The machine stopped at the monitor prompt, usually indicating an error or crash.", true
+            },
+        };
+
+
+
+        for (const Case & each : cases)
+        {
+            BootWorkerRig               rig;
+            std::vector<Byte>           disk (NibbleFormat::kImageByteSize, 0);
+            std::vector<Byte>           png;
+            ThumbnailRecord             record;
+            ExplorerBootWorker::Result  result;
+            bool                        isUserSet = false;
+            std::wstring                label     = TextEncoding::NarrowToWide (each.file);
+
+
+
+            std::copy (each.program.begin(), each.program.end(), disk.begin());
+            rig.AddImage (each.file, disk);
+
+            result = rig.Check (each.file);
+
+            AssertSucceeded (rig.store.Find (TextEncoding::NarrowToWide (BootWorkerRig::GetPath (each.file)), png, record, isUserSet));
+            Assert::AreEqual (std::string (each.reason),  record.reason,  label.c_str());
+            Assert::AreEqual (std::string (each.verdict), record.verdict, label.c_str());
+            Assert::AreEqual (each.hasPicture, !png.empty(), label.c_str());
+            Assert::IsTrue   (result.hasReport, label.c_str());
+        }
+    }
+
+
+    //  A disk with no boot code and a saved game has the save's picture.
+    TEST_METHOD (ASaveDiskWithNoBootCode_HasTheSaveForItsThumbnail)
+    {
+        BootWorkerRig      rig;
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  save;
+        std::vector<Byte>  png;
+        FilePayload        payload;
+        ThumbnailRecord    record;
+        bool               isUserSet = false;
+
+
+
+        PascalVolume::WriteBlank ("WIZ", PascalVolume::MakeDate (1981, 9, 1), disk);
+
+        payload.bytes = WizardryScenarioBuilder::MakeScenario();
+        payload.type  = PascalVolume::kKindData;
+        AssertSucceeded (PascalVolume (disk).Write (FilePath::Parse ("SCENARIO.DATA"), payload, save));
+
+        rig.AddImage ("save.dsk", save);
+        rig.Check    ("save.dsk");
+
+        AssertSucceeded (rig.store.Find (TextEncoding::NarrowToWide (BootWorkerRig::GetPath ("save.dsk")), png, record, isUserSet));
+        Assert::AreEqual (std::string (BootProbe::kpszNoBootSector), record.reason);
+        Assert::IsTrue   (record.isSavedGame);
+        Assert::IsFalse  (png.empty());
     }
 
 

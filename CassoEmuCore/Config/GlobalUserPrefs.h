@@ -389,22 +389,35 @@ struct GlobalUserPrefs
 
     HRESULT     Load     (const std::wstring & baseDir,
                           IFileSystem        & fs);
+
+    // Writes every field, except the placements and debugger settings this
+    // object didn't change, which MergeUntouched takes from the file.
     HRESULT     Save     (const std::wstring & baseDir,
                           IFileSystem        & fs) const;
 
     //  Takes the placements `onDisk` has for keys this object never set, and
-    //  the debugger settings when this object's are as it read them, so a
-    //  writer never drops another instance's arrangement. EVERY
-    //  writer of the prefs document owes the file this call: the document has
-    //  two of them, and the one that skipped it wiped the debugger placements
-    //  of every instance but its own.
+    //  the debugger settings when this object's are as it read them. Save
+    //  calls it, so that it never drops another instance's arrangement.
+    //  SaveChanges and UserConfigStore write only the keys that changed, and
+    //  don't need it.
     void        MergeUntouched (const GlobalUserPrefs & onDisk);
 
     //  Marks the debugger settings as this object's once they differ from
-    //  what was read. Each writer calls it before copying this object, so a
+    //  what was read. Save calls it before copying this object, so a
     //  setting changed and then changed back is written, not replaced by the
     //  file's in-between value.
     void        NoteDebuggerChange () const { isDebuggerChanged = isDebuggerChanged || !(debugger == debuggerAsRead); }
+
+    // Writes only the fields that differ from `loaded`, the prefs as this
+    // Casso loaded them, so another running Casso's changes stay in the file.
+    // Writes nothing when none differ.
+    HRESULT     SaveChanges (const std::wstring    & baseDir,
+                             IFileSystem           & fs,
+                             const GlobalUserPrefs & loaded) const;
+
+    // Writes every field as it is in this object.
+    HRESULT     WriteAll (const std::wstring & baseDir,
+                          IFileSystem        & fs) const;
 
     JsonValue   ToJson   () const;
     HRESULT     FromJson (const JsonValue & v);

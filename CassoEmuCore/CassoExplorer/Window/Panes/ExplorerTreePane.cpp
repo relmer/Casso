@@ -9,6 +9,7 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
@@ -1505,7 +1506,13 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
 
         m_context.menus.AddMenuEnd (items, [this, location, screen]()
         {
-            HRESULT  hr = m_context.shellVerbs.ShowShellMenu (m_context.window.GetHwnd(), { location.path }, screen, {});
+            HRESULT           hr    = S_OK;
+            FolderWatchPause  pause;
+
+            //  The menu has Delete.
+            pause.Start ({ location.path });
+
+            hr = m_context.shellVerbs.ShowShellMenu (m_context.window.GetHwnd(), { location.path }, screen, {});
 
             IGNORE_RETURN_VALUE (hr, S_OK);
         });
@@ -1808,7 +1815,8 @@ void ExplorerTreePane::AddTreeIconRow (std::vector<DxuiPopupMenuItem> & items, c
         command->menuImage = m_context.menus.GetVerbMenuImage (verb);
         command->dispatch  = [this, verb, folder, id]()
         {
-            HRESULT  hr = S_OK;
+            HRESULT           hr    = S_OK;
+            FolderWatchPause  pause;
 
             if (verb == CassoExplorerActions::Verb::Paste)
             {
@@ -1824,7 +1832,17 @@ void ExplorerTreePane::AddTreeIconRow (std::vector<DxuiPopupMenuItem> & items, c
 
             if (verb == CassoExplorerActions::Verb::Delete)
             {
+                pause.Start ({ folder });
+
                 hr = m_context.shellVerbs.Recycle (m_context.window.GetHwnd(), { folder });
+
+                pause.Stop();
+
+                if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_CANCELLED))
+                {
+                    m_context.window.ShowMessage (L"The selected items could not be deleted.", MB_ICONWARNING);
+                }
+
                 m_context.folderSync.RefreshAfterHostChange();
             }
             else

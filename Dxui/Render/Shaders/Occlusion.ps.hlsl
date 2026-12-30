@@ -20,17 +20,27 @@ cbuffer Occlusion : register(b0)
 {
     row_major float4x4 proj;
     row_major float4x4 invProj;
-    float4             parm;    // x width, y height (px), z radius (mm), w strength
+    float4             view;    // the viewport: xy its origin, zw its size (px)
+    float4             bounds;  // the part of it on the target: xy first pixel, zw past the last
+    float4             parm;    // x radius (mm), y strength
 };
 
 static const int kSamples = 16;
 
 
+bool IsInBounds (int2 px)
+{
+    return all (px >= int2 (bounds.xy)) && all (px < int2 (bounds.zw));
+}
+
+
+// A pixel outside the viewport has nothing drawn at it, so it is at the far
+// plane. The target can be larger than the viewport or end at its edge.
 float3 ViewAt (int2 px)
 {
-    float   d   = depthTex.Load (int3 (px, 0));
-    float2  ndc = float2 ((px.x + 0.5f) / parm.x * 2.0f - 1.0f,
-                          1.0f - (px.y + 0.5f) / parm.y * 2.0f);
+    float   d   = IsInBounds (px) ? depthTex.Load (int3 (px, 0)) : 1.0f;
+    float2  uv  = (px - view.xy + 0.5f) / view.zw;
+    float2  ndc = float2 (uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
     float4  v   = mul (float4 (ndc, d, 1.0f), invProj);
 
     return v.xyz / v.w;
@@ -41,7 +51,7 @@ float main (float4 pos : SV_POSITION) : SV_Target
 {
     int2    px     = int2 (pos.xy);
     float   depth  = depthTex.Load (int3 (px, 0));
-    float   radius = parm.z;
+    float   radius = parm.x;
     float   bias   = radius * 0.02f;
     float   occ    = 0.0f;
     float3  p, n, t, b, dx, dy, r, l, u, dn;
@@ -72,7 +82,7 @@ float main (float4 pos : SV_POSITION) : SV_Target
 
     // Interleaved gradient noise turns the sample set per pixel; the blur
     // that follows averages the turns out.
-    noise = frac (52.9829189f * frac (dot (pos.xy, float2 (0.06711056f, 0.00583715f))));
+    noise = frac (52.9829189f * frac (dot (pos.xy - view.xy, float2 (0.06711056f, 0.00583715f))));
 
     [unroll] for (int i = 0; i < kSamples; i++)
     {
@@ -84,11 +94,11 @@ float main (float4 pos : SV_POSITION) : SV_Target
         float3  s     = p + (t * h.x + b * h.y + n * h.z) * reach;
         float4  c     = mul (float4 (s, 1.0f), proj);
         float2  ndc   = c.xy / c.w;
-        int2    spx   = int2 ((ndc.x * 0.5f + 0.5f) * parm.x, (0.5f - ndc.y * 0.5f) * parm.y);
+        int2    spx   = int2 (floor (float2 (ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f) * view.zw) + view.xy);
         float3  q;
         float   near;
 
-        if (c.w <= 0.0f || spx.x < 0 || spx.y < 0 || spx.x >= (int) parm.x || spx.y >= (int) parm.y)
+        if (c.w <= 0.0f || !IsInBounds (spx))
         {
             continue;
         }
@@ -107,5 +117,5 @@ float main (float4 pos : SV_POSITION) : SV_Target
         }
     }
 
-    return pow (saturate (1.0f - occ / kSamples), parm.w);
+    return pow (saturate (1.0f - occ / kSamples), parm.y);
 }

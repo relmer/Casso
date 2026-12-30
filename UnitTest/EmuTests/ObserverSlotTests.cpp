@@ -192,7 +192,7 @@ namespace ObserverSlotTests
         //  A loop polling the keyboard, a button and a paddle with both slots
         //  listening: each source is reported when first read and when its
         //  value changes, which here is once more for the paddle, whose timer
-        //  bit drops when the one-shot started at power-on runs out. The loop
+        //  bit drops when the timer started before the loop runs out. The loop
         //  allocates nothing. The emits take no lock and make no call for a
         //  read of the value last reported, so a poll costs a compare.
         TEST_METHOD (APollingLoopCostsOneCallPerChangeAndNoAllocation)
@@ -220,6 +220,8 @@ namespace ObserverSlotTests
             }
 
             machine.GetCpu()->SetPC (0x0300);
+            (void) machine.GetMemoryBus().ReadByte (0xC070);
+
             machine.GetObserverWiring().AttachObservers ({ &panel,   &panel },   ObserverSlot::Panel);
             machine.GetObserverWiring().AttachObservers ({ &history, &history }, ObserverSlot::History);
 
