@@ -36,6 +36,7 @@ public:
     //  info, replaces the automatic watches with the variables and members of
     //  its source line, and what the statement above it assigned.
     void  BuildCAutoWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildPascalWatches(DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     //  A variable, or a member expression of one, in a line of C: `p`, `p->x`, `a[2]`. `root`
     //  is the variable it starts with, and `start` and `end` are its place in

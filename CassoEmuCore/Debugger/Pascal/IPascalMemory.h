@@ -26,6 +26,7 @@ public:
 
     virtual bool  TryPeekData     (Word address, Byte & outValue) const = 0;
     virtual bool  TryPeekCode     (Word address, Byte & outValue) const = 0;
+    virtual bool  TryPeekDataSpan (Word first, std::span<Byte> out) const = 0;
     virtual bool  TryPeekCodeSpan (Word first, std::span<Byte> out) const = 0;
     virtual bool  TryPokeData     (Word address, Byte value)            = 0;
 

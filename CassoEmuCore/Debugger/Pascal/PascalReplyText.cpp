@@ -193,6 +193,7 @@ void PascalReplyText::Format (const PascalData & data, Lines & outLines)
     case PascalData::Part::Registers: FormatRegisters (data, outLines); break;
     case PascalData::Part::Stack:     FormatStack     (data, outLines); break;
     case PascalData::Part::PCode:     FormatPCode     (data, outLines); break;
+    case PascalData::Part::Variables: FormatVariables (data, outLines); break;
     default:                          FormatSummary   (data, outLines); break;
     }
 }
@@ -364,5 +365,41 @@ void PascalReplyText::FormatFrames (const PascalView * view, Lines & outLines)
     {
         outLines.push_back (std::format ("{:<14}  {} in {}{}", PascalBreakSpec::FormatPosition (frame.position), frame.procedureName, frame.segmentName,
                                          frame.line > 0 ? std::format (", {} line {}", frame.file, frame.line) : std::string()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalReplyText::FormatVariables
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalReplyText::FormatVariables (const PascalData & data, Lines & outLines)
+{
+    constexpr int            kIndent = 2;
+    const PascalFrameView  * frame   = (data.frame < data.view->frames.size()) ? &data.view->frames[data.frame] : nullptr;
+
+
+
+    if (frame == nullptr)
+    {
+        return;
+    }
+
+    outLines.push_back (std::format ("Variables of {}", frame->procedureName));
+
+    for (const CWatchRow & row : data.variables)
+    {
+        outLines.push_back (std::format ("{}{}{} = {}", std::string ((size_t) (row.depth + 1) * kIndent, ' '), row.name,
+                                         row.typeName.empty() ? std::string() : " : " + row.typeName, row.value));
+    }
+
+    for (size_t i = 0; i < frame->words.size() && data.variables.empty(); i++)
+    {
+        outLines.push_back (std::format ("{}word {} = {} (${:04X})", std::string (kIndent, ' '), frame->words[i].number, (int16_t) frame->words[i].value, frame->words[i].value));
     }
 }

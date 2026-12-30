@@ -96,6 +96,7 @@ public:
 private:
     void  FillFrames   (PascalView & ioView);
     void  FillSegments (PascalView & ioView);
+    void  FillData     (PascalView & ioView);
     void  MatchSources (bool isRunning);
     void  FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
 

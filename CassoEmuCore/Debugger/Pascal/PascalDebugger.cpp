@@ -437,6 +437,36 @@ void PascalDebugger::FillFrames (PascalView & ioView)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalDebugger::FillData
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::FillData (PascalView & ioView)
+{
+    constexpr size_t                    kSpaceBytes = 0xC000;
+    std::shared_ptr<std::vector<Byte>>  data;
+
+
+
+    if (!ioView.interpreter.is128K)
+    {
+        return;
+    }
+
+    data = std::make_shared<std::vector<Byte>> (kSpaceBytes);
+
+    if (m_memory.TryPeekDataSpan (0, *data))
+    {
+        ioView.data = data;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalDebugger::MakeView
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -460,6 +490,7 @@ std::shared_ptr<const PascalView> PascalDebugger::MakeView()
     GetMachine().GetStack        (view->stack);
     FillSegments (*view);
     FillFrames   (*view);
+    FillData     (*view);
 
     return view;
 }

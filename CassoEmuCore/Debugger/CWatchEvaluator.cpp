@@ -6,6 +6,7 @@
 #include "Debugger/CDebug/CExpressionEvaluator.h"
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Debugger/Pascal/PascalWatchRows.h"
 
 
 
@@ -212,6 +213,11 @@ bool CWatchEvaluator::IsValueEditable (const CWatchRow & row)
 
 
 
+    if (row.declarations != nullptr)
+    {
+        return PascalWatchRows::IsValueEditable (row);
+    }
+
     if (underlying < 0)
     {
         return false;
@@ -255,6 +261,11 @@ bool CWatchEvaluator::TryMakeEdit (const CWatchRow                             &
 
 
     writes.clear();
+
+    if (row.declarations != nullptr)
+    {
+        return PascalWatchRows::TryMakeEdit (row, text, writes, error);
+    }
 
     if (row.info == nullptr)
     {

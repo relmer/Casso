@@ -156,8 +156,8 @@ and the text.
 
 **Decision**: `PascalDeclarationParser` parses the declaration lines of the
 listing (`CONST`, `TYPE`, `VAR`, procedure headings) into types and variables.
-A variable's place is its procedure and the data offset on its line; several
-variables on one line are placed in declaration order with each type's size.
+A variable's place is its procedure and the data offset on its line. The
+identifiers of one declaration are placed last to first from that offset.
 
 **Rationale**: The listing has no symbol table, but it has the declaration
 text and the offset where each line's data begins. The sizes of Pascal types
@@ -166,9 +166,40 @@ are fixed by the p-machine.
 **Alternatives**: Labels from the user for every variable: that is the
 no-listing case, not this one.
 
-**Confirm**: the order of parameters and of several identifiers in one
-declaration, packed record layout, and variant records. Phase 5 checks each
-against values in a running fixture.
+**Measured** with the `layouts` and `types` fixtures on versions 1.0 to 1.3,
+64K and 128K, with the same results on each.
+
+- Order: `ONE, TWO, THREE` at word 3 puts `THREE` at 3, `TWO` at 4, and `ONE`
+  at 5. A record's fields go the same way. A parameter list is placed last to
+  first as a whole, from word 1, or from word 3 in a function, whose first two
+  words are the result.
+- Parameters: a `VAR` parameter is one word, an address. So is a string, an
+  array, or a record passed by value; the procedure's first instructions copy
+  it to words after the parameters, the last parameter's copy first. A real, a
+  set, or a long integer passed by value has its words among the parameters.
+- Sizes in words: `REAL` 2, `INTEGER[n]` one more than n/4 rounded up,
+  `STRING[n]` n/2 + 1, a set the last member's ordinal / 16 + 1, an untyped file
+  40, a `TEXT` or `INTERACTIVE` file 301, and a file of T 300 more than T.
+- Packed widths in bits: Boolean 1, character 8, a subrange or an enumeration
+  what its last ordinal needs, a set one per ordinal from 0. A subrange that
+  starts under 0, a pointer, and every structured type take whole words.
+- Packed records: fields fill a word from bit 0. A field that doesn't fit
+  starts the next word, and then the last field of the word before it is
+  widened: to the whole word when it starts at bit 0, or to the high byte when
+  it starts at bit 8 or lower and has 8 bits or fewer. The last field of a
+  record or of a variant isn't widened.
+- Variants: the tag is packed after the fixed fields, and every variant starts
+  right after the tag. The record is as long as its longest variant.
+- Packed arrays: 16 divided by the element's width is the number of elements in
+  a word, from the low bits up. With fewer than two, each element has a word.
+  Only the last dimension is packed.
+- Values: a real is an IEEE single, low byte first. A long integer is a sign
+  byte ($FF for negative), a $00 byte, and decimal digits, two in a byte, high
+  digits first. `NIL` is 0.
+- Files: word 0 has the address of the buffer variable, word 1 `EOLN`, word 2
+  `EOF`, and word 5 whether the file is open. The buffer variable is at word 300.
+
+A unit's variables have offsets that the Linker changes, so Phase 9 finds them.
 
 ## R-005 Checking that a listing matches the code
 

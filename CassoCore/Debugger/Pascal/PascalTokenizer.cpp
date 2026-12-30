@@ -193,3 +193,109 @@ void PascalTokenizer::Tokenize (std::string_view line, std::vector<PascalToken> 
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTokenizer::MakeKey
+//
+//  A[1, 2] and A[1][2] are the same element, so they have the same key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalTokenizer::MakeKey (std::span<const PascalToken> tokens)
+{
+    std::string  key;
+
+
+
+    for (const PascalToken & token : tokens)
+    {
+        key += (token.kind == PascalToken::Kind::Identifier) ? GetSignificant (token.text)
+             : (token.kind == PascalToken::Kind::String)     ? "'" + token.text + "'"
+             : token.Is (",")                                ? std::string ("][")
+             :                                                 token.text;
+    }
+
+    return key;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTokenizer::GetKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalTokenizer::GetKey (std::string_view text)
+{
+    PascalTokenizer           tokenizer;
+    std::vector<PascalToken>  tokens;
+
+
+
+    tokenizer.Tokenize (text, tokens);
+    return MakeKey (tokens);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTokenizer::GetVariableAt
+//
+//  A column just after an identifier is that identifier's too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalTokenizer::GetVariableAt (std::string_view line, size_t column)
+{
+    PascalTokenizer           tokenizer;
+    std::vector<PascalToken>  tokens;
+    size_t                    last  = 0;
+    size_t                    first = 0;
+
+
+
+    tokenizer.Tokenize (line, tokens);
+
+    while (last < tokens.size() && !(tokens[last].kind == PascalToken::Kind::Identifier && column >= tokens[last].column && column <= tokens[last].column + tokens[last].text.size()))
+    {
+        last++;
+    }
+
+    first = last;
+
+    while (last < tokens.size() && first >= 2 && tokens[first - 1].Is ("."))
+    {
+        size_t  at = first - 2;
+
+
+
+        while (at > 0 && (tokens[at].Is ("^") || tokens[at].Is ("]")))
+        {
+            for (bool isIndex = tokens[at].Is ("]"); isIndex && at > 0 && !tokens[at].Is ("["); at--)
+            {
+            }
+
+            at -= (at > 0) ? 1 : 0;
+        }
+
+        if (tokens[at].kind != PascalToken::Kind::Identifier)
+        {
+            return std::string();
+        }
+
+        first = at;
+    }
+
+    return (last < tokens.size()) ? MakeKey (std::span (tokens).subspan (first, last - first + 1)) : std::string();
+}

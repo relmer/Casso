@@ -70,6 +70,7 @@ $programs = @(
     @{ Name = 'loops' },
     @{ Name = 'loops2' },
     @{ Name = 'types' },
+    @{ Name = 'layouts' },
     @{ Name = 'figures' },
     @{ Name = 'segments'; Texts = @('common.pas'); Units = @('figures') },
     @{ Name = 'asmcall';  Assembly = 'peek.asm' },

@@ -221,6 +221,9 @@ public:
     //  the x of that text.
     std::wstring        GetCExpressionAt  (POINT atDip) const;
 
+    //  A line's text, and the character of it under the pointer.
+    bool                TryGetLineTextAt  (POINT atDip, std::wstring & outText, int & outCharacter) const { return TryGetTextAt (atDip, outText, outCharacter); }
+
     //  The line under a point and the id of the file the pane shows, which a
     //  tip over a variable looks its function up by.
     std::optional<int>  GetLineAt         (POINT atDip) const;

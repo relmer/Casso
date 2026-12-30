@@ -27,6 +27,8 @@ instruction", "P-code instruction", "Source line".
 | `pascal listing <path>` | loads a listing from a host file |
 | `pascal segments` | lists loaded segments, each with its code file |
 | `pascal registers`, `pascal stack` | print the p-machine's registers and the evaluation stack |
+| `pascal variables [frame]` | lists the variables of a frame's procedure, 0 for the innermost |
+| `pascal set <variable> <value>` | changes a variable, in the format its type is listed in; `:=` before the value is optional |
 | `pascal set <register> <value>`, `pascal stack <index> <value>` | change a register or a stack word |
 | `pascal step <6502 \| pcode \| line>` | sets the step unit |
 | `pascal profile <procedures \| 6502>` | sets what the Profiler counts by |
@@ -51,6 +53,8 @@ instruction", "P-code instruction", "Source line".
 | Interpreter not recognized | console: `Casso doesn't recognize this Pascal interpreter, so the Pascal panes are empty.` |
 | Listing found on disk | infobar: `Using the listing <NAME> from the disk.` |
 | Procedure not decompiled | first line of the procedure's view: `Casso can't show this procedure as Pascal: <reason>.` |
+| Pointer that can't be followed | `The pointer is NIL.` or `$<address> is outside the heap.` |
+| Variable that isn't there | `<PROCEDURE> has no variable <NAME> in scope.` or `No listing has the variables of this procedure.` |
 | Execution error | `Execution error <n>: <Apple's message> at <position>` |
 
 Reasons for a procedure not decompiled: `its p-code was changed after it was

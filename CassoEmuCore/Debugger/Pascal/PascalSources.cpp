@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Pascal/PascalCodeFiles.h"
+#include "Debugger/Pascal/PascalDeclarationParser.h"
 #include "Debugger/Pascal/PascalListingCheck.h"
 #include "Debugger/Pascal/PascalListingLines.h"
 #include "Debugger/Pascal/PCodeCalleeTable.h"
@@ -22,6 +23,44 @@ std::string PascalSource::FindProcedure (const PascalPosition & position) const
 
 
     return (found != procedures.end()) ? found->second : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::FindScope
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PascalSource::FindScope (const PascalPosition & position) const
+{
+    auto  number = numbers.find (position.segmentHash);
+
+
+
+    return (declarations != nullptr && number != numbers.end()) ? declarations->FindScope (number->second, position.procedure) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::FindScopeAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PascalSource::FindScopeAt (int line) const
+{
+    bool  isRow = declarations != nullptr && line > 0 && line <= (int) places.size();
+
+
+
+    return isRow ? declarations->FindScope (places[(size_t) line - 1].first, places[(size_t) line - 1].second) : -1;
 }
 
 
@@ -85,7 +124,19 @@ HRESULT PascalSources::Load (const std::string & path, const std::string & text,
     source->path  = path;
     source->file  = GetFilePart (path);
     source->text  = MakeText (loaded.listing);
-    loaded.source = source;
+
+    for (const PascalListingLine & line : loaded.listing.lines)
+    {
+        source->places.resize ((size_t) (std::max) (line.number, 0));
+
+        if (!source->places.empty())
+        {
+            source->places.back() = { line.segment, line.procedure };
+        }
+    }
+
+    source->declarations = std::make_shared<const PascalDeclarations> (PascalDeclarationParser::Parse (loaded.listing));
+    loaded.source        = source;
 
     std::erase_if (m_listings, isSame);
     m_listings.push_back (std::move (loaded));
@@ -246,6 +297,7 @@ bool PascalSources::TryAddCode (
         }
 
         PascalListingLines::AddRanges (ioListing.listing, number, *segment, callees, ioRanges);
+        ioSource.numbers[segment->hash] = number;
 
         if (name != ioListing.listing.segments.end())
         {
@@ -258,6 +310,12 @@ bool PascalSources::TryAddCode (
             {
                 ioSource.procedures[{ segment->hash, place.second }] = identifier;
             }
+        }
+
+        //  The body of a program or unit has no heading line.
+        if (name != ioListing.listing.segments.end())
+        {
+            ioSource.procedures.try_emplace ({ segment->hash, 1 }, name->second);
         }
     }
 
@@ -293,6 +351,7 @@ bool PascalSources::MatchListing (const PascalCodeFiles & files, std::span<const
     source->map.Set ({});
     source->procedures.clear();
     source->segments.clear();
+    source->numbers.clear();
     now.codeFile.clear();
 
     for (const PascalCodeImage & file : files.GetFiles())

@@ -77,6 +77,10 @@ struct PascalView
     std::vector<PascalStackWord>           stack;
     std::vector<PascalSegmentView>         segments;
 
+    //  On a 128K system, main memory below $C000, which has the variables. The
+    //  CPU can have auxiliary memory mapped there at a stop.
+    std::shared_ptr<const std::vector<Byte>>  data;
+
     const PascalSegmentView *  FindSegment (int number) const
     {
         auto  found = std::ranges::find (segments, number, &PascalSegmentView::number);

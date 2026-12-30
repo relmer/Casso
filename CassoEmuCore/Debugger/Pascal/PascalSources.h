@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/Pascal/PascalDeclarations.h"
 #include "Debugger/Pascal/PascalListingReader.h"
 #include "Debugger/Pascal/PascalSourceMap.h"
 
@@ -30,8 +31,15 @@ struct PascalSource
     PascalSourceMap                                      map;
     std::map<std::pair<std::string, int>, std::string>   procedures;      // identifiers, by the segment's hash and the number
     std::map<std::string, std::string>                   segments;        // identifiers, by hash
+    std::map<std::string, int>                           numbers;         // the listing's numbers of its segments, by hash
+    std::vector<std::pair<int, int>>                     places;          // each row's segment and procedure
+    std::shared_ptr<const PascalDeclarations>            declarations;
 
     std::string  FindProcedure     (const PascalPosition & position) const;
+
+    //  The scope of a procedure's declarations, or of a row's, -1 for none.
+    int          FindScope         (const PascalPosition & position) const;
+    int          FindScopeAt       (int line) const;
 
     //  The lines with code, each with `file`. While the program isn't found it
     //  is every line with text, since a breakpoint moves to the next code then.

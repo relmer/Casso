@@ -790,7 +790,8 @@ struct BasicStackData
 
 //  PASCAL: the view of the stop, and which part of it the command lists. For
 //  PCode, the procedure listed and its instructions, their offsets from its
-//  first.
+//  first. For Variables, their rows, or none for a procedure that no listing
+//  has, whose words are in the view.
 struct PascalData
 {
     enum class Part
@@ -800,6 +801,7 @@ struct PascalData
         Registers,
         Stack,
         PCode,
+        Variables,
     };
 
     Part                               part     = Part::Summary;
@@ -808,6 +810,8 @@ struct PascalData
     PascalPosition                     position;
     std::string                        segmentName;
     std::vector<PCodeLine>             code;
+    size_t                             frame    = 0;      // whose variables `variables` are
+    std::vector<CWatchRow>             variables;
 };
 
 using ReplyData = std::variant<MessageData,

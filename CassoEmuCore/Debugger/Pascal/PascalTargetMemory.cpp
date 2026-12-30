@@ -88,22 +88,22 @@ bool PascalTargetMemory::TryPeekCode (Word address, Byte & outValue) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalTargetMemory::TryPeekCodeSpan
+//  PascalTargetMemory::TryPeekSpanIn
 //
 //  The space is selected once for the whole span, which matters for a
 //  segment of several thousand bytes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalTargetMemory::TryPeekCodeSpan (Word first, std::span<Byte> out) const
+bool PascalTargetMemory::TryPeekSpanIn (const std::string & space, Word first, std::span<Byte> out) const
 {
     size_t  end       = (size_t) first + out.size();
-    bool    isInSpace = !m_codeSpace.empty() && end <= kSpaceEnd;
+    bool    isInSpace = !space.empty() && end <= kSpaceEnd;
     bool    read      = end <= 0x10000;
 
 
 
-    if (!read || (isInSpace && !m_target.TrySelectMemorySpace (m_codeSpace)))
+    if (!read || (isInSpace && !m_target.TrySelectMemorySpace (space)))
     {
         return false;
     }
@@ -119,6 +119,36 @@ bool PascalTargetMemory::TryPeekCodeSpan (Word first, std::span<Byte> out) const
     }
 
     return read;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTargetMemory::TryPeekDataSpan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalTargetMemory::TryPeekDataSpan (Word first, std::span<Byte> out) const
+{
+    return TryPeekSpanIn (m_dataSpace, first, out);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTargetMemory::TryPeekCodeSpan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalTargetMemory::TryPeekCodeSpan (Word first, std::span<Byte> out) const
+{
+    return TryPeekSpanIn (m_codeSpace, first, out);
 }
 
 

@@ -12,6 +12,7 @@
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/Pascal/PascalSessionWatches.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 
 
@@ -319,6 +320,15 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
         return true;
     }
 
+    //  A Pascal variable can be called A or X, so a listing's variables come
+    //  before the registers and symbols too.
+    if (PascalSessionWatches::IsVariable (session, trimmed))
+    {
+        item.kind       = WatchItem::Kind::Pascal;
+        item.expression = trimmed;
+        return true;
+    }
+
     width   = WatchItem::SplitWidth (trimmed, trimmed);
     suffix  = (width == 1) ? ".b" : (width == 2) ? ".w" : (width == WatchItem::kTextWidth) ? ".s" : "";
     upper   = trimmed;
@@ -444,9 +454,10 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
 
     entry.isValueEditable = item.kind == WatchItem::Kind::Symbol;
 
-    if (item.kind == WatchItem::Kind::C)
+    if (item.kind == WatchItem::Kind::C || item.kind == WatchItem::Kind::Pascal)
     {
-        entry.cRows = CSessionWatches::Evaluate (session, item.expression);
+        entry.cRows = (item.kind == WatchItem::Kind::C) ? CSessionWatches::Evaluate      (session, item.expression)
+                                                        : PascalSessionWatches::Evaluate (session, item.expression, session.GetPascalFrame());
 
         if (!entry.cRows.empty())
         {

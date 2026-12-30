@@ -9,6 +9,8 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalSessionWatches.h"
+#include "Debugger/Pascal/PascalWatchRows.h"
 
 
 
@@ -84,10 +86,15 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     {
         data.part = PascalData::Part::PCode;
     }
+    else if (word == "VARIABLES")
+    {
+        ListVariables (session, tokens, reply);
+        return;
+    }
     else if (!word.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], REGISTERS, STACK [index value], SET register value, or STEP 6502, PCODE or LINE.");
+                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, or STEP 6502, PCODE or LINE.");
         return;
     }
 
@@ -380,10 +387,10 @@ void PascalHandlers::Write (DebugSession & session, const DebugCommand & command
 
 
 
-    if (tokens.size() != kArguments)
+    if (tokens.size() < kArguments || (isStack && tokens.size() > kArguments))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        isStack ? "PASCAL STACK takes a word's index, 0 for the top, and its new value." : "PASCAL SET takes a register, IPC, SP, MP, BASE, SEG, JTAB, NP or KP, and its new value.");
+                        isStack ? "PASCAL STACK takes a word's index, 0 for the top, and its new value." : "PASCAL SET takes a variable, or a register, IPC, SP, MP, BASE, SEG, JTAB, NP or KP, and its new value.");
         return;
     }
 
@@ -397,10 +404,156 @@ void PascalHandlers::Write (DebugSession & session, const DebugCommand & command
     {
         SetStackWord (session, tokens, reply);
     }
-    else
+    else if (tokens.size() == kArguments && FindRegister (tokens[1]).has_value())
     {
         SetRegister (session, tokens, reply);
     }
+    else
+    {
+        SetVariable (session, command.text, reply);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::FindRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<PascalRegister> PascalHandlers::FindRegister (const std::string & name)
+{
+    std::string                    upper = AppleWinText::ToUpper (name);
+    std::optional<PascalRegister>  which;
+
+
+
+    for (int i = 0; i < (int) PascalRegister::Count_; i++)
+    {
+        if (upper == PascalMachine::GetName ((PascalRegister) i))
+        {
+            which = (PascalRegister) i;
+        }
+    }
+
+    return which;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::ListVariables
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::ListVariables (DebugSession & session, const Tokens & tokens, Reply & reply)
+{
+    constexpr size_t  kMaxTokens = 2;
+    PascalData        data;
+    int               frame      = 0;
+
+
+
+    if (tokens.size() > kMaxTokens || (tokens.size() == kMaxTokens && !TryParseNumber (tokens[1], frame)))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "PASCAL VARIABLES takes a frame of the call stack, 0 for the running procedure.");
+        return;
+    }
+
+    data.part     = PascalData::Part::Variables;
+    data.view     = session.GetPascalView();
+    data.stepUnit = session.GetFiles().GetStepUnit();
+    data.frame    = (size_t) frame;
+
+    if (data.view == nullptr)
+    {
+        reply.SetError (CommandStatus::NotAvailable, "no Pascal", s_kNoPascal);
+        return;
+    }
+
+    if (data.frame >= data.view->frames.size())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("The Pascal call stack has no frame {}.", frame));
+        return;
+    }
+
+    data.variables = PascalSessionWatches::GetFrameRows (session, data.frame);
+    reply.data     = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetVariable
+//
+//  The variable ends at a `:=`, or with none at the first blank outside its
+//  brackets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetVariable (DebugSession & session, const std::string & arguments, Reply & reply)
+{
+    static constexpr std::string_view             kAssign  = ":=";
+    std::string                                   text     = arguments.substr ((std::min) (arguments.find_first_not_of (" \t") + std::string_view ("SET").size(), arguments.size()));
+    size_t                                        assign   = text.find (kAssign);
+    size_t                                        first    = (std::min) (text.find_first_not_of (" \t"), text.size());
+    size_t                                        end      = first;
+    size_t                                        value    = 0;
+    int                                           brackets = 0;
+    std::string                                   variable;
+    std::string                                   error;
+    std::vector<CWatchRow>                        rows;
+    std::vector<std::pair<CByteTarget, Byte>>     writes;
+    PascalData                                    data;
+
+
+
+    while (end < text.size() && end != assign && (brackets > 0 || (text[end] != ' ' && text[end] != '\t')))
+    {
+        brackets += (text[end] == '[') ? 1 : (text[end] == ']') ? -1 : 0;
+        end++;
+    }
+
+    variable = text.substr (first, end - first);
+    value    = (assign != std::string::npos && text.find_first_not_of (" \t", end) == assign) ? assign + kAssign.size() : end;
+    rows     = PascalSessionWatches::Evaluate (session, variable, session.GetPascalFrame());
+
+    if (rows.front().isError)
+    {
+        reply.SetError (CommandStatus::Error, "not a variable", rows.front().value);
+        return;
+    }
+
+    if (!PascalWatchRows::TryMakeEdit (rows.front(), text.substr (value), writes, error))
+    {
+        reply.SetError (CommandStatus::Error, "not a value", error);
+        return;
+    }
+
+    for (const auto & [target, byte] : writes)
+    {
+        if (!session.GetPascal().GetMachine().GetMemory().TryPokeData (target.address, byte))
+        {
+            reply.SetError (CommandStatus::Error, "not written", std::format ("${:04X} can't be written.", target.address));
+            return;
+        }
+    }
+
+    data.part      = PascalData::Part::Variables;
+    data.view      = session.GetPascalView();
+    data.stepUnit  = session.GetFiles().GetStepUnit();
+    data.frame     = session.GetPascalFrame();
+    data.variables = PascalSessionWatches::Evaluate (session, variable, data.frame);
+    reply.data     = std::move (data);
 }
 
 
@@ -416,26 +569,12 @@ void PascalHandlers::Write (DebugSession & session, const DebugCommand & command
 void PascalHandlers::SetRegister (DebugSession & session, const Tokens & tokens, Reply & reply)
 {
     std::string                    name  = AppleWinText::ToUpper (tokens[1]);
-    std::optional<PascalRegister>  which;
+    std::optional<PascalRegister>  which = FindRegister (tokens[1]);
     Word                           value = 0;
     std::string                    error;
     PascalData                     data;
 
 
-
-    for (int i = 0; i < (int) PascalRegister::Count_; i++)
-    {
-        if (name == PascalMachine::GetName ((PascalRegister) i))
-        {
-            which = (PascalRegister) i;
-        }
-    }
-
-    if (!which.has_value())
-    {
-        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} is not a p-machine register. They are IPC, SP, MP, BASE, SEG, JTAB, NP and KP.", tokens[1]));
-        return;
-    }
 
     if (!AppleWinArgumentForms::TryEvaluate (tokens[2], session, value, error))
     {

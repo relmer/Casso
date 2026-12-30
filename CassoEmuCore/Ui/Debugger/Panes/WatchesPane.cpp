@@ -682,8 +682,8 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
 //
 //  WatchesPane::AddPascalWords
 //
-//  The parameter and local words of the selected Pascal procedure, by number, as
-//  a listing counts them.
+//  With no listing of the selected Pascal procedure, its parameter and local
+//  words, by number, as a listing counts them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -695,7 +695,7 @@ void WatchesPane::AddPascalWords (const DebuggerViewSnapshot & snapshot, std::ve
 
 
 
-    if (frame == nullptr)
+    if (frame == nullptr || snapshot.isPascalDeclared)
     {
         return;
     }

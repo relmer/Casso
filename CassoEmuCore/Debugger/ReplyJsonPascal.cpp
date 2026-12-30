@@ -152,7 +152,7 @@ JsonValue ReplyJson::MakePascalSpec (const PascalBreakSpec & spec)
 
 JsonValue ReplyJson::MakePascal (const PascalData & data)
 {
-    static constexpr const char * kKinds[] = { "pascal", "pascalSegments", "pascalRegisters", "pascalStack", "pascalPCode" };
+    static constexpr const char * kKinds[] = { "pascal", "pascalSegments", "pascalRegisters", "pascalStack", "pascalPCode", "pascalVariables" };
     static constexpr const char * kUnits[] = { "6502", "pcode", "line" };
     Members                       members;
     std::vector<JsonValue>        rows;
@@ -189,6 +189,21 @@ JsonValue ReplyJson::MakePascal (const PascalData & data)
         }
 
         members.emplace_back ("words", JsonValue (std::move (rows)));
+        break;
+
+    case PascalData::Part::Variables:
+        for (const CWatchRow & row : data.variables)
+        {
+            rows.push_back (JsonValue (Members { { "path",  MakeString (row.path) },
+                                                 { "name",  MakeString (row.name) },
+                                                 { "type",  MakeString (row.typeName) },
+                                                 { "value", MakeString (row.value) },
+                                                 { "depth", MakeNumber (row.depth) },
+                                                 { "error", JsonValue (row.isError) } }));
+        }
+
+        members.emplace_back ("frame",     MakeNumber ((int) data.frame));
+        members.emplace_back ("variables", JsonValue (std::move (rows)));
         break;
 
     case PascalData::Part::PCode:

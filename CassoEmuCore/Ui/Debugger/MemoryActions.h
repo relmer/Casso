@@ -46,7 +46,9 @@ public:
     static DebuggerAction  GetEnterWord     (Word address, const std::string & value, CommandMode mode);
     static DebuggerAction  GetEnterWord     (Word address, Word value, CommandMode mode);
     static DebuggerAction  GetEnterByte     (Word address, const std::string & value, CommandMode mode);
-    static DebuggerAction  GetEnterByte     (Word address, Byte value, CommandMode mode);
+
+    //  `space` is the bank an address is in, empty for the one the CPU has mapped.
+    static DebuggerAction  GetEnterByte     (Word address, Byte value, CommandMode mode, const std::string & space = {});
     static DebuggerAction  GetSetRegister   (const std::string & name, const std::string & value, CommandMode mode);
 
 private:

@@ -180,7 +180,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 1, files.GetFiles().size());
 
             Assert::IsTrue (IsLoaded (sources, "C:\\Work\\prog.lst",    Rig::MakeLoops(), error));
-            Assert::IsTrue (SUCCEEDED (sources.Load ("C:\\Work\\figures.lst", unitText,         error)));
+            Assert::IsTrue (IsLoaded (sources, "C:\\Work\\figures.lst", unitText,         error));
             Assert::IsTrue (sources.HasUnmatched());
             Assert::IsTrue (sources.Match (files, {}));
 

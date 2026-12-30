@@ -54,4 +54,5 @@ private:
     static void  FormatRegisters (const PascalData & data, Lines & outLines);
     static void  FormatStack     (const PascalData & data, Lines & outLines);
     static void  FormatPCode     (const PascalData & data, Lines & outLines);
+    static void  FormatVariables (const PascalData & data, Lines & outLines);
 };

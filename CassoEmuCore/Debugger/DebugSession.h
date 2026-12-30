@@ -161,6 +161,11 @@ public:
     bool                               HasPascal     ();
     bool                               IsPascalStep  () const;
 
+    //  The Pascal frame a watch is read in: the one the Call stack pane
+    //  selected, in the session that builds the panes.
+    size_t                             GetPascalFrame () const       { return m_pascalFrame; }
+    void                               SetPascalFrame (size_t frame) { m_pascalFrame = frame; }
+
     //  The Pascal listings that were loaded, whether or not Pascal is running.
     std::shared_ptr<const PascalSourceList>  GetPascalSources () const;
     std::string                              GetPascalNotice  () const;
@@ -600,4 +605,5 @@ private:
     };
 
     std::optional<InstalledPascal>        m_installedPascal;
+    size_t                                m_pascalFrame = 0;
 };

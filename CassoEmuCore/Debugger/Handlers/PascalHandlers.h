@@ -17,8 +17,8 @@ struct PascalData;
 //  PascalHandlers
 //
 //  Apple Pascal: PASCAL lists where the program is, its segments, p-code,
-//  registers and evaluation stack, changes a register or a stack word, sets what
-//  a step goes by, and loads a compiler's listing. BP PASCAL sets the Pascal
+//  variables, registers and evaluation stack, changes a variable, a register or
+//  a stack word, sets what a step goes by, and loads a compiler's listing. BP PASCAL sets the Pascal
 //  breakpoints, which the breakpoint commands then manage as any other.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -52,6 +52,9 @@ private:
     static void  ListListings  (DebugSession & session, Reply & reply);
     static void  SetRegister   (DebugSession & session, const Tokens & tokens, Reply & reply);
     static void  SetStackWord  (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static void  SetVariable   (DebugSession & session, const std::string & arguments, Reply & reply);
+    static void  ListVariables (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static std::optional<PascalRegister>  FindRegister (const std::string & name);
     static bool  TryListPCode  (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError);
     static bool  TryResolve    (DebugSession & session, PascalBreakSpec & ioSpec, std::string & outError);
     static bool  TryParseNumber (const std::string & text, int & outValue);

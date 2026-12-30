@@ -5,6 +5,7 @@
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/BranchArrow.h"
 #include "Ui/Debugger/CVariableTips.h"
+#include "Debugger/Pascal/PascalTips.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/GutterGlyph.h"
@@ -682,7 +683,7 @@ void DebuggerWindow::ConfigureTips()
         {
             document.GetView()->SetTipFn ([this, &document] (POINT clientPx, DxuiTip & tip)
             {
-                return TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetCVariableTip (document, clientPx, tip) ||
+                return TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetVariableTip (document, clientPx, tip) ||
                        TryGetSourceSymbolTip (document, clientPx, tip);
             });
         }
@@ -799,36 +800,49 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::TryGetCVariableTip
+//  DebuggerWindow::TryGetVariableTip
 //
 //  Over a C variable's name in a source document, or the member in `p->x`,
 //  at a stop in C code, its value and what is in it, as the snapshot has it.
+//  Over a Pascal variable or a field of one in a listing, the same.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const
+bool DebuggerWindow::TryGetVariableTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const
 {
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    const DebuggerViewSnapshot  * snapshot  = m_latest.Get();
     std::optional<int>            line;
     std::string                   word;
     std::string                   text;
+    std::wstring                  row;
+    int                           character = 0;
+    int                           source    = 0;
 
 
 
-    if (snapshot == nullptr || snapshot->cInfo == nullptr || (snapshot->cTips.empty() && snapshot->cFrames.empty()) || !document.IsShown())
+    if (snapshot == nullptr || !document.IsShown())
     {
         return false;
     }
 
-    word = TextEncoding::WideToNarrow (document.GetModel().GetCExpressionAt (clientPx));
     line = document.GetModel().GetLineAt (clientPx);
 
-    if (word.empty() || !line.has_value())
+    if (!line.has_value())
     {
         return false;
     }
 
-    text = CVariableTips::GetTip (*snapshot, document.GetModel().GetFileId(), *line, word);
+    if (document.GetModel().GetFileId() >= DebuggerViewSnapshot::SourceState::kFirstPascalFileId)
+    {
+        source = document.GetModel().GetFileId() - DebuggerViewSnapshot::SourceState::kFirstPascalFileId;
+        text   = (snapshot->pascalTips != nullptr && document.GetModel().TryGetLineTextAt (clientPx, row, character))
+               ? snapshot->pascalTips->Get (source, *line, TextEncoding::WideToNarrow (row), (size_t) (std::max) (character, 0)) : std::string();
+    }
+    else if (snapshot->cInfo != nullptr && (!snapshot->cTips.empty() || !snapshot->cFrames.empty()))
+    {
+        word = TextEncoding::WideToNarrow (document.GetModel().GetCExpressionAt (clientPx));
+        text = word.empty() ? std::string() : CVariableTips::GetTip (*snapshot, document.GetModel().GetFileId(), *line, word);
+    }
 
     if (text.empty())
     {

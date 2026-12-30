@@ -61,7 +61,7 @@ namespace DebuggerTests
             AssertHas (rig.GetText (rig.RunOk ("PASCAL SET NP 2345")), "NP=2345");
             AssertHas (rig.GetText (rig.RunOk ("PASCAL STACK 0 4321")), "4321");
 
-            rig.RunFails ("PASCAL SET XX 1",    "invalid arguments");
+            rig.RunFails ("PASCAL SET XX 1",    "not a variable");
             rig.RunFails ("PASCAL SET MP",      "invalid arguments");
             rig.RunFails ("PASCAL STACK 9 1",   "not written");
         }

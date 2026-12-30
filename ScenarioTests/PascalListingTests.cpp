@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "PascalGuestRig.h"
+#include "Debugger/Pascal/PascalDeclarationParser.h"
 #include "Debugger/Pascal/PCodeCalleeTable.h"
 #include "Debugger/Pascal/PascalListingCheck.h"
 #include "Debugger/Pascal/PascalListingLines.h"
@@ -24,7 +25,7 @@ TEST_CLASS (PascalListingTests)
 {
 public:
 
-    static constexpr const char  * kPrograms[] = { "asmcall", "errors", "figures", "loops", "loops2", "segments", "tour", "types" };
+    static constexpr const char  * kPrograms[] = { "asmcall", "errors", "figures", "layouts", "loops", "loops2", "segments", "tour", "types" };
 
     struct Loaded
     {
@@ -151,5 +152,60 @@ public:
         }
 
         Assert::IsTrue (procedures > 0);
+    }
+
+    //  Every declaration is read, each variable is at the word the listing has,
+    //  and a procedure has as many words of parameters as in its code. Its data
+    //  can have words more, which the compiler adds for a FOR or a WITH.
+    TEST_METHOD (EveryDeclaration_IsReadAndPlaced)
+    {
+        int          variables = 0;
+        std::string  failures;
+
+
+
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            for (const char * program : kPrograms)
+            {
+                Loaded              loaded;
+                PascalDeclarations  declarations;
+                std::string         label        = std::format ("{} {}", system.GetText(), program);
+
+
+
+                Load (system, program, loaded);
+                declarations = PascalDeclarationParser::Parse (loaded.listing);
+
+                for (const std::string & problem : declarations.problems)
+                {
+                    failures += std::format ("{}: {}\n", label, problem);
+                }
+
+                for (const PascalScope & scope : declarations.scopes)
+                {
+                    const PascalCodeSegment    * segment   = loaded.image.FindSegment (scope.segment);
+                    const PascalCodeProcedure  * procedure = (segment != nullptr) ? segment->FindProcedure (scope.procedure) : nullptr;
+                    int                          size      = scope.dataSize * 2;
+
+
+
+                    variables += (int) scope.variables.size();
+
+                    if (procedure == nullptr || procedure->isAssembly || scope.isGlobal)
+                    {
+                        continue;
+                    }
+
+                    if (scope.parameterSize * 2 != procedure->parameterBytes || size > procedure->dataBytes)
+                    {
+                        failures += std::format ("{}: {} has {} and {} bytes, not {} and {}\n", label, scope.identifier, scope.parameterSize * 2, size, procedure->parameterBytes, procedure->dataBytes);
+                    }
+                }
+            }
+        }
+
+        Assert::IsTrue   (variables > 0);
+        Assert::AreEqual (std::string(), failures, TextEncoding::NarrowToWide (failures).c_str());
     }
 };

@@ -58,9 +58,21 @@ public:
     //  underscores.
     static std::string  GetSignificant (std::string_view identifier);
 
+    //  A text with nothing but its tokens, and the significant characters of
+    //  each identifier, so two texts of one variable are equal.
+    static std::string  GetKey         (std::string_view text);
+
+    //  The key of the variable whose identifier is at a column of a line, with
+    //  what the line has before a field: `LIST^.VALUE`, `GRID[1].X`. Empty for
+    //  none.
+    static std::string  GetVariableAt  (std::string_view line, size_t column);
+
     static constexpr size_t  kSignificantChars = 8;
 
 private:
+
+    static std::string  MakeKey        (std::span<const PascalToken> tokens);
+
     enum class Comment
     {
         None,

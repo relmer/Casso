@@ -21,6 +21,7 @@ class TraceFindProgress;
 class TraceSaveProgress;
 struct HeatAccessHover;
 struct PascalView;
+class  PascalTips;
 
 class DebugSession;
 
@@ -560,6 +561,11 @@ struct DebuggerViewSnapshot
     bool                                  hasPascal   = false;
     std::shared_ptr<const PascalView>     pascalView;
     size_t                                pascalFrame = 0;
+
+    //  Whether a listing has the selected frame's variables, which are then
+    //  in cLocals, and the source view's tips.
+    bool                                  isPascalDeclared = false;
+    std::shared_ptr<const PascalTips>     pascalTips;
 
     //  What a step goes by. A walkthrough's sample program has source lines
     //  whatever the session has.

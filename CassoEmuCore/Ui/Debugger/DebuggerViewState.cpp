@@ -228,21 +228,24 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.comparison    = session.GetCompareResults();
     snapshot.compareSerial = session.GetCompareSerial();
 
+    if (isPaused && session.GetTarget().GetCycleCount() != m_cFrameCycle)
+    {
+        m_cFrame      = 0;
+        m_cFrameCycle = session.GetTarget().GetCycleCount();
+    }
+
+    snapshot.pascalFrame = (isPaused && snapshot.pascalView != nullptr && m_cFrame < snapshot.pascalView->frames.size()) ? m_cFrame : 0;
+    session.SetPascalFrame (snapshot.pascalFrame);
+
     BuildWatches (session, snapshot);
     BuildSymbols (session, snapshot);
 
     if (isPaused)
     {
-        m_autoWatches.BuildAutoWatches (session, snapshot);
-        if (session.GetTarget().GetCycleCount() != m_cFrameCycle)
-        {
-            m_cFrame      = 0;
-            m_cFrameCycle = session.GetTarget().GetCycleCount();
-        }
-
-        snapshot.pascalFrame = (snapshot.pascalView != nullptr && m_cFrame < snapshot.pascalView->frames.size()) ? m_cFrame : 0;
-        m_autoWatches.BuildCWatches (session, m_cFrame, snapshot);
-        m_autoWatches.BuildCAutoWatches (session, snapshot);
+        m_autoWatches.BuildAutoWatches   (session, snapshot);
+        m_autoWatches.BuildCWatches      (session, m_cFrame, snapshot);
+        m_autoWatches.BuildPascalWatches (session, snapshot);
+        m_autoWatches.BuildCAutoWatches  (session, snapshot);
     }
 
     BuildSource     (session, snapshot);

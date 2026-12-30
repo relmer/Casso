@@ -401,10 +401,10 @@ DebuggerAction MemoryActions::GetEnterByte (Word address, const std::string & va
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebuggerAction MemoryActions::GetEnterByte (Word address, Byte value, CommandMode mode)
+DebuggerAction MemoryActions::GetEnterByte (Word address, Byte value, CommandMode mode, const std::string & space)
 {
     static constexpr Byte  kFullMask = 0xFF;
-    DebuggerAction         action    = DebuggerActions::Make (DebugVerb::EnterBytes, std::format ("MEB {:04X} {:02X}", address, value), mode);
+    DebuggerAction         action    = DebuggerActions::Make (DebugVerb::EnterBytes, std::format ("MEB {}{}{:04X} {:02X}", space, space.empty() ? "" : ":", address, value), mode);
 
 
 
@@ -412,6 +412,7 @@ DebuggerAction MemoryActions::GetEnterByte (Word address, Byte value, CommandMod
     action.command.hasA1  = true;
     action.command.values = { value };
     action.command.mask   = { kFullMask };
+    action.command.space  = space;
     return action;
 }
 

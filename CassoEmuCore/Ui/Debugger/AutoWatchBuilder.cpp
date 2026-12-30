@@ -9,6 +9,7 @@
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/Pascal/PascalSessionWatches.h"
 
 
 
@@ -130,6 +131,30 @@ void AutoWatchBuilder::BuildCWatches (DebugSession & session, size_t frame, Debu
     snapshot.cFrameTips = CSessionWatches::GetFrameTips (session, snapshot.cFrames);
 
     snapshot.softStack = CSessionWatches::GetSoftStack (session, snapshot.cFrames);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoWatchBuilder::BuildPascalWatches
+//
+//  With a compiler listing: the variables of the selected Pascal procedure, in
+//  place of the words of its frame, and the source view's tips.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AutoWatchBuilder::BuildPascalWatches (DebugSession & session, DebuggerViewSnapshot & snapshot) const
+{
+    snapshot.isPascalDeclared = PascalSessionWatches::IsDeclared (session, snapshot.pascalFrame);
+    snapshot.pascalTips       = PascalSessionWatches::GetTips    (session, snapshot.pascalFrame);
+
+    if (snapshot.isPascalDeclared)
+    {
+        snapshot.cLocals = PascalSessionWatches::GetFrameRows (session, snapshot.pascalFrame);
+    }
 }
 
 

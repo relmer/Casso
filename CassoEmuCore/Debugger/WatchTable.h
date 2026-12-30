@@ -19,7 +19,8 @@
 //  name, a symbol's, whose address is looked up again at each read, or an
 //  expression evaluated at each read. A `.b` or `.w` suffix on an address,
 //  a symbol or an expression reads the byte or the word there. A C watch
-//  is a variable path of the loaded llvm-mos program, read at each stop.
+//  is a variable path of the loaded llvm-mos program, read at each stop, and
+//  a Pascal watch a variable of a loaded compiler listing or a part of one.
 struct WatchItem
 {
     enum class Kind
@@ -30,6 +31,7 @@ struct WatchItem
         Symbol,
         Expression,
         C,
+        Pascal,
     };
 
     int          id      = 0;
