@@ -65,8 +65,9 @@ fixture script's round trip (R-006).
 ## UserLabel
 
 `PascalCodeFileId`, kind (procedure, variable, or field), target (segment and
-procedure; plus place and offset; plus field offset), identifier, and an
-optional `PascalType`. Saved in the debug project. Identifiers are unique in
+procedure; plus the variable's first word; plus the path from the variable to
+the record, and the field's index in it), identifier, and an optional type, as
+the user wrote it. Saved in the debug project. Identifiers are unique in
 their scope in their first eight characters, which are all the compiler reads,
 are valid Pascal identifiers, and are not reserved or predeclared words
 (R-016).

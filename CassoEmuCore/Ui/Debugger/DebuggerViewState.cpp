@@ -931,8 +931,9 @@ void DebuggerViewState::AddPascalSource (DebugSession & session, DebuggerViewSna
         snapshot.source->stepBySource = session.GetFiles().IsStepBySource();
     }
 
-    snapshot.source->pascalText  = m_pascalText;
-    snapshot.source->pascalLines = m_pascalLines;
+    snapshot.source->pascalText    = m_pascalText;
+    snapshot.source->pascalLines   = m_pascalLines;
+    snapshot.source->pascalSources = m_pascalSources;
 
     for (const std::shared_ptr<const PascalSource> & each : *sources)
     {

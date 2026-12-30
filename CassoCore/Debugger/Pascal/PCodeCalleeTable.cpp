@@ -68,7 +68,7 @@ const PCodeSystemCall * PCodeSystemCall::Find (int segment, int procedure)
 //
 //  PCodeCalleeTable::AddSegment
 //
-//  A procedure's last return has the count of its result's words.
+//  A procedure's return has the count of its result's words.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,7 +80,8 @@ void PCodeCalleeTable::AddSegment (const PascalCodeSegment & segment)
 
     for (const PascalCodeProcedure & procedure : segment.procedures)
     {
-        PCodeCallee  callee;
+        PCodeCallee        callee;
+        const PCodeLine  * last   = nullptr;
 
 
 
@@ -92,10 +93,8 @@ void PCodeCalleeTable::AddSegment (const PascalCodeSegment & segment)
         segment.GetInstructions (procedure.number, lines);
         callee.parameterWords = procedure.parameterBytes / 2;
 
-        for (const PCodeLine & line : lines)
-        {
-            callee.resultWords = PCodeDisassembler::IsReturn (line) ? line.first : callee.resultWords;
-        }
+        last                  = segment.FindReturn (procedure.number, lines);
+        callee.resultWords    = (last != nullptr) ? last->first : 0;
 
         m_callees[{ segment.number, procedure.number }] = callee;
     }

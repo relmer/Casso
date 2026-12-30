@@ -193,6 +193,7 @@ const wchar_t * CassoExplorerCopyOptionsDialog::GetRowLabel (CopyOptionRows::Row
         case CopyOptionRows::Row::HiRes:        return L"Hi-res pictures:";
         case CopyOptionRows::Row::DoubleHiRes:  return L"Double hi-res pictures:";
         case CopyOptionRows::Row::Basic:        return L"BASIC programs:";
+        case CopyOptionRows::Row::PascalCode:   return L"Pascal code files:";
         case CopyOptionRows::Row::Code:         return L"Code files:";
         case CopyOptionRows::Row::HexDump:      return L"File conversions:";
         default:                                return L"";
@@ -218,6 +219,7 @@ const std::vector<std::wstring> & CassoExplorerCopyOptionsDialog::GetRowChoices 
     static const std::vector<std::wstring>  s_hiRes       = { L"Color", L"Black and white" };
     static const std::vector<std::wstring>  s_doubleHiRes = { L"Automatic", L"Black and white", L"Simple color", L"Smooth color", L"Smooth color, clean edges" };
     static const std::vector<std::wstring>  s_basic       = { L"Text listing", L"Text listing, control characters as bytes", L"Colored listing (RTF)" };
+    static const std::vector<std::wstring>  s_pascalCode  = { L"P-code", L"Pascal" };
     static const std::vector<std::wstring>  s_code        = { L"Bytes", L"6502 disassembly", L"6502 disassembly, undocumented opcodes", L"65C02 disassembly", L"65816 disassembly" };
     static const std::vector<std::wstring>  s_hexDump     = { L"By file type", L"Hex dump of every file" };
     static const std::vector<std::wstring>  s_none;
@@ -231,6 +233,7 @@ const std::vector<std::wstring> & CassoExplorerCopyOptionsDialog::GetRowChoices 
         case CopyOptionRows::Row::HiRes:        return s_hiRes;
         case CopyOptionRows::Row::DoubleHiRes:  return s_doubleHiRes;
         case CopyOptionRows::Row::Basic:        return s_basic;
+        case CopyOptionRows::Row::PascalCode:   return s_pascalCode;
         case CopyOptionRows::Row::Code:         return s_code;
         case CopyOptionRows::Row::HexDump:      return s_hexDump;
         default:                                return s_none;

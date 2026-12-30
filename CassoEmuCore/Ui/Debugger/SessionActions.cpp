@@ -117,6 +117,28 @@ DebuggerAction SessionActions::GetPascalWrite (const std::string & target, Word 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SessionActions::GetPascalCommand
+//
+//  `text` is what follows PASCAL, as `LABEL G5 SCORE`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetPascalCommand (const std::string & text, CommandMode mode)
+{
+    DebuggerAction  action = DebuggerActions::Make (DebugVerb::Pascal, "PASCAL " + text, mode);
+
+
+
+    action.command.text = text;
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SessionActions::GetLoadBasic
 //
 ////////////////////////////////////////////////////////////////////////////////

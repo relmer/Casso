@@ -127,6 +127,31 @@ public:
     }
 
 
+    TEST_METHOD (Decode_AsPascal)
+    {
+        std::vector<Byte>  bytes = MakeCodefile (MakeLinefeedSegment(), kPCodeLowFirst);
+        DecodedFile        pcode;
+        DecodedFile        file;
+        DecodeOptions      options;
+        std::wstring       error;
+
+
+
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), options, pcode, error));
+        Assert::IsTrue  (pcode.pascalForm == PascalCodeForm::PCode);
+
+        options.pascalSource = true;
+
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), options, file, error));
+        Assert::IsTrue  (file.pascalForm == PascalCodeForm::Pascal);
+        Assert::IsTrue  (file.kind       == DecodedFile::Kind::Lines);
+        Assert::IsTrue  (file.language   == SourceLanguage::Pascal);
+        Assert::IsTrue  (HasLine (file, L"PROGRAM LINEFEED;"));
+        Assert::IsTrue  (HasLine (file, L"END."));
+        Assert::IsFalse (HasLine (file, L"Procedure 1"));
+    }
+
+
     TEST_METHOD (Decode_NativeProcedureEndsAtItsRelocationTables)
     {
         //  Four instruction bytes, four empty relocation tables, the
@@ -151,6 +176,7 @@ public:
 
         Assert::IsTrue (file.lines.size() == 11);
         Assert::IsTrue (file.lines[7] == L"  Procedure 1: 6502");
+        Assert::IsTrue (file.pascalForm == PascalCodeForm::None, L"a file with no p-code has no Pascal");
         Assert::IsTrue (file.lines[8].find  (L"LDA #$01") != std::wstring::npos);
         Assert::IsTrue (file.lines[9].find  (L"NOP")      != std::wstring::npos);
         Assert::IsTrue (file.lines[10].find (L"RTS")      != std::wstring::npos);

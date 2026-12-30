@@ -238,6 +238,9 @@ struct PreviewContent
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
 
+    //  The form a Pascal code file is listed in, None for any other file.
+    PascalCodeForm             pascalForm   = PascalCodeForm::None;
+
     //  The characters listed in a Wizardry roster, which the character editor
     //  opens; -1 for any other file. For Wizardry IV, the saved games.
     int                        rosterCharacters = -1;

@@ -43,9 +43,10 @@ public:
     void          ShowOptions                ();
 
 private:
-    void  ChooseCharset   (Charset charset);
-    void  ChooseSheetForm (bool formulas);
-    void  GetFonts        ();
+    void  ChooseCharset    (Charset charset);
+    void  ChooseSheetForm  (bool formulas);
+    void  ChoosePascalForm (bool pascalSource);
+    void  GetFonts         ();
 
     ExplorerContext  & m_context;
 };

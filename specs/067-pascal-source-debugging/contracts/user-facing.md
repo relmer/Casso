@@ -33,15 +33,27 @@ instruction", "P-code instruction", "Source line".
 | `pascal step <6502 \| pcode \| line>` | sets the step unit |
 | `pascal profile <procedures \| 6502>` | sets what the Profiler counts by |
 | `pascal pcode [segment procedure]` | lists p-code |
-| `pascal decompile [segment procedure]` | prints decompiled Pascal |
-| `pascal label <target> <identifier> [: type]` | adds or changes a label |
+| `pascal decompile [segment procedure]`, `pascal decompile <file>` | prints decompiled Pascal, of a procedure or of a code file |
+| `pascal label <target> <identifier> [: type]`, `pascal label <target> : <type>` | adds or changes a label |
+| `pascal label` | lists the labels |
 | `pascal unlabel <target>` | removes a label |
 | `bp pascal <file>:<line>`, `bp pascal <segment>.<procedure>[+offset]` | line and p-code instruction breakpoints |
 | `bp pascal change <expression>` | stops when a variable, a field, or an array element changes |
 | `bp pascal error [number]` | stops on an execution error |
 
 `help` lists each. Replies follow 035's reply lines and JSON. A label's
-`<target>` is a procedure, a variable word, or a record field.
+`<target>` is a procedure, a variable word, or a record field, by the
+decompiler's identifier or the label it has: `PROC2`, `<segment>.<procedure>`,
+`PROC2.L3`, or `PROC2.L3.F1`. `VOLUME:FILE/` before it is a program that isn't
+running.
+
+## Labels
+
+"Label <identifier>..." on the menus of the source view, the P-code pane,
+Locals, and the Call stack pane opens the "Pascal label" dialog, as Ctrl+K, L
+does. The dialog has "Label" (what on the line to label), "Identifier", and
+"Type", which a procedure doesn't have. Its buttons are "OK", "Remove label",
+and "Cancel". A program with a listing has nothing to label.
 
 ## Messages
 
@@ -63,8 +75,9 @@ compiled`, `its p-code is damaged or encrypted`, `another compiler wrote it`,
 
 ## Casso Explorer
 
-A code file's preview gets a choice between "P-code" and "Pascal". Copy and
-export write the view that is selected.
+A code file's preview gets a choice between "P-code" and "Pascal" on its
+toolbar. Copy and export write the view that is selected. "Copy to folder with
+options" has the same choice in a "Pascal code files:" row.
 
 ## Walkthrough
 

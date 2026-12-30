@@ -5,6 +5,7 @@
 #include "Debugger/AppleWinText.h"
 #include "Debugger/BreakpointTable.h"
 #include "Debugger/IDebugTarget.h"
+#include "Debugger/Pascal/PascalLabeler.h"
 #include "Debugger/Pascal/PascalSegmentTable.h"
 #include "Debugger/Reply.h"
 #include "PCodeDisassembler.h"
@@ -329,6 +330,276 @@ bool PascalDebugger::TryResolveLine (PascalBreakSpec & ioSpec, std::string & out
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalDebugger::Decompile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSource> PascalDebugger::Decompile (const PascalCodeImage & file)
+{
+    if (m_sources.AddDecompiled (file, m_target.GetInstructionSet(), m_labels.Find (file.GetId().hash)))
+    {
+        m_monitor.SetSources (m_sources.GetAll());
+    }
+
+    return m_sources.FindDecompiled (file.GetId().hash);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::Decompile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSource> PascalDebugger::Decompile (int segment, const std::string & hash)
+{
+    const PascalCodeImage  * file = m_files.FindSegment (segment, hash);
+
+
+
+    return (file != nullptr) ? Decompile (*file) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::Decompile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSource> PascalDebugger::Decompile (const std::string & path)
+{
+    std::string  upper = AppleWinText::ToUpper (path);
+
+
+
+    m_files.Update (m_target);
+
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        if (upper == file.GetId().file || upper == file.GetId().volume + ":" + file.GetId().file)
+        {
+            return Decompile (file);
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::AddSource
+//
+//  Makes the Pascal of the code file with a procedure. A program with a listing has
+//  both, and the lines are the listing's.
+//  The operating system calls every program and most programs call it, so its Pascal
+//  is made only at a stop in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::AddSource (const PascalPosition & position, bool isRunning)
+{
+    const PascalCodeImage  * file = m_files.FindSegment (position.segment, position.segmentHash);
+
+
+
+    if (file != nullptr && (isRunning || file->FindSegment (0) == nullptr))
+    {
+        Decompile (*file);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::UpdateLabels
+//
+//  Writes a code file's Pascal again with the labels it has now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::UpdateLabels (const std::string & codeHash)
+{
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        if (file.GetId().hash == codeHash)
+        {
+            m_sources.UpdateDecompiled (file, m_target.GetInstructionSet(), m_labels.Find (codeHash));
+            m_monitor.SetSources (m_sources.GetAll());
+            return;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::SetLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::SetLabels (PascalUserLabels::Map labels)
+{
+    std::set<std::string>  changed;
+
+
+
+    for (const PascalUserLabels::Map & map : { m_labels.GetAll(), labels })
+    {
+        for (const auto & [hash, list] : map)
+        {
+            changed.insert (hash);
+        }
+    }
+
+    m_labels.SetAll (std::move (labels));
+
+    for (const std::string & hash : changed)
+    {
+        UpdateLabels (hash);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryFindLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryFindLabel (std::string_view target, size_t frame, std::string & outCodeHash, UserLabel & outLabel, std::string & outError)
+{
+    std::shared_ptr<const PascalView>    view      = MakeView();
+    std::shared_ptr<const PascalSource>  source;
+    PascalPosition                       position;
+    size_t                               slash     = target.rfind ('/');
+    std::string                          file      = std::string (target.substr (0, (slash != std::string_view::npos) ? slash : 0));
+    size_t                               dot       = 0;
+    std::string                          numbers;
+    int                                  segment   = 0;
+    const UserLabel                    * label     = nullptr;
+    bool                                 isNumbers = false;
+
+
+
+    target    = target.substr (file.empty() ? 0 : slash + 1);
+    dot       = target.rfind ('.');
+    isNumbers = dot != std::string_view::npos && dot > 0 && dot + 1 < target.size() && target.find_first_not_of ("0123456789", dot + 1) == std::string_view::npos;
+
+    if (view != nullptr && frame < view->frames.size())
+    {
+        position = view->frames[frame].position;
+    }
+
+    if (isNumbers && target.substr (0, dot).find_first_not_of ("0123456789") != std::string_view::npos)
+    {
+        if (!TryFindSegment (std::string (target.substr (0, dot)), segment, position.segmentHash))
+        {
+            outError = std::format ("No segment {} is in memory or on a mounted disk.", target.substr (0, dot));
+            return false;
+        }
+
+        position.segment = segment;
+        numbers          = std::format ("{}{}", segment, target.substr (dot));
+        target           = numbers;
+    }
+    else if (file.empty() && (view == nullptr || view->frames.empty()))
+    {
+        outError = "No Apple Pascal program is in memory.";
+        return false;
+    }
+
+    source = file.empty() ? Decompile (position.segment, position.segmentHash) : Decompile (file);
+
+    if (source == nullptr)
+    {
+        outError = !file.empty() ? std::format ("No mounted Pascal disk has a code file {}.", file) : "No mounted disk has the program's code file, so it can't have labels.";
+        return false;
+    }
+
+    if (!PascalLabeler::TryFind (*source->generated, *source->declarations, source->FindScope (position), target, outLabel, outError))
+    {
+        return false;
+    }
+
+    outCodeHash = source->codeHash;
+    label       = m_labels.Find (outCodeHash, outLabel);
+    outLabel    = (label != nullptr) ? *label : outLabel;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryAddLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryAddLabel (const std::string & codeHash, const UserLabel & label, std::string & outError)
+{
+    std::shared_ptr<const PascalSource>  source = m_sources.FindDecompiled (codeHash);
+
+
+
+    if (source == nullptr || !PascalLabeler::TryCheck (*source->generated, m_labels.Find (codeHash), label, outError))
+    {
+        return false;
+    }
+
+    m_labels.Set (codeHash, label);
+    UpdateLabels (codeHash);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::RemoveLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::RemoveLabel (const std::string & codeHash, const UserLabel & label)
+{
+    bool  isRemoved = m_labels.Remove (codeHash, label);
+
+
+
+    UpdateLabels (codeHash);
+    return isRemoved;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalDebugger::FillLine
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -424,6 +695,7 @@ void PascalDebugger::FillFrames (PascalView & ioView)
             view.position.offset      = segment->code->GetInstructionAt (frame.location.procedure, frame.location.offset - (frame.isCaller ? 1 : 0));
         }
 
+        AddSource (view.position, ioView.frames.empty());
         view.procedureName = GetProcedureName (view.position);
         FillLine (view.position, view.file, view.line);
         PascalWatchContext::GetWords (GetMachine(), frame, view.words);
@@ -529,6 +801,7 @@ std::optional<PascalStopReport> PascalDebugger::MakeReport()
         report.position.offset      = segment.code.GetInstructionAt (location.procedure, location.offset);
     }
 
+    AddSource (report.position, true);
     report.segmentName   = GetSegmentName   (location.segment, report.position.segmentHash);
     report.procedureName = GetProcedureName (report.position);
     FillLine (report.position, report.file, report.line);

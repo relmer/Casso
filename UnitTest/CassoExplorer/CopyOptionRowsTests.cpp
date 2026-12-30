@@ -37,9 +37,10 @@ public:
         CopyOptionRows::Add (FileFormat::None,              Encoding::Text,     false, rows);
         CopyOptionRows::Add (FileFormat::None,              Encoding::Basic,    false, rows);
         CopyOptionRows::Add (FileFormat::None,              Encoding::Verbatim, true,  rows);
+        CopyOptionRows::Add (FileFormat::PascalCode,        Encoding::Verbatim, true,  rows);
         CopyOptionRows::Add (FileFormat::AppleWorksWp,      Encoding::Verbatim, false, rows);
 
-        Assert::IsTrue (rows == std::vector<Row> { Row::HexDump, Row::Charset, Row::HiRes, Row::Basic, Row::Code },
+        Assert::IsTrue (rows == std::vector<Row> { Row::HexDump, Row::Charset, Row::HiRes, Row::Basic, Row::PascalCode, Row::Code },
                         L"a picture binary is a picture, not code, a format without options adds only the hex dump row");
     }
 
@@ -56,7 +57,10 @@ public:
         CopyOptionRows::SetChoice (Row::Code,        4, options);
         CopyOptionRows::SetChoice (Row::DoubleHiRes, 3, options);
         CopyOptionRows::SetChoice (Row::HiRes,       1, options);
+        CopyOptionRows::SetChoice (Row::PascalCode,  1, options);
 
+        Assert::IsTrue   (options.pascalSource);
+        Assert::AreEqual (1, CopyOptionRows::GetChoice (Row::PascalCode, options));
         Assert::IsTrue   (options.basicColor && !options.basicRawControls);
         Assert::IsTrue   (options.disassembly == DisassemblyCpu::Wdc65816);
         Assert::IsTrue   (options.doubleHiRes == DoubleHiResForm::WindowedColor);
@@ -86,6 +90,7 @@ public:
         saved.copyOptions.basicColor    = true;
         saved.copyOptions.disassembly   = DisassemblyCpu::Wdc65C02;
         saved.copyOptions.followFlags   = false;
+        saved.copyOptions.pascalSource  = true;
         saved.copyOptions.doubleHiRes   = DoubleHiResForm::SimpleColor;
 
         AssertSucceeded (loaded.FromJson (saved.ToJson()));
@@ -94,6 +99,7 @@ public:
         Assert::IsTrue (loaded.copyOptions.basicColor);
         Assert::IsTrue (loaded.copyOptions.disassembly == DisassemblyCpu::Wdc65C02);
         Assert::IsTrue (!loaded.copyOptions.followFlags);
+        Assert::IsTrue (loaded.copyOptions.pascalSource);
         Assert::IsTrue (loaded.copyOptions.doubleHiRes == DoubleHiResForm::SimpleColor);
     }
 };

@@ -53,6 +53,7 @@ struct PascalVariable
     bool         isParameter   = false;
     bool         isByReference = false;     // a VAR parameter: the word has the address of the variable
     bool         isResult      = false;     // a function's result, with the function's identifier
+    std::string  generated;                 // for one with the user's label, the decompiler's identifier
 
     bool  operator== (const PascalVariable & other) const = default;
 };

@@ -461,6 +461,7 @@ void ExplorerPreviewManager::FillContent()
     bool                    random   = preview.recordLength > 0;
     bool                    sets     = preview.charset != Charset::Default;
     bool                    sheet    = preview.sheetForm != SheetForm::None;
+    bool                    pcode    = preview.pascalForm != PascalCodeForm::None;
     bool                    details  = visible && ((woz && preview.kind == PreviewContent::Kind::Catalog) || preview.detailsAbove) && !preview.details.empty();
     bool                    warned   = visible && (hex || picture) && (!preview.warning.empty() || !preview.fontNotes.empty());
     bool                    hadThem  = m_summary->IsVisible();
@@ -474,6 +475,7 @@ void ExplorerPreviewManager::FillContent()
                                      : random   ? CassoExplorerCommands::kPreviewBarRecords
                                      : sets     ? CassoExplorerCommands::kPreviewBarText
                                      : sheet    ? CassoExplorerCommands::kPreviewBarSheet
+                                     : pcode    ? CassoExplorerCommands::kPreviewBarPascal
                                      : roster   ? CassoExplorerCommands::kPreviewBarRoster
                                      : woz      ? CassoExplorerCommands::kPreviewBarWoz
                                                 : CassoExplorerCommands::kPreviewBarNone;

@@ -6,6 +6,7 @@
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/PascalNoticeInfobar.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/SourceRows.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -41,20 +42,6 @@ namespace DebuggerTests
             {
                 session.AddHandler (&symbols);
                 AssertSucceeded (files.WriteAllText (session.GetHostFiles().ResolvePath (kFile), text), L"the listing is not written");
-            }
-
-            void InsertDisk (const BuiltSegment & segment)
-            {
-                DebugMountedDisk  disk;
-
-
-
-                disk.path    = "C:\\Disks\\Work.dsk";
-                disk.sectors = PascalImageBuilder::MakeDisk ("WORK");
-                PascalImageBuilder::AddCode (disk.sectors, "LOOPS.CODE", segment);
-
-                target.mountedDisks = { disk };
-                target.mountedDisksStamp++;
             }
         };
 
@@ -155,19 +142,25 @@ namespace DebuggerTests
             Assert::AreEqual (5, rig.session.GetBreakpoints().GetAll().front().pascalSpec->line);
         }
 
-        TEST_METHOD (A_listing_of_another_version_has_a_notice_and_is_not_used)
+        TEST_METHOD (A_listing_of_another_version_has_a_notice_and_decompiled_Pascal_in_its_place)
         {
-            LineRig           rig (Rig::MakeLoops (20));
-            PascalPaneWindow  window;
-            std::string       text;
+            LineRig                                  rig (Rig::MakeLoops (20));
+            PascalPaneWindow                         window;
+            std::string                              text;
+            std::shared_ptr<const PascalView>        view;
+            std::shared_ptr<const PascalSourceList>  sources;
 
 
 
             rig.InsertDisk (Rig::MakeSegment());
             text = rig.GetText (rig.RunOk ("PASCAL LISTING loops.lst"));
             Assert::IsTrue   (text.contains ("different version of LOOPS"), TextEncoding::NarrowToWide (text).c_str());
-            Assert::IsTrue   (rig.session.GetPascalSources()->empty());
-            Assert::AreEqual (0, rig.session.GetPascalView()->frames.front().line);
+            view    = rig.session.GetPascalView();
+            sources = rig.session.GetPascalSources();
+            Assert::AreEqual ((size_t) 1, sources->size());
+            Assert::IsTrue   (sources->front()->IsDecompiled());
+            Assert::AreEqual (sources->front()->file, view->frames.front().file);
+            Assert::IsTrue   (view->frames.front().line > 0);
 
             window.OnCreate();
             window.Show (window.MakeSnapshot (rig.session));
@@ -233,6 +226,79 @@ namespace DebuggerTests
             Assert::IsTrue      (window.GetSourceGroup().GetDocument (0).IsShown());
             Assert::AreNotEqual (first, pane->GetShownFileId());
             Assert::AreEqual    (5, pane->GetShownLine());
+        }
+
+        TEST_METHOD (A_key_goes_from_a_line_to_its_p_code_and_back)
+        {
+            LineRig           rig;
+            PascalPaneWindow  window;
+            PCodePane       * pcode = nullptr;
+            SourcePane      * pane  = nullptr;
+
+
+
+            rig.RunOk ("PASCAL LISTING loops.lst");
+            window.OnCreate();
+            window.Show (window.MakeSnapshot (rig.session));
+            pcode = window.GetPCode();
+            pane  = &window.GetSourceGroup().GetDocument (0).GetModel();
+            Assert::AreEqual (2, pcode->GetPosition().procedure);
+
+            //  Line 9 is the program's statement.
+            window.GetSourceGroup().Open (pane->GetFileId(), 9, true);
+            pane->GetView()->SetFocusRow (8);
+            window.FocusPaneForTest (window.GetSourceGroup().GetDocument (0).GetId());
+            Assert::AreEqual (9, pane->GetFocusLine());
+            Assert::IsTrue (window.OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
+
+            Assert::AreEqual (1,  pcode->GetPosition().procedure);
+            Assert::AreEqual (0,  pcode->GetList()->GetSelectedRow());
+            Assert::AreEqual (-1, pcode->GetMarkedRow(), L"the program is in the other procedure");
+            Assert::IsTrue   (window.GetFocused() == pcode->GetList());
+
+            Assert::IsTrue (window.OnMappedCommand ((int) DebuggerKeySchemes::Action::SwitchPascalView));
+            Assert::IsTrue (window.GetFocused() == pane->GetView());
+
+            //  The next stop is in the running procedure again.
+            rig.RunOk ("PASCAL STEP PCODE");
+            window.Show (window.MakeSnapshot (rig.session));
+            Assert::AreEqual (1, pcode->GetPosition().procedure, L"no stop since");
+            rig.target.cycleCount++;
+            window.Show (window.MakeSnapshot (rig.session));
+            Assert::AreEqual (2, pcode->GetPosition().procedure);
+        }
+
+        TEST_METHOD (A_listing_and_the_decompiled_Pascal_are_views_of_each_other)
+        {
+            LineRig                                  rig;
+            PascalPaneWindow                         window;
+            std::shared_ptr<DebuggerViewSnapshot>    snapshot;
+            std::optional<PascalSourcePlaces::Line>  other;
+            std::optional<PascalSourcePlaces::Line>  back;
+
+
+
+            rig.InsertDisk (Rig::MakeSegment());
+            rig.RunOk ("PASCAL LISTING loops.lst");
+            snapshot = window.MakeSnapshot (rig.session);
+            Assert::AreEqual ((size_t) 2, snapshot->source->files.size());
+            Assert::AreEqual (std::string (kFile), snapshot->source->files.front().name, L"the listing is the source");
+            Assert::AreEqual (snapshot->source->files.front().id, snapshot->source->fileId);
+
+            other = PascalSourcePlaces::FindOtherView (*snapshot, snapshot->source->fileId, snapshot->source->line);
+            Assert::IsTrue   (other.has_value());
+            Assert::IsTrue   (other->isDecompiled);
+            Assert::AreEqual (snapshot->source->files.back().id, other->file);
+
+            back = PascalSourcePlaces::FindOtherView (*snapshot, other->file, other->line);
+            Assert::IsTrue   (back.has_value());
+            Assert::IsFalse  (back->isDecompiled);
+            Assert::AreEqual (snapshot->source->fileId, back->file);
+            Assert::AreEqual (snapshot->source->line,   back->line);
+
+            //  A line past the last with code has no other view.
+            Assert::IsFalse (PascalSourcePlaces::FindOtherView (*snapshot, snapshot->source->fileId, 1000).has_value());
+            Assert::IsFalse (PascalSourcePlaces::FindCode      (*snapshot, -1, 5).has_value());
         }
 
         TEST_METHOD (A_line_of_Pascal_is_colored_and_a_comment_goes_on_over_lines)

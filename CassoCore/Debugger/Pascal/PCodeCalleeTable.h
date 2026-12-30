@@ -64,6 +64,7 @@ class PCodeCalleeTable
 {
 public:
     void                        AddSegment (const PascalCodeSegment & segment);
+    void                        AddCallee  (int segment, int procedure, const PCodeCallee & callee) { m_callees[{ segment, procedure }] = callee; }
 
     //  Absent for a segment that isn't in the table, and for an assembly
     //  procedure, which has no record of its parameters.

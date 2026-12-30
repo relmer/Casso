@@ -6,6 +6,7 @@
 #include "Debugger/Pascal/PascalCodeImage.h"
 #include "Debugger/Pascal/PascalListingLines.h"
 #include "Debugger/Pascal/PascalListingReader.h"
+#include "Debugger/Pascal/PascalUseCheck.h"
 #include "Debugger/Pascal/PascalTokenizer.h"
 
 
@@ -243,6 +244,25 @@ bool PascalListingCheck::CheckSegment (const PascalListing & listing, int segmen
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalListingCheck::CheckUses
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalListingCheck::CheckUses (const PascalListing & listing, const Segments & segments, std::string & outReason)
+{
+    PascalUseCheck  uses (listing, segments);
+
+
+
+    return std::ranges::all_of (segments, [&] (const auto & segment) { return uses.Check (segment.first, *segment.second, outReason); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalListingCheck::TryMatch
 //
 //  A unit's listing has code lines in segment 1 for the END of the compilation,
@@ -297,5 +317,5 @@ bool PascalListingCheck::TryMatch (
         outSegments[segment] = found;
     }
 
-    return true;
+    return CheckUses (listing, outSegments, outReason);
 }

@@ -3,6 +3,8 @@
 #include "FileTypes/PascalCodefile.h"
 #include "Core/TextEncoding.h"
 #include "Cpu.h"
+#include "Debugger/Pascal/PascalDecompiledText.h"
+#include "Debugger/Pascal/PascalDecompiler.h"
 #include "Disassembler.h"
 #include "PCodeDisassembler.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -325,6 +327,60 @@ bool PascalCodefile::IsHex (const std::string & text, size_t at, size_t count)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalCodefile::TryReadImage
+//
+//  False for a file with no p-code, which has no Pascal.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalCodefile::TryReadImage (std::span<const Byte> bytes, const FileFacts & facts, PascalCodeImage & outImage)
+{
+    std::string  error;
+    HRESULT      hr = PascalCodeImage::Read (bytes, outImage, error);
+
+
+
+    outImage.SetSource ("", facts.name);
+
+    return SUCCEEDED (hr) && std::ranges::any_of (outImage.GetSegments(), [] (const PascalCodeSegment & segment)
+    {
+        return std::ranges::any_of (segment.procedures, [] (const PascalCodeProcedure & procedure) { return procedure.isPresent && !procedure.isAssembly; });
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodefile::ListPascal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalCodefile::ListPascal (const PascalCodeImage & image, DecodedFile & ioFile)
+{
+    PascalDecompiledText  text;
+
+
+
+    PascalDecompiler::Decompile (image, GetNmosTable(), text);
+
+    for (const std::string & line : text.lines)
+    {
+        ioFile.lines.push_back (TextEncoding::NarrowToWide (line));
+    }
+
+    ioFile.kind     = DecodedFile::Kind::Lines;
+    ioFile.language = SourceLanguage::Pascal;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalCodefile::ListHeader
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -624,16 +680,25 @@ void PascalCodefile::ListSegment (std::span<const Byte> bytes, const Segment & s
 HRESULT PascalCodefile::Decode (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError)
 {
     std::vector<Segment>  segments;
+    PascalCodeImage       image;
 
 
-
-    UNREFERENCED_PARAMETER (facts);
-    UNREFERENCED_PARAMETER (options);
 
     if (bytes.size() < kDictionaryBytes)
     {
         outError = L"The file is shorter than a segment dictionary.";
         return HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    }
+
+    if (TryReadImage (bytes, facts, image))
+    {
+        outFile.pascalForm = options.pascalSource ? PascalCodeForm::Pascal : PascalCodeForm::PCode;
+
+        if (options.pascalSource)
+        {
+            ListPascal (image, outFile);
+            return S_OK;
+        }
     }
 
     for (int slot = 0; slot < kSlots; slot++)

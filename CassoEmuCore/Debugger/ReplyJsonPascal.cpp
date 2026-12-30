@@ -152,7 +152,7 @@ JsonValue ReplyJson::MakePascalSpec (const PascalBreakSpec & spec)
 
 JsonValue ReplyJson::MakePascal (const PascalData & data)
 {
-    static constexpr const char * kKinds[] = { "pascal", "pascalSegments", "pascalRegisters", "pascalStack", "pascalPCode", "pascalVariables" };
+    static constexpr const char * kKinds[] = { "pascal", "pascalSegments", "pascalRegisters", "pascalStack", "pascalPCode", "pascalVariables", "pascalDecompiled" };
     static constexpr const char * kUnits[] = { "6502", "pcode", "line" };
     Members                       members;
     std::vector<JsonValue>        rows;
@@ -161,7 +161,7 @@ JsonValue ReplyJson::MakePascal (const PascalData & data)
 
     members.emplace_back ("kind", MakeString (kKinds[(int) data.part]));
 
-    if (data.view == nullptr && data.part != PascalData::Part::PCode)
+    if (data.view == nullptr && !data.IsOfCodeFile())
     {
         return JsonValue (std::move (members));
     }
@@ -219,6 +219,18 @@ JsonValue ReplyJson::MakePascal (const PascalData & data)
         }
 
         members.emplace_back ("instructions", JsonValue (std::move (rows)));
+        break;
+
+    case PascalData::Part::Decompiled:
+        for (const std::string & line : data.lines)
+        {
+            rows.push_back (MakeString (line));
+        }
+
+        members.emplace_back ("file",      MakeString (data.file));
+        members.emplace_back ("firstLine", MakeNumber (data.firstLine));
+        members.emplace_back ("nextLine",  MakeNumber (data.nextLine));
+        members.emplace_back ("lines",     JsonValue (std::move (rows)));
         break;
 
     default:

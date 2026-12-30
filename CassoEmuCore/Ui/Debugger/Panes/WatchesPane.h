@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ui/Debugger/PascalLabelChoices.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/UndoListPanes.h"
 #include "Ui/Debugger/WatchHistory.h"
@@ -57,6 +58,7 @@ public:
     void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                         RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
     bool                         AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool                         OnMappedAction    (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
     bool                         CanUndo           (bool redo) const override;
     std::wstring                 GetUndoText       (bool redo) const override;
     void                         Undo              (bool redo) override;
@@ -165,6 +167,7 @@ private:
     };
 
     void                              AddKeepForItems      (const Row & row, PaneMenuItems & items);
+    PascalLabelChoices                FindLabels           (int row) const;
     void                              KeepFor              (const std::vector<Row> & rows, ProjectLevel level);
     std::map<ProjectLevel, KeptRows>  GetKeptRows          (const std::vector<Row> & rows) const;
     std::vector<DebuggerAction>       GetKeepActions       (const KeptRows & rows, ProjectLevel level) const;
@@ -192,6 +195,7 @@ private:
     IPaneRouting                  & m_paneRouting;
     IPaneFocus                    & m_paneFocus;
     IPaneCommands                 & m_paneCommands;
+    IPaneDialogs                  & m_paneDialogs;
     MemoryWindowGroup             & m_memory;
     const LatestSnapshot          & m_latest;
     const DebuggerPaneLook        & m_look;

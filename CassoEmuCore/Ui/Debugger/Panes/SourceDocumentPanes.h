@@ -69,6 +69,7 @@ public:
     //  doesn't change the tab's width or move the tabs after it.
     static bool  HasPcMark           (bool hadMark, bool isPaused, bool isPcInFile) { return isPaused ? isPcInFile : hadMark; }
     void         AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    bool         OnMappedAction      (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
 
     //  The toolbar's command ids.
     static constexpr int  kLineNumbersEntry = 101;
@@ -77,6 +78,7 @@ public:
     static constexpr int  kMacroBodyEntry   = 104;
 
 private:
+    void  AddPascalMenuItems (POINT clientPx, PaneMenuItems & items);
 
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;
@@ -86,6 +88,7 @@ private:
     IPaneTabs                           & m_paneTabs;
     IPaneNavigator                      & m_paneNavigator;
     IPaneCommands                       & m_paneCommands;
+    IPaneDialogs                        & m_paneDialogs;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
     SourceDocumentGroup                 & m_group;

@@ -11,7 +11,9 @@
 //
 //  PascalScope::FindVariable
 //
-//  By the characters of the identifier that the compiler reads.
+//  By the characters of the identifier that the compiler reads. A variable with the
+//  user's label is found by the decompiler's identifier too, so a watch goes on
+//  after a label is added.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,6 +23,11 @@ const PascalVariable * PascalScope::FindVariable (std::string_view wanted) const
     auto         found       = std::ranges::find_if (variables, [&significant] (const PascalVariable & each) { return PascalTokenizer::GetSignificant (each.identifier) == significant; });
 
 
+
+    if (found == variables.end())
+    {
+        found = std::ranges::find_if (variables, [&significant] (const PascalVariable & each) { return !each.generated.empty() && PascalTokenizer::GetSignificant (each.generated) == significant; });
+    }
 
     return (found != variables.end()) ? &*found : nullptr;
 }

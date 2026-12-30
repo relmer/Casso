@@ -23,7 +23,7 @@
 class CopyOptionRows
 {
 public:
-    enum class Row { HexDump, Charset, Spreadsheet, HiRes, DoubleHiRes, Basic, Code };
+    enum class Row { HexDump, Charset, Spreadsheet, HiRes, DoubleHiRes, Basic, PascalCode, Code };
 
     //  The rows a file adds, by its format, its encoding on a copy, and
     //  whether its type marks it as code. Every file adds HexDump, the

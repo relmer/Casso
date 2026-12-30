@@ -122,7 +122,8 @@ Error:
 //  PascalText::Encode
 //
 //  A line's leading spaces become a DLE code, and a line that doesn't fit
-//  in what is left of a page starts the next.
+//  in what is left of a page starts the next. The last byte of every page is
+//  zero: Apple's compiler reads past the end of a page without one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -158,10 +159,10 @@ HRESULT PascalText::Encode (const std::vector<std::string> & lines, std::vector<
 
         coded.push_back ('\r');
 
-        fits = coded.size() <= kPageBytes;
+        fits = coded.size() < kPageBytes;
         CBRFEx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = std::format (L"Line {} is longer than a Pascal textfile page.", number));
 
-        if (page.size() + coded.size() > kPageBytes)
+        if (page.size() + coded.size() >= kPageBytes)
         {
             page.resize (kPageBytes, 0);
             outBytes.insert (outBytes.end(), page.begin(), page.end());

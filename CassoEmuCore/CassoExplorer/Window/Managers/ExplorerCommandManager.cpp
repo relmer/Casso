@@ -224,6 +224,8 @@ bool ExplorerCommandManager::IsEnabled (int id) const
         case CassoExplorerCommands::kRecordLength:      return m_context.browser.GetPreviewer().GetPreview().recordLength > 0;
         case CassoExplorerCommands::kSheetValues:
         case CassoExplorerCommands::kSheetFormulas:     return m_context.browser.GetPreviewer().GetPreview().sheetForm != SheetForm::None;
+        case CassoExplorerCommands::kPascalPCode:
+        case CassoExplorerCommands::kPascalSource:      return m_context.browser.GetPreviewer().GetPreview().pascalForm != PascalCodeForm::None;
         case CassoExplorerCommands::kFindNext:          return m_context.preview.GetFind().CanFindNext();
 
         //  The search box finds in the hex view and filters a VAR file's variables.
@@ -338,6 +340,8 @@ bool ExplorerCommandManager::IsChecked (int id) const
         case CassoExplorerCommands::kCharsetIso8859:    return m_context.browser.GetPreviewer().GetPreview().charset == Charset::Iso8859_1;
         case CassoExplorerCommands::kSheetValues:       return m_context.browser.GetPreviewer().GetPreview().sheetForm == SheetForm::Values;
         case CassoExplorerCommands::kSheetFormulas:     return m_context.browser.GetPreviewer().GetPreview().sheetForm == SheetForm::Formulas;
+        case CassoExplorerCommands::kPascalPCode:       return m_context.browser.GetPreviewer().GetPreview().pascalForm == PascalCodeForm::PCode;
+        case CassoExplorerCommands::kPascalSource:      return m_context.browser.GetPreviewer().GetPreview().pascalForm == PascalCodeForm::Pascal;
         case CassoExplorerCommands::kNoData:            return !m_context.preview.GetHex().IsShowingValues();
         case CassoExplorerCommands::kGroup1:            return m_context.preview.GetHex().IsShowingValues() && m_context.prefs.hexGrouping == 1;
         case CassoExplorerCommands::kGroup2:            return m_context.preview.GetHex().IsShowingValues() && m_context.prefs.hexGrouping == 2;
@@ -623,6 +627,8 @@ void ExplorerCommandManager::Dispatch (int id)
         case CassoExplorerCommands::kRecordLength:       m_context.preview.ChooseRecordLength(); break;
         case CassoExplorerCommands::kSheetValues:        ChooseSheetForm (false);             break;
         case CassoExplorerCommands::kSheetFormulas:      ChooseSheetForm (true);              break;
+        case CassoExplorerCommands::kPascalPCode:        ChoosePascalForm (false);            break;
+        case CassoExplorerCommands::kPascalSource:       ChoosePascalForm (true);             break;
 
         case CassoExplorerCommands::kGoToOffset:
             m_context.preview.GetFind().FocusGoTo();
@@ -757,6 +763,24 @@ void ExplorerCommandManager::Dispatch (int id)
 void ExplorerCommandManager::ChooseSheetForm (bool formulas)
 {
     m_context.browser.GetPreviewer().GetViewState().SetFormulas (formulas);
+    m_context.preview.FillPreview();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerCommandManager::ChoosePascalForm
+//
+//  Lists the previewed code file again as Pascal or as p-code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerCommandManager::ChoosePascalForm (bool pascalSource)
+{
+    m_context.browser.GetPreviewer().GetViewState().SetPascalSource (pascalSource);
     m_context.preview.FillPreview();
 }
 

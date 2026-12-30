@@ -66,6 +66,21 @@ enum class SheetForm { None, Values, Formulas };
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalCodeForm
+//
+//  An Apple Pascal code file as its p-code or as the Pascal it was compiled
+//  from, None for a file that has no such choice.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PascalCodeForm { None, PCode, Pascal };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DoubleHiResForm
 //
 //  How a double hi-res picture is drawn. Auto is black and white for a
@@ -149,6 +164,7 @@ struct DecodeOptions
     size_t                  recordLength     = 0;
     Charset                 charset          = Charset::Default;
     bool                    formulas         = false;                  // a spreadsheet's formulas as typed, not their values
+    bool                    pascalSource     = false;                  // a Pascal code file as Pascal, not its p-code
     bool                    hiResMono        = false;                  // a hi-res picture's dots in black and white
     DoubleHiResForm         doubleHiRes      = DoubleHiResForm::Auto;
     bool                    basicColor       = false;                  // a BASIC listing as RTF, its keywords, strings and remarks colored
@@ -425,6 +441,7 @@ struct DecodedFile
     Charset                    charset      = Charset::Default;
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
+    PascalCodeForm             pascalForm   = PascalCodeForm::None;
     bool                       disassembly  = false;   // the lines are a listing of code, colored as one
     SourceLanguage             language     = SourceLanguage::None;   // the lines are source in this language, colored as it
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"

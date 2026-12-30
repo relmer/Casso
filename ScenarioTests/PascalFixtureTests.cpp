@@ -33,14 +33,14 @@ public:
 
     static constexpr const char * kpszPrograms[] =
     {
-        "loops", "loops2", "types", "figures", "segments", "asmcall", "errors", "tour", "layouts",
+        "loops", "loops2", "types", "figures", "segments", "asmcall", "errors", "tour", "layouts", "builtins", "forms",
     };
 
     //  The segments the programs in this folder have. Any other in a code file
     //  came from Apple's library.
     static constexpr const wchar_t * kpszSegments[] =
     {
-        L"LOOPS", L"TYPES", L"FIGURES", L"SEGMENTS", L"SETUP", L"REPORT", L"ASMCALL", L"ERRORS", L"TOUR", L"LAYOUTS",
+        L"LOOPS", L"TYPES", L"FIGURES", L"SEGMENTS", L"SETUP", L"REPORT", L"ASMCALL", L"ERRORS", L"TOUR", L"LAYOUTS", L"BUILTINS", L"FORMS", L"OVERLAY",
     };
 
     static constexpr int  kPascalCodeKind = 2;

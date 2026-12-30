@@ -25,7 +25,7 @@ TEST_CLASS (PascalListingTests)
 {
 public:
 
-    static constexpr const char  * kPrograms[] = { "asmcall", "errors", "figures", "layouts", "loops", "loops2", "segments", "tour", "types" };
+    static constexpr const char  * kPrograms[] = { "asmcall", "builtins", "errors", "figures", "forms", "layouts", "loops", "loops2", "segments", "tour", "types" };
 
     struct Loaded
     {
@@ -99,6 +99,62 @@ public:
             Assert::IsTrue  (PascalListingCheck::IsSameProgram (first.listing, second.code), system.GetLabel().c_str());
             Assert::IsFalse (PascalListingCheck::TryMatch (first.listing, second.code, segments, reason), system.GetLabel().c_str());
             Assert::IsFalse (reason.empty(), system.GetLabel().c_str());
+        }
+    }
+
+    //  Each digit of the listing's statements changed in turn, with the same
+    //  length. The check doesn't look at a GOTO's label or a set's constants, and a
+    //  number can be one the compiler has in the statement's code too, so a few are
+    //  not found.
+    TEST_METHOD (AnEditThatChangesNoLength_DoesNotMatch)
+    {
+        constexpr int  kMissedPercent = 10;
+        constexpr int  kPercent       = 100;
+
+
+
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            Loaded                        loaded;
+            PascalListingCheck::Segments  segments;
+            std::string                   reason;
+            std::string                   missed;
+            int                           changes = 0;
+            int                           misses  = 0;
+
+
+
+            Load (system, "loops", loaded);
+
+            for (PascalListingLine & line : loaded.listing.lines)
+            {
+                const std::string  text = line.text;
+
+
+
+                for (size_t i = 0; i < text.size() && !line.isDeclaration; i++)
+                {
+                    if (!isdigit ((Byte) text[i]) || (i > 0 && isalnum ((Byte) text[i - 1])))
+                    {
+                        continue;
+                    }
+
+                    line.text    = text;
+                    line.text[i] = (text[i] == '9') ? '8' : (char) (text[i] + 1);
+                    changes++;
+
+                    if (PascalListingCheck::TryMatch (loaded.listing, loaded.code, segments, reason))
+                    {
+                        misses++;
+                        missed += line.text + "\n";
+                    }
+                }
+
+                line.text = text;
+            }
+
+            Assert::IsTrue (changes > 0, system.GetLabel().c_str());
+            Assert::IsTrue (misses * kPercent <= changes * kMissedPercent, TextEncoding::NarrowToWide (missed).c_str());
         }
     }
 

@@ -24,6 +24,7 @@ public:
     static DebuggerAction  GetSetMode       (CommandMode target, CommandMode mode);
     static DebuggerAction  GetCallStackMode (const std::string & mechanism, CommandMode mode);
     static DebuggerAction  GetPascalWrite   (const std::string & target, Word value, CommandMode mode);
+    static DebuggerAction  GetPascalCommand (const std::string & text, CommandMode mode);
     static DebuggerAction  GetSaveHistory   (const std::string & path, CommandMode mode);
     static DebuggerAction  GetHistoryMark   (HistoryMark mark, uint64_t cycle, CommandMode mode);
     static DebuggerAction  GetFindWriter    (Word address, CommandMode mode);

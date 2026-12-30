@@ -37,12 +37,13 @@ public:
     //  The form for a file, Auto when it isn't the file previewed last.
     PreviewDecoder::HexForm  GetHexForm (const std::wstring & fileKey);
 
-    //  The character set, the record length and the formulas choice of the
+    //  The character set, the record length, and the formulas and Pascal choices of the
     //  file previewed now, in effect for that file until the window closes. A
     //  record length of 0 is the one found.
     void  SetCharset      (Charset charset);
     void  SetRecordLength (size_t recordLength);
     void  SetFormulas     (bool formulas);
+    void  SetPascalSource (bool pascalSource);
 
     //  The choices made for a file, by its image's path and its path in the
     //  image; the defaults for a file with none.

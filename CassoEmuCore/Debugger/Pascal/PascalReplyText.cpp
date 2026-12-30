@@ -182,7 +182,7 @@ std::string PascalReplyText::GetOperand (const PCodeLine & line)
 
 void PascalReplyText::Format (const PascalData & data, Lines & outLines)
 {
-    if (data.view == nullptr && data.part != PascalData::Part::PCode)
+    if (data.view == nullptr && !data.IsOfCodeFile())
     {
         return;
     }
@@ -194,6 +194,7 @@ void PascalReplyText::Format (const PascalData & data, Lines & outLines)
     case PascalData::Part::Stack:     FormatStack     (data, outLines); break;
     case PascalData::Part::PCode:     FormatPCode     (data, outLines); break;
     case PascalData::Part::Variables: FormatVariables (data, outLines); break;
+    case PascalData::Part::Decompiled: FormatDecompiled (data, outLines); break;
     default:                          FormatSummary   (data, outLines); break;
     }
 }
@@ -338,6 +339,34 @@ void PascalReplyText::FormatPCode (const PascalData & data, Lines & outLines)
 
 
         outLines.push_back (std::format ("{}{:5}  {:<12} {:<5} {}", isNext ? ">" : " ", line.offset, GetBytes (line), line.mnemonic, GetOperand (line)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalReplyText::FormatDecompiled
+//
+//  Each line by its number in the file, which a breakpoint takes. `>` is at the line
+//  the program is at.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalReplyText::FormatDecompiled (const PascalData & data, Lines & outLines)
+{
+    int  number = data.firstLine;
+
+
+
+    outLines.push_back (data.file);
+
+    for (const std::string & line : data.lines)
+    {
+        outLines.push_back (std::format ("{}{:5}  {}", (number == data.nextLine) ? ">" : " ", number, line));
+        number++;
     }
 }
 

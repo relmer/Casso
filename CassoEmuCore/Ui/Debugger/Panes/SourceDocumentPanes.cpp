@@ -16,7 +16,9 @@
 #include "Ui/Debugger/GutterGlyph.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/Panes/PascalLabelMenu.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/SourceMacroPlaces.h"
 #include "Debugger/Source/SourcePathList.h"
 
@@ -41,6 +43,7 @@ SourceDocumentPane::SourceDocumentPane (const DebuggerPaneParts & parts, SourceD
     m_paneTabs      (parts.tabs),
     m_paneNavigator (parts.navigator),
     m_paneCommands  (parts.commands),
+    m_paneDialogs   (parts.dialogs),
     m_latest        (parts.latest),
     m_look          (parts.look),
     m_group         (group),
@@ -386,6 +389,8 @@ void SourceDocumentPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & it
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *address, items);
     }
 
+    AddPascalMenuItems (clientPx, items);
+
     if (!m_model->TryGetLineBreakpoint (clientPx, line, breakpoint))
     {
         return;
@@ -410,6 +415,92 @@ void SourceDocumentPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & it
     PaneMenu::AddBreakpointRows (items, breakpoint->isEnabled, nullptr,
                                  [this, id = breakpoint->id] (bool enable) { m_paneCommands.RunAction (BreakpointActions::GetEnableBreakpoint (id, enable, m_latest.GetMode())); },
                                  [this, id = breakpoint->id] { m_paneCommands.RunAction (BreakpointActions::GetClearBreakpoint (id, m_latest.GetMode())); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentPane::AddPascalMenuItems
+//
+//  A line of Pascal has the p-code it was compiled to, and with a listing, the Pascal
+//  Casso makes from that p-code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentPane::AddPascalMenuItems (POINT clientPx, PaneMenuItems & items)
+{
+    const DebuggerViewSnapshot               * snapshot = m_latest.Get();
+    std::optional<int>                         line     = m_model->GetLineAt (clientPx);
+    std::optional<PascalPosition>              position;
+    std::optional<PascalSourcePlaces::Line>    other;
+
+
+
+    if (snapshot == nullptr || !line.has_value())
+    {
+        return;
+    }
+
+    position = PascalSourcePlaces::FindCode      (*snapshot, m_model->GetFileId(), *line);
+    other    = PascalSourcePlaces::FindOtherView (*snapshot, m_model->GetFileId(), *line);
+
+    if (position.has_value())
+    {
+        items.push_back ({ L"Go to p-code", [this, at = *position] { m_paneNavigator.ShowPCode (at); } });
+    }
+
+    if (other.has_value())
+    {
+        items.push_back ({ other->isDecompiled ? L"Show decompiled Pascal" : L"Show listing", [this, at = *other] { m_paneNavigator.OpenSource (at.file, at.line); } });
+    }
+
+    PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, PascalLabelChoices::FindInLine (*snapshot, m_model->GetFileId(), *line, m_model->GetColumnAt (clientPx)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentPane::OnMappedAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceDocumentPane::OnMappedAction (DebuggerKeySchemes::Action action, IDxuiControl * focused)
+{
+    std::optional<PascalPosition>  position;
+
+
+
+    if (focused != m_view || !m_isShown || m_latest.Get() == nullptr)
+    {
+        return false;
+    }
+
+    if (action == DebuggerKeySchemes::Action::LabelPascal)
+    {
+        PascalLabelMenu::Run (m_paneDialogs, m_paneCommands, m_latest,
+                              PascalLabelChoices::FindInLine (*m_latest.Get(), m_model->GetFileId(), m_model->GetFocusLine(), m_model->GetFocusColumn()));
+        return true;
+    }
+
+    if (action != DebuggerKeySchemes::Action::SwitchPascalView)
+    {
+        return false;
+    }
+
+    position = PascalSourcePlaces::FindCode (*m_latest.Get(), m_model->GetFileId(), m_model->GetFocusLine());
+
+    if (position.has_value())
+    {
+        m_paneNavigator.ShowPCode (*position);
+    }
+
+    return true;
 }
 
 

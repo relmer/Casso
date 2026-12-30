@@ -161,9 +161,9 @@ namespace DebuggerTests
             std::string                     unitText = Rig::MakeRow (1, 1, 1, {}, 1,  "UNIT FIGURES;")   +
                                                        Rig::MakeRow (2, 7, 1, {}, 1,  "INTERFACE")       +
                                                        Rig::MakeRow (3, 7, 1, {}, 1,  "PROCEDURE ADD;")  +
-                                                       Rig::MakeRow (4, 7, 2, {}, 1,  "PROCEDURE ADD;")  +
+                                                       Rig::MakeRow (4, 7, 2, {}, 1,  "PROCEDURE ADD; VAR X : INTEGER;") +
                                                        Rig::MakeRow (5, 7, 2, 0,  0,  "BEGIN")           +
-                                                       Rig::MakeRow (6, 7, 2, 1,  0,  "  X := X + 2;")   +
+                                                       Rig::MakeRow (6, 7, 2, 1,  0,  "  X := X + 3;")   +
                                                        Rig::MakeRow (7, 7, 2, 0,  5,  "END;")            +
                                                        Rig::MakeRow (8, 7, 2, 0,  18, "")                +
                                                        Rig::MakeRow (9, 7, 1, 0,  0,  "END.");

@@ -2,9 +2,12 @@
 
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerKeySchemes.h"
+#include "Ui/Debugger/PascalLabelChoices.h"
 #include "Ui/Debugger/TextDialog.h"
 #include "Ui/Debugger/TraceSaveDialog.h"
 #include "Seams/IHostDialogs.h"
+
+struct PascalPosition;
 
 //  A context menu's rows: each its label and what choosing it does.
 using PaneMenuItems = std::vector<std::pair<std::wstring, std::function<void()>>>;
@@ -81,6 +84,9 @@ public:
     //  A source file's document at a line, brought forward; and the BASIC
     //  program pane at a line.
     virtual void  OpenSource    (int fileId, int line) = 0;
+
+    //  The P-code pane at an instruction, brought forward.
+    virtual void  ShowPCode     (const PascalPosition & position) = 0;
     virtual void  ShowBasicLine (Word line) = 0;
 
     //  The Profiler, with the profile of the cycles in [first, last).
@@ -385,6 +391,10 @@ public:
 
     //  The trace pane's columns, none when canceled.
     virtual std::optional<TraceColumns>             RunTraceColumnsDialog (const TraceColumns & initial) = 0;
+
+    //  A label for something in decompiled Pascal: the PASCAL commands to run,
+    //  none when canceled.
+    virtual std::vector<std::string>                RunPascalLabelDialog (const PascalLabelChoices & choices) = 0;
 
     //  The file pickers, none for a window with no host.
     virtual IHostDialogs  * GetHostDialogs () = 0;

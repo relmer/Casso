@@ -19,6 +19,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DensePaneList.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
+#include "Ui/Debugger/Panes/PascalLabelMenu.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 
 
@@ -53,6 +54,7 @@ WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & m
     m_paneRouting (parts.routing),
     m_paneFocus (parts.focus),
     m_paneCommands (parts.commands),
+    m_paneDialogs (parts.dialogs),
     m_memory (memory),
     m_latest (parts.latest),
     m_look (parts.look),
@@ -2019,6 +2021,7 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
     {
         if (row >= 0 && row < (int) m_rows.size())
         {
+            PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, FindLabels (row));
             items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
         }
 
@@ -2069,6 +2072,61 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     items.push_back ({ L"Add pointer watch...", [this] { AddZeroPagePointer(); } });
     AddUndoItems (items);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::FindLabels
+//
+//  The variable of a row of the Locals pane, in an Apple Pascal program.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalLabelChoices WatchesPane::FindLabels (int row) const
+{
+    std::string        key;
+    const CWatchRow  * variable = (row >= 0 && row < (int) m_rows.size()) ? GetCRowAt (row, key) : nullptr;
+    bool               isKnown  = m_kind == Kind::Locals && variable != nullptr && variable->declarations != nullptr && m_latest.Get() != nullptr;
+
+
+
+    return isKnown ? PascalLabelChoices::FindVariable (*m_latest.Get(), variable->path) : PascalLabelChoices();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::OnMappedAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchesPane::OnMappedAction (DebuggerKeySchemes::Action action, IDxuiControl * focused)
+{
+    PascalLabelChoices  choices;
+
+
+
+    if (focused != m_list || action != DebuggerKeySchemes::Action::LabelPascal)
+    {
+        return false;
+    }
+
+    choices = FindLabels (m_list->GetSelectedRow());
+
+    if (choices.IsEmpty())
+    {
+        return false;
+    }
+
+    PascalLabelMenu::Run (m_paneDialogs, m_paneCommands, m_latest, choices);
     return true;
 }
 

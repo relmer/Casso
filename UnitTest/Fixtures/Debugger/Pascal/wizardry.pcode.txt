@@ -1,0 +1,2 @@
+# The procedures on the Wizardry I, II, and III disks that show as p-code, for ScenarioTests/PascalDecompileTests.cpp.
+# There are none.

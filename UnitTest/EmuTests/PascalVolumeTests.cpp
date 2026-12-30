@@ -843,6 +843,30 @@ public:
 
 
 
+    //  Apple's compiler reads past the end of a page with no zero after its last
+    //  line.
+    TEST_METHOD (EveryTextPageEndsWithAZero)
+    {
+        constexpr size_t   kPage = 1024;
+        std::vector<Byte>  bytes;
+        size_t             bad   = 0;
+
+
+
+        for (size_t length : { kPage - 13, kPage - 12, kPage - 11, kPage - 2, kPage - 1, kPage, 3 * kPage })
+        {
+            AssertSucceeded  (PascalVolume::EncodeText ("PROGRAM X;\n" + std::string (length, 'A') + "\nEND.\n", bytes, bad));
+            Assert::AreEqual ((size_t) 0, bytes.size() % kPage);
+
+            for (size_t last = kPage - 1; last < bytes.size(); last += kPage)
+            {
+                Assert::AreEqual ((Byte) 0, bytes[last]);
+            }
+        }
+    }
+
+
+
     TEST_METHOD (TextWithAByteOutsideAsciiFailsAtThatOffset)
     {
         std::vector<Byte>  bytes;

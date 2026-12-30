@@ -114,7 +114,8 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, bool 
     }
 
     m_hashes.clear();
-    m_step = Step { kind, (std::max) (count, 1u), registers.mp, isByLine ? GetLine (isAtStart) : std::nullopt };
+    m_step           = Step { kind, (std::max) (count, 1u), registers.mp, isByLine ? GetLine (isAtStart) : std::nullopt };
+    m_step->isSystem = IsSystem (m_step->line);
 
     return true;
 }
@@ -131,7 +132,7 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, bool 
 
 void PascalStopMonitor::SetReplayStep (std::optional<PascalStepKind> kind, Word mp, const std::optional<PascalStepLine> & line)
 {
-    m_step = kind.has_value() ? std::optional<Step> (Step { *kind, 1, mp, line }) : std::nullopt;
+    m_step = kind.has_value() ? std::optional<Step> (Step { *kind, 1, mp, line, IsSystem (line) }) : std::nullopt;
 }
 
 
@@ -317,7 +318,8 @@ bool PascalStopMonitor::IsLineStepDone (Word mp, const PascalLocation & location
     bool                           isAtStart  = false;
     bool                           isNewFrame = mp != m_step->mp;
     std::optional<PascalStepLine>  line       = FindLine (location, seg, isAtStart);
-    bool                           isEnd      = isAtStart && (isNewFrame || line != m_step->line);
+    bool                           isSystem   = IsSystem (line) && !m_step->isSystem;
+    bool                           isEnd      = isAtStart && !isSystem && (isNewFrame || line != m_step->line);
 
 
 
@@ -352,6 +354,23 @@ std::optional<PascalStepLine> PascalStopMonitor::FindLine (const PascalLocation 
     outIsAtStart = source != nullptr && range->isStart && range->first.offset == location.offset;
 
     return (source != nullptr) ? std::optional<PascalStepLine> ({ source->id, range->line }) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::IsSystem
+//
+//  Whether a line is of the operating system.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::IsSystem (const std::optional<PascalStepLine> & line) const
+{
+    return line.has_value() && std::ranges::any_of (*m_sources, [&line] (const std::shared_ptr<const PascalSource> & source) { return source->id == line->source && source->isSystem; });
 }
 
 

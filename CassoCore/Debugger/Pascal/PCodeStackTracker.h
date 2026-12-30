@@ -35,6 +35,10 @@ public:
     void  Clear   ()       { m_items.clear(); }
     bool  IsEmpty () const { return m_items.empty(); }
 
+    //  The words on the stack. A set the count isn't known of has 0.
+    int   GetWords  () const;
+    void  PushWords (int words) { Push (words); }
+
     //  False once an instruction took more than the stack had, or a call to a
     //  procedure that isn't in the table was run.
     bool  IsExact () const { return m_isExact; }

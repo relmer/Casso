@@ -7,6 +7,7 @@
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/PascalLabelMenu.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 
 
@@ -27,6 +28,7 @@ CallStackController::CallStackController (const DebuggerPaneParts & parts, Memor
     m_paneNavigator (parts.navigator),
     m_panePlaces (parts.places),
     m_paneCommands (parts.commands),
+    m_paneDialogs (parts.dialogs),
     m_latest (parts.latest),
     m_look (parts.look),
     m_memory (memory)
@@ -229,6 +231,55 @@ bool CallStackController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
         m_paneReplies.AddSkipItem (frame.routineSymbol, *frame.routineAddress, items);
     }
 
+    PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, FindLabels (row));
     items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackController::FindLabels
+//
+//  The procedure of a Pascal row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalLabelChoices CallStackController::FindLabels (int row) const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    std::optional<size_t>         frame    = (row >= 0 && row < (int) m_model->GetShownRows().size()) ? m_model->GetShownRows()[(size_t) row].pascalFrame : std::nullopt;
+
+
+
+    if (!frame.has_value() || snapshot == nullptr || snapshot->pascalView == nullptr || *frame >= snapshot->pascalView->frames.size())
+    {
+        return PascalLabelChoices();
+    }
+
+    return PascalLabelChoices::FindProcedure (*snapshot, snapshot->pascalView->frames[*frame].position);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackController::OnMappedAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CallStackController::OnMappedAction (DebuggerKeySchemes::Action action, IDxuiControl * focused)
+{
+    if (focused != m_list || action != DebuggerKeySchemes::Action::LabelPascal)
+    {
+        return false;
+    }
+
+    PascalLabelMenu::Run (m_paneDialogs, m_paneCommands, m_latest, FindLabels (m_list->GetSelectedRow()));
     return true;
 }

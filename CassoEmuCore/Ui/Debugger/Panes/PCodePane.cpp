@@ -11,6 +11,8 @@
 #include "Ui/Debugger/LatestSnapshot.h"
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/PascalLabelMenu.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/RunActions.h"
 
 
@@ -28,7 +30,9 @@ PCodePane::PCodePane (const DebuggerPaneParts & parts) :
     m_paneLayout   (parts.layout),
     m_paneRouting  (parts.routing),
     m_panePlaces   (parts.places),
+    m_paneNavigator (parts.navigator),
     m_paneCommands (parts.commands),
+    m_paneDialogs  (parts.dialogs),
     m_latest       (parts.latest),
     m_look         (parts.look),
     m_id           (DebuggerLayout::kPCode)
@@ -178,8 +182,14 @@ void PCodePane::Apply (const DebuggerViewSnapshot & snapshot)
 
 
 
+    if (isNewStop || m_frameIndex != snapshot.pascalFrame)
+    {
+        m_shown.reset();
+    }
+
     if (snapshot.isPaused)
     {
+        m_frameIndex = snapshot.pascalFrame;
         ReadLines (snapshot);
         m_cycles = snapshot.cycles;
     }
@@ -239,8 +249,8 @@ void PCodePane::ReadLines (const DebuggerViewSnapshot & snapshot)
 {
     const PascalView          * view    = snapshot.pascalView.get();
     const PascalFrameView     * frame   = (view != nullptr && snapshot.pascalFrame < view->frames.size()) ? &view->frames[snapshot.pascalFrame] : nullptr;
-    const PascalSegmentView   * segment = (frame != nullptr) ? view->FindSegment (frame->position.segment) : nullptr;
-    const PascalCodeProcedure * code    = (segment != nullptr) ? segment->code->FindProcedure (frame->position.procedure) : nullptr;
+    const PascalSegmentView   * segment = nullptr;
+    const PascalCodeProcedure * code    = nullptr;
 
 
 
@@ -255,7 +265,12 @@ void PCodePane::ReadLines (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    m_heading->SetText (TextEncoding::NarrowToWide (std::format ("{}, {}", frame->segmentName, frame->procedureName)));
+    m_position = m_shown.value_or (frame->position);
+    segment    = view->FindSegment (m_position.segment);
+    segment    = (segment != nullptr && segment->code->hash == m_position.segmentHash) ? segment : nullptr;
+    code       = (segment != nullptr) ? segment->code->FindProcedure (m_position.procedure) : nullptr;
+
+    SetHeading (frame, segment);
 
     if (code == nullptr || code->isDamaged)
     {
@@ -269,14 +284,127 @@ void PCodePane::ReadLines (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
-    segment->code->GetInstructions (frame->position.procedure, m_lines);
+    segment->code->GetInstructions (m_position.procedure, m_lines);
 
-    for (size_t i = 0; i < m_lines.size(); i++)
+    if (!m_shown.has_value() || (m_shown->procedure == frame->position.procedure && m_shown->segment == frame->position.segment))
     {
-        if (!m_lines[i].isCase && (int) m_lines[i].offset == m_position.offset)
+        m_markedRow = FindRow (frame->position.offset);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::SetHeading
+//
+//  A procedure that was gone to has its identifier in the text the source view
+//  opens, when that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PCodePane::SetHeading (const PascalFrameView * frame, const PascalSegmentView * segment)
+{
+    std::string  segmentName   = frame->segmentName;
+    std::string  procedureName = frame->procedureName;
+
+
+
+    if (m_shown.has_value())
+    {
+        segmentName   = (segment != nullptr) ? segment->name : std::format ("segment {}", m_position.segment);
+        procedureName = std::format ("procedure {}", m_position.procedure);
+
+        if (m_latest.Get() != nullptr)
         {
-            m_markedRow = (int) i;
+            procedureName = PascalSourcePlaces::FindProcedure (*m_latest.Get(), m_position).value_or (procedureName);
         }
+    }
+
+    m_heading->SetText (TextEncoding::NarrowToWide (std::format ("{}, {}", segmentName, procedureName)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::FindRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PCodePane::FindRow (int offset) const
+{
+    auto  found = std::ranges::find_if (m_lines, [offset] (const PCodeLine & line) { return !line.isCase && (int) line.offset == offset; });
+
+
+
+    return (found != m_lines.end()) ? (int) (found - m_lines.begin()) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::ShowPosition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PCodePane::ShowPosition (const PascalPosition & position)
+{
+    int  row = -1;
+
+
+
+    if (m_latest.Get() == nullptr || m_latest.Get()->pascalView == nullptr)
+    {
+        return;
+    }
+
+    m_shown = position;
+    ReadLines (*m_latest.Get());
+    ShowRows  (*m_latest.Get());
+    row = FindRow (position.offset);
+
+    if (row >= 0)
+    {
+        m_list->SetSelectedRow (row);
+    }
+
+    m_paneLayout.RelayoutDock();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::GoToSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PCodePane::GoToSource (int row)
+{
+    std::optional<PascalSourcePlaces::Line>  line;
+
+
+
+    if (m_latest.Get() == nullptr || row < 0 || row >= (int) m_lines.size() || m_lines[(size_t) row].isCase)
+    {
+        return;
+    }
+
+    line = PascalSourcePlaces::FindLine (*m_latest.Get(), GetPosition (row));
+
+    if (line.has_value())
+    {
+        m_paneNavigator.OpenSource (line->file, line->line);
     }
 }
 
@@ -478,6 +606,13 @@ bool PCodePane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
         return true;
     }
 
+    if (PascalSourcePlaces::FindLine (*snapshot, GetPosition (row)).has_value())
+    {
+        items.push_back ({ L"Go to Pascal source", [this, row] { GoToSource (row); } });
+    }
+
+    PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, PascalLabelChoices::FindProcedure (*snapshot, m_position));
+
     found = FindBreakpoint (*snapshot, row);
 
     if (found != nullptr)
@@ -511,6 +646,18 @@ bool PCodePane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
 
 bool PCodePane::OnMappedAction (DebuggerKeySchemes::Action action, IDxuiControl * focused)
 {
+    if (focused == m_list && action == DebuggerKeySchemes::Action::SwitchPascalView)
+    {
+        GoToSource (m_list->GetSelectedRow());
+        return true;
+    }
+
+    if (focused == m_list && action == DebuggerKeySchemes::Action::LabelPascal && m_latest.Get() != nullptr)
+    {
+        PascalLabelMenu::Run (m_paneDialogs, m_paneCommands, m_latest, PascalLabelChoices::FindProcedure (*m_latest.Get(), m_position));
+        return true;
+    }
+
     if (focused != m_list || action != DebuggerKeySchemes::Action::ToggleBreakpoint)
     {
         return false;

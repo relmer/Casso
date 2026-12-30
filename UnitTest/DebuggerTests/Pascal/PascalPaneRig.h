@@ -100,6 +100,7 @@ public:
     using DebuggerWindow::Layout;
     using DebuggerWindow::TakeSnapshot;
     using DebuggerWindow::OnKey;
+    using DebuggerWindow::OnMappedCommand;
     using DebuggerWindow::OnMouse;
     using DebuggerWindow::FocusPaneForTest;
     using DebuggerWindow::GetFocused;
@@ -107,6 +108,17 @@ public:
     using DebuggerWindow::GetSourceGroup;
 
     DebuggerViewState  view;
+
+    //  The label dialog's choices, and what the user picks: an index, an identifier
+    //  and a type.
+    std::vector<std::string> RunPascalLabelDialog (const PascalLabelChoices & choices) override
+    {
+        labelChoices = choices;
+        return pickLabel ? pickLabel (choices) : std::vector<std::string>();
+    }
+
+    PascalLabelChoices                                                   labelChoices;
+    std::function<std::vector<std::string> (const PascalLabelChoices &)>  pickLabel;
 
     std::shared_ptr<DebuggerViewSnapshot> MakeSnapshot (DebugSession & session)
     {

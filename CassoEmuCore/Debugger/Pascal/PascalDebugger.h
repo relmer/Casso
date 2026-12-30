@@ -59,7 +59,24 @@ public:
     //  memory. Its path is UTF-8, or VOLUME:FILE.
     HRESULT                            LoadListing     (const std::string & path, const std::string & text, std::string & outError);
     void                               UnloadListing   (const std::string & path);
+
+    //  The Pascal made from the code file with the segment, or null when no
+    //  mounted disk has it. The first call for a file makes the Pascal.
+    std::shared_ptr<const PascalSource>  Decompile     (int segment, const std::string & hash);
+
+    //  The same for a file by its path, VOLUME:FILE, or its last part.
+    std::shared_ptr<const PascalSource>  Decompile     (const std::string & path);
     const PascalSources              & GetSources      () const { return m_sources; }
+
+    //  The user's labels. A label is for the code file of the segment, and a
+    //  target is found in the procedure of the frame, or, with a code file's path and
+    //  a slash before it, in that file. outLabel has the label it has now, if any.
+    //  False with outError when there is no such thing.
+    const PascalUserLabels           & GetLabels       () const { return m_labels; }
+    void                               SetLabels       (PascalUserLabels::Map labels);
+    bool                               TryFindLabel    (std::string_view target, size_t frame, std::string & outCodeHash, UserLabel & outLabel, std::string & outError);
+    bool                               TryAddLabel     (const std::string & codeHash, const UserLabel & label, std::string & outError);
+    bool                               RemoveLabel     (const std::string & codeHash, const UserLabel & label);
 
     //  Puts a line breakpoint on the first line at or after it that has code.
     //  With its listing's program not found yet, it waits. False with outError
@@ -98,6 +115,9 @@ private:
     void  FillSegments (PascalView & ioView);
     void  FillData     (PascalView & ioView);
     void  MatchSources (bool isRunning);
+    std::shared_ptr<const PascalSource>  Decompile (const PascalCodeImage & file);
+    void  AddSource    (const PascalPosition & position, bool isRunning);
+    void  UpdateLabels (const std::string & codeHash);
     void  FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
 
     IDebugTarget             & m_target;
@@ -106,6 +126,7 @@ private:
     PascalStopMonitor          m_monitor;
     PascalCodeFiles            m_files;
     PascalSources              m_sources;
+    PascalUserLabels           m_labels;
     std::string                m_matchedKey;      // the files and segments the listings were last compared with
     std::optional<BackStep>    m_backStep;
     bool                       m_isUnrecognizedTaken = false;

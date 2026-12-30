@@ -112,8 +112,15 @@ public:
         //  line when the PC has one.
         ShowNextStatement,
 
+        //  From a line of Pascal to its p-code, and from an instruction in the
+        //  P-code pane to its line.
+        SwitchPascalView,
+
+        //  The user's label for something in decompiled Pascal.
+        LabelPascal,
+
         First = Run,
-        Last  = ShowNextStatement,
+        Last  = LabelPascal,
     };
 
     static constexpr DebuggerKeyScheme  kDefault = DebuggerKeyScheme::VisualStudio;

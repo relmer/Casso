@@ -18,6 +18,16 @@
 
     No checked-in file changes unless every program of every version compiled.
 
+    With -RoundTrip, the script checks the decompiler in place of that. It
+    makes Pascal from each checked-in code file with PASCAL DECOMPILE, compiles
+    that text with the version that compiled the original, and compares the
+    p-code of every procedure. The alignment bytes and the bytes after a
+    procedure's return can differ. The text that passes is written to
+    <program>.expected.pas, which the scenario tests compare with.
+
+.PARAMETER RoundTrip
+    Check the decompiler, and write <program>.expected.pas.
+
 .PARAMETER Version
     The versions to build. All of them by default.
 
@@ -32,14 +42,16 @@
     Don't delete the folder with the disks, and print its path.
 
 .NOTES
-    Exit codes: 0 = every fixture was rebuilt, 1 = one failed and nothing changed.
+    Exit codes: 0 = every fixture was rebuilt or passed the round trip, 1 = one
+    failed and nothing changed.
 #>
 [CmdletBinding()]
 param (
     [string[]]$Version = @('1.0', '1.1', '1.2', '1.3'),
     [string[]]$Program = @(),
     [string]$Cli,
-    [switch]$KeepWork
+    [switch]$KeepWork,
+    [switch]$RoundTrip
 )
 
 Set-StrictMode -Version Latest
@@ -64,16 +76,18 @@ $Program = @($Program -split ',' | Where-Object { $_ })
 $promptCycles = 1500000000
 
 #  A program's source, the other text files it needs on the work disk, the
-#  units compiled before it, the assembly source linked into it, and whether a
-#  listing and a code file are checked in for it.
+#  units compiled before it, and the assembly source linked into it. Routines
+#  has the identifiers the decompiler makes for the assembly source's.
 $programs = @(
     @{ Name = 'loops' },
     @{ Name = 'loops2' },
     @{ Name = 'types' },
     @{ Name = 'layouts' },
+    @{ Name = 'builtins' },
+    @{ Name = 'forms' },
     @{ Name = 'figures' },
     @{ Name = 'segments'; Texts = @('common.pas'); Units = @('figures') },
-    @{ Name = 'asmcall';  Assembly = 'peek.asm' },
+    @{ Name = 'asmcall';  Assembly = 'peek.asm'; Routines = @{ PEEK = 'FUNC2'; POKE = 'PROC3' } },
     @{ Name = 'errors' },
     @{ Name = 'tour' }
 )
@@ -363,7 +377,7 @@ function Get-LinkSteps
 #  to $OutDir.
 function Build-Fixture
 {
-    param ([string]$PascalVersion, $Definition, [string]$Folder, [string]$CompileDisk, [string]$LinkDisk, [string]$OutDir)
+    param ([string]$PascalVersion, $Definition, [string]$Folder, [string]$CompileDisk, [string]$LinkDisk, [string]$SourceDir, [string]$OutDir)
 
     $name     = $Definition.Name
     $upper    = $name.ToUpperInvariant()
@@ -382,7 +396,7 @@ function Build-Fixture
     {
         if ($file)
         {
-            Add-TextFile $work (Join-Path $fixtureDir $file) ([IO.Path]::GetFileNameWithoutExtension($file).ToUpperInvariant())
+            Add-TextFile $work (Join-Path $SourceDir $file) ([IO.Path]::GetFileNameWithoutExtension($file).ToUpperInvariant())
         }
     }
 
@@ -396,7 +410,16 @@ function Build-Fixture
     #  The compiler writes the listing to SYSTEM.LST.TEXT on the boot disk.
     Copy-Item $CompileDisk $boot -Force
     Invoke-Pascal $Folder $boot $work (Get-CompileSteps $PascalVersion $upper) | Out-Null
-    Invoke-Disk @('get', $boot, 'SYSTEM.LST.TEXT', '--text', '--out', (Join-Path $OutDir "$name.listing.txt")) | Out-Null
+
+    #  The decompiler's text doesn't ask for one.
+    if ((Get-DiskFileNames $boot) -contains 'SYSTEM.LST.TEXT')
+    {
+        Invoke-Disk @('get', $boot, 'SYSTEM.LST.TEXT', '--text', '--out', (Join-Path $OutDir "$name.listing.txt")) | Out-Null
+    }
+    elseif (-not $RoundTrip)
+    {
+        throw "The compiler wrote no listing of $name."
+    }
 
     if ($assembly)
     {
@@ -423,6 +446,253 @@ function Build-Fixture
     }
 
     Invoke-Disk @('get', $work, "$result.CODE", '--out', (Join-Path $OutDir "$name.code")) | Out-Null
+}
+
+
+#  Runs debugger commands with one code file on a disk, and returns the replies.
+function Invoke-Casso
+{
+    param ([string]$Folder, [string]$CodeFile, [string]$Name, [string[]]$Commands)
+
+    $disk   = Join-Path $Folder 'code.dsk'
+    $script = Join-Path $Folder 'commands.txt'
+
+    if (Test-Path $disk)
+    {
+        Remove-Item $disk
+    }
+
+    Invoke-Disk @('create', $disk, '--format', 'pascal', '--volume', 'CODE') | Out-Null
+    Invoke-Disk @('put', $disk, $CodeFile, '--as', "$Name.CODE", '--type', 'CODE') | Out-Null
+    [IO.File]::WriteAllLines($script, $Commands)
+
+    $output = & $Cli debug --machine Apple2Plus --disk1 $disk --script $script 2>&1
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw "CassoCli debug failed: $($output -join "`n")"
+    }
+
+    return @($output | ForEach-Object { "$_" })
+}
+
+
+function Get-DecompiledText
+{
+    param ([string]$Folder, [string]$CodeFile, [string]$Name)
+
+    $lines = foreach ($line in (Invoke-Casso $Folder $CodeFile $Name @("PASCAL DECOMPILE $Name.CODE")))
+    {
+        if ($line -match '^[> ][ \d]{5}  (.*)$')
+        {
+            $Matches[1]
+        }
+    }
+
+    if (-not $lines)
+    {
+        throw "Casso made no Pascal from $CodeFile."
+    }
+
+    return @($lines)
+}
+
+
+#  The p-code procedures of a code file: a segment number and a procedure number
+#  each. The first block has each segment's first block and size, and a segment's
+#  last two bytes are its number and how many procedures it has.
+function Get-PCodeProcedures
+{
+    param ([string]$CodeFile)
+
+    $bytes = [IO.File]::ReadAllBytes($CodeFile)
+
+    for ($slot = 0; $slot -lt 16; $slot++)
+    {
+        $first = [BitConverter]::ToUInt16($bytes, $slot * 4) * 512
+        $size  = [BitConverter]::ToUInt16($bytes, $slot * 4 + 2)
+
+        if ($size -eq 0)
+        {
+            continue
+        }
+
+        for ($number = 1; $number -le $bytes[$first + $size - 1]; $number++)
+        {
+            $at = $first + $size - 2 - 2 * $number
+            $at = $at - [BitConverter]::ToUInt16($bytes, $at)
+
+            #  An assembly procedure has 0 in place of its number.
+            if ($bytes[$at] -ne 0)
+            {
+                [pscustomobject]@{ Segment = $bytes[$first + $size - 2]; Number = $number }
+            }
+        }
+    }
+}
+
+
+#  A procedure's instructions up to its return, without the alignment bytes. A
+#  jump's operand is the index of the instruction it goes to.
+function Get-PCode
+{
+    param ([string[]]$Lines)
+
+    $code    = [Collections.Generic.List[object]]::new()
+    $indexes = @{}
+
+    foreach ($line in $Lines)
+    {
+        if ($line -notmatch '^[> ]\s*(\d+)  (?:[0-9A-F]{2} )+\s*(\S+)\s*(.*)$')
+        {
+            continue
+        }
+
+        $indexes[$Matches[1]] = $code.Count
+
+        if ($Matches[2] -ne 'NOP')
+        {
+            $code.Add([pscustomobject]@{ Offset = $Matches[1]; Mnemonic = $Matches[2]; Operand = $Matches[3] })
+        }
+
+        if ($Matches[2] -in 'RNP', 'RBP')
+        {
+            break
+        }
+    }
+
+    foreach ($line in $code)
+    {
+        if ($line.Mnemonic -in 'UJP', 'FJP', 'DW')
+        {
+            $line.Operand = "to $($indexes[$line.Operand])"
+        }
+
+        [pscustomobject]@{ Offset = $line.Offset; Text = "$($line.Mnemonic) $($line.Operand)".TrimEnd() }
+    }
+}
+
+
+#  Stops at the first procedure whose p-code is not the same in both files.
+function Compare-PCode
+{
+    param ([string]$Folder, [string]$Name, [string]$Expected, [string]$Actual)
+
+    $procedures = @(Get-PCodeProcedures $Expected)
+    $commands   = @($procedures | ForEach-Object { "PASCAL PCODE $($_.Segment) $($_.Number)" })
+    $replies    = foreach ($file in $Expected, $Actual)
+    {
+        $parts = ((Invoke-Casso $Folder $file $Name $commands) -join "`n") -split '(?m)^>PASCAL PCODE .*$'
+
+        , @($parts | Select-Object -Skip 1)
+    }
+
+    if ($procedures.Count -eq 0)
+    {
+        throw "$Expected has no procedures."
+    }
+
+    for ($i = 0; $i -lt $procedures.Count; $i++)
+    {
+        $place = "procedure $($procedures[$i].Number) of segment $($procedures[$i].Segment)"
+        $a     = @(Get-PCode ($replies[0][$i] -split "`n"))
+        $b     = @(Get-PCode ($replies[1][$i] -split "`n"))
+
+        if ($a.Count -eq 0)
+        {
+            throw "${Name}: Casso did not list the p-code of $place."
+        }
+
+        for ($line = 0; $line -lt [math]::Max($a.Count, $b.Count); $line++)
+        {
+            $one = if ($line -lt $a.Count) { $a[$line].Text } else { 'nothing' }
+            $two = if ($line -lt $b.Count) { $b[$line].Text } else { 'nothing' }
+
+            if ($one -ne $two)
+            {
+                $offset = if ($line -lt $a.Count) { $a[$line].Offset } else { 'the end' }
+
+                throw "${Name}: $place differs at $offset. The original has $one, and the decompiled text compiled to $two."
+            }
+        }
+    }
+
+    return $procedures.Count
+}
+
+
+#  Decompiles a checked-in code file, compiles the text, and compares.
+function Test-RoundTrip
+{
+    param ([string]$PascalVersion, $Definition, [string]$Folder, [string]$CompileDisk, [string]$LinkDisk, [string]$OutDir)
+
+    $name     = $Definition.Name
+    $original = Join-Path $fixtureDir "$PascalVersion/$name.code"
+    $sources  = Join-Path $Folder 'source'
+    $result   = Join-Path $Folder 'result'
+
+    New-Item -ItemType Directory -Force -Path $Folder, $sources, $result | Out-Null
+
+    $text     = Get-DecompiledText $Folder $original $name.ToUpperInvariant()
+    $programs = @{}
+    $current  = $name
+
+    #  The units linked into a program are ahead of it in the text. Each compiles
+    #  from a file of its own, which the program then uses.
+    foreach ($line in $text)
+    {
+        if ($line -match '^UNIT (\w+);')
+        {
+            $current = $Matches[1].ToLowerInvariant()
+        }
+
+        #  The compiler needs the swapping option for the longer programs.
+        if (-not $programs.ContainsKey($current))
+        {
+            $programs[$current] = [Collections.Generic.List[string]]@('(*$S+*)')
+        }
+
+        if ($current -eq $name -and $line -match '^USES (\w+);' -and $programs.Count -gt 1)
+        {
+            $programs[$current].Add("(*`$U #5:$($Matches[1]).CODE*)")
+        }
+
+        $programs[$current].Add($line)
+
+        if ($line -eq 'END.')
+        {
+            $current = $name
+        }
+    }
+
+    foreach ($file in $programs.Keys)
+    {
+        [IO.File]::WriteAllLines((Join-Path $sources "$file.pas"), $programs[$file])
+    }
+
+    foreach ($file in @(if ($Definition.ContainsKey('Texts')) { $Definition.Texts }))
+    {
+        [IO.File]::WriteAllText((Join-Path $sources $file), "`n")
+    }
+
+    if ($Definition.ContainsKey('Assembly'))
+    {
+        $assembly = [IO.File]::ReadAllText((Join-Path $fixtureDir $Definition.Assembly))
+
+        foreach ($routine in $Definition.Routines.Keys)
+        {
+            $assembly = $assembly.Replace($routine, $Definition.Routines[$routine])
+        }
+
+        [IO.File]::WriteAllText((Join-Path $sources $Definition.Assembly), $assembly)
+    }
+
+    Build-Fixture $PascalVersion $Definition $Folder $CompileDisk $LinkDisk $sources $result
+
+    $count = Compare-PCode $Folder $name.ToUpperInvariant() $original (Join-Path $result "$name.code")
+
+    [IO.File]::WriteAllText((Join-Path $OutDir "$name.expected.pas"), ($text -join "`r`n") + "`r`n")
+    Write-Host "  $count procedures are the same"
 }
 
 
@@ -480,7 +750,15 @@ try
         foreach ($definition in $selected)
         {
             Write-Host "Apple Pascal ${pascal}: $($definition.Name)"
-            Build-Fixture $pascal $definition (Join-Path $folder $definition.Name) $compile $link $outDir
+
+            if ($RoundTrip)
+            {
+                Test-RoundTrip $pascal $definition (Join-Path $folder $definition.Name) $compile $link $outDir
+            }
+            else
+            {
+                Build-Fixture $pascal $definition (Join-Path $folder $definition.Name) $compile $link $fixtureDir $outDir
+            }
         }
     }
 

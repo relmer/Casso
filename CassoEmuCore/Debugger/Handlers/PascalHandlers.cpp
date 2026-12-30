@@ -8,6 +8,7 @@
 #include "Debugger/AppleWinText.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/PascalLabelCommands.h"
 #include "Debugger/Pascal/PascalDebugger.h"
 #include "Debugger/Pascal/PascalSessionWatches.h"
 #include "Debugger/Pascal/PascalWatchRows.h"
@@ -70,6 +71,18 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
         return;
     }
 
+    if (word == "LABEL")
+    {
+        PascalLabelCommands::Label (session, command.text, reply);
+        return;
+    }
+
+    if (word == "UNLABEL")
+    {
+        PascalLabelCommands::Unlabel (session, command.text, reply);
+        return;
+    }
+
     if (word == "SEGMENTS")
     {
         data.part = PascalData::Part::Segments;
@@ -86,6 +99,10 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     {
         data.part = PascalData::Part::PCode;
     }
+    else if (word == "DECOMPILE")
+    {
+        data.part = PascalData::Part::Decompiled;
+    }
     else if (word == "VARIABLES")
     {
         ListVariables (session, tokens, reply);
@@ -94,7 +111,7 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
     else if (!word.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, or STEP 6502, PCODE or LINE.");
+                        "PASCAL takes LISTING path, SEGMENTS, PCODE [segment procedure], DECOMPILE [segment procedure or file], LABEL [target identifier : type], UNLABEL target, VARIABLES [frame], REGISTERS, STACK [index value], SET register or variable value, or STEP 6502, PCODE or LINE.");
         return;
     }
 
@@ -107,7 +124,13 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
         return;
     }
 
-    if (data.view == nullptr && data.part != PascalData::Part::PCode)
+    if (data.part == PascalData::Part::Decompiled && !TryDecompile (session, tokens, data, error))
+    {
+        reply.SetError (CommandStatus::Error, "no Pascal text", error);
+        return;
+    }
+
+    if (data.view == nullptr && !data.IsOfCodeFile())
     {
         reply.SetError (CommandStatus::NotAvailable, "no Pascal", s_kNoPascal);
         return;
@@ -122,19 +145,18 @@ void PascalHandlers::Query (DebugSession & session, const DebugCommand & command
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalHandlers::TryListPCode
+//  PascalHandlers::TryFindProcedure
 //
 //  With no segment and procedure, the ones that are running. A segment can be
-//  listed from a mounted disk with no program in memory.
+//  found on a mounted disk with no program in memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError)
+bool PascalHandlers::TryFindProcedure (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::shared_ptr<const PascalCodeSegment> & outCode, std::string & outError)
 {
-    constexpr size_t                            kArguments     = 3;
-    PascalDebugger                            & pascalDebugger = session.GetPascal();
-    std::shared_ptr<const PascalCodeSegment>    code;
-    const PascalCodeProcedure                 * procedure      = nullptr;
+    constexpr size_t             kArguments     = 3;
+    PascalDebugger             & pascalDebugger = session.GetPascal();
+    const PascalCodeProcedure  * procedure      = nullptr;
 
 
 
@@ -150,7 +172,7 @@ bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens
     }
     else if (tokens.size() != kArguments || !TryParseNumber (tokens[2], ioData.position.procedure))
     {
-        outError = "PASCAL PCODE takes a segment, by name or number, and a procedure number.";
+        outError = std::format ("PASCAL {} takes a segment, by name or number, and a procedure number.", AppleWinText::ToUpper (tokens[0]));
         return false;
     }
     else if (!TryParseNumber (tokens[1], ioData.position.segment) && !pascalDebugger.TryFindSegment (tokens[1], ioData.position.segment, ioData.position.segmentHash))
@@ -159,14 +181,44 @@ bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens
         return false;
     }
 
-    code      = pascalDebugger.FindCode (ioData.position.segment, ioData.position.segmentHash);
-    procedure = (code != nullptr) ? code->FindProcedure (ioData.position.procedure) : nullptr;
+    outCode   = pascalDebugger.FindCode (ioData.position.segment, ioData.position.segmentHash);
+    procedure = (outCode != nullptr) ? outCode->FindProcedure (ioData.position.procedure) : nullptr;
 
     if (procedure == nullptr)
     {
         outError = std::format ("No segment {} with a procedure {} is in memory or on a mounted disk.", ioData.position.segment, ioData.position.procedure);
         return false;
     }
+
+    ioData.position.segmentHash = outCode->hash;
+    ioData.segmentName          = pascalDebugger.GetSegmentName (ioData.position.segment, outCode->hash);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryListPCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError)
+{
+    std::shared_ptr<const PascalCodeSegment>    code;
+    const PascalCodeProcedure                 * procedure = nullptr;
+
+
+
+    if (!TryFindProcedure (session, tokens, ioData, code, outError))
+    {
+        return false;
+    }
+
+    procedure = code->FindProcedure (ioData.position.procedure);
 
     if (procedure->isAssembly || procedure->isDamaged)
     {
@@ -175,9 +227,70 @@ bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens
         return false;
     }
 
-    ioData.position.segmentHash = code->hash;
-    ioData.segmentName          = pascalDebugger.GetSegmentName (ioData.position.segment, code->hash);
     code->GetInstructions (ioData.position.procedure, ioData.code);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryDecompile
+//
+//  A procedure's lines, or all of a code file's by its path. The lines of the
+//  procedures inside a procedure are with it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryDecompile (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError)
+{
+    constexpr size_t                            kFileArguments = 2;
+    std::shared_ptr<const PascalCodeSegment>    code;
+    std::shared_ptr<const PascalSource>         source;
+    std::istringstream                          text;
+    std::string                                 line;
+    bool                                        isFile         = tokens.size() == kFileArguments;
+    int                                         number         = 0;
+    int                                         first          = 1;
+    int                                         last           = INT_MAX;
+
+
+
+    if (!isFile && !TryFindProcedure (session, tokens, ioData, code, outError))
+    {
+        return false;
+    }
+
+    source = isFile ? session.GetPascal().Decompile (tokens[1]) : session.GetPascal().Decompile (ioData.position.segment, ioData.position.segmentHash);
+
+    if (source == nullptr)
+    {
+        outError = isFile ? std::format ("No mounted Pascal disk has a code file {}.", tokens[1]) : std::format ("No mounted disk has the code file of segment {}.", ioData.position.segment);
+        return false;
+    }
+
+    if (!isFile)
+    {
+        std::tie (first, last) = source->FindLines (ioData.position.segment, ioData.position.procedure);
+    }
+
+    ioData.file      = source->path;
+    ioData.firstLine = first;
+    ioData.nextLine  = (ioData.view != nullptr && !ioData.view->frames.empty() && ioData.view->frames.front().file == source->file) ? ioData.view->frames.front().line : 0;
+    text.str (source->text);
+
+    while (std::getline (text, line))
+    {
+        number++;
+
+        if (number >= first && number <= last)
+        {
+            ioData.lines.push_back (line);
+        }
+    }
 
     return true;
 }

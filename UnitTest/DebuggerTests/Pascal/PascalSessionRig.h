@@ -29,16 +29,13 @@ struct PascalSessionRig : HandlerRig<PascalHandlers>
     TestCpu             cpu;
     Word                seg = 0;
 
-    PascalSessionRig() : builder (target, PascalImageBuilder::GetRow (PascalVersion::Apple2_13).info)
+    explicit PascalSessionRig (const BuiltSegment & segment = MakeLoops()) : builder (target, PascalImageBuilder::GetRow (PascalVersion::Apple2_13).info)
     {
-        BuiltSegment  segment;
-        BuiltFrame    frame;
+        BuiltFrame  frame;
 
 
 
-        segment.name       = "LOOPS";
-        segment.procedures = { PascalImageBuilder::MakeProcedure (0), PascalImageBuilder::MakeProcedure (1) };
-        frame.mp           = kMp;
+        frame.mp = kMp;
 
         cpu.InitForTest();
         session.AddHandler (&breakpoints);
@@ -48,6 +45,31 @@ struct PascalSessionRig : HandlerRig<PascalHandlers>
         builder.Run (seg, 2, 3, kMp);
         target.registers.sp   = frame.sp;
         target.instructionSet = cpu.GetInstructionSet();
+    }
+
+    static BuiltSegment MakeLoops()
+    {
+        BuiltSegment  segment;
+
+
+
+        segment.name       = "LOOPS";
+        segment.procedures = { PascalImageBuilder::MakeProcedure (0), PascalImageBuilder::MakeProcedure (1) };
+        return segment;
+    }
+
+    void InsertDisk (const BuiltSegment & segment)
+    {
+        DebugMountedDisk  disk;
+
+
+
+        disk.path    = "C:\\Disks\\Work.dsk";
+        disk.sectors = PascalImageBuilder::MakeDisk ("WORK");
+        PascalImageBuilder::AddCode (disk.sectors, "LOOPS.CODE", segment);
+
+        target.mountedDisks = { disk };
+        target.mountedDisksStamp++;
     }
 
     std::string GetText (const Reply & reply)

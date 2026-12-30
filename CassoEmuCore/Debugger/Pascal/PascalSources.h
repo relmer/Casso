@@ -2,10 +2,14 @@
 
 #include "Pch.h"
 #include "Debugger/Pascal/PascalDeclarations.h"
+#include "Debugger/Pascal/PascalDecompiledText.h"
+#include "Debugger/Pascal/PascalUserLabels.h"
 #include "Debugger/Pascal/PascalListingReader.h"
 #include "Debugger/Pascal/PascalSourceMap.h"
 
+class  Microcode;
 class  PascalCodeFiles;
+class  PascalCodeImage;
 struct PascalCodeSegment;
 
 
@@ -33,13 +37,26 @@ struct PascalSource
     std::map<std::string, std::string>                   segments;        // identifiers, by hash
     std::map<std::string, int>                           numbers;         // the listing's numbers of its segments, by hash
     std::vector<std::pair<int, int>>                     places;          // each row's segment and procedure
+    std::vector<DecompiledProcedure>                     decompiled;
     std::shared_ptr<const PascalDeclarations>            declarations;
+    std::shared_ptr<const PascalDeclarations>            generated;       // those of decompiled Pascal with none of the user's labels
+    std::vector<UserLabel>                               labels;
+
+    //  For Pascal made from the p-code: the hash of the code file, and whether
+    //  that is the operating system's.
+    std::string                                          codeHash;
+    bool                                                 isSystem = false;
+
+    bool         IsDecompiled      () const { return !codeHash.empty(); }
 
     std::string  FindProcedure     (const PascalPosition & position) const;
 
     //  The scope of a procedure's declarations, or of a row's, -1 for none.
     int          FindScope         (const PascalPosition & position) const;
     int          FindScopeAt       (int line) const;
+
+    //  A decompiled procedure's first and last lines, with the procedures in it.
+    std::pair<int, int>  FindLines (int segment, int procedure) const;
 
     //  The lines with code, each with `file`. While the program isn't found it
     //  is every line with text, since a breakpoint moves to the next code then.
@@ -86,7 +103,8 @@ struct PascalLoadedListing
 //  PascalSources
 //
 //  The Pascal text a debug session has: the listings that were loaded, matched
-//  with the code on the mounted disks or in memory. A lookup is by the hash of a
+//  with the code on the mounted disks or in memory, and the Pascal made from the
+//  code files with none. A lookup is by the hash of a
 //  segment's code, so a line is never that of a program that was compiled again.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -105,13 +123,24 @@ public:
     bool                                        Match          (const PascalCodeFiles & files, std::span<const PascalCodeSegment * const> inMemory);
     bool                                        HasUnmatched   () const;
 
+    //  Adds the Pascal made from a code file. False when it is there already.
+    bool                                        AddDecompiled  (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels = {});
+
+    //  Makes the Pascal again when it is there, for other labels. Its id and
+    //  its lines' numbers are the same.
+    void                                        UpdateDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels);
+    std::shared_ptr<const PascalSource>         FindDecompiled (const std::string & codeHash) const;
+
+    static std::shared_ptr<PascalSource>        MakeDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels = {});
+
     const std::vector<PascalLoadedListing>    & GetListings    () const { return m_listings; }
 
     //  The text of the infobar for a listing that is not used, empty for none.
     std::string                                 GetNotice      () const;
 
-    //  Every source but those of another version. The list is replaced, not
-    //  changed, so the panes' thread can read it.
+    //  Every source but those of another version, the listings before the
+    //  decompiled ones. The list is replaced, not changed, so the panes' thread
+    //  can read it.
     std::shared_ptr<const PascalSourceList>     GetAll         () const { return m_all; }
 
     //  The source with a line of the position, and that line's range. Null for
@@ -130,6 +159,7 @@ private:
     void                Publish      ();
 
     std::vector<PascalLoadedListing>         m_listings;
+    PascalSourceList                         m_decompiled;
     std::shared_ptr<const PascalSourceList>  m_all    = std::make_shared<const PascalSourceList>();
     int                                      m_nextId = 1;
 };

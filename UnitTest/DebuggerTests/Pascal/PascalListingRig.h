@@ -31,7 +31,7 @@ struct PascalListingRig
     {
         return MakeRow (1,  1, 1, {}, 1,      "PROGRAM LOOPS;")       +
                MakeRow (2,  1, 1, {}, 3,      "VAR X : INTEGER;")     +
-               MakeRow (3,  1, 2, {}, 1,      "PROCEDURE ADD;")       +
+               MakeRow (3,  1, 2, {}, 1,      "PROCEDURE ADD; VAR X : INTEGER;") +
                MakeRow (4,  1, 2, 0,  0,      "BEGIN")                +
                MakeRow (5,  1, 2, 1,  0,      "  X := X + 2;")        +
                MakeRow (6,  1, 2, 0,  5,      "END;")                 +

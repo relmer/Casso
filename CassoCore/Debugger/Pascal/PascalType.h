@@ -151,6 +151,12 @@ public:
     int   MakeString      (int length);
     int   MakeLongInteger (int digits);
 
+    //  Whether a part of a record is in the words or the bits of another.
+    static bool  IsWithin (const PascalPart & part, const PascalPart & whole, const PascalTypes & types);
+
+    //  Fields in place of a record's.
+    void  SetFields       (int type, std::vector<PascalField> fields) { m_types[(size_t) type].fields = std::move (fields); }
+
     //  A type with an identifier. A type that has one already is
     //  copied, since both identifiers are the program's.
     int   SetIdentifier   (int type, const std::string & identifier);
@@ -170,6 +176,10 @@ public:
 
     //  As a program writes it: the identifier, or the type for one with none.
     std::string  GetText    (int type) const;
+
+    //  What a declaration of the type has after its `=`. A record's fields
+    //  aren't in it.
+    std::string  GetDefinition (int type) const;
 
     //  An ordinal as a program writes it: a number, a character, or an
     //  enumeration's identifier.

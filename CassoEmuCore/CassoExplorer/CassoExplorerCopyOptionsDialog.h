@@ -110,7 +110,7 @@ protected:
     void  OnDialogTick () override;
 
 private:
-    static constexpr int   kRowCountMax = 7;
+    static constexpr int   kRowCountMax = 8;
     static constexpr UINT  kTipTickMs   = 50;
 
     void  UpdateChecks      ();

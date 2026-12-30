@@ -19,7 +19,8 @@ static constexpr DxuiKeyStroke  s_kMemoryPrefix = { 'M', true, true, false };
 static constexpr DxuiKeyStroke  s_kLogPrefix    = { 'L', true, true, false };
 static constexpr DxuiKeyStroke  s_kBasicPrefix  = { 'P', true, true, false };
 
-//  Visual Studio's bookmark chords start with Ctrl+K.
+//  Visual Studio's bookmark chords start with Ctrl+K, and so do Casso's keys
+//  for Pascal.
 static constexpr DxuiKeyStroke  s_kBookmarkPrefix = { 'K', true, false, false };
 
 //  The pane keys, the same in every scheme: Visual Studio's for the windows
@@ -48,6 +49,8 @@ static constexpr DxuiKeyChord  s_kPaneKeys[] =
     { 'K',      false, false, false, (int) Action::ToggleBookmark,     s_kBookmarkPrefix },
     { 'N',      false, false, false, (int) Action::NextBookmark,       s_kBookmarkPrefix },
     { 'P',      false, false, false, (int) Action::PreviousBookmark,   s_kBookmarkPrefix },
+    { 'G',      false, false, false, (int) Action::SwitchPascalView,   s_kBookmarkPrefix },
+    { 'L',      false, false, false, (int) Action::LabelPascal,        s_kBookmarkPrefix },
 };
 
 //  The emulator window's restart keys and its Pause/Break, and Visual

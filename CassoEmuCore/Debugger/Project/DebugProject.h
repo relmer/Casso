@@ -4,6 +4,7 @@
 
 #include "Debugger/DataBlockTable.h"
 #include "Debugger/DebugCommand.h"
+#include "Debugger/Pascal/PascalUserLabels.h"
 #include "Debugger/Project/ProjectScope.h"
 #include "Debugger/Reply.h"
 
@@ -99,6 +100,7 @@ struct DebugProject
 
     std::vector<SymbolFile>         symbolFiles;
     std::vector<PascalListingFile>  pascalListings;
+    PascalUserLabels::Map           pascalLabels;        // only the disk level's project has these
     std::vector<Symbol>             symbols;
     std::vector<Item>               breakpoints;
     std::vector<Item>               watches;

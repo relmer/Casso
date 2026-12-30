@@ -15,6 +15,8 @@
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
+#include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalLabelJson.h"
 #include "Debugger/ReplyJson.h"
 
 using Members = std::vector<std::pair<std::string, JsonValue>>;
@@ -73,6 +75,8 @@ void DebugProject::CaptureItems (DebugSession & session)
             pascalListings.push_back ({ load.path });
         }
     }
+
+    pascalLabels = (level == ProjectLevel::Disk) ? session.GetPascal().GetLabels().GetAll() : PascalUserLabels::Map();
 
     for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
     {
@@ -257,6 +261,11 @@ void DebugProject::ApplyItems (DebugSession & session, std::vector<std::string> 
     for (PascalListingFile & file : pascalListings)
     {
         file.isMissing = !TryRun (session, std::format ("PASCAL LISTING \"{}\"", TextEncoding::WideToNarrow (file.path)), failures);
+    }
+
+    if (GetLevel() == ProjectLevel::Disk)
+    {
+        session.GetPascal().SetLabels (pascalLabels);
     }
 
     for (const Symbol & symbol : symbols)
@@ -558,7 +567,8 @@ int DebugProject::AddMissingItems (DebugSession & session, ProjectLevel level, s
 {
     std::set<std::string>  existing;
     BreakpointListData     list;
-    int                    added = 0;
+    PascalUserLabels       merged   = session.GetPascal().GetLabels();
+    int                    added    = 0;
 
 
 
@@ -590,6 +600,19 @@ int DebugProject::AddMissingItems (DebugSession & session, ProjectLevel level, s
         existing.insert (MakeSkipLine (entry));
     }
 
+    for (const auto & [hash, labels] : pascalLabels)
+    {
+        for (const UserLabel & label : labels)
+        {
+            if (session.GetPascal().GetLabels().Find (hash, label) == nullptr)
+            {
+                merged.Set (hash, label);
+                added++;
+            }
+        }
+    }
+
+    session.GetPascal().SetLabels (merged.GetAll());
     session.GetLevels().BeginRestore (level);
 
     for (const Item & item : breakpoints)
@@ -651,6 +674,11 @@ void DebugProject::RemoveItems (DebugSession & session, ProjectLevel level, std:
     std::vector<int>  ids;
 
 
+
+    if (level == ProjectLevel::Disk)
+    {
+        session.GetPascal().SetLabels ({});
+    }
 
     for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
@@ -824,13 +852,19 @@ void DebugProject::RemoveListings (DebugSession & session, ProjectLevel level)
 size_t DebugProject::CountItems (DebugSession & session, ProjectLevel level)
 {
     DebugProject  counted;
+    size_t        count   = 0;
 
 
 
     counted.scope.kind = (level == ProjectLevel::Machine) ? ProjectScopeKind::Machine : (level == ProjectLevel::Disk) ? ProjectScopeKind::Disk : ProjectScopeKind::HostFile;
     counted.CaptureItems (session);
 
-    return counted.pascalListings.size() + counted.symbolFiles.size() + counted.symbols.size()   + counted.breakpoints.size() + counted.watches.size() +
+    for (const auto & [hash, labels] : counted.pascalLabels)
+    {
+        count += labels.size();
+    }
+
+    return count + counted.pascalListings.size() + counted.symbolFiles.size() + counted.symbols.size()   + counted.breakpoints.size() + counted.watches.size() +
            counted.pointers.size()    + counted.bookmarks.size() + counted.stepFilters.size() + counted.dataBlocks.size();
 }
 
@@ -1055,6 +1089,11 @@ std::string DebugProject::ToJson (const std::wstring & directory) const
         items.emplace_back ("pascalListings", JsonValue (std::move (listings)));
     }
 
+    if (!pascalLabels.empty())
+    {
+        items.emplace_back ("pascalLabels", PascalLabelJson::Make (pascalLabels));
+    }
+
     items.emplace_back ("symbols",     JsonValue (std::move (added)));
     items.emplace_back ("breakpoints", ItemsToJson (breakpoints));
     items.emplace_back ("watches",     ItemsToJson (watches));
@@ -1116,7 +1155,7 @@ bool DebugProject::TryCheckMembers (const JsonValue & object, std::string & erro
         { "symbolFiles", JsonType::Array  }, { "symbols",     JsonType::Array  }, { "breakpoints",     JsonType::Array  }, { "watches",     JsonType::Array  },
         { "pointers",    JsonType::Array  }, { "bookmarks",   JsonType::Array  }, { "stepFilters",     JsonType::Array  }, { "dataBlocks",  JsonType::Array  },
         { "commands",    JsonType::Array  }, { "nextIds",     JsonType::Object }, { "startupCommands", JsonType::Array  },
-        { "pascalListings", JsonType::Array },
+        { "pascalListings", JsonType::Array }, { "pascalLabels", JsonType::Array },
     };
 
 
@@ -1265,6 +1304,11 @@ void DebugProject::ReadItems (const JsonValue & object, const std::wstring & dir
                 pascalListings.push_back ({ MakeAbsolute (TextEncoding::NarrowToWide (entry.GetString()), directory) });
             }
         }
+    }
+
+    if (object.HasArray ("pascalLabels", member))
+    {
+        pascalLabels = PascalLabelJson::Read (*member);
     }
 
     if (object.HasArray ("symbols", member))

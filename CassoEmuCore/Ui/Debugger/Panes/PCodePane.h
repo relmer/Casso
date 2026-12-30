@@ -8,6 +8,7 @@
 
 class  DebuggerPaneFrame;
 struct PascalFrameView;
+struct PascalSegmentView;
 
 
 
@@ -42,6 +43,13 @@ public:
     //  The row of the instruction the frame is at, -1 for none.
     int                             GetMarkedRow () const { return m_markedRow; }
 
+    //  The procedure in view, with the offset of the instruction it was opened at.
+    const PascalPosition          & GetPosition  () const { return m_position; }
+
+    //  The procedure of an instruction, with that row selected, until the next
+    //  stop or until another frame is selected.
+    void                            ShowPosition (const PascalPosition & position);
+
     //  A breakpoint on a row's instruction, set or cleared.
     void  ToggleBreakpoint (int row);
 
@@ -71,6 +79,9 @@ private:
     static constexpr int  kHeadingDip = 20;
 
     void                                       ReadLines      (const DebuggerViewSnapshot & snapshot);
+    void                                       SetHeading     (const PascalFrameView * frame, const PascalSegmentView * segment);
+    void                                       GoToSource     (int row);
+    int                                        FindRow        (int offset) const;
     void                                       ShowRows       (const DebuggerViewSnapshot & snapshot);
     void                                       SetHoverRow    (int row);
     void                                       ComeForward    (const DebuggerViewSnapshot & snapshot);
@@ -82,7 +93,9 @@ private:
     IPaneLayout                        & m_paneLayout;
     IPaneRouting                       & m_paneRouting;
     IPanePlaces                        & m_panePlaces;
+    IPaneNavigator                     & m_paneNavigator;
     IPaneCommands                      & m_paneCommands;
+    IPaneDialogs                       & m_paneDialogs;
     const LatestSnapshot               & m_latest;
     const DebuggerPaneLook             & m_look;
     std::wstring                         m_id;
@@ -92,6 +105,8 @@ private:
     std::unique_ptr<DebuggerPaneFrame>   m_frame;
     std::vector<PCodeLine>               m_lines;
     PascalPosition                       m_position;
+    std::optional<PascalPosition>        m_shown;            // the instruction gone to, in place of the frame's
+    std::optional<size_t>                m_frameIndex;
     std::wstring                         m_note;             // in place of the lines
     int                                  m_markedRow = -1;
     int                                  m_hoverRow  = -1;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/PascalLabelChoices.h"
 
 class CallStackPane;
 class DebuggerPaneFrame;
@@ -46,9 +47,12 @@ public:
     std::vector<IDxuiControl *>    GetPressTargets    () const override { return { m_button }; }
     void                           Apply              (const DebuggerViewSnapshot & snapshot) override;
     bool                           AddMenuItems       (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool                           OnMappedAction     (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
 
 private:
     static constexpr Word  kStackPage = 0x0100;
+
+    PascalLabelChoices  FindLabels (int row) const;
 
     DxuiWindow                          & m_paneWindow;
     IDebuggerWindowHost * const         & m_windowHost;
@@ -57,6 +61,7 @@ private:
     IPaneNavigator                      & m_paneNavigator;
     IPanePlaces                         & m_panePlaces;
     IPaneCommands                       & m_paneCommands;
+    IPaneDialogs                        & m_paneDialogs;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
     MemoryWindowGroup                   & m_memory;

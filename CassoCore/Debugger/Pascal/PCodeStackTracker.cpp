@@ -13,7 +13,7 @@
 static constexpr PCodeCallee  s_kStandard[] =
 {
     { 0, 0 }, { 2, 0 }, { 5, 0 }, { 5, 0 }, { 2, 0 }, { 6, 0 }, { 6, 0 }, { 2, 0 },     // IOC to IDS
-    { 3, 1 }, { 2, 0 }, { 4, 0 }, { 6, 1 }, { 3, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },     // TRS to USTAT
+    { 3, 1 }, { 2, 0 }, { 4, 0 }, { 6, 1 }, { 4, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },     // TRS to USTAT
     { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 0 }, { 1, 0 }, { 2, 1 },     // LDSEG to TRC
     { 2, 1 }, { 2, 2 }, { 2, 2 }, { 2, 2 }, { 2, 2 }, { 2, 2 }, { 2, 2 }, { 2, 2 },     // RND to SQRT
     { 1, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, 2 }, { 1, 0 }, { 1, 0 }, { 0, 0 },     // MRK to HLT
@@ -145,7 +145,7 @@ void PCodeStackTracker::PopSet()
 
 void PCodeStackTracker::RunLongInteger()
 {
-    enum Operation { Adjust = 0, Add = 2, Subtract = 4, Negate = 6, Multiply = 8, Divide = 10, ToString = 12, Truncate = 14, Compare = 16, FromInteger = 18 };
+    enum Operation { Adjust = 0, Add = 2, Subtract = 4, Negate = 6, Multiply = 8, Divide = 10, ToString = 12, FromIntegerBelow = 14, Compare = 16, FromInteger = 18, Truncate = 20 };
 
     std::optional<int>  operation = m_items.empty() ? std::nullopt : m_items.back().constant;
     std::optional<int>  size;
@@ -167,6 +167,9 @@ void PCodeStackTracker::RunLongInteger()
     case Truncate:     PopSet();  Push();                               break;
     case Compare:      Pop();     PopSet();  PopSet();  Push();         break;
     case FromInteger:  Pop();     PushSet();                            break;
+
+    //  The integer is under a long integer.
+    case FromIntegerBelow:  PopSet();  Pop();  PushSet();  PushSet();   break;
 
     default:
         m_isExact = false;
@@ -477,4 +480,19 @@ void PCodeStackTracker::Run (const PCodeLine & line)
     default:
         break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodeStackTracker::GetWords
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PCodeStackTracker::GetWords() const
+{
+    return std::accumulate (m_items.begin(), m_items.end(), 0, [] (int total, const Item & item) { return total + item.words; });
 }

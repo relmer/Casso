@@ -90,7 +90,8 @@ public:
         state.SetCharset (Charset::MacOsRoman);
         state.SetRecordLength (64);
         state.SetFormulas (true);
-        Assert::AreEqual (3, refresh.updates, L"Each choice makes the preview again");
+        state.SetPascalSource (true);
+        Assert::AreEqual (4, refresh.updates, L"Each choice makes the preview again");
 
         one   = state.GetDecodeOptions (L"a.dsk", "ONE");
         other = state.GetDecodeOptions (L"a.dsk", "TWO");
@@ -98,10 +99,12 @@ public:
         Assert::IsTrue (one.charset == Charset::MacOsRoman);
         Assert::AreEqual ((size_t) 64, one.recordLength);
         Assert::IsTrue (one.formulas);
+        Assert::IsTrue (one.pascalSource);
 
         Assert::IsTrue (other.charset == Charset::Default, L"Another file has the defaults");
         Assert::AreEqual ((size_t) 0, other.recordLength);
         Assert::IsFalse (other.formulas);
+        Assert::IsFalse (other.pascalSource);
     }
 
 

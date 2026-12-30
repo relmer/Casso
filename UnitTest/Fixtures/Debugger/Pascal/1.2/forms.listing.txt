@@ -1,0 +1,276 @@
+     1   1    1:D     1 (*$S+,L+,G+*)
+     2   1    1:D     1 PROGRAM FORMS;
+     3   1    1:D     3 LABEL 1, 2;
+     4   1    1:D     3 TYPE COLOR = (RED, GREEN, BLUE);
+     5   1    1:D     3      DIGIT = 0..9;
+     6   1    1:D     3      LETTER = 'A'..'Z';
+     7   1    1:D     3      ROW = ARRAY[1..4] OF INTEGER;
+     8   1    1:D     3      WORD8 = PACKED ARRAY[1..8] OF CHAR;
+     9   1    1:D     3      TITLE = STRING[20];
+    10   1    1:D     3      ITEM = RECORD
+    11   1    1:D     3               ID : INTEGER;
+    12   1    1:D     3               WHO : TITLE;
+    13   1    1:D     3               SCORES : ROW;
+    14   1    1:D     3               CODE : WORD8;
+    15   1    1:D     3               FLAGS : PACKED ARRAY[0..15] OF BOOLEAN;
+    16   1    1:D     3               NEXT : ^ITEM
+    17   1    1:D     3             END;
+    18   1    1:D     3      LINK = ^ITEM;
+    19   1    1:D     3 VAR I, J, K : INTEGER;
+    20   1    1:D     6     B : BOOLEAN;
+    21   1    1:D     7     HUE : COLOR;
+    22   1    1:D     8     D : DIGIT;
+    23   1    1:D     9     CH : CHAR;
+    24   1    1:D    10     LET : LETTER;
+    25   1    1:D    11     ITEMS : ARRAY[0..2] OF ITEM;
+    26   1    1:D    77     ONE : ITEM;
+    27   1    1:D    99     HEAD : LINK;
+    28   1    1:D   100     LINKS : ARRAY[COLOR] OF LINK;
+    29   1    1:D   103     COUNTS : ARRAY['A'..'E', 1..3] OF INTEGER;
+    30   1    1:D   118     ROWS : ARRAY[1..3] OF ROW;
+    31   1    1:D   130     NAME8 : WORD8;
+    32   1    1:D   134     X : REAL;
+    33   1    1:D   136 
+    34   7    1:D     1 SEGMENT PROCEDURE OVERLAY (WHAT : INTEGER);
+    35   7    1:D     2 
+    36   7    2:D     1   PROCEDURE INSIDE;
+    37   7    2:0     0   BEGIN
+    38   7    2:1     0     K := K + WHAT
+    39   7    2:0     1   END;
+    40   7    2:0    20 
+    41   7    1:0     0 BEGIN
+    42   7    1:1     0   INSIDE;
+    43   7    1:1     2   INSIDE
+    44   7    1:0     2 END;
+    45   7    1:0    16 
+    46   1    2:D     1 PROCEDURE LATER (N : INTEGER); FORWARD;
+    47   1    2:D     2 
+    48   1    3:D     3 FUNCTION ISBIG (N : INTEGER) : BOOLEAN; FORWARD;
+    49   1    3:D     4 
+    50   1    4:D     1 PROCEDURE EARLY (N : INTEGER);
+    51   1    4:D     2 
+    52   1    5:D     1   PROCEDURE NESTED;
+    53   1    5:D     1   VAR N2 : INTEGER;
+    54   1    5:D     2 
+    55   1    6:D     1     PROCEDURE DEEPEST;
+    56   1    6:0     0     BEGIN
+    57   1    6:1     0       N2 := N2 + N;
+    58   1    6:1    10       IF N2 > 100 THEN EXIT (EARLY);
+    59   1    6:1    21       LATER (0)
+    60   1    6:0    22     END;
+    61   1    6:0    36 
+    62   1    5:0     0   BEGIN
+    63   1    5:1     0     N2 := N;
+    64   1    5:1     5     DEEPEST
+    65   1    5:0     5   END;
+    66   1    5:0    20 
+    67   1    4:0     0 BEGIN
+    68   1    4:1     0   IF N > 0 THEN LATER (N - 1);
+    69   1    4:1    10   NESTED
+    70   1    4:0    10 END;
+    71   1    4:0    24 
+    72   1    2:D     1 PROCEDURE LATER;
+    73   1    2:0     0 BEGIN
+    74   1    2:1     0   IF ISBIG (N) THEN EARLY (N)
+    75   1    2:0     8 END;
+    76   1    2:0    22 
+    77   1    3:D     3 FUNCTION ISBIG;
+    78   1    3:0     0 BEGIN
+    79   1    3:1     0   ISBIG := N > 3
+    80   1    3:0     1 END;
+    81   1    3:0    18 
+    82   1    7:D     3 FUNCTION NEXTLET (C : LETTER) : LETTER;
+    83   1    7:0     0 BEGIN
+    84   1    7:1     0   IF C = 'Z' THEN NEXTLET := 'A' ELSE NEXTLET := SUCC (C)
+    85   1    7:0    16 END;
+    86   1    7:0    34 
+    87   1    8:D     3 FUNCTION FIND (P : LINK; ID : INTEGER) : LINK;
+    88   1    8:0     0 BEGIN
+    89   1    8:1     0   WHILE P <> NIL DO
+    90   1    8:2     5     BEGIN
+    91   1    8:3     5       IF P^.ID = ID THEN
+    92   1    8:4    11         BEGIN
+    93   1    8:5    11           FIND := P;
+    94   1    8:5    14           EXIT (FIND)
+    95   1    8:4    18         END;
+    96   1    8:3    18       P := P^.NEXT
+    97   1    8:2    19     END;
+    98   1    8:1    25   FIND := NIL
+    99   1    8:0    25 END;
+   100   1    8:0    42 
+   101   1    9:D     3 FUNCTION AVERAGE (VAR R : ROW) : REAL;
+   102   1    9:D     4 VAR I, SUM : INTEGER;
+   103   1    9:0     0 BEGIN
+   104   1    9:1     0   SUM := 0;
+   105   1    9:1     3   FOR I := 1 TO 4 DO SUM := SUM + R[I];
+   106   1    9:1    35   AVERAGE := SUM / 4
+   107   1    9:0    38 END;
+   108   1    9:0    58 
+   109   1   10:D     1 PROCEDURE FILL (VAR ONE : ITEM; WHO : TITLE; SCORES : ROW; H : COLOR);
+   110   1   10:D    20 VAR I : INTEGER;
+   111   1   10:0     0 BEGIN
+   112   1   10:1     0   ONE.WHO := WHO;
+   113   1   10:1    17   ONE.ID := ORD (H);
+   114   1   10:1    20   ONE.SCORES := SCORES;
+   115   1   10:1    27   ONE.CODE := 'ABCDEFGH';
+   116   1   10:1    43   ONE.CODE[3] := '-';
+   117   1   10:1    54   FOR I := 15 DOWNTO 0 DO ONE.FLAGS[I] := I MOD 3 = 0;
+   118   1   10:1    93   ONE.NEXT := HEAD;
+   119   1   10:1    99   IF H IN [RED, BLUE] THEN ONE.SCORES[ORD (H) + 1] := 0;
+   120   1   10:1   120   WRITELN (ONE.WHO, ' ', ONE.CODE, ' ', ONE.SCORES[2])
+   121   1   10:0   194 END;
+   122   1   10:0   208 
+   123   1   11:D     1 PROCEDURE BRANCHES (N : INTEGER);
+   124   1   11:0     0 BEGIN
+   125   1   11:1     0   IF N = 0 THEN
+   126   1   11:2     5     I := 1
+   127   1   11:1     5   ELSE IF N = 1 THEN
+   128   1   11:3    15     I := 2
+   129   1   11:2    15   ELSE
+   130   1   11:3    20     I := 3;
+   131   1   11:1    23   IF N > 1 THEN
+   132   1   11:2    28     BEGIN
+   133   1   11:3    28       IF N > 2 THEN I := 4
+   134   1   11:2    33     END
+   135   1   11:1    36   ELSE
+   136   1   11:2    38     I := 5;
+   137   1   11:1    41   IF N > 1 THEN
+   138   1   11:2    46     IF N > 2 THEN I := 6 ELSE I := 7;
+   139   1   11:1    59   IF N = 3 THEN BEGIN END ELSE I := 8;
+   140   1   11:1    69   IF N = 4 THEN;
+   141   1   11:1    74   CASE N OF
+   142   1   11:1    77     0 : ;
+   143   1   11:1    79     1 : IF I = 0 THEN J := 1 ELSE J := 2;
+   144   1   11:1    94     2, 5 : CASE J OF
+   145   1   11:2    97              1 : K := 1;
+   146   1   11:2   102              2 : K := 2
+   147   1   11:2   102            END;
+   148   1   11:1   120     -1 : BEGIN
+   149   1   11:3   120            J := 3;
+   150   1   11:3   123            EXIT (BRANCHES)
+   151   1   11:2   127          END;
+   152   1   11:1   129     9 : J := 4
+   153   1   11:1   129   END;
+   154   1   11:1   164   CASE CH OF
+   155   1   11:1   167     'A' : J := 5;
+   156   1   11:1   172     'C', 'D' : J := 6
+   157   1   11:1   172   END;
+   158   1   11:1   192   CASE HUE OF
+   159   1   11:1   195     RED : J := 7;
+   160   1   11:1   200     BLUE : J := 8
+   161   1   11:1   200   END;
+   162   1   11:1   218   CASE N > 1 OF
+   163   1   11:1   225     TRUE : J := 9
+   164   1   11:1   225   END
+   165   1   11:0   240 END;
+   166   1   11:0   252 
+   167   1   12:D     1 PROCEDURE REPEATS (N : INTEGER);
+   168   1   12:D     2 LABEL 5;
+   169   1   12:D     2 VAR C : CHAR;
+   170   1   12:D     3     H : COLOR;
+   171   1   12:D     4     M : INTEGER;
+   172   1   12:0     0 BEGIN
+   173   1   12:1     0   REPEAT
+   174   1   12:2     0     N := N - 1
+   175   1   12:1     1   UNTIL N <= 0;
+   176   1   12:1    10   WHILE N < 3 DO
+   177   1   12:2    15     REPEAT
+   178   1   12:3    15       N := N + 1;
+   179   1   12:3    20       WHILE N = 7 DO N := 8
+   180   1   12:2    25     UNTIL N > 2;
+   181   1   12:1    37   FOR C := 'A' TO 'E' DO
+   182   1   12:2    48     FOR M := 1 TO 3 DO
+   183   1   12:3    59       COUNTS[C, M] := M;
+   184   1   12:1    93   FOR H := BLUE DOWNTO RED DO
+   185   1   12:2   104     BEGIN
+   186   1   12:3   104       LINKS[H] := NIL;
+   187   1   12:3   114       IF H = GREEN THEN GOTO 5;
+   188   1   12:3   121       N := N + 1;
+   189   1   12:3   126     5:
+   190   1   12:2   126     END;
+   191   1   12:1   133   FOR I := N TO N + 2 DO J := I;
+   192   1   12:1   156   WHILE TRUE DO
+   193   1   12:2   159     BEGIN
+   194   1   12:3   159       N := N + 1;
+   195   1   12:3   164       IF N > 20 THEN EXIT (REPEATS)
+   196   1   12:2   173     END
+   197   1   12:0   173 END;
+   198   1   12:0   206 
+   199   1   13:D     1 PROCEDURE WITHS;
+   200   1   13:D     1 VAR N : INTEGER;
+   201   1   13:0     0 BEGIN
+   202   1   13:1     0   WITH ITEMS[I] DO
+   203   1   13:2    10     BEGIN
+   204   1   13:3    10       ID := 5;
+   205   1   13:3    13       FOR N := 1 TO 4 DO SCORES[N] := N * ID;
+   206   1   13:3    47       WITH NEXT^ DO
+   207   1   13:4    52         ID := 6;
+   208   1   13:3    55       CODE[1] := 'Z'
+   209   1   13:2    64     END;
+   210   1   13:1    66   WITH ONE DO
+   211   1   13:2    66     ID := ID + 1;
+   212   1   13:1    72   FOR N := 0 TO 2 DO
+   213   1   13:2    83     WITH ITEMS[N] DO
+   214   1   13:3    93       IF ID > 0 THEN ID := 0 ELSE ID := 1;
+   215   1   13:1   114   ITEMS[1] := ONE;
+   216   1   13:1   126   ITEMS[I].SCORES := ROWS[2];
+   217   1   13:1   148   ROWS[I + 1, 2] := ITEMS[I].SCORES[I + 2];
+   218   1   13:1   190   ROWS[3] := ROWS[1]
+   219   1   13:0   210 END;
+   220   1   13:0   228 
+   221   1   14:D     1 PROCEDURE RANGES;
+   222   1   14:0     0 BEGIN
+   223   1   14:1     0   D := 3;
+   224   1   14:1     6   D := I;
+   225   1   14:1    12   D := D + 1;
+   226   1   14:1    20   LET := 'B';
+   227   1   14:1    26   LET := NEXTLET (LET);
+   228   1   14:1    39   CH := LET;
+   229   1   14:1    42   (*$R-*)
+   230   1   14:1    42   D := I;
+   231   1   14:1    45   ROWS[I + 1, D] := 4;
+   232   1   14:1    61   J := ROWS[2, 3];
+   233   1   14:1    76   CH := NAME8[I + 1];
+   234   1   14:1    87   (*$R+*)
+   235   1   14:1    87   B := NAME8 = 'ABCDEFGH';
+   236   1   14:1   106   B := NAME8 < ONE.CODE;
+   237   1   14:1   116   NAME8 := ONE.CODE;
+   238   1   14:1   123   B := ITEMS[0].FLAGS = ONE.FLAGS
+   239   1   14:0   133 END;
+   240   1   14:0   152 
+   241   1    1:0     0 BEGIN
+   242   1    1:1     0   K := 0; I := 0; J := 0; CH := 'C'; HUE := BLUE; HEAD := NIL;
+   243   1    1:1    20   OVERLAY (4);
+   244   1    1:1    24   EARLY (5);
+   245   1    1:1    27   FOR I := 1 TO 3 DO
+   246   1    1:2    41     FOR J := 1 TO 4 DO
+   247   1    1:3    55       ROWS[I, J] := I * J;
+   248   1    1:1    91   FILL (ONE, 'SOMEBODY', ROWS[2], BLUE);
+   249   1    1:1   117   FILL (ITEMS[0], ONE.WHO, ONE.SCORES, RED);
+   250   1    1:1   132   FILL (ITEMS[2], 'TWO', ROWS[1], GREEN);
+   251   1    1:1   159   NEW (HEAD);
+   252   1    1:1   164   HEAD^ := ONE;
+   253   1    1:1   170   HEAD^.NEXT := NIL;
+   254   1    1:1   176   ITEMS[0].NEXT := HEAD;
+   255   1    1:1   189   ITEMS[1].NEXT := HEAD;
+   256   1    1:1   202   X := AVERAGE (ITEMS[2].SCORES) + AVERAGE (ROWS[3]);
+   257   1    1:1   236   WRITELN ('AVERAGE ', X);
+   258   1    1:1   279   HEAD := FIND (HEAD, 2);
+   259   1    1:1   288   IF HEAD <> NIL THEN WRITELN (HEAD^.WHO);
+   260   1    1:1   315   FOR I := -1 TO 9 DO BRANCHES (I);
+   261   1    1:1   340   REPEATS (3);
+   262   1    1:1   343   I := 0;
+   263   1    1:1   346   WITHS;
+   264   1    1:1   348   I := 1;
+   265   1    1:1   351   RANGES;
+   266   1    1:1   353   I := 0;
+   267   1    1:1   356 1:
+   268   1    1:1   356   I := I + 1;
+   269   1    1:1   361   IF I = 5 THEN GOTO 2;
+   270   1    1:1   368   IF I < 10 THEN GOTO 1;
+   271   1    1:1   375 2:
+   272   1    1:1   375   WRITELN (I, ' ', J, ' ', K, ' ', CH, LET, ' ', ORD (HUE));
+   273   1    1:1   483   WRITELN ('FORMS DONE');
+   274   1    1:1   513   IF I > 100 THEN EXIT (PROGRAM);
+   275   1    1:1   522   IF I > 100 THEN HALT
+   276   1    1:0   527 END.

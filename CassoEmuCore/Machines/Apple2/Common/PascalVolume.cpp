@@ -1603,7 +1603,9 @@ void PascalVolume::DecodeText (std::span<const Byte> bytes, std::string & outTex
 //
 //  A two-block header of zeros, then each line as an indent code, its text and
 //  a return. A line that doesn't fit what is left of a page starts the next
-//  page, which zeros pad to its end. A longer line than a page is split.
+//  page, which zeros pad to its end. A longer line than a page is split. The
+//  last byte of every page is zero: Apple's compiler reads past the end of a
+//  page without one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1622,7 +1624,7 @@ HRESULT PascalVolume::EncodeText (const std::string & text, vector<Byte> & outBy
 
     auto  appendLine = [&] ()
     {
-        if (outBytes.size() + line.size() > pageStart + s_kTextPageBytes)
+        if (outBytes.size() + line.size() >= pageStart + s_kTextPageBytes)
         {
             pageStart += s_kTextPageBytes;
             outBytes.resize (pageStart, 0);
@@ -1662,7 +1664,7 @@ HRESULT PascalVolume::EncodeText (const std::string & text, vector<Byte> & outBy
 
             line.push_back ((Byte) text[i]);
 
-            if (line.size() >= s_kTextPageBytes - 1)
+            if (line.size() >= s_kTextPageBytes - 2)
             {
                 line.push_back ('\r');
                 appendLine();

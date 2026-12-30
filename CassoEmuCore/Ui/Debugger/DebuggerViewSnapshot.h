@@ -20,6 +20,7 @@ class Microcode;
 class TraceFindProgress;
 class TraceSaveProgress;
 struct HeatAccessHover;
+struct PascalSource;
 struct PascalView;
 class  PascalTips;
 
@@ -223,8 +224,9 @@ struct DebuggerViewSnapshot
         //  with no listing.
         static constexpr int  kFirstPascalFileId = 1 << 19;     // the source panes' loose files are from 1 << 20
 
-        std::shared_ptr<const std::map<int, std::string>>         pascalText;
-        std::shared_ptr<const std::set<std::pair<int, int>>>      pascalLines;
+        std::shared_ptr<const std::map<int, std::string>>                        pascalText;
+        std::shared_ptr<const std::set<std::pair<int, int>>>                     pascalLines;
+        std::shared_ptr<const std::vector<std::shared_ptr<const PascalSource>>>  pascalSources;
 
         //  The text of a file that isn't read from the disk, or null.
         const std::string *  FindText (int id) const

@@ -222,6 +222,7 @@ public:
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarText)    == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kTextEncoding, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarRecords) == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kTextEncoding, CassoExplorerCommands::kRecordLength, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarSheet)   == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kSheetValues, CassoExplorerCommands::kSheetFormulas, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
+        Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarPascal)  == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kPascalPCode, CassoExplorerCommands::kPascalSource, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarRoster)  == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kEditCharacters, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarNone)          == std::vector<int> { CassoExplorerCommands::kViewAs, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
         Assert::IsTrue (CassoExplorerCommands::GetPreviewToolbarCommandIds (CassoExplorerCommands::kPreviewBarNone, true)    == std::vector<int> { CassoExplorerCommands::kPreviousFile, CassoExplorerCommands::kNextFile, CassoExplorerCommands::kViewAs, CassoExplorerCommands::kCopyPreview, CassoExplorerCommands::kSavePreviewAs, CassoExplorerCommands::kExpandPreview });
@@ -235,4 +236,6 @@ public:
         Assert::IsTrue (commands.Find (CassoExplorerCommands::kCharsetMacOsRoman)->radio);
         Assert::IsFalse (commands.Find (CassoExplorerCommands::kRecordLength)->radio);
         Assert::IsTrue (commands.Find (CassoExplorerCommands::kSheetFormulas)->radio);
+        Assert::IsTrue (commands.Find (CassoExplorerCommands::kPascalPCode)->radio);
+        Assert::IsTrue (commands.Find (CassoExplorerCommands::kPascalSource)->radio);
     }};

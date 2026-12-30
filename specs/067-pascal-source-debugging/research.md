@@ -217,12 +217,13 @@ A unit's variables have offsets that the Linker changes, so Phase 9 finds them.
 and the first two checks need nothing but the two files. The date check
 covers the common stale case, a compile with no new listing on a later day.
 
-4. For every code line, what the line's p-code uses equals what the line's
-   text uses (FR-023a): the constants, the variables read and written, and
-   the procedures called. `PCodeExpressionBuilder` gives the first list from
-   the line's offset range. A scan of the line's tokens, with identifiers
-   resolved through `PascalDeclarationParser`'s constants and variables, gives
-   the second.
+4. For every statement, what its p-code uses equals what its text uses
+   (FR-023a): the constants, the variables read and written, the procedures
+   called, and the labels of a `CASE`. The instructions in the lines' ranges
+   give the first list, without the limits of a `CHK` and the arguments of an
+   `EXIT`. A scan of the tokens, with identifiers resolved through
+   `PascalDeclarationParser`'s constants and variables, gives the second. Each
+   use is counted, so the text can't have a constant more times than the code.
 
 **Rationale**: The fourth check covers an edit that doesn't change a length,
 such as one constant for another. It compares uses and not text, so it works
@@ -231,9 +232,12 @@ without a full parse of Pascal statements and without structuring.
 **Limit**: a procedure that shows as p-code (FR-095a) gets checks 1 to 3
 only. An edit to a comment or to layout passes, and is harmless.
 
-**Confirm**: in phase 6, that the token scan and the expression builder agree
-on every line of every fixture listing, including `WITH` fields, constant
-identifiers, and code the compiler writes after later lines.
+**Confirmed** in phase 6: the token scan and the instructions are equal on every
+statement of every fixture listing (11 programs, 4 versions), including `WITH`
+fields, constant identifiers, and code the compiler writes after later lines.
+With one digit of a statement changed at a time, 511 of 564 changes are found.
+What is not found: a constant of a set, a long integer, or a `GOTO`'s label, and
+a number the compiler has in the statement's code too, as the 1 a `FOR` adds.
 
 **Alternatives**: Comparing a recompile: Casso has no compiler. Comparing the
 listing's statements with full decompiled text: it depends on the structurer
@@ -278,6 +282,20 @@ same bytes:
 - Procedure numbers. Procedures are written in number order, with `FORWARD`
   declarations where a call comes before the body.
 - String and set constants, and long integers.
+
+**Settled** (2026-12-30): the text of every fixture (11 programs) compiles to
+the same p-code on 1.0, 1.1, 1.2, and 1.3, apart from alignment bytes.
+
+- `(*$R-*)` and `(*$I-*)` are written around the statements whose code lacks
+  the check, and `(*$G+*)` at the start of a program with a `GOTO`.
+- `WITH` is written where the code has the temporary word.
+- Declarations are in the order of their words. The compiler gives the last
+  parameter of a list the lowest word and the last identifier of
+  `A, B : INTEGER` the lower word, so each variable is on a line by itself.
+- Procedures are in number order, with `FORWARD` where a call needs it.
+- A constant of a set, a string, a long integer, or a real is written so the
+  compiler makes the same bytes. A line whose code no Pascal makes is marked
+  as not exact, and no fixture has one.
 
 **Check**: the round trip of FR-096, made by `BuildPascalFixtures.ps1` and not
 by a test (R-012). The script decompiles each fixture code file, writes the

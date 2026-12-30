@@ -315,6 +315,7 @@ protected:
                                                 TextDialog::CheckFn check) override;
 
     virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog   (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
+    std::vector<std::string>                         RunPascalLabelDialog  (const PascalLabelChoices & choices) override;
     std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog    (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
     std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial) override;
 
@@ -971,6 +972,7 @@ private:
     bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
     void                  Repaint                 () override { Invalidate(); }
     void                  OpenSource              (int fileId, int line) override;
+    void                  ShowPCode               (const PascalPosition & position) override;
     void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
     void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
     void                  UpdateWindowMenus       () override { SetWindowMenus(); }

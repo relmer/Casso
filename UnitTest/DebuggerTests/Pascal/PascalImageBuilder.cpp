@@ -43,12 +43,15 @@ static void AddWord (std::vector<Byte> & ioBytes, size_t value)
 BuiltProcedure PascalImageBuilder::MakeProcedure (int lexLevel)
 {
     BuiltProcedure  procedure;
+    Byte            word      = (lexLevel == 0) ? 3 : 1;
 
 
 
+    //  X := X + 2, with X the first variable: a program has INPUT and OUTPUT ahead
+    //  of it.
     procedure.lexLevel  = lexLevel;
     procedure.dataBytes = 4;
-    procedure.code      = { (Byte) PCodeOp::Sldl, 2, (Byte) PCodeOp::Adi, (Byte) PCodeOp::Stl, 1, (Byte) PCodeOp::Rnp, 0 };
+    procedure.code      = { (Byte) ((Byte) PCodeOp::Sldl + word - 1), 2, (Byte) PCodeOp::Adi, (Byte) PCodeOp::Stl, word, (Byte) PCodeOp::Rnp, 0 };
 
     return procedure;
 }

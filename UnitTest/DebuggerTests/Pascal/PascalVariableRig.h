@@ -137,15 +137,15 @@ struct PascalVariableRig : HandlerRig<PascalHandlers>
                Rig::MakeRow (14, 1, 3, {}, 1,   "  PROCEDURE INNER (TAG : WORD3; N : INTEGER);") +
                Rig::MakeRow (15, 1, 3, {}, 5,   "  VAR DEPTH : INTEGER;")                      +
                Rig::MakeRow (20, 1, 3, 0,  0,   "  BEGIN")                                     +
-               Rig::MakeRow (22, 1, 3, 1,  5,   "    DEPTH := N + COUNT;")                     +
+               Rig::MakeRow (22, 1, 3, 1,  5,   "    DEPTH := N;")                             +
                Rig::MakeRow (23, 1, 3, 0,  8,   "  END;")                                      +
                Rig::MakeRow (24, 1, 3, 0,  20,  "")                                            +
                Rig::MakeRow (25, 1, 2, 0,  0,   "BEGIN")                                       +
-               Rig::MakeRow (26, 1, 2, 1,  0,   "  X := X + TOTAL;")                           +
+               Rig::MakeRow (26, 1, 2, 1,  0,   "  TOTAL := TOTAL + 2;")                       +
                Rig::MakeRow (27, 1, 2, 0,  5,   "END;")                                        +
                Rig::MakeRow (28, 1, 2, 0,  18,  "")                                            +
                Rig::MakeRow (29, 1, 1, 0,  0,   "BEGIN")                                       +
-               Rig::MakeRow (30, 1, 1, 1,  0,   "  X := HEAD^.VALUE;")                         +
+               Rig::MakeRow (30, 1, 1, 1,  0,   "  COUNT := COUNT + 2;")                       +
                Rig::MakeRow (31, 1, 1, 0,  5,   "END.");
     }
 

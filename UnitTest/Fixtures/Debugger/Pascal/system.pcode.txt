@@ -1,0 +1,4 @@
+# The procedures on Apple's Pascal disks that show as p-code, for ScenarioTests/PascalDecompileTests.cpp.
+# Apple patched the first after it was compiled. The second is in the damaged compiler on 1.3's APPLE0 image.
+apple-pascal-1.0-apple0.dsk SYSTEM.FILER 1.29: it has an instruction pattern Casso doesn't recognize
+apple-pascal-1.3-apple0.dsk SYSTEM.COMPILER 15.1: its p-code is damaged or encrypted

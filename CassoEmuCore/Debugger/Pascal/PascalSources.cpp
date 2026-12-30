@@ -2,6 +2,8 @@
 #include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Pascal/PascalCodeFiles.h"
 #include "Debugger/Pascal/PascalDeclarationParser.h"
+#include "Debugger/Pascal/PascalDecompiler.h"
+#include "Debugger/Pascal/PascalDecompiledText.h"
 #include "Debugger/Pascal/PascalListingCheck.h"
 #include "Debugger/Pascal/PascalListingLines.h"
 #include "Debugger/Pascal/PCodeCalleeTable.h"
@@ -61,6 +63,25 @@ int PascalSource::FindScopeAt (int line) const
 
 
     return isRow ? declarations->FindScope (places[(size_t) line - 1].first, places[(size_t) line - 1].second) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSource::FindLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::pair<int, int> PascalSource::FindLines (int segment, int procedure) const
+{
+    auto  found = std::ranges::find_if (decompiled, [=] (const DecompiledProcedure & each) { return each.segment == segment && each.procedure == procedure; });
+
+
+
+    return (found != decompiled.end()) ? std::pair (found->first, found->last) : std::pair (0, 0);
 }
 
 
@@ -462,6 +483,151 @@ bool PascalSources::HasUnmatched() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalSources::MakeDecompiled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<PascalSource> PascalSources::MakeDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels)
+{
+    std::shared_ptr<PascalSource>  source = std::make_shared<PascalSource>();
+    PascalDecompiledText           text;
+
+
+
+    PascalDecompiler::Decompile (file, instructionSet, text, labels);
+
+    source->path     = file.GetId().volume + ":" + file.GetId().file;
+    source->file     = file.GetId().file;
+    source->codeHash = file.GetId().hash;
+    source->isSystem = file.FindSegment (0) != nullptr;
+    source->places.resize (text.lines.size());
+
+    for (const std::string & line : text.lines)
+    {
+        source->text += line + "\n";
+    }
+
+    for (const PascalCodeSegment & segment : file.GetSegments())
+    {
+        source->numbers[segment.hash]  = segment.number;
+        source->segments[segment.hash] = segment.name;
+    }
+
+    for (const DecompiledProcedure & procedure : text.procedures)
+    {
+        const PascalCodeSegment  * segment = file.FindSegment (procedure.segment);
+        int                        scope   = text.declarations.FindScope (procedure.segment, procedure.procedure);
+
+        if (segment != nullptr && scope >= 0)
+        {
+            source->procedures[{ segment->hash, procedure.procedure }] = text.declarations.scopes[(size_t) scope].identifier;
+        }
+
+        //  A procedure in another one is after it in the list or before it, and
+        //  has fewer lines.
+        for (int line = procedure.first; line <= procedure.last && line <= (int) source->places.size(); line++)
+        {
+            std::pair<int, int>        & place = source->places[(size_t) line - 1];
+            const DecompiledProcedure  * other = text.Find (place.first, place.second);
+
+            if (other == nullptr || other->last - other->first > procedure.last - procedure.first)
+            {
+                place = { procedure.segment, procedure.procedure };
+            }
+        }
+    }
+
+    source->decompiled = std::move (text.procedures);
+    source->map.Set (std::move (text.ranges));
+    source->declarations = std::make_shared<const PascalDeclarations> (std::move (text.declarations));
+    source->labels.assign (labels.begin(), labels.end());
+    source->generated    = std::make_shared<const PascalDeclarations> (std::move (text.generated));
+
+    return source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::FindDecompiled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalSource> PascalSources::FindDecompiled (const std::string & codeHash) const
+{
+    auto  found = std::ranges::find_if (m_decompiled, [&codeHash] (const std::shared_ptr<const PascalSource> & each) { return each->codeHash == codeHash; });
+
+
+
+    return (found != m_decompiled.end()) ? *found : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::AddDecompiled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::AddDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels)
+{
+    std::shared_ptr<PascalSource>  source;
+    bool                           isNew = FindDecompiled (file.GetId().hash) == nullptr;
+
+
+
+    if (isNew)
+    {
+        source     = MakeDecompiled (file, instructionSet, labels);
+        source->id = m_nextId++;
+
+        m_decompiled.push_back (source);
+        Publish();
+    }
+
+    return isNew;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSources::UpdateDecompiled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalSources::UpdateDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels)
+{
+    auto                           found = std::ranges::find_if (m_decompiled, [&file] (const std::shared_ptr<const PascalSource> & each) { return each->codeHash == file.GetId().hash; });
+    std::shared_ptr<PascalSource>  source;
+
+
+
+    if (found == m_decompiled.end())
+    {
+        return;
+    }
+
+    source     = MakeDecompiled (file, instructionSet, labels);
+    source->id = (*found)->id;
+    *found     = source;
+    Publish();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalSources::Publish
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -479,6 +645,8 @@ void PascalSources::Publish()
             all->push_back (listing.source);
         }
     }
+
+    all->insert (all->end(), m_decompiled.begin(), m_decompiled.end());
 
     m_all = all;
 }

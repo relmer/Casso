@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/PascalLabelDialog.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/IDebuggerWalkthroughPrefs.h"
 #include "Ui/Debugger/RunActions.h"
@@ -1203,6 +1204,21 @@ std::optional<std::wstring> DebuggerWindow::RunTextDialog (const std::wstring & 
                                                            TextDialog::CheckFn check)
 {
     return TextDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), title, label, placeholder, std::move (check));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RunPascalLabelDialog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DebuggerWindow::RunPascalLabelDialog (const PascalLabelChoices & choices)
+{
+    return PascalLabelDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), choices);
 }
 
 

@@ -161,6 +161,10 @@ public:
         kSheetValues,
         kSheetFormulas,
 
+        //  A Pascal code file as its p-code or as Pascal, a choice of one.
+        kPascalPCode,
+        kPascalSource,
+
         //  A BASIC program's cross-reference in place of its listing.
         kCrossReference,
 
@@ -299,6 +303,9 @@ public:
 
     //  A Wizardry roster: Edit characters...
     static constexpr int  kPreviewBarRoster  = 10;
+
+    //  A Pascal code file: P-code and Pascal.
+    static constexpr int  kPreviewBarPascal  = 11;
 
     //  Expand is on every bar, and previous and next on every bar of an
     //  expanded preview. View as is on them only for a preview with other
@@ -494,6 +501,8 @@ private:
         { kRecordLength,      Menu::Count, L"&Record length...",   nullptr,     false },
         { kSheetValues,       Menu::Count, L"&Values",             nullptr,     true  },
         { kSheetFormulas,     Menu::Count, L"&Formulas",           nullptr,     true  },
+        { kPascalPCode,       Menu::Count, L"&P-code",             nullptr,     true  },
+        { kPascalSource,      Menu::Count, L"P&ascal",             nullptr,     true  },
         { kCrossReference,    Menu::Count, L"&Cross-reference",    nullptr,     true  },
         { kPreviousFile,      Menu::Count, L"&Previous file",      L"Left",     false },
         { kNextFile,          Menu::Count, L"&Next file",          L"Right",    false },
@@ -641,6 +650,8 @@ private:
         { kRecordLength,      DxuiToolbar::Kind::Command, 1, nullptr,             L"Record length", L"Set the length the file is split into records by"      },
         { kSheetValues,       DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Values",        L"List each cell's value, as VisiCalc draws it"          },
         { kSheetFormulas,     DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Formulas",      L"List each cell's formula, as it was typed"             },
+        { kPascalPCode,       DxuiToolbar::Kind::Toggle,  0, nullptr,             L"P-code",        L"List the file's p-code"                                },
+        { kPascalSource,      DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Pascal",        L"Decompile the file to Pascal"                          },
         { kCopyPreview,       DxuiToolbar::Kind::Command, 9, s_kpszMdl2Copy,      L"Copy",          L"Copy the preview",                                     true, true },
         { kSavePreviewAs,     DxuiToolbar::Kind::Command, 9, s_kpszMdl2SaveAs,    L"Save as",       L"Save the file as a picture, text or its original bytes", true, true },
         { kExpandPreview,     DxuiToolbar::Kind::Toggle,  9, s_kpszMdl2FullScreen, L"Expand",       L"Expand the preview to fill the tab (Alt+Shift+P)",     true, true },

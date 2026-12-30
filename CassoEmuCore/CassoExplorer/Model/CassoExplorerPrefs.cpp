@@ -312,6 +312,7 @@ JsonValue CassoExplorerPrefs::OptionsToJson (const DecodeOptions & options)
 
     fields.emplace_back ("charset",          JsonValue ((double) options.charset));
     fields.emplace_back ("formulas",         JsonValue (options.formulas));
+    fields.emplace_back ("pascalSource",     JsonValue (options.pascalSource));
     fields.emplace_back ("hiResMono",        JsonValue (options.hiResMono));
     fields.emplace_back ("doubleHiRes",      JsonValue ((double) options.doubleHiRes));
     fields.emplace_back ("basicColor",       JsonValue (options.basicColor));
@@ -357,6 +358,7 @@ void CassoExplorerPrefs::ReadOptions (const JsonValue & value, DecodeOptions & o
     }
 
     value.HasBool ("formulas",         outOptions.formulas);
+    value.HasBool ("pascalSource",     outOptions.pascalSource);
     value.HasBool ("hiResMono",        outOptions.hiResMono);
     value.HasBool ("basicColor",       outOptions.basicColor);
     value.HasBool ("basicRawControls", outOptions.basicRawControls);

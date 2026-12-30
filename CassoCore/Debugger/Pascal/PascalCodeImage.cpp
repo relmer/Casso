@@ -49,6 +49,13 @@ void PascalCodeSegment::GetInstructions (int procedure, std::vector<PCodeLine> &
 
     for (PCodeLine & line : outLines)
     {
+        auto  variable = std::ranges::find_if (variables, [&] (const Variable & one) { return std::ranges::contains (one.operands, line.offset + 1); });
+
+        if (variable != variables.end())
+        {
+            line.first += variable->offset;
+        }
+
         line.offset -= found->enter;
 
         if (line.target.has_value())
@@ -56,6 +63,30 @@ void PascalCodeSegment::GetInstructions (int procedure, std::vector<PCodeLine> &
             line.target = *line.target - found->enter;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodeSegment::FindReturn
+//
+//  The outer block of the operating system ends with XIT, and so does that of a
+//  program compiled as part of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const PCodeLine * PascalCodeSegment::FindReturn (int procedure, const std::vector<PCodeLine> & lines) const
+{
+    const PascalCodeProcedure  * found = FindProcedure (procedure);
+    int                          exit  = (found != nullptr) ? (int) found->exit - (int) found->enter : 0;
+    auto                         line  = std::ranges::find_if (lines, [=] (const PCodeLine & row) { return (int) row.offset >= exit && !row.isCase && row.isDefined && (PCodeDisassembler::IsReturn (row) || (PCodeOp) row.opcode == PCodeOp::Xit); });
+
+
+
+    return (line != lines.end()) ? &*line : nullptr;
 }
 
 
@@ -111,28 +142,55 @@ size_t PascalCodeImage::ReadWord (std::span<const Byte> bytes, size_t at)
 //  PascalCodeImage::ReadProcedure
 //
 //  A pointer in the dictionary is the distance back to the attribute table,
-//  and 0 is a procedure the segment doesn't have. Below the table's first
-//  word are the distances back to the first instruction and to the exit
-//  code, then the sizes of the parameters and of the data.
+//  and 0 is a procedure the segment doesn't have.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 PascalCodeProcedure PascalCodeImage::ReadProcedure (std::span<const Byte> bytes, int number, size_t pointer)
 {
-    HRESULT              hr         = S_OK;
     PascalCodeProcedure  procedure;
-    size_t               distance   = ReadWord (bytes, pointer);
-    size_t               attributes = pointer - distance;
-    size_t               enterAt    = 0;
-    size_t               exitAt     = 0;
-    bool                 isInside   = distance <= pointer && attributes >= 2;
+    size_t               distance = ReadWord (bytes, pointer);
+
+
+
+    if (distance == 0 || distance > pointer)
+    {
+        procedure.number    = number;
+        procedure.isPresent = distance != 0;
+        procedure.isDamaged = distance != 0;
+        return procedure;
+    }
+
+    return ReadTable (bytes, number, pointer - distance);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodeImage::ReadTable
+//
+//  Below the attribute table's first word are the distances back to the first
+//  instruction and to the exit code, then the sizes of the parameters and of the
+//  data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalCodeProcedure PascalCodeImage::ReadTable (std::span<const Byte> bytes, int number, size_t attributes)
+{
+    HRESULT              hr       = S_OK;
+    PascalCodeProcedure  procedure;
+    size_t               enterAt  = 0;
+    size_t               exitAt   = 0;
+    bool                 isInside = attributes >= 2;
 
 
 
     procedure.number    = number;
-    procedure.isPresent = distance != 0;
+    procedure.isPresent = true;
 
-    BAIL_OUT_IF (!procedure.isPresent, S_OK);
     CBRF (isInside, procedure.isDamaged = true);
 
     procedure.attributes = attributes;
@@ -286,6 +344,157 @@ bool PascalCodeImage::IsCodeFile (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalCodeImage::JoinSystemSegment
+//
+//  The operating system's segment 0 is in two slots, whose bytes are loaded to two
+//  parts of memory. The dictionary is in the first one's, and its distances to the
+//  procedures of the other are across what is between the parts. The parts are put
+//  together here, the second first, and the distance between them is the one that
+//  leads to every procedure's number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalCodeImage::JoinSystemSegment (std::vector<PascalCodeSegment> & ioSegments)
+{
+    auto                  first     = std::ranges::find (ioSegments, 0, &PascalCodeSegment::number);
+    auto                  second    = std::ranges::find_if (ioSegments, [] (const PascalCodeSegment & segment) { return segment.name.empty(); });
+    size_t                top       = 0;
+    size_t                size      = 0;
+    PascalCodeSegment     joined;
+    std::vector<size_t>   distances;
+    std::optional<size_t> gap;
+
+
+
+    if (first == ioSegments.end() || second == ioSegments.end() || first == second)
+    {
+        return;
+    }
+
+    top  = first->bytes.size() - 2;
+    size = second->bytes.size();
+
+    for (const PascalCodeProcedure & procedure : first->procedures)
+    {
+        size_t  pointer = top - (size_t) procedure.number * 2;
+
+        distances.push_back ((procedure.isPresent && procedure.isDamaged) ? ReadWord (first->bytes, pointer) - pointer : 0);
+    }
+
+    //  How far below the first part an offset of 0 in the second one is.
+    for (size_t start = size; start <= kMaxGap && !gap.has_value(); start++)
+    {
+        bool  isEach = true;
+
+        for (size_t i = 0; i < distances.size() && isEach; i++)
+        {
+            isEach = distances[i] == 0 || (distances[i] <= start && start - distances[i] + 1 < size && start - distances[i] >= kPCodeTableBytes && second->bytes[start - distances[i]] == (Byte) (i + 1));
+        }
+
+        gap = isEach ? std::optional<size_t> (start) : std::nullopt;
+    }
+
+    if (!gap.has_value())
+    {
+        return;
+    }
+
+    joined       = *first;
+    joined.bytes = second->bytes;
+    joined.bytes.insert (joined.bytes.end(), first->bytes.begin(), first->bytes.end());
+
+    for (size_t i = 0; i < joined.procedures.size(); i++)
+    {
+        PascalCodeProcedure  & procedure = joined.procedures[i];
+
+        if (distances[i] != 0)
+        {
+            procedure = ReadTable (joined.bytes, (int) i + 1, *gap - distances[i]);
+        }
+        else if (procedure.isPresent)
+        {
+            procedure = ReadTable (joined.bytes, (int) i + 1, procedure.attributes + size);
+        }
+    }
+
+    joined.hash = ComputeHash (joined);
+    *first      = std::move (joined);
+    ioSegments.erase (std::ranges::find_if (ioSegments, [] (const PascalCodeSegment & segment) { return segment.name.empty(); }));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodeImage::ReadVariables
+//
+//  A record has an identifier, its kind, the format of the operands, and how many places
+//  there are. The places follow, in separate records.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalCodeImage::ReadVariables (std::span<const Byte> bytes, size_t at, PascalCodeSegment & ioSegment)
+{
+    constexpr size_t  kKindAt  = 8;
+    constexpr size_t  kCountAt = 12;
+    constexpr size_t  kWordsAt = 14;
+    size_t            kind     = kPublicVariable;
+    size_t            count    = 0;
+    int               next     = kFirstVariable;
+
+
+
+    for (; at + kRecordBytes <= bytes.size() && kind != 0; at += kRecordBytes)
+    {
+        PascalCodeSegment::Variable  variable;
+
+        kind  = ReadWord (bytes, at + kKindAt);
+        count = (kind > 0 && kind <= kLastReference) ? ReadWord (bytes, at + kCountAt) : 0;
+
+        if (kind == kPublicVariable || kind == kPrivateVariable)
+        {
+            variable.identifier.assign ((const char *) bytes.data() + at, kNameBytes);
+            variable.identifier.erase (variable.identifier.find_last_not_of (' ') + 1);
+            variable.isPrivate = kind == kPrivateVariable;
+            variable.words     = (std::max) (1, (int) ReadWord (bytes, at + kWordsAt));
+        }
+
+        for (size_t i = 0; i < count && at + kRecordBytes + (i + 1) * 2 <= bytes.size(); i++)
+        {
+            size_t  place = ReadWord (bytes, at + kRecordBytes + i * 2);
+
+            if (place + 1 < ioSegment.bytes.size())
+            {
+                variable.words = (std::max) (variable.words, (ioSegment.bytes[place] & 0x7F) * 0x100 + ioSegment.bytes[place + 1] + 1);
+                variable.operands.push_back (place);
+            }
+        }
+
+        at += (count + kPlacesPerRecord - 1) / kPlacesPerRecord * kRecordBytes;
+
+        if (!variable.identifier.empty())
+        {
+            ioSegment.variables.push_back (std::move (variable));
+        }
+    }
+
+    std::ranges::stable_sort (ioSegment.variables, {}, &PascalCodeSegment::Variable::isPrivate);
+
+    for (PascalCodeSegment::Variable & variable : ioSegment.variables)
+    {
+        variable.offset = next;
+        next           += variable.words;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalCodeImage::Read
 //
 //  A segment number is in the low byte of the slot's information word, and
@@ -337,10 +546,16 @@ HRESULT PascalCodeImage::Read (
         isSegment = TryReadSegment (std::vector<Byte> (bytes.begin() + start, bytes.begin() + start + length), segment);
         CBRF (isSegment, outError = std::format ("The procedure dictionary of segment {} is damaged.", segment.name));
 
+        if (ReadWord (bytes, kKindsAt + slot * 2) == kUnitKind)
+        {
+            ReadVariables (bytes, (start + length + kBlockBytes - 1) / kBlockBytes * kBlockBytes, segment);
+        }
+
         hashes += segment.hash;
         image.m_segments.push_back (std::move (segment));
     }
 
+    JoinSystemSegment (image.m_segments);
     hasSegments = !image.m_segments.empty();
     CBRF (hasSegments, outError = "The file has no segments.");
 

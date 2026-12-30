@@ -266,6 +266,14 @@ void SourcePane::Apply (const DebuggerViewSnapshot & snapshot)
     {
         LoadFile (m_docFileId);
     }
+    else if (m_state->pascalText != m_pascalText && !m_isLoose && !m_isDropped && m_state->IsPascalFile (m_fileId) && m_state->FindText (m_fileId) != nullptr)
+    {
+        //  The user's labels change decompiled Pascal, and not its lines' numbers.
+        LoadFile (m_fileId);
+        m_areLinesNew = true;
+    }
+
+    m_pascalText = m_state->pascalText;
 
     Rebuild();
 }
@@ -494,7 +502,7 @@ void SourcePane::Rebuild()
         }
     }
 
-    isRowsStale = m_rowsFileId != m_fileId || m_rowsLine != marked || m_rowsBreakpoints != breakpoints || m_rowsBookmarks != bookmarks ||
+    isRowsStale = m_areLinesNew || m_rowsFileId != m_fileId || m_rowsLine != marked || m_rowsBreakpoints != breakpoints || m_rowsBookmarks != bookmarks ||
                   m_rowsDisabled != disabled || m_isStyleStale || m_rowsLineOperands != m_state->lineOperands || m_rowsHeatLevels != heat ||
                   m_rowsHover != m_hoverLine || (heat != nullptr && m_rowsUnmatched != unmatched);
 
@@ -569,6 +577,7 @@ void SourcePane::Rebuild()
             ScrollTo (marked);
         }
 
+        m_areLinesNew     = false;
         m_rowsFileId      = m_fileId;
         m_rowsLine        = marked;
         m_rowsBreakpoints = std::move (breakpoints);
@@ -827,6 +836,35 @@ std::optional<int> SourcePane::GetLineAt (POINT atDip) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::GetColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SourcePane::GetColumn (const DxuiTextPosition & at) const
+{
+    int  start = 0;
+
+
+
+    if (at.row < 0 || at.row >= (int) m_view->GetRows().size() || m_view->GetRows()[(size_t) at.row].cells.size() <= (size_t) SourceRows::kTextCell)
+    {
+        return -1;
+    }
+
+    for (int cell = 0; cell < SourceRows::kTextCell; cell++)
+    {
+        start += (int) m_view->GetRows()[(size_t) at.row].cells[(size_t) cell].size() + 1;
+    }
+
+    return std::max (at.offset - start, -1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::TryGetHeatTip
 //
 //  Over the gutter's heat band, on a line whose bytes have heat, or on a line
@@ -931,15 +969,33 @@ std::optional<Word> SourcePane::GetAddressAtOrBelow (POINT atDip) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::GetFocusLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SourcePane::GetFocusLine() const
+{
+    int  row = m_view->GetFocusRow();
+
+
+
+    return (row >= 0 && row < (int) m_rowLines.size()) ? m_rowLines[(size_t) row] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::GetFocusAddress
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<Word> SourcePane::GetFocusAddress() const
 {
-    int   row  = m_view->GetFocusRow();
     auto  map  = (m_state.has_value()) ? m_state->lineAddresses : nullptr;
-    int   line = (row >= 0 && row < (int) m_rowLines.size()) ? m_rowLines[(size_t) row] : 0;
+    int   line = GetFocusLine();
 
 
 

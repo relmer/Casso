@@ -16,7 +16,8 @@ struct PascalListing;
 //
 //  Whether a listing is of the code it is to be used for. A listing has no
 //  checksum, so this compares the length and the data size of every procedure,
-//  and the place of every line with where the instructions are.
+//  the place of every line with where the instructions are, and what each line
+//  uses with what its p-code does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,5 +49,6 @@ private:
     static const PascalCodeSegment *  FindSegment    (const PascalListing & listing, int segment, std::span<const PascalCodeSegment * const> code);
     static bool                       CheckSegment   (const PascalListing & listing, int segment, const PascalCodeSegment & code, std::string & outReason);
     static bool                       CheckProcedure (const PascalListing & listing, int segment, int procedure, const PascalCodeSegment & code, std::string & outReason);
+    static bool                       CheckUses      (const PascalListing & listing, const Segments & segments, std::string & outReason);
     static bool                       HasExitAtEnd   (const PascalListing & listing, int segment, int procedure, const PascalCodeSegment & code);
 };

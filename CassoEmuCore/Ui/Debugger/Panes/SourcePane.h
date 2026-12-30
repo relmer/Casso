@@ -141,6 +141,9 @@ public:
 
     //  The address of the line the keyboard is on, when it has code.
     std::optional<Word>  GetFocusAddress () const;
+
+    //  The line the keyboard is on, 0 for none.
+    int                  GetFocusLine    () const;
     void                 OnDoubleClick   (POINT atDip);
 
     //  Sets or clears the breakpoint on the line the keyboard is on, or on
@@ -227,6 +230,12 @@ public:
     //  The line under a point and the id of the file the pane shows, which a
     //  tip over a variable looks its function up by.
     std::optional<int>  GetLineAt         (POINT atDip) const;
+
+    //  The character of its line's text under a point, and the one the caret is
+    //  on; -1 for none.
+    int                 GetColumnAt       (POINT atDip) const { return GetColumn (m_view->HitTest (atDip)); }
+    int                 GetFocusColumn    () const            { return (m_view->GetCaret().row == m_view->GetFocusRow()) ? GetColumn (m_view->GetCaret()) : -1; }
+    int                 GetColumn         (const DxuiTextPosition & at) const;
     int                 GetFileId         () const { return m_fileId; }
     std::optional<int>  FindMacroLine     (const std::wstring & name) const;
     bool                IsOperandSymbolAt (POINT atDip, const std::vector<SymbolInfo> & symbols) const;
@@ -294,6 +303,8 @@ private:
     bool                                                           m_isC                = false;
     bool                                                           m_isPascal           = false;
     int                                                            m_rowsFileId         = -2;
+    std::shared_ptr<const std::map<int, std::string>>              m_pascalText;
+    bool                                                           m_areLinesNew        = false;
     int                                                            m_hoverLine          = -1;
     int                                                            m_rowsHover          = -1;
 };

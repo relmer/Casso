@@ -48,17 +48,34 @@ struct PascalCodeProcedure
 
 struct PascalCodeSegment
 {
+    //  A variable of a unit that isn't linked. The code has 0 for its word, and
+    //  the Linker's records have the places to change.
+    struct Variable
+    {
+        std::string          identifier;
+        int                  offset    = 0;       // the word it would have if the unit's variables were the first
+        int                  words     = 1;       // at least, from the words the code uses
+        bool                 isPrivate = false;   // declared after IMPLEMENTATION
+        std::vector<size_t>  operands;            // where the segment has its word
+    };
+
     int                               number = 0;
     std::string                       name;
     std::vector<Byte>                 bytes;
     std::vector<PascalCodeProcedure>  procedures;    // procedure n at n - 1
     std::string                       hash;          // of its p-code procedures
+    std::vector<Variable>             variables;     // of a unit that isn't linked
 
     const PascalCodeProcedure *  FindProcedure (int procedure) const;
 
     //  The instructions of a procedure, with their offsets from its first.
-    //  None for an assembly or damaged procedure.
+    //  None for an assembly or damaged procedure. In a unit that isn't linked,
+    //  `first` is the variable's word, and the operand's text is what the code has.
     void  GetInstructions (int procedure, std::vector<PCodeLine> & outLines) const;
+
+    //  The return of a procedure, from its instructions: the first at or
+    //  after its exit code. What is after it is the jump table. Null for none.
+    const PCodeLine *  FindReturn (int procedure, const std::vector<PCodeLine> & lines) const;
 
     //  The offset of the instruction that has the byte at `offset`, or
     //  `offset` itself for one past the code.
@@ -105,10 +122,24 @@ private:
     static constexpr size_t  kNameBytes       = 8;
     static constexpr size_t  kNamesAt         = 0x40;
     static constexpr size_t  kInfoAt          = 0x100;
+    static constexpr size_t  kKindsAt         = 0xC0;
+    static constexpr size_t  kUnitKind        = 3;          // a unit that isn't linked
     static constexpr size_t  kPCodeTableBytes = 8;
+    static constexpr int     kFirstVariable   = 3;          // a program's first word after INPUT and OUTPUT
+
+    //  The Linker's records, after the segment's code from the next block.
+    static constexpr size_t  kRecordBytes     = 16;
+    static constexpr size_t  kPublicVariable  = 3;
+    static constexpr size_t  kPrivateVariable = 4;
+    static constexpr size_t  kLastReference   = 5;          // the kinds up to it have the places after them
+    static constexpr size_t  kPlacesPerRecord = 8;
+    static constexpr size_t  kMaxGap          = 0xFFFF;     // between the two parts of the system's segment in memory
 
     static size_t               ReadWord      (std::span<const Byte> bytes, size_t at);
     static PascalCodeProcedure  ReadProcedure (std::span<const Byte> bytes, int number, size_t pointer);
+    static PascalCodeProcedure  ReadTable     (std::span<const Byte> bytes, int number, size_t attributes);
+    static void                 JoinSystemSegment (std::vector<PascalCodeSegment> & ioSegments);
+    static void                 ReadVariables (std::span<const Byte> bytes, size_t at, PascalCodeSegment & ioSegment);
     static std::string          ComputeHash   (const PascalCodeSegment & segment);
 
     PascalCodeFileId                m_id;

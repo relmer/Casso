@@ -70,6 +70,34 @@ public:
     }
 
 
+    //  Apple's compiler reads past the end of a page with no zero after its last
+    //  line.
+    TEST_METHOD (Encode_EndsEveryPageWithAZero)
+    {
+        constexpr size_t   kPage     = 1024;
+        constexpr size_t   kFullLine = kPage - 1;     // with its return, the page
+        std::vector<Byte>  bytes;
+        std::wstring       error;
+        HRESULT            hr        = S_OK;
+
+
+
+        for (size_t length : { kFullLine - 12, kFullLine - 11, kFullLine - 10 })
+        {
+            AssertSucceeded  (PascalText::Encode ({ "PROGRAM X;", std::string (length, 'A'), "END." }, bytes, error));
+            Assert::AreEqual ((size_t) 0, bytes.size() % kPage);
+
+            for (size_t last = kPage - 1; last < bytes.size(); last += kPage)
+            {
+                Assert::AreEqual ((Byte) 0, bytes[last]);
+            }
+        }
+
+        hr = PascalText::Encode ({ std::string (kFullLine, 'A') }, bytes, error);
+        Assert::IsTrue (FAILED (hr), L"the line and its return fill a page");
+    }
+
+
     TEST_METHOD (Decode_FailsAFileOfPartPages)
     {
         DecodedFile   file;

@@ -65,7 +65,8 @@ struct PascalStop
 //  step has a lower MP.
 //
 //  A step by line goes on from there to the start of a line, so it runs
-//  through a procedure that has no source. In a procedure with none, a step is
+//  through a procedure that has no source, and through the operating system
+//  unless it began there. In a procedure with none, a step is
 //  by p-code instruction.
 //
 //  A replay of history has a monitor with no counting and no stop to report.
@@ -121,7 +122,8 @@ private:
         uint32_t        count = 1;
         Word            mp    = 0;
 
-        std::optional<PascalStepLine>  line;     // absent for a step by p-code instruction
+        std::optional<PascalStepLine>  line;                 // absent for a step by p-code instruction
+        bool                           isSystem = false;     // it began in the operating system
     };
 
     bool  IsArmed          () const;
@@ -132,6 +134,7 @@ private:
     bool  IsLineStepDone   (Word mp, const PascalLocation & location, Word seg);
 
     std::optional<PascalStepLine>  FindLine (const PascalLocation & location, Word seg, bool & outIsAtStart);
+    bool                           IsSystem (const std::optional<PascalStepLine> & line) const;
     void                           NoteLoad (Word ipc);
 
     BreakpointTable                          & m_table;

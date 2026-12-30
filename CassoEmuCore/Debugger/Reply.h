@@ -802,16 +802,24 @@ struct PascalData
         Stack,
         PCode,
         Variables,
+        Decompiled,
     };
 
-    Part                               part     = Part::Summary;
+    Part                               part        = Part::Summary;
     std::shared_ptr<const PascalView>  view;
-    StepUnit                           stepUnit = StepUnit::Instruction;
+    StepUnit                           stepUnit    = StepUnit::Instruction;
     PascalPosition                     position;
     std::string                        segmentName;
     std::vector<PCodeLine>             code;
-    size_t                             frame    = 0;      // whose variables `variables` are
+    size_t                             frame       = 0;   // whose variables `variables` are
     std::vector<CWatchRow>             variables;
+    std::string                        file;   // of `lines`, VOLUME:FILE
+    int                                firstLine   = 0;   // the number of the first of them
+    std::vector<std::string>           lines;   // decompiled Pascal
+    int                                nextLine    = 0;   // the one the program is at, 0 for none
+
+    //  Whether the part works without a program in memory.
+    bool  IsOfCodeFile () const { return part == Part::PCode || part == Part::Decompiled; }
 };
 
 using ReplyData = std::variant<MessageData,

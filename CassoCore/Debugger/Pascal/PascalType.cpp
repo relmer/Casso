@@ -409,6 +409,27 @@ int PascalTypes::SetIdentifier (int type, const std::string & identifier)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalTypes::IsWithin
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalTypes::IsWithin (const PascalPart & part, const PascalPart & whole, const PascalTypes & types)
+{
+    int  at    = part.offset * kWordBits + part.bitOffset;
+    int  first = whole.offset * kWordBits + whole.bitOffset;
+    int  width = (whole.bitWidth > 0) ? whole.bitWidth : (std::max) (1, types.Get (whole.type).size) * kWordBits;
+
+
+
+    return at >= first && at < first + width;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalTypes::GetHost
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -576,15 +597,25 @@ std::string PascalTypes::GetArrayText (const PascalType & type) const
 
 std::string PascalTypes::GetText (int type) const
 {
+    return Get (type).identifier.empty() ? GetDefinition (type) : Get (type).identifier;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalTypes::GetDefinition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalTypes::GetDefinition (int type) const
+{
     const PascalType  & of = Get (type);
     std::string         list;
 
 
-
-    if (!of.identifier.empty())
-    {
-        return of.identifier;
-    }
 
     switch (of.kind)
     {
