@@ -897,6 +897,7 @@ private:
     void  UpdateChromeFocusVisuals ();
     bool  HandleChromeFocusKey     (WPARAM vk);
     bool  IsDriveRowFocused        () const;
+    void  MoveFocusOffClosedFan    ();
 
     // The infobar at a ring index, or null for an index of anything else. Tab
     // passes over one that is hidden or has no button.
