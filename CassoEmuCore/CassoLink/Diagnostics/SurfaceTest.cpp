@@ -546,7 +546,7 @@ std::wstring SurfaceTest::GetNextText (const SurfaceData & data, const std::wstr
     }
     else if (data.verdict == SurfaceVerdict::Unclear)
     {
-        text = referenceDisk.empty() ? std::wstring (L"Next, run Format and verify on a disk you know is good.") : std::format (L"Next, run Format and verify on your reference disk, \"{}\".", referenceDisk);
+        text = referenceDisk.empty() ? std::wstring (L"Next, run the read/write test on a disk you know is good.") : std::format (L"Next, run the read/write test on your reference disk, \"{}\".", referenceDisk);
     }
     else if (isDisk && !data.isDriveVerified)
     {

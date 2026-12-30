@@ -19,7 +19,7 @@
 class DiskChoicePanel : public DxuiPanel, public IDxuiMeasuredContent
 {
 public:
-    void  Init   (DiskChoiceForm & form, DxuiLabel & note);
+    void  Init   (DiskChoiceForm & form, DxuiLabel & note, bool hasNote);
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
     bool  TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxuiTheme & theme, int widthPx, int & heightPx) override;
@@ -50,14 +50,17 @@ private:
 class DiskChoiceDialog : public DxuiDialogWindow
 {
 public:
-    void  Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, const std::wstring & note, const std::string & diskId);
+    //  The note for the disk that is picked.
+    using NoteFn = std::function<std::wstring (const DiskChoice & choice)>;
+
+    void  Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId);
 
     bool                IsConfirmed () const { return m_isConfirmed; }
     const DiskChoice  & GetChoice   () const { return m_choice; }
 
     //  Runs the dialog over `owner`, with the disk `diskId` picked at first.
     //  False when it was canceled or could not open.
-    static bool  Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, const std::wstring & note, const std::string & diskId, DiskChoice & outChoice);
+    static bool  Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, DiskChoice & outChoice);
 
 protected:
     void  OnCreate() override;
@@ -68,7 +71,7 @@ private:
 
     const IDxuiTheme             * m_theme       = nullptr;   // non-owning
     const DiagnosticCatalogData  * m_catalog     = nullptr;   // non-owning
-    std::wstring                   m_noteText;
+    NoteFn                         m_getNote;
     std::string                    m_diskId;
     DiskChoice                     m_choice;
     bool                           m_isConfirmed = false;

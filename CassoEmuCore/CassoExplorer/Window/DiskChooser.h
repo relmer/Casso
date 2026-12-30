@@ -41,8 +41,9 @@ public:
     //  disk's.
     void  ReportOtherDisk (const DiagnosticRun & run, const std::string & diskId);
 
-    //  Which other runs move when the disk of these runs changes, or empty.
-    static std::wstring  GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds);
+    //  Which runs move when these runs are changed to the disk of the choice, or
+    //  empty when none of them has its disk's ID, or the disk is the same.
+    static std::wstring  GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds, const DiskChoice & choice);
 
 private:
     ExplorerContext    & m_context;

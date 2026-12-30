@@ -24,8 +24,8 @@ class DriveTestBadge;
 //
 //  Its controls are made in the page's scroll panel, which makes them again
 //  when the page is rebuilt, so the header is made again too. Tab visits the
-//  text box, which is hidden except during a rename, then the pencil, then
-//  the link.
+//  text box, which is hidden except during a rename, then the pencil, the
+//  link, and a badge with a tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,7 +69,8 @@ public:
     //  the bottom of the header.
     int  Place (DxuiScrollPanel & panel, int left, int right, int top);
 
-    //  The text box, the pencil, and the link, in the order Tab visits them.
+    //  The text box, the pencil, the link, and a badge with a tip, in the order
+    //  Tab visits them.
     std::vector<IDxuiControl *>  GetStops () const;
 
     void  BeginRename ();

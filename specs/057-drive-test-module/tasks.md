@@ -336,6 +336,10 @@ after the walk. New text needs the owner's approval.
 - [x] T208 [US14] Move the verdict and its reason to the top of a disk's page, under the title and above the pictures and the runs (FR-071)
 - [x] T209 [US13] Add the unit to the counts under each disk picture in `ReadTestView.cpp` and to the count in `ReadTestRun.cpp`, for example "Side A: 3 unreadable sectors, 1 weak sector" and "1 weak sector, 3 unreadable sectors so far" (FR-063)
 - [ ] T210 Reword "the Apple" in the rest of Casso Explorer's text (Full Send, the connection and bootstrap dialogs, the options, the walkthrough), with the computer's model where it is known and "the computer" where it is not. The PC is "this PC" in the same text. Commit it apart from 057, on master
+- [X] T211 Draw a graph on each result tile of the drive page: a bar with the
+  measured value for speed and alignment, and a strip of tracks for the stepper
+  and read/write tests, in `DriveCheckGraph` and `DriveCheckGraphView`
+- [X] T212 Rename Format and verify to Read/write
 
 ## Dependencies after the redesign
 

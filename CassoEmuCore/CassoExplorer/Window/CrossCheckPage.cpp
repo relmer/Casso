@@ -241,8 +241,8 @@ void CrossCheckPage::Refresh()
 
 void CrossCheckPage::CreateSettings()
 {
-    m_description = CreateLabel (L"Each drive formats a scratch disk and the other drive reads it, which finds a drive that is off center when neither disk "
-                                 L"is a commercial one.", DxuiTextRole::Muted);
+    m_description = CreateLabel (L"Each drive formats a scratch disk, and the other drive reads it. Use this to check alignment when you don't have a "
+                                 L"commercial disk.", DxuiTextRole::Muted);
 }
 
 

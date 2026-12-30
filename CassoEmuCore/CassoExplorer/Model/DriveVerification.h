@@ -113,6 +113,10 @@ public:
     //  yet". Empty for a verified drive.
     static std::vector<std::wstring>  GetRequirementLines (const DriveVerificationStatus & status);
 
+    //  What a verified drive is, and the tests that this drive needs. Empty for
+    //  a verified drive.
+    static std::wstring  GetHelpText (const DriveVerificationStatus & status);
+
 private:
     //  The newest alignment test or cross-check of the run, when it is newer
     //  than the status has.

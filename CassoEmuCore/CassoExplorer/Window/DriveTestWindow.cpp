@@ -60,7 +60,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.exportReport = [this] (const std::string & driveId, const std::string & runId) { ExportReport (driveId, runId); };
     m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
     m_services.isTesting   = [this] (const std::string & driveId) { return IsTesting (driveId); };
-    m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); };
+    m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::ReadWrite); };
     m_services.chooseDisk  = [this] (const std::vector<std::string> & runIds) { return m_chooser.Choose (runIds); };
     m_services.setDisk     = [this] (const std::vector<std::string> & runIds, const DiskChoice & choice) { return m_chooser.Apply (runIds, choice); };
     m_services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { OpenReadTest (driveId, diskId); };
@@ -258,7 +258,7 @@ void DriveTestWindow::OnCreate()
 
     m_readPage.SetOnRunEnded     ([this] (const std::string & link, ReadTestRun & run) { return RecordReadTest (link, run); });
     m_readPage.SetGetOtherDrives ([this] (const std::string & driveId) { return ReadTestDrives::ListOthers (m_store.GetCatalog(), m_connections, driveId); });
-    m_readPage.SetOnVerify       ([this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); });
+    m_readPage.SetOnVerify       ([this] (const std::string & driveId) { OpenTest (driveId, DriveAction::ReadWrite); });
     m_readPage.SetOnRecover      ([this] (const std::string & driveId) { OpenRecoveryScan (driveId, m_readPage.FindSavedDisk()); });
     m_readPage.SetOnReadOther    ([this] (const std::string & driveId)
     {
@@ -1251,7 +1251,7 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
     switch (action)
     {
         case DriveAction::Speed:            kind = DriveTestKind::Speed;     break;
-        case DriveAction::FormatAndVerify:  kind = DriveTestKind::Verify;    break;
+        case DriveAction::ReadWrite:  kind = DriveTestKind::Verify;    break;
         case DriveAction::CaptureTrack:     kind = DriveTestKind::Capture;   break;
         case DriveAction::Stepper:          kind = DriveTestKind::Stepper;   break;
         case DriveAction::Alignment:        kind = DriveTestKind::Alignment; break;

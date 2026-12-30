@@ -50,6 +50,21 @@ public:
     }
 
 
+    TEST_METHOD (GetErrorsText_HasTheRecoveredShareOfTheFailedSectors)
+    {
+        RecoveryScanData  data = MakeData();
+
+
+
+        data.classes[RecoveryScanData::GetIndex (5, 0)] = SectorClass::Unreadable;
+        Assert::AreEqual<std::wstring> (L"0 of 1 sector recovered so far", RecoveryScanVerdict::GetErrorsText (data));
+
+        data.classes[RecoveryScanData::GetIndex (5, 1)] = SectorClass::Recovered;
+        data.classes[RecoveryScanData::GetIndex (5, 2)] = SectorClass::Reconstructed;
+        Assert::AreEqual<std::wstring> (L"2 of 3 sectors recovered so far", RecoveryScanVerdict::GetErrorsText (data));
+    }
+
+
     TEST_METHOD (RecoveredSectors_AreCountedApartFromReconstructed)
     {
         RecoveryScanData  data = MakeData();
@@ -81,13 +96,13 @@ public:
         data.effort.retries[RecoveryScanData::GetIndex (29, 4)] = 3;
         data.effort.turns[29]                                   = 50;
 
-        Assert::AreEqual<std::wstring> (L"The sectors that failed were read again up to 3 times. 1 track was then read for 50 turns of the disk.", RecoveryScanVerdict::GetEffortText (data));
-        Assert::AreEqual<std::wstring> (L"Track 29, sector 4\nUnreadable\nRead again 3 times\nTrack read for 50 turns", RecoveryScanVerdict::GetSectorText (data, 29, 4));
+        Assert::AreEqual<std::wstring> (L"Failed sectors were retried up to 3 times. 1 track was then read for 50 revolutions.", RecoveryScanVerdict::GetEffortText (data));
+        Assert::AreEqual<std::wstring> (L"Track 29, sector 4\nUnreadable\nRetried 3 times\nTrack read for 50 revolutions", RecoveryScanVerdict::GetSectorText (data, 29, 4));
         Assert::AreEqual<std::wstring> (L"Track 29, sector 5\nGood", RecoveryScanVerdict::GetSectorText (data, 29, 5));
 
         data.effort.turns[30] = 8;
 
-        Assert::AreEqual<std::wstring> (L"The sectors that failed were read again up to 3 times. 2 tracks were then read for up to 50 turns of the disk each.", RecoveryScanVerdict::GetEffortText (data));
+        Assert::AreEqual<std::wstring> (L"Failed sectors were retried up to 3 times. 2 tracks were then read for up to 50 revolutions each.", RecoveryScanVerdict::GetEffortText (data));
         Assert::IsTrue (RecoveryScanVerdict::GetDetail (data).ends_with (RecoveryScanVerdict::GetEffortText (data)));
     }
 

@@ -163,9 +163,9 @@ public:
 
         Assert::AreEqual (std::wstring (L"Scratch disk 1"), model.GetLabel());
         Assert::IsTrue   (model.GetVerdictText().empty(), L"the cause is in the run's findings");
-        Assert::AreEqual (std::wstring (L"Clean the head, then run format and verify on a second scratch disk."), model.GetRequestText());
+        Assert::AreEqual (std::wstring (L"Clean the head, then run the read/write test on a second scratch disk."), model.GetRequestText());
         Assert::IsTrue   (model.HasRerun(), L"the button");
-        Assert::AreEqual (std::wstring (L"Tested on Scratch disk 1.\nClean the head, then run format and verify on a second scratch disk."), model.GetSummaryText());
+        Assert::AreEqual (std::wstring (L"Tested on Scratch disk 1.\nClean the head, then run the read/write test on a second scratch disk."), model.GetSummaryText());
     }
 
 
@@ -187,7 +187,7 @@ public:
 
 
             Assert::AreEqual (std::wstring (L"Scratch disk 1 is likely bad."), model.GetVerdictText());
-            Assert::AreEqual (std::wstring (L"To confirm, run format and verify on Scratch disk 1 again."), model.GetRequestText());
+            Assert::AreEqual (std::wstring (L"To confirm, run the read/write test on Scratch disk 1 again."), model.GetRequestText());
             Assert::IsTrue   (model.HasRerun(), L"the button");
         }
 
@@ -214,7 +214,7 @@ public:
         model = MakeModel (runs, kV, 1);
 
         Assert::AreEqual (std::wstring (L"This drive is likely bad."), model.GetVerdictText());
-        Assert::AreEqual (std::wstring (L"To confirm, run format and verify on Scratch disk 2 or Scratch disk 1 in another drive."), model.GetRequestText());
+        Assert::AreEqual (std::wstring (L"To confirm, run the read/write test on Scratch disk 2 or Scratch disk 1 in another drive."), model.GetRequestText());
         Assert::IsFalse  (model.HasRerun(), L"this drive can't run it");
     }
 

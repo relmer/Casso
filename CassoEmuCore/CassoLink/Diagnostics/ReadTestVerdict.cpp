@@ -218,7 +218,7 @@ std::wstring ReadTestVerdict::GetPatternText (const ErrorPattern & pattern)
 
     switch (pattern.GetKind())
     {
-        case ErrorKind::Line:       text = L"The errors are in a line across the tracks."; break;
+        case ErrorKind::Line:       text = L"The errors line up across the tracks, so the disk may be scratched or creased."; break;
         case ErrorKind::Spot:       text = L"The errors are in one spot.";               break;
         case ErrorKind::Ring:       text = L"The errors cover whole tracks.";            break;
         case ErrorKind::Scattered:  text = L"The errors are scattered.";                 break;
@@ -519,7 +519,7 @@ std::wstring ReadTestVerdict::GetCompareDetail (ReadComparison comparison)
             break;
 
         case ReadComparison::Protected:
-            text = std::wstring (kMayBeInvalid) + L" In both drives, whole tracks have no standard data.";
+            text = std::wstring (kMayBeInvalid) + L" Some tracks have no standard data in either drive.";
             break;
 
         case ReadComparison::Undetermined:
@@ -552,7 +552,7 @@ std::wstring ReadTestVerdict::GetCompareNextStep (ReadComparison comparison)
     switch (comparison)
     {
         case ReadComparison::Disk:
-            text = L"Save a disk image first. Then run format and verify, which erases the disk, to find out whether it can be used again.";
+            text = L"Save a disk image first. Then run the read/write test to see if the disk can be reused. The test erases the disk.";
             break;
 
         case ReadComparison::FirstDrive:

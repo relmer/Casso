@@ -24,8 +24,9 @@ void DrivePageModel::Set (
     DriveRunState                      runState,
     const DiskDiagnosis              & diagnosis)
 {
-    std::wstring  lastTest   = DriveTestTreeModel::GetLastTestText (runs);
-    bool          isAttached = computer != nullptr && !drive.computerId.empty();
+    std::wstring             lastTest   = DriveTestTreeModel::GetLastTestText (runs);
+    bool                     isAttached = computer != nullptr && !drive.computerId.empty();
+    DriveVerificationStatus  status;
 
 
 
@@ -52,11 +53,13 @@ void DrivePageModel::Set (
         m_histories[(size_t) check].Set (check, runs, diagnosis);
     }
 
-    m_isVerified = DriveVerification::IsVerified (runs, diagnosis);
+    status           = DriveVerification::Evaluate (runs, diagnosis);
+    m_isVerified     = status.IsVerified();
+    m_verifyHelpText = DriveVerification::GetHelpText (status);
 
     m_requirementText.clear();
 
-    for (const std::wstring & line : DriveVerification::GetRequirementLines (DriveVerification::Evaluate (runs, diagnosis)))
+    for (const std::wstring & line : DriveVerification::GetRequirementLines (status))
     {
         m_requirementText += (m_requirementText.empty() ? L"" : L"\n") + line;
     }
@@ -110,6 +113,7 @@ void DrivePageModel::BuildHeader()
     if (m_hasTests)
     {
         m_header.badgeText = GetVerifiedText();
+        m_header.badgeTip  = m_verifyHelpText;
         m_header.badgeKind = m_isVerified ? DriveBadgeKind::Success : DriveBadgeKind::Warning;
     }
 }
@@ -151,8 +155,7 @@ void DrivePageModel::BuildTiles()
 //  DrivePageModel::MakeTile
 //
 //
-//  A good speed has its reading. The other checks have only the health and the
-//  date when they are good.
+//  A result with no graph has the reason it isn't good.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -178,11 +181,13 @@ DriveCheckTile DrivePageModel::MakeTile (DriveCheck check) const
     if (run != nullptr)
     {
         tile.statusText += L", " + DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (run->timestamp));
-        tile.reasonText  = (tile.hasRetest || check == DriveCheck::Speed) ? run->reason.summary : std::wstring();
+        tile.graph       = run->graph;
+        tile.reasonText  = (tile.graph.kind != DriveGraphKind::None) ? tile.graph.text : tile.hasRetest ? run->reason.summary : std::wstring();
         tile.nextText   += (recent.empty() || run->reason.nextStep.empty() ? L"" : L"\n") + run->reason.nextStep;
 
-        //  A tip is only for findings that aren't on the tile.
-        tile.tipText     = (run->reason.details != tile.reasonText) ? run->reason.details : std::wstring();
+        //  A tip is only for findings that aren't on the tile. A bar and the
+        //  text under it have them all.
+        tile.tipText     = (tile.graph.kind != DriveGraphKind::Bar && run->reason.details != tile.reasonText) ? run->reason.details : std::wstring();
     }
 
     return tile;
@@ -206,10 +211,10 @@ DriveAction DrivePageModel::GetAction (DriveCheck check)
 
     switch (check)
     {
-        case DriveCheck::Speed:           action = DriveAction::Speed;           break;
-        case DriveCheck::Stepper:         action = DriveAction::Stepper;         break;
-        case DriveCheck::FormatAndVerify: action = DriveAction::FormatAndVerify; break;
-        case DriveCheck::Alignment:       action = DriveAction::Alignment;       break;
+        case DriveCheck::Speed:     action = DriveAction::Speed;           break;
+        case DriveCheck::Stepper:   action = DriveAction::Stepper;         break;
+        case DriveCheck::ReadWrite: action = DriveAction::ReadWrite; break;
+        case DriveCheck::Alignment: action = DriveAction::Alignment;       break;
     }
 
     return action;
@@ -233,10 +238,10 @@ std::wstring DrivePageModel::GetRetestTitle (DriveCheck check)
 
     switch (check)
     {
-        case DriveCheck::Speed:           title = L"Retest speed";             break;
-        case DriveCheck::Stepper:         title = L"Retest stepper";           break;
-        case DriveCheck::FormatAndVerify: title = L"Retest format and verify"; break;
-        case DriveCheck::Alignment:       title = L"Retest alignment";         break;
+        case DriveCheck::Speed:     title = L"Retest speed";             break;
+        case DriveCheck::Stepper:   title = L"Retest stepper";           break;
+        case DriveCheck::ReadWrite: title = L"Retest read/write"; break;
+        case DriveCheck::Alignment: title = L"Retest alignment";         break;
     }
 
     return title;
@@ -255,8 +260,8 @@ std::wstring DrivePageModel::GetRetestTitle (DriveCheck check)
 std::wstring DrivePageModel::GetRetestText (DriveCheck check, const std::wstring & drive)
 {
     std::wstring  disk = (check == DriveCheck::Speed)     ? L"any formatted disk"
-                       : (check == DriveCheck::Alignment) ? L"a disk that another drive wrote, such as an original commercial disk,"
-                                                          : L"a disk that you don't need";
+                       : (check == DriveCheck::Alignment) ? L"an original commercial disk"
+                                                          : L"a scratch disk";
 
 
 
@@ -331,8 +336,8 @@ void DrivePageModel::AddSingleTestButtons()
 
 
 
-    m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled, DriveButtonGroup::DriveTests, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed test",        isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::ReadWrite,       L"Read/write test",   isEnabled, DriveButtonGroup::DriveTests, true });
     m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled, DriveButtonGroup::DriveTests, true });
     m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });
 }
@@ -458,10 +463,10 @@ std::wstring DrivePageModel::GetCheckName (DriveCheck check)
 
     switch (check)
     {
-        case DriveCheck::Speed:           name = L"Speed";             break;
-        case DriveCheck::Stepper:         name = L"Stepper";           break;
-        case DriveCheck::FormatAndVerify: name = L"Format and verify"; break;
-        case DriveCheck::Alignment:       name = L"Alignment";         break;
+        case DriveCheck::Speed:     name = L"Speed";             break;
+        case DriveCheck::Stepper:   name = L"Stepper";           break;
+        case DriveCheck::ReadWrite: name = L"Read/write"; break;
+        case DriveCheck::Alignment: name = L"Alignment";         break;
     }
 
     return name;

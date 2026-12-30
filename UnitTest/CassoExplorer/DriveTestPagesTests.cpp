@@ -13,6 +13,7 @@
 #include "CassoExplorer/Window/DriveHistoryList.h"
 #include "CassoExplorer/Window/DriveHistoryPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
+#include "CassoExplorer/Window/DriveTestBadge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
@@ -462,7 +463,8 @@ public:
         DxuiKeyEvent             tab;
         std::vector<DriveCheck>  opened;
         std::vector<DriveCheck>  retested;
-        int                      stops = 0;
+        int                      stops       = 0;
+        bool                     isBadgeStop = false;
 
 
 
@@ -481,16 +483,18 @@ public:
 
         while (dynamic_cast<DriveTestTile *> (page.GetFocusedControl()) == nullptr && stops++ < 20)
         {
+            isBadgeStop = isBadgeStop || dynamic_cast<DriveTestBadge *> (page.GetFocusedControl()) != nullptr;
             page.HandleTabKey (tab);
         }
 
+        Assert::IsTrue (isBadgeStop, L"the badge of a drive that isn't verified has a tooltip, so Tab visits it");
         Assert::IsTrue (page.HandleKey (enter));
         Assert::IsTrue (opened.empty(), L"the page isn't replaced while a control handles the key");
 
         page.ApplyPending();
 
         Assert::AreEqual<size_t> (1, opened.size());
-        Assert::IsTrue (DriveCheck::FormatAndVerify == opened[0]);
+        Assert::IsTrue (DriveCheck::ReadWrite == opened[0]);
 
         page.HandleTabKey (tab);
 
@@ -498,7 +502,7 @@ public:
         page.ApplyPending();
 
         Assert::AreEqual<size_t> (1, retested.size());
-        Assert::IsTrue (DriveCheck::FormatAndVerify == retested[0]);
+        Assert::IsTrue (DriveCheck::ReadWrite == retested[0]);
     }
 
 

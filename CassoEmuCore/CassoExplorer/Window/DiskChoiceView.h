@@ -40,8 +40,8 @@ public:
     static constexpr const wchar_t    * kSaveText     = L"Save";
     static constexpr const wchar_t    * kCancelText   = L"Cancel";
     static constexpr const wchar_t    * kWhichText    = L"Which disk is this?";
-    static constexpr const wchar_t    * kNoMatchText  = L"No disk that was read earlier has the same data.";
-    static constexpr const wchar_t    * kTooFewText   = L"This disk has too little readable data to compare with earlier reads.";
+    static constexpr const wchar_t    * kNoMatchText  = L"This disk doesn't match any disk you've tested.";
+    static constexpr const wchar_t    * kTooFewText   = L"Too little of this disk could be read to compare it with your other disks.";
 
     struct Callbacks
     {
@@ -88,7 +88,7 @@ private:
     void  CreateForm     (DxuiScrollPanel & panel, const DiagnosticRun & run, const TestDisk * disk, bool canCancel);
     void  AddButton      (DxuiScrollPanel & panel, size_t index, const wchar_t * label, bool isPrimary, std::function<void()> onClick);
     void  OpenForm       (bool isOpen);
-    void  UpdateSave     ();
+    void  UpdateForm     ();
     void  Save           (const DiskChoice & choice);
     void  SaveForm       ();
 
@@ -100,6 +100,7 @@ private:
     bool                           m_hasEnough      = false;
     DiskChoiceForm                 m_form;
     bool                           m_isFormOpen     = false;
+    bool                           m_hasNote        = false;
     bool                           m_isFocusPending = false;
     DxuiLabel                    * m_caption        = nullptr;
     DxuiLabel                    * m_title          = nullptr;

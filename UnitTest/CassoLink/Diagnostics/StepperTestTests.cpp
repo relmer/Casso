@@ -156,7 +156,7 @@ public:
         Assert::IsTrue (HasFinding (findings, StepFindingKind::DirectionDependent, 65));
         Assert::IsTrue (HasFinding (findings, StepFindingKind::DirectionDependent, 67));
         Assert::AreEqual<size_t> (3, findings.size());
-        Assert::AreEqual (std::string ("Short step at track 16.50"), StepperTest::GetFindingText (findings[0]));
+        Assert::AreEqual (std::string ("Short step at track 16.5"), StepperTest::GetFindingText (findings[0]));
     }
 
 
@@ -264,7 +264,7 @@ public:
         Assert::AreEqual<size_t> (1, findings.size());
         Assert::IsTrue (findings[0].kind == StepFindingKind::MissedStep);
         Assert::AreEqual (43, findings[0].foundPosition);
-        Assert::AreEqual (std::string ("Track 10.50 reads as track 10.75"), StepperTest::GetFindingText (findings[0]));
+        Assert::AreEqual (std::string ("Track 10.5 reads as track 10.75"), StepperTest::GetFindingText (findings[0]));
     }
 
 

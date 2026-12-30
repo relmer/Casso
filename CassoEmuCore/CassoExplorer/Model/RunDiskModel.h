@@ -27,7 +27,7 @@ public:
     static constexpr const wchar_t  * kLabelText     = L"Label";
     static constexpr const wchar_t  * kSaveText      = L"Save label";
     static constexpr const wchar_t  * kReferenceText = L"Reference disk";
-    static constexpr const wchar_t  * kRerunText     = L"Format and verify";
+    static constexpr const wchar_t  * kRerunText     = L"Read/write test";
 
     void  Set (const DiagnosticCatalogData & catalog, const DiagnosticRun & run, const DiskDiagnosis & diagnosis);
 

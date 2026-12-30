@@ -9,6 +9,21 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestBadge::~DriveTestBadge
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveTestBadge::~DriveTestBadge()
+{
+    m_tooltip.HideImmediate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestBadge::Set
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -25,7 +40,28 @@ void DriveTestBadge::Set (const std::wstring & text, DriveBadgeKind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestBadge::SetTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestBadge::SetTip (const std::wstring & tip, DxuiHwndSource * popupHost)
+{
+    m_tip = tip;
+
+    //  Less than the time the window ticks its controls after the pointer moves.
+    m_tooltip.SetDwellOpenMs (kTipDwellMs);
+    m_tooltip.SetPopupHost   (popupHost);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestBadge::Layout
+//
+//  A tip is hidden when the badge may have moved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,6 +70,9 @@ void DriveTestBadge::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
     SetBounds (boundsDip);
 
     m_scaler = scaler;
+
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
+    m_tooltip.HideImmediate();
 }
 
 
@@ -74,22 +113,25 @@ uint32_t DriveTestBadge::GetTint (uint32_t argb, float alpha)
 
 void DriveTestBadge::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    constexpr float  kHalf  = 0.5f;
-    HRESULT          hr     = S_OK;
-    float            x      = (float) m_boundsDip.left;
-    float            y      = (float) m_boundsDip.top;
-    float            w      = (float) (m_boundsDip.right - m_boundsDip.left);
-    float            h      = (float) (m_boundsDip.bottom - m_boundsDip.top);
-    float            radius = h * kHalf;
-    float            edgePx = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
-    uint32_t         color  = (m_kind == DriveBadgeKind::Success) ? DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme) : theme.WarningAccent();
+    constexpr float  kHalf       = 0.5f;
+    constexpr float  kFocusEdges = 2.0f;
+    HRESULT          hr          = S_OK;
+    float            x           = (float) m_boundsDip.left;
+    float            y           = (float) m_boundsDip.top;
+    float            w           = (float) (m_boundsDip.right - m_boundsDip.left);
+    float            h           = (float) (m_boundsDip.bottom - m_boundsDip.top);
+    float            radius      = h * kHalf;
+    float            edgePx      = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
+    uint32_t         color       = (m_kind == DriveBadgeKind::Success) ? DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme) : theme.WarningAccent();
 
 
+
+    m_tooltip.SetTheme (theme);
 
     BAIL_OUT_IF (m_kind == DriveBadgeKind::None, S_OK);
 
     painter.FillRoundedRect    (x, y, w, h, radius, GetTint (color, kFillAlpha));
-    painter.OutlineRoundedRect (x, y, w, h, radius, edgePx, GetTint (color, kEdgeAlpha));
+    painter.OutlineRoundedRect (x, y, w, h, radius, m_isFocused ? kFocusEdges * edgePx : edgePx, m_isFocused ? theme.FocusRing() : GetTint (color, kEdgeAlpha));
 
     hr = text.DrawString (m_text.c_str(), x, y, w, h, theme.Foreground(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
@@ -97,4 +139,74 @@ void DriveTestBadge::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestBadge::OnMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestBadge::OnMouse (const DxuiMouseEvent & ev)
+{
+    RECT  bounds   = GetBounds();
+    bool  isInside = ev.kind != DxuiMouseEventKind::Leave && PtInRect (&bounds, ev.positionDip);
+
+
+
+    if (isInside != m_isHovered)
+    {
+        m_isHovered = isInside;
+
+        ShowTip (isInside);
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestBadge::OnFocusChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestBadge::OnFocusChanged (bool isFocused)
+{
+    m_isFocused = isFocused;
+
+    ShowTip (isFocused);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestBadge::ShowTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestBadge::ShowTip (bool isShown)
+{
+    int64_t  nowMs = (int64_t) GetTickCount64();
+
+
+
+    if (isShown && !m_tip.empty())
+    {
+        m_tooltip.RequestShow (GetBounds(), m_tip, nowMs);
+    }
+    else
+    {
+        m_tooltip.HideImmediate();
+    }
 }

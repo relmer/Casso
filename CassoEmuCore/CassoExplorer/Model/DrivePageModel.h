@@ -24,7 +24,7 @@ enum class DriveAction : Byte
     FullSuite,
     QuickSuite,
     Speed,
-    FormatAndVerify,
+    ReadWrite,
     CaptureTrack,
     Stepper,
     Alignment,
@@ -43,27 +43,27 @@ enum class DriveAction : Byte
 //
 //
 //  A check's newest result about the drive. statusText is the health and the
-//  date. reasonText and nextText are empty for a good result, other than the
-//  speed's. noteText is about the retest, which a result that isn't good has.
-//  tipText has every finding, and is empty when they are all on the tile. A
-//  speed's has the recommended range. A check with no run has no history to
-//  open.
+//  date. reasonText is what the graph doesn't have, and nextText is empty for
+//  a good result. noteText is about the retest, which a result that isn't good
+//  has. tipText has every finding, and is empty when they are all on the tile.
+//  A check with no run has no history to open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveCheckTile
 {
-    DriveCheck    check      = DriveCheck::Speed;
-    std::wstring  name;
-    DriveHealth   health     = DriveHealth::Untested;
-    std::wstring  statusText;
-    std::wstring  reasonText;
-    std::wstring  nextText;
-    std::wstring  noteText;
-    std::wstring  tipText;
-    bool          hasHistory = false;
-    bool          hasRetest  = false;
-    bool          canRetest  = false;
+    DriveCheck       check      = DriveCheck::Speed;
+    std::wstring     name;
+    DriveHealth      health     = DriveHealth::Untested;
+    std::wstring     statusText;
+    std::wstring     reasonText;
+    std::wstring     nextText;
+    std::wstring     noteText;
+    std::wstring     tipText;
+    DriveCheckGraph  graph;
+    bool             hasHistory = false;
+    bool             hasRetest  = false;
+    bool             canRetest  = false;
 };
 
 
@@ -193,14 +193,14 @@ public:
     static std::wstring  GetRetestTitle (DriveCheck check);
     static std::wstring  GetRetestText  (DriveCheck check, const std::wstring & drive);
     static DriveAction   GetAction      (DriveCheck check);
-    static bool          IsErasing      (DriveCheck check) { return check == DriveCheck::Stepper || check == DriveCheck::FormatAndVerify; }
+    static bool          IsErasing      (DriveCheck check) { return check == DriveCheck::Stepper || check == DriveCheck::ReadWrite; }
 
     static bool          IsTestable   (DriveKind kind);
     static std::wstring  GetCheckName (DriveCheck check);
 
 private:
     static constexpr size_t      kCheckCount          = 4;
-    static constexpr DriveCheck  kChecks[kCheckCount] = { DriveCheck::Speed, DriveCheck::Stepper, DriveCheck::FormatAndVerify, DriveCheck::Alignment };
+    static constexpr DriveCheck  kChecks[kCheckCount] = { DriveCheck::Speed, DriveCheck::Stepper, DriveCheck::ReadWrite, DriveCheck::Alignment };
     static constexpr const wchar_t  * kNoTestsText = L"No tests are available for this drive yet.";
     static constexpr const wchar_t  * kErasesNote  = L"Erases the disk in the drive";
 
@@ -224,6 +224,7 @@ private:
     std::array<DriveCheckHistory, kCheckCount>  m_histories;
     bool                                        m_isVerified      = false;
     std::wstring                                m_requirementText;
+    std::wstring                                m_verifyHelpText;
     std::wstring                                m_diagnosisText;
     bool                                        m_isValid         = false;
     bool                                        m_hasTests        = false;

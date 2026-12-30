@@ -76,7 +76,7 @@ std::wstring DriveTestPage::GetTitle (DriveTestKind kind)
     switch (kind)
     {
         case DriveTestKind::Speed:     title = L"Speed test";         break;
-        case DriveTestKind::Verify:    title = L"Format and verify";  break;
+        case DriveTestKind::Verify:    title = L"Read/write test";  break;
         case DriveTestKind::Stepper:   title = L"Stepper test";       break;
         case DriveTestKind::Alignment: title = L"Alignment test";     break;
         case DriveTestKind::Capture:   title = L"Raw track capture";  break;

@@ -88,18 +88,6 @@ public:
     }
 
 
-    TEST_METHOD (Reason_SpeedDetails_HaveTheRangeAndTheOffsetFromItsMidpoint)
-    {
-        std::wstring  range = L"Recommended: 299.5 to 300.5 RPM, midpoint 300.0 RPM.\n";
-
-
-
-        Assert::AreEqual (range + L"This drive is 0.10% slower than the midpoint.", GetReason (MakeSpeed (299.7, kT1)).details);
-        Assert::AreEqual (range + L"This drive is 0.70% faster than the midpoint.", GetReason (MakeSpeed (302.1, kT1)).details);
-        Assert::AreEqual (range + L"This drive's speed is at the midpoint.",        GetReason (MakeSpeed (300.0, kT1)).details);
-    }
-
-
     TEST_METHOD (Reason_Alignment_HasTheOffsetTheDirectionAndTheLimit)
     {
         DriveCheckReason  inward  = GetReason (MakeRun (DriveRunFixtures::MakeAlignment (End::Complete, 0.6, 0.6),   DriveTestKind::Alignment, kT1));
@@ -196,7 +184,7 @@ public:
         catalog.disks.push_back ({ Runs::kDiskA, "Scratch disk 1", false });
         diagnosis = runs.Compare();
 
-        history.Set (DriveCheck::FormatAndVerify, runs.runs[Runs::kDriveV], diagnosis);
+        history.Set (DriveCheck::ReadWrite, runs.runs[Runs::kDriveV], diagnosis);
 
         Assert::AreEqual<size_t> (3, history.GetRuns().size());
         Assert::IsTrue  (history.GetRuns()[0].isDiskFault);

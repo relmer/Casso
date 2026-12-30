@@ -195,6 +195,7 @@ DrivePage::Tile DrivePage::CreateTile (const DriveCheckTile & each)
     tile.card = m_panel->CreateChild<DriveTestTile>();
     tile.card->Set    (each.name, each.statusText, each.health);
     tile.card->SetTip (each.tipText, m_host.GetPopupHost());
+    tile.card->SetDetail (each.graph.valueText.empty() ? each.reasonText : each.graph.valueText);
 
     if (each.hasHistory)
     {
@@ -202,6 +203,15 @@ DrivePage::Tile DrivePage::CreateTile (const DriveCheckTile & each)
 
         AddStop (*tile.card);
     }
+
+    if (each.graph.kind != DriveGraphKind::None)
+    {
+        tile.graph  = m_panel->CreateChild<DriveCheckGraphView>();
+        tile.graphH = DriveCheckGraphView::GetHeightDip (each.graph.kind);
+        tile.graph->Set (each.graph);
+    }
+
+    tile.isTextFirst = each.graph.kind == DriveGraphKind::Tracks;
 
     tile.reason = each.reasonText.empty() ? nullptr : CreateLabel (each.reasonText);
     tile.next   = each.nextText.empty()   ? nullptr : CreateLabel (each.nextText, DxuiTextRole::Muted);
@@ -443,34 +453,44 @@ int DrivePage::PlaceTiles (int left, int right, int top)
 //  DrivePage::PlaceTile
 //
 //
-//  The reason and the next step are under the first line, and the note and the
-//  button are at the bottom of the card. Returns the height the tile needs, or
+//  The graph, the reason, and the next step are under the first line, and the
+//  note and the button are at the bottom of the card. Returns the height the tile needs, or
 //  `height` when that is taller.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DrivePage::PlaceTile (const Tile & tile, int left, int right, int top, int height)
 {
-    int   pad    = ToPx (DriveTestTile::kPadDip);
-    int   gap    = ToPx (kRowGapDip);
-    int   rowH   = ToPx (kRowHeightDip);
-    int   textL  = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
-    int   textR  = right - pad;
-    int   at     = top + pad + ToPx (DriveTestTile::kLineDip);
-    int   textH  = 0;
-    int   action = 0;
+    int                                          pad    = ToPx (DriveTestTile::kPadDip);
+    int                                          gap    = ToPx (kRowGapDip);
+    int                                          rowH   = ToPx (kRowHeightDip);
+    int                                          textL  = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
+    int                                          textR  = right - pad;
+    int                                          at     = top + pad + ToPx (DriveTestTile::kLineDip);
+    int                                          action = 0;
+    std::vector<std::pair<IDxuiControl *, int>>  parts;
 
 
 
+    //  A strip is under its text, and a bar has its value, so its text is
+    //  under it.
     for (DxuiLabel * label : { tile.reason, tile.next })
     {
         if (label != nullptr)
         {
-            textH = GetTextHeightPx (*label, textR - textL);
-
-            m_panel->PlaceChild (*label, RECT { textL, at + gap, textR, at + gap + textH });
-            at += gap + textH;
+            parts.push_back ({ label, GetTextHeightPx (*label, textR - textL) });
         }
+    }
+
+    if (tile.graph != nullptr)
+    {
+        parts.insert (parts.begin() + ((tile.isTextFirst && tile.reason != nullptr) ? 1 : 0), { tile.graph, ToPx (tile.graphH) });
+    }
+
+    for (const auto & [control, partH] : parts)
+    {
+        m_panel->PlaceChild (*control, RECT { textL, at + gap, textR, at + gap + partH });
+        at += gap + partH;
     }
 
     height = (std::max) (height, at - top + pad + (tile.retest != nullptr ? gap + rowH : 0));

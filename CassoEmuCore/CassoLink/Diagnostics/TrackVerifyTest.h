@@ -282,7 +282,7 @@ public:
     static constexpr int           kMaxVolumeNumber     = 254;
 
     Byte         GetTestId      () const override { return kTestId; }
-    std::string  GetDisplayName () const override { return "Format and verify"; }
+    std::string  GetDisplayName () const override { return "Read/write test"; }
     Byte         GetModuleId    () const override { return kModuleId; }
     bool         WritesToDisk   () const override { return true; }
 

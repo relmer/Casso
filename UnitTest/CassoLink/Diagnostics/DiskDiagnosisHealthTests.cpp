@@ -107,7 +107,7 @@ public:
 
         for (const DriveCheckTile & tile : page.GetTiles())
         {
-            if (tile.check == DriveCheck::FormatAndVerify)
+            if (tile.check == DriveCheck::ReadWrite)
             {
                 return tile.health;
             }
@@ -235,12 +235,12 @@ public:
         Assert::IsTrue (Contains (red,   ">Likely bad<"),    L"the disk that failed");
         Assert::IsTrue (Contains (blue,  ">No failures<"),   L"the disk that passed");
 
-        Assert::IsTrue (Contains (red, "To confirm, run format and verify on Red label again."), L"the confirming run");
+        Assert::IsTrue (Contains (red, "To confirm, run the read/write test on Red label again."), L"the confirming run");
         Assert::IsTrue (Contains (red, "Red label in Drive &lt;V&gt; failed at track 17 (sectors 4 and 5)</li>"), L"the failure behind it");
         Assert::IsTrue (Contains (red, "Blue label in Drive &lt;V&gt; passed</li>"), L"the pass behind it");
         Assert::IsTrue (Contains (red, "Failures in this drive"), L"the failures under the disk");
 
-        Assert::IsTrue (Contains (GetPart (html, "<h2>Format and verify</h2>"), ">Good<"), L"the drive's latest result is the other disk's");
+        Assert::IsTrue (Contains (GetPart (html, "<h2>Read/write test</h2>"), ">Good<"), L"the drive's latest result is the other disk's");
         Assert::IsTrue (Contains (html, "<th>Overall health</th><td><span class=\"badge good\">"), L"the drive's health");
     }
 
@@ -258,7 +258,7 @@ public:
 
         html = HealthReport::Build (catalog, catalog.drives[0], runs.runs[kV], 0, kMadeAt, "1.0", runs.Compare());
 
-        Assert::IsTrue (Contains (GetPart (html, "<h3>Drive &lt;V&gt;</h3>"), "To confirm, run format and verify on Blue label or Red label in another drive."), L"the confirming run");
+        Assert::IsTrue (Contains (GetPart (html, "<h3>Drive &lt;V&gt;</h3>"), "To confirm, run the read/write test on Blue label or Red label in another drive."), L"the confirming run");
         Assert::IsTrue (Contains (GetPart (html, "<h3>Red label</h3>"), ">Not the cause<"), L"a disk that failed in it");
 
         runs.Add (kW, kB);
@@ -285,7 +285,7 @@ public:
         runs.Add (kV, kB);
 
         html   = HealthReport::Build (catalog, catalog.drives[0], { runs.runs[kV][0] }, 0, kMadeAt, "1.0", runs.Compare());
-        verify = GetPart (html, "<h2>Format and verify</h2>");
+        verify = GetPart (html, "<h2>Read/write test</h2>");
 
         Assert::IsTrue  (Contains (verify, "559 of 560"), L"the run's results");
         Assert::IsTrue  (Contains (verify, "These failures are the disk's, so they don't count against the drive."), L"the note");
@@ -318,16 +318,16 @@ public:
         verdict.verdict      = DiskVerdict::Undetermined;
         verdict.request.kind = DiskRequestKind::SecondDisk;
 
-        Assert::AreEqual (std::string ("Clean the head, then run format and verify on a second scratch disk."), DiskDiagnosisText::FormatRequest (catalog, verdict));
+        Assert::AreEqual (std::string ("Clean the head, then run the read/write test on a second scratch disk."), DiskDiagnosisText::FormatRequest (catalog, verdict));
 
         verdict.request = { DiskRequestKind::AllInOtherDrive, { kA, kB } };
 
-        Assert::AreEqual (std::string ("To find the cause, run format and verify on Red label and Blue label in another drive."), DiskDiagnosisText::FormatRequest (catalog, verdict));
+        Assert::AreEqual (std::string ("To find the cause, run the read/write test on Red label and Blue label in another drive."), DiskDiagnosisText::FormatRequest (catalog, verdict));
 
         verdict.verdict = DiskVerdict::LikelyBad;
         verdict.request = { DiskRequestKind::OneInOtherDrive, { kA, kB, "gone" } };
 
-        Assert::AreEqual (std::string ("To confirm, run format and verify on Red label, Blue label, or Deleted disk in another drive."), DiskDiagnosisText::FormatRequest (catalog, verdict));
+        Assert::AreEqual (std::string ("To confirm, run the read/write test on Red label, Blue label, or Deleted disk in another drive."), DiskDiagnosisText::FormatRequest (catalog, verdict));
 
         Assert::AreEqual (std::string ("Red label is likely bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::LikelyBad));
         Assert::AreEqual (std::string ("Red label is bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::Bad));

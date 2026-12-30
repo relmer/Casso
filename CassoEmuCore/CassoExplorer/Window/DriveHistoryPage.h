@@ -25,7 +25,7 @@ class DriveHistoryList;
 class DriveHistoryPage : public DriveTestFormPane
 {
 public:
-    static constexpr const wchar_t  * kIntroText = L"Choose a run for its results.";
+    static constexpr const wchar_t  * kIntroText = L"Select a run to see its results.";
 
     DriveHistoryPage (IDriveTestHost & host, DriveTestServices & services);
 

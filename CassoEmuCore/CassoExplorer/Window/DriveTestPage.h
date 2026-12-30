@@ -60,7 +60,7 @@ public:
     void           Start    () { StartTest(); }
     DriveTestKind  GetKind  () const { return m_kind; }
 
-    //  The test's title, such as "Format and verify".
+    //  The test's title, such as "Read/write test".
     static std::wstring  GetTitle (DriveTestKind kind);
 
     //  Whether a test runs on the link, shown or not.

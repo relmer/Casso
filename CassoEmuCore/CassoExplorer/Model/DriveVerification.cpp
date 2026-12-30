@@ -278,6 +278,41 @@ std::vector<std::wstring> DriveVerification::GetRequirementLines (const DriveVer
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveVerification::GetHelpText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveVerification::GetHelpText (const DriveVerificationStatus & status)
+{
+    std::wstring  tests;
+
+
+
+    if (status.IsVerified())
+    {
+        return std::wstring();
+    }
+
+    if (!status.suite.IsPassed())
+    {
+        tests = L"the full suite";
+    }
+
+    if (!status.reference.IsPassed())
+    {
+        tests += (tests.empty() ? L"" : L", then ") + std::wstring (L"the alignment test or a cross-check");
+    }
+
+    return std::format (L"A verified drive has passed the full suite, and either the alignment test or a cross-check. To verify this drive, run {}.{}",
+                        tests, status.suite.IsPassed() ? L"" : L" The quick suite doesn't count.");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveVerification::GetStateText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -297,7 +332,7 @@ std::wstring DriveVerification::GetStateText (const DriveRequirement & requireme
         case DriveRequirementState::Warning:    text = L"warning on " + date;                                              break;
         case DriveRequirementState::Failed:     text = L"failed on " + date;                                               break;
         case DriveRequirementState::Stopped:    text = L"stopped on " + date;                                              break;
-        case DriveRequirementState::LaterFault: text = L"needed, because another test had a warning or failed on " + date; break;
+        case DriveRequirementState::LaterFault: text = L"needed because a test had a warning or failed on " + date;       break;
     }
 
     return text;

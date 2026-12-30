@@ -339,7 +339,7 @@ void ReadTestPage::CreateEnded()
 
     if (hasDamage && m_onVerify)
     {
-        AddFollowUp (L"Format and verify...", false, [this]() { m_onVerify (m_drive.id); });
+        AddFollowUp (L"Read/write test...", false, [this]() { m_onVerify (m_drive.id); });
     }
 
     SetAction (L"Read again", !counts.HasError(), true, [this]() { Restart(); });

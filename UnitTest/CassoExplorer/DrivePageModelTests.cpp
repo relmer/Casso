@@ -85,7 +85,7 @@ public:
         Assert::AreEqual<size_t> (4, model.GetTiles().size());
         Assert::AreEqual (std::wstring (L"Speed"),             model.GetTiles()[0].name);
         Assert::AreEqual (std::wstring (L"Stepper"),           model.GetTiles()[1].name);
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetTiles()[2].name);
+        Assert::AreEqual (std::wstring (L"Read/write"),      model.GetTiles()[2].name);
         Assert::AreEqual (std::wstring (L"Alignment"),         model.GetTiles()[3].name);
 
         for (const DriveCheckTile & tile : model.GetTiles())
@@ -220,8 +220,8 @@ public:
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
         Assert::AreEqual<size_t> (10, model.GetButtons().size());
-        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[2].label);
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[3].label);
+        Assert::AreEqual (std::wstring (L"Speed test"),        model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Read/write test"), model.GetButtons()[3].label);
         Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[4].label);
         Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[5].label);
         Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
@@ -239,7 +239,7 @@ public:
         Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));
         Assert::AreEqual (std::wstring (L"Test this drive"),      DrivePageModel::GetSingleTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Speed));
-        Assert::IsTrue (IsEnabled (model, DriveAction::FormatAndVerify));
+        Assert::IsTrue (IsEnabled (model, DriveAction::ReadWrite));
         Assert::IsTrue (IsEnabled (model, DriveAction::CaptureTrack));
     }
 
@@ -344,12 +344,12 @@ public:
         runs.Add (Runs::kDriveV, Runs::kDiskA, { { 5, 1 } }, FailureCause::Drive);
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::AreEqual (std::wstring (L"Cause not determined.\nClean the head, then run format and verify on a second scratch disk."), model.GetDiagnosisText());
+        Assert::AreEqual (std::wstring (L"Cause not determined.\nClean the head, then run the read/write test on a second scratch disk."), model.GetDiagnosisText());
 
         runs.Add (Runs::kDriveV, Runs::kDiskB, { { 9, 2 } }, FailureCause::Drive);
         model.SetDiagnosis (catalog, runs.Compare());
 
-        Assert::IsTrue (model.GetDiagnosisText().starts_with (L"This drive is likely bad.\nTo confirm, run format and verify on "));
+        Assert::IsTrue (model.GetDiagnosisText().starts_with (L"This drive is likely bad.\nTo confirm, run the read/write test on "));
 
         badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
         badDisk.Add (Runs::kDriveV, Runs::kDiskB);
@@ -417,7 +417,7 @@ public:
 
 
 
-    TEST_METHOD (Set_AGoodVerify_HasOnlyTheStatusOnItsTile)
+    TEST_METHOD (Set_AGoodVerify_HasItsTracksAndNoTip)
     {
         using Runs = DiskRunFixtures;
 
@@ -433,10 +433,9 @@ public:
         model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
 
         Assert::AreEqual (L"Good, " + DriveTestTreeModel::GetLastTestText (runs.runs[Runs::kDriveV]), model.GetTiles()[2].statusText);
-        Assert::IsTrue   (model.GetTiles()[2].reasonText.empty());
-
-        //  A good result's finding isn't on the tile, so it is the tip.
-        Assert::IsFalse  (model.GetTiles()[2].tipText.empty());
+        Assert::IsTrue   (model.GetTiles()[2].graph.kind == DriveGraphKind::Tracks);
+        Assert::AreEqual (std::wstring (L"All 560 sectors passed."), model.GetTiles()[2].reasonText);
+        Assert::IsTrue   (model.GetTiles()[2].tipText.empty(), L"the finding is on the tile");
         Assert::IsTrue   (model.GetTiles()[2].nextText.empty());
         Assert::IsTrue   (model.GetTiles()[2].noteText.empty());
         Assert::IsFalse  (model.GetTiles()[2].hasRetest);
@@ -446,14 +445,14 @@ public:
 
     TEST_METHOD (GetRetestText_HasTheDiskThatTheCheckNeeds)
     {
-        Assert::AreEqual (std::wstring (L"Put a disk that another drive wrote, such as an original commercial disk, in the \"Apple 5.25\" drive, then choose Start.\n\nThe test only reads the disk."),
+        Assert::AreEqual (std::wstring (L"Put an original commercial disk in the \"Apple 5.25\" drive, then choose Start.\n\nThe test only reads the disk."),
                           DrivePageModel::GetRetestText (DriveCheck::Alignment, L"Apple 5.25"));
         Assert::AreEqual (std::wstring (L"Put any formatted disk in the \"Apple 5.25\" drive, then choose Start.\n\nThe test only reads the disk."),
                           DrivePageModel::GetRetestText (DriveCheck::Speed, L"Apple 5.25"));
 
-        for (DriveCheck check : { DriveCheck::Stepper, DriveCheck::FormatAndVerify })
+        for (DriveCheck check : { DriveCheck::Stepper, DriveCheck::ReadWrite })
         {
-            Assert::AreEqual (std::wstring (L"Put a disk that you don't need in the \"Apple 5.25\" drive, then choose Start.\n\nThe test erases the disk."),
+            Assert::AreEqual (std::wstring (L"Put a scratch disk in the \"Apple 5.25\" drive, then choose Start.\n\nThe test erases the disk."),
                               DrivePageModel::GetRetestText (check, L"Apple 5.25"));
         }
     }
@@ -464,7 +463,7 @@ public:
     {
         DrivePageModel         model;
         Computer               computer = MakeComputer();
-        std::set<DriveAction>  erasing  = { DriveAction::FullSuite, DriveAction::QuickSuite, DriveAction::FormatAndVerify, DriveAction::Stepper, DriveAction::SurfaceTest };
+        std::set<DriveAction>  erasing  = { DriveAction::FullSuite, DriveAction::QuickSuite, DriveAction::ReadWrite, DriveAction::Stepper, DriveAction::SurfaceTest };
 
 
 

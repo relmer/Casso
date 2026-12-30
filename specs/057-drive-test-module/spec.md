@@ -254,7 +254,7 @@ and can't be continued. For any other disk with readable data, a
 confirmation states what the disk is, for example "This is a Pascal disk, volume
 APPLE1:", and its default button cancels. For a disk with no readable data, the
 confirmation is "Casso Explorer can't read this disk. It may be unformatted or
-copy-protected. Erase the disk and continue?"
+copy-protected. Erase it and run the test?"
 
 **Why this priority**: The writing tests erase a disk in seconds, and a disk
 left in the drive is the likely mistake.
@@ -873,7 +873,7 @@ under the same disk.
   volume name for DOS 3.3, DOS 3.2, ProDOS, Pascal, and CP/M disks. A disk with
   no readable address field MUST have a confirmation too, with Cancel as the
   default and this text: "Casso Explorer can't read this disk. It may be
-  unformatted or copy-protected. Erase the disk and continue?" A run, including a full suite,
+  unformatted or copy-protected. Erase it and run the test?" A run, including a full suite,
   MUST have at most one confirmation of its disk, except when a later pass finds
   a disk with a recognized format. A disk with a disk ID (FR-037) and no files
   doesn't need confirmation, since a format and verify wrote it and nothing was

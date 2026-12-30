@@ -126,7 +126,7 @@ public:
 
     TEST_METHOD (Header_EachKindHasItsTitle)
     {
-        Assert::AreEqual (L"Format and verify, " + GetNowText(),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
+        Assert::AreEqual (L"Read/write test, " + GetNowText(),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
         Assert::AreEqual (L"Raw track capture, " + GetNowText(), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
         Assert::AreEqual (L"Stepper test, " + GetNowText(),      MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetHeader().title);
     }
@@ -245,7 +245,7 @@ public:
 
 
         Assert::IsTrue (section.kind == RunSectionKind::Verify);
-        Assert::AreEqual (std::wstring (L"Format and verify"), section.heading);
+        Assert::AreEqual (std::wstring (L"Read/write test"), section.heading);
         Assert::IsTrue (section.optionsText.find (L"Pattern: ") == 0);
         Assert::IsTrue (section.optionsText.find (L", neighboring tracks checked") != std::wstring::npos);
         Assert::IsFalse (section.sectors.empty());

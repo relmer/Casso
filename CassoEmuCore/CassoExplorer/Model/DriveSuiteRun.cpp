@@ -936,7 +936,7 @@ std::wstring DriveSuiteRun::GetStepName (const DriveSuiteStep & step, const Driv
         case DriveSuiteStepKind::CheckAndFormat: name = L"Disk check and format of track 0";                                                  break;
         case DriveSuiteStepKind::Speed:          name = std::format (L"Speed, {} seconds", DriveSuite::kSpeedSeconds);                         break;
         case DriveSuiteStepKind::Stepper:        name = (settings.kind == DriveSuiteKind::Quick) ? L"Stepper test, whole tracks" : L"Stepper test";      break;
-        case DriveSuiteStepKind::Verify:         name = L"Format and verify, " + DriveTestPageModel::GetPatternLabels()[step.pattern];          break;
+        case DriveSuiteStepKind::Verify:         name = L"Read/write test, " + DriveTestPageModel::GetPatternLabels()[step.pattern];          break;
         case DriveSuiteStepKind::Leave:          name = L"Leave the disk formatted as " + DriveTestPageModel::GetLeaveFormatName (settings.leave.leaveFormat); break;
     }
 

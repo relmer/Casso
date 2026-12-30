@@ -563,7 +563,7 @@ public:
 
         offCenter.offsetQuarters = -2;
 
-        Assert::AreEqual<std::string> ("Track 17 is centered at track 16.50", QuarterTrackScan::GetFindingText (offCenter));
+        Assert::AreEqual<std::string> ("Track 17 is centered at track 16.5", QuarterTrackScan::GetFindingText (offCenter));
         Assert::IsFalse (QuarterTrackScan::GetFindingText (mismatch).empty());
     }
 

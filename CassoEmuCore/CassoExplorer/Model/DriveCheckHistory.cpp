@@ -116,6 +116,10 @@ bool DriveCheckHistory::TryMakeRun (Byte testId, const DiagnosticRun & run, cons
         outRun.reason.summary = summary.status;
         outRun.reason.details = summary.status;
     }
+    else
+    {
+        outRun.graph = DriveCheckGraphs::Get (*chosen);
+    }
 
     return true;
 }
@@ -210,10 +214,10 @@ Byte DriveCheckHistory::GetTestId (DriveCheck check)
 
     switch (check)
     {
-        case DriveCheck::Speed:           testId = DriveSpeedTest::kTestId;  break;
-        case DriveCheck::Stepper:         testId = StepperTest::kTestId;     break;
-        case DriveCheck::FormatAndVerify: testId = TrackVerifyTest::kTestId; break;
-        case DriveCheck::Alignment:       testId = AlignmentTest::kTestId;   break;
+        case DriveCheck::Speed:     testId = DriveSpeedTest::kTestId;  break;
+        case DriveCheck::Stepper:   testId = StepperTest::kTestId;     break;
+        case DriveCheck::ReadWrite: testId = TrackVerifyTest::kTestId; break;
+        case DriveCheck::Alignment: testId = AlignmentTest::kTestId;   break;
     }
 
     return testId;

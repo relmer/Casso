@@ -691,6 +691,7 @@
     <ClCompile Include="CassoExplorer\Model\ComputerPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DrivePageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveCheckHistory.cpp" />
+    <ClCompile Include="CassoExplorer\Model\DriveCheckGraph.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveCheckReason.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveHistoryRows.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestConnections.cpp" />
@@ -704,6 +705,7 @@
     <ClCompile Include="CassoExplorer\Window\TestDiskPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestTreeEditor.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTestWalk.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveCheckGraphView.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveSpeedGauge.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveCellTips.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTipCharts.cpp" />
@@ -2259,6 +2261,7 @@
     <ClInclude Include="CassoExplorer\Model\ComputerPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DrivePageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveCheckHistory.h" />
+    <ClInclude Include="CassoExplorer\Model\DriveCheckGraph.h" />
     <ClInclude Include="CassoExplorer\Model\DriveCheckReason.h" />
     <ClInclude Include="CassoExplorer\Model\DriveHistoryRows.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestConnections.h" />
@@ -2275,6 +2278,7 @@
     <ClInclude Include="CassoExplorer\Window\IDriveTestPane.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTestServices.h" />
     <ClInclude Include="CassoExplorer\Window\IDriveTestHost.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveCheckGraphView.h" />
     <ClInclude Include="CassoExplorer\Window\DriveSpeedGauge.h" />
     <ClInclude Include="CassoExplorer\Window\DriveCellTips.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTipCharts.h" />

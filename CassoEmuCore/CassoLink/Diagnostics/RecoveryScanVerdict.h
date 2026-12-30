@@ -62,7 +62,7 @@ public:
         std::wstring  value;
     };
 
-    static constexpr const wchar_t  * kSavedText = L"Nothing was written to the disk. The recovered data is saved with the results, so a disk image can be saved now or later.";
+    static constexpr const wchar_t  * kSavedText = L"Nothing was written to the disk. The recovered data is saved with the results, so you can save a disk image now or later.";
 
     static std::wstring      GetHeading    (const RecoveryScanData & data);
     static std::wstring      GetDetail     (const RecoveryScanData & data);

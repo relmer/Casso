@@ -135,7 +135,7 @@ public:
         //  Each format shows its field, so the walk has it.
         page.ShowTest          (DriveTestKind::Verify);
         page.SelectLeaveFormat (DriveTestKind::Verify, VerifyLeaveFormat::ProDos);
-        AssertTabWalk (page, L"Format and verify, leaving a ProDOS disk");
+        AssertTabWalk (page, L"Read/write test, leaving a ProDOS disk");
 
         page.ShowTest          (DriveTestKind::Stepper);
         page.SelectLeaveFormat (DriveTestKind::Stepper, VerifyLeaveFormat::Dos33);

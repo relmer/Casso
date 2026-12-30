@@ -510,11 +510,11 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
 
     if (!hasRun)
     {
-        out += "<h2>Format and verify</h2>\n<p class=\"note\">No completed format and verify test.</p>\n";
+        out += "<h2>Read/write test</h2>\n<p class=\"note\">No completed read/write test.</p>\n";
         BAIL_OUT_IF (true, S_OK);
     }
 
-    AppendSectionHead (out, "Format and verify", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+    AppendSectionHead (out, "Read/write test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = TrackVerifyTest::DecodeSectors (latest.report->results, sectors);
     CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
@@ -1298,7 +1298,7 @@ void HealthReport::AppendReadTest (std::string & out, const Latest & latest, con
 
     if (data.GetCounts().HasError() && HasLaterVerifyPass (*latest.run, runs))
     {
-        out += "<p>This disk later passed format and verify, so the errors were most likely in the old recording and not damage to the disk.</p>\n";
+        out += "<p>This disk later passed the read/write test, so the errors were most likely in the old recording and not damage to the disk.</p>\n";
     }
 
 Error:
@@ -1575,7 +1575,7 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
         switch (run.reports.front().testId)
         {
             case DriveSpeedTest::kTestId:   text = "Speed test";         break;
-            case TrackVerifyTest::kTestId:  text = "Format and verify";  break;
+            case TrackVerifyTest::kTestId:  text = "Read/write test";  break;
             case TrackCaptureTest::kTestId: text = "Raw track capture";  break;
             case StepperTest::kTestId:      text = "Stepper test";       break;
             case AlignmentTest::kTestId:    text = "Alignment test";     break;

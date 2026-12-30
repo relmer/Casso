@@ -90,7 +90,8 @@ void DriveTestHeader::Create (
     if (model.HasBadge())
     {
         m_badge = panel.CreateChild<DriveTestBadge>();
-        m_badge->Set (model.badgeText, model.badgeKind);
+        m_badge->Set    (model.badgeText, model.badgeKind);
+        m_badge->SetTip (model.badgeTip, host.GetPopupHost());
     }
 }
 
@@ -113,6 +114,11 @@ std::vector<IDxuiControl *> DriveTestHeader::GetStops() const
     if (m_link != nullptr)
     {
         stops.push_back (m_link);
+    }
+
+    if (m_badge != nullptr && m_badge->HasTip())
+    {
+        stops.push_back (m_badge);
     }
 
     return stops;

@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoExplorer/Model/RunDrop.h"
+#include "CassoExplorer/Window/DiskChooser.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/SurfaceTest.h"
@@ -918,7 +919,37 @@ public:
         AssertSucceeded (world.store.AddDisk (kC, "Scratch", false));
 
         Assert::IsTrue   (RunDrop::TryGetTarget (world.store.GetCatalog(), world.runs, one, Select (DriveTestNodeKind::DiskSide, kA), target));
-        Assert::AreEqual (std::wstring (L"\"Scratch\" has an ID on it, so its other run also moves to \"Boot disk\"."), RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, one, target));
+        Assert::AreEqual (std::wstring (L"Casso Explorer recognizes \"Scratch\", so its other run also moves to \"Boot disk\"."), RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, one, target));
         Assert::IsTrue   (RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, both, target).empty(), L"no other run moves");
+    }
+
+
+
+
+
+    //  The note is about the disk that is picked, and not every disk it could be.
+    TEST_METHOD (Note_OfARunWithTheDisksId_IsForThePickedDisk)
+    {
+        World                            world;
+        std::string                      first  = world.Read (world.d1, kC, "10:00");
+        std::string                      second = world.Read (world.d2, kC, "11:00");
+        std::string                      other  = world.Read (world.d1, kA, "12:00");
+        const DiagnosticCatalogData    & all    = world.store.GetCatalog();
+
+
+
+        AssertSucceeded (world.store.AddDisk (kC, "Scratch", false));
+
+        for (DiagnosticRun & run : world.runs[world.d1])
+        {
+            run.isDiskPicked = run.id == other;
+        }
+
+        Assert::AreEqual (std::wstring (L"Every run of \"Scratch\" will move."), DiskChooser::GetNote (all, world.runs, { first }, { "", "",  DiskSide::A }), L"a new disk");
+        Assert::AreEqual (std::wstring (L"Every run of \"Scratch\" will move."), DiskChooser::GetNote (all, world.runs, { first }, { kA, "",  DiskSide::A }));
+        Assert::AreEqual (std::wstring (L"Only this run will move."),          DiskChooser::GetNote (all, world.runs, { first }, { kC, "",  DiskSide::B }));
+        Assert::AreEqual (std::wstring (L"Only the selected runs will move."), DiskChooser::GetNote (all, world.runs, { first, second }, { kC, "", DiskSide::B }));
+        Assert::IsTrue   (DiskChooser::GetNote (all, world.runs, { first }, { kC, "", DiskSide::A }).empty(), L"the same disk");
+        Assert::IsTrue   (DiskChooser::GetNote (all, world.runs, { other }, { kC, "", DiskSide::A }).empty(), L"a run whose disk was picked");
     }
 };

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DriveCheckGraph.h"
 #include "CassoExplorer/Model/DriveCheckReason.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 #include "CassoLink/Diagnostics/DiskDiagnosis.h"
@@ -25,7 +26,7 @@ enum class DriveCheck : Byte
 {
     Speed,
     Stepper,
-    FormatAndVerify,
+    ReadWrite,
     Alignment
 };
 
@@ -52,6 +53,7 @@ struct DriveCheckRun
     std::wstring      kindText;
     DriveHealth       health      = DriveHealth {};
     DriveCheckReason  reason;
+    DriveCheckGraph   graph;
     bool              isCounted   = false;
     bool              isCurrent   = false;
     bool              isDiskFault = false;

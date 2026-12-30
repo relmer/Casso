@@ -347,7 +347,7 @@ std::string QuarterTrackScan::GetFindingText (const QuarterTrackFinding & findin
         return "Track 0 read differently at the end of the scan than at the start";
     }
 
-    return std::format ("Track {} is centered at track {:.2f}", finding.track, center);
+    return std::format ("Track {} is centered at track {}", finding.track, center);
 }
 
 

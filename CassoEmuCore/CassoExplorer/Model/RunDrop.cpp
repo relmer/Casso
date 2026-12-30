@@ -169,7 +169,7 @@ std::wstring RunDrop::GetPrompt (
         if (isMoved && total > inDrag)
         {
             others = (total - inDrag == 1) ? L"other run also moves" : std::format (L"other {} runs also move", total - inDrag);
-            text  += std::format (L"{}\"{}\" has an ID on it, so its {} to \"{}\".", text.empty() ? L"" : L"\n\n", TextEncoding::Utf8ToWide (disk->label), others, TextEncoding::Utf8ToWide (target.disk.label));
+            text  += std::format (L"{}Casso Explorer recognizes \"{}\", so its {} to \"{}\".", text.empty() ? L"" : L"\n\n", TextEncoding::Utf8ToWide (disk->label), others, TextEncoding::Utf8ToWide (target.disk.label));
         }
     }
 

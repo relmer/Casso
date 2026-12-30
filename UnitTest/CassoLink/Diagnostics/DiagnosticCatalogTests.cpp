@@ -31,7 +31,7 @@ public:
 
 
         Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (1, "Speed")));
-        Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (2, "Format and verify")));
+        Assert::AreEqual (S_OK, catalog.Add (std::make_shared<FakeDiagnostic> (2, "Read/write test")));
 
         Assert::AreEqual<size_t> (2, catalog.GetAll().size());
         Assert::AreEqual (std::string ("Speed"), catalog.GetAll()[0]->GetDisplayName(), L"order of adding");
@@ -39,7 +39,7 @@ public:
         IAppleDiagnostic *  found = catalog.FindByTestId (2);
 
         Assert::IsNotNull (found);
-        Assert::AreEqual (std::string ("Format and verify"), found->GetDisplayName());
+        Assert::AreEqual (std::string ("Read/write test"), found->GetDisplayName());
         Assert::IsNull (catalog.FindByTestId (3));
     }
 

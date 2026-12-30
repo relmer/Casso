@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DrivePageModel.h"
+#include "CassoExplorer/Window/DriveCheckGraphView.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/DriveTestTile.h"
@@ -73,11 +74,14 @@ private:
     //  A tile and what is on it. A part that the check doesn't have is null.
     struct Tile
     {
-        DriveTestTile  * card   = nullptr;
-        DxuiLabel      * reason = nullptr;
-        DxuiLabel      * next   = nullptr;
-        DxuiLabel      * note   = nullptr;
-        DxuiButton     * retest = nullptr;
+        DriveTestTile        * card        = nullptr;
+        DxuiLabel            * reason      = nullptr;
+        DxuiLabel            * next        = nullptr;
+        DxuiLabel            * note        = nullptr;
+        DxuiButton           * retest      = nullptr;
+        DriveCheckGraphView  * graph       = nullptr;
+        int                    graphH      = 0;
+        bool                   isTextFirst = false;
     };
 
     struct ButtonRow

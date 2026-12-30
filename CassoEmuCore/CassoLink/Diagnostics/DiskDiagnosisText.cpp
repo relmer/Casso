@@ -83,15 +83,15 @@ std::string DiskDiagnosisText::FormatRequest (const DiagnosticCatalogData & cata
             break;
 
         case DiskRequestKind::SameDisk:
-            text = std::format ("{}, run format and verify on {} again.", purpose, Join (labels, "and"));
+            text = std::format ("{}, run the read/write test on {} again.", purpose, Join (labels, "and"));
             break;
 
         case DiskRequestKind::OneInOtherDrive:
-            text = std::format ("{}, run format and verify on {} in another drive.", purpose, Join (labels, "or"));
+            text = std::format ("{}, run the read/write test on {} in another drive.", purpose, Join (labels, "or"));
             break;
 
         case DiskRequestKind::AllInOtherDrive:
-            text = std::format ("{}, run format and verify on {} in another drive.", purpose, Join (labels, "and"));
+            text = std::format ("{}, run the read/write test on {} in another drive.", purpose, Join (labels, "and"));
             break;
     }
 

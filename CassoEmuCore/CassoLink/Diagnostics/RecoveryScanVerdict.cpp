@@ -254,13 +254,13 @@ std::wstring RecoveryScanVerdict::GetEffortText (const RecoveryScanData & data)
 
     if (retries > 0)
     {
-        text = std::format (L"The sectors that failed were read again up to {}.", GetCount (retries, L"time", L"times"));
+        text = std::format (L"Failed sectors were retried up to {}.", GetCount (retries, L"time", L"times"));
     }
 
     if (tracks > 0)
     {
         text += text.empty() ? L"" : L" ";
-        text += std::format (L"{} then read for {}{} turns of the disk{}.", GetCount (tracks, L"track was", L"tracks were"), tracks > 1 ? L"up to " : L"", turns, tracks > 1 ? L" each" : L"");
+        text += std::format (L"{} then read for {}{} revolutions{}.", GetCount (tracks, L"track was", L"tracks were"), tracks > 1 ? L"up to " : L"", turns, tracks > 1 ? L" each" : L"");
     }
 
     return text;
@@ -289,12 +289,12 @@ std::wstring RecoveryScanVerdict::GetSectorText (const RecoveryScanData & data, 
 
     if (hasFail && retries > 0)
     {
-        text += L"\nRead again " + GetCount (retries, L"time", L"times");
+        text += L"\nRetried " + GetCount (retries, L"time", L"times");
     }
 
     if (hasFail && turns > 0)
     {
-        text += std::format (L"\nTrack read for {} turns", turns);
+        text += std::format (L"\nTrack read for {} revolutions", turns);
     }
 
     return text;
@@ -395,7 +395,7 @@ std::wstring RecoveryScanVerdict::GetErrorsText (const RecoveryScanData & data)
 
 
 
-    return counts.unreadable + saved > 0 ? std::format (L"{} recovered, {} so far", GetCount (saved, L"sector", L"sectors"), GetCount (counts.unreadable, L"unreadable sector", L"unreadable sectors")) : L"No unreadable sectors so far";
+    return counts.unreadable + saved > 0 ? std::format (L"{} of {} recovered so far", saved, GetCount (counts.unreadable + saved, L"sector", L"sectors")) : L"No unreadable sectors so far";
 }
 
 

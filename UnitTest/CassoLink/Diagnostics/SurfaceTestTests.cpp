@@ -118,8 +118,8 @@ public:
         Assert::IsTrue (data.verdict == SurfaceVerdict::Unclear);
         Assert::AreEqual (1, data.onceTracks);
         Assert::IsTrue (SurfaceTest::GetRows (data).empty());
-        Assert::AreEqual<std::wstring> (L"Next, run Format and verify on your reference disk, \"Ref\".", SurfaceTest::GetNextText (data, L"Ref"));
-        Assert::AreEqual<std::wstring> (L"Next, run Format and verify on a disk you know is good.",         SurfaceTest::GetNextText (data, L""));
+        Assert::AreEqual<std::wstring> (L"Next, run the read/write test on your reference disk, \"Ref\".", SurfaceTest::GetNextText (data, L"Ref"));
+        Assert::AreEqual<std::wstring> (L"Next, run the read/write test on a disk you know is good.",         SurfaceTest::GetNextText (data, L""));
     }
 
 

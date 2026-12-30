@@ -347,11 +347,11 @@ std::wstring DriveTestPageModel::GetIntroText (DriveTestKind kind) const
             break;
 
         case DriveTestKind::Verify:
-            text = L"Formats every track of the disk and reads every sector back. Use a disk you don't need.";
+            text = L"Formats every track of the disk and reads every sector back. Use a scratch disk.";
             break;
 
         case DriveTestKind::Stepper:
-            text = L"Checks that the head stops on each track. Use a disk you don't need.";
+            text = L"Checks that the head stops on each track. Use a scratch disk.";
             break;
 
         case DriveTestKind::Alignment:
@@ -359,7 +359,7 @@ std::wstring DriveTestPageModel::GetIntroText (DriveTestKind kind) const
             break;
 
         case DriveTestKind::Capture:
-            text = L"Reads one track or quarter track, to examine its raw data. The saved WOZ image contains only that track.";
+            text = L"Saves the raw data from one track or quarter track as a WOZ image.";
             break;
 
         case DriveTestKind::Scan:
@@ -462,8 +462,8 @@ std::wstring DriveTestPageModel::GetRunningText() const
         case DriveTestKind::Stepper:
             tracks    = StepperTest::CountTested (m_stepper.tracks);
             positions = StepperTest::CountTested (m_stepper.positions);
-            text      = positions == 0 ? std::format (L"Whole tracks: {} of {} read",   tracks,    StepperTest::kTrackCount)
-                                       : std::format (L"Quarter tracks: {} of {} read", positions, StepperTest::kPositionCount);
+            text      = positions == 0 ? std::format (L"Whole tracks read: {} of {}",   tracks,    StepperTest::kTrackCount)
+                                       : std::format (L"Quarter tracks read: {} of {}", positions, StepperTest::kPositionCount);
             break;
 
         case DriveTestKind::Alignment:
@@ -1700,7 +1700,7 @@ std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
 
 std::wstring DriveTestPageModel::GetConfirmText() const
 {
-    return std::format (L"Format and verify erases every track of the disk in drive {}. Everything on it will be lost.\n\nErase the disk and test it?", GetSelectedDrive());
+    return std::format (L"The read/write test erases every track of the disk in drive {}. Everything on it will be lost.\n\nErase the disk and test it?", GetSelectedDrive());
 }
 
 
@@ -2006,7 +2006,7 @@ int DriveTestPageModel::GetScannedCount() const
 
 std::wstring DriveTestPageModel::GetPositionText (int position)
 {
-    return std::format (L"{:.2f}", (double) position / QuarterTrackScan::kPositionsPerTrack);
+    return std::format (L"{}", (double) position / QuarterTrackScan::kPositionsPerTrack);
 }
 
 
@@ -2434,7 +2434,7 @@ DriveTestPageModel::AlignmentLines DriveTestPageModel::GetAlignmentLines (const 
 
 std::wstring DriveTestPageModel::GetPromptTitle() const
 {
-    std::wstring  title = L"Format and verify";
+    std::wstring  title = L"Read/write test";
 
 
 

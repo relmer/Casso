@@ -521,7 +521,7 @@ std::string StepperTest::FormatPosition (int position)
         return std::format ("{}", position / kPositionsPerTrack);
     }
 
-    return std::format ("{:.2f}", (double) position / kPositionsPerTrack);
+    return std::format ("{}", (double) position / kPositionsPerTrack);
 }
 
 

@@ -1140,8 +1140,8 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Complete);
         Assert::IsTrue (model.CanSave());
-        Assert::AreEqual (std::wstring (L"Track 17.00 captured"), model.GetStatusText (DriveTestKind::Capture));
-        Assert::AreEqual (std::wstring (L"Track 17.00.woz"), model.GetCaptureFileName());
+        Assert::AreEqual (std::wstring (L"Track 17 captured"), model.GetStatusText (DriveTestKind::Capture));
+        Assert::AreEqual (std::wstring (L"Track 17.woz"), model.GetCaptureFileName());
     }
 
 
@@ -1160,20 +1160,20 @@ public:
         result.goodSectors = 16;
         result.seconds     = 9;
 
-        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\nAll 3 reads of the track match.\nAll 16 sectors were read with no errors.\nThe capture took 9 seconds.",
+        Assert::AreEqual<std::wstring> (L"Track 17 captured: 6400 nibbles, 51024 bits.\nAll 3 reads of the track match.\nAll 16 sectors were read with no errors.\nThe capture took 9 seconds.",
                                         DriveTestPageModel::FormatCaptureSummary (result));
 
         result.matchCount  = 2;
         result.goodSectors = 15;
         result.seconds     = 0;
 
-        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\n2 of the 3 reads of the track match.\n1 of 16 sectors has errors.",
+        Assert::AreEqual<std::wstring> (L"Track 17 captured: 6400 nibbles, 51024 bits.\n2 of the 3 reads of the track match.\n1 of 16 sectors has errors.",
                                         DriveTestPageModel::FormatCaptureSummary (result));
 
         result.matchCount = 1;
         result.hasSectors = false;
 
-        Assert::AreEqual<std::wstring> (L"Track 17.00 captured: 6400 nibbles, 51024 bits.\nThe 3 reads of the track are all different, so the capture may have errors.\nThe track has no standard sectors to check for errors.",
+        Assert::AreEqual<std::wstring> (L"Track 17 captured: 6400 nibbles, 51024 bits.\nThe 3 reads of the track are all different, so the capture may have errors.\nThe track has no standard sectors to check for errors.",
                                         DriveTestPageModel::FormatCaptureSummary (result));
     }
 
@@ -1526,11 +1526,11 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Running);
         Assert::IsTrue (model.GetStepperRun().tracks[3].isTested);
-        Assert::AreEqual (std::wstring (L"Whole tracks: 1 of 35 read"), model.GetStatusText (DriveTestKind::Stepper));
+        Assert::AreEqual (std::wstring (L"Whole tracks read: 1 of 35"), model.GetStatusText (DriveTestKind::Stepper));
 
         model.AddStepReplies ({ MakeStepPosition (12) });
 
-        Assert::AreEqual (std::wstring (L"Quarter tracks: 1 of 140 read"), model.GetStatusText (DriveTestKind::Stepper));
+        Assert::AreEqual (std::wstring (L"Quarter tracks read: 1 of 140"), model.GetStatusText (DriveTestKind::Stepper));
         Assert::IsTrue (model.GetStepperFindingsText().empty(), L"no findings until the test ends");
     }
 
@@ -1597,7 +1597,7 @@ public:
 
         model.SetDriveMap (kBothDrives);
         model.StartVerify();
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetPromptTitle());
+        Assert::AreEqual (std::wstring (L"Read/write test"), model.GetPromptTitle());
 
         model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
         model.StartStepper();

@@ -252,11 +252,13 @@ void DiskChoiceView::CreateForm (DxuiScrollPanel & panel, const DiagnosticRun & 
 {
     DiskChoiceForm::Setup  setup  = { m_host.GetTheme(), m_host.GetHwnd(), m_host.GetTextRenderer(), m_host.GetPopupHost() };
     bool                   isRead = std::any_of (run.reports.begin(), run.reports.end(), [] (const DiagnosticReport & report) { return report.testId == ReadTestData::kTestId; });
-    std::wstring           reason = DiskChooser::GetNote (m_services->store->GetCatalog(), m_services->getRuns(), { run.id });
+    std::wstring           reason;
 
 
 
-    if (reason.empty() && disk == nullptr && isRead && !m_match.IsFound())
+    m_hasNote = !DiskAssignment::ListWholeDisks (m_services->store->GetCatalog(), m_services->getRuns(), { run.id }).empty();
+
+    if (!m_hasNote && disk == nullptr && isRead && !m_match.IsFound())
     {
         reason = m_hasEnough ? kNoMatchText : kTooFewText;
     }
@@ -268,7 +270,7 @@ void DiskChoiceView::CreateForm (DxuiScrollPanel & panel, const DiagnosticRun & 
 
     m_form.Create (panel, setup, m_services->store->GetCatalog(), disk != nullptr ? disk->id : std::string(), [this]()
     {
-        UpdateSave();
+        UpdateForm();
         m_callbacks.onResized();
         m_host.Invalidate();
     });
@@ -280,14 +282,14 @@ void DiskChoiceView::CreateForm (DxuiScrollPanel & panel, const DiagnosticRun & 
         AddButton (panel, 1, kCancelText, false, [this]() { OpenForm (false); });
     }
 
-    if (!reason.empty())
+    if (m_hasNote || !reason.empty())
     {
         m_reason = panel.CreateChild<DxuiLabel>();
         m_reason->SetText     (reason);
         m_reason->SetTextRole (DxuiTextRole::Muted);
     }
 
-    UpdateSave();
+    UpdateForm();
 }
 
 
@@ -388,7 +390,7 @@ int DiskChoiceView::Place (DxuiScrollPanel & panel, int left, int right, int top
 
     top = flow.top + rowH;
 
-    if (m_reason != nullptr)
+    if (m_reason != nullptr && !m_reason->GetText().empty())
     {
         top   += gap;
         height = m_callbacks.measure (*m_reason, right - left);
@@ -477,17 +479,22 @@ void DiskChoiceView::OpenForm (bool isOpen)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskChoiceView::UpdateSave
+//  DiskChoiceView::UpdateForm
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskChoiceView::UpdateSave()
+void DiskChoiceView::UpdateForm()
 {
     DiskChoice  choice;
 
 
 
     m_buttons[0]->SetEnabled (m_form.TryGetChoice (choice));
+
+    if (m_hasNote)
+    {
+        m_reason->SetText (DiskChooser::GetNote (m_services->store->GetCatalog(), m_services->getRuns(), { m_runId }, choice));
+    }
 }
 
 

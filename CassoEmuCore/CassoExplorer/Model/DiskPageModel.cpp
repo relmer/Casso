@@ -260,7 +260,7 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
     }
     else if (isMany && comparison == ReadComparison::Protected)
     {
-        m_detail = L"In two or more drives, whole tracks have no standard data, which is common on copy-protected disks.";
+        m_detail = L"Some tracks have no standard data in two or more drives, which is common on copy-protected disks.";
     }
     else if (isMany && comparison == ReadComparison::Undetermined)
     {

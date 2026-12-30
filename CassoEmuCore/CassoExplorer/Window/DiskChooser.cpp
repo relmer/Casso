@@ -38,25 +38,41 @@ DiskChooser::DiskChooser (ExplorerContext & context, IDriveTestHost & host, Driv
 //
 //  DiskChooser::GetNote
 //
+//  The other side of a disk may not be in the catalog yet, so it is found by
+//  the disk's first side.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DiskChooser::GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds)
+std::wstring DiskChooser::GetNote (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::vector<std::string> & runIds, const DiskChoice & choice)
 {
     std::wstring  labels;
+    std::wstring  text;
+    bool          isOtherSide = false;
 
 
 
     for (const TestDisk * disk : DiskAssignment::ListWholeDisks (catalog, runs, runIds))
     {
-        labels += std::format (L"{}\"{}\"", labels.empty() ? L"" : L" and ", TextEncoding::Utf8ToWide (disk->label));
+        bool  isSameDisk = !choice.diskId.empty() && (disk->id == choice.diskId || DiskAssignment::IsOtherSide (catalog, disk->id, choice.diskId));
+
+        if (!isSameDisk)
+        {
+            labels += std::format (L"{}\"{}\"", labels.empty() ? L"" : L" and ", TextEncoding::Utf8ToWide (disk->label));
+        }
+
+        isOtherSide = isOtherSide || (isSameDisk && disk->side != choice.side);
     }
 
-    if (labels.empty())
+    if (!labels.empty())
     {
-        return std::wstring();
+        text = std::format (L"Every run of {} will move.", labels);
+    }
+    else if (isOtherSide)
+    {
+        text = (runIds.size() == 1) ? L"Only this run will move." : L"Only the selected runs will move.";
     }
 
-    return std::format (L"Every run of {} moves to the disk you choose. {} when you choose the other side of the same disk.", labels, (runIds.size() == 1) ? L"Only this run moves" : L"Only the selected runs move");
+    return text;
 }
 
 
@@ -78,6 +94,7 @@ bool DiskChooser::Choose (const std::vector<std::string> & runIds)
     DiskChoice                     choice;
     bool                           isChosen = false;
     bool                           isFirst  = true;
+    DiskChoiceDialog::NoteFn       getNote;
 
 
 
@@ -95,7 +112,12 @@ bool DiskChooser::Choose (const std::vector<std::string> & runIds)
         isFirst = false;
     }
 
-    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, GetNote (catalog, m_services.getRuns(), runIds), diskId, choice);
+    if (!DiskAssignment::ListWholeDisks (catalog, m_services.getRuns(), runIds).empty())
+    {
+        getNote = [this, &catalog, &runIds] (const DiskChoice & picked) { return GetNote (catalog, m_services.getRuns(), runIds, picked); };
+    }
+
+    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, getNote, diskId, choice);
 
     return isChosen && Apply (runIds, choice);
 }
@@ -136,7 +158,7 @@ void DiskChooser::SetPlannedDisk (DiagnosticRun & run, const std::string & diskI
     {
         label  = TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*disk));
         answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme,
-                                              std::format (L"The disk in the drive doesn't have the same data as the last read of \"{}\". Is it the same disk?", label),
+                                              std::format (L"The data on this disk doesn't match the last read of \"{}\". Is it the same disk?", label),
                                               L"Read test", MB_YESNO | MB_ICONQUESTION, { L"Same disk", L"Different disk" }, -1);
     }
 

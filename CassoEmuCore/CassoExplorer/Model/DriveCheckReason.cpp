@@ -75,42 +75,9 @@ HRESULT DriveCheckReasons::GetSpeed (const DiagnosticReport & report, DriveCheck
         outReason.nextStep = std::format (L"Run the speed test and adjust the drive's speed to between {:.1f} and {:.1f} RPM.", DriveSuite::kTargetLowRpm, DriveSuite::kTargetHighRpm);
     }
 
-    outReason.details = GetSpeedDetails (rpm);
+    outReason.details = outReason.summary;
 
     return S_OK;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveCheckReasons::GetSpeedDetails
-//
-//  The recommended range with its midpoint, then how far the speed is from the
-//  midpoint.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DriveCheckReasons::GetSpeedDetails (double rpm)
-{
-    double        percent = (rpm - DriveSuite::kNominalRpm) / DriveSuite::kNominalRpm * kPercent;
-    std::wstring  offset  = std::format (L"{:.2f}", std::abs (percent));
-    std::wstring  text    = std::format (L"Recommended: {:.1f} to {:.1f} RPM, midpoint {:.1f} RPM.\n", DriveSuite::kTargetLowRpm, DriveSuite::kTargetHighRpm, DriveSuite::kNominalRpm);
-
-
-
-    if (offset == L"0.00")
-    {
-        text += L"This drive's speed is at the midpoint.";
-    }
-    else
-    {
-        text += std::format (L"This drive is {}% {} than the midpoint.", offset, percent < 0 ? L"slower" : L"faster");
-    }
-
-    return text;
 }
 
 
@@ -159,7 +126,7 @@ HRESULT DriveCheckReasons::GetStepper (const DiagnosticReport & report, DriveChe
     else
     {
         outReason.summary  = lines.front();
-        outReason.summary += (lines.size() == 1) ? L"" : (lines.size() == 2) ? L" There is 1 more finding." : std::format (L" There are {} more findings.", lines.size() - 1);
+        outReason.summary += (lines.size() == 1) ? L"" : (lines.size() == 2) ? L" 1 more problem was found." : std::format (L" {} more problems were found.", lines.size() - 1);
         outReason.details  = JoinLines (lines);
         outReason.nextStep = isDisk ? kOtherDisk : kRails;
     }
@@ -300,6 +267,33 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveCheckReasons::GetOtherAlignmentText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveCheckReasons::GetOtherAlignmentText (const AlignmentResult & result)
+{
+    std::vector<std::wstring>  lines;
+
+
+
+    for (const AlignFinding & finding : result.findings)
+    {
+        if (finding.kind != AlignFindingKind::Centering && finding.level != AlignLevel::Green)
+        {
+            lines.push_back (GetFindingText (finding));
+        }
+    }
+
+    return JoinLines (lines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveCheckReasons::GetFindingText
 //
 //
@@ -320,7 +314,7 @@ std::wstring DriveCheckReasons::GetFindingText (const AlignFinding & finding)
     }
     else if (finding.isMeasured && finding.kind == AlignFindingKind::Repeatability)
     {
-        text = std::format (L"The head stops about {:.1f} quarter tracks apart when it moves inward and outward. The limit is {:.1f}.", offset, AlignmentTest::kRepeatLimit);
+        text = std::format (L"The head stops in a different place when it moves inward than when it moves outward, about {:.1f} quarter tracks apart. The limit is {:.1f}.", offset, AlignmentTest::kRepeatLimit);
     }
 
     return text;

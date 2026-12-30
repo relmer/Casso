@@ -109,7 +109,7 @@ public:
 
         for (size_t index = 0; index < patterns.size(); index++)
         {
-            Assert::AreEqual (L"Format and verify, " + patterns[index], steps[3 + index].name);
+            Assert::AreEqual (L"Read/write test, " + patterns[index], steps[3 + index].name);
         }
     }
 

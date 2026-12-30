@@ -177,7 +177,7 @@ public:
         Logger::WriteMessage (screen.c_str());
 
         Assert::IsTrue (screen.find ("Full drive test: step 8 of 8")                != std::string::npos, L"the step");
-        Assert::IsTrue (screen.find ("D1: Format and verify, Alternating")          != std::string::npos, L"the test");
+        Assert::IsTrue (screen.find ("D1: Read/write test, Alternating")          != std::string::npos, L"the test");
         Assert::IsTrue (screen.find ("Passed: stepper test")                        != std::string::npos, L"the history");
     }
 };

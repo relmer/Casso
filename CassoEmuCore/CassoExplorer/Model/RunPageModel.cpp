@@ -108,7 +108,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
         switch (run.reports.front().testId)
         {
             case DriveSpeedTest::kTestId:   what = L"Speed test";         break;
-            case TrackVerifyTest::kTestId:  what = L"Format and verify";  break;
+            case TrackVerifyTest::kTestId:  what = L"Read/write test";  break;
             case TrackCaptureTest::kTestId: what = L"Raw track capture";  break;
             case StepperTest::kTestId:      what = L"Stepper test";       break;
             case AlignmentTest::kTestId:    what = L"Alignment test";     break;
@@ -324,7 +324,7 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
 
 
     section.kind      = RunSectionKind::Verify;
-    section.heading   = L"Format and verify";
+    section.heading   = L"Read/write test";
     section.hasHealth = true;
 
     hr = TrackVerifyTest::DecodeSectors (report.results, section.sectors);

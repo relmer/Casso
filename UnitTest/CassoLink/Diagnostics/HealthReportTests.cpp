@@ -302,7 +302,7 @@ public:
         AssertHas (html, "<span class=\"badge untested\">Untested</span>");
         AssertHas (html, "No other runs.");
         AssertHasNot (html, "Drive speed");
-        AssertHasNot (html, "Format and verify");
+        AssertHasNot (html, "Read/write test");
     }
 
 
@@ -434,7 +434,7 @@ public:
 
 
 
-        AssertHas (html, "<h2>Format and verify</h2>");
+        AssertHas (html, "<h2>Read/write test</h2>");
         AssertHas (html, "<tr><th>Pattern</th><td>Random</td></tr>");
         AssertHas (html, "<tr><th>Neighboring tracks checked</th><td>No</td></tr>");
         AssertHas (html, "<tr><th>Sectors passed</th><td>558 of 560</td></tr>");
@@ -614,9 +614,9 @@ public:
 
 
         AssertHas (html, "No completed speed test.");
-        AssertHas (html, "No completed format and verify test.");
+        AssertHas (html, "No completed read/write test.");
         AssertHas (html, "<th>Overall health</th><td><span class=\"badge untested\">Untested</span></td>");
-        AssertHas (html, "<td>Format and verify</td><td>Failed</td>");
+        AssertHas (html, "<td>Read/write test</td><td>Failed</td>");
     }
 
 
@@ -662,7 +662,7 @@ public:
         std::vector<Byte>  results;
         DiagnosticRun      read   = MakeRun ("r1", "2026-12-10T10:00:00Z", DiagnosticStatus::Complete);
         DiagnosticRun      verify = MakeVerifyRun ("r2", "2026-12-11T10:00:00Z", MakeSectors ({}, VerifyResult::Pass));
-        const char       * passed = "This disk later passed format and verify, so the errors were most likely in the old recording and not damage to the disk.";
+        const char       * passed = "This disk later passed the read/write test, so the errors were most likely in the old recording and not damage to the disk.";
 
 
 

@@ -226,7 +226,7 @@ public:
         AssertLines (DriveVerification::Evaluate ({ MakeSuite (false, kT1), MakeAlignment (false, kT2) }), L"Full suite: warning on Dec 10", L"Alignment: failed on Dec 11");
         AssertLines (DriveVerification::Evaluate ({ stopped, MakeCrossCheck (true, kT3) }), L"Full suite: stopped on Dec 10", L"Cross-check: passed on Dec 12");
         AssertLines (DriveVerification::Evaluate ({ canceled }), L"Full suite: no result yet", L"Alignment or cross-check: not run yet");
-        AssertLines (DriveVerification::Evaluate ({ MakeSuite (true, kT1), quick }), L"Full suite: needed, because another test had a warning or failed on Dec 11", L"Alignment or cross-check: not run yet");
+        AssertLines (DriveVerification::Evaluate ({ MakeSuite (true, kT1), quick }), L"Full suite: needed because a test had a warning or failed on Dec 11", L"Alignment or cross-check: not run yet");
     }
 
 
@@ -483,12 +483,21 @@ public:
 
         Assert::AreEqual (std::wstring (L"Not verified"), model.GetHeader().badgeText);
         Assert::AreEqual (std::wstring (L"Full suite: passed on Dec 10\nAlignment or cross-check: not run yet"), model.GetRequirementText());
+        Assert::AreEqual (std::wstring (L"A verified drive has passed the full suite, and either the alignment test or a cross-check. To verify this drive, run the alignment test or a cross-check."),
+                          model.GetHeader().badgeTip);
+
+        model.Set (drive, &computer, true, {});
+        Assert::IsTrue (model.GetHeader().badgeTip.ends_with (L"run the full suite, then the alignment test or a cross-check. The quick suite doesn't count."));
+
+        model.Set (drive, &computer, true, { MakeAlignment (true, kT1) });
+        Assert::IsTrue (model.GetHeader().badgeTip.ends_with (L"To verify this drive, run the full suite. The quick suite doesn't count."));
 
         model.Set (drive, &computer, true, { MakeSuite (true, kT1), MakeAlignment (true, kT2) });
 
         Assert::AreEqual (std::wstring (L"Verified"), model.GetHeader().badgeText);
         Assert::IsTrue (model.GetHeader().badgeKind == DriveBadgeKind::Success);
         Assert::IsTrue (model.GetRequirementText().empty());
+        Assert::IsTrue (model.GetHeader().badgeTip.empty());
         Assert::IsTrue (model.GetTiles()[3].health == DriveHealth::Good, L"the alignment tile has the latest alignment result");
     }
 };

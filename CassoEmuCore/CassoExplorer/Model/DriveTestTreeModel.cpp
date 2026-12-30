@@ -615,7 +615,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
     switch (testId)
     {
         case DriveSpeedTest::kTestId:   name = L"speed";               break;
-        case TrackVerifyTest::kTestId:  name = L"format and verify";   break;
+        case TrackVerifyTest::kTestId:  name = L"read/write test";   break;
         case QuarterTrackScan::kTestId: name = L"quarter-track scan";  break;
         case TrackCaptureTest::kTestId: name = L"track capture";       break;
         case StepperTest::kTestId:      name = L"stepper test";        break;

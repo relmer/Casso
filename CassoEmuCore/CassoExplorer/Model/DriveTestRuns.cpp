@@ -189,7 +189,7 @@ HRESULT DriveTestRuns::RunVerifyTest (
     spec.passes  = passes;
     spec.pattern = pattern;
 
-    ShowOnApple (host, drive, kAppleLabel, "Format and verify");
+    ShowOnApple (host, drive, kAppleLabel, "Read/write test");
 
     hr = RunVerifyPasses (host, spec, disk, prompt, feed, report, isCanceled, ending);
 

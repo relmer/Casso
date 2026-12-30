@@ -53,7 +53,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | ` The other tracks have no errors.` | ReadTestVerdict.cpp | approved 2026-12-27 |
 | ` On the other tracks, {}`: `On the other tracks, 3 sectors are unreadable and 1 is weak.` | ReadTestVerdict.cpp | approved 2026-12-27 |
 | `These tracks aren't a sign of a bad disk or drive. To test the drive, read a disk that isn't copy-protected.` | ReadTestVerdict.h | approved 2026-12-27 |
-| `In two or more drives, whole tracks have no standard data, which is common on copy-protected disks.` | DiskPageModel.cpp | approved 2026-12-27 |
+| `Some tracks have no standard data in two or more drives, which is common on copy-protected disks.` | DiskPageModel.cpp | awaiting approval |
 
 ## Recovery scan
 
@@ -118,8 +118,8 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `The drive's speed changed from {:.1f} to {:.1f} RPM during the test.` | SurfaceTest.cpp | approved 2026-12-26 |
 | `{} {} had errors only once, so the disk or the drive may be at fault.` | SurfaceTest.cpp | approved 2026-12-26 |
 | `Next, run the full suite on this drive. Test the disk again once the drive passes.` | SurfaceTest.cpp | approved 2026-12-26 |
-| `Next, run Format and verify on your reference disk, "{}".` | SurfaceTest.cpp | approved 2026-12-26 |
-| `Next, run Format and verify on a disk you know is good.` | SurfaceTest.cpp | approved 2026-12-26 |
+| `Next, run the read/write test on your reference disk, "{}".` | SurfaceTest.cpp | approved 2026-12-26 |
+| `Next, run the read/write test on a disk you know is good.` | SurfaceTest.cpp | approved 2026-12-26 |
 | `This drive isn't verified, so the errors may be the drive's fault and not the disk's.` | SurfaceTest.cpp | approved 2026-12-26 |
 | `Steps` | RunPageModel.cpp | approved 2026-12-26 |
 | `Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the test again.` | DriveSuiteRun.cpp | approved 2026-12-26 |
@@ -146,31 +146,41 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Test this drive`, `Test the disk in this drive`, `Other tools`, headings | DrivePageModel.cpp | awaiting approval |
 | `These tests are destructive, use a scratch disk:`, `Non-destructive, read-only tests:`, labels above the buttons | DrivePage.h | approved 2026-12-29 |
 | `{:.1f} RPM, which is too {fast or slow}. The {upper or lower} limit is {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
-| `Recommended: {:.1f} to {:.1f} RPM, midpoint {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
-| `This drive is {:.2f}% {slower or faster} than the midpoint.`, `This drive's speed is at the midpoint.` | DriveCheckReason.cpp | awaiting approval |
+| `{:.1f} RPM, {:.2f}% {slow or fast}`, `{:.1f} RPM`, over the marker of the speed bar | DriveCheckGraph.cpp | awaiting approval |
+| `{:.1f} quarter tracks {inward or outward}`, `Centered`, over the marker of the alignment bar | DriveCheckGraph.cpp | awaiting approval |
+| `Outward`, `Inward`, the ends of the alignment bar | DriveCheckGraph.cpp | awaiting approval |
+| `Track 0`, the start of the track strip | DriveCheckGraphView.cpp | awaiting approval |
+| `Read/write`, tile, and `Read/write test`, button and titles, in place of `Format and verify` | DrivePageModel.cpp and others | approved 2026-12-29 |
+| `Speed test`, button | DrivePageModel.cpp | approved 2026-12-30 |
+| `This is {disk}. Erase it and run the test?`, where the disk is `a DOS 3.3 disk, volume {}`, `a 13-sector DOS 3.2 disk`, `a ProDOS disk, /{}`, `an Apple Pascal disk, {}:`, or `a CP/M disk` | DiskCheck.cpp | approved 2026-12-30 |
+| `This disk has data on it, but Casso Explorer doesn't recognize the format. Erase it and run the test?` | DiskCheck.cpp | approved 2026-12-30 |
+| `Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?` | DiskCheck.cpp | approved 2026-12-30 |
+| `This is {the CassoLink disk, the DOS 3.3 System Master, or the ProDOS User's Disk (/USERS.DISK)}, so Casso Explorer won't erase it. Use a scratch disk.` | DiskCheck.cpp | approved 2026-12-30 |
+| `This disk is write-protected. Remove the write-protect tab or use a different disk.` | DiskCheck.cpp | approved 2026-12-30 |
 | `Run the speed test and adjust the drive's speed to between {:.1f} and {:.1f} RPM.` | DriveCheckReason.cpp | awaiting approval |
 | `{} of {} sectors failed, on {tracks}.` | DriveCheckReason.cpp | awaiting approval |
 | `{} {sector or sectors} failed on one pass and passed on a later one, on {tracks}.` | DriveCheckReason.cpp | awaiting approval |
 | `All {} sectors passed.` | DriveCheckReason.cpp | awaiting approval |
 | `The head is about {:.1f} quarter tracks too far {inward or outward}. The limit is {:.1f}.` | DriveCheckReason.cpp | awaiting approval |
-| `The head stops about {:.1f} quarter tracks apart when it moves inward and outward. The limit is {:.1f}.` | DriveCheckReason.cpp | awaiting approval |
-| ` There is 1 more finding.`, ` There are {} more findings.` | DriveCheckReason.cpp | awaiting approval |
+| `The head stops in a different place when it moves inward than when it moves outward, about {:.1f} quarter tracks apart. The limit is {:.1f}.` | DriveCheckReason.cpp | approved 2026-12-30 |
+| ` 1 more problem was found.`, ` {} more problems were found.` | DriveCheckReason.cpp | approved 2026-12-30 |
 | `Run this test on another disk, to see whether the disk is the cause.` | DriveCheckReason.h | awaiting approval |
 | `Run this test on the same disk in another drive, to see whether the disk is the cause.` | DriveCheckReason.h | awaiting approval |
 | `Clean the rails that the head moves on, then run this test again.` | DriveCheckReason.h | awaiting approval |
 | `{} of the last {} runs had a warning or failed.` | DriveCheckHistory.cpp | awaiting approval |
 | `Retest`, `Erases the disk in the drive` | DrivePage.h, DrivePageModel.h | awaiting approval |
-| `Retest speed`, `Retest stepper`, `Retest format and verify`, `Retest alignment`, titles | DrivePageModel.cpp | awaiting approval |
-| `Put {disk} in the "{drive}" drive, then choose Start.`, where the disk is `any formatted disk`, `a disk that you don't need`, or `a disk that another drive wrote, such as an original commercial disk,` | DrivePageModel.cpp | awaiting approval |
+| `Retest speed`, `Retest stepper`, `Retest read/write`, `Retest alignment`, titles | DrivePageModel.cpp | awaiting approval |
+| `Put {disk} in the "{drive}" drive, then choose Start.`, where the disk is `any formatted disk`, `a scratch disk`, or `an original commercial disk` | DrivePageModel.cpp | approved 2026-12-30 |
 | `The test erases the disk.`, `The test only reads the disk.` | DrivePageModel.cpp | awaiting approval |
-| `Full suite: `, `Alignment: `, `Cross-check: `, `Alignment or cross-check: `, each followed by `not run yet`, `no result yet`, `passed on {date}`, `warning on {date}`, `failed on {date}`, `stopped on {date}`, or `needed, because another test had a warning or failed on {date}` | DriveVerification.cpp | awaiting approval |
+| `Full suite: `, `Alignment: `, `Cross-check: `, `Alignment or cross-check: `, each followed by `not run yet`, `no result yet`, `passed on {date}`, `warning on {date}`, `failed on {date}`, `stopped on {date}`, or `needed because a test had a warning or failed on {date}` | DriveVerification.cpp | approved 2026-12-30 |
+| `A verified drive has passed the full suite, and either the alignment test or a cross-check. To verify this drive, run {the full suite}{, then }{the alignment test or a cross-check}.`, then ` The quick suite doesn't count.` when the full suite is needed; the tooltip of `Not verified` | DriveVerification.cpp | awaiting approval |
 
 ## Test history page
 
 | String | File | Status |
 |---|---|---|
 | `{test} runs: {drive}`, the title | DriveHistoryPage.cpp | awaiting approval |
-| `Runs`, `Choose a run for its results.` | DriveHistoryList.cpp, DriveHistoryPage.h | awaiting approval |
+| `Runs`, `Select a run to see its results.` | DriveHistoryList.cpp, DriveHistoryPage.h | approved 2026-12-30 |
 | `Current result.`, `No result`, `Unknown disk` | DriveHistoryRows.h | awaiting approval |
 | `Not counted, because the disk was the cause.` | DriveHistoryRows.h | awaiting approval |
 
@@ -184,11 +194,11 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Test complete: {:.1f} RPM (average over the last 10 seconds)` | DriveTestPageModel.cpp | awaiting approval |
 | `You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds.` | DriveTestPageModel.cpp | awaiting approval |
 | `Put a formatted disk in the drive, then choose Start. Adjust the speed until the reading stays between {:.1f} and {:.1f} RPM.` | DriveTestPageModel.cpp | awaiting approval |
-| `Checks that the head stops on each track. Use a disk you don't need.` | DriveTestPageModel.cpp | awaiting approval |
-| `Formats every track of the disk and reads every sector back. Use a disk you don't need.` | DriveTestPageModel.cpp | awaiting approval |
+| `Checks that the head stops on each track. Use a scratch disk.` | DriveTestPageModel.cpp | approved 2026-12-30 |
+| `Formats every track of the disk and reads every sector back. Use a scratch disk.` | DriveTestPageModel.cpp | approved 2026-12-30 |
 | `Use a commercial disk without copy protection. The alignment test only reads it.` | DriveTestPageModel.cpp | awaiting approval |
-| `Reads one track or quarter track, to examine its raw data. The saved WOZ image contains only that track.` | DriveTestPageModel.cpp | awaiting approval |
-| `Tracks read: {} of {}`, `Whole tracks: {} of {} read`, `Quarter tracks: {} of {} read` | DriveTestPageModel.cpp | awaiting approval |
+| `Saves the raw data from one track or quarter track as a WOZ image.` | DriveTestPageModel.cpp | approved 2026-12-30 |
+| `Tracks read: {} of {}`, `Whole tracks read: {} of {}`, `Quarter tracks read: {} of {}` | DriveTestPageModel.cpp | approved 2026-12-30 |
 | `{Writing or Reading} track {}, pass {} of {}` | DriveTestPageModel.cpp | awaiting approval |
 | `Formatting the disk as {}, track {} of {}` | DriveTestPageModel.cpp | awaiting approval |
 | `This {model or computer} has no 5.25-inch drive to test.` | DriveTestPageModel.cpp | awaiting approval |
@@ -209,7 +219,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Sort by latest test`, `Sort by name` | DriveTestTreeActions.cpp | awaiting approval |
 | `Swap sides`, `Change to side A`, `Change to side B` | DriveTestTreeActions.cpp | awaiting approval |
 | `Delete these {} runs? This can't be undone.` | DriveTestTreeActions.cpp | awaiting approval |
-| `"{}" has an ID on it, so its {other run also moves or other {} runs also move} to "{}".`, with `Move` and `Cancel` | RunDrop.cpp | awaiting approval |
+| `Casso Explorer recognizes "{}", so its {other run also moves or other {} runs also move} to "{}".`, with `Move` and `Cancel` | RunDrop.cpp | awaiting approval |
 
 ## Disk and read pages, after the walk
 
@@ -217,26 +227,26 @@ approval before a merge to master. `{}` is a value filled in at run time.
 |---|---|---|
 | `Is this disk "{}"?`, `Is this disk "{}", side {A or B}?`, with `Yes` and `No` | DiskChoiceView.cpp | awaiting approval |
 | `{} of {} sectors match the last read of that disk.`, `The volume name is the same, and {} of {} sectors match the last read of that disk.` | DiskChoiceView.cpp | awaiting approval |
-| `No disk that was read earlier has the same data.`, `This disk has too little readable data to compare with earlier reads.` | DiskChoiceView.h | awaiting approval |
+| `This disk doesn't match any disk you've tested.`, `Too little of this disk could be read to compare it with your other disks.` | DiskChoiceView.h | approved 2026-12-30 |
 | `New disk`, `Name`, `Side A`, `Side B`, `Save` | DiskChoiceForm.cpp, DiskChoiceView.h | awaiting approval |
-| `Every run of {"disk" and "disk"} moves to the disk you choose. {Only this run moves or Only the selected runs move} when you choose the other side of the same disk.` | DiskChooser.cpp | awaiting approval |
-| `The disk in the drive doesn't have the same data as the last read of "{}". Is it the same disk?`, with `Same disk` and `Different disk` | DiskChooser.cpp | awaiting approval |
+| `Every run of {"disk" and "disk"} will move.`, or for the other side of the same disk `Only this run will move.` or `Only the selected runs will move.` | DiskChooser.cpp | approved 2026-12-30 |
+| `The data on this disk doesn't match the last read of "{}". Is it the same disk?`, with `Same disk` and `Different disk` | DiskChooser.cpp | approved 2026-12-30 |
 | `The disk in the drive is "{}", not "{}". The results are saved under "{}".` | DiskReadPage.cpp | awaiting approval |
 | `Read this disk again in:`, `Read this disk again in {drive}:` | TestDiskPage.cpp | awaiting approval |
 | `Disk`, `Grid`, the two views of a result | ReadTestView.cpp | awaiting approval |
 | `Read again`, `Scan again` | ReadTestPage.cpp, RecoveryScanPage.cpp | awaiting approval |
-| `These results may not be valid, because copy protection is often designed to cause read errors.`, then ` In both drives, whole tracks have no standard data.` | ReadTestVerdict.cpp | awaiting approval |
-| `The errors are in a line across the tracks.` | ReadTestVerdict.cpp | awaiting approval |
+| `These results may not be valid, because copy protection is often designed to cause read errors.`, then ` Some tracks have no standard data in either drive.` | ReadTestVerdict.cpp | approved 2026-12-30 |
+| `The errors line up across the tracks, so the disk may be scratched or creased.` | ReadTestVerdict.cpp | approved 2026-12-30 |
 | `Errors on {tracks}`, where the tracks can be `every other track from {} to {}` | ReadTestVerdict.cpp | awaiting approval |
 | `{} unreadable {sector or sectors}`, `{} weak {sector or sectors}`, labels in the picture | ReadTestVerdict.cpp | awaiting approval |
-| `Save a disk image first. Then run format and verify, which erases the disk, to find out whether it can be used again.` | ReadTestVerdict.cpp | awaiting approval |
-| `{} recovered, {} so far` | RecoveryScanVerdict.cpp | awaiting approval |
-| `The sectors that failed were read again up to {} {time or times}.` | RecoveryScanVerdict.cpp | awaiting approval |
-| `1 track was then read for {} turns of the disk.`, `{} tracks were then read for up to {} turns of the disk each.` | RecoveryScanVerdict.cpp | awaiting approval |
-| `Nothing was written to the disk. The recovered data is saved with the results, so a disk image can be saved now or later.` | RecoveryScanVerdict.h | awaiting approval |
+| `Save a disk image first. Then run the read/write test to see if the disk can be reused. The test erases the disk.` | ReadTestVerdict.cpp | approved 2026-12-30 |
+| `{} of {} {sector or sectors} recovered so far` | RecoveryScanVerdict.cpp | approved 2026-12-30 |
+| `Failed sectors were retried up to {} {time or times}.` | RecoveryScanVerdict.cpp | approved 2026-12-30 |
+| `1 track was then read for {} revolutions.`, `{} tracks were then read for up to {} revolutions each.` | RecoveryScanVerdict.cpp | approved 2026-12-30 |
+| `Nothing was written to the disk. The recovered data is saved with the results, so you can save a disk image now or later.` | RecoveryScanVerdict.h | approved 2026-12-30 |
 | `Save disk image...`, `Show "{file}" in its folder` | DiskImageSaver.cpp | awaiting approval |
 | `{counts} so far`, `No retries so far` | ReadTestRun.cpp | awaiting approval |
-| `Read again {} {time or times}`, `Track read for {} turns`, lines of a sector's tooltip | ReadTestView.cpp | awaiting approval |
-| `Each drive formats a scratch disk and the other drive reads it, which finds a drive that is off center when neither disk is a commercial one.` | CrossCheckPage.cpp | awaiting approval |
+| `Retried {} {time or times}`, `Track read for {} revolutions`, lines of a sector's tooltip | ReadTestView.cpp | approved 2026-12-30 |
+| `Each drive formats a scratch disk, and the other drive reads it. Use this to check alignment when you don't have a commercial disk.` | CrossCheckPage.cpp | approved 2026-12-30 |
 | `Erases the disk in the "{}" drive`, on the cross-check page | CrossCheckPage.cpp | awaiting approval |
 | `Move the disk to the "{}" drive, with the same side up, then choose Continue.` | CrossCheck.cpp | awaiting approval |
