@@ -147,9 +147,9 @@ public:
     const std::vector<AddedSymbol>  & GetAddedSymbols    () const { return m_addedSymbols; }
 
     //  The Pascal listings loaded from host files, for the debug project.
-    void                              NotePascalListing    (const std::wstring & path, ProjectLevel level);
-    void                              ForgetPascalListing  (const std::wstring & path);
-    const std::vector<PascalListingLoad>  & GetPascalListings () const { return m_pascalListings; }
+    void                                    NotePascalListing   (const std::wstring & path, ProjectLevel level);
+    void                                    ForgetPascalListing (const std::wstring & path);
+    const std::vector<PascalListingLoad>  & GetPascalListings   () const { return m_pascalListings; }
 
     //  The checks and the debug file for the panes' session, copied only
     //  when the files' revision changed.

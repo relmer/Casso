@@ -45,7 +45,7 @@ public:
     static std::wstring  GetZoomResetTip ();
 
     //  What a step goes by, on the status bar and on the Debug menu.
-    static std::wstring  GetStepText     (StepUnit unit);
+    static std::wstring     GetStepText     (StepUnit unit);
     static const wchar_t  * GetStepUnitName (StepUnit unit);
 
     //  The emulator's speed as its menu writes it: 1x, 2x or Maximum.

@@ -32,8 +32,8 @@ public:
     void  BeginVariant  ();
     void  EndVariants   ();
 
-    int                        GetSize  () const { return m_at.word + (m_at.bit > 0 ? 1 : 0); }
-    std::vector<PascalField>   TakeFields () { return std::move (m_fields); }
+    int                       GetSize    () const { return m_at.word + (m_at.bit > 0 ? 1 : 0); }
+    std::vector<PascalField>  TakeFields () { return std::move (m_fields); }
 
 private:
 

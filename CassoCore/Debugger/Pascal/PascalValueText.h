@@ -73,11 +73,11 @@ private:
     static std::string  FormatRecord  (const PascalTypes & types, const PascalType & type, std::span<const Word> value);
     static std::string  FormatPart    (const PascalTypes & types, const PascalPart & part, std::span<const Word> value);
 
-    static bool  TryParseReal   (std::string_view text, Words & ioValue);
-    static bool  TryParseLong   (const PascalType & type, std::string_view text, Words & ioValue);
-    static bool  TryParseQuoted (std::string_view text, std::string & outChars);
-    static bool  TryParseSet    (const PascalTypes & types, const PascalType & type, std::string_view text, Words & ioValue);
-    static bool  TryParseChars  (const PascalTypes & types, int type, std::string_view text, Words & ioValue);
-    static bool  TryParsePointer (std::string_view text, Words & ioValue);
-    static std::string_view  Trim (std::string_view text);
+    static bool              TryParseReal    (std::string_view text, Words & ioValue);
+    static bool              TryParseLong    (const PascalType & type, std::string_view text, Words & ioValue);
+    static bool              TryParseQuoted  (std::string_view text, std::string & outChars);
+    static bool              TryParseSet     (const PascalTypes & types, const PascalType & type, std::string_view text, Words & ioValue);
+    static bool              TryParseChars   (const PascalTypes & types, int type, std::string_view text, Words & ioValue);
+    static bool              TryParsePointer (std::string_view text, Words & ioValue);
+    static std::string_view  Trim            (std::string_view text);
 };

@@ -344,9 +344,9 @@ protected:
     void                      FocusPaneForTest       (const std::wstring & pane)       { FocusPane (pane); }
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
-    Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+    Cc65NoticeInfobar    * GetCc65NoticeForTest   () const { return m_cc65Notice.get(); }
     PascalNoticeInfobar  * GetPascalNoticeForTest () const { return m_pascalNotice.get(); }
-    TraceSavedInfobar  * GetTraceSavedForTest () const { return m_traceSaved.get(); }
+    TraceSavedInfobar    * GetTraceSavedForTest   () const { return m_traceSaved.get(); }
 
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }

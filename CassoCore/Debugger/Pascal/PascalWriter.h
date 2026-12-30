@@ -95,29 +95,29 @@ private:
     void   WriteAssembly     (int procedure, int indent);
     void   FillRanges        (int procedure, size_t first);
 
-    void   WriteBody         (const std::vector<Statement> & body, int indent);
-    void   WriteStatement    (const Statement & statement, int indent, const std::string & before, const std::string & after);
-    void   WriteNested       (const std::vector<Statement> & body, int indent, const std::string & after);
-    void   WriteIf           (const Statement & statement, int indent, const std::string & before, const std::string & after);
-    void   WriteCase         (const Statement & statement, int indent, const std::string & before, const std::string & after);
-    std::string  GetHeader   (const Statement & statement);
-    bool   SetOptions        (const Statement & statement, int indent);
-    void   SetOption         (Option option, const PascalOptionUse & use, int indent);
+    void         WriteBody      (const std::vector<Statement> & body, int indent);
+    void         WriteStatement (const Statement & statement, int indent, const std::string & before, const std::string & after);
+    void         WriteNested    (const std::vector<Statement> & body, int indent, const std::string & after);
+    void         WriteIf        (const Statement & statement, int indent, const std::string & before, const std::string & after);
+    void         WriteCase      (const Statement & statement, int indent, const std::string & before, const std::string & after);
+    std::string  GetHeader      (const Statement & statement);
+    bool         SetOptions     (const Statement & statement, int indent);
+    void         SetOption      (Option option, const PascalOptionUse & use, int indent);
 
-    int    AddLine           (int indent, const std::string & text);
-    static std::vector<std::string>  Wrap (int indent, const std::string & text, int width);
-    static std::vector<std::string>  Wrap (int indent, const std::string & text, int width, size_t count);
-    void   InsertLine        (int line, int indent, const std::string & text);
-    int    AddCode           (int indent, const std::string & text, int first, int end, bool isStart = true);
-    void   AddRange          (int line, int first, int end, bool isStart);
+    int                              AddLine    (int indent, const std::string & text);
+    static std::vector<std::string>  Wrap       (int indent, const std::string & text, int width);
+    static std::vector<std::string>  Wrap       (int indent, const std::string & text, int width, size_t count);
+    void                             InsertLine (int line, int indent, const std::string & text);
+    int                              AddCode    (int indent, const std::string & text, int first, int end, bool isStart = true);
+    void                             AddRange   (int line, int first, int end, bool isStart);
 
-    void   FindGlobals       ();
-    void   FindUsers         (std::map<int, std::set<int>> & outUsers) const;
-    void   FindCalls         (int procedure, std::set<int> & outCalled) const;
-    int    FindFirstNested   (int procedure) const;
-    std::vector<int>  GetChildren (int parent) const;
-    bool   IsUnit            (int procedure) const { return procedure != m_program && m_tree.procedures[(size_t) procedure].unit == procedure; }
-    void   FindTypes         (int type, std::set<int> & outTypes) const;
+    void              FindGlobals     ();
+    void              FindUsers       (std::map<int, std::set<int>> & outUsers) const;
+    void              FindCalls       (int procedure, std::set<int> & outCalled) const;
+    int               FindFirstNested (int procedure) const;
+    std::vector<int>  GetChildren     (int parent) const;
+    bool              IsUnit          (int procedure) const { return procedure != m_program && m_tree.procedures[(size_t) procedure].unit == procedure; }
+    void              FindTypes       (int type, std::set<int> & outTypes) const;
 
     static bool  IsSimple    (const Statement & statement);
     static bool  IsOpen      (const std::vector<Statement> & body);      // it ends with an IF an ELSE would go with

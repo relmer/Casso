@@ -65,15 +65,15 @@ public:
     std::vector<std::string>  GetRemoval  (size_t choice) const;
 
 private:
-    void                 Add     (int scope, const std::string & key);
-    void                 Add     (const UserLabel & label, const std::string & target);
-    void                 AddProcedure (int scope);
-    std::string          GetDecompiled (const PascalLabelChoice & choice, bool isType) const;
-    std::string          GetDecompiledTarget (const PascalLabelChoice & choice) const;
-    UserLabel            Make    (size_t choice, const std::string & identifier, const std::string & type) const;
+    void         Add                 (int scope, const std::string & key);
+    void         Add                 (const UserLabel & label, const std::string & target);
+    void         AddProcedure        (int scope);
+    std::string  GetDecompiled       (const PascalLabelChoice & choice, bool isType) const;
+    std::string  GetDecompiledTarget (const PascalLabelChoice & choice) const;
+    UserLabel    Make                (size_t choice, const std::string & identifier, const std::string & type) const;
 
-    static std::string   GetLine (const PascalSource & source, int line);
-    static bool          IsListed (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);
+    static std::string                          GetLine    (const PascalSource & source, int line);
+    static bool                                 IsListed   (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);
     static std::shared_ptr<const PascalSource>  FindSource (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);
 
     std::shared_ptr<const PascalSource>  m_source;

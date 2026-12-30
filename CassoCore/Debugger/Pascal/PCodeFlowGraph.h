@@ -53,10 +53,10 @@ public:
     //  `last` is the procedure's return, or null.
     void                             Build      (const std::vector<PCodeLine> & lines, const PCodeLine * last);
 
-    const std::vector<PCodeBlock>  & GetBlocks  () const { return m_blocks; }
-    Problem                          GetProblem () const { return m_problem; }
+    const std::vector<PCodeBlock>  & GetBlocks        () const { return m_blocks; }
+    Problem                          GetProblem       () const { return m_problem; }
     int                              GetProblemOffset () const { return m_problemOffset; }
-    bool                             IsTarget   (int offset) const { return m_targets.contains (offset); }
+    bool                             IsTarget         (int offset) const { return m_targets.contains (offset); }
 
     //  The offset of the return.
     int                              GetReturn  () const { return m_return; }

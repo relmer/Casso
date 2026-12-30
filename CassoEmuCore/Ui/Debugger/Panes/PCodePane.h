@@ -78,16 +78,16 @@ public:
 private:
     static constexpr int  kHeadingDip = 20;
 
-    void                                       ReadLines      (const DebuggerViewSnapshot & snapshot);
-    void                                       SetHeading     (const PascalFrameView * frame, const PascalSegmentView * segment);
-    void                                       GoToSource     (int row);
-    int                                        FindRow        (int offset) const;
-    void                                       ShowRows       (const DebuggerViewSnapshot & snapshot);
-    void                                       SetHoverRow    (int row);
-    void                                       ComeForward    (const DebuggerViewSnapshot & snapshot);
-    int                                        GetGutterRowAt (POINT clientPx) const;
-    PascalPosition                             GetPosition    (int row) const;
-    const DebuggerViewSnapshot::BreakpointLine * FindBreakpoint (const DebuggerViewSnapshot & snapshot, int row) const;
+    void                                          ReadLines      (const DebuggerViewSnapshot & snapshot);
+    void                                          SetHeading     (const PascalFrameView * frame, const PascalSegmentView * segment);
+    void                                          GoToSource     (int row);
+    int                                           FindRow        (int offset) const;
+    void                                          ShowRows       (const DebuggerViewSnapshot & snapshot);
+    void                                          SetHoverRow    (int row);
+    void                                          ComeForward    (const DebuggerViewSnapshot & snapshot);
+    int                                           GetGutterRowAt (POINT clientPx) const;
+    PascalPosition                                GetPosition    (int row) const;
+    const DebuggerViewSnapshot::BreakpointLine  * FindBreakpoint (const DebuggerViewSnapshot & snapshot, int row) const;
 
     DxuiWindow                         & m_paneWindow;
     IPaneLayout                        & m_paneLayout;

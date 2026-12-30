@@ -136,9 +136,9 @@ public:
 
     PascalTypes();
 
-    const PascalType  & Get  (int type) const { return m_types[IsType (type) ? (size_t) type : 0]; }
-    bool                IsType (int type) const { return type >= 0 && type < (int) m_types.size(); }
-    size_t              GetCount() const { return m_types.size(); }
+    const PascalType  & Get      (int type) const { return m_types[IsType (type) ? (size_t) type : 0]; }
+    bool                IsType   (int type) const { return type >= 0 && type < (int) m_types.size(); }
+    size_t              GetCount () const { return m_types.size(); }
 
     int   MakeUnknown     (int size);
     int   MakeSubrange    (int base, int first, int last);

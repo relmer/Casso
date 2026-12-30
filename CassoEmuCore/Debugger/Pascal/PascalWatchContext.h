@@ -88,7 +88,7 @@ public:
     bool  TryGetPlace     (const PascalDeclarations::Found & found, PascalPlace & outPlace, std::string & outError) const;
 
     //  An array's element or a record's field, and what a pointer is to.
-    static PascalPlace  GetPart (const PascalPlace & place, const PascalPart & part);
+    static PascalPlace  GetPart  (const PascalPlace & place, const PascalPart & part);
     bool                TryDeref (const PascalPlace & pointer, PascalPlace & outPlace, std::string & outError) const;
 
     //  The words of a value. That of a packed part is its word, whole.
@@ -100,7 +100,7 @@ private:
     static constexpr Word  kHeapFirst = 0x0800;
     static constexpr int   kWordBytes = 2;
 
-    bool  TryPeek     (Word address, Byte & outValue) const;
+    bool  TryPeek      (Word address, Byte & outValue) const;
     bool  IsBeforeCopy (const PascalVariable & variable) const;
 
     const PascalView                         & m_view;

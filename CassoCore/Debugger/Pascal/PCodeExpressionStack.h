@@ -24,7 +24,7 @@ public:
     {
     }
 
-    const std::vector<PascalStatement> &  GetStatements () const { return m_statements; }
+    const std::vector<PascalStatement>  & GetStatements  () const { return m_statements; }
     std::vector<PascalStatement>          TakeStatements ()      { return std::move (m_statements); }
 
     //  The first word of the frame that has a value the compiler put there for

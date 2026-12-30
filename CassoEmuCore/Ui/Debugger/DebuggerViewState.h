@@ -153,12 +153,12 @@ public:
     static std::vector<std::string>  DescribeSymbolSources (const SymbolTable & symbols);
 
 private:
-    void  BuildSource    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildSource     (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
     void  AddPascalSource (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildTrace     (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildTraceNext (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildSymbols   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
-    void  BuildWatches   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildTrace      (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildTraceNext  (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildSymbols    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
+    void  BuildWatches    (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     static void  AddSessionStops  (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot);

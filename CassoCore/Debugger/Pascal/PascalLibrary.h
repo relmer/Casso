@@ -21,13 +21,13 @@ struct PascalLibraryRoutine
 {
     static constexpr size_t  kMaxParameters = 9;
 
-    int                                            segment    = 0;
-    int                                            procedure  = 0;
-    const char                                   * unit       = nullptr;
-    const char                                   * identifier = nullptr;
-    PascalValueClass                               result     = PascalValueClass::None;
-    std::array<PascalValueClass, kMaxParameters>   parameters {};
-    bool                                           isByReference = false;     // its string is a VAR parameter
+    int                                             segment       = 0;
+    int                                             procedure     = 0;
+    const char                                    * unit          = nullptr;
+    const char                                    * identifier    = nullptr;
+    PascalValueClass                                result        = PascalValueClass::None;
+    std::array<PascalValueClass, kMaxParameters>    parameters    {};
+    bool                                            isByReference = false;   // its string is a VAR parameter
 
     PCodeCallee                          GetCallee () const;
 

@@ -128,8 +128,8 @@ public:
 
     //  Makes the Pascal again when it is there, for other labels. Its id and
     //  its lines' numbers are the same.
-    void                                        UpdateDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels);
-    std::shared_ptr<const PascalSource>         FindDecompiled (const std::string & codeHash) const;
+    void                                 UpdateDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels);
+    std::shared_ptr<const PascalSource>  FindDecompiled   (const std::string & codeHash) const;
 
     static std::shared_ptr<PascalSource>        MakeDecompiled (const PascalCodeImage & file, const Microcode * instructionSet, std::span<const UserLabel> labels = {});
 

@@ -49,22 +49,22 @@ private:
         std::string  path;
     };
 
-    static int   FollowPath     (const PascalDeclarations & declarations, int type, std::string_view path);
-    static bool  TryFindPath    (const PascalDeclarations & declarations, int record, UserLabel & ioLabel);
-    static bool  TryFindField   (const PascalDeclarations & generated, const PascalDeclarations & labeled, int record, std::string_view identifier, UserLabel & ioLabel, std::string & outError);
-    static bool  TryFindFieldOf (const PascalDeclarations & generated, const PascalDeclarations & labeled, const PascalDeclarations::Found & variable, std::span<const PascalToken> tokens, UserLabel & ioLabel, std::string & outError);
+    static int   FollowPath      (const PascalDeclarations & declarations, int type, std::string_view path);
+    static bool  TryFindPath     (const PascalDeclarations & declarations, int record, UserLabel & ioLabel);
+    static bool  TryFindField    (const PascalDeclarations & generated, const PascalDeclarations & labeled, int record, std::string_view identifier, UserLabel & ioLabel, std::string & outError);
+    static bool  TryFindFieldOf  (const PascalDeclarations & generated, const PascalDeclarations & labeled, const PascalDeclarations::Found & variable, std::span<const PascalToken> tokens, UserLabel & ioLabel, std::string & outError);
     static bool  TryFindAnyField (const PascalDeclarations & generated, const PascalDeclarations & labeled, std::string_view identifier, UserLabel & ioLabel);
-    static int   FindProcedure  (const PascalDeclarations & labeled, std::string_view identifier);
+    static int   FindProcedure   (const PascalDeclarations & labeled, std::string_view identifier);
 
-    static PascalScope     * FindScope    (PascalDeclarations & declarations, const UserLabel & label);
-    static PascalVariable  * FindVariable (PascalDeclarations & declarations, const UserLabel & label);
-    static const PascalVariable  * FindVariable (const PascalDeclarations & declarations, const UserLabel & label);
-    static bool              TryParseNumber (std::string_view text, int & outNumber);
-    static int               ParseType    (const std::string & text, int scope, PascalDeclarations & ioDeclarations);
-    static void              ApplyType    (const UserLabel & label, PascalDeclarations & ioDeclarations);
-    static void              ApplyField   (const UserLabel & label, PascalDeclarations & ioDeclarations);
-    static int               MakeFiller   (int words, PascalTypes & ioTypes);
-    static std::string       GetRestIdentifier (const std::string & identifier, char prefix, int offset);
+    static PascalScope           * FindScope         (PascalDeclarations & declarations, const UserLabel & label);
+    static PascalVariable        * FindVariable      (PascalDeclarations & declarations, const UserLabel & label);
+    static const PascalVariable  * FindVariable      (const PascalDeclarations & declarations, const UserLabel & label);
+    static bool                    TryParseNumber    (std::string_view text, int & outNumber);
+    static int                     ParseType         (const std::string & text, int scope, PascalDeclarations & ioDeclarations);
+    static void                    ApplyType         (const UserLabel & label, PascalDeclarations & ioDeclarations);
+    static void                    ApplyField        (const UserLabel & label, PascalDeclarations & ioDeclarations);
+    static int                     MakeFiller        (int words, PascalTypes & ioTypes);
+    static std::string             GetRestIdentifier (const std::string & identifier, char prefix, int offset);
 
     static bool  CheckIdentifier  (const PascalDeclarations & labeled, const UserLabel & label, std::string & outError);
     static bool  CheckType        (const PascalDeclarations & generated, std::span<const UserLabel> labels, const UserLabel & label, std::string & outError);

@@ -45,20 +45,20 @@ public:
 private:
     using Tokens = std::vector<std::string>;
 
-    static void  Query         (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  Write         (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  SetStepUnit   (DebugSession & session, const Tokens & tokens, Reply & reply);
-    static void  LoadListing   (DebugSession & session, const std::string & arguments, Reply & reply);
-    static std::string  GetPath (const std::string & arguments);
-    static void  ListListings  (DebugSession & session, Reply & reply);
-    static void  SetRegister   (DebugSession & session, const Tokens & tokens, Reply & reply);
-    static void  SetStackWord  (DebugSession & session, const Tokens & tokens, Reply & reply);
-    static void  SetVariable   (DebugSession & session, const std::string & arguments, Reply & reply);
-    static void  ListVariables (DebugSession & session, const Tokens & tokens, Reply & reply);
-    static std::optional<PascalRegister>  FindRegister (const std::string & name);
-    static bool  TryFindProcedure (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::shared_ptr<const PascalCodeSegment> & outCode, std::string & outError);
-    static bool  TryDecompile  (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError);
-    static bool  TryListPCode  (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError);
-    static bool  TryResolve    (DebugSession & session, PascalBreakSpec & ioSpec, std::string & outError);
-    static bool  TryParseNumber (const std::string & text, int & outValue);
+    static void                           Query            (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void                           Write            (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void                           SetStepUnit      (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static void                           LoadListing      (DebugSession & session, const std::string & arguments, Reply & reply);
+    static std::string                    GetPath          (const std::string & arguments);
+    static void                           ListListings     (DebugSession & session, Reply & reply);
+    static void                           SetRegister      (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static void                           SetStackWord     (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static void                           SetVariable      (DebugSession & session, const std::string & arguments, Reply & reply);
+    static void                           ListVariables    (DebugSession & session, const Tokens & tokens, Reply & reply);
+    static std::optional<PascalRegister>  FindRegister     (const std::string & name);
+    static bool                           TryFindProcedure (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::shared_ptr<const PascalCodeSegment> & outCode, std::string & outError);
+    static bool                           TryDecompile     (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError);
+    static bool                           TryListPCode     (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError);
+    static bool                           TryResolve       (DebugSession & session, PascalBreakSpec & ioSpec, std::string & outError);
+    static bool                           TryParseNumber   (const std::string & text, int & outValue);
 };

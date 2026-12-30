@@ -93,17 +93,17 @@ private:
 
     //  The types. One that can't be read is PascalTypes::kUnknown, with a
     //  problem added.
-    int   ParseType        (int scope, int depth);
-    int   ParseArray       (int scope, bool isPacked, int depth);
-    int   ParseRecord      (int scope, bool isPacked, int depth);
-    bool  TryParseFields   (int scope, const std::string & variant, int depth, PascalRecordLayout & ioLayout);
-    bool  TryParseVariants (int scope, int depth, PascalRecordLayout & ioLayout);
-    int   ParseSimpleType  (int scope);
-    int   ParseEnumeration (int scope);
-    int   ParseSubrange    (int scope);
-    bool  TryParseConstant (int scope, PascalConstant & outConstant);
-    bool  TryParseLength   (int scope, int & outLength);
-    static bool  TryParseNumber (const std::string & text, bool isNegative, PascalConstant & outConstant);
+    int          ParseType        (int scope, int depth);
+    int          ParseArray       (int scope, bool isPacked, int depth);
+    int          ParseRecord      (int scope, bool isPacked, int depth);
+    bool         TryParseFields   (int scope, const std::string & variant, int depth, PascalRecordLayout & ioLayout);
+    bool         TryParseVariants (int scope, int depth, PascalRecordLayout & ioLayout);
+    int          ParseSimpleType  (int scope);
+    int          ParseEnumeration (int scope);
+    int          ParseSubrange    (int scope);
+    bool         TryParseConstant (int scope, PascalConstant & outConstant);
+    bool         TryParseLength   (int scope, int & outLength);
+    static bool  TryParseNumber   (const std::string & text, bool isNegative, PascalConstant & outConstant);
 
     PascalDeclarations   & m_declarations;
     Lines                  m_lines;

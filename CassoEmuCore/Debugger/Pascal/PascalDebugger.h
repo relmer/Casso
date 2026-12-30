@@ -65,8 +65,8 @@ public:
     std::shared_ptr<const PascalSource>  Decompile     (int segment, const std::string & hash);
 
     //  The same for a file by its path, VOLUME:FILE, or its last part.
-    std::shared_ptr<const PascalSource>  Decompile     (const std::string & path);
-    const PascalSources              & GetSources      () const { return m_sources; }
+    std::shared_ptr<const PascalSource>    Decompile  (const std::string & path);
+    const PascalSources                  & GetSources () const { return m_sources; }
 
     //  The user's labels. A label is for the code file of the segment, and a
     //  target is found in the procedure of the frame, or, with a code file's path and
@@ -111,14 +111,14 @@ public:
     const std::optional<BackStep>    & GetBackStep     () const                       { return m_backStep; }
 
 private:
-    void  FillFrames   (PascalView & ioView);
-    void  FillSegments (PascalView & ioView);
-    void  FillData     (PascalView & ioView);
-    void  MatchSources (bool isRunning);
-    std::shared_ptr<const PascalSource>  Decompile (const PascalCodeImage & file);
-    void  AddSource    (const PascalPosition & position, bool isRunning);
-    void  UpdateLabels (const std::string & codeHash);
-    void  FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
+    void                                 FillFrames   (PascalView & ioView);
+    void                                 FillSegments (PascalView & ioView);
+    void                                 FillData     (PascalView & ioView);
+    void                                 MatchSources (bool isRunning);
+    std::shared_ptr<const PascalSource>  Decompile    (const PascalCodeImage & file);
+    void                                 AddSource    (const PascalPosition & position, bool isRunning);
+    void                                 UpdateLabels (const std::string & codeHash);
+    void                                 FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
 
     IDebugTarget             & m_target;
     BreakpointTable          & m_table;

@@ -101,7 +101,7 @@ public:
     static std::span<const Row>           GetRows();
 
     //  The row whose signature is in memory, or null.
-    static const PascalInterpreterInfo *  Find (const IPascalMemory & memory);
+    static const PascalInterpreterInfo  * Find    (const IPascalMemory & memory);
     static bool                           Matches (const Row & row, const IPascalMemory & memory);
 
     static std::string                    GetText (const PascalInterpreterInfo & info);

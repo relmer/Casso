@@ -135,12 +135,12 @@ private:
     static constexpr size_t  kPlacesPerRecord = 8;
     static constexpr size_t  kMaxGap          = 0xFFFF;     // between the two parts of the system's segment in memory
 
-    static size_t               ReadWord      (std::span<const Byte> bytes, size_t at);
-    static PascalCodeProcedure  ReadProcedure (std::span<const Byte> bytes, int number, size_t pointer);
-    static PascalCodeProcedure  ReadTable     (std::span<const Byte> bytes, int number, size_t attributes);
+    static size_t               ReadWord          (std::span<const Byte> bytes, size_t at);
+    static PascalCodeProcedure  ReadProcedure     (std::span<const Byte> bytes, int number, size_t pointer);
+    static PascalCodeProcedure  ReadTable         (std::span<const Byte> bytes, int number, size_t attributes);
     static void                 JoinSystemSegment (std::vector<PascalCodeSegment> & ioSegments);
-    static void                 ReadVariables (std::span<const Byte> bytes, size_t at, PascalCodeSegment & ioSegment);
-    static std::string          ComputeHash   (const PascalCodeSegment & segment);
+    static void                 ReadVariables     (std::span<const Byte> bytes, size_t at, PascalCodeSegment & ioSegment);
+    static std::string          ComputeHash       (const PascalCodeSegment & segment);
 
     PascalCodeFileId                m_id;
     std::vector<PascalCodeSegment>  m_segments;

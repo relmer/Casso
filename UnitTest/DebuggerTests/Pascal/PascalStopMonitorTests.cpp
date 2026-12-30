@@ -31,7 +31,7 @@ namespace DebuggerTests
             static constexpr Word  kCallerMp = 0x7100;
             static constexpr Word  kCalleeMp = 0x6F00;
 
-            int                    nextId = 0;
+            int                    nextId  = 0;
             BreakpointTable        table   { nextId };
             PascalStopMonitor      monitor { table, memory };
             MockExpressionContext  context;

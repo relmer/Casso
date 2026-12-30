@@ -126,7 +126,7 @@ private:
     static void  RunReverse              (DebugSession & session, const DebugCommand & command, Reply & reply);
 
     //  The reverse command a reverse verb stands for.
-    static ReverseCommand  GetReverseCommand (DebugVerb verb);
+    static ReverseCommand  GetReverseCommand     (DebugVerb verb);
     static bool            TryMakePascalBackStep (DebugSession & session, DebugVerb verb);
 
     //  SEEK's text: -5s or -250ms back from live, CYCLE n, or POS n, each

@@ -63,8 +63,8 @@ struct Breakpoint
     // True when an execution breakpoint stops before the instruction at pc.
     bool  IsExecutionAt (Word pc) const { return (pc >= first && pc <= last) || std::ranges::contains (moreAddresses, pc); }
 
-    bool  IsBasic() const { return kind == BreakpointKind::BasicLine || kind == BreakpointKind::BasicVariable || kind == BreakpointKind::BasicError; }
-    bool  IsPascal() const { return pascalSpec.has_value(); }
+    bool  IsBasic  () const { return kind == BreakpointKind::BasicLine || kind == BreakpointKind::BasicVariable || kind == BreakpointKind::BasicError; }
+    bool  IsPascal () const { return pascalSpec.has_value(); }
 
     // An RWTS or driver breakpoint, which stops before its routine rather
     // than after the instruction that made a disk event.
