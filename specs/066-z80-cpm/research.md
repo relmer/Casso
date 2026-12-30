@@ -86,6 +86,20 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
 - **Not emulated**: The interrupt and the standard pulse output. The interrupt flag and the BUSY bit read 0, so the manual's `HOLD_CLOCK` routine never retries.
 - **Not known**: The mode a new board is in. The clock starts in 24-hour mode. Applied Engineering's clock driver hasn't been run on it, and a disk with the driver hasn't been looked for. The clock is tested with the manual's routine only.
 
+## R13. Premium SoftCard //e
+
+Added to the scope on 2026-12-30, at the owner's request. Its design differs from the SoftCard's: the Z80 and 64 KB of memory are on a card in the auxiliary slot, and that memory is also the //e's auxiliary memory. CP/M 2.25 and 2.26 are the versions for it, and no other card runs them ([MG's Apple II site](http://apple2.guidero.us/doku.php/mg_notes/cpm/cpm_combos)).
+
+These facts are from the 6502 startup code on the owner's WordStar and FORTRAN-80 disks, which have identical system tracks:
+
+- **Control register**: `$C07E`. The code stores 0, 1, 4, 5, and `$41` there, and reads it once.
+- **Address map**: the Z80 address is the auxiliary address with bit 15 inverted. The code writes a jump to `$FA00` at `$8000`, which is Z80 address 0, loads CP/M at `$6300`, which is `$E300`, and writes the drive count at `$73B8`, which is `$F3B8`, the same address as on the SoftCard.
+- **Loading**: 4 or 5 is in the register, and RAMRD or RAMWRT is on, while the 6502 accesses CP/M's memory. 1 is there while it uses the 80-column screen.
+- **Running**: the code stores `$41`, and then reads auxiliary `$2000` in a loop until bit 7 is 0. It then stores 1 and runs the request the Z80 made, through the zero page. Other code tests bits 3 to 5 of the same byte.
+- The 6502 runs during a Z80 turn, so the two processors run at the same time. On the SoftCard and the Z-RAM one waits for the other.
+
+Not known yet: what each bit of the register does, what auxiliary `$2000` returns during a Z80 turn, whether the display memory is separate from the 64 KB, how the Z80 ends its turn, its clock, and what reset does. The likely source is Microsoft's technical manual for the card, scanned in [this thread](https://www.applefritter.com/comment/94160).
+
 ## Results
 
 - **Baseline (T001, 2026-12-28)**: Every test in `UnitTest` and `MachineTests` passed in Debug before the first Z80 code.
