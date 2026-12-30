@@ -256,6 +256,9 @@ void Apple3Guest::RunCommand (TestMachine & machine, const std::string & command
 //
 //  Apple3Guest::MountBytes
 //
+//  A disk the guest changes is written nowhere: its name is a relative path,
+//  which would be a file in the test host's folder.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Apple3Guest::MountBytes (
@@ -265,10 +268,13 @@ void Apple3Guest::MountBytes (
     DiskFormat                 format,
     const std::vector<Byte>  & bytes)
 {
-    HRESULT  hr = machine.GetDiskStore().MountFromBytes (kDiskSlot, drive, name, format, bytes);
+    HRESULT  hr = S_OK;
 
 
 
+    machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+    hr = machine.GetDiskStore().MountFromBytes (kDiskSlot, drive, name, format, bytes);
     AssertSucceeded (hr, L"the disk mounts");
     machine.GetStorage().ConnectDiskToController (kDiskSlot, drive);
 }
