@@ -47,3 +47,15 @@
 14. Cassette link: read a track over the cassette ports.
 15. ProDOS virtual drives: read and write a block through the CassoLink ProDOS
     disk's driver.
+
+## Results
+
+2026-12-29, after `Debugger` was merged into this branch:
+
+- Steps 1, 2, and 4 to 15 pass in emulation. Step 3's baseline is in
+  `throughput.md`. The MAME parts of steps 5 and 11 were not run again.
+- Two faults were found and fixed. A connection took three seconds longer when
+  the PC's first packet came while the Apple drew its start screen, and a Cancel
+  sent directly after a heartbeat could be missed.
+- Steps 6, 8, 9, 12, 13, and 15 are next on the real //c. Steps 10, 11, and 14
+  don't apply to it.
