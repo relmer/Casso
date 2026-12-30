@@ -481,9 +481,9 @@ public:
 
     TEST_METHOD (TheBlockedMessagesIndicateWhichDisk)
     {
-        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::CassoLink).starts_with ("This is the CassoLink disk."));
-        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::Dos33SystemMaster).starts_with ("This is the DOS 3.3 System Master."));
-        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::ProDosUsersDisk).starts_with ("This is the ProDOS User's Disk (/USERS.DISK)."));
+        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::CassoLink).starts_with ("This is the CassoLink disk, so Casso Explorer won't erase it."));
+        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::Dos33SystemMaster).starts_with ("This is the DOS 3.3 System Master, so "));
+        Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::ProDosUsersDisk).starts_with ("This is the ProDOS User's Disk (/USERS.DISK), so "));
         Assert::IsTrue (DiskCheck::GetBlockedMessage (DiskCheckBlocked::None).empty());
     }
 
@@ -491,13 +491,13 @@ public:
 
     TEST_METHOD (TheConfirmationStatesTheFormatAndTheVolume)
     {
-        Assert::AreEqual (std::string ("This disk has data: a ProDOS volume, /WORK. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is a ProDOS disk, /WORK. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (MakeReply (MakeProDosImage ("WORK", {})))));
-        Assert::AreEqual (std::string ("This disk has data: an Apple Pascal volume, PASDISK:. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is an Apple Pascal disk, PASDISK:. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (MakeReply (MakePascalImage ("PASDISK")))));
-        Assert::AreEqual (std::string ("This disk has data: a DOS 3.3 disk, volume 254. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is a DOS 3.3 disk, volume 254. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (MakeReply (MakeDos33Image ({})))));
-        Assert::AreEqual (std::string ("This disk has data: a CP/M disk. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is a CP/M disk. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (MakeReply (MakeCpmImage()))));
     }
 
@@ -511,9 +511,9 @@ public:
         thirteen.fields13.fill (13);
         unknown.fields16[5] = 16;
 
-        Assert::AreEqual (std::string ("This disk has data: a 13-sector DOS 3.2 disk. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is a 13-sector DOS 3.2 disk. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (thirteen)));
-        Assert::AreEqual (std::string ("This disk has data: a disk in a format Casso Explorer doesn't recognize. A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This disk has data on it, but Casso Explorer doesn't recognize the format. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (unknown)));
     }
 
@@ -528,7 +528,7 @@ public:
         result.volumeName    = "MY DISK";
         result.hasVolumeName = true;
 
-        Assert::AreEqual (std::string ("This disk has data: a ProDOS volume, \"/MY DISK\". A test that writes will erase it. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("This is a ProDOS disk, \"/MY DISK\". Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (result));
     }
 
@@ -547,7 +547,7 @@ public:
 
     TEST_METHOD (AnUnreadableDisksConfirmationHasBothPossibilities)
     {
-        Assert::AreEqual (std::string ("Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?"),
+        Assert::AreEqual (std::string ("Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?"),
                           DiskCheck::GetConfirmationText (DiskCheck::Classify (DiskCheckReply())));
     }
 
@@ -555,7 +555,7 @@ public:
 
     TEST_METHOD (TheWriteProtectedMessageIndicatesTheTab)
     {
-        Assert::AreEqual (std::string ("The disk is write-protected. Remove the write-protect tab to run a test that writes."),
+        Assert::AreEqual (std::string ("This disk is write-protected. Remove the write-protect tab or use a different disk."),
                           DiskCheck::GetWriteProtectedMessage());
     }
 };

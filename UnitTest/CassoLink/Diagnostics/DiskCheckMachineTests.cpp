@@ -51,7 +51,7 @@ public:
 
         ProgramRig  rig (image);
 
-        AssertDeclined (rig, "a ProDOS volume, /WORK");
+        AssertDeclined (rig, "a ProDOS disk, /WORK");
     }
 
 
@@ -65,7 +65,7 @@ public:
 
         ProgramRig  rig (image);
 
-        AssertDeclined (rig, "an Apple Pascal volume, WORK:");
+        AssertDeclined (rig, "an Apple Pascal disk, WORK:");
     }
 
 
@@ -95,7 +95,7 @@ public:
 
         EraseTracks (rig, kOneDataTrack);
 
-        AssertDeclined (rig, "This disk has data");
+        AssertDeclined (rig, "This is a DOS 3.3 disk, volume 254.");
     }
 
 
@@ -107,7 +107,7 @@ public:
 
         EraseTracks (rig, -1);
 
-        AssertDeclined (rig, "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?");
+        AssertDeclined (rig, "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?");
     }
 
 

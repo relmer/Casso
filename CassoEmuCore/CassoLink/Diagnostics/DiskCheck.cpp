@@ -605,8 +605,7 @@ std::string DiskCheck::GetBlockedMessage (DiskCheckBlocked blocked)
 
     if (!disk.empty())
     {
-        message = "This is " + disk + ". A test that writes would erase it, so it can't run on this disk. "
-                  "Insert a disk you don't mind erasing.";
+        message = "This is " + disk + ", so Casso Explorer won't erase it. Use a scratch disk.";
     }
 
     return message;
@@ -629,17 +628,18 @@ std::string DiskCheck::GetBlockedMessage (DiskCheckBlocked blocked)
 std::string DiskCheck::GetConfirmationText (const DiskCheckResult & result)
 {
     std::string  text;
+    std::string  description = GetDescription (result);
 
 
 
     if (result.HasData())
     {
-        text = "This disk has data: " + GetDescription (result) + ". A test that writes will erase it. "
-               "Erase the disk and continue?";
+        text = (description.empty() ? "This disk has data on it, but Casso Explorer doesn't recognize the format." : "This is " + description + ".")
+             + " Erase it and run the test?";
     }
     else if (result.IsBlank())
     {
-        text = "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase the disk and continue?";
+        text = "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?";
     }
 
     return text;
@@ -657,7 +657,7 @@ std::string DiskCheck::GetConfirmationText (const DiskCheckResult & result)
 
 std::string DiskCheck::GetWriteProtectedMessage()
 {
-    return "The disk is write-protected. Remove the write-protect tab to run a test that writes.";
+    return "This disk is write-protected. Remove the write-protect tab or use a different disk.";
 }
 
 
@@ -667,6 +667,9 @@ std::string DiskCheck::GetWriteProtectedMessage()
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DiskCheck::GetDescription
+//
+//  The disk's format and its volume, or empty for a format that isn't
+//  recognized.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -693,7 +696,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
             break;
 
         case DiskCheckFormat::ProDos:
-            description = "a ProDOS volume";
+            description = "a ProDOS disk";
 
             if (result.hasVolumeName)
             {
@@ -703,7 +706,7 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
             break;
 
         case DiskCheckFormat::Pascal:
-            description = "an Apple Pascal volume";
+            description = "an Apple Pascal disk";
 
             if (result.hasVolumeName)
             {
@@ -718,7 +721,6 @@ std::string DiskCheck::GetDescription (const DiskCheckResult & result)
 
         case DiskCheckFormat::Unknown:
         case DiskCheckFormat::None:
-            description = "a disk in a format Casso Explorer doesn't recognize";
             break;
     }
 
