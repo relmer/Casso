@@ -436,10 +436,11 @@ the monitor each is on, is saved between sessions, and **View > Reset window
 layout** puts back the default arrangement.
 
 There are two default arrangements. On a landscape monitor, the logs open in a
-column between the code and the memory windows. On a portrait monitor, or in a
-window taller than it is wide, they open in a band across the bottom. The larger
-device panels, such as **Mockingboard** and **Video**, open as tabs with the
-logs. The small ones, such as **Speaker**, open in a strip under the code.
+column between the Disassembly and the memory windows. On a portrait monitor, or
+in a window taller than it is wide, they open in a band across the bottom. The
+large device panels, such as **Mockingboard** and **Video**, open as tabs beside
+the logs. The small ones, such as **Speaker**, open in a strip under the
+Disassembly.
 
 The panes are the disassembly, the source, the console, registers,
 breakpoints, watches, the stack, the call stack, the trace, the heat map, up to
@@ -2199,8 +2200,8 @@ move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
 select a region from the cursor. Press Enter to zoom to the region.
 
 The graph shows the whole log until you zoom in. The **Timeline** strip over it
-always shows the whole log, with taller marks where there are more entries,
-with the part that is on the graph highlighted. Drag the highlighted part to
+always shows the whole log. Its marks are taller where there are more entries,
+and the part that is on the graph is highlighted. Drag the highlighted part to
 move the graph, or drag one of its edges to zoom. Click anywhere else on the
 strip to move the highlight there. Double-click the strip to show the whole log
 again. When the strip has the focus, Left and Right move the highlight, Up and
@@ -2870,9 +2871,9 @@ around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
-timeline. The strip over the timeline shows the whole period, with the part on
-the timeline highlighted, and works as [the logs' strip](#serial-and-network-logs)
-does.
+timeline. The strip over the timeline shows the whole period and highlights the
+part on the timeline. It works the same way as
+[the Timeline strip in the logs](#serial-and-network-logs).
 
 Drag across the timeline to select a region. The list and the flame graph then
 cover the region alone. Drag either end of it to change its size, or drag

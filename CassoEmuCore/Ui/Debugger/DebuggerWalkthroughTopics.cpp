@@ -91,7 +91,7 @@ static constexpr LPCWSTR  s_kpszDevicesBody    =
 
 static constexpr LPCWSTR  s_kpszLogsTitle      = L"Logs";
 static constexpr LPCWSTR  s_kpszLogsBody       =
-    L"View > Logs shows the log for each kind of event: memory switches, interrupts, disks, DOS calls, input, video, sound, "
+    L"View > Logs lists a log for each kind of event: memory switches, interrupts, disks, DOS calls, input, video, sound, "
     L"serial, network, and other devices.";
 
 static constexpr LPCWSTR  s_kpszProfilerTitle  = L"The profiler";
