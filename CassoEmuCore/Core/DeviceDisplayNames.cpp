@@ -33,7 +33,7 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "parallel",                       "Parallel printer" },
         { "parallel-printer",               "Parallel printer card" },
         { kpszThunderClockDevice,           "ThunderClock card" },
-        { kpszSoftCardDevice,               "Microsoft SoftCard (Z80)" },
+        { kpszSoftCardDevice,               "Microsoft Z-80 SoftCard" },
         { kpszPremiumSoftCard,              "Microsoft Premium SoftCard IIe (Z80)" },
         { "zram-2",                         "Z-RAM II (memory, Z80)" },
         { "zram-ultra-1",                   "Z-RAM Ultra 1 (memory)" },

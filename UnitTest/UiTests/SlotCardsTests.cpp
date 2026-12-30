@@ -1437,13 +1437,13 @@ public:
             choices = st.GetCardChoices();
 
             Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & choice)
-                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft SoftCard (Z80)"; }));
+                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft Z-80 SoftCard"; }));
             Assert::IsTrue (std::none_of (st.GetHardware().begin(), st.GetHardware().end(), [] (const HardwareEntry & entry)
                                           { return entry.type == kpszSoftCardDevice; }));
 
             AssertSucceeded (st.SetSlotCard (4, kpszSoftCardDevice, error));
             index = SlotCards::FindSlot (st.GetHardware(), 4);
-            Assert::AreEqual (std::string ("Slot 4: Microsoft SoftCard (Z80)"), st.GetHardware()[(size_t) index].displayName);
+            Assert::AreEqual (std::string ("Slot 4: Microsoft Z-80 SoftCard"), st.GetHardware()[(size_t) index].displayName);
             Assert::IsTrue   (st.RequiresReset());
 
             st.Apply (sink, out);
@@ -1471,7 +1471,7 @@ public:
 
         for (int i = 0; i < (int) page.GetSlotDropdown (5).GetItems().size(); i++)
         {
-            if (page.GetSlotDropdown (5).GetItems()[(size_t) i].starts_with (L"Microsoft SoftCard"))
+            if (page.GetSlotDropdown (5).GetItems()[(size_t) i].starts_with (L"Microsoft Z-80 SoftCard"))
             {
                 page.ChooseCard (i);
             }

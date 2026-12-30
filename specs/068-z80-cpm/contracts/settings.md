@@ -32,7 +32,7 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 
 | Place | Control | Text |
 |---|---|---|
-| Slots tab, card list | Add-on card | "Microsoft SoftCard (Z80)" |
+| Slots tab, card list | Add-on card | "Microsoft Z-80 SoftCard" |
 | Slots tab, card list | Tip on the SoftCard while another slot has one | "Only one SoftCard can be installed." |
 | //c Machine tab | Drop-down label | "Z-RAM" |
 | //c Machine tab | Choices | "None", "Z-RAM II (memory, Z80)", "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z80)" |
