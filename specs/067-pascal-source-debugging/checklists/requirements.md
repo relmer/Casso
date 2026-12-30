@@ -37,3 +37,7 @@
 - The listing's format is an assumption from UCSD Pascal's documentation. Confirm it
   against listings from every version in scope in `/speckit-plan`'s research.
 - The pane titles and other UI text in the spec are proposals, not approved.
+- A review on 2026-12-30 updated the spec for the decompiler clarification,
+  the downloaded disks, and the checked-in fixtures.
+- `/speckit-clarify` ran again on 2026-12-30, after that review, with five
+  questions. `/speckit-analyze` is due after `/speckit-tasks`.

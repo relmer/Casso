@@ -23,6 +23,16 @@ also builds on spec 050 (the Apple ///), on the `050-Apple-III` branch.
 - Q: When may a procedure show as p-code in place of decompiled Pascal? → A: Only when its p-code was altered, encrypted, or damaged, came from another compiler, or has a pattern Casso does not recognize. Every unaltered procedure that Apple's Pascal compiler wrote must decompile.
 - Q: Is p-code the source level for a program with no listing? → A: No. Casso decompiles the p-code into Pascal, and that text is the program's source view. The P-code pane is a view between the 6502 disassembly and the Pascal.
 
+### Session 2026-12-30
+
+- Q: Where do Apple's Pascal disks come from? → A: `scripts/FetchStockDisks.ps1` downloads every version in scope. The owner supplies none.
+- Q: What do the scenario tests need? → A: The checked-in fixtures: each fixture program's source, and the listing and code file each version's compiler wrote for it. No scenario test runs a Pascal compiler. Only the fixture script does.
+- Q: Where does a scenario test that runs a fixture program get Apple's interpreter and operating system? → A: From the system disk that `scripts/FetchStockDisks.ps1` downloaded. The test adds the checked-in code file to a disk built in memory, and fails when the system disk is absent.
+- Q: What does the debugger do for an interpreter that is not in its table? → A: It searches memory for the fetch loop's instruction pattern and reads the register locations from the code it finds. If the search fails, the Pascal panes are empty and the console has one line with the reason.
+- Q: How far does the check of a listing against its code go? → A: After the length, offset, and date checks, Casso compares each listing line with the p-code it maps to: its constants, the variables it reads and writes, and the procedures it calls. A line that disagrees fails the listing.
+- Q: Which fixture programs are compiled with which versions? → A: Every fixture program with every version in scope, and every scenario test runs on each.
+- Q: What does the Pascal tour need when the machine has no Apple Pascal system disk? → A: Nothing. The tour opens the first time the user stops in a Pascal program, so that program's interpreter is running. From Help > Walkthroughs with no Pascal program stopped, the sample is put in the panes as 053's other samples are, and nothing runs.
+
 ## Background
 
 Casso debugs assembly, C, and Applesoft BASIC at the source level, but not
@@ -134,18 +144,17 @@ read directly.
 
 ---
 
-### User Story 3 - Debug p-code with no listing (Priority: P1)
+### User Story 3 - Debug at the p-code level (Priority: P1)
 
-A developer, or someone studying a commercial program written in Apple Pascal,
-has only the disk. With no listing, the debugger shows the p-code: a P-code
-pane lists the current procedure's instructions with a marker on the one that
-runs next, and panes show the p-machine's registers and evaluation stack. The
-user steps by p-code instruction, sets a breakpoint on an instruction, and
-reads the call stack by segment and procedure number.
+Under the Pascal source, every program has a p-code level, with or without a
+listing. A P-code pane lists the current procedure's instructions with a marker
+on the one that runs next, and panes show the p-machine's registers and
+evaluation stack. The user steps by p-code instruction, sets a breakpoint on an
+instruction, and reads the call stack by segment and procedure number.
 
-**Why this priority**: Most Apple Pascal programs in existence have no
-listing. This level also underlies Stories 1 and 2, since a line is a range of
-p-code.
+**Why this priority**: This level underlies Stories 1, 2, and 3a, since a line
+is a range of p-code. It is also the only view of a procedure Casso cannot
+decompile.
 
 **Independent Test**: Run the fixture program with no listing loaded, stop in
 it, and compare the P-code pane, the registers, the stack, and the call stack
@@ -168,18 +177,19 @@ with the code file's bytes and with memory.
    registers, and the Pascal stack pane shows the words on the evaluation
    stack, the top first.
 6. **Given** a stop in a procedure with no listing, **Then** Locals lists its
-   parameters and locals as words by offset, since no identifiers or types
-   are known.
+   parameters and locals under generated names, each with the type Casso
+   worked out, or as a word by offset where Casso worked out no type.
 7. **Given** a program with a listing for some of its units only, **Then** the
-   units with a listing debug by line, and the others debug at the p-code
-   level.
+   source view shows the listing for those units and decompiled Pascal for
+   the others.
 8. **Given** a procedure with no listing, **When** the user gives it a label,
    **Then** the P-code pane, the Call stack pane, the Breakpoints pane, the
    Profiler, and stop messages show the label in place of the procedure's
    number.
-9. **Given** a parameter or local word in Locals, or a global word, **When**
-   the user gives it a name and a Pascal type, **Then** it shows under that
-   name with a value of that type, and Watches accepts the name.
+9. **Given** a parameter or local word in Locals, a global word, or a field
+   of a record, **When** the user gives it a name and a Pascal type, **Then**
+   it shows under that name with a value of that type, and Watches accepts
+   the name.
 10. **Given** labels the user added, **When** Casso closes and the same program
     runs again, **Then** the labels are there, from the debug project.
 
@@ -198,10 +208,11 @@ everywhere in the text.
 existence have no listing, so for them this story is the source-level
 debugger.
 
-**Independent Test**: Decompile the fixture program's code file with no
-listing, compile the decompiled text with Apple Pascal, and compare the new
-code file's p-code with the original's. Then repeat Story 1's stepping test on
-the decompiled text.
+**Independent Test**: Decompile each fixture code file with no listing and
+compare the text with the checked-in expected text. Then repeat Story 1's
+stepping test on the decompiled text. The fixture script, not a test, compiles
+the expected text with Apple Pascal and compares the new code file's p-code
+with the original's.
 
 **Acceptance Scenarios**:
 
@@ -288,8 +299,9 @@ stop's line and message with the expected ones.
    the stop message has the error's text as Apple Pascal prints it.
 2. **Given** that stop, **Then** the call stack and variables are those of the
    failing procedure, not the system's error handler.
-3. **Given** a program with no listing, **Then** the stop shows the failing
-   p-code instruction, with its segment, procedure, and offset.
+3. **Given** a program with no listing, **Then** the marker is on the failing
+   line of the decompiled text, the P-code pane's marker is on the failing
+   instruction, and the stop message has the segment, procedure, and offset.
 4. **Given** the breakpoint is off, **Then** the program fails as it does
    with no debugger.
 
@@ -316,9 +328,9 @@ a breakpoint in each before it loads, and check that each stops.
    steps into one of the unit's procedures, **Then** the source view shows the
    unit's text.
 3. **Given** a program that calls a library unit with no listing, **When** the
-   user steps into it, **Then** the P-code pane shows the procedure; **and
-   when** the user steps over the call by line, **Then** the next stop is the
-   following line.
+   user steps into it, **Then** the source view shows the procedure's
+   decompiled Pascal; **and when** the user steps over the call by line,
+   **Then** the next stop is the following line.
 4. **Given** two programs on a disk that use the same segment and procedure
    numbers, **Then** a breakpoint in one does not stop the other.
 5. **Given** a procedure written in assembly, **When** the user steps into the
@@ -339,9 +351,10 @@ no file. A listing on the host loads the way 035's debug files do.
 emulated machine, so a debug file that the user must copy out after every
 compile would make the feature tedious.
 
-**Independent Test**: Compile the fixture inside the emulator with a listing
-file on the disk, run it, and check that the source view has the new text.
-Change a line, compile again, and check again.
+**Independent Test**: Put a fixture's checked-in code file and listing on a
+Pascal disk built in memory, run the program, and check that the source view
+has the listing's text. Replace both with the checked-in second build of the
+same program, which has one line changed, and check again.
 
 **Acceptance Scenarios**:
 
@@ -353,8 +366,8 @@ Change a line, compile again, and check again.
    project includes it at the next launch.
 3. **Given** a listing that does not match the code that is running, because
    the program was compiled again without one, **Then** the debugger does not
-   use it for lines or variables, an infobar shows the reason, and the program
-   debugs at the p-code level.
+   use it for lines or variables, an infobar shows the reason, and the source
+   view shows decompiled Pascal.
 4. **Given** the program is compiled again with a listing, **When** it runs,
    **Then** the debugger uses the new listing, and each line breakpoint is on
    the line number it was set on.
@@ -382,7 +395,7 @@ ones.
    Profiler's bar, **Then** the profile is by the interpreter's 6502 routines,
    as it is today.
 3. **Given** a procedure in the profile, **When** the user double-clicks it,
-   **Then** the source view or the P-code pane shows it.
+   **Then** the source view shows it, in the listing or in decompiled Pascal.
 
 ---
 
@@ -413,8 +426,11 @@ and repeat Story 1's, Story 2's, and Story 3's tests on it.
 
 ### User Story 10 - Learn it from a walkthrough and a sample (Priority: P3)
 
-A user who has never debugged Pascal opens the debugger's walkthroughs and
-finds one for Pascal, with a sample program that it steps through.
+The first time a user stops in a Pascal program, the Pascal tour opens on
+that program, as 053's other tours open the first time the user gets to their
+feature. The tour is also in Help > Walkthroughs. Opened from there with no
+Pascal program stopped, its cards are about a sample program that Casso puts
+in the panes.
 
 **Why this priority**: 053's walkthroughs are how the other source debuggers
 are taught, so Pascal gets one too. It depends on every other story.
@@ -424,10 +440,16 @@ card's anchor and text on screen.
 
 **Acceptance Scenarios**:
 
-1. **Given** the walkthrough list, **Then** it has a Pascal tour, which opens
-   the sample program and visits the source view, the call stack, Locals, the
-   P-code pane, and the Pascal registers and stack panes.
-2. **Given** the checked-in sample's source, **When** the fixture script runs,
+1. **Given** walkthroughs turned on and the Pascal tour not yet seen, **When**
+   the machine first stops in a Pascal program, **Then** the Pascal tour
+   opens and visits the source view, the call stack, Locals, the
+   P-code pane, and the Pascal registers and stack panes, each with that
+   program in it.
+2. **Given** no Pascal program stopped, **When** the user chooses the Pascal
+   tour from Help > Walkthroughs, **Then** the same panes have the sample
+   program in them, stopped at a line. The machine is not changed, nothing
+   runs, and no Apple Pascal disk is needed.
+3. **Given** the checked-in sample's source, **When** the fixture script runs,
    **Then** it produces the same code file and listing that are checked in.
 
 ---
@@ -446,7 +468,7 @@ card's anchor and text on screen.
 - On a 128K system, Apple Pascal 1.2 and 1.3 put code in auxiliary memory. The
   P-code pane and breakpoints work there as in main memory.
 - The system's parts, such as the filer, the editor, and the compiler, are
-  p-code programs. They debug at the p-code level when one of them is running.
+  p-code programs. Each debugs as decompiled Pascal while it is running.
 - A variant record shows the fields of every variant.
 - A pointer that is `NIL`, or that points outside the heap, shows that in
   place of the value it points at.
@@ -460,8 +482,12 @@ card's anchor and text on screen.
   view in the order the compiler read them.
 - Apple FORTRAN and Apple Pilot run on the same p-machine. Their programs
   debug at the p-code level.
-- With an interpreter Casso does not recognize, the Pascal panes are empty, and
-  the console has one line with the reason.
+- A commercial program runs on the interpreter on its disk, which is one of
+  Apple's run-time builds or the publisher's changed copy of one. Casso
+  recognizes each one in FR-001c.
+- With an interpreter that is not in Casso's table, Casso searches for it
+  (FR-001d). If the search fails, the Pascal panes are empty, and the console
+  has one line with the reason.
 
 ## Requirements *(mandatory)*
 
@@ -477,6 +503,14 @@ card's anchor and text on screen.
   under SOS on the Apple ///, including code and data in extended memory.
 - **FR-001b**: The P-code pane MUST disassemble each version's p-code with
   that version's instructions.
+- **FR-001c**: Casso MUST also recognize the run-time interpreters that Apple
+  licensed for distribution with a program, and the interpreters on the
+  commercial programs the tests use: Wizardry I, II, and III.
+- **FR-001d**: For an interpreter that is not in its table, Casso MUST search
+  memory for the fetch loop's instruction pattern and take the fetch address
+  and the register locations from the code it finds. An interpreter found this
+  way MUST debug as one in the table does. If the search fails, FR-002
+  applies.
 - **FR-002**: While no recognized interpreter is running, every pane, command,
   and menu item of this feature MUST be disabled or empty, and 035 MUST work as
   it does today.
@@ -499,10 +533,22 @@ card's anchor and text on screen.
 - **FR-014**: A Pascal registers pane MUST show the p-machine's registers, and
   a Pascal stack pane MUST show the evaluation stack. Both MUST be editable, as
   035's Registers and Stack panes are.
-- **FR-015**: Locals MUST list a procedure's parameter and local words by
-  offset when no listing has the procedure.
+- **FR-015**: When no listing has a procedure, Locals MUST list its
+  parameters and locals under the decompiled text's names and types, and as a
+  word by offset where Casso worked out no type.
 - **FR-016**: A breakpoint in a segment that is not in memory MUST apply when
   the segment loads.
+
+**Labels**
+
+- **FR-017**: The user MUST be able to label a procedure that no listing has.
+  Every place that shows the procedure MUST show the label.
+- **FR-018**: The user MUST be able to give a parameter word, a local word, a
+  global word, or a field of a record a name and a Pascal type. Locals and
+  Watches MUST then treat it as a variable or field of that type.
+- **FR-019**: The user's labels MUST be saved in the debug project, by code
+  file, and MUST be editable and removable. A listing's names take their
+  place when a listing loads.
 
 **Decompiled Pascal**
 
@@ -528,21 +574,15 @@ card's anchor and text on screen.
   recognize. It MUST NOT stop the rest of the program from being decompiled,
   and Casso MUST NOT show Pascal it is unsure of for it.
 - **FR-096**: For the fixture programs, compiling the decompiled text with
-  Apple Pascal MUST produce the same p-code as the original.
+  the Apple Pascal version that compiled the original MUST produce the same
+  p-code. The fixture script makes this check, and the tests compare the
+  decompiled text with the expected text that passed it.
 - **FR-097**: With a listing loaded for a code file, the listing MUST be the
   source, and the decompiled text MUST be available as another view.
 - **FR-098**: Casso Explorer's preview of a code file MUST offer the
   decompiled Pascal, and MUST be able to copy it out as text.
 - **FR-099**: Assembly procedures in a code file MUST show as 6502
   disassembly in the decompiled text's place.
-- **FR-017**: The user MUST be able to label a procedure that no listing has.
-  Every place that shows the procedure MUST show the label.
-- **FR-018**: The user MUST be able to give a parameter word, a local word, or
-  a global word a name and a Pascal type. Locals and Watches MUST then treat it
-  as a variable of that type.
-- **FR-019**: The user's labels MUST be saved in the debug project, by code
-  file, and MUST be editable and removable. A listing's names take their
-  place when a listing loads.
 
 **Listings**
 
@@ -553,9 +593,15 @@ card's anchor and text on screen.
   to a code file, and MUST read it again after the file changes.
 - **FR-022**: A listing MUST also load from a host file wherever 035 loads a
   debug file: the menu, the console, the debug project, and MCP.
-- **FR-023**: Casso MUST check a listing against the code it is matched to. A
-  listing that does not match MUST NOT be used, and an infobar MUST show the
-  reason.
+- **FR-023**: Casso MUST check a listing against the code it is matched to:
+  each procedure's code length and data size, each line's offset against the
+  instruction boundaries, and, for a listing on a Pascal disk, its date
+  against the code file's. A listing that fails the check MUST NOT be used,
+  and an infobar MUST show the reason.
+- **FR-023a**: Casso MUST then compare each code line of the listing with the
+  p-code the line maps to: the constants, the variables read and written, and
+  the procedures called. A line that disagrees fails the listing. A procedure
+  that Casso cannot decompile (FR-095a) gets FR-023's checks only.
 - **FR-024**: A program MAY have a listing for each compilation: the program
   and each unit.
 
@@ -623,13 +669,27 @@ card's anchor and text on screen.
   project from 035 MUST work with every view this feature adds.
 - **FR-082**: Every pane and dialog of this feature MUST be usable with the
   keyboard alone.
-- **FR-083**: The debugger's walkthroughs MUST include a Pascal tour with a
-  sample program, and the debugger reference MUST have a section on the
-  feature.
+- **FR-083**: The debugger's walkthroughs MUST include a Pascal tour, and the
+  debugger reference MUST have a section on the feature. The tour MUST open
+  the first time the machine stops in a Pascal program, and from Help >
+  Walkthroughs.
+- **FR-083a**: With no Pascal program stopped, the tour MUST put a sample
+  program in the panes: its listing, its p-code, and a stopped p-machine with
+  a call stack and variables. The sample MUST NOT need an Apple Pascal disk or
+  contain Apple's code, and MUST NOT change the machine.
 - **FR-084**: With the debugger closed, or with no Pascal breakpoint set, a
   Pascal program MUST run at the speed it does today.
-- **FR-085**: A fixture script MUST rebuild the checked-in sample's code file
-  and listing from its source.
+- **FR-085**: A fixture script MUST rebuild every checked-in code file and
+  listing from its source with each version's compiler, and MUST make FR-096's
+  check. It is the only thing that runs a Pascal compiler.
+- **FR-086**: `scripts/FetchStockDisks.ps1` MUST download the system disks of
+  every version in scope and the commercial programs the tests use.
+- **FR-087**: The scenario tests MUST use the checked-in sources, listings,
+  code files, and expected decompiled text. A test that runs a program takes
+  the interpreter and operating system from a downloaded system disk, and
+  fails when the disk is absent.
+- **FR-088**: Every fixture program MUST be compiled with every version in
+  scope, and every scenario test of this feature MUST run on each version.
 
 ### Key Entities
 
@@ -644,7 +704,7 @@ card's anchor and text on screen.
 - **Pascal variable**: an identifier with a type, a scope, and a place in a
   frame, in the globals, or on the heap.
 - **User label**: a name the user gave a procedure, or a name and type the
-  user gave a variable word, in a code file with no listing.
+  user gave a variable word or a record field, in a code file with no listing.
 - **Decompiled text**: Pascal that Casso made from a code file's p-code, with
   the p-code range of each line.
 - **Pascal breakpoint**: one of four triggers: a line, a p-code instruction, a
@@ -662,24 +722,30 @@ card's anchor and text on screen.
   the tests make.
 - **SC-003**: A user who compiles a program with a listing inside the emulator
   gets Pascal source in the debugger with no step outside the emulator.
-- **SC-004**: No listing that fails to match its code is used, across the
-  mismatch cases the tests make, and every matching listing is used.
+- **SC-004**: No listing that fails the checks of FR-023 and FR-023a is used,
+  across the mismatch cases the tests make, and every matching listing is
+  used. The cases include an edit that changes a procedure's code length, one
+  that changes its data size, a listing dated before its code file, and edits
+  of the same length: a constant, a variable, and a called procedure changed
+  for another.
 - **SC-005**: A Pascal program with no breakpoint set runs within 1% of the
   speed it has with this feature absent.
 - **SC-006**: A step over a line that calls a short procedure finishes in
   under a tenth of a second.
 - **SC-007**: The system's filer, with no listing, can be paused, stepped by
   p-code instruction, and resumed, and it then works normally.
+- **SC-008**: Every pane and command of this feature can be used with no
+  mouse.
 - **SC-009**: Every procedure of the fixture programs decompiles, and the
   text compiles to the original p-code.
 - **SC-010**: Every unaltered, compiler-written procedure in the fixture
-  programs and in the commercial programs the tests use decompiles. Each
+  programs and in Wizardry I, II, and III decompiles. Each
   procedure that shows as p-code has one of FR-095a's reasons, and none stops
   the rest from decompiling.
 - **SC-011**: A code file the size of a large commercial program decompiles
   in under two seconds.
-- **SC-008**: Every pane and command of this feature can be used with no
-  mouse.
+- **SC-012**: The scenario tests pass on a machine that has the downloaded
+  disks and has never run a Pascal compiler.
 
 ## Assumptions
 
@@ -701,9 +767,14 @@ card's anchor and text on screen.
   use, and its layout is Casso's, so it reads differently from what the author
   wrote. Constants' identifiers, comments, and type identifiers are not
   recoverable.
-- **Casso does not compile Pascal.** The check that decompiled text compiles
-  to the same p-code is a scenario test that runs Apple's compiler in the
-  emulator.
+- **Casso does not compile Pascal.** The fixture script makes the check that
+  decompiled text compiles to the same p-code, by running Apple's compiler in
+  the emulator. It checks in the text that passed, and the tests compare
+  against that text.
+- **The listing check cannot detect every stale listing.** A listing has no
+  checksum. FR-023a compares what the code uses, not the text, so an edit
+  that changes a comment or the layout passes, which is harmless. An edit in a
+  procedure that Casso cannot decompile passes when it doesn't change a length.
 - **Decompiled text of a commercial program is the user's to read.** Casso
   does not distribute any.
 - **The listing's format is the one UCSD Pascal documents**: line, segment,
@@ -711,11 +782,14 @@ card's anchor and text on screen.
   against listings that each version in scope writes, during planning.
 - **Positions are by line.** The listing has one offset per line, so there is
   no step by statement within a line.
-- **Apple's system disks are not distributed with Casso.** The user supplies
-  them, as with ROMs. Tests that need them are scenario tests that run where
-  the disks are present.
+- **Apple's system disks are not distributed with Casso.**
+  `scripts/FetchStockDisks.ps1` downloads them for the fixture script and the
+  scenario tests, as it does the DOS 3.3 System Master. A user debugs with
+  the Pascal disks they have. Casso offers no Pascal download.
 - **The checked-in sample has no Apple code in it.** It uses only what the
-  system provides at run time, so its code file is Casso's to distribute.
+  system provides at run time, so its code file is Casso's to distribute. The
+  tour's sample is that code file and listing with a p-machine state that
+  Casso builds. It has no interpreter in it, since nothing runs.
 - **Facts about the interpreter come from Apple's manuals and from reading the
   interpreter.** No code is copied from Apple or from another emulator.
 - **The pane titles and the other text in this spec are proposals.** The owner

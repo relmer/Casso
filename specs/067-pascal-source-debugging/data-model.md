@@ -2,15 +2,19 @@
 
 ## PascalInterpreterInfo
 
-One row per interpreter build (R-001).
+One row per interpreter build (R-001). A row for an interpreter that the
+search found (FR-001d) is built in memory and has no signature.
 
 | Field | Meaning |
 |-------|---------|
 | version | 1.0, 1.1, 1.2, 1.3, or Apple /// |
+| build | development, Apple's run-time, or a publisher's copy, with the program |
 | is128K | the 128K build |
 | signatureAddress, signature | bytes that identify the build |
 | fetchAddress | where a p-code instruction is fetched |
 | errorAddress | entry of the execution error routine |
+| loaderExitAddress | exit of the segment loader |
+| segmentTable | location of each loaded segment's address in the interpreter (R-010) |
 | ipc, sp, mp, base, seg, jtab, np, kp | zero-page locations |
 | dialect | p-code dialect (R-009) |
 
@@ -21,8 +25,10 @@ and of a line. `offset` is from the procedure's first code byte.
 
 ## PascalCodeFileId
 
-`volume`, `file`, `hash`. The hash is of the segment dictionary and each
-segment's procedure dictionary (R-011).
+`hash`, with `volume` and `file` for display only. The hash is of each
+segment's hash, and a segment's hash is of its bytes without its assembly
+procedures (R-015). It can be computed from the file and from a segment in
+memory.
 
 ## PascalListing
 
@@ -52,6 +58,9 @@ with a word offset), and whether it is passed by reference.
 - `failure`: empty, or one of FR-095a's reasons, in which case `lines` is the
   p-code listing.
 
+The fixtures' expected decompiled text is this text, checked in after the
+fixture script's round trip (R-006).
+
 ## UserLabel
 
 `PascalCodeFileId`, kind (procedure, variable, or field), target (segment and
@@ -66,9 +75,11 @@ static link. Built on demand from memory.
 
 ## PascalBreakpoint
 
-Added to `BreakpointTable` as new kinds: line (`PascalPosition`), procedure
-entry, variable change (`PascalVariable` and a frame rule), and execution
-error (optional error number). Conditions use the Pascal expression
+Added to `BreakpointTable` as new kinds: line (`PascalPosition` of the
+line's first instruction), p-code instruction (`PascalPosition`), variable
+change (`PascalVariable` and a frame rule), and execution error (optional
+error number). A breakpoint on a procedure's entry is an instruction
+breakpoint at offset 0. Conditions use the Pascal expression
 evaluator. A breakpoint whose segment is not loaded is pending.
 
 ## State and saved files

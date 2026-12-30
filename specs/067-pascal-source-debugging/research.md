@@ -2,7 +2,8 @@
 
 Each item is a decision, the reason, and what was set aside. Items marked
 **Confirm** have a fact that is taken from manuals only and is measured against
-real disks in phase 1 before code depends on it.
+real disks before code depends on it: in phase 1 unless another phase is
+listed in the item.
 
 ## R-001 Finding the interpreter and its registers
 
@@ -15,11 +16,29 @@ p-machine through `IDebugTarget` with the row that matches.
 
 **Rationale**: `BasicStopMonitor` finds Applesoft BASIC the same way, by a
 signature and fixed addresses, and costs nothing while the signature is absent.
-The interpreters are few: 1.0, 1.1, 1.2 and 1.3 in 64K and 128K builds, and
-Apple /// Pascal.
+The interpreters are few: the development builds of 1.0 and 1.1, of 1.2 and
+1.3 in 64K and 128K, and of Apple /// Pascal; the run-time builds Apple
+licensed for distribution with a program; and the interpreters on the
+Wizardry I, II, and III disks (FR-001c).
+
+**Search (FR-001d)**: when no row's signature matches, `PascalInterpreterSearch`
+looks in memory for the fetch loop's instruction pattern: the load through
+IPC, the increment, and the jump through the opcode table. The zero-page
+operands of the instructions it finds are the register locations, and the
+loader's exit and the error routine are found from the opcode table's entries
+for the call and error instructions. The search runs once per boot, when a
+disk's boot code has finished, and again on request. An interpreter found
+this way gets a row built in memory.
 
 **Alternatives**: Finding the registers by watching memory at run time: slow
-and unreliable. A row the user edits: nobody needs it for Apple's builds.
+and unreliable. A row the user edits: set aside in the 2026-12-30
+clarification in favor of the search.
+
+**Confirm**: which run-time builds exist, and whether each Wizardry disk's
+interpreter is one of them or a changed copy. Phase 1 reads the interpreter on
+each disk and adds a row for each distinct one. A changed copy whose fetch
+loop or registers cannot be found is written here with the reason, and
+SC-010's list is corrected to match.
 
 **Confirm**: every address in the table. The UCSD manual lists six of the
 registers (SP, MP, SEG, IPC, JTAB, NP) but not where an Apple interpreter stores
@@ -31,9 +50,10 @@ interpreters.
 
 **Decision**: `PascalStopMonitor` tests breakpoints and steps at the fetch
 address only. The hook filter marks that page while a Pascal breakpoint or
-step is armed. A line breakpoint is a segment number, a procedure number, and
-an offset; at the fetch address the monitor compares them with SEG, JTAB, and
-IPC.
+step is armed. A breakpoint is a `PascalPosition`: a code file, a segment
+number, a procedure number, and an offset. At the fetch address the monitor
+compares the last three with SEG, JTAB, and IPC, and the code file with the one
+R-015 found for the loaded segment.
 
 **Rationale**: A segment loads at a different address each time, and on the
 128K builds in auxiliary memory, so a 6502 address cannot identify a line.
@@ -43,7 +63,7 @@ Every instruction passes through the fetch address.
 the segment moves or is swapped out.
 
 **Cost**: one compare per p-code instruction while armed, none otherwise
-(SC-006). Measured in phase 3 with the per-instruction timing harness.
+(SC-005). Measured in phase 3 with the per-instruction timing harness.
 
 ## R-003 Reading a listing
 
@@ -75,20 +95,46 @@ are fixed by the p-machine.
 no-listing case, not this one.
 
 **Confirm**: the order of parameters and of several identifiers in one
-declaration, packed record layout, and variant records. Phase 2 checks each
+declaration, packed record layout, and variant records. Phase 5 checks each
 against values in a running fixture.
 
 ## R-005 Checking that a listing matches the code
 
-**Decision**: A listing is used for a code file when, for every procedure in
-both, the offset after the listing's last code line of the procedure equals
-the procedure's code length in the code file, and the data sizes are equal.
+**Decision**: A listing is used for a code file when all of these are true:
 
-**Rationale**: The listing has no checksum or date. Lengths differ after
-almost any edit, and the check needs nothing but the two files.
+1. For every procedure in both, the offset after the listing's last code line
+   of the procedure equals the procedure's code length in the code file, and
+   the data sizes are equal.
+2. Every code line's offset is the offset of an instruction in the procedure,
+   not of an operand byte.
+3. For a listing found on a Pascal disk, the listing file's date in the
+   directory is not before the code file's.
 
-**Alternatives**: File dates: a copy changes them. Comparing a recompile:
-Casso has no compiler.
+**Rationale**: The listing has no checksum. Lengths differ after most edits,
+and the first two checks need nothing but the two files. The date check
+covers the common stale case, a compile with no new listing on a later day.
+
+4. For every code line, what the line's p-code uses equals what the line's
+   text uses (FR-023a): the constants, the variables read and written, and
+   the procedures called. `PCodeExpressionBuilder` gives the first list from
+   the line's offset range. A scan of the line's tokens, with identifiers
+   resolved through `PascalDeclarationParser`'s constants and variables, gives
+   the second.
+
+**Rationale**: The fourth check covers an edit that doesn't change a length,
+such as one constant for another. It compares uses and not text, so it works
+without a full parse of Pascal statements and without structuring.
+
+**Limit**: a procedure that shows as p-code (FR-095a) gets checks 1 to 3
+only. An edit to a comment or to layout passes, and is harmless.
+
+**Confirm**: in phase 6, that the token scan and the expression builder agree
+on every line of every fixture listing, including `WITH` fields, constant
+identifiers, and code the compiler writes after later lines.
+
+**Alternatives**: Comparing a recompile: Casso has no compiler. Comparing the
+listing's statements with full decompiled text: it depends on the structurer
+and the writer for no better result.
 
 ## R-006 Decompiling
 
@@ -116,9 +162,26 @@ signal for the p-code fallback.
 **Alternatives**: General structural analysis (interval or dominator based):
 handles code no Pascal compiler wrote, which is the case FR-095a excludes.
 
-**Check**: the round trip of FR-096. A scenario test types the decompiled
-text into Apple Pascal in the emulator, compiles it, and compares p-code. It
-needs Apple's disks, so it runs on demand (R-012).
+**Confirm**, each against the fixtures in phase 6, since FR-096 needs the
+same bytes:
+
+- Compiler options that change the code, such as range checks (`$R`) and I/O
+  checks (`$I`). The writer puts the option comment in the text where the
+  code lacks the check.
+- `WITH`. The compiler stores the record's address in a temporary word, so
+  the structurer recognizes that store and the writer prints a `WITH`.
+- The order and size of locals. Declarations are written in data offset
+  order, and a word with no inferred type is written at its size.
+- Procedure numbers. Procedures are written in number order, with `FORWARD`
+  declarations where a call comes before the body.
+- String and set constants, and long integers.
+
+**Check**: the round trip of FR-096, made by `BuildPascalFixtures.ps1` and not
+by a test (R-012). The script decompiles each fixture code file, writes the
+text to a Pascal disk with `PascalVolume::Write`, compiles it with the version
+that compiled the original, and compares p-code. The text that passes is
+checked in as the fixture's expected decompiled text. The tests compare the
+decompiler's output with it.
 
 ## R-007 Source view for a program with no fixed address
 
@@ -165,29 +228,49 @@ and the Apple /// in extended memory, through the target's bank access.
 ## R-011 User labels
 
 **Decision**: Labels are saved in the debug project at the disk level
-(spec 035's project levels), keyed by the code file's volume, file, and a hash
-of its segment dictionary and procedure dictionaries. A label is a procedure
-label, a variable label with a type, or a record field label.
+(spec 035's project levels), keyed by the code file's hash from R-015. A label
+is a procedure label, a variable label with a type, or a record field label.
 
-**Rationale**: The hash survives a copy of the file to another disk and
-changes when the program is compiled again.
+**Rationale**: The hash is the same after the file is renamed or moved on the
+disk, and changes when the program is compiled again, so labels are not
+applied to code they were not made for.
 
 ## R-012 Fixtures and Apple's disks
 
-**Decision**: The fixture programs' source, listings, and code files are
-checked in. `scripts/BuildPascalFixtures.ps1` builds them by running Apple's
-compiler in headless Casso from disk images whose folder is given by an
-environment variable. Unit tests use byte arrays built in memory. Scenario
-tests read the checked-in fixture files; the ones that need Apple's system
-disks (running a program, the round trip) skip with a message when the folder
-is not set.
+**Decision**:
 
-**Rationale**: Apple's disks are not distributable. The compiled fixtures are
+- `scripts/FetchStockDisks.ps1` downloads the system disks of Apple Pascal
+  1.0, 1.1, 1.2, 1.3, and Apple /// Pascal, each with a pinned size and SHA-1,
+  into the test disks folder. It has the 1.3 boot disk and the three Wizardry
+  disks today.
+- Checked in under `UnitTest/Fixtures/Debugger/Pascal/`, for each fixture
+  program: the source, the listing and code file from each version's compiler,
+  and the expected decompiled text. One fixture has a second build with one
+  line changed, for US7.
+- `scripts/BuildPascalFixtures.ps1` is the only thing that runs a compiler. It
+  runs each version's compiler in headless Casso from the downloaded disks,
+  rebuilds the listings and code files, and makes R-006's round trip check.
+  It runs on demand, when a fixture's source or the decompiler's output
+  changes.
+- Unit tests use byte arrays built in memory.
+- Scenario tests read the checked-in files and never compile. A test that
+  runs a program builds a Pascal disk in memory with the fixture's code file
+  on it, for each version in scope (FR-088), and takes the interpreter and
+  operating system from a downloaded
+  system disk through `GuestSession::FindTestDisk`. It fails with the fetch
+  script's name in the message when the disk is absent, as the other
+  scenario tests do. It does not skip.
+
+**Rationale**: Apple's disks are not distributable, and the tree's rule is
+that a test with its data missing fails. The compiled fixtures are
 Casso's programs. The run-time library code linked into a code file, if any,
-is checked for before a fixture is checked in.
+is checked for before a fixture is checked in. With the compiled files checked
+in, a test run doesn't compile inside the emulator, so it is shorter and
+can't fail for lack of a compiler.
 
-**Needs from the owner**: disk images of Apple Pascal 1.0, 1.1, 1.2, 1.3, and
-Apple /// Pascal.
+**Confirm**: a download address for each version's disks. If no mirror has a
+version, that is written here and the owner chooses whether the version
+stays in scope.
 
 ## R-013 Profiler
 
@@ -203,4 +286,29 @@ far more work per instruction for the same answer.
 
 **Decision**: The Apple /// rows of R-001 and the dialect of R-009 are built
 on 050's machine. The 067 branch merges `050-Apple-III` before that phase
-starts. If 050 is not ready, the phase waits and nothing ships.
+starts. If 050 is not ready, the phase waits and nothing ships. The Apple ///
+fixtures are compiled, and the Apple /// **Confirm** items settled, in that
+phase and not in phase 1, since both need the machine.
+
+## R-015 Which code file a loaded segment came from
+
+**Decision**: `PascalSegmentTable` matches a loaded segment to a code file by
+content. When the stop monitor is at the segment loader's exit, it hashes the
+segment's bytes in memory, leaving out assembly procedures, which the loader
+relocates. `PascalCodeImage` computes the same hash for each segment of each
+code file on the mounted Pascal volumes. A code file's identity is the hash of
+its segments' hashes, in `PascalCodeFileId`.
+
+**Rationale**: FR-003 and US6 scenario 4. Two programs on one disk can use the
+same segment and procedure numbers, and nothing in memory has the file's name.
+A segment already in memory when the debugger opens is matched the same way.
+
+**Alternatives**: Trapping the loader's disk read to get the block and from it
+the file: it misses a segment loaded before the debugger opened.
+
+**Confirm**: that a p-code segment's bytes in memory equal the file's, and
+which bytes the loader changes in a segment with an assembly procedure.
+
+A segment that doesn't match a file on a mounted volume, such as one whose disk was
+removed, is identified by its hash alone and debugs as decompiled Pascal from
+memory.

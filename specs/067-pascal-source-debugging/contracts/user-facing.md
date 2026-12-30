@@ -25,15 +25,21 @@ instruction", "P-code instruction", "Source line".
 |---------|------|
 | `pascal` | reports the interpreter version, and the current segment, procedure, offset, and line |
 | `pascal listing <path>` | loads a listing from a host file |
-| `pascal segments` | lists loaded segments |
+| `pascal segments` | lists loaded segments, each with its code file |
+| `pascal registers`, `pascal stack` | print the p-machine's registers and the evaluation stack |
+| `pascal set <register> <value>`, `pascal stack <index> <value>` | change a register or a stack word |
+| `pascal step <6502 \| pcode \| line>` | sets the step unit |
+| `pascal profile <procedures \| 6502>` | sets what the Profiler counts by |
 | `pascal pcode [segment procedure]` | lists p-code |
 | `pascal decompile [segment procedure]` | prints decompiled Pascal |
 | `pascal label <target> <identifier> [: type]` | adds or changes a label |
 | `pascal unlabel <target>` | removes a label |
-| `bp pascal <file>:<line>`, `bp pascal <segment>.<procedure>[+offset]` | line and procedure breakpoints |
+| `bp pascal <file>:<line>`, `bp pascal <segment>.<procedure>[+offset]` | line and p-code instruction breakpoints |
+| `bp pascal change <expression>` | stops when a variable, a field, or an array element changes |
 | `bp pascal error [number]` | stops on an execution error |
 
-`help` lists each. Replies follow 035's reply lines and JSON.
+`help` lists each. Replies follow 035's reply lines and JSON. A label's
+`<target>` is a procedure, a variable word, or a record field.
 
 ## Messages
 
@@ -42,13 +48,14 @@ instruction", "P-code instruction", "Source line".
 | Stop at a line | `Stopped at <FILE> line <n>, <PROCEDURE>` |
 | Stop with no listing | `Stopped in segment <S>, procedure <n>, offset <o>` |
 | Listing does not match | infobar: `This listing is from a different version of <FILE>. Casso is showing decompiled Pascal.` |
+| Interpreter not recognized | console: `Casso doesn't recognize this Pascal interpreter, so the Pascal panes are empty.` |
 | Listing found on disk | infobar: `Using the listing <NAME> from the disk.` |
 | Procedure not decompiled | first line of the procedure's view: `Casso can't show this procedure as Pascal: <reason>.` |
 | Execution error | `Execution error <n>: <Apple's message> at <position>` |
 
 Reasons for a procedure not decompiled: `its p-code was changed after it was
-compiled`, `its p-code is damaged`, `another compiler wrote it`, `it has an
-instruction pattern Casso doesn't recognize`.
+compiled`, `its p-code is damaged or encrypted`, `another compiler wrote it`,
+`it has an instruction pattern Casso doesn't recognize`.
 
 ## Casso Explorer
 
@@ -57,5 +64,8 @@ export write the view that is selected.
 
 ## Walkthrough
 
-A "Pascal" tour in the debugger's walkthrough list, with a sample program
-that Casso includes as source, listing, and code file.
+A "Pascal" tour in Help > Walkthroughs. It opens by itself the first time the
+machine stops in a Pascal program, and its cards are about that program. Opened
+from the menu with no Pascal program stopped, its cards are about a sample that
+Casso includes as source, listing, and code file. The sample is put in the
+panes and does not run, so no Apple Pascal disk is needed.

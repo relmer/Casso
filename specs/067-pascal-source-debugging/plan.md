@@ -31,8 +31,11 @@ breakpoints). No addition to a saved machine state.
 
 **Testing**: CppUnitTestFramework. Unit tests build code files, listings, and
 memory images in memory with a test builder. Tests that read checked-in
-fixture files or run Apple's system are in `ScenarioTests`; the ones that
-need Apple's disks skip when `CASSO_PASCAL_DISKS` is not set.
+fixture files or run Apple's system are in `ScenarioTests`. They use the
+checked-in sources, listings, code files, and expected decompiled text, and
+never run a compiler. A test that runs a program takes the interpreter from a
+disk `scripts/FetchStockDisks.ps1` downloaded, and fails when the disk is
+absent (R-012). Only `scripts/BuildPascalFixtures.ps1` compiles.
 
 **Target Platform**: Windows 10/11, x64 and ARM64.
 
@@ -40,22 +43,24 @@ need Apple's disks skip when `CASSO_PASCAL_DISKS` is not set.
 `CassoCore` and `CassoEmuCore`.
 
 **Performance Goals**: no measurable emulation cost while no Pascal
-breakpoint or step is armed (SC-006); a large code file decompiles in under
-two seconds (SC-011); a stop updates every Pascal pane within 50 ms.
+breakpoint or step is armed (SC-005); a step over a short procedure in under
+a tenth of a second (SC-006); a large code file decompiles in under two
+seconds (SC-011); a stop updates every Pascal pane within 50 ms.
 
 **Constraints**: works at past points in history; no file I/O in unit tests;
 Apple's interpreters and system disks are not in the repository; clean-room
 rule for the interpreter facts (addresses and layouts only, no code copied).
 
 **Scale/Scope**: code files up to 16 segments and a few hundred procedures;
-five interpreter versions, two of them in two builds.
+five interpreter versions, two of them in 64K and 128K builds, plus Apple's
+run-time builds and the Wizardry interpreters (R-001).
 
 ## Constitution Check
 
 | Principle | Status |
 |-----------|--------|
 | I. Code quality, EHM | Readers and the decompiler return HRESULT with EHM; passes are small classes with short functions. |
-| II. Testing, isolation | Every reader and pass takes bytes or a mock `IDebugTarget`. Fixture files and Apple's disks are read only in `ScenarioTests`. |
+| II. Testing, isolation | Every reader and pass takes bytes or a mock `IDebugTarget`. Fixture files and Apple's disks are read only in `ScenarioTests`, and a test with a disk missing fails. |
 | III. UX consistency | All new text is listed in contracts/user-facing.md for the owner's approval. Commands follow 035's console, MCP, and channel replies. Every pane is keyboard accessible. |
 | IV. Performance | The fetch-address hook is armed only when needed (R-002); decompiled text is cached per code file. |
 | V. Simplicity | The decompiler matches the compiler's known forms and does no general structuring (R-006). No new dependency. |
@@ -84,11 +89,11 @@ CassoCore/
 ├── PCodeDisassembler.h/.cpp        # dialect parameter
 └── Debugger/Pascal/
     ├── PCodeDialect.h/.cpp             # opcode and standard procedure tables per version
-    ├── PascalCodeImage.h/.cpp          # segments and procedures of a code file, PascalCodeFileId
+    ├── PascalCodeImage.h/.cpp          # segments and procedures of a code file, segment hashes, PascalCodeFileId
     ├── PascalListingReader.h/.cpp
     ├── PascalDeclarationParser.h/.cpp
     ├── PascalType.h/.cpp               # types, sizes, value text
-    ├── PascalListingCheck.h/.cpp       # listing against code file
+    ├── PascalListingCheck.h/.cpp       # listing against code file: lengths, offsets, dates, and each line's uses (FR-023a)
     ├── PCodeFlowGraph.h/.cpp
     ├── PCodeExpressionBuilder.h/.cpp
     ├── PascalStructurer.h/.cpp
@@ -102,8 +107,9 @@ CassoCore/
 
 CassoEmuCore/Debugger/Pascal/
 ├── PascalInterpreterTable.h/.cpp   # one row per interpreter build
+├── PascalInterpreterSearch.h/.cpp  # finds an interpreter the table lacks (FR-001d)
 ├── PascalMachine.h/.cpp            # registers, current position
-├── PascalSegmentTable.h/.cpp       # loaded segments
+├── PascalSegmentTable.h/.cpp       # loaded segments, each matched to a code file (R-015)
 ├── PascalFrameWalker.h/.cpp
 ├── PascalStopMonitor.h/.cpp        # breakpoints, steps, execution errors
 ├── PascalWatchContext.h/.cpp
@@ -113,8 +119,10 @@ CassoEmuCore/Debugger/Pascal/
 CassoEmuCore/Debugger/
 ├── BreakpointTable.h/.cpp          # Pascal kinds
 ├── RunStopHook.cpp                 # third step unit
+├── DebugProgramFiles.h/.cpp        # the `stepBySource` flag becomes a step unit with three values
+├── DebugSessionView.h
 ├── CallStack.cpp, WatchTable.cpp, ProfileNames.cpp
-├── Handlers/PascalHandler.h/.cpp   # the `pascal` commands
+├── Handlers/PascalHandlers.h/.cpp  # the `pascal` commands
 └── Project/                        # labels, listing path
 
 CassoEmuCore/Ui/Debugger/Panes/
@@ -124,28 +132,38 @@ CassoEmuCore/Ui/Debugger/Panes/
 
 CassoEmuCore/FileTypes/PascalCodefile.cpp   # Pascal view in the preview
 
+CassoEmuCore/Ui/Debugger/
+├── DebuggerWalkthroughTopics.cpp   # the Pascal tour
+└── WalkthroughSamples.cpp          # its sample: the code file, the listing, and a built p-machine state
+
 UnitTest/DebuggerTests/Pascal/      # PascalImageBuilder, then one test file per class
-UnitTest/Fixtures/Debugger/Pascal/  # sample sources, listings, code files per version
-ScenarioTests/PascalFixtureTests.cpp, PascalDebuggingTests.cpp, PascalRoundTripTests.cpp
-scripts/BuildPascalFixtures.ps1
+UnitTest/Fixtures/Debugger/Pascal/  # per fixture: source; per version: listing, code file, expected decompiled text
+ScenarioTests/PascalFixtureTests.cpp, PascalDebuggingTests.cpp, PascalDecompileTests.cpp
+scripts/BuildPascalFixtures.ps1     # compiles the fixtures and makes the round trip check
+scripts/FetchStockDisks.ps1         # the system disks of every version
 ```
 
 **Structure Decision**: file-format and language logic in
-`CassoCore/Debugger/Pascal`, run-time pieces in `CassoEmuCore/Debugger/Pascal`,
-panes in `CassoEmuCore/Ui/Debugger/Panes`. This is the layout 059 used for C.
+`CassoCore/Debugger/Pascal`, as 059's C readers are in
+`CassoCore/Debugger/CDebug`. Run-time pieces are in
+`CassoEmuCore/Debugger/Pascal`, as the Applesoft BASIC ones are in
+`CassoEmuCore/Debugger/Basic`. Panes are in `CassoEmuCore/Ui/Debugger/Panes`.
 Exact file splits follow `docs/class-design.md` during tasks.
 
 ## Phases
 
 All phases ship together.
 
-1. **Facts and fixtures**: get Apple's disks from the owner. Write
-   `BuildPascalFixtures.ps1` and the fixture programs (a loop and arithmetic
-   program, one with nested procedures and every type, one with segments and
-   a unit, one with an assembly procedure, the walkthrough sample). Compile
-   each with every version and check in the results. Read each interpreter
-   and fill `PascalInterpreterTable`. Resolve every **Confirm** item in
-   research.md and record the answer there.
+1. **Facts and fixtures**: add each Apple II version's system disks to
+   `FetchStockDisks.ps1`. Write `BuildPascalFixtures.ps1` and the fixture
+   programs (a loop and arithmetic program, one with nested procedures and
+   every type, one with segments and a unit, one with an assembly procedure,
+   one with execution errors, the walkthrough sample). Compile each with
+   every Apple II version and check in the listings and code files. Read each
+   interpreter, including the run-time builds and the ones on the Wizardry
+   disks, and fill `PascalInterpreterTable`. Resolve every **Confirm** item
+   in research.md that has no later phase listed, and record the answer
+   there. The Apple /// disks, fixtures, and facts are phase 11's.
 2. **Code image and dialects** (FR-001 to FR-001b): `PascalCodeImage`,
    `PCodeDialect`, `PascalMachine`, `PascalSegmentTable`.
 3. **P-code debugging** (US3): `PascalStopMonitor` at the fetch address, the
@@ -157,8 +175,9 @@ All phases ship together.
 5. **Frames and variables** (US2): `PascalFrameWalker`, Call stack, Locals,
    Watches, value text and edits for every type.
 6. **Decompiler** (US3a): flow graph, expression builder, structurer, type
-   inference, writer, the fallback reasons, the round trip test, Casso
-   Explorer's Pascal view.
+   inference, writer, the fallback reasons, the round trip check in
+   `BuildPascalFixtures.ps1`, the checked-in expected text, Casso Explorer's
+   Pascal view. Decompile Wizardry I, II, and III for SC-010.
 7. **Labels**: `PascalUserLabels`, the label commands and UI, the debug
    project.
 8. **Expressions and breakpoints** (US4, US5): parser, evaluator, conditions,
@@ -167,7 +186,8 @@ All phases ship together.
    listings, 6502 procedures.
 10. **Profiler** (US8): `PascalProfileObserver`, procedure identifiers in the
     list, call tree, and flame graph.
-11. **Apple ///** (US9): merge `050-Apple-III`, add its interpreter row and
+11. **Apple ///** (US9): merge `050-Apple-III`, add its disks to
+    `FetchStockDisks.ps1`, compile its fixtures, add its interpreter row and
     dialect, run every scenario test on it.
 12. **Walkthrough, reference, and text** (US10): the Pascal tour, a Pascal
     chapter in `docs/Debugger-Reference.md`, the owner's approval of every
@@ -175,8 +195,18 @@ All phases ship together.
 
 ## Risks
 
-- **Apple's disks**: phase 1 cannot start without them, and the round trip
-  test depends on them. The owner is to supply them.
+- **Apple's disks**: phase 1 needs a download address for each version. The
+  1.3 boot disk is in `FetchStockDisks.ps1` today; the others are to be
+  found. A version with no address goes to the owner (R-012).
+- **Interpreters on commercial disks**: a publisher's changed copy may not
+  fit a table row (R-001). Phase 1 reads the Wizardry interpreters before
+  any later phase depends on SC-010.
+- **Exact round trip**: FR-096 needs the same bytes, which depends on the
+  **Confirm** items of R-006.
+- **Stale listings**: the per-line check (FR-023a) uses the expression
+  builder, so phase 4's listing check is finished in phase 6.
+- **Interpreter search**: the pattern has to match every changed copy the
+  tests use and nothing else in memory (R-001).
 - **Facts from manuals only**: every **Confirm** item in research.md. Phase 1
   settles each before a later phase depends on it.
 - **Copy-protected programs**: altered or encrypted p-code shows as p-code
