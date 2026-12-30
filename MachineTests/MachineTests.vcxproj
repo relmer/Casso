@@ -367,6 +367,7 @@
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskAttachTests.cpp" />
+    <ClCompile Include="..\UnitTest\Apple3Tests\Apple3Apple2EmulationTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3BootTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3ProgramStartTests.cpp" />
     <ClCompile Include="..\UnitTest\Apple3Tests\Apple3DiagnosticsTests.cpp" />

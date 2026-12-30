@@ -7,6 +7,7 @@
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Video/MachineFrameRenderer.h"
+#include "Machines/Apple3/Apple2EmulationImage.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -537,6 +538,135 @@ public:
             CheckScreenHas    (basic.machine, kPressed[button]);
         }
     }
+
+
+    //  Boots the Apple II Emulation disk to its menu, picks the language and
+    //  runs to the lockout. Integer BASIC is picked on the configuration
+    //  screen, which Escape opens.
+    static void BootEmulationDisk (TestMachine & machine, const std::vector<Byte> & disk, Apple2EmulationLanguage language)
+    {
+        constexpr Byte  kEscape     = 0x1B;
+        constexpr Byte  kRightArrow = 0x15;
+        constexpr int   kMostSteps  = 2000000;
+        constexpr int   kStepTicks  = 20;
+
+        int  steps = 0;
+
+
+
+        Guest::MountBytes    (machine, Guest::kDrive1, "apple3-apple2-emulation.dsk", DiskFormat::Dsk, disk);
+        Guest::RequireScreen (machine, "EMULATION MODE");
+
+        if (language == Apple2EmulationLanguage::IntegerBasic)
+        {
+            machine.GetApple3()->GetKeyboard().PressKey (kEscape);
+            Guest::RequireScreen (machine, "LANGUAGE");
+            machine.GetApple3()->GetKeyboard().PressKey (kRightArrow);
+            machine.GetRunner().RunCycles (kTicksPerSecond);
+        }
+
+        machine.GetApple3()->GetKeyboard().PressKey ('\r');
+
+        while (!machine.GetApple3()->GetMmu().IsLockedOut() && steps < kMostSteps)
+        {
+            machine.GetRunner().RunCycles (kStepTicks);
+            steps++;
+        }
+
+        Assert::IsTrue (machine.GetApple3()->GetMmu().IsLockedOut(), L"the disk sets the lockout");
+    }
+
+
+    //  A machine turned on in emulation matches one that booted the disk:
+    //  the firmware, the ROM, the character set and the registers.
+    static void CheckDirectMatchesBoot (Apple2EmulationLanguage language)
+    {
+        constexpr Word  kFirmwareFirst = 0xC500;
+        constexpr Word  kFirmwareLast  = 0xC7FF;
+        constexpr int   kRomFirst      = 0xD000;
+        constexpr int   kRomLast       = 0xFFFF;
+        constexpr int   kGlyphCodes    = 128;
+        constexpr int   kGlyphRows     = 8;
+
+        TestMachine           booted ("Apple3");
+        TestMachine           direct ("Apple3");
+        std::vector<Byte>     disk   = GuestSession::RequireRepoImage ("Disks/Apple/apple3-apple2-emulation.dsk");
+        Apple2EmulationImage  image;
+        Apple3System        & a      = *booted.GetApple3();
+        Apple3System        & b      = *direct.GetApple3();
+        int                   wrong  = 0;
+
+
+
+        BootEmulationDisk (booted, disk, language);
+
+        Assert::AreEqual (S_OK, image.Load (disk, language));
+        direct.SetApple2EmulationImage (std::move (image));
+        direct.PowerCycle();
+
+        for (int address = kFirmwareFirst; address <= kRomLast; address++)
+        {
+            bool  isCompared = address <= kFirmwareLast || address >= kRomFirst;
+
+            wrong += (isCompared && a.GetMmu().PeekSystem ((Word) address) != b.GetMmu().PeekSystem ((Word) address)) ? 1 : 0;
+        }
+
+        Assert::AreEqual (0, wrong, L"the firmware and the ROM match");
+
+        for (int code = 0; code < kGlyphCodes; code++)
+        {
+            for (int row = 0; row < kGlyphRows; row++)
+            {
+                wrong += (a.GetCharacterSet().GetGlyphRow ((Byte) code, row) != b.GetCharacterSet().GetGlyphRow ((Byte) code, row)) ? 1 : 0;
+            }
+        }
+
+        Assert::AreEqual (0, wrong, L"the character set matches");
+
+        Assert::IsTrue   (b.GetMmu().IsLockedOut());
+        Assert::AreEqual (a.GetMmu().GetEnvironment(), b.GetMmu().GetEnvironment());
+        Assert::AreEqual (a.GetMmu().GetZeroPage(),    b.GetMmu().GetZeroPage());
+        Assert::AreEqual (a.GetMmu().GetBank(),        b.GetMmu().GetBank());
+
+        for (Via6522 * via : { &a.GetVias().GetD(), &a.GetVias().GetE() })
+        {
+            Via6522  & other = (via == &a.GetVias().GetD()) ? b.GetVias().GetD() : b.GetVias().GetE();
+
+            Assert::AreEqual (via->GetOra(),  other.GetOra());
+            Assert::AreEqual (via->GetOrb(),  other.GetOrb());
+            Assert::AreEqual (via->GetDdra(), other.GetDdra());
+            Assert::AreEqual (via->GetDdrb(), other.GetDdrb());
+        }
+    }
+
+
+    TEST_METHOD (Emulation_TurnedOnWithApplesoft_MatchesABootOfTheDisk)     { CheckDirectMatchesBoot (Apple2EmulationLanguage::Applesoft);    }
+    TEST_METHOD (Emulation_TurnedOnWithIntegerBasic_MatchesABootOfTheDisk)  { CheckDirectMatchesBoot (Apple2EmulationLanguage::IntegerBasic); }
+
+
+    //  No boot of the emulation disk: the DOS 3.3 master is in the drive
+    //  when the power is turned on.
+    TEST_METHOD (Emulation_TurnedOnWithApplesoft_BootsDos33)
+    {
+        TestMachine           machine ("Apple3");
+        std::vector<Byte>     disk   = GuestSession::RequireRepoImage ("Disks/Apple/apple3-apple2-emulation.dsk");
+        std::vector<Byte>     master = GuestSession::RequireDos33Master();
+        Apple2EmulationImage  image;
+
+
+
+        Assert::AreEqual (S_OK, image.Load (disk, Apple2EmulationLanguage::Applesoft));
+        machine.SetApple2EmulationImage (std::move (image));
+
+        Guest::MountBytes    (machine, Guest::kDrive1, "master.dsk", DiskFormat::Dsk, master);
+        machine.PowerCycle();
+        Guest::RequireScreen (machine, "SYSTEM MASTER");
+        machine.GetRunner().RunCycles (kTicksPerSecond * 2);
+
+        Guest::RunCommand (machine, "PRINT 6*7");
+        CheckScreenHas    (machine, "\n42 ");
+    }
+
 
 
     //  The Apple II Emulation disk's menu, then Return: the machine is locked

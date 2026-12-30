@@ -5,6 +5,8 @@
 #include "Core/EmuCpu.h"
 #include "Core/MachineConfig.h"
 #include "Core/Prng.h"
+#include "Machines/Apple2/Common/StockBootDisks.h"
+#include "Machines/Apple3/Apple2EmulationImage.h"
 #include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Audio/DriveAudioMixer.h"
@@ -88,6 +90,9 @@ HRESULT Apple3MachineBuilder::Build (const MachineConfig & config)
     m_host.GetStorage().BindDiskDrives();
     m_host.GetCpu()->InitForEmulation (*m_host.GetPrng());
 
+    LoadApple2Emulation (config);
+    m_host.EnterApple2Emulation();
+
     m_host.AttachDevices();
 
 Error:
@@ -160,6 +165,43 @@ HRESULT Apple3MachineBuilder::CreateSystem (const MachineConfig & config)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadApple2Emulation
+//
+//  The Apple II ROM is on Apple's Apple II Emulation disk, which is a
+//  download. A machine whose disk is missing or is another disk starts as an
+//  Apple ///.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3MachineBuilder::LoadApple2Emulation (const MachineConfig & config)
+{
+    HRESULT               hr = S_OK;
+    std::vector<Byte>     disk;
+    Apple2EmulationImage  image;
+
+
+
+    if (config.apple2Emulation != Apple2EmulationLanguage::None)
+    {
+        hr = MachineBuilder::ReadRomFileBytes (StockBootDisks::GetPath (StockBootDisks::Which::Apple2EmulationDisk), disk);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = image.Load (disk, config.apple2Emulation);
+        }
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    m_host.SetApple2EmulationImage (std::move (image));
 }
 
 

@@ -2269,6 +2269,7 @@
     <ClCompile Include="Machines\Apple3\Apple3ViaPanel.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3Slots.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3TimeBase.cpp" />
+    <ClCompile Include="Machines\Apple3\Apple2EmulationImage.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3CharacterSet.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3TextCells.cpp" />
     <ClCompile Include="Machines\Apple3\Apple3TextMode.cpp" />
@@ -4420,6 +4421,8 @@
     <ClInclude Include="Machines\Apple3\Apple3Slots.h" />
     <ClInclude Include="Machines\Apple3\Apple3TimeBase.h" />
     <ClInclude Include="Machines\Apple3\IGlyphSource.h" />
+    <ClInclude Include="Machines\Apple3\Apple2EmulationImage.h" />
+    <ClInclude Include="Machines\Apple3\Apple2EmulationLanguage.h" />
     <ClInclude Include="Machines\Apple3\Apple3CharacterSet.h" />
     <ClInclude Include="Machines\Apple3\Apple3Screen.h" />
     <ClInclude Include="Machines\Apple3\IApple3VideoMode.h" />

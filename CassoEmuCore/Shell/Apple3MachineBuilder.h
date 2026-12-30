@@ -33,13 +33,14 @@ public:
     HRESULT  Build (const MachineConfig & config);
 
 private:
-    HRESULT  CreateSystem   (const MachineConfig & config);
-    void     CreateCpu      ();
-    void     WireDiskDrive  (const MachineConfig & config);
-    void     WireSound      (const MachineConfig & config);
-    void     WireSerialPort (const MachineConfig & config);
-    HRESULT  WireProFiles   (const MachineConfig & config);
-    void     CreateVideo    ();
+    HRESULT  CreateSystem        (const MachineConfig & config);
+    void     LoadApple2Emulation (const MachineConfig & config);
+    void     CreateCpu           ();
+    void     WireDiskDrive       (const MachineConfig & config);
+    void     WireSound           (const MachineConfig & config);
+    void     WireSerialPort      (const MachineConfig & config);
+    HRESULT  WireProFiles        (const MachineConfig & config);
+    void     CreateVideo         ();
 
     MachineHost                 & m_host;
     const MachineBuildServices  & m_services;

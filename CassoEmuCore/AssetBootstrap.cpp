@@ -2277,6 +2277,7 @@ const AssetSpec * AssetBootstrap::FindStockBootDiskAsset (StockBootDisk disk)
         case AssetBootstrap::StockBootDisk::SoftCardBootDisk:   id = "SoftCardBootDisk";   break;
         case AssetBootstrap::StockBootDisk::SosSystemDisk:      id = "SosSystemDisk";      break;
         case AssetBootstrap::StockBootDisk::SosDriverDisk:      id = "SosDriverDisk";      break;
+        case AssetBootstrap::StockBootDisk::Apple2EmulationDisk: id = "Apple2EmulationDisk"; break;
         case AssetBootstrap::StockBootDisk::SiderWareInstaller: id = "SiderWareInstaller"; break;
         case AssetBootstrap::StockBootDisk::SiderWareDos33:     id = "SiderWareDos33";     break;
         case AssetBootstrap::StockBootDisk::SiderWareProDos:    id = "SiderWareProDos";    break;

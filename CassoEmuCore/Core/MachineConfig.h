@@ -4,6 +4,7 @@
 #include "JsonParser.h"
 #include "PathResolver.h"
 #include "Config/NetworkCardSettings.h"
+#include "Machines/Apple3/Apple2EmulationLanguage.h"
 
 
 
@@ -429,6 +430,9 @@ struct MachineConfig
     // `externalDrives`. Zero on every other machine.
     uint32_t                    memoryK        = 0;
     int                         externalDrives = 0;
+    // An Apple /// that is turned on in Apple II emulation, from the
+    // document's top-level "apple2Emulation": the language it starts in.
+    Apple2EmulationLanguage     apple2Emulation = Apple2EmulationLanguage::None;
     // A ][ or ][+ with a Language Card in slot 0, from the document's
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;

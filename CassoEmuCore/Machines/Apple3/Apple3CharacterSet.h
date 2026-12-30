@@ -48,6 +48,10 @@ public:
     Byte     GetGlyphRow        (Byte code, int row) const override;
 
     void     PowerOn            (Prng & prng);
+
+    //  Replaces every character's rows: eight bytes for each of the 128
+    //  characters, in order.
+    void     SetGlyphs          (std::span<const Byte, kSize> glyphs);
     void     SetDownloadEnabled (bool enabled) { m_isDownloading = enabled; }
     bool     IsDownloadEnabled  () const       { return m_isDownloading; }
 

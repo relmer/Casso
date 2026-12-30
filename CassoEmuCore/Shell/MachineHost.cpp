@@ -617,6 +617,26 @@ void MachineHost::PressResetKey()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::EnterApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::EnterApple2Emulation()
+{
+    if (m_parts.apple3 == nullptr || m_parts.cpu == nullptr || !m_apple2Emulation.IsLoaded())
+    {
+        return;
+    }
+
+    m_parts.cpu->SetPC (m_parts.apple3->EnterApple2Emulation (m_apple2Emulation));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::PowerCycle
 //
 //  Refills every DRAM-owning device with the power-on pattern, then runs the
@@ -683,6 +703,8 @@ void MachineHost::PowerCycle()
     }
 
     m_runner.SetBootSlot (m_config != nullptr ? m_config->bootSlot : 0);
+
+    EnterApple2Emulation();
 
     // After the CPU's power cycle, which is what fills main RAM. The bytes are
     // the Apple II monitor's, so they don't apply to the Apple ///.

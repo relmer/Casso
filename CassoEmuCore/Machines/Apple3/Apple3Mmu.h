@@ -101,6 +101,10 @@ public:
     Byte     PeekPhysical   (size_t bank, Word offset) const;
     Byte     PeekSystem     (Word address) const;
 
+    //  Writes the system bank's RAM at a system address, whatever is mapped
+    //  there and with no write protection.
+    void     PokeSystem     (Word address, Byte value);
+
     //  The debugger's access to an address in a fixed space: the cell of a
     //  bank, the system bank or the ROM, null outside the space's range or for
     //  an absent bank; and the fixed space the current map shows at an

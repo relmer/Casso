@@ -2072,7 +2072,8 @@ Error:
 //  MachineConfigLoader::LoadBankedMachine
 //
 //  `memory` must be one of the machine's options and `externalDrives` within
-//  what its drive port takes (zero when absent). A `characterRom` key is an
+//  what its drive port takes (zero when absent). `apple2Emulation`, when
+//  present, must be a language. A `characterRom` key is an
 //  error rather than ignored, since the file then lists hardware the
 //  machine doesn't have. A slot, 1 to the machine's slot count, is empty or
 //  has the ProFile interface card.
@@ -2095,6 +2096,9 @@ HRESULT MachineConfigLoader::LoadBankedMachine (
     uint32_t            memoryK        = 0;
     HRESULT             hrDrives       = S_OK;
     bool                hasCharRom     = false;
+    string              emulation;
+    HRESULT             hrEmulation    = S_OK;
+    bool                isLanguage     = false;
 
 
 
@@ -2125,6 +2129,16 @@ HRESULT MachineConfigLoader::LoadBankedMachine (
     }
 
     outConfig.externalDrives = externalDrives;
+
+    hrEmulation = root.GetString ("apple2Emulation", emulation);
+
+    if (SUCCEEDED (hrEmulation))
+    {
+        isLanguage = Apple2EmulationLanguages::TryParse (emulation, outConfig.apple2Emulation);
+
+        CBRF (isLanguage, outError = format ("Invalid apple2Emulation: '{}' (the options are {} or {})", emulation,
+                                             Apple2EmulationLanguages::kpszApplesoft, Apple2EmulationLanguages::kpszIntegerBasic));
+    }
 
     for (const SlotConfig & slot : outConfig.slots)
     {

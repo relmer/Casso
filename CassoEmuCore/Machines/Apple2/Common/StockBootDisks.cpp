@@ -31,6 +31,7 @@ const wchar_t * StockBootDisks::GetFileName (Which disk)
         case Which::SoftCardBootDisk: return kpszSoftCardBootDiskFile;
         case Which::SosSystemDisk:    return kpszSosSystemDiskFile;
         case Which::SosDriverDisk:    return kpszSosDriverDiskFile;
+        case Which::Apple2EmulationDisk: return kpszApple2EmulationFile;
         case Which::SiderWareInstaller: return kpszSiderWareInstallerFile;
         case Which::SiderWareDos33:     return kpszSiderWareDos33File;
         case Which::SiderWareProDos:    return kpszSiderWareProDosFile;
@@ -63,6 +64,7 @@ const wchar_t * StockBootDisks::GetLabel (Which disk)
         case Which::SoftCardBootDisk: return L"CP/M 2.23";
         case Which::SosSystemDisk:    return L"SOS";
         case Which::SosDriverDisk:    return L"SOS drivers";
+        case Which::Apple2EmulationDisk: return L"Apple II Emulation";
         case Which::SiderWareInstaller: return L"SiderWare installer";
         case Which::SiderWareDos33:     return L"SiderWare for DOS 3.3";
         case Which::SiderWareProDos:    return L"SiderWare for ProDOS";
@@ -95,6 +97,7 @@ const wchar_t * StockBootDisks::GetDisplayName (Which disk)
         case Which::SoftCardBootDisk: return L"CP/M 2.23";
         case Which::SosSystemDisk:    return L"Apple /// System Utilities";
         case Which::SosDriverDisk:    return L"Apple /// SOS drivers";
+        case Which::Apple2EmulationDisk: return L"Apple II Emulation";
         case Which::SiderWareInstaller: return L"SiderWare installation utilities";
         case Which::SiderWareDos33:     return L"SiderWare support utilities for DOS 3.3";
         case Which::SiderWareProDos:    return L"SiderWare support utilities for ProDOS";
@@ -129,6 +132,7 @@ const wchar_t * StockBootDisks::GetCompatibility (Which disk)
         case Which::CpamBootDisk:
         case Which::SoftCardBootDisk:
         case Which::SosSystemDisk:    return L"";
+        case Which::Apple2EmulationDisk: return L"Starts an Apple /// as an Apple ][ plus with Applesoft or Integer BASIC.";
         case Which::SosDriverDisk:    return L"Drivers for SOS on an Apple ///, including the ProFile driver a 10 MB drive requires. From the Washington Apple Pi library, disk III.SYS.02.";
 
         case Which::SiderWareInstaller:

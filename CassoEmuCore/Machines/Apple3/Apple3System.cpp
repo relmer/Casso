@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Apple3System.h"
+#include "Apple2EmulationImage.h"
 #include "Apple3ProFileCard.h"
 #include "Core/InterruptController.h"
 #include "Core/MemoryBus.h"
@@ -15,6 +16,42 @@
 static constexpr Word  s_kFirstIo = 0xC000;
 static constexpr Word  s_kLastIo  = 0xCFFF;
 static constexpr Word  s_kGraphicsBase = 0x2000;
+
+//  The Apple II monitor's reset entry, the address its reset jumps through,
+//  and that address's check byte. The check byte the Apple II Emulation disk
+//  writes does not match, so the monitor's reset starts the language cold.
+static constexpr Word  s_kApple2ResetVector  = 0xFFFC;
+static constexpr Word  s_kApple2SoftEntry    = 0x03F2;
+static constexpr Word  s_kApple2PowerUpByte  = 0x03F4;
+static constexpr Word  s_kApple2LanguageCold = 0xE000;
+static constexpr Byte  s_kApple2StalePowerUp = 0x46;
+
+//  The switch that selects the built-in drive, which the Apple ///'s ROM
+//  turns on before it boots.
+static constexpr Word  s_kInternalDriveOn    = 0xC0D4;
+
+//  The VIA registers as the Apple ///'s ROM and then the Apple II Emulation
+//  disk's loader set them, in the order written. The E VIA's port A, with
+//  bit 6 an output driven low, is the lockout.
+struct Apple3EmulationViaWrite
+{
+    Word  address;
+    Byte  value;
+};
+
+static constexpr Apple3EmulationViaWrite  s_kEmulationViaWrites[] =
+{
+    { 0xFFD3, 0xFF },    // D data direction A
+    { 0xFFD2, 0xFF },    // D data direction B
+    { 0xFFD0, 0x00 },    // D port B: the zero page register
+    { 0xFFDF, 0xFC },    // D port A: the environment register
+    { 0xFFDC, 0xC0 },    // D peripheral control
+    { 0xFFE2, 0x3F },    // E data direction B
+    { 0xFFE0, 0x00 },    // E port B
+    { 0xFFEC, 0x30 },    // E peripheral control
+    { 0xFFE3, 0x4F },    // E data direction A
+    { 0xFFEF, 0xB0 },    // E port A
+};
 
 
 
@@ -449,6 +486,52 @@ void Apple3System::PowerOn (Prng & prng)
     m_clock.PowerOn();
 
     Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnterApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word Apple3System::EnterApple2Emulation (const Apple2EmulationImage & image)
+{
+    std::span<const Byte>  firmware = image.GetFirmware();
+    std::span<const Byte>  rom      = image.GetRom();
+    Word                   entry    = 0;
+
+
+
+    for (size_t i = 0; i < firmware.size(); i++)
+    {
+        m_mmu.PokeSystem ((Word) (Apple2EmulationImage::kFirmwareBase + i), firmware[i]);
+    }
+
+    for (size_t i = 0; i < rom.size(); i++)
+    {
+        m_mmu.PokeSystem ((Word) (Apple2EmulationImage::kRomBase + i), rom[i]);
+    }
+
+    m_mmu.PokeSystem (s_kApple2SoftEntry,     (Byte) (s_kApple2LanguageCold & 0xFF));
+    m_mmu.PokeSystem (s_kApple2SoftEntry + 1, (Byte) (s_kApple2LanguageCold >> 8));
+    m_mmu.PokeSystem (s_kApple2PowerUpByte,   s_kApple2StalePowerUp);
+
+    m_characterSet.SetGlyphs (image.GetGlyphs().first<Apple3CharacterSet::kSize>());
+
+    m_disk.Write (s_kInternalDriveOn, 0);
+
+    for (const Apple3EmulationViaWrite & write : s_kEmulationViaWrites)
+    {
+        m_vias.Write (write.address, write.value);
+    }
+
+    entry = (Word) (m_mmu.PeekSystem (s_kApple2ResetVector) | (m_mmu.PeekSystem (s_kApple2ResetVector + 1) << 8));
+
+    return entry;
 }
 
 

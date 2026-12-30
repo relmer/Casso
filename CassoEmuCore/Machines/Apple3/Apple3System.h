@@ -18,6 +18,7 @@
 #include "Devices/Mm58167.h"
 #include "IApple3AccessListener.h"
 
+class Apple2EmulationImage;
 class Apple3ProFileCard;
 class IDiagnosticsProvider;
 class IMachineState;
@@ -90,6 +91,13 @@ public:
 
     void      PowerOn            (Prng & prng);
     void      Reset              ();
+
+    //  Puts a machine that was just turned on in Apple II emulation, as the
+    //  Apple II Emulation disk does: the image in the system bank and the
+    //  character set, the registers as the disk's loader sets them, and the
+    //  lockout. Returns the address the CPU starts at, the image's reset
+    //  entry.
+    Word      EnterApple2Emulation (const Apple2EmulationImage & image);
 
     //  Control with Reset is a system reset while environment bit 4 is set.
     bool      IsResetKeyEnabled  () const { return (m_mmu.GetEnvironment() & Apple3Mmu::kEnvResetEnable) != 0; }

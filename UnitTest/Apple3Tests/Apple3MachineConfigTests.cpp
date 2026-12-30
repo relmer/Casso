@@ -163,6 +163,50 @@ public:
     }
 
 
+    TEST_METHOD (ShippedFile_StartsAsAnApple3)
+    {
+        MachineConfig  config;
+        std::string    error;
+        HRESULT        hr = Load (GetShippedJson(), config, error);
+
+
+
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue  (config.apple2Emulation == Apple2EmulationLanguage::None);
+    }
+
+
+    TEST_METHOD (Apple2Emulation_IsTheLanguage)
+    {
+        MachineConfig  config;
+        std::string    error;
+        HRESULT        hr = Load (GetShippedJson ("\"externalDrives\": 1", "\"externalDrives\": 1, \"apple2Emulation\": \"integer\""), config, error);
+
+
+
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue  (config.apple2Emulation == Apple2EmulationLanguage::IntegerBasic);
+
+        hr = Load (GetShippedJson ("\"externalDrives\": 1", "\"externalDrives\": 1, \"apple2Emulation\": \"applesoft\""), config, error);
+
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue  (config.apple2Emulation == Apple2EmulationLanguage::Applesoft);
+    }
+
+
+    TEST_METHOD (BadApple2Emulation_IsAnError)
+    {
+        MachineConfig  config;
+        std::string    error;
+        HRESULT        hr = Load (GetShippedJson ("\"externalDrives\": 1", "\"externalDrives\": 1, \"apple2Emulation\": \"pascal\""), config, error);
+
+
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("Invalid apple2Emulation: 'pascal' (the options are applesoft or integer)"), error);
+    }
+
+
     TEST_METHOD (ShippedFile_HasTheProFileCardInSlot4)
     {
         MachineConfig  config;

@@ -59,6 +59,7 @@ public:
             StockBootDisks::Which::SoftCardBootDisk,
             StockBootDisks::Which::SosSystemDisk,
             StockBootDisks::Which::SosDriverDisk,
+            StockBootDisks::Which::Apple2EmulationDisk,
         };
 
         for (StockBootDisks::Which disk : kDisks)

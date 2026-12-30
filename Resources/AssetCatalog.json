@@ -310,6 +310,15 @@
             ]
         },
         {
+            "id": "Apple2EmulationDisk", "kind": "disk", "file": "Apple III Apple II Emulation.dsk",
+            "size": 143360, "label": "Apple II Emulation", "description": "Apple /// Apple II Emulation disk",
+            "sha256": "8b4ac0f7320ce7e2e351d7124ebbcb7d423ae83306fa7f4f210563a691d6a394",
+            "sources": [
+                { "label": "apple2.org.za", "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk" },
+                { "label": "Asimov archive", "url": "https://www.apple.asimov.net/images/apple3/system/Apple3Apple%5D%5Bemulation.dsk" }
+            ]
+        },
+        {
             "id": "IIgsSystemTools1", "kind": "disk", "file": "IIgs System 6.0.3 SystemTools1.po",
             "size": 819200, "label": "IIgs SystemTools1", "description": "Apple IIgs System 6.0.3 SystemTools1, with the IIgs fonts to 24 points",
             "sha256": "43e1b0fdcdde3519035df887260dffa87ea35a10815b875333827e4dffe36f83",

@@ -217,7 +217,7 @@ std::vector<StockDiskRow> StartupDiskPicker::GetEveryStockDisk()
 
 std::vector<StockDiskRow> StartupDiskPicker::GetSosDisks()
 {
-    return MakeFloppyRows ({ AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk });
+    return MakeFloppyRows ({ AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk, AssetBootstrap::StockBootDisk::Apple2EmulationDisk });
 }
 
 
@@ -319,7 +319,8 @@ bool StartupDiskPicker::FetchStockDisk (const std::wstring & path, std::wstring 
 
     outError.clear();
     fetchable.insert (fetchable.begin(), { AssetBootstrap::StockBootDisk::Dos33Master, AssetBootstrap::StockBootDisk::ProDosUsersDisk, AssetBootstrap::StockBootDisk::ProDos243Disk,
-                                         AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk });
+                                         AssetBootstrap::StockBootDisk::SosSystemDisk, AssetBootstrap::StockBootDisk::SosDriverDisk,
+                                         AssetBootstrap::StockBootDisk::Apple2EmulationDisk });
 
     if (_wcsicmp (GetStockDisk800KPath().c_str(), path.c_str()) == 0)
     {

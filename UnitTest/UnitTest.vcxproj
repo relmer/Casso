@@ -1535,6 +1535,7 @@
     <ClCompile Include="Apple3Tests\Apple3SystemViasTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3SlotsTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3TimeBaseTests.cpp" />
+    <ClCompile Include="Apple3Tests\Apple2EmulationImageTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3CharacterSetTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3TextModeTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3KeyboardTests.cpp" />

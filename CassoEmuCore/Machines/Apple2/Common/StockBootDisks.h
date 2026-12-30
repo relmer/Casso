@@ -49,6 +49,10 @@ public:
         //  library. A download beside the masters, not a system to copy.
         SosDriverDisk,
 
+        //  Apple's Apple II Emulation disk for the Apple ///. It has the
+        //  Apple II ROM that an Apple /// in Apple II emulation runs.
+        Apple2EmulationDisk,
+
         //  The Sider's SiderWare disks. Not systems to copy: they are offered as
         //  downloads beside the masters.
         SiderWareInstaller,
@@ -78,6 +82,7 @@ public:
     static constexpr const wchar_t *  kpszSoftCardBootDiskFile = L"CPM 2.23 SoftCard Boot Disk.dsk";
     static constexpr const wchar_t *  kpszSosSystemDiskFile    = L"Apple III System Utilities.dsk";
     static constexpr const wchar_t *  kpszSosDriverDiskFile    = L"Apple III SOS Drivers.dsk";
+    static constexpr const wchar_t *  kpszApple2EmulationFile  = L"Apple III Apple II Emulation.dsk";
     static constexpr const wchar_t *  kpszSiderWareInstallerFile = L"SIDERWARE_INSTALLATION_UTILS.dsk";
     static constexpr const wchar_t *  kpszSiderWareDos33File     = L"SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk";
     static constexpr const wchar_t *  kpszSiderWareProDosFile    = L"SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk";

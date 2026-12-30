@@ -137,14 +137,15 @@ public:
 
 
 
-        Assert::AreEqual ((size_t) 2, sos.size());
+        Assert::AreEqual ((size_t) 3, sos.size());
         Assert::IsTrue   (sos[0].path.ends_with (StockBootDisks::kpszSosSystemDiskFile));
         Assert::IsTrue   (sos[1].path.ends_with (StockBootDisks::kpszSosDriverDiskFile));
+        Assert::IsTrue   (sos[2].path.ends_with (StockBootDisks::kpszApple2EmulationFile));
         Assert::IsTrue   (sos[1].note.find (L"Washington Apple Pi") != std::wstring::npos, L"the tip credits the library");
 
         for (const StockDiskRow & row : every)
         {
-            listed += (row.path == sos[0].path || row.path == sos[1].path) ? 1 : 0;
+            listed += (row.path == sos[0].path || row.path == sos[1].path || row.path == sos[2].path) ? 1 : 0;
         }
 
         Assert::AreEqual (sos.size(), listed);
