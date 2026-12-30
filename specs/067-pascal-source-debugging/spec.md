@@ -20,6 +20,7 @@ also builds on spec 050 (the Apple ///), on the `050-Apple-III` branch.
 - Q: Where does the debugger show p-code? → A: In a separate P-code pane. The Disassembly pane stays 6502, and the step unit gets a third choice: 6502 instruction, p-code instruction, or source line.
 - Q: For a program with no listing, can the user add names? → A: Yes. The user can label a procedure, and give a variable word a name and a Pascal type. The labels are saved in the debug project.
 - Q: Is profiling by Pascal procedure part of this spec? → A: Yes.
+- Q: Is p-code the source level for a program with no listing? → A: No. Casso decompiles the p-code into Pascal, and that text is the program's source view. The P-code pane is a view between the 6502 disassembly and the Pascal.
 
 ## Background
 
@@ -36,8 +37,18 @@ Explorer disassembles p-code.
 Apple Pascal has no debug file. The compiler's listing takes its place: with
 the listing option on, the compiler writes every source line beside its
 segment number, procedure number, and offset. That is enough for lines,
-procedures, and variables. A program with no listing, such as a commercial
-game, can be debugged at the p-code level.
+procedures, and variables.
+
+A program with no listing, such as a commercial game, has no source to show.
+For it, Casso decompiles the p-code into Pascal. Apple's compiler does not
+optimize, so p-code follows the source's structure closely, and the statements
+and expressions can be rebuilt from it. The identifiers and most of the types
+are gone, so the decompiled text has generated names until the user labels
+them.
+
+The debugger then has three levels for any Pascal program: 6502 instructions
+of the interpreter, p-code, and Pascal source, which is the compiler's listing
+or the decompiled text.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -170,6 +181,57 @@ with the code file's bytes and with memory.
    name with a value of that type, and Watches accepts the name.
 10. **Given** labels the user added, **When** Casso closes and the same program
     runs again, **Then** the labels are there, from the debug project.
+
+---
+
+### User Story 3a - Debug a program with no listing as Pascal (Priority: P1)
+
+Someone studying a commercial program has only the disk. The source view shows
+Pascal that Casso decompiled from the program's p-code: procedures, `IF`,
+`WHILE`, `REPEAT`, `FOR`, and `CASE` statements, assignments, expressions, and
+calls. The user sets breakpoints on its lines, steps by line, and reads
+variables, as with a listing. Labels the user adds replace the generated names
+everywhere in the text.
+
+**Why this priority**: P-code is not source. Most Apple Pascal programs in
+existence have no listing, so for them this story is the source-level
+debugger.
+
+**Independent Test**: Decompile the fixture program's code file with no
+listing, compile the decompiled text with Apple Pascal, and compare the new
+code file's p-code with the original's. Then repeat Story 1's stepping test on
+the decompiled text.
+
+**Acceptance Scenarios**:
+
+1. **Given** a running Pascal program with no listing, **When** the user
+   pauses, **Then** the source view shows decompiled Pascal for the procedure
+   that is running, with the marker on the line that runs next.
+2. **Given** decompiled text, **Then** breakpoints on its lines, steps by
+   line, the call stack, and the stop message work as in Story 1, and every
+   line maps to the p-code it was made from.
+3. **Given** a procedure's decompiled text, **Then** each loop, branch, and
+   `CASE` in it is the structured statement, with no `GOTO` except where the
+   p-code has a jump that no structured statement produces.
+4. **Given** decompiled text, **Then** a variable has a generated name from
+   its place, such as a parameter, a local, or a global with its number, and a
+   type worked out from how the code uses it: integer, Boolean, character,
+   string, real, set, pointer, array, or record with numbered fields.
+5. **Given** a label the user adds to a procedure, a variable, or a record
+   field, **Then** every use in the decompiled text shows the label, and a
+   type the user sets replaces the one Casso worked out.
+6. **Given** a call to one of the system's standard procedures, such as
+   `WRITELN`, **Then** the text shows it by that name.
+7. **Given** a procedure Casso cannot decompile, **Then** the source view
+   shows that procedure's p-code in place of Pascal, with the reason, and the
+   rest of the program is decompiled.
+8. **Given** a line of decompiled text, **When** the user chooses to see its
+   p-code, **Then** the P-code pane shows the instructions the line was made
+   from; **and given** an instruction in the P-code pane, **Then** the user
+   can go to its line.
+9. **Given** a code file on a disk, **When** the user opens it in Casso
+   Explorer, **Then** the preview offers the decompiled Pascal beside the
+   p-code listing, and the text can be copied out as a file.
 
 ---
 
@@ -440,6 +502,32 @@ card's anchor and text on screen.
   offset when no listing has the procedure.
 - **FR-016**: A breakpoint in a segment that is not in memory MUST apply when
   the segment loads.
+
+**Decompiled Pascal**
+
+- **FR-090**: Casso MUST decompile a code file's p-code into Pascal text, a
+  procedure at a time, for every version in scope.
+- **FR-091**: The decompiled text MUST use structured statements for the
+  loops, branches, and `CASE` statements the compiler writes, and expressions
+  in Pascal's syntax with only the parentheses that precedence needs.
+- **FR-092**: Every line of decompiled text MUST map to the p-code it was made
+  from, so that the marker, line breakpoints, and steps by line work on it as
+  on a listing.
+- **FR-093**: Casso MUST work out a type for each variable from how the code
+  uses it. A generated name MUST indicate what the variable is and where.
+- **FR-094**: The user's labels and types MUST replace the generated ones
+  everywhere in the text, at once, without changing which line a breakpoint is
+  on.
+- **FR-095**: A procedure that cannot be decompiled MUST show as p-code with
+  the reason. It MUST NOT stop the rest of the program from being decompiled.
+- **FR-096**: For the fixture programs, compiling the decompiled text with
+  Apple Pascal MUST produce the same p-code as the original.
+- **FR-097**: With a listing loaded for a code file, the listing MUST be the
+  source, and the decompiled text MUST be available as another view.
+- **FR-098**: Casso Explorer's preview of a code file MUST offer the
+  decompiled Pascal, and MUST be able to copy it out as text.
+- **FR-099**: Assembly procedures in a code file MUST show as 6502
+  disassembly in the decompiled text's place.
 - **FR-017**: The user MUST be able to label a procedure that no listing has.
   Every place that shows the procedure MUST show the label.
 - **FR-018**: The user MUST be able to give a parameter word, a local word, or
@@ -550,6 +638,8 @@ card's anchor and text on screen.
   frame, in the globals, or on the heap.
 - **User label**: a name the user gave a procedure, or a name and type the
   user gave a variable word, in a code file with no listing.
+- **Decompiled text**: Pascal that Casso made from a code file's p-code, with
+  the p-code range of each line.
 - **Pascal breakpoint**: one of four triggers: a line, a p-code instruction, a
   variable change, or an execution error.
 
@@ -573,6 +663,13 @@ card's anchor and text on screen.
   under a tenth of a second.
 - **SC-007**: The system's filer, with no listing, can be paused, stepped by
   p-code instruction, and resumed, and it then works normally.
+- **SC-009**: Every procedure of the fixture programs decompiles, and the
+  text compiles to the original p-code.
+- **SC-010**: At least 95% of the procedures in the commercial programs the
+  tests use decompile to structured Pascal with no `GOTO`, and no procedure
+  stops the rest from decompiling.
+- **SC-011**: A code file the size of a large commercial program decompiles
+  in under two seconds.
 - **SC-008**: Every pane and command of this feature can be used with no
   mouse.
 
@@ -591,9 +688,16 @@ card's anchor and text on screen.
 - **Compilers that write 6502 code are not in scope.** Kyan Pascal, ORCA/Pascal,
   and modern cross-compilers would each need a separate reader, and none of
   them is known to write debug info.
-- **The compiler's listing is the only source of lines and variables.** Casso
-  does not compile Pascal. A program compiled without a listing debugs at the
-  p-code level until it is compiled again with one.
+- **A listing has the original text, identifiers, and types. Decompiled text
+  does not.** Its identifiers are generated, its types are worked out from
+  use, and its layout is Casso's, so it reads differently from what the author
+  wrote. Constants' identifiers, comments, and type identifiers are not
+  recoverable.
+- **Casso does not compile Pascal.** The check that decompiled text compiles
+  to the same p-code is a scenario test that runs Apple's compiler in the
+  emulator.
+- **Decompiled text of a commercial program is the user's to read.** Casso
+  does not distribute any.
 - **The listing's format is the one UCSD Pascal documents**: line, segment,
   procedure, a `D` or a nesting level, and an offset. This is to be confirmed
   against listings that each version in scope writes, during planning.
