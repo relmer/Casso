@@ -198,7 +198,7 @@ bool DiskChooser::Apply (const std::vector<std::string> & runIds, const DiskChoi
 
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The change couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, L"The change couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     m_reload();

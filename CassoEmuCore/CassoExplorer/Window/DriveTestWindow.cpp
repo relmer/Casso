@@ -7,6 +7,7 @@
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
+#include "resource.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostDialogs.h"
@@ -106,6 +107,9 @@ DriveTestWindow::~DriveTestWindow()
 //  Null, after a message, when the saved computers and drives can't be read.
 //  A new catalog isn't started then, since saving it would replace the file.
 //
+//  The window has no owner, so it has a taskbar button and either it or the
+//  main window can be in front. It opens centered on the main window.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & context, HWND owner, IFileSystem & fs, const std::wstring & root)
@@ -120,14 +124,16 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
 
     if (FAILED (hr))
     {
-        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso Explorer can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso Explorer can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     CHR (hr);
 
-    params.title                    = L"Drive test";
+    params.title                    = L"Casso Drive Test";
     params.hInstance                = (owner != nullptr) ? (HINSTANCE) GetWindowLongPtrW (owner, GWLP_HINSTANCE) : GetModuleHandleW (nullptr);
-    params.ownerHwnd                = owner;
+    params.placementAnchorHwnd      = owner;
+    params.appIconBig               = LoadIconW (params.hInstance, MAKEINTRESOURCEW (IDI_CASSO_EXPLORER));
+    params.appIconSmall             = params.appIconBig;
     params.initialSizeDip           = { kWidthDip, kHeightDip };
     params.minSizeDip               = { kMinWidthDip, kHeightDip / 2 };
     params.resizable                = true;
@@ -137,10 +143,44 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
     hr = window->Create (params);
     CHRA (hr);
 
+    window->SetAppCaptionIcon (params.hInstance);
     window->SetTheme (context.theme);
 
 Error:
     return SUCCEEDED (hr) ? std::move (window) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::SetAppCaptionIcon
+//
+//  Draws Casso Explorer's icon in the caption bar. On a failure the caption
+//  has no icon.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::SetAppCaptionIcon (HINSTANCE instance)
+{
+    HRESULT        hr   = E_FAIL;
+    HICON          icon = (HICON) LoadImageW (instance, MAKEINTRESOURCEW (IDI_CASSO_EXPLORER), IMAGE_ICON, kCaptionIconPx, kCaptionIconPx, LR_DEFAULTCOLOR);
+    DxuiIconImage  image;
+
+
+
+    if (icon != nullptr)
+    {
+        hr = DxuiIconImage::FromHicon (icon, kCaptionIconPx, image);
+        DestroyIcon (icon);
+    }
+
+    if (SUCCEEDED (hr) && GetPopupHost() != nullptr)
+    {
+        GetPopupHost()->SetCaptionIcon (std::move (image.bgraPremul), image.width, image.height);
+    }
 }
 
 
@@ -323,6 +363,11 @@ Error:
 
 void DriveTestWindow::Present()
 {
+    if (::IsIconic (GetHwnd()))
+    {
+        ShowWindow (GetHwnd(), SW_RESTORE);
+    }
+
     Show (true);
     SetForegroundWindow (GetHwnd());
 }
@@ -607,7 +652,7 @@ void DriveTestWindow::RecordRun (const std::string & link, DriveTestKind kind, c
 
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The drive test's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The drive test's results couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
         return;
     }
 
@@ -1859,7 +1904,7 @@ std::string DriveTestWindow::RecordDiskRun (const std::string & link, const Disk
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, failure, L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, failure, L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     return run.id;
@@ -1901,7 +1946,7 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
     {
         m_queue.Clear();
 
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, (run.GetKind() == DriveSuiteKind::Surface) ? L"The surface test's results couldn't be saved." : L"The suite's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, (run.GetKind() == DriveSuiteKind::Surface) ? L"The surface test's results couldn't be saved." : L"The suite's results couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
         return;
     }
 
@@ -1980,7 +2025,7 @@ void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun 
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The cross-check's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The cross-check's results couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 }
 
@@ -2744,7 +2789,7 @@ void DriveTestWindow::ExportReport (const std::string & driveId, const std::stri
 
     if (outcome == DriveReportOutcome::Failed)
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The health report couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The health report couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     Invalidate();

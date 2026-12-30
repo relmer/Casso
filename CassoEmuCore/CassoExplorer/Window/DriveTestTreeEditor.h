@@ -69,7 +69,7 @@ public:
     bool  Delete      (const std::wstring & nodeId);
 
 private:
-    static constexpr const wchar_t  * kCaption       = L"Drive test";
+    static constexpr const wchar_t  * kCaption       = L"Casso Drive Test";
 
     std::vector<DxuiPopupMenuItem>  GetMenuRows (const std::wstring & nodeId);
 

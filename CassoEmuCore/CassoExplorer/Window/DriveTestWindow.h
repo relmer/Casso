@@ -77,6 +77,7 @@ struct ExplorerContext;
 class DriveTestWindow : public DxuiWindow
 {
 public:
+    static constexpr int   kCaptionIconPx   = 32;
     static constexpr int   kWidthDip        = 1090;
     static constexpr int   kHeightDip       = 760;
     static constexpr int   kMinWidthDip     = 850;
@@ -127,8 +128,9 @@ public:
     IDxuiControl       * GetKeyboardControl () const override;
 
 protected:
-    void  OnCreate        () override;
-    void  OnWindowDestroy () override;
+    void  OnCreate          () override;
+    void  SetAppCaptionIcon (HINSTANCE instance);
+    void  OnWindowDestroy   () override;
 
 private:
     static constexpr UINT_PTR  kTickTimerId   = 1;
