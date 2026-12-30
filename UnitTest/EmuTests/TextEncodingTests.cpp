@@ -137,6 +137,28 @@ public:
     //  The explicit-code-page crossings are what the process code page versions
     //  call. Under 1252 a character it cannot hold, and has no look-alike for,
     //  becomes `?`; under UTF-8 every character survives.
+    TEST_METHOD (NarrowToWide_OfAscii_IsWhatWindowsReturns)
+    {
+        std::string  ascii;
+
+        for (char c = 1; c < 0x7F; c++)
+        {
+            ascii += c;
+        }
+
+        ascii += '\x7F';
+
+        for (unsigned codePage : { (unsigned) CP_ACP, (unsigned) CP_UTF8, 437u, 850u, 932u, kWindows1252 })
+        {
+            std::wstring  expected (ascii.size(), L'\0');
+
+            Assert::AreEqual ((int) ascii.size(), MultiByteToWideChar (codePage, 0, ascii.data(), (int) ascii.size(), expected.data(), (int) expected.size()));
+            Assert::IsTrue   (TextEncoding::NarrowToWide (ascii, codePage) == expected, std::to_wstring (codePage).c_str());
+        }
+    }
+
+
+
     TEST_METHOD (WideToNarrow_InAnExplicitCodePage_KeepsOnlyWhatThatCodePageHolds)
     {
         std::wstring  wide = L"Br\x00F8" L"derbund \x65E5";

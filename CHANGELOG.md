@@ -39,6 +39,13 @@ Entries before versioning was introduced use dates only.
   damaged a request.
 - Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
   with an Uthernet II.
+- Fix Full Send reading some CP/M and other disks again that were already in the
+  folder, when an older version of Casso captured them.
+- Fix Full Send capturing some full CP/M data disks as copy-protected.
+- Fix full CP/M data disks that opened read-only with files missing from the
+  list.
+- Speed up search. Files that match by name are listed first, and matches inside
+  disk images and zips are added as they are found.
 
 ## [1.35.1] - 2026-12-26
 

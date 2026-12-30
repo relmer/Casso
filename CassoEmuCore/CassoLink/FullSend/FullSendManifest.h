@@ -115,6 +115,9 @@ struct FullSendImageRows
     //  duplicate's is that of the earlier image, as the two are the same.
     std::string               statusAlone;
 
+    //  The fingerprint version of the manifest the rows are from.
+    int                       fingerprintVersion = 0;
+
     bool  IsEmpty () const { return rows.empty(); }
 };
 
@@ -158,6 +161,11 @@ public:
     static constexpr const char *  kCheckBad        = "bad";
     static constexpr const char *  kCheckNone       = "none";       // no standard file system
 
+    //  Raised when FullSendDisk::ComputeFingerprint changes, so a folder's
+    //  older fingerprints are computed again. Version 2 added CP/M's directory
+    //  track. A manifest from before the version was written has version 0.
+    static constexpr int           kFingerprintVersion = 2;
+
     //  ERROR_INVALID_DATA for anything but a whole manifest, with no rows then.
     HRESULT            Parse           (std::span<const Byte> bytes);
     std::vector<Byte>  Format          () const;
@@ -174,6 +182,14 @@ public:
 
     //  The latest row with this fingerprint, or nullptr.
     const FullSendRow *  FindByFingerprint (const std::string & fingerprint) const;
+
+    //  Whether the rows' fingerprints were computed by this version's formula.
+    bool                 HasCurrentFingerprints  () const { return m_fingerprintVersion >= kFingerprintVersion; }
+    void                 SetFingerprintsCurrent  ()       { m_fingerprintVersion = kFingerprintVersion; }
+
+    //  The fingerprint of the image's row. False when no row has the image, or
+    //  the row has that fingerprint.
+    bool                 SetFingerprint    (const std::string & name, const std::string & fingerprint);
 
     //  An image renamed in the folder: each row's file and duplicateOf with
     //  the old name, compared without case as Windows compares paths, are
@@ -223,4 +239,5 @@ private:
     static std::string  QuoteCell   (const std::string & cell);
 
     std::vector<FullSendRow>  m_rows;
+    int                       m_fingerprintVersion = kFingerprintVersion;
 };

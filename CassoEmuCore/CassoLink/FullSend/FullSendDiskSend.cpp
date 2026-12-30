@@ -209,7 +209,7 @@ HRESULT FullSendDiskSend::Read (Sending & disk)
 
     if (disk.mode == FullSendSendMode::RawAgain)
     {
-        first = m_context.folder.FindWithImage ([&] (const FullSendRow & row) { return row.fingerprint == disk.checked->fingerprint; });
+        first = m_context.folder.FindWithImage (m_context.folder.MakeDiskMatch (disk.checked->fingerprint));
     }
 
     disk.isRawRetry = first != nullptr;
@@ -817,6 +817,13 @@ HRESULT FullSendDiskSend::Record (Sending & disk)
     m_context.status.EndDisk (disk.drive, disk.row, bytes);
 
     ReportSent (disk);
+
+    //  The image it matches takes this disk's fingerprint, so the next check of
+    //  the disk finds that image even if this one is deleted.
+    if (!disk.match.empty())
+    {
+        m_context.folder.GetManifest().SetFingerprint (disk.match, disk.row.fingerprint);
+    }
 
     m_context.folder.GetManifest().Add (disk.row);
 
