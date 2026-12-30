@@ -3,6 +3,7 @@
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicTokenizer.h"
 #include "Debugger/BreakpointTable.h"
 #include "DebuggerTests/MockExpressionContext.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
@@ -33,6 +34,8 @@ namespace DebuggerTests
 
         static constexpr size_t  kBanks = 3;
 
+        using Linear = uint32_t;
+
         struct Image
         {
             std::vector<Byte>               view   = std::vector<Byte> (0x10000);
@@ -49,6 +52,29 @@ namespace DebuggerTests
             void Put (size_t bank, Word at, std::initializer_list<Byte> bytes)
             {
                 std::ranges::copy (bytes, banks[bank].begin() + at);
+            }
+
+            void Apply (const std::vector<BusinessBasicProgram::Write> & writes)
+            {
+                for (const BusinessBasicProgram::Write & write : writes)
+                {
+                    if (write.at.GetSpace() == DebugAddressSpace::Bank)
+                    {
+                        banks[write.at.GetBank()][write.at.GetAddress() - DebugAddress::kFirstBanked] = write.value;
+                    }
+                    else
+                    {
+                        view[write.at.GetAddress()]   = write.value;
+                        system[write.at.GetAddress()] = write.value;
+                    }
+                }
+            }
+
+            Linear GetPointer (Byte offset) const
+            {
+                Word  address = (Word) (view[BusinessBasicProgram::kZeroPage + offset] | (view[BusinessBasicProgram::kZeroPage + offset + 1] << 8));
+
+                return (Linear) (view[BusinessBasicProgram::kExtension + offset + 1] & 0x0F) * 0x8000 + address;
             }
 
             BusinessBasicProgram Program() const
@@ -316,6 +342,105 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("TYPE MISMATCH"), image.Program().GetErrorMessage (16));
             Assert::AreEqual (std::string ("ERROR 21"),      image.Program().GetErrorMessage (21));
+        }
+
+
+        static std::string GetListing (const Image & image)
+        {
+            std::vector<BasicLine>  lines;
+            std::string             listing;
+
+
+
+            Assert::IsTrue (image.Program().TryGetListing (lines));
+
+            for (const std::string & row : BusinessBasicProgram::GetListRows (lines))
+            {
+                listing += row + "\n";
+            }
+
+            return listing;
+        }
+
+
+        //  The program's bytes are the interpreter's, so its listing has to
+        //  tokenize to them.
+        TEST_METHOD (TheListing_TokenizesToTheBytesInMemory)
+        {
+            static constexpr Word  kStart = 0x0201;
+            static constexpr Word  kEnd   = 0x027F;
+            Image                  image  = MakeProgram();
+            std::vector<Byte>      program;
+            ApplesoftListingError  error;
+            HRESULT                hr     = S_OK;
+
+
+
+            hr = BusinessBasicTokenizer::Tokenize (GetListing (image), program, error);
+            Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
+            Assert::IsTrue (program == std::vector<Byte> (image.banks[0].begin() + kStart, image.banks[0].begin() + kEnd));
+            Assert::IsTrue (program == image.Program().GetProgramBytes());
+        }
+
+
+        TEST_METHOD (LoadWrites_PutTheProgramAndEmptyTheTables)
+        {
+            Image                                     image     = MakeProgram();
+            std::vector<Byte>                         program   = { 0x07, 0x0A, 0x00, 'A', '=', '6', 0x00, 0x00, 0x00, 0x00 };
+            std::vector<BusinessBasicProgram::Write>  writes;
+            std::vector<BasicLine>                    lines;
+            std::vector<BasicVariable>                variables;
+            Linear                                    end       = 0x0201 + (Linear) program.size();
+
+
+
+            Assert::IsTrue (image.Program().TryMakeLoadWrites (program, writes));
+            image.Apply (writes);
+
+            Assert::IsTrue (image.Program().TryGetListing (lines));
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual (std::string ("A=6"), lines[0].text);
+
+            Assert::AreEqual (end, image.GetPointer (BusinessBasicProgram::kAryTab));
+            Assert::AreEqual (end, image.GetPointer (BusinessBasicProgram::kVarTab));
+            Assert::AreEqual (end, image.GetPointer (BusinessBasicProgram::kStrEnd));
+            Assert::AreEqual (image.GetPointer (BusinessBasicProgram::kMemSiz), image.GetPointer (BusinessBasicProgram::kFreTop));
+
+            image.Program().GetVariables (variables);
+            Assert::IsTrue (variables.empty());
+        }
+
+
+        //  An extended pointer's page is from $02 up: an address in the
+        //  first pages of bank 1 is written from bank 0.
+        TEST_METHOD (LoadWrites_KeepAPointerAboveItsFirstPages)
+        {
+            Image                                     image   = MakeProgram();
+            std::vector<Byte>                         program (0x8000 - 0x0201 + 0x10);
+            std::vector<BusinessBasicProgram::Write>  writes;
+
+
+
+            Assert::IsTrue (image.Program().TryMakeLoadWrites (program, writes));
+            image.Apply (writes);
+
+            Assert::AreEqual ((Byte) 0x80, image.view[BusinessBasicProgram::kExtension + BusinessBasicProgram::kVarTab + 1]);
+            Assert::AreEqual ((Byte) 0x80, image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kVarTab + 1]);
+            Assert::AreEqual ((Byte) 0x10, image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kVarTab]);
+            Assert::AreEqual ((Byte) 0x00, image.banks[1][0x000F]);
+        }
+
+
+        TEST_METHOD (LoadWrites_AreNoneForAProgramThatReachesTheTop)
+        {
+            Image                                     image   = MakeProgram();
+            std::vector<Byte>                         program (2 * 0x8000);
+            std::vector<BusinessBasicProgram::Write>  writes;
+
+
+
+            Assert::IsFalse (image.Program().TryMakeLoadWrites (program, writes));
+            Assert::IsTrue (writes.empty());
         }
     };
 

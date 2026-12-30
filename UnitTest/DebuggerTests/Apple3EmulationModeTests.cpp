@@ -258,7 +258,8 @@ namespace DebuggerTests
             rig->files.WriteAllText (L"C:\\Work\\prog.bas", "10 PRINT 1\n");
 
             Assert::AreEqual (std::string (BasicProgramFactory::kUnsupportedRelease), GetBasicReason (rig->session));
-            rig->RunFails ("BASICLOAD prog.bas", "not supported");
+            rig->RunFails ("BASICLOAD prog.bas", "no Business BASIC");
+            rig->RunFails ("BASICCLEAR",         "no Business BASIC");
 
             EnterEmulation (rig->machine);
 

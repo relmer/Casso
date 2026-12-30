@@ -17,6 +17,7 @@ static constexpr Byte    kTypeString    = 0xFF;
 static constexpr int     kMaxName       = 64;
 static constexpr Word    kStackTop      = 0x1C00;
 static constexpr uint32_t  kBankBytes   = 0x8000;
+static constexpr size_t    kEndBytes    = 3;          // the zero length and number after the last line
 static constexpr int     kDigits        = 6;
 
 //  The statement words from $80 and the words after $FF from $80, as the
@@ -1083,6 +1084,147 @@ std::string BusinessBasicProgram::GetErrorMessage (Byte code) const
 Word BusinessBasicProgram::PeekZeroWord (Byte offset) const
 {
     return (Word) (PeekZero (offset) | (PeekZero ((Byte) (offset + 1)) << 8));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BusinessBasicProgram::TryMakeLoadWrites
+//
+//  The arrays are after the program and the variables after the arrays, so
+//  ARYTAB, VARTAB and STREND are all the program's end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BusinessBasicProgram::TryMakeLoadWrites (std::span<const Byte> tokenized, std::vector<Write> & writes) const
+{
+    static constexpr Byte  kEndPointers[] = { kAryTab, kVarTab, kStrEnd };
+    Linear                 start          = PeekPointer (kTxtTab);
+    Linear                 end            = start + (Linear) tokenized.size();
+
+
+
+    writes.clear();
+
+    if (end >= PeekPointer (kMemSiz))
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < tokenized.size(); i++)
+    {
+        writes.push_back ({ GetFarAddress (start + (Linear) i), tokenized[i] });
+    }
+
+    for (Byte pointer : kEndPointers)
+    {
+        AddPointerWrites (pointer, end, writes);
+    }
+
+    AddPointerWrites (kFreTop, PeekPointer (kMemSiz), writes);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BusinessBasicProgram::GetProgramBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> BusinessBasicProgram::GetProgramBytes() const
+{
+    std::vector<Byte>  bytes;
+    Linear             at     = PeekPointer (kTxtTab);
+    Byte               length = PeekFar (at);
+    size_t             lines  = 0;
+
+
+
+    while (length != 0 && lines < kMaxLines)
+    {
+        for (Byte i = 0; i < length; i++)
+        {
+            bytes.push_back (PeekFar (at + i));
+        }
+
+        at     += length;
+        length  = PeekFar (at);
+        lines++;
+    }
+
+    bytes.insert (bytes.end(), kEndBytes, 0);
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BusinessBasicProgram::GetFarAddress
+//
+//  PeekFar's byte as an address to write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress BusinessBasicProgram::GetFarAddress (Linear at) const
+{
+    Byte  bank   = (Byte) (at / kBankBytes);
+    Word  offset = (Word) (at % kBankBytes);
+    Byte  value  = 0;
+
+
+
+    if (m_bank (bank, offset, value))
+    {
+        return DebugAddress::MakeBank (bank, (Word) (DebugAddress::kFirstBanked + offset));
+    }
+
+    return DebugAddress::MakeSystem ((offset < DebugAddress::kFirstBanked) ? offset : (Word) (offset + kBankBytes));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BusinessBasicProgram::AddPointerWrites
+//
+//  An extended pointer's page is from kFirstPage up, as the interpreter has
+//  it: an address in a bank's first pages is written from the bank below.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BusinessBasicProgram::AddPointerWrites (Byte offset, Linear value, std::vector<Write> & writes) const
+{
+    static constexpr Word  kFirstPage = 0x0200;
+    static constexpr Byte  kBankBits  = 0x0F;
+    Byte                   bank       = (Byte) (value / kBankBytes);
+    Linear                 address    = value % kBankBytes;
+    Byte                   extension  = m_view ((Word) (kExtension + offset + 1));
+
+
+
+    if (address < kFirstPage && bank > 0)
+    {
+        bank--;
+        address += kBankBytes;
+    }
+
+    writes.push_back ({ DebugAddress::MakeSystem ((Word) (kZeroPage + offset)),      (Byte) (address & 0xFF) });
+    writes.push_back ({ DebugAddress::MakeSystem ((Word) (kZeroPage + offset + 1)),  (Byte) (address >> 8) });
+    writes.push_back ({ DebugAddress::MakeSystem ((Word) (kExtension + offset + 1)), (Byte) ((extension & ~kBankBits) | bank) });
 }
 
 

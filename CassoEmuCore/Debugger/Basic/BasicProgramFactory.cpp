@@ -4,6 +4,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/DebugMemoryView.h"
 #include "Debugger/IDebugExpressionContext.h"
 
 
@@ -18,8 +19,112 @@
 
 std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressionContext & context, std::string & reason)
 {
-    auto  peekBank = [&context] (Byte bank, Word address, Byte & value) { return context.TryPeekBank (bank, address, value); };
-    auto  peek     = [&context] (Word address)
+    std::unique_ptr<IBasicProgram>  program;
+
+
+
+    if (IsBusinessBasicMachine (context))
+    {
+        program = CreateBusinessBasic (context);
+        reason  = (program == nullptr) ? kUnsupportedRelease : "";
+        return program;
+    }
+
+    if (BasicStopMonitor::IsApplesoftVisible (context))
+    {
+        return std::make_unique<ApplesoftProgram> (MakePeek (context));
+    }
+
+    reason = kNoApplesoft;
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::CreateBusinessBasic
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<BusinessBasicProgram> BasicProgramFactory::CreateBusinessBasic (const IDebugExpressionContext & context)
+{
+    return CreateIfPresent (MakePeek (context), [&context] (Byte bank, Word address, Byte & value) { return context.TryPeekBank (bank, address, value); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::CreateBusinessBasic
+//
+//  A bank's first byte is at $2000 of the 64K view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<BusinessBasicProgram> BasicProgramFactory::CreateBusinessBasic (const DebugMemoryView & view)
+{
+    auto  peek     = [&view] (Word address)
+    {
+        Byte  value = 0;
+
+
+
+        view.TryPeek (address, value);
+        return value;
+    };
+    auto  peekBank = [&view] (Byte bank, Word address, Byte & value)
+    {
+        DebugAddress  at = (bank == BusinessBasicProgram::kSystemBank) ? DebugAddress::MakeSystem (address)
+                                                                       : DebugAddress::MakeBank   (bank, (Word) (DebugAddress::kFirstBanked + address));
+
+
+
+        return view.TryPeek (at, value);
+    };
+
+
+
+    return CreateIfPresent (peek, peekBank);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::CreateIfPresent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<BusinessBasicProgram> BasicProgramFactory::CreateIfPresent (BusinessBasicProgram::PeekView view, BusinessBasicProgram::PeekBank bank)
+{
+    if (!BusinessBasicProgram::IsPresent (view) && !BusinessBasicProgram::IsPresentInBank (bank))
+    {
+        return nullptr;
+    }
+
+    return std::make_unique<BusinessBasicProgram> (std::move (view), std::move (bank));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::MakePeek
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::function<Byte (Word)> BasicProgramFactory::MakePeek (const IDebugExpressionContext & context)
+{
+    return [&context] (Word address)
     {
         Byte  value = 0;
 
@@ -28,27 +133,6 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
         context.TryPeek (address, value);
         return value;
     };
-
-
-
-    if (IsBusinessBasicMachine (context))
-    {
-        if (BusinessBasicProgram::IsPresent (peek) || BusinessBasicProgram::IsPresentInBank (peekBank))
-        {
-            return std::make_unique<BusinessBasicProgram> (peek, peekBank);
-        }
-
-        reason = kUnsupportedRelease;
-        return nullptr;
-    }
-
-    if (BasicStopMonitor::IsApplesoftVisible (context))
-    {
-        return std::make_unique<ApplesoftProgram> (peek);
-    }
-
-    reason = kNoApplesoft;
-    return nullptr;
 }
 
 

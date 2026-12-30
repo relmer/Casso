@@ -2,7 +2,10 @@
 
 #include "Pch.h"
 
+#include "Debugger/Basic/BusinessBasicProgram.h"
 #include "Debugger/Basic/IBasicProgram.h"
+
+class DebugMemoryView;
 
 class IDebugExpressionContext;
 class IDebugTarget;
@@ -28,6 +31,14 @@ public:
 
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
 
+    //  The Business BASIC program of a machine IsBusinessBasicMachine is
+    //  true for; null when no release the debugger supports is in memory.
+    static std::unique_ptr<BusinessBasicProgram>  CreateBusinessBasic (const IDebugExpressionContext & context);
+
+    //  The same over a machine's memory, for the emulator window, which has
+    //  no debug session. The program has a reference to the view.
+    static std::unique_ptr<BusinessBasicProgram>  CreateBusinessBasic (const DebugMemoryView & view);
+
     //  True on a machine with banks beyond its 64K view that is not in
     //  Apple II emulation: an Apple /// as an Apple ///, whose BASIC is
     //  Business BASIC and where an Applesoft program's pointers are other
@@ -47,4 +58,9 @@ public:
     //  A variable or array element as either dialect writes it, for a name
     //  given before the interpreter is known.
     static bool  TryParseReference (const std::string & text, BasicReference & reference);
+
+private:
+    static std::function<Byte (Word)>  MakePeek (const IDebugExpressionContext & context);
+
+    static std::unique_ptr<BusinessBasicProgram>  CreateIfPresent (BusinessBasicProgram::PeekView view, BusinessBasicProgram::PeekBank bank);
 };

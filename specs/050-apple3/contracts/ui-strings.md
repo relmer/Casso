@@ -124,11 +124,11 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer and disk inspector chip, 5.25-inch SOS volume (was ProDOS) | SOS | approved 2026-12-30 |
 | Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
-| `BASICLOAD` error on an Apple /// outside Apple II emulation | not supported: BASICLOAD loads an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation. | awaiting approval |
-| `BASICCLEAR` error on an Apple /// outside Apple II emulation | not supported: BASICCLEAR clears an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation. | awaiting approval |
 | `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the existing text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory: the $D000 bank has other code. | awaiting approval |
-| `BASICSAVE` reply for a Business BASIC program | Saved the BASIC program, 4 lines to C:\Work\out.bas. | awaiting approval |
-| Notice for a BASIC listing dropped on an Apple /// outside Apple II emulation | %1 was not loaded: an Apple /// runs Applesoft BASIC only in Apple II emulation. | awaiting approval |
+| `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is longer tokenized than a Business BASIC line can be. | awaiting approval |
+| `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing does not fit in the memory Business BASIC has for the program. | awaiting approval |
+| BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | awaiting approval |
+| Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: No Business BASIC release the debugger supports is in memory. | awaiting approval |
 | `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |
 | Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | awaiting approval |
 | `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | awaiting approval |

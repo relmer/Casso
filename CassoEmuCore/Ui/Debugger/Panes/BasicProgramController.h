@@ -75,12 +75,13 @@ public:
     bool                           RouteEarlyMouse  (const DxuiMouseEvent & ev) override;
 
 private:
-    void                Follow           (const DebuggerViewSnapshot & snapshot);
-    static bool         IsMachineStop    (const DebuggerViewSnapshot & snapshot);
-    void                ApplyRows        (const DebuggerViewSnapshot & snapshot);
-    bool                UpdateWrap       ();
-    void                ToggleBreakpoint (Word line);
-    std::optional<int>  FindBreakpoint   (Word line) const;
+    std::wstring        GetListingFilterLabel () const;
+    void                Follow                (const DebuggerViewSnapshot & snapshot);
+    static bool         IsMachineStop         (const DebuggerViewSnapshot & snapshot);
+    void                ApplyRows             (const DebuggerViewSnapshot & snapshot);
+    bool                UpdateWrap            ();
+    void                ToggleBreakpoint      (Word line);
+    std::optional<int>  FindBreakpoint        (Word line) const;
 
     std::vector<DxuiToolbar::Entry>      MakeBarEntries ();
 

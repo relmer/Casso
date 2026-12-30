@@ -882,10 +882,12 @@ public:
     static DropAction  GetDropAction           (int tag, const std::wstring & path);
 
 private:
-    void               OnFileDropped           (int tag, const std::wstring & path);
-    void               LoadDroppedBasic        (const std::wstring & path);
-    void               RegisterScreenDropTarget();
-    std::wstring       GetDropDriveLabel       (int tag);
+    void          OnFileDropped              (int tag, const std::wstring & path);
+    void          LoadDroppedBasic           (const std::wstring & path);
+    bool          TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error);
+    bool          IsBusinessBasicMachine     ();
+    void          RegisterScreenDropTarget   ();
+    std::wstring  GetDropDriveLabel          (int tag);
 
     // The drive under a drop tag, when it takes a disk while the machine
     // runs, and whether it takes the image.

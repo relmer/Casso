@@ -9,6 +9,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicTokenizer.h"
 #include "Debugger/BinaryImageReader.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/MemoryMap.h"
@@ -809,8 +810,8 @@ std::string MemoryHandlers::DescribeListingError (const ApplesoftListingError & 
 //  tokenize. An AppleSingle file, or one whose name has its ProDOS type as
 //  CiderPress writes it ("HELLO#fc0801"), is loaded as the emulator window
 //  loads it when dropped (DroppedFiles::TryGetBasicProgram). On an Apple ///
-//  outside Apple II emulation those addresses are other software's memory,
-//  and the command fails.
+//  outside Apple II emulation the program is Business BASIC's
+//  (LoadBusinessBasic).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -823,8 +824,6 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
     std::vector<Byte>        bytes;
     ApplesoftListingError    error;
     Word                     top     = 0;
-    size_t                   lines   = 0;
-    bool                     isBlank = true;
     HRESULT                  hr      = S_OK;
 
 
@@ -837,7 +836,7 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
 
     if (BasicProgramFactory::IsBusinessBasicMachine (session))
     {
-        reply.SetError (CommandStatus::Error, "not supported", "BASICLOAD loads an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
+        LoadBusinessBasic (session, name, reply);
         return;
     }
 
@@ -893,8 +892,135 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
 
     target.NoteHostFile (session.GetHostFiles().ResolvePath (name));
 
-    //  The lines that have anything on them.
-    for (char ch : content + "\n")
+    reply.data = MessageData { { FormatLoaded (CountListingLines (content), bytes.size(), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::LoadBusinessBasic
+//
+//  The listing is tokenized as Business BASIC stores typed lines and put at
+//  TXTTAB in place of the program there, with the arrays, variables and
+//  strings empty. Nothing is written when the listing does not tokenize or
+//  the interpreter is not in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryHandlers::LoadBusinessBasic (DebugSession & session, const std::string & name, Reply & reply)
+{
+    IFileSystem            * files   = nullptr;
+    std::string              content;
+    std::vector<Byte>        bytes;
+    ApplesoftListingError    error;
+    HRESULT                  hr      = S_OK;
+
+
+
+    if (BasicProgramFactory::CreateBusinessBasic (session) == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        return;
+    }
+
+    if (!TryGetFiles (session, reply, files))
+    {
+        return;
+    }
+
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    hr = BusinessBasicTokenizer::Tokenize (content, bytes, error);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not loadable", DescribeListingError (error, "A line"));
+        return;
+    }
+
+    if (!TryPutBusinessBasic (session, bytes, reply))
+    {
+        return;
+    }
+
+    session.GetTarget().NoteHostFile (session.GetHostFiles().ResolvePath (name));
+
+    reply.data = MessageData { { FormatLoaded (CountListingLines (content), bytes.size(), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::TryPutBusinessBasic
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryHandlers::TryPutBusinessBasic (DebugSession & session, std::span<const Byte> program, Reply & reply)
+{
+    IDebugTarget                              & target = session.GetTarget();
+    std::unique_ptr<BusinessBasicProgram>       basic  = BasicProgramFactory::CreateBusinessBasic (session);
+    std::vector<BusinessBasicProgram::Write>    writes;
+    size_t                                      count  = 0;
+
+
+
+    if (basic == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        return false;
+    }
+
+    if (!basic->TryMakeLoadWrites (program, writes))
+    {
+        reply.SetError (CommandStatus::Error, "file not loadable", BusinessBasicProgram::kNoRoom);
+        return false;
+    }
+
+    for (const BusinessBasicProgram::Write & write : writes)
+    {
+        if (!target.TryPoke (write.at, write.value))
+        {
+            reply.SetError (CommandStatus::Error, "memory not writable",
+                            std::format ("{} cannot be written. {} of {} bytes were written.", write.at.FormatListed(), count, writes.size()));
+            return false;
+        }
+
+        count++;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::CountListingLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t MemoryHandlers::CountListingLines (const std::string & listing)
+{
+    size_t  lines   = 0;
+    bool    isBlank = true;
+
+
+
+    for (char ch : listing + "\n")
     {
         if (ch == '\n')
         {
@@ -907,7 +1033,23 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         }
     }
 
-    reply.data = MessageData { { std::format ("Loaded {} {}, {} {}, as the BASIC program{}.", lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), bytes.size(), Utils::GetSingularOrPluralForm ((long long) bytes.size(), "byte", "bytes"), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::FormatLoaded
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MemoryHandlers::FormatLoaded (size_t lines, size_t bytes, const std::string & pathEcho)
+{
+    return std::format ("Loaded {} {}, {} {}, as the BASIC program{}.", lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"),
+                        bytes, Utils::GetSingularOrPluralForm ((long long) bytes, "byte", "bytes"), pathEcho);
 }
 
 
@@ -979,7 +1121,8 @@ bool MemoryHandlers::TryGetPackedBasic (const std::string & name, std::string & 
 //
 //  BASICCLEAR does what Applesoft's NEW does: the program at TXTTAB is made
 //  the empty one, a zero link, and the variables, arrays and strings are
-//  empty after it, with string space from the top of memory down.
+//  empty after it, with string space from the top of memory down. For
+//  Business BASIC the empty program is a line of zero length and number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -995,7 +1138,11 @@ void MemoryHandlers::ClearBasic (DebugSession & session, Reply & reply)
 
     if (BasicProgramFactory::IsBusinessBasicMachine (session))
     {
-        reply.SetError (CommandStatus::Error, "not supported", "BASICCLEAR clears an Applesoft BASIC program, which an Apple /// runs only in Apple II emulation.");
+        if (TryPutBusinessBasic (session, kEmptyBusinessBasic, reply))
+        {
+            reply.data = MessageData { { "Cleared the BASIC program." } };
+        }
+
         return;
     }
 
@@ -1126,18 +1273,17 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
 
 void MemoryHandlers::SaveBusinessBasic (DebugSession & session, const std::string & name, Reply & reply)
 {
-    IFileSystem                     * files   = nullptr;
-    std::string                       reason;
-    std::unique_ptr<IBasicProgram>    program = BasicProgramFactory::Create (session, reason);
-    std::vector<BasicLine>            lines;
-    std::string                       listing;
-    HRESULT                           hr      = S_OK;
+    IFileSystem                           * files   = nullptr;
+    std::unique_ptr<BusinessBasicProgram>   program = BasicProgramFactory::CreateBusinessBasic (session);
+    std::vector<BasicLine>                  lines;
+    std::string                             listing;
+    HRESULT                                 hr      = S_OK;
 
 
 
     if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (reason), reason);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
         return;
     }
 
@@ -1165,7 +1311,7 @@ void MemoryHandlers::SaveBusinessBasic (DebugSession & session, const std::strin
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the BASIC program, {} {}{}.", lines.size(), Utils::GetSingularOrPluralForm ((long long) lines.size(), "line", "lines"), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the BASIC program, {} bytes{}.", program->GetProgramBytes().size(), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
 }
 
 

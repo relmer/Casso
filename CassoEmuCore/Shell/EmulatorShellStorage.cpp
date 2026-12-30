@@ -4,6 +4,7 @@
 
 #include "Shell/DiskDriveCommands.h"
 #include "Shell/EmulatorShell.h"
+#include "Debugger/Basic/BasicProgramFactory.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Config/UserConfigStore.h"
@@ -179,14 +180,7 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
         return;
     }
 
-    //  Applesoft's addresses are other software's memory on an Apple ///.
-    if (m_machine.GetApple3() != nullptr && !m_machine.GetApple3()->GetVideo().IsEmulationMode())
-    {
-        m_chrome->ShowNotice (name + L" was not loaded: an Apple /// runs Applesoft BASIC only in Apple II emulation.");
-        return;
-    }
-
-    if (!DroppedFiles::TryGetBasicProgram (path, bytes, tokenized, error))
+    if (IsBusinessBasicMachine() ? !TryGetDroppedBusinessBasic (bytes, tokenized, error) : !DroppedFiles::TryGetBasicProgram (path, bytes, tokenized, error))
     {
         m_chrome->ShowNotice (name + L" was not loaded as a BASIC program: " + TextEncoding::NarrowToWide (error));
         return;
@@ -207,6 +201,66 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::IsBusinessBasicMachine
+//
+//  An Apple /// outside Apple II emulation, where Applesoft's addresses are
+//  other software's memory and the BASIC is Business BASIC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsBusinessBasicMachine()
+{
+    return m_machine.GetApple3() != nullptr && !m_machine.GetApple3()->GetVideo().IsEmulationMode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::TryGetDroppedBusinessBasic
+//
+//  UI thread. False with the reason for a listing that does not tokenize,
+//  and when the interpreter is not in memory or has no room for the
+//  program, which LoadBasicProgram checks again before it writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error)
+{
+    DebugMemoryView                           view  (m_machine);
+    std::unique_ptr<BusinessBasicProgram>     basic = BasicProgramFactory::CreateBusinessBasic (view);
+    std::vector<BusinessBasicProgram::Write>  writes;
+
+
+
+    if (basic == nullptr)
+    {
+        error = BasicProgramFactory::kUnsupportedRelease;
+        return false;
+    }
+
+    if (!DroppedFiles::TryGetBusinessBasicProgram (bytes, tokenized, error))
+    {
+        return false;
+    }
+
+    if (!basic->TryMakeLoadWrites (tokenized, writes))
+    {
+        error = BusinessBasicProgram::kNoRoom;
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::LoadBasicProgram
 //
 //  CPU thread. Written as BASICLOAD writes it, and noted as a debugger's
@@ -216,20 +270,39 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 
 void EmulatorShell::LoadBasicProgram (const std::filesystem::path & path, const std::vector<Byte> & tokenized)
 {
-    DebugMemoryView  view (m_machine);
-    Byte             low  = 0;
-    Byte             high = 0;
+    DebugMemoryView                           view (m_machine);
+    std::unique_ptr<BusinessBasicProgram>     basic;
+    std::vector<BusinessBasicProgram::Write>  writes;
+    Byte                                      low  = 0;
+    Byte                                      high = 0;
 
 
 
-    view.TryPeek (ApplesoftProgram::kMemSiz,              low);
-    view.TryPeek ((Word) (ApplesoftProgram::kMemSiz + 1), high);
-
-    for (const auto & [address, write] : ApplesoftProgram::MakeLoadWrites (tokenized, (Word) (low | (high << 8))))
+    if (IsBusinessBasicMachine())
     {
-        for (size_t i = 0; i < write.size(); i++)
+        basic = BasicProgramFactory::CreateBusinessBasic (view);
+
+        if (basic == nullptr || !basic->TryMakeLoadWrites (tokenized, writes))
         {
-            view.TryPoke ((Word) (address + i), write[i]);
+            return;
+        }
+
+        for (const BusinessBasicProgram::Write & write : writes)
+        {
+            view.TryPoke (write.at, write.value);
+        }
+    }
+    else
+    {
+        view.TryPeek (ApplesoftProgram::kMemSiz,              low);
+        view.TryPeek ((Word) (ApplesoftProgram::kMemSiz + 1), high);
+
+        for (const auto & [address, write] : ApplesoftProgram::MakeLoadWrites (tokenized, (Word) (low | (high << 8))))
+        {
+            for (size_t i = 0; i < write.size(); i++)
+            {
+                view.TryPoke ((Word) (address + i), write[i]);
+            }
         }
     }
 

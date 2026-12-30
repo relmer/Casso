@@ -11,6 +11,7 @@
 #include "Machines/Apple3/Apple3System.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Debugger/Basic/BusinessBasicTokenizer.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
@@ -814,6 +815,75 @@ public:
         }
 
         return isStopped;
+    }
+
+
+    //  The tokenizer against the interpreter. The bytes Business BASIC stores
+    //  for typed lines are the tokenizer's for the same lines, and a listing
+    //  the load writes put in memory lists and runs.
+    TEST_METHOD (BusinessBasic_StoresLinesAsTheTokenizerDoes)
+    {
+        static constexpr const char * kLines[] =
+        {
+            "10 A=1.5:B%=7", "20 PRINT \"A B\";TAB(5);A:REM A B", "30 FOR I=1 TO 3 STEP 1:NEXT I", "40 DATA A B, PRINT:END",
+            "50 IF A THEN PRINT A$+TIME$", "60 PRINTA:FORI=1TO3", "70 DEF FN A(X)=X*2:Y=FN A(2):Z=FNA(3)", "80 ? LEN(D$):! note",
+            "90 ON A GOTO 10,20:SAVE X1:PRINT", "100 x=1:print x", "110 OPEN#1,ABC:GOSUB 40", "120 A=B AND C OR NOT D:E=F MOD 2",
+            "130 PRINT USING\"##\";A:INPUT\"X\";B$", "140 G O T O 10", "150PRINT 1", "160   NEXT",
+        };
+        static constexpr const char * kLoaded = "10 A$=\"LOADED\":B=6*7\n20 DIM C(5):C(2)=B\n30 PRINT A$;\" \";C(2)\n";
+
+        Basic128K                                 basic;
+        TestMachine                             & machine = basic.machine;
+        Apple3BasicContext                        context (machine);
+        std::unique_ptr<BusinessBasicProgram>     program;
+        std::string                               listing;
+        std::vector<Byte>                         tokenized;
+        std::vector<Byte>                         stored;
+        std::vector<BusinessBasicProgram::Write>  writes;
+        ApplesoftListingError                     error;
+        size_t                                    same    = 0;
+        HRESULT                                   hr      = S_OK;
+
+
+
+        for (const char * line : kLines)
+        {
+            Guest::RunCommand (machine, line);
+            listing += std::string (line) + "\n";
+        }
+
+        program = BasicProgramFactory::CreateBusinessBasic (context);
+        Assert::IsNotNull (program.get(), L"release 1.23 is identified");
+        hr = BusinessBasicTokenizer::Tokenize (listing, tokenized, error);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
+
+        stored = program->GetProgramBytes();
+
+        while (same < std::min (stored.size(), tokenized.size()) && stored[same] == tokenized[same])
+        {
+            same++;
+        }
+
+        Assert::IsTrue (stored == tokenized, std::format (L"{} stored and {} tokenized bytes, the same for the first {}", stored.size(), tokenized.size(), same).c_str());
+
+        hr = BusinessBasicTokenizer::Tokenize (kLoaded, tokenized, error);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
+        Assert::IsTrue (program->TryMakeLoadWrites (tokenized, writes));
+
+        for (const BusinessBasicProgram::Write & write : writes)
+        {
+            Byte  * cell = machine.GetApple3()->GetMmu().GetDebugCell (write.at);
+
+
+
+            Assert::IsNotNull (cell);
+            *cell = write.value;
+        }
+
+        Guest::RunCommand (machine, "LIST");
+        CheckScreenHas    (machine, "DIM C(5):C(2)=B");
+        Guest::RunCommand (machine, "RUN");
+        CheckScreenHas    (machine, "LOADED 42");
     }
 
 

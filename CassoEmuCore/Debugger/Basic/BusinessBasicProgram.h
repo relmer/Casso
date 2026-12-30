@@ -4,6 +4,7 @@
 
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/IBasicProgram.h"
+#include "Debugger/DebugAddress.h"
 
 
 
@@ -39,6 +40,7 @@ public:
     static constexpr Byte  kVarTab      = 0x3B;
     static constexpr Byte  kAryTab      = 0x3D;
     static constexpr Byte  kStrEnd      = 0x3F;
+    static constexpr Byte  kFreTop      = 0x41;
     static constexpr Byte  kMemSiz      = 0x49;
     static constexpr Byte  kCurLin      = 0x4B;
     static constexpr Byte  kErrNum      = 0x95;
@@ -87,6 +89,24 @@ public:
 
     //  The type character a program writes after a name, empty for a real.
     static const char * GetSuffix         (BasicType type);
+
+    //  The writes that make a tokenized program the one in memory, as NEW
+    //  and typing its lines do: its bytes from TXTTAB, the arrays and the
+    //  variables empty after it, and string space from MEMSIZ down. False,
+    //  with no writes, for a program that ends at MEMSIZ or above it.
+    struct Write
+    {
+        DebugAddress  at;
+        Byte          value = 0;
+    };
+
+    bool                 TryMakeLoadWrites (std::span<const Byte> tokenized, std::vector<Write> & writes) const;
+
+    static constexpr const char * kNoRoom = "The listing does not fit in the memory Business BASIC has for the program.";
+
+    //  The bytes from TXTTAB through the zero length and number that end
+    //  the program.
+    std::vector<Byte>    GetProgramBytes   () const;
 
     // IBasicProgram
     const char         * GetDialectName   () const override { return "Business BASIC"; }
@@ -145,6 +165,9 @@ private:
     bool         IsName        (Linear at, int length) const;
 
     std::optional<Linear>  FindValue (const BasicReference & reference) const;
+
+    DebugAddress  GetFarAddress    (Linear at) const;
+    void          AddPointerWrites (Byte offset, Linear value, std::vector<Write> & writes) const;
 
     static int           GetWidth        (BasicType type);
     static BasicType     GetType         (Byte code);

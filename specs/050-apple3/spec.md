@@ -702,8 +702,12 @@ and check that the mark moves.
   in the memory and banking panel. History MUST store the lockout, so a seek
   across the switch restores the right machine. The BASIC commands and the
   BASIC view MUST follow the mode too: Business BASIC outside emulation and
-  the Apple II's BASIC in it. `BASICLOAD` and `BASICCLEAR` MUST fail on a
-  machine whose BASIC is Integer BASIC.
+  the Apple II's BASIC in it. `BASICLOAD`, `BASICCLEAR`, `BASICSAVE` and a
+  listing dropped on the emulator window MUST work on a Business BASIC
+  program as they do on an Applesoft program: a listing is stored as
+  Business BASIC stores the same lines when typed, and the arrays, variables
+  and strings are emptied as `NEW` empties them. `BASICLOAD` and
+  `BASICCLEAR` MUST fail on a machine whose BASIC is Integer BASIC.
 - **FR-031e**: The Machine page MUST offer an Apple II emulation setting for
   the Apple ///: off, Applesoft BASIC or Integer BASIC. With a language
   chosen, every power-on MUST start the machine in emulation with no boot of
