@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-30
 
-**Status**: Draft, waiting for the owner's review
+**Status**: Design set on 2026-12-30, in implementation
 
 **Input**: GitHub issue 104. A RamWorks-style memory card for the auxiliary slot of the //e and enhanced //e. A write to $C073 selects which 64 KB auxiliary bank the //e's switches use.
 
@@ -15,6 +15,7 @@ The issue's text predates spec 063. That spec shipped the slot memory card, whic
 - **Auxiliary memory**: the 64 KB on the //e's extended 80-column card, addressed through RAMRD, RAMWRT, ALTZP, 80STORE, and the auxiliary side of the language card.
 - **Bank**: 64 KB of auxiliary memory. Bank 0 is the 64 KB that every //e in Casso has.
 - **Installed bank**: a bank number that the chosen size has memory for.
+- **Bank register**: the write-only register at $C073 that selects the bank.
 
 ## Clarifications
 
@@ -28,11 +29,19 @@ From the documentation listed under Sources:
 - Q: Which bank does the video come from? → A: Always bank 0.
 - Q: Which bank numbers does each size have? → A: The RamWorks III chart's, in the table below FR-005.
 
-Not in any source found. These are proposals for the owner to confirm:
+Not in any source found. The owner reviewed these on 2026-12-30 and changed nothing:
 
-- Q: Which sizes are offered? → Proposed: 256 KB, 512 KB, 1 MB, 1.5 MB, and 3 MB. All are RamWorks III configurations in the manual. 8 MB is left out, because only modern cards have it.
-- Q: What does a bank that isn't installed do? → Proposed: Reads return $FF and writes are lost, as on the slot memory card.
-- Q: Which auxiliary bank is in the debugger's AUX view? → Proposed: The selected bank, with its number on the MMU panel. Viewing a bank that isn't selected is left out.
+- Q: Which sizes are offered? → A: 256 KB, 512 KB, 1 MB, 1.5 MB, and 3 MB. All are RamWorks III configurations in the manual. 8 MB is left out, because only modern cards have it.
+- Q: What does a bank that isn't installed do? → A: Reads return $FF and writes are lost, as on the slot memory card.
+- Q: Which auxiliary bank is in the debugger's AUX view? → A: The selected bank, with its number on the MMU panel. Viewing a bank that isn't selected is left out.
+
+### Session 2026-12-30, design review
+
+- Q: Which class has the selected bank and the banks? → A: `Apple2eMmu` has both, and saves both. `RamWorksCard` has the size and the list of bank numbers, and has no register. One class then has everything a load must restore together.
+- Q: How does a write to the register get to the MMU? → A: `Apple2eSoftSwitchBank` decodes it and calls the MMU, as it does for the $C000-$C00B switches. The bus's I/O observer isn't used, because it has room for one user and two other cards need it.
+- Q: Are banks separate in the debugger? → A: No. Every bank is the AUX space. A breakpoint or symbol at an auxiliary address applies in every bank, and the heat map adds every bank's accesses into the AUX maps. A bank number in debugger locations is a separate feature.
+- Q: Is the code shared with `claude/z80-cpm-debugger`? → A: The banking functions in `Apple2eMmu` and `LanguageCard` are copied from that branch with the same interface, so the two branches merge in either order.
+- Q: How is the card checked against the existing tests? → A: `TestMachine` gets an option that installs the card, and permanent tests boot both //e machines with it. The full run of the existing tests with a card is done once, by a temporary edit.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -106,6 +115,8 @@ A user saves the machine's state while a RAM disk or a desktop is in RamWorks me
 - A write to $C070, $C072, $C074, $C076, or $C078-$C07F doesn't change the bank.
 - A bank change while RAMRD or ALTZP is on takes effect on the next memory access. The program may be running in the bank it switches out.
 - A write to the bank register also starts the paddle timers, as any access to $C070-$C07F does.
+- A 128K program that starts the paddle timers by writing to $C071, $C073, $C075, or $C077 changes the bank, as on a real card. This is why the card is off by default.
+- A program in a bank other than 0 writes to the text or hi-res pages: the write goes to that bank, and the picture doesn't change, because the video uses bank 0.
 - A settings file has a RamWorks size that isn't in the list: the nearest smaller size is used, or the smallest size.
 - A settings file has a RamWorks and no size: 1 MB is used.
 - A settings file for another machine has a RamWorks: it is ignored.
@@ -140,6 +151,9 @@ A user saves the machine's state while a RAM disk or a desktop is in RamWorks me
 - **FR-014**: With no RamWorks installed, writes to $C070-$C07F MUST do what they do today.
 - **FR-015**: Installing the card MUST NOT change the power-on contents of any other memory, so a machine that never writes the bank register runs the same as one without the card.
 - **FR-016**: The debugger's MMU panel MUST include the selected bank and whether it is installed. Its AUX views MUST use the selected bank, and memory in any installed bank MUST be labeled as auxiliary.
+- **FR-017**: A breakpoint at an auxiliary address MUST apply in every bank. The heat map MUST count an access to any installed bank in the AUX maps, and the cost of a heat map lookup MUST NOT grow with the number of banks.
+- **FR-018**: With no RamWorks installed, a saved state MUST have the bytes of the golden state files.
+- **FR-019**: At power-on the banks MUST NOT all have the same contents.
 
 ### Key Entities
 
@@ -155,6 +169,8 @@ A user saves the machine's state while a RAM disk or a desktop is in RamWorks me
 - **SC-003**: A 3 MB card's contents are identical after a state is saved and loaded.
 - **SC-004**: With the card installed and bank 0 selected, a benchmark runs within 2% of its speed without the card.
 - **SC-005**: Recording history with a 3 MB card that a program isn't writing to is at most 5% slower than without the card.
+- **SC-007**: After a program writes to every bank of a 3 MB card, rewind works, and the history's memory is within its limit.
+- **SC-008**: With the heat map on and a 3 MB card, a benchmark runs within 2% of its speed with the heat map on and no card.
 - **SC-006**: Third-party software that supports the RamWorks reports the card's size, once the owner supplies a disk. If none is available, the report states that this wasn't checked.
 
 ## Assumptions
@@ -177,6 +193,8 @@ A user saves the machine's state while a RAM disk or a desktop is in RamWorks me
 
 ## Unknowns
 
+
+
 - What a real card returns from a bank that isn't installed. The manual's routine finds the right banks whether such a bank is empty or repeats another one.
-- Whether a real RamWorks III ignores bit 7 of the bank number. The manual's routine stops at $7F. Here, $80-$FF aren't installed.
+- Whether a real RamWorks III ignores bit 7 of the bank number. The manual's routine stops at $7F. Here, $80-$FF aren't installed.  A card that ignores bit 7 would repeat banks $00-$7F there.
 - Whether the RamWorks III decodes the same four addresses as the patent's circuit. The thread's author planned to test one, and the thread has no result.

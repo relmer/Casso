@@ -4,7 +4,7 @@ The register's behavior and its sources are in [spec.md](spec.md).
 
 ## R1. Where the banks go
 
-**Decision**: `Apple2eMmu` gets one pointer for auxiliary reads and one for auxiliary writes. Every place that uses `m_auxRam.data()` to route the processor uses those pointers. `SelectAuxBank` changes them and calls `RebindPageTable`.
+**Decision**: `Apple2eMmu` has the banks and the selected bank. It gets one pointer for auxiliary reads and one for auxiliary writes. Every place that uses `m_auxRam.data()` to route the processor uses those pointers. `SelectAuxBank` changes them and calls `RebindPageTable`.
 
 **Rationale**: `ResolveZeroPage`, `SelectMainRead`, `SelectMainWrite`, `ResolveText04_07`, and `ResolveHires20_3F` are the only places that route auxiliary memory below $C000. The page table is changed only at a bank switch, so ordinary accesses cost nothing extra.
 
@@ -26,7 +26,7 @@ Bank 0's language card memory stays where it is, so saved states from before thi
 
 Neither branch is merged into `Debugger`. If this branch adds a second version, whichever merges last has to remove one.
 
-**Decision proposed to the owner**: Use the same interface and setting on this branch, and copy that branch's banking code for it. The merge then has matching code on both sides.
+**Decision**: Use the same interface and setting on this branch, and copy that branch's banking code for it. The merge then has matching code on both sides. On that branch the card's state section calls `SaveAuxBanks` and `LoadAuxBanks`, and `LoadAuxBanks` selects the saved bank, so the section loads correctly before or after the MMU's.
 
 | Choice | Result |
 |---|---|
@@ -36,13 +36,15 @@ Neither branch is merged into `Debugger`. If this branch adds a second version, 
 
 ## R5. The register
 
-**Decision**: `RamWorksCard` watches the soft switches through `MemoryBus::SetIoObserver` and returns false, so `Apple2eSoftSwitchBank` also gets the write and starts the paddle timers.
+**Decision**: `Apple2eSoftSwitchBank` decodes a write to $C071, $C073, $C075, or $C077 and calls the MMU, then starts the paddle timers as it does for any $C070-$C07F access. The call is made only when a RamWorks turned the register on, so a //e without the card and the //c's Z-RAM are unaffected.
 
-**Rationale**: The soft switch bank owns $C050-$C07F on the bus. The observer is used only by the //c Plus accelerator on this branch, and a //e doesn't have one. On the Z80 branch the Premium SoftCard uses it too, and that card goes in the same slot, so the two can't be installed together.
+**Rationale**: The soft switch bank has these addresses on the bus and already calls the MMU for the $C000-$C00B switches.
+
+**Alternatives considered**: `MemoryBus::SetIoObserver`. The bus has one observer. The //c Plus accelerator uses it, and on the Z80 branch the Premium SoftCard does too.
 
 ## R6. Power-on contents
 
-`MachineHost::PowerCycle` passes one `Prng` to each part in turn. Filling the banks from it would change the numbers that later parts get, and a machine with the card would start with different memory. The banks are filled from a copy of the `Prng`, so later parts get the same numbers with or without the card (FR-015).
+`MachineHost::PowerCycle` passes one `Prng` to each part in turn. Filling the banks from it would change the numbers that later parts get, and a machine with the card would start with different memory. The banks are filled from one copy of the `Prng`, used for every bank in turn, so later parts get the same numbers with or without the card (FR-015) and no two banks start the same (FR-019).
 
 ## R7. Saved states and history
 
@@ -57,7 +59,7 @@ The card is an owned device, so `MachineHost::GetStateParts` finds its section w
 | Video modes, `BootProbe`, `ClipboardManager`, `GetScreenText` | 0 | None |
 | `DebugMemoryView::IsAuxPage` | Any installed | Test every bank |
 | `DebugMemoryView::TrySelectSpace` and `TrySelectLcSpace` | Selected | Use the selected bank |
-| `MachineDebugTarget`'s heat map regions | Any installed | Add a region for each bank |
+| `MachineDebugTarget`'s heat map regions | Any installed | Count every bank in the AUX maps, with a lookup that doesn't search a region per bank (FR-017) |
 | `Apple2eMmu::GetRamSource` | Any installed | Test every bank |
 
 ## R9. Test disks

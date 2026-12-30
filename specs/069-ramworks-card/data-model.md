@@ -1,13 +1,16 @@
 # Data Model: RamWorks Auxiliary-Slot Memory Card
 
-## RamWorksCard
+## Auxiliary banks
 
-| Field | Values | Reset | Power cycle |
-|---|---|---|---|
-| Size | 256, 512, 1024, 1536, or 3072 KB | no change | no change |
-| Installed banks | FR-005's table | no change | no change |
-| Selected bank | $00-$FF | no change | $00 |
-| Contents of each bank | 64 KB | no change | power-on pattern |
+`Apple2eMmu` has the banks and the selected bank. `RamWorksCard` has the size and the bank numbers for it.
+
+| Field | Class | Values | Reset | Power cycle |
+|---|---|---|---|---|
+| Size | `RamWorksCard` | 256, 512, 1024, 1536, or 3072 KB | no change | no change |
+| Installed banks | `Apple2eMmu` | FR-005's table | no change | no change |
+| Selected bank | `Apple2eMmu` | $00-$FF | no change | $00 |
+| Contents of each bank | `Apple2eMmu` | 64 KB | no change | power-on pattern |
+| Bank register on | `Apple2eMmu` | set once by `RamWorksCard` | no change | no change |
 
 Bank 0 is `Apple2eMmu`'s auxiliary buffer and `LanguageCard`'s auxiliary banks. The other banks are 64 KB each:
 
@@ -29,12 +32,12 @@ Bank 0 is `Apple2eMmu`'s auxiliary buffer and `LanguageCard`'s auxiliary banks. 
 
 ## Saved state
 
-Section `RWKS`, version 1. It loads correctly before or after the MMU's section:
+Section `RWKS`, version 1, written by `RamWorksCard`. It loads correctly before or after the MMU's section:
 
-| Field | Type |
-|---|---|
-| Size in KB | uint32 |
-| Selected bank | byte |
-| Every installed bank except 0, in order by number | 64 KB each |
+| Field | Type | Written by |
+|---|---|---|
+| Size in KB | uint32 | `RamWorksCard` |
+| Selected bank | byte | `Apple2eMmu::SaveAuxBanks` |
+| Every installed bank except 0, in order by number | 64 KB each | `Apple2eMmu::SaveAuxBanks` |
 
-A section with a different size fails with `ERROR_INVALID_DATA` before any field is set. The MMU's and language card's sections don't change.
+A section with a different size fails with `ERROR_INVALID_DATA` before any field is set. The MMU's and language card's sections are the same with and without the card (FR-018).

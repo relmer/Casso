@@ -4,7 +4,7 @@
 
 ## Summary
 
-`Apple2eMmu` and `LanguageCard` get the ability to route auxiliary accesses to one of several 64 KB banks. A new device, `RamWorksCard`, has the size and the bank register, and calls the MMU when software writes to the register. A machine setting installs the card, from a list on the Machine tab.
+`Apple2eMmu` and `LanguageCard` get the ability to route auxiliary accesses to one of several 64 KB banks. The MMU also has the selected bank. A new device, `RamWorksCard`, has the size, and the MMU is set up with the bank numbers for it. `Apple2eSoftSwitchBank` calls the MMU when software writes to the bank register. A machine setting installs the card, from a list on the Machine tab.
 
 ## Technical Context
 
@@ -46,13 +46,13 @@ These functions match `claude/z80-cpm-debugger` (research R4):
 | `Apple2eMmu::SaveAuxBanks`, `LoadAuxBanks` | Save and load the selected bank and the contents |
 | `LanguageCard::SelectAuxRam (ram, isWritable)` | Sets the RAM behind the auxiliary side; null is bank 0's |
 
-Two things differ from that branch. The banks are filled from a copy of the `Prng` (R6), and they use 16 KB history chunks (R7). Two accessors are added for the debugger: one returns the selected bank's number, and the other tests whether an address is in an installed bank.
+Two things differ from that branch. The banks are filled from a copy of the `Prng` (R6), and they use 16 KB history chunks (R7). Three functions are added here. Two are for the debugger: one returns the selected bank's number, and the other tests whether an address is in an installed bank. The third, `WriteAuxBankRegister`, is called by `Apple2eSoftSwitchBank` and selects a bank only after `RamWorksCard` turned the register on.
 
 ### The card
 
-`RamWorksCard` is a `MemoryDevice`, an `IIoAccessObserver`, and an `IMachineState`. `ComponentRegistry` has its factory under `ramworks`. `MachineBuilder` creates it from the registry when `auxCard` is `ramworks` on a //e, connects it to the MMU with its size, and sets it as the bus's I/O observer. It goes in the owned devices and not on the bus, because `Apple2eSoftSwitchBank` decodes its addresses.
+`RamWorksCard` is a `MemoryDevice` and an `IMachineState`. It has no register and no bank memory. `ComponentRegistry` has its factory under `ramworks`. `MachineBuilder` creates it from the registry when `auxCard` is `ramworks` on a //e, and connects it to the MMU with its size. It goes in the owned devices and not on the bus, because `Apple2eSoftSwitchBank` decodes its addresses. The bus's I/O observer isn't used (research R5).
 
-`Apple2eMmu::OnPowerCycle` fills the banks and selects bank 0.
+`Apple2eMmu::OnPowerCycle` fills the banks from one copy of the `Prng` and selects bank 0.
 
 ### Settings
 
@@ -60,14 +60,15 @@ Two things differ from that branch. The banks are filled from a copy of the `Prn
 
 ### Debugger
 
-`GetRamSource`, `IsAuxPage`, and the heat map treat every installed bank as auxiliary memory. AUX, AUXLC1, and AUXLC2 use the selected bank. The MMU panel gets an "Aux bank" row, only with the card installed.
+`GetRamSource`, `IsAuxPage`, and the heat map treat every installed bank as auxiliary memory. The banks other than 0 are one allocation, so the heat map finds a bank's byte with one range test and not a search of a region per bank (FR-017). Breakpoints are by address, so one at an auxiliary address applies in every bank. AUX, AUXLC1, and AUXLC2 use the selected bank. The MMU panel gets an "Aux bank" row, only with the card installed.
 
 ## Source Code
 
 ```text
 CassoEmuCore/
-├── Machines/Apple2/Apple2e/RamWorksCard.h / .cpp      # size, bank numbers, register, state
-├── Machines/Apple2/Apple2e/Apple2eMmu.h / .cpp        # banks, routing, MMU panel
+├── Machines/Apple2/Apple2e/RamWorksCard.h / .cpp      # size, bank numbers, state section
+├── Machines/Apple2/Apple2e/Apple2eMmu.h / .cpp        # banks, selected bank, routing, MMU panel
+├── Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.cpp  # register decode
 ├── Machines/Apple2/Common/LanguageCard.h / .cpp       # auxiliary side by bank
 ├── Core/ComponentRegistry.cpp, DeviceDisplayNames.cpp # factory, display name
 ├── Core/MachineConfig.h / .cpp, MachineCards.h / .cpp # settings, a state's cards
