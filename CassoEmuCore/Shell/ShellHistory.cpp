@@ -637,7 +637,7 @@ void ShellHistory::RunCommand (
 
     //  A reverse run that lands on a breakpoint or an unstable opcode was
     //  stopped by it, and is reported as a run forward to it is.
-    if (command == ReverseCommand::ReverseContinue && m_context.GetDebugSession() != nullptr)
+    if (command == ReverseCommand::ReverseContinue && m_context.GetDebugSession() != nullptr && !m_context.GetDebugSession()->GetPascal().GetBackStep().has_value())
     {
         for (const Breakpoint & bp : m_context.GetDebugSession()->GetBreakpoints().GetAll())
         {

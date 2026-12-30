@@ -39,13 +39,14 @@ LocalsPane::~LocalsPane() = default;
 //
 //  LocalsPane::GetViewMenuRank
 //
-//  The View menu has a row for the pane while C debug info is loaded.
+//  The View menu has a row for the pane while C debug info is loaded or a Pascal
+//  program is in memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> LocalsPane::GetViewMenuRank (const DebuggerViewSnapshot * snapshot) const
 {
-    bool  hasInfo = snapshot != nullptr ? snapshot->cInfo != nullptr : m_visibility.HasInfo();
+    bool  hasInfo = snapshot != nullptr ? snapshot->cInfo != nullptr || snapshot->hasPascal : m_visibility.HasInfo() || m_pascalVisibility.HasProgram();
 
 
 
@@ -67,6 +68,7 @@ std::optional<int> LocalsPane::GetViewMenuRank (const DebuggerViewSnapshot * sna
 bool LocalsPane::RequestClose()
 {
     m_visibility.Close();
+    m_pascalVisibility.Close();
 
     UndoListPane::m_paneLayout.RelayoutDock();
     UndoListPane::m_paneLayout.UpdateWindowMenus();
@@ -81,14 +83,16 @@ bool LocalsPane::RequestClose()
 //
 //  LocalsPane::Apply
 //
-//  The pane's visibility follows the snapshot's C debug info, and the dock
+//  The pane's visibility follows the snapshot's C debug info and whether it
+//  has a Pascal program, and the dock
 //  lays out again when it changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LocalsPane::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    bool  isChanged = m_visibility.Apply (snapshot);
+    bool  isCChanged = m_visibility.Apply (snapshot);
+    bool  isChanged  = m_pascalVisibility.Apply (snapshot.hasPascal) || isCChanged;
 
 
 

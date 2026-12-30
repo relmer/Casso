@@ -285,6 +285,7 @@ static constexpr AppleWinCommand s_kAppleWinCommands[] =
     { "BASICLINE",   V::BasicStepLine,            F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BASICOUT",    V::BasicStepOut,             F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BASICVARS",   V::ShowBasicVariables,       F::Engine,      A::Headless,     nullptr,     nullptr },
+    { "PASCAL",      V::Pascal,                   F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BASICSTACK",  V::ShowBasicStack,           F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BASICLOAD",   V::LoadBasic,                F::Engine,      A::Headless,     nullptr,     nullptr },
     { "BASICSAVE",   V::SaveBasic,                F::Engine,      A::Headless,     nullptr,     nullptr },

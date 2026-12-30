@@ -111,6 +111,11 @@ public:
     //  After a reset, or for another machine.
     void                           Clear         ();
 
+
+    //  True when memory has a p-code interpreter whose parts the search didn't
+    //  find.
+    bool                           IsUnrecognized() const { return m_isUnrecognized; }
+
     bool                           HasInterpreter() const { return m_info.has_value(); }
     const PascalInterpreterInfo  & GetInterpreter() const { return *m_info; }
     IPascalMemory                & GetMemory     () const { return m_memory; }
@@ -135,10 +140,11 @@ public:
 private:
     static constexpr Word  kStackPage = 0x0100;
 
-    bool  IsInterpreterThere() const;
-    Byte  GetZeroPage (PascalRegister which) const;
+    bool  IsInterpreterThere () const;
+    Byte  GetZeroPage        (PascalRegister which) const;
 
-    IPascalMemory                       & m_memory;
-    std::optional<PascalInterpreterInfo>  m_info;
-    const PascalInterpreterTable::Row   * m_row = nullptr;     // null for one the search found
+    IPascalMemory                         & m_memory;
+    std::optional<PascalInterpreterInfo>    m_info;
+    const PascalInterpreterTable::Row     * m_row            = nullptr;   // null for one the search found
+    bool                                    m_isUnrecognized = false;
 };

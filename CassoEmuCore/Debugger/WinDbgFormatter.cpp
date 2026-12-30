@@ -6,6 +6,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 
 
 
@@ -521,6 +522,10 @@ std::string WinDbgFormatter::DescribeTarget (const BreakpointInfo & breakpoint)
     case BreakpointKind::BasicLine:     return std::format ("basic line {}", breakpoint.address);
     case BreakpointKind::BasicVariable: return "basic variable " + breakpoint.basicName;
     case BreakpointKind::BasicError:    return "basic error";
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:
+    case BreakpointKind::PascalChange:
+    case BreakpointKind::PascalError:   return PascalReplyText::DescribeTarget (breakpoint);
     default:                            return std::format ("{:04x}", breakpoint.address);
     }
 }
@@ -586,6 +591,8 @@ void WinDbgFormatter::FormatCallStack (const CallStackData & data, Lines & lines
     size_t  index = 0;
 
 
+
+    PascalReplyText::FormatFrames (data.pascalView.get(), lines);
 
     if (data.rows.empty())
     {

@@ -55,6 +55,7 @@ private:
     IPaneReplies                        & m_paneReplies;
     IPaneRouting                        & m_paneRouting;
     IPaneNavigator                      & m_paneNavigator;
+    IPanePlaces                         & m_panePlaces;
     IPaneCommands                       & m_paneCommands;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;

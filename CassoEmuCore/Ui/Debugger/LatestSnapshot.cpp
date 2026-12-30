@@ -2,6 +2,8 @@
 
 #include "Ui/Debugger/LatestSnapshot.h"
 
+#include "Debugger/Pascal/PascalView.h"
+
 
 
 
@@ -66,5 +68,45 @@ void LatestSnapshot::UpdateStopChanges()
         values[std::format ("S:{:04X}", entry.address)] = std::format ("{:02X}", entry.value);
     }
 
+    if (m_snapshot->pascalView != nullptr)
+    {
+        AddPascalValues (*m_snapshot->pascalView, m_snapshot->pascalFrame, values);
+    }
+
     m_stopChanges.Update (m_snapshot->isPaused, m_snapshot->cycles, std::move (values));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LatestSnapshot::AddPascalValues
+//
+//  The keys that the Pascal panes and the Locals pane check. A word of a frame
+//  has the frame's address in its key, so another call of the procedure is not
+//  compared with this one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LatestSnapshot::AddPascalValues (const PascalView & view, size_t frame, StopChanges::Values & ioValues)
+{
+    for (int i = 0; i < (int) PascalRegister::Count_; i++)
+    {
+        ioValues[std::string ("PR:") + PascalMachine::GetName ((PascalRegister) i)] = std::format ("{:04X}", view.registers.Get ((PascalRegister) i));
+    }
+
+    for (const PascalStackWord & word : view.stack)
+    {
+        ioValues[std::format ("PS:{:04X}", word.address)] = std::format ("{:04X}", word.value);
+    }
+
+    if (frame < view.frames.size())
+    {
+        for (const PascalFrameWord & word : view.frames[frame].words)
+        {
+            ioValues[std::format ("PL:{:04X}:{}", view.frames[frame].frame.mp, word.number)] = std::format ("{:04X}", word.value);
+        }
+    }
 }

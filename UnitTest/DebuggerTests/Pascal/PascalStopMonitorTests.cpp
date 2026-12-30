@@ -1,0 +1,266 @@
+#include "Pch.h"
+
+#include "Debugger/BreakpointTable.h"
+#include "Debugger/Pascal/PascalStopMonitor.h"
+#include "DebuggerTests/MockExpressionContext.h"
+#include "DebuggerTests/Pascal/PascalRig.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitorTests
+//
+//  The machine is at the fetch of the instruction at offset 2 of procedure 2,
+//  and each test moves the p-machine and polls as a run would.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (PascalStopMonitorTests)
+    {
+    public:
+
+        struct MonitorRig : PascalRig
+        {
+            static constexpr Word  kCallerMp = 0x7100;
+            static constexpr Word  kCalleeMp = 0x6F00;
+
+            int                    nextId = 0;
+            BreakpointTable        table   { nextId };
+            PascalStopMonitor      monitor { table, memory };
+            MockExpressionContext  context;
+
+            explicit MonitorRig (const PascalInterpreterTable::Row & interpreter) : PascalRig (interpreter)
+            {
+            }
+
+            PascalBreakSpec GetSpec (int procedure, int offset)
+            {
+                PascalBreakSpec  spec;
+
+
+
+                spec.hasPosition          = true;
+                spec.position.segment     = 1;
+                spec.position.procedure   = procedure;
+                spec.position.offset      = offset;
+                spec.position.segmentHash = monitor.GetHash (seg);
+
+                return spec;
+            }
+
+            bool PollAt (int procedure, int offset, Word mp)
+            {
+                builder.Run (seg, procedure, offset, mp);
+                return monitor.Poll (row.info.fetch, context);
+            }
+        };
+
+        static bool HasMarkedPage (PascalStopMonitor & monitor)
+        {
+            DebugHookFilter::Table  pages = {};
+
+
+
+            monitor.MarkPages (pages);
+            return std::ranges::contains (pages, true);
+        }
+
+        static const PascalInterpreterTable::Row & GetRow()
+        {
+            return PascalImageBuilder::GetRow (PascalVersion::Apple2_13);
+        }
+
+        TEST_METHOD (A_breakpoint_stops_at_its_instruction_only_in_every_build)
+        {
+            for (const PascalInterpreterTable::Row & row : PascalInterpreterTable::GetRows())
+            {
+                MonitorRig  rig (row);
+                int         id = 0;
+
+                Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+                id = rig.table.AddPascal (rig.GetSpec (2, 3));
+
+                Assert::IsFalse  (rig.PollAt (2, 2, PascalRig::kMp));
+                Assert::IsFalse  (rig.PollAt (1, 3, PascalRig::kMp), L"another procedure");
+                Assert::IsFalse  (rig.monitor.Poll ((Word) (row.info.fetch + 1), rig.context), L"no fetch");
+                Assert::IsFalse  (rig.monitor.HasStop());
+                Assert::IsTrue   (rig.PollAt (2, 3, PascalRig::kMp));
+                Assert::IsTrue   (rig.monitor.HasStop());
+                Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::Breakpoint);
+                Assert::AreEqual (id, rig.monitor.GetStop().breakpointId.value_or (-1));
+            }
+        }
+
+        TEST_METHOD (Another_program_with_the_same_numbers_does_not_stop)
+        {
+            MonitorRig       rig (GetRow());
+            PascalBreakSpec  spec;
+
+
+
+            Assert::IsTrue (rig.monitor.GetMachine().Update (false));
+            spec = rig.GetSpec (2, 3);
+            rig.table.AddPascal (spec);
+
+            rig.builder.LoadSegment (PascalRig::MakeSegment (6), PascalRig::kCode);
+            rig.monitor.Rebase();
+            Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp));
+
+            spec.position.segmentHash.clear();
+            rig.table.AddPascal (spec);
+            Assert::IsTrue (rig.PollAt (2, 3, PascalRig::kMp), L"with no hash, any segment with the number");
+        }
+
+        TEST_METHOD (A_segment_load_reads_the_code_again)
+        {
+            constexpr int  kLoaded = 7;
+
+            MonitorRig      rig (GetRow());
+            BuiltProcedure  caller;
+            BuiltSegment    segment;
+            Word            seg     = 0;
+
+
+
+            caller.code        = { (Byte) PCodeOp::Cxp, kLoaded, 1, (Byte) PCodeOp::Rnp, 0 };
+            segment.number     = 2;
+            segment.procedures = { caller };
+            seg                = rig.builder.LoadSegment (segment, 0x5000);
+
+            Assert::IsTrue (rig.monitor.GetMachine().Update (false));
+            rig.table.AddPascal (rig.GetSpec (2, 3));
+            rig.builder.LoadSegment (PascalRig::MakeSegment (6), PascalRig::kCode);
+            rig.builder.SetCount (kLoaded, 0);
+
+            rig.builder.Run (seg, 1, 0, PascalRig::kMp);
+            Assert::IsFalse (rig.monitor.Poll (rig.row.info.fetch, rig.context));
+            Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp), L"the segment there now is another one");
+        }
+
+        TEST_METHOD (A_step_into_ends_at_the_next_instruction)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsTrue   (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
+            Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::PascalStep);
+            Assert::IsFalse  (rig.monitor.GetStop().breakpointId.has_value());
+
+            rig.monitor.ClearStop();
+            rig.monitor.EndStep();
+            Assert::IsTrue   (rig.monitor.TryBeginStep (PascalStepKind::Into, 3, error));
+            Assert::IsFalse  (rig.PollAt (2, 3, PascalRig::kMp));
+            Assert::IsFalse  (rig.PollAt (2, 5, PascalRig::kMp));
+            Assert::IsTrue   (rig.PollAt (2, 0, PascalRig::kMp), L"the third instruction");
+        }
+
+        TEST_METHOD (A_step_over_passes_the_calls_and_ends_on_a_return)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            Assert::IsFalse (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
+            Assert::IsFalse (rig.PollAt (1, 1, MonitorRig::kCalleeMp));
+            Assert::IsTrue  (rig.PollAt (2, 3, PascalRig::kMp));
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            Assert::IsTrue  (rig.PollAt (1, 2, MonitorRig::kCallerMp), L"the step was a return");
+        }
+
+        TEST_METHOD (A_step_out_ends_in_the_caller)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Out, 1, error));
+            Assert::IsFalse (rig.PollAt (1, 0, MonitorRig::kCalleeMp));
+            Assert::IsFalse (rig.PollAt (2, 5, PascalRig::kMp));
+            Assert::IsTrue  (rig.PollAt (1, 2, MonitorRig::kCallerMp));
+        }
+
+        TEST_METHOD (A_breakpoint_stops_a_step_over)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+
+
+
+            Assert::IsTrue (rig.monitor.TryBeginStep (PascalStepKind::Over, 1, error));
+            rig.table.AddPascal (rig.GetSpec (1, 3));
+            Assert::IsTrue (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
+            Assert::IsTrue (rig.monitor.GetStop().reason == StopReason::Breakpoint);
+        }
+
+        TEST_METHOD (No_page_is_marked_while_nothing_is_armed)
+        {
+            MonitorRig   rig (GetRow());
+            std::string  error;
+            int          id = 0;
+
+
+
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            Assert::IsFalse (HasMarkedPage (rig.monitor));
+
+            id = rig.table.AddPascal (rig.GetSpec (2, 3));
+            Assert::IsTrue  (HasMarkedPage (rig.monitor));
+            Assert::IsTrue  (rig.table.TrySetEnabled (id, false));
+            Assert::IsFalse (HasMarkedPage (rig.monitor));
+            Assert::IsFalse (rig.PollAt (2, 3, PascalRig::kMp));
+
+            Assert::IsTrue  (rig.monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsTrue  (HasMarkedPage (rig.monitor));
+            rig.monitor.EndStep();
+            Assert::IsFalse (HasMarkedPage (rig.monitor));
+        }
+
+        TEST_METHOD (A_replay_ends_where_its_step_does_and_passes_the_breakpoints)
+        {
+            MonitorRig  rig (GetRow());
+
+
+
+            Assert::IsTrue (rig.monitor.GetMachine().Update (false));
+            rig.table.AddPascal (rig.GetSpec (1, 3));
+            rig.monitor.SetReplay();
+            Assert::IsTrue  (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
+            Assert::IsFalse (rig.monitor.HasStop());
+
+            rig.monitor.SetReplayStep (PascalStepKind::Over, PascalRig::kMp);
+            Assert::IsFalse (rig.PollAt (1, 3, MonitorRig::kCalleeMp));
+            Assert::IsTrue  (rig.PollAt (2, 2, PascalRig::kMp));
+            Assert::IsTrue  (rig.PollAt (2, 3, PascalRig::kMp), L"every instruction in the frame");
+        }
+
+        TEST_METHOD (A_step_with_no_interpreter_fails)
+        {
+            MockDebugTarget     target;
+            PascalTargetMemory  memory (target);
+            int                 nextId = 0;
+            BreakpointTable     table (nextId);
+            PascalStopMonitor   monitor (table, memory);
+            std::string         error;
+
+
+
+            Assert::IsFalse (monitor.TryBeginStep (PascalStepKind::Into, 1, error));
+            Assert::IsFalse (error.empty());
+            Assert::IsFalse (monitor.HasStep());
+        }
+    };
+}

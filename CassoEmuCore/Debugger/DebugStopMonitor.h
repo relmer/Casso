@@ -9,6 +9,7 @@ class DiskBreakpointMonitor;
 class IDebugExpressionContext;
 class IDebugTarget;
 class Microcode;
+class PascalDebugger;
 class WatchpointTable;
 struct DebugHookFilter;
 
@@ -21,7 +22,8 @@ struct DebugHookFilter;
 //  DebugStopMonitor
 //
 //  A debug session's stop conditions, tested at each instruction boundary:
-//  the breakpoints, the disk and Applesoft monitors, the beam breaks, the
+//  the breakpoints, the disk, Applesoft and Pascal monitors, the beam
+//  breaks, the
 //  return a Monitor `G` pushed, the before-mode watchpoints, read before
 //  written and the unstable opcodes. A stop's cause is stored where it is found and added to the
 //  stop event when the run reports the stop.
@@ -36,7 +38,8 @@ public:
                       BreakpointTable          & breakpoints,
                       WatchpointTable          & watchpoints,
                       DiskBreakpointMonitor    & diskMonitor,
-                      BasicStopMonitor         & basicMonitor);
+                      BasicStopMonitor         & basicMonitor,
+                      PascalDebugger           & pascalDebugger);
 
     bool   ShouldStopBefore         (Word pc);
     bool   ShouldStopAtRunStart     (Word pc);
@@ -97,6 +100,7 @@ private:
     void                     AttachDiskReport         (StopEvent & event);
     void                     AttachDiskCallReport     (StopEvent & event);
     void                     AttachBasicReport        (StopEvent & event);
+    void                     AttachPascalReport       (StopEvent & event);
     void                     AttachCondition          (StopEvent & event) const;
     void                     AttachBreakpoint         (StopEvent & event) const;
 
@@ -106,6 +110,7 @@ private:
     WatchpointTable             & m_watchpoints;
     DiskBreakpointMonitor       & m_diskMonitor;
     BasicStopMonitor            & m_basicMonitor;
+    PascalDebugger              & m_pascal;
     BeamBreakMonitor              m_beamBreaks;
     std::optional<int>            m_lastBreakpointId;
     std::optional<WatchHit>       m_beforeHit;
@@ -113,6 +118,7 @@ private:
     bool                          m_monitorReturned  = false;
     bool                          m_isDiskStop       = false;     // ShouldStopBefore stopped for a disk breakpoint
     bool                          m_isBasicStop      = false;     // and for an Applesoft breakpoint, step or error
+    bool                          m_isPascalStop     = false;     // and for a Pascal one
     bool                          m_isUnwrittenBreak = false;     // BRKUNINIT is on
     bool                          m_isUnstableBreak  = false;     // BRKUNSTABLE is on
     std::string                   m_unstableMnemonic;             // ShouldStopBefore stopped for this opcode

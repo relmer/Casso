@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Debugger/Handlers/PascalHandlers.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/CallStackHandlers.h"
 #include "Debugger/Handlers/ConfigHandlers.h"
@@ -57,4 +58,5 @@ private:
     StateFileHandlers      m_stateFiles;
     MachineHandlers        m_machine;
     BasicHandlers          m_basic;
+    PascalHandlers         m_pascal;
 };

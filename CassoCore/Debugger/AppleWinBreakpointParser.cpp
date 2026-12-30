@@ -99,6 +99,14 @@ bool AppleWinBreakpointParser::TryParseBreakpointArguments (const AppleWinArgume
             return false;
         }
 
+        if (command.verb == DebugVerb::SetBreakpoint && args.tokens.size() > 1 && AppleWinText::ToUpper (args.tokens[0]) == "PASCAL")
+        {
+            command.pascalSpec.emplace();
+            command.verb = DebugVerb::SetPascalBreakpoint;
+            command.text = AppleWinText::Join (args.tokens, 1);
+            return PascalBreakSpec::TryParse (command.text, *command.pascalSpec, error);
+        }
+
         if (command.verb == DebugVerb::SetBreakpoint && AppleWinArgumentForms::TryParseSourceLine (args.tokens[0], *args.context, command))
         {
             return true;

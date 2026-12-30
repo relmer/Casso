@@ -80,29 +80,60 @@ bool PascalInterpreterSearch::IsFetch (const Memory & memory, size_t at)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalInterpreterSearch::TryFindTable (const Memory & memory, Word & outTable)
+bool PascalInterpreterSearch::TryFindTable (const IPascalMemory & memory, Word & outTable)
 {
+    auto  getRoutine = [&memory] (size_t table, int opcode)
+    {
+        Word  routine = 0;
+
+
+
+        memory.TryPeekDataWord ((Word) (table + (size_t) (opcode - PCodeDialect::kFirstOpcode) * 2), routine);
+        return routine;
+    };
+
+
+
     for (size_t page = 0; page < kMemoryBytes; page += kPageBytes)
     {
-        Word  table  = (Word) page;
-        Word  local  = GetRoutine (memory, table, (Byte) PCodeOp::Sldl);
-        Word  global = GetRoutine (memory, table, (Byte) PCodeOp::Sldo);
+        Word  local  = getRoutine (page, (int) PCodeOp::Sldl);
+        Word  global = getRoutine (page, (int) PCodeOp::Sldo);
         bool  isIt   = local != global && local >= kPageBytes && global >= kPageBytes;
+
+
 
         for (int i = 1; i < PCodeDialect::kShortLoads && isIt; i++)
         {
-            isIt = GetRoutine (memory, table, (Byte) ((int) PCodeOp::Sldl + i)) == local &&
-                   GetRoutine (memory, table, (Byte) ((int) PCodeOp::Sldo + i)) == global;
+            isIt = getRoutine (page, (int) PCodeOp::Sldl + i) == local && getRoutine (page, (int) PCodeOp::Sldo + i) == global;
         }
 
         if (isIt)
         {
-            outTable = table;
+            outTable = (Word) page;
             return true;
         }
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalInterpreterSearch::HasTable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalInterpreterSearch::HasTable (const IPascalMemory & memory)
+{
+    Word  table = 0;
+
+
+
+    return TryFindTable (memory, table);
 }
 
 
@@ -251,14 +282,14 @@ bool PascalInterpreterSearch::TryFind (const IPascalMemory & source, PascalInter
 
 
 
+    if (!TryFindTable (source, table))
+    {
+        return false;
+    }
+
     for (size_t at = 0; at < kMemoryBytes; at++)
     {
         source.TryPeekData ((Word) at, memory[at]);
-    }
-
-    if (!TryFindTable (memory, table))
-    {
-        return false;
     }
 
     for (size_t at = 8; at + 8 < kMemoryBytes; at++)

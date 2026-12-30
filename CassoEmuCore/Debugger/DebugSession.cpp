@@ -287,6 +287,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
             {
                 ResolveDiskCalls();
                 m_parts->basicMonitor.TakeValues (*this);
+                m_parts->pascalDebugger.GetMonitor().Rebase();
             }
 
             return reply;
@@ -337,6 +338,7 @@ bool DebugSession::IsMachineWrite (DebugVerb verb)
     case DebugVerb::SetNormal:
     case DebugVerb::SetInputSlot:
     case DebugVerb::SetOutputSlot:
+    case DebugVerb::WritePascal:
         return true;
 
     default:
@@ -700,6 +702,7 @@ void DebugSession::OnUserPaused()
 
     m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     stop.frames = CSessionWatches::GetStopFrames (*this);
+    stop.pascalReport = m_parts->pascalDebugger.MakeReport();
     NoteLastStop (stop);
     m_sink.OnStopped (stop);
 }
@@ -850,6 +853,12 @@ void DebugSession::OnStopped (const StopEvent & stop)
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
     event.notes = m_parts->files.TakeNotices();
+
+    if (m_parts->pascalDebugger.TakeUnrecognized())
+    {
+        event.notes.push_back ("Casso doesn't recognize this Pascal interpreter, so the Pascal panes are empty.");
+    }
+
     m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
     AttachSymbol                    (event);
     NoteLastStop                    (event);
@@ -970,6 +979,63 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
     if (reply.status != CommandStatus::Ok)
     {
         m_parts->basicMonitor.EndStep();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryBeginPascalStep
+//
+//  A step while the step unit is a p-code instruction and Pascal runs is a G
+//  that the Pascal monitor ends. False for a step that goes by 6502
+//  instruction or by the lines of a debug file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryBeginPascalStep (const DebugCommand & command, DebugCommand & outRun)
+{
+    PascalStepKind  kind      = (command.verb == DebugVerb::StepOver) ? PascalStepKind::Over
+                              : (command.verb == DebugVerb::StepOut)  ? PascalStepKind::Out
+                              :                                         PascalStepKind::Into;
+    bool            isStep    = command.verb == DebugVerb::StepInto || command.verb == DebugVerb::StepOver || command.verb == DebugVerb::StepOut;
+    bool            isStopped = m_state != RunState::DebugRun && m_state != RunState::Stepping;
+    std::string     error;
+
+
+
+    if (!isStep || !isStopped || command.hasA1 || m_parts->files.GetStepUnit() != StepUnit::PCode ||
+        !m_parts->pascalDebugger.GetMonitor().TryBeginStep (kind, command.count, error))
+    {
+        return false;
+    }
+
+    outRun.verb  = DebugVerb::Go;
+    outRun.count = 0;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetReversePending
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetReversePending (bool isPending)
+{
+    m_isReversePending = isPending;
+
+    if (!isPending)
+    {
+        m_parts->pascalDebugger.SetBackStep (std::nullopt);
     }
 }
 
@@ -1366,7 +1432,18 @@ bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply 
 
     if (TryGetRunKind (command.verb, kind))
     {
-        ExecuteRun (command, reply);
+        DebugCommand  run      = command;
+        bool          isPascal = TryBeginPascalStep (command, run);
+
+
+
+        ExecuteRun (run, reply);
+
+        if (isPascal && reply.status != CommandStatus::Ok)
+        {
+            m_parts->pascalDebugger.GetMonitor().EndStep();
+        }
+
         return true;
     }
 
@@ -1642,6 +1719,7 @@ void DebugSession::FillRunRequest (
 
 CallStackData DebugSession::GetCallStack()
 {
+    CallStackData   data;
     std::set<Word>  entries;
     bool            hasFile = m_parts->files.HasCurrentFile();
 
@@ -1652,7 +1730,9 @@ CallStackData DebugSession::GetCallStack()
         m_parts->files.GetRoutineEntries (entries);
     }
 
-    return m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
+    data            = m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
+    data.pascalView = GetPascalView();
+    return data;
 }
 
 
@@ -1808,6 +1888,8 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.lastStopBreakpoint = m_lastStopBreakpoint;
     out.lastStopText       = m_lastStopText;
     out.runNotice          = m_runNotice;
+    out.pascalView         = GetPascalView();
+    out.hasPascal          = HasPascal();
     out.traceMarkStart   = m_traceMarks.start;
     out.traceMarkEnd     = m_traceMarks.end;
     out.runStartCycle    = m_runStartCycle;
@@ -1833,6 +1915,47 @@ void DebugSession::TakeView (DebugSessionView & out)
     }
 
     m_parts->files.TakeView (out);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetPascalView
+//
+//  Read from memory while the machine is paused. A session that only builds the
+//  panes has the one that was installed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalView> DebugSession::GetPascalView()
+{
+    if (m_installedPascal.has_value())
+    {
+        return m_installedPascal->view;
+    }
+
+    return (m_state == RunState::Paused) ? m_parts->pascalDebugger.MakeView() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::HasPascal
+//
+//  Whether the last look at memory found the interpreter. GetPascalView looks,
+//  so it goes first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::HasPascal()
+{
+    return m_installedPascal.has_value() ? m_installedPascal->isRunning : m_parts->pascalDebugger.GetMachine().HasInterpreter();
 }
 
 
@@ -1895,6 +2018,7 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_lastStopBreakpoint = view.lastStopBreakpoint;
     m_lastStopText       = view.lastStopText;
     m_runNotice          = view.runNotice;
+    m_installedPascal    = InstalledPascal { view.hasPascal, view.pascalView };
     m_traceMarks.start = view.traceMarkStart;
     m_traceMarks.end   = view.traceMarkEnd;
     m_runStartCycle    = view.runStartCycle;

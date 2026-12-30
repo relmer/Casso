@@ -2,6 +2,7 @@
 
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/CFrameUnwinder.h"
+#include "Debugger/Pascal/PascalView.h"
 #include "Debugger/Reply.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
@@ -23,7 +24,8 @@
 //  While the machine is stopped in a running Applesoft program, the active
 //  GOSUB returns and FOR loops come first, newest first, each with its line
 //  (FR-177). With llvm-mos debug info, the C frames come first, innermost
-//  first, each inlined call its own frame and marked as one.
+//  first, each inlined call its own frame and marked as one. In an Apple
+//  Pascal program, the active procedures come first, innermost first.
 //
 //  Activating a row -- a double-click or Enter -- moves the disassembly to
 //  the frame's call site, or to the instruction that broke the chain, and a
@@ -71,6 +73,9 @@ public:
         std::optional<size_t>  cFrame;
         int                    sourceFile = -1;
         int                    sourceLine = 0;
+
+        //  A Pascal procedure's index among the Pascal frames.
+        std::optional<size_t>  pascalFrame;
     };
 
     CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowFn showCode, ShowFn showBasicLine);
@@ -83,13 +88,16 @@ public:
 
     void  Configure ();
     void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames, const std::vector<CFrame> & cFrames = {},
-                    bool isPaused = true);
+                    bool isPaused = true, const std::vector<PascalFrameView> & pascalFrames = {});
 
     void  SetColors (const DebuggerTextColors::Set & colors) { m_colors = colors; }
 
     //  What activating a C frame's row does: select the frame, and show its
     //  line.
     void  SetCFrameActions (SelectFrameFn selectFrame, ShowSourceFn showSource);
+
+    //  The same for a Pascal procedure's row.
+    void  SetPascalFrameAction (SelectFrameFn selectFrame) { m_selectPascalFrame = std::move (selectFrame); }
 
     //  A row activated, by a double-click or Enter.
     void  ActivateRow      (int row);
@@ -101,6 +109,7 @@ public:
     static std::vector<Row>  GetRows             (const CallStackData & data);
     static std::vector<Row>  GetBasicRows        (const std::vector<BasicFrame> & frames);
     static std::vector<Row>  GetCRows            (const std::vector<CFrame> & frames);
+    static std::vector<Row>  GetPascalRows       (const std::vector<PascalFrameView> & frames);
     static std::wstring      GetUnrecordedNote   (Word pc);
     static std::wstring      GetRebuildingNote   (float progress);
     static std::wstring      GetHistoryStartNote (Word pc);
@@ -119,6 +128,7 @@ private:
     ShowFn                     m_showCode;
     ShowFn                     m_showBasicLine;
     SelectFrameFn              m_selectCFrame;
+    SelectFrameFn              m_selectPascalFrame;
     ShowSourceFn               m_showSource;
     std::vector<Row>           m_rows;
     CallStackMechanism         m_mechanism  = CallStackMechanism::Hybrid;

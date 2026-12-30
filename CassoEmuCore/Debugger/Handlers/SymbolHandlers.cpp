@@ -458,7 +458,7 @@ void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const
     //  startup code with no line of its own.
     if (hasCInfo)
     {
-        session.GetFiles().SetStepBySource (true);
+        session.GetFiles().SetStepUnit (StepUnit::SourceLine);
     }
 
     session.GetSymbols().SetEnabled (table, true);

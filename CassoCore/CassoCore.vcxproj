@@ -206,6 +206,7 @@
     <ClCompile Include="Debugger\CDebug\DwarfSections.cpp" />
     <ClCompile Include="Debugger\CDebug\ElfImage.cpp" />
     <ClCompile Include="Debugger\DebugFileWriter.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalBreakSpec.cpp" />
     <ClCompile Include="Debugger\Pascal\PCodeDialect.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalCodeImage.cpp" />
     <ClCompile Include="PCodeDisassembler.cpp" />
@@ -365,6 +366,7 @@
     <ClInclude Include="Debugger\CDebug\ElfImage.h" />
     <ClInclude Include="Debugger\CDebug\ICLocationContext.h" />
     <ClInclude Include="Debugger\DebugFileWriter.h" />
+    <ClInclude Include="Debugger\Pascal\PascalBreakSpec.h" />
     <ClInclude Include="Debugger\Pascal\PCodeDialect.h" />
     <ClInclude Include="Debugger\Pascal\PascalCodeImage.h" />
     <ClInclude Include="Debugger\Pascal\PascalPosition.h" />
@@ -473,6 +475,7 @@
     <ClInclude Include="Debugger\AppleWinShorthand.h" />
     <ClInclude Include="Debugger\AppleWinViewParser.h" />
     <ClInclude Include="Debugger\AppleWinText.h" />
+    <ClInclude Include="Debugger\StepUnit.h" />
     <ClInclude Include="Debugger\TraceColumns.h" />
     <ClInclude Include="Debugger\TraceSaveParser.h" />
     <ClInclude Include="Debugger\TraceSkip.h" />

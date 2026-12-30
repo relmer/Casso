@@ -115,6 +115,7 @@ private:
     //  address, or -1.
     static int   GetCoveringId        (DebugSession & session, Word address, const Expression & condition);
 
-    static bool       TryMakeEntry (const DebugCommand & definition, int id, const BreakpointInfo & old, Breakpoint & breakpoint, Watchpoint & watchpoint, bool & isWatchpoint);
+    static bool       TryMakeEntry (DebugSession & session, const DebugCommand & definition, int id, const BreakpointInfo & old, Breakpoint & breakpoint, Watchpoint & watchpoint,
+                                    bool & isWatchpoint, std::string & outError);
     static WatchMode  GetMode      (const DebugCommand & command);
 };

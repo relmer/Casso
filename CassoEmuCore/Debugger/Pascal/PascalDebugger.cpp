@@ -1,0 +1,414 @@
+#include "Pch.h"
+
+#include "Debugger/Pascal/PascalDebugger.h"
+
+#include "Debugger/AppleWinText.h"
+#include "Debugger/IDebugTarget.h"
+#include "Debugger/Pascal/PascalSegmentTable.h"
+#include "Debugger/Reply.h"
+#include "PCodeDisassembler.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::PascalDebugger
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalDebugger::PascalDebugger (IDebugTarget & target, BreakpointTable & table) :
+    m_target  (target),
+    m_memory  (target),
+    m_monitor (table, m_memory)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::Refresh
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::Refresh()
+{
+    bool  isRunning = GetMachine().Update (true);
+
+
+
+    if (isRunning)
+    {
+        m_files.Update (m_target);
+    }
+
+    return isRunning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::OnReset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::OnReset()
+{
+    GetMachine().Clear();
+    m_monitor.EndStep();
+    m_monitor.ClearStop();
+    m_monitor.Rebase();
+    m_backStep.reset();
+    m_isUnrecognizedTaken = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TakeUnrecognized
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TakeUnrecognized()
+{
+    bool  isTaken = !m_isUnrecognizedTaken && GetMachine().IsUnrecognized();
+
+
+
+    m_isUnrecognizedTaken = m_isUnrecognizedTaken || isTaken;
+    return isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::GetSegmentName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalDebugger::GetSegmentName (int number, const std::string & hash) const
+{
+    const PascalCodeImage    * file    = m_files.FindSegment (number, hash);
+    const PascalCodeSegment  * segment = (file != nullptr) ? file->FindSegment (number) : nullptr;
+
+
+
+    return (segment != nullptr && !segment->name.empty()) ? segment->name : std::format ("segment {}", number);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::GetProcedureName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalDebugger::GetProcedureName (int procedure)
+{
+    return std::format ("procedure {}", procedure);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::FillSegments
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::FillSegments (PascalView & ioView)
+{
+    std::vector<PascalLoadedSegment>  loaded;
+
+
+
+    PascalSegmentTable::Read (GetMachine(), loaded);
+
+    for (PascalLoadedSegment & segment : loaded)
+    {
+        const PascalCodeImage  * file = m_files.FindSegment (segment.code.number, segment.code.hash);
+        PascalSegmentView        view;
+
+
+
+        view.number = segment.code.number;
+        view.name   = GetSegmentName (view.number, segment.code.hash);
+        view.file   = (file != nullptr) ? file->GetId().volume + ":" + file->GetId().file : std::string();
+        view.first  = segment.first;
+        view.last   = segment.last;
+        view.code   = std::make_shared<const PascalCodeSegment> (std::move (segment.code));
+
+        ioView.segments.push_back (std::move (view));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::FillFrames
+//
+//  The instruction a procedure is at is the one that has the byte at its IPC,
+//  or before it for a caller, whose IPC is after the call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalDebugger::FillFrames (PascalView & ioView)
+{
+    std::vector<PascalFrame>  frames;
+
+
+
+    PascalFrameWalker::Walk (GetMachine(), frames);
+
+    for (const PascalFrame & frame : frames)
+    {
+        const PascalSegmentView  * segment = ioView.FindSegment (frame.location.segment);
+        PascalFrameView            view;
+
+
+
+        view.frame              = frame;
+        view.position.segment   = frame.location.segment;
+        view.position.procedure = frame.location.procedure;
+        view.position.offset    = frame.location.offset;
+        view.segmentName        = std::format ("segment {}", frame.location.segment);
+        view.procedureName      = GetProcedureName (frame.location.procedure);
+
+        if (segment != nullptr && segment->last == frame.seg)
+        {
+            view.position.segmentHash = segment->code->hash;
+            view.segmentName          = segment->name;
+            view.position.offset      = segment->code->GetInstructionAt (frame.location.procedure, frame.location.offset - (frame.isCaller ? 1 : 0));
+        }
+
+        PascalWatchContext::GetWords (GetMachine(), frame, view.words);
+        ioView.frames.push_back (std::move (view));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::MakeView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalView> PascalDebugger::MakeView()
+{
+    std::shared_ptr<PascalView>  view;
+
+
+
+    if (!Refresh())
+    {
+        return nullptr;
+    }
+
+    view              = std::make_shared<PascalView>();
+    view->interpreter = GetMachine().GetInterpreter();
+    view->isAtFetch   = GetMachine().IsAtFetch();
+
+    GetMachine().TryGetRegisters (view->registers);
+    GetMachine().GetStack        (view->stack);
+    FillSegments (*view);
+    FillFrames   (*view);
+
+    return view;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::MakeReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<PascalStopReport> PascalDebugger::MakeReport()
+{
+    PascalStopReport     report;
+    PascalLocation       location;
+    PascalRegisters      registers;
+    PascalLoadedSegment  segment;
+
+
+
+    if (!Refresh() || !GetMachine().TryGetRegisters (registers) || !GetMachine().TryGetLocation (location))
+    {
+        return std::nullopt;
+    }
+
+    report.position.segment   = location.segment;
+    report.position.procedure = location.procedure;
+    report.position.offset    = location.offset;
+
+    if (PascalSegmentTable::TryRead (GetMachine(), registers.seg, segment))
+    {
+        report.position.segmentHash = segment.code.hash;
+        report.position.offset      = segment.code.GetInstructionAt (location.procedure, location.offset);
+    }
+
+    report.segmentName   = GetSegmentName   (location.segment, report.position.segmentHash);
+    report.procedureName = GetProcedureName (location.procedure);
+
+    return report;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryFindSegment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryFindSegment (const std::string & name, int & outNumber, std::string & outHash)
+{
+    std::string                         upper = AppleWinText::ToUpper (name);
+    std::shared_ptr<const PascalView>   view  = MakeView();
+
+
+
+    if (view == nullptr)
+    {
+        m_files.Update (m_target);
+    }
+
+    for (size_t i = 0; view != nullptr && i < view->segments.size(); i++)
+    {
+        if (view->segments[i].name == upper)
+        {
+            outNumber = view->segments[i].number;
+            outHash   = view->segments[i].code->hash;
+            return true;
+        }
+    }
+
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        for (const PascalCodeSegment & segment : file.GetSegments())
+        {
+            if (segment.name == upper)
+            {
+                outNumber = segment.number;
+                outHash   = segment.hash;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::FindHash
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalDebugger::FindHash (int number)
+{
+    std::shared_ptr<const PascalView>   view    = MakeView();
+    const PascalSegmentView           * segment = (view != nullptr) ? view->FindSegment (number) : nullptr;
+    std::set<std::string>               hashes;
+
+
+
+    if (segment != nullptr)
+    {
+        return segment->code->hash;
+    }
+
+    if (view == nullptr)
+    {
+        m_files.Update (m_target);
+    }
+
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        const PascalCodeSegment  * found = file.FindSegment (number);
+
+
+
+        if (found != nullptr)
+        {
+            hashes.insert (found->hash);
+        }
+    }
+
+    return (hashes.size() == 1) ? *hashes.begin() : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::FindCode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const PascalCodeSegment> PascalDebugger::FindCode (int number, const std::string & hash)
+{
+    std::shared_ptr<const PascalView>   view    = MakeView();
+    const PascalSegmentView           * segment = (view != nullptr) ? view->FindSegment (number) : nullptr;
+
+
+
+    if (segment != nullptr && (hash.empty() || segment->code->hash == hash))
+    {
+        return segment->code;
+    }
+
+    if (view == nullptr)
+    {
+        m_files.Update (m_target);
+    }
+
+    for (const PascalCodeImage & file : m_files.GetFiles())
+    {
+        const PascalCodeSegment  * found = file.FindSegment (number);
+
+
+
+        if (found != nullptr && (hash.empty() || found->hash == hash))
+        {
+            return std::make_shared<const PascalCodeSegment> (*found);
+        }
+    }
+
+    return nullptr;
+}

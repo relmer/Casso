@@ -88,7 +88,7 @@ private:
     //  as an automatic watch is a BasicItem. The grid's own last row adds a
     //  watch, and has no entry. A C row, a C local or a member, element, or
     //  target under a C value, has its index into m_cRows.
-    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicItem, CRow };
+    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicItem, CRow, PascalWord };
 
     struct Row
     {
@@ -119,6 +119,7 @@ private:
     static bool                      IsInRom          (Word pc);
     void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
     void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    void                             AddPascalWords   (const DebuggerViewSnapshot & snapshot, std::vector<DxuiEditableGrid::GridRow> & rows);
     void                             ApplyBasicRows   (const DebuggerViewSnapshot & snapshot);
     std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
     void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;

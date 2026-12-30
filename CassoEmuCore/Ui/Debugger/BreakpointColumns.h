@@ -78,6 +78,10 @@ public:
         BasicLine,
         BasicVariable,
         BasicError,
+        PascalCode,
+        PascalLine,
+        PascalChange,
+        PascalError,
         UnwrittenRead,
         VideoLine,
         Beam,
@@ -140,6 +144,7 @@ private:
     static std::string  GetData          (const BreakpointInfo & info);
     static std::string  GetDiskData      (const DebuggerViewSnapshot & snapshot, const BreakpointInfo & info);
     static std::string  GetDiskName      (const BreakpointInfo & info);
+    static std::string  GetPascalName    (const BreakpointInfo & info);
     static std::string  GetDiskAddress   (const BreakpointInfo & info);
     static std::string  GetRange         (const BreakpointInfo & info);
     static std::string  GetWhenHit       (const BreakpointInfo & info);

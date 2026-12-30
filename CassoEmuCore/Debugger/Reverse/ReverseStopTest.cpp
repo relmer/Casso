@@ -16,12 +16,15 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ReverseStopTest::ReverseStopTest (DebugSession & session) :
-    m_session (session),
-    m_disk    (session.GetBreakpoints(), session.GetTarget()),
-    m_basic   (session.GetBreakpoints())
+    m_session      (session),
+    m_disk         (session.GetBreakpoints(), session.GetTarget()),
+    m_basic        (session.GetBreakpoints()),
+    m_pascalMemory (session.GetTarget()),
+    m_pascal       (session.GetBreakpoints(), m_pascalMemory)
 {
     m_disk.SetReplay();
     m_basic.SetReplay();
+    m_pascal.SetReplay();
 }
 
 
@@ -56,6 +59,23 @@ IDisk2EventSink * ReverseStopTest::GetDiskSink (int bay)
 
 bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 {
+    DebugHookFilter::Table  fetchPages    = {};
+    bool                    isPascalFetch = false;
+
+
+
+    m_pascal.MarkPages (fetchPages);
+
+    for (int page = 0; page < (int) fetchPages.size(); page++)
+    {
+        isPascalFetch = isPascalFetch || (fetchPages[page] && summary.IsAnyPageRun ((Word) (page << 8), (Word) ((page << 8) | 0xFF)));
+    }
+
+    if (m_session.GetPascal().GetBackStep().has_value())
+    {
+        return isPascalFetch;
+    }
+
     if (m_session.GetStops().HasUnstableBreak())
     {
         return true;
@@ -82,6 +102,11 @@ bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
         }
 
         if (isAddress && !summary.IsAnyPageRun (entry.first, entry.last))
+        {
+            continue;
+        }
+
+        if (entry.IsPascal() && !isPascalFetch)
         {
             continue;
         }
@@ -117,17 +142,18 @@ bool ReverseStopTest::ShouldStopBefore (
     MachineHost  & machine,
     Word           pc)
 {
-    IDebugTarget      & target      = m_session.GetTarget();
-    WatchpointTable   & watches     = m_session.GetWatchpoints();
-    Word                length      = 0;
-    Byte                opcode      = 0;
-    bool                isPeeked    = false;
+    IDebugTarget      & target       = m_session.GetTarget();
+    WatchpointTable   & watches      = m_session.GetWatchpoints();
+    Word                length       = 0;
+    Byte                opcode       = 0;
+    bool                isPeeked     = false;
     AccessPrediction    prediction;
-    HRESULT             hr          = S_OK;
-    uint64_t            cycle       = target.GetCycleCount();
-    bool                isJump      = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
-    bool                isDiskStop  = false;
-    bool                isBasicStop = false;
+    HRESULT             hr           = S_OK;
+    uint64_t            cycle        = target.GetCycleCount();
+    bool                isJump       = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
+    bool                isDiskStop   = false;
+    bool                isBasicStop  = false;
+    bool                isPascalStop = false;
     std::string         mnemonic;
 
 
@@ -138,6 +164,7 @@ bool ReverseStopTest::ShouldStopBefore (
     {
         ResolveRoutines();
         m_basic.TakeValues (m_session);
+        BeginPascal();
     }
 
     m_lastCycle = cycle;
@@ -146,17 +173,23 @@ bool ReverseStopTest::ShouldStopBefore (
     m_fetchPc     = pc;
     m_fetchesLeft = (Byte) ((1u << length) - 1);
 
-    isPeeked   = target.TryPeek (pc, opcode);
-    isDiskStop  = m_disk.Poll (m_session);
-    isBasicStop = m_basic.Poll (pc, m_session);
+    isPeeked     = target.TryPeek (pc, opcode);
+    isDiskStop   = m_disk.Poll (m_session);
+    isBasicStop  = m_basic.Poll (pc, m_session);
+    isPascalStop = m_pascal.Poll (pc, m_session);
     m_disk.ClearStop();
+
+    if (m_pascal.HasStep())
+    {
+        return isPascalStop;
+    }
 
     if (m_session.GetBreakpoints().IsStopBefore (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_session, &m_routines))
     {
         return true;
     }
 
-    if (isDiskStop || isBasicStop || m_session.GetStops().TryGetUnstableStop (pc, mnemonic))
+    if (isDiskStop || isBasicStop || isPascalStop || m_session.GetStops().TryGetUnstableStop (pc, mnemonic))
     {
         return true;
     }
@@ -176,13 +209,36 @@ bool ReverseStopTest::ShouldStopBefore (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReverseStopTest::BeginPascal
+//
+//  A replay starts from a snapshot, whose memory can have another interpreter
+//  and other segments.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseStopTest::BeginPascal()
+{
+    const std::optional<PascalDebugger::BackStep> & step = m_session.GetPascal().GetBackStep();
+
+
+
+    m_pascal.Rebase();
+    m_pascal.SetReplayStep (step.has_value() ? std::optional<PascalStepKind> (step->kind) : std::nullopt, step.has_value() ? step->mp : (Word) 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReverseStopTest::TakePendingStop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ReverseStopTest::TakePendingStop()
 {
-    bool  isPending = m_isPending;
+    bool  isPending = m_isPending && !m_pascal.HasStep();
 
 
 

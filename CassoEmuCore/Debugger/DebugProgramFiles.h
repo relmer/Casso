@@ -117,9 +117,10 @@ public:
 
     //  Whether steps go by source line, and the line table a step takes
     //  when they do: null with no source lines to step by.
-    void                  SetStepBySource      (bool bySource) { m_stepBySource = bySource; }
-    bool                  IsStepBySource       () const        { return m_stepBySource; }
-    const LineTable     * GetSteppingLineTable () const        { return (m_stepBySource && HasSourceLines()) ? &m_lineTable : nullptr; }
+    void                  SetStepUnit          (StepUnit unit) { m_stepUnit = unit; }
+    StepUnit              GetStepUnit          () const        { return m_stepUnit; }
+    bool                  IsStepBySource       () const        { return m_stepUnit == StepUnit::SourceLine; }
+    const LineTable     * GetSteppingLineTable () const        { return (IsStepBySource() && HasSourceLines()) ? &m_lineTable : nullptr; }
 
     //  SRC and its forms, with the PC the source line is looked up at.
     void                  ExecuteSource     (const DebugCommand & command, Word pc, Reply & reply);
@@ -157,7 +158,7 @@ private:
     uint64_t                              m_filesRevision  = 0;
     std::shared_ptr<const ProgramChecks>  m_programChecks;
     std::vector<ProgramCheck::Entry>      m_debugFileLines;
-    bool                                  m_stepBySource   = false;
+    StepUnit                              m_stepUnit       = StepUnit::Instruction;
     std::vector<CodeSegment>              m_codeSegments;
     bool                                  m_isCodeChecked  = false;
     bool                                  m_isCodeMismatch = false;

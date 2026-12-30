@@ -52,7 +52,7 @@ namespace DebuggerTests
             "MODE", "PAUSE", "BUDGET", "SWITCHES", "MAP", "STACK", "PATCH", "SRC", "SKIP", "CALLS", "HISTORY", "PANEL",
             "OUTPUT",
             "SAVESTATE",
-            "LOADSTATE", "PROJECT", "BASICSTEP", "BASICLINE", "BASICOUT", "BASICVARS", "BASICSTACK", "BASICLOAD", "BASICSAVE", "BASICCLEAR",
+            "LOADSTATE", "PROJECT", "BASICSTEP", "BASICLINE", "BASICOUT", "BASICVARS", "BASICSTACK", "BASICLOAD", "BASICSAVE", "BASICCLEAR", "PASCAL",
             "RESET", "PASTE", "SCREEN", "SCREENSHOT", "EXIT",
         };
 
@@ -85,6 +85,8 @@ namespace DebuggerTests
             DebugVerb::SetMode,
             DebugVerb::SetOutputFormat,
             DebugVerb::SetSourceStepping,
+            DebugVerb::WritePascal,
+            DebugVerb::SetPascalBreakpoint,
             DebugVerb::SetSourceBreakpoint,
             DebugVerb::AddStepFilter,
             DebugVerb::RemoveStepFilter,

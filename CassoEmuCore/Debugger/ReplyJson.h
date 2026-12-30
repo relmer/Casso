@@ -85,4 +85,9 @@ private:
     static JsonValue    MakeBasicReport     (const BasicStopReport & report);
     static JsonValue    MakeBasicVariables  (const BasicVariablesData & data);
     static JsonValue    MakeBasicStack      (const BasicStackData & data);
+    static JsonValue    MakePascalPosition  (const PascalPosition & position);
+    static JsonValue    MakePascalFrame     (const PascalFrameView & frame);
+    static JsonValue    MakePascalReport    (const PascalStopReport & report);
+    static JsonValue    MakePascalSpec      (const PascalBreakSpec & spec);
+    static JsonValue    MakePascal          (const PascalData & data);
 };

@@ -390,7 +390,7 @@ protected:
     static constexpr size_t  kStatusCursor  = 2;     // the source cursor's line and column
     static constexpr size_t  kStatusBeam    = 3;
     static constexpr size_t  kStatusHistory = 4;
-    static constexpr size_t  kStatusStep    = 5;     // steps by source line or by instruction
+    static constexpr size_t  kStatusStep    = 5;     // what a step goes by
     static constexpr size_t  kStatusSpeed   = 6;
     static constexpr size_t  kStatusZoom    = 7;
 
@@ -674,7 +674,8 @@ private:
     DxuiTipService                                     & GetRoutedTips      () override;
     DxuiTooltip                                        & GetRoutedTooltip   () { return GetRoutedTips().GetTooltip(); }
     void                                                 ClipPaneControls   ();
-    void                                                 NoteViewFocus      (bool isSource);
+    void                                                 NoteViewFocus      (StepUnit unit);
+    void                                                 StepBy             (const std::optional<DebuggerAction> & action);
     void                                                 NoteTabFocus       (POINT pointDip);
     void                                                 NoteCodeFocus      ();
     bool                                                 IsCodeControl      (const IDxuiControl * control) const;

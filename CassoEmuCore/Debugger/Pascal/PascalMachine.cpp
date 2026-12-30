@@ -149,9 +149,10 @@ bool PascalMachine::Update (bool isSearching)
         }
     }
 
-    if (!m_info.has_value() && isSearching && PascalInterpreterSearch::TryFind (m_memory, found))
+    if (!m_info.has_value() && isSearching && PascalInterpreterSearch::HasTable (m_memory))
     {
-        m_info = found;
+        m_isUnrecognized = !PascalInterpreterSearch::TryFind (m_memory, found);
+        m_info           = m_isUnrecognized ? std::nullopt : std::optional<PascalInterpreterInfo> (found);
     }
 
     if (m_info.has_value() && m_info->is128K)
@@ -175,7 +176,8 @@ bool PascalMachine::Update (bool isSearching)
 void PascalMachine::Clear()
 {
     m_info.reset();
-    m_row = nullptr;
+    m_row            = nullptr;
+    m_isUnrecognized = false;
     m_memory.SelectBanks ("", "");
 }
 

@@ -51,5 +51,13 @@ public:
     //  disassembly, none where steps follow it already or the snapshot has
     //  no source.
     static DebuggerAction                 GetSourceStepping   (bool isSource, CommandMode mode);
-    static std::optional<DebuggerAction>  GetSteppingToFollow (const DebuggerViewSnapshot * snapshot, bool isSource);
+    static DebuggerAction                 GetStepUnit         (StepUnit unit, CommandMode mode);
+    static std::optional<DebuggerAction>  GetSteppingToFollow (const DebuggerViewSnapshot * snapshot, StepUnit unit);
+
+    //  The units a step can go by now: the source line with a debug file or a
+    //  Pascal program, and the p-code instruction with a Pascal program. And
+    //  the choice of one, or of the one after the current.
+    static bool                           CanStepBy           (const DebuggerViewSnapshot * snapshot, StepUnit unit);
+    static std::optional<DebuggerAction>  GetStepBy           (const DebuggerViewSnapshot * snapshot, StepUnit unit);
+    static std::optional<DebuggerAction>  GetStepByNext       (const DebuggerViewSnapshot * snapshot);
 };

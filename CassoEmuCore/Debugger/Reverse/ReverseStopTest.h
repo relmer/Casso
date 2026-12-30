@@ -3,6 +3,8 @@
 #include "Core/IWatchSink.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DiskBreakpointMonitor.h"
+#include "Debugger/Pascal/PascalStopMonitor.h"
+#include "Debugger/Pascal/PascalTargetMemory.h"
 #include "Debugger/Reverse/IReverseStopTest.h"
 
 class DebugSession;
@@ -37,6 +39,10 @@ class DebugSession;
 //  change made before that snapshot by a statement that ends after it is
 //  not seen.
 //
+//  Pascal's breakpoints are matched by a separate monitor too. A step back
+//  by p-code instruction ends where that monitor's step does, and nothing
+//  else is tested during it.
+//
 //  A stretch can be passed over when every enabled entry that stops is an
 //  address breakpoint on pages where no instruction in it started, or a
 //  disk breakpoint other than a call while the controller was untouched
@@ -64,6 +70,7 @@ public:
 private:
     bool  TryConsumeCpuOwnRead (Word address);
     void  ResolveRoutines      ();
+    void  BeginPascal          ();
 
     DebugSession         & m_session;
     bool                   m_isPending   = false;
@@ -73,6 +80,8 @@ private:
 
     DiskBreakpointMonitor    m_disk;
     BasicStopMonitor         m_basic;
+    PascalTargetMemory       m_pascalMemory;
+    PascalStopMonitor        m_pascal;
     std::map<int, Word>      m_routines;
     std::vector<Word>        m_vectorBytes;
     std::optional<uint64_t>  m_lastCycle;

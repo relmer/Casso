@@ -109,7 +109,7 @@ namespace DebuggerTests
 
             rig.Load (0x0300, {}, pc);
             rig.session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\demo.dbg");
-            rig.session.GetFiles().SetStepBySource (true);
+            rig.session.GetFiles().SetStepUnit (StepUnit::SourceLine);
         }
 
 

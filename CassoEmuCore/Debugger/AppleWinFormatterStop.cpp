@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 
 
 
@@ -59,6 +60,7 @@ std::string AppleWinFormatter::DescribeBreakpointStop (const StopEvent & stop)
     bool                    isWatch    = stop.watch.has_value();
     bool                    isDisk     = stop.reason == StopReason::Disk && stop.disk.has_value();
     bool                    isBasic    = stop.basic.has_value() && stop.basic->isBasicStop;
+    bool                    isPascal   = stop.pascalReport.has_value() && stop.pascalReport->isPascalStop;
     std::string             text       = std::format ("{} #{}", isWatch ? "Data breakpoint" : isDisk ? "Disk breakpoint" : "Breakpoint", breakpoint.id);
     std::string             report;
     Lines                   lines;
@@ -95,6 +97,10 @@ std::string AppleWinFormatter::DescribeBreakpointStop (const StopEvent & stop)
     {
         text += ": " + FormatBasicChange (*stop.basic);
     }
+    else if (isPascal)
+    {
+        text += ": " + PascalReplyText::DescribeResult (*stop.pascalReport);
+    }
     else if (!isBasic && breakpoint.kind != BreakpointKind::Address)
     {
         text += std::format (", at ${:04X}", stop.pc);
@@ -108,6 +114,11 @@ std::string AppleWinFormatter::DescribeBreakpointStop (const StopEvent & stop)
     if (!isWatch && !isDisk && !isBasic && stop.basic.has_value() && stop.basic->line.has_value())
     {
         text += std::format (", BASIC line {}", *stop.basic->line);
+    }
+
+    if (!isWatch && !isDisk && !isPascal && stop.pascalReport.has_value())
+    {
+        text += ", Pascal " + PascalReplyText::GetPlace (*stop.pascalReport);
     }
 
     if (breakpoint.temporary)

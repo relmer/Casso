@@ -5,6 +5,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
 #include "Debugger/TraceInterruptMarks.h"
@@ -102,7 +103,7 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
     static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
-                                                 "BASIC step", "BASIC error", "Unstable opcode" };
+                                                 "BASIC step", "BASIC error", "Unstable opcode", "Pascal step", "Pascal error" };
     std::string                   text;
 
 
@@ -157,6 +158,11 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
         return DescribeBasicStop (stop) + JoinDiskReport (stop);
     }
 
+    if (stop.pascalReport.has_value() && stop.pascalReport->isPascalStop)
+    {
+        return PascalReplyText::DescribeStop (stop) + FormatCondition (stop) + JoinDiskReport (stop);
+    }
+
     if (stop.reason == StopReason::Disk && stop.disk.has_value())
     {
         Lines  lines;
@@ -196,6 +202,11 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
     if (stop.basic.has_value() && stop.basic->line.has_value())
     {
         text += std::format (", BASIC line {}", *stop.basic->line);
+    }
+
+    if (stop.pascalReport.has_value())
+    {
+        text += ", Pascal " + PascalReplyText::GetPlace (*stop.pascalReport);
     }
 
     return text + JoinDiskReport (stop);
@@ -428,6 +439,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
     else if (auto * v = std::get_if<CallStackData>      (&data)) { FormatCallStack      (*v, lines); }
     else if (auto * v = std::get_if<BasicVariablesData> (&data)) { FormatBasicVariables (*v, lines); }
     else if (auto * v = std::get_if<BasicStackData>     (&data)) { FormatBasicStack     (*v, lines); }
+    else if (auto * v = std::get_if<PascalData>         (&data)) { PascalReplyText::Format   (*v, lines); }
     else if (auto * v = std::get_if<ProjectData>        (&data))
     {
         for (const ProjectData::Entry & entry : v->levels)
@@ -1239,6 +1251,8 @@ std::string AppleWinFormatter::FormatTraceBytes (const TraceRecord & record)
 
 void AppleWinFormatter::FormatCallStack (const CallStackData & data, Lines & lines)
 {
+    PascalReplyText::FormatFrames (data.pascalView.get(), lines);
+
     if (data.rows.empty())
     {
         lines.push_back ("No calls are on the stack.");
@@ -1648,6 +1662,12 @@ std::string AppleWinFormatter::DescribeBreakpoint (const BreakpointInfo & breakp
         break;
     case BreakpointKind::BasicError:
         text = "on BASIC error";
+        break;
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:
+    case BreakpointKind::PascalChange:
+    case BreakpointKind::PascalError:
+        text = "on " + PascalReplyText::DescribeTarget (breakpoint);
         break;
     default:                        text = "at " + FormatAddress (breakpoint);                                                    break;
     }

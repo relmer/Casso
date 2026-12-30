@@ -26,6 +26,9 @@
 #include "Ui/Debugger/Panes/BasicVariablesPane.h"
 #include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
+#include "Ui/Debugger/Panes/PCodePane.h"
+#include "Ui/Debugger/Panes/PascalRegistersPane.h"
+#include "Ui/Debugger/Panes/PascalStackPane.h"
 #include "Ui/Debugger/Panes/SoftRegistersPane.h"
 #include "Ui/Debugger/Panes/SoftStackPane.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
@@ -110,6 +113,9 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<BasicVariablesPane> (parts, *m_memoryGroup));
     m_panes.push_back (std::make_unique<SoftRegistersPane>  (parts));
     m_panes.push_back (std::make_unique<SoftStackPane>      (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<PCodePane>          (parts));
+    m_panes.push_back (std::make_unique<PascalRegistersPane> (parts));
+    m_panes.push_back (std::make_unique<PascalStackPane>    (parts));
     m_panes.push_back (std::move (bps));
     m_panes.push_back (std::make_unique<CallStackController> (parts, *m_memoryGroup));
     m_panes.push_back (std::move (trace));
@@ -804,11 +810,11 @@ void DebuggerWindow::ToggleSourceLineNumbers()
 
 void DebuggerWindow::ShowNextStatement()
 {
-    bool  isBySource = m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource;
+    StepUnit  unit = (m_latest.Get() != nullptr) ? m_latest.Get()->GetStepUnit() : StepUnit::Instruction;
 
 
 
-    if (isBySource)
+    if (unit == StepUnit::SourceLine)
     {
         ShowCode (std::nullopt);
         (void) m_sources->ShowPc();
@@ -817,6 +823,11 @@ void DebuggerWindow::ShowNextStatement()
 
     (void) m_sources->ShowPc (false);
     ShowCode (std::nullopt);
+
+    if (unit == StepUnit::PCode)
+    {
+        ShowPane (DebuggerLayout::kPCode);
+    }
 }
 
 

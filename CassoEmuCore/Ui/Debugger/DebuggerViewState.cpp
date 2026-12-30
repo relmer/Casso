@@ -6,6 +6,7 @@
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
+#include "Debugger/Pascal/PascalView.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
@@ -146,7 +147,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (session.GetTarget().GetCycleCount())) });
     snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
     AddSoftRegisters (session, snapshot);
-    snapshot.cInfo = session.GetFiles().GetCDebugInfo();
+    snapshot.cInfo      = session.GetFiles().GetCDebugInfo();
+    snapshot.stepUnit   = session.GetFiles().GetStepUnit();
+    snapshot.pascalView = session.GetPascalView();
+    snapshot.hasPascal  = session.HasPascal();
 
     {
         Word  from = 0;
@@ -235,6 +239,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
             m_cFrameCycle = session.GetTarget().GetCycleCount();
         }
 
+        snapshot.pascalFrame = (snapshot.pascalView != nullptr && m_cFrame < snapshot.pascalView->frames.size()) ? m_cFrame : 0;
         m_autoWatches.BuildCWatches (session, m_cFrame, snapshot);
         m_autoWatches.BuildCAutoWatches (session, snapshot);
     }

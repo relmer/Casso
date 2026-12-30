@@ -59,6 +59,9 @@ public:
     static constexpr const wchar_t * kBasicVariables = L"basicvariables";
     static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
     static constexpr const wchar_t * kSoftStack      = L"softstack";
+    static constexpr const wchar_t * kPCode           = L"pcode";
+    static constexpr const wchar_t * kPascalRegisters = L"pascalregisters";
+    static constexpr const wchar_t * kPascalStack     = L"pascalstack";
 
     //  The Symbols, Bookmarks, Profiler and data ranges panes.
     static std::vector<std::wstring>  GetToolPaneIds ();
@@ -82,6 +85,7 @@ public:
     //  The BASIC panes and the tool panes stay closed until each is first
     //  opened; the open-views text has " open=" and the pane once it
     //  is.
+    static bool                    IsOpenedBehind    (const std::wstring & pane);
     static bool                    IsBasicPane       (const std::wstring & pane);
     static bool                    IsOpenedLater     (const std::wstring & pane);
     static std::string             FormatBasicOpened (const std::set<std::wstring> & opened);

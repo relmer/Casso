@@ -153,8 +153,8 @@ std::vector<IDxuiControl *> DebuggerWindow::GetPressTargets() const
 //  DebuggerWindow::NoteTabFocus
 //
 //  A press on a pane's tab counts as a press inside that pane: the pane takes
-//  the focus, so its group draws the focus outline, and a disassembly or
-//  source tab sets the step mode.
+//  the focus, so its group draws the focus outline, and a disassembly,
+//  source, or P-code tab sets what a step goes by.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -194,7 +194,13 @@ void DebuggerWindow::NoteTabFocus (POINT pointDip)
     if (slot >= 0)
     {
         m_sources->SetActive (slot);
-        NoteViewFocus (true);
+        NoteViewFocus (StepUnit::SourceLine);
+        return;
+    }
+
+    if (pane == DebuggerLayout::kPCode)
+    {
+        NoteViewFocus (StepUnit::PCode);
         return;
     }
 
@@ -203,7 +209,7 @@ void DebuggerWindow::NoteTabFocus (POINT pointDip)
         if (pane == DebuggerLayout::GetCodePaneId (view))
         {
             m_code->SetActive (view);
-            NoteViewFocus (false);
+            NoteViewFocus (StepUnit::Instruction);
             return;
         }
     }
@@ -219,12 +225,23 @@ void DebuggerWindow::NoteTabFocus (POINT pointDip)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::NoteViewFocus (bool isSource)
+void DebuggerWindow::NoteViewFocus (StepUnit unit)
 {
-    std::optional<DebuggerAction>  action = RunActions::GetSteppingToFollow (m_latest.Get(), isSource);
+    StepBy (RunActions::GetSteppingToFollow (m_latest.Get(), unit));
+}
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::StepBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::StepBy (const std::optional<DebuggerAction> & action)
+{
     if (action.has_value())
     {
         RunAction (*action);
@@ -945,7 +962,7 @@ void DebuggerWindow::NoteCodeListPressed (DxuiListView * list)
     }
 
     m_code->SetActive (view);
-    NoteViewFocus (false);
+    NoteViewFocus (StepUnit::Instruction);
 }
 
 

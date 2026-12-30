@@ -215,22 +215,120 @@ DebuggerAction RunActions::GetSourceStepping (bool isSource, CommandMode mode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RunActions::GetSteppingToFollow
+//  RunActions::GetStepUnit
 //
-//  Steps follow the view: the source pane steps by source line, the
-//  disassembly by instruction, in the words of the session's mode. None when
-//  steps follow the view already, so a click doesn't fill the console.
+//  PASCAL STEP with the unit's word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<DebuggerAction> RunActions::GetSteppingToFollow (const DebuggerViewSnapshot * snapshot, bool isSource)
+DebuggerAction RunActions::GetStepUnit (StepUnit unit, CommandMode mode)
 {
-    if (snapshot == nullptr || !snapshot->source.has_value() || snapshot->source->stepBySource == isSource)
+    const char      * word   = (unit == StepUnit::PCode) ? "PCODE" : (unit == StepUnit::SourceLine) ? "LINE" : "6502";
+    DebuggerAction    action = DebuggerActions::Make (DebugVerb::Pascal, std::string ("PASCAL STEP ") + word, mode);
+
+
+
+    action.command.text = std::string ("STEP ") + word;
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunActions::GetSteppingToFollow
+//
+//  Steps follow the view: the source pane steps by source line, the P-code
+//  pane by p-code instruction, and the disassembly by 6502 instruction. None
+//  when steps follow the view already, so a click doesn't fill the console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebuggerAction> RunActions::GetSteppingToFollow (const DebuggerViewSnapshot * snapshot, StepUnit unit)
+{
+    return (snapshot == nullptr || snapshot->GetStepUnit() == unit) ? std::nullopt : GetStepBy (snapshot, unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunActions::CanStepBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RunActions::CanStepBy (const DebuggerViewSnapshot * snapshot, StepUnit unit)
+{
+    bool  hasSource = snapshot != nullptr && snapshot->source.has_value();
+    bool  hasPascal = snapshot != nullptr && snapshot->hasPascal;
+
+
+
+    switch (unit)
+    {
+    case StepUnit::PCode:       return hasPascal;
+    case StepUnit::SourceLine:  return hasSource || hasPascal;
+    default:                    return hasSource || hasPascal;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunActions::GetStepBy
+//
+//  In the words of the session's mode with no Pascal program: SRC ON or SRC OFF.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebuggerAction> RunActions::GetStepBy (const DebuggerViewSnapshot * snapshot, StepUnit unit)
+{
+    if (!CanStepBy (snapshot, unit))
     {
         return std::nullopt;
     }
 
-    return GetSourceStepping (isSource, snapshot->mode);
+    return snapshot->hasPascal ? GetStepUnit (unit, snapshot->mode) : GetSourceStepping (unit == StepUnit::SourceLine, snapshot->mode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunActions::GetStepByNext
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebuggerAction> RunActions::GetStepByNext (const DebuggerViewSnapshot * snapshot)
+{
+    static constexpr StepUnit      kUnits[] = { StepUnit::Instruction, StepUnit::PCode, StepUnit::SourceLine };
+    std::optional<DebuggerAction>  action;
+    size_t                         at       = 0;
+
+
+
+    if (snapshot == nullptr)
+    {
+        return action;
+    }
+
+    at = (size_t) (std::ranges::find (kUnits, snapshot->GetStepUnit()) - kUnits);
+
+    for (size_t i = 1; i < std::size (kUnits) && !action.has_value(); i++)
+    {
+        action = GetStepBy (snapshot, kUnits[(at + i) % std::size (kUnits)]);
+    }
+
+    return action;
 }
 
 

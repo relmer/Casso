@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalPosition.h"
+#include "PCodeDisassembler.h"
 
 
 
@@ -54,6 +55,14 @@ struct PascalCodeSegment
     std::string                       hash;          // of its p-code procedures
 
     const PascalCodeProcedure *  FindProcedure (int procedure) const;
+
+    //  The instructions of a procedure, with their offsets from its first.
+    //  None for an assembly or damaged procedure.
+    void  GetInstructions (int procedure, std::vector<PCodeLine> & outLines) const;
+
+    //  The offset of the instruction that has the byte at `offset`, or
+    //  `offset` itself for one past the code.
+    int   GetInstructionAt (int procedure, int offset) const;
 };
 
 

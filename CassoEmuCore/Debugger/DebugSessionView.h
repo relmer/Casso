@@ -110,7 +110,7 @@ struct DebugSessionView
     std::shared_ptr<const ProgramChecks>        programChecks;
     CommandMode                                 mode               = CommandMode::AppleWin;
     std::optional<Word>                         assemblyAddress;
-    bool                                        isStepBySource     = false;
+    StepUnit                                    stepUnit           = StepUnit::Instruction;
     CallStackMechanism                          callMechanism      = CallStackMechanism::Hybrid;
     CallRecord                                  callRecord;
     std::optional<float>                        callRebuild;
@@ -119,6 +119,8 @@ struct DebugSessionView
     std::optional<int>                          lastStopBreakpoint;
     std::string                                 lastStopText;   // AppleWinFormatter::FormatStop's first line
     std::string                                 runNotice;
+    std::shared_ptr<const PascalView>           pascalView;             // while paused with a Pascal program in memory
+    bool                                        hasPascal          = false;
     std::optional<uint64_t>                     traceMarkStart;
     std::optional<uint64_t>                     traceMarkEnd;
     uint64_t                                    runStartCycle      = 0;

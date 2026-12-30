@@ -111,6 +111,16 @@ void CallStackPane::ActivateRow (int row)
         }
     }
 
+    if (chosen->pascalFrame.has_value())
+    {
+        if (m_selectPascalFrame)
+        {
+            m_selectPascalFrame (*chosen->pascalFrame);
+        }
+
+        return;
+    }
+
     if (chosen->basicLine.has_value())
     {
         m_showBasicLine (*chosen->basicLine);
@@ -130,7 +140,7 @@ void CallStackPane::ActivateRow (int row)
 //  CallStackPane::Apply
 //
 //  The columns fit the frames shown whenever they change, as the machine
-//  pauses or steps. The BASIC frames come before the machine's.
+//  pauses or steps. The C, Pascal, and BASIC frames come before the machine's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -138,16 +148,19 @@ void CallStackPane::Apply (
     const CallStackData             & data,
     const std::vector<BasicFrame>   & basicFrames,
     const std::vector<CFrame>       & cFrames,
-    bool                              isPaused)
+    bool                              isPaused,
+    const std::vector<PascalFrameView> & pascalFrames)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
-    std::vector<Row>                              rows    = GetCRows (cFrames);
-    std::vector<Row>                              basic   = GetBasicRows (basicFrames);
-    std::vector<Row>                              machine = GetRows (data);
-    bool                                          changed = false;
+    std::vector<Row>                              rows       = GetCRows (cFrames);
+    std::vector<Row>                              basic      = GetBasicRows (basicFrames);
+    std::vector<Row>                              machine    = GetRows (data);
+    std::vector<Row>                              procedures = GetPascalRows (pascalFrames);
+    bool                                          changed    = false;
 
 
 
+    rows.insert (rows.end(), procedures.begin(), procedures.end());
     rows.insert (rows.end(), basic.begin(), basic.end());
     rows.insert (rows.end(), machine.begin(), machine.end());
     changed = !IsSameText (rows, m_rows);
@@ -235,7 +248,7 @@ std::vector<DxuiListView::Cell> CallStackPane::GetCells (const Row & row, const 
         cells.pop_back();
     }
 
-    if (row.isDim || row.isBreak || row.basicLine.has_value() || colors.syntax.address == 0)
+    if (row.isDim || row.isBreak || row.basicLine.has_value() || row.pascalFrame.has_value() || colors.syntax.address == 0)
     {
         return cells;
     }
@@ -318,6 +331,44 @@ std::vector<CallStackPane::Row> CallStackPane::GetCRows (const std::vector<CFram
         row.cFrame     = i;
         row.sourceFile = frame.file;
         row.sourceLine = (int) frame.line;
+        rows.push_back (row);
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackPane::GetPascalRows
+//
+//  The line a procedure is at when a listing has it, and otherwise its segment,
+//  its number, and the offset of the instruction, as a listing has them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CallStackPane::Row> CallStackPane::GetPascalRows (const std::vector<PascalFrameView> & frames)
+{
+    std::vector<Row>  rows;
+
+
+
+    for (size_t i = 0; i < frames.size(); i++)
+    {
+        const PascalFrameView  & frame = frames[i];
+        Row                      row;
+
+
+
+        row.site        = (frame.line > 0) ? TextEncoding::NarrowToWide (std::format ("{}, line {}", frame.file, frame.line))
+                                           : TextEncoding::NarrowToWide (PascalBreakSpec::FormatPosition (frame.position));
+        row.routine     = TextEncoding::NarrowToWide (std::format ("{} in {}", frame.procedureName, frame.segmentName));
+        row.foundBy     = L"Pascal";
+        row.address     = frame.frame.ipc;
+        row.pascalFrame = i;
         rows.push_back (row);
     }
 

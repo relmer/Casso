@@ -13,6 +13,8 @@
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Debugger/Handlers/PascalHandlers.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
@@ -144,6 +146,7 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
     info.disk          = entry.disk;
     info.resolved      = entry.resolved;
     info.basicName     = entry.basicName;
+    info.pascalSpec        = entry.pascalSpec;
     info.level         = entry.level.value_or (ProjectLevel::Machine);
     return info;
 }
@@ -227,6 +230,10 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
     case BreakpointKind::BasicLine:     return std::format ("BPBASIC {}", info.address) + clause;
     case BreakpointKind::BasicVariable: return "BPBASICVAR " + info.basicName + clause;
     case BreakpointKind::BasicError:    return "BRKBASIC ON" + clause;
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:
+    case BreakpointKind::PascalChange:
+    case BreakpointKind::PascalError:   return "BP PASCAL " + info.pascalSpec.value_or (PascalBreakSpec()).Format() + clause;
     default:                            return std::string (kAccessNames[(int) info.access]) + " " + range + (info.mode == WatchMode::Before ? " BEFORE" : "") + clause;
     }
 }
@@ -316,6 +323,10 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
     case BreakpointKind::BasicLine:     return std::format ("BASIC line {}", info.address);
     case BreakpointKind::BasicVariable: return "BASIC variable " + info.basicName;
     case BreakpointKind::BasicError:    return "BASIC error";
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:
+    case BreakpointKind::PascalChange:
+    case BreakpointKind::PascalError:   return PascalReplyText::DescribeTarget (info);
     default:                            return std::string (kAccessWords[(int) info.access]) + " " + range;
     }
 }
@@ -1047,6 +1058,7 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
     bool                 isValid      = false;
     std::vector<Word>    moreAddresses;
     std::string          notice;
+    std::string          entryError;
 
 
 
@@ -1099,8 +1111,14 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         }
     }
 
-    if (!TryMakeEntry (parsed.command, id, old, breakpoint, watchpoint, isWatchpoint))
+    if (!TryMakeEntry (session, parsed.command, id, old, breakpoint, watchpoint, isWatchpoint, entryError))
     {
+        if (!entryError.empty())
+        {
+            reply.SetError (CommandStatus::Error, "invalid arguments", entryError);
+            return;
+        }
+
         if (command.definition != nullptr)
         {
             reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("Breakpoint #{} can't be changed to this type.", id));
@@ -1162,12 +1180,14 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BreakpointHandlers::TryMakeEntry (
+    DebugSession          & session,
     const DebugCommand    & definition,
     int                     id,
     const BreakpointInfo  & old,
     Breakpoint            & breakpoint,
     Watchpoint            & watchpoint,
-    bool                  & isWatchpoint)
+    bool                  & isWatchpoint,
+    std::string           & outError)
 {
     Word            last    = definition.hasA2 ? definition.a2 : definition.a1;
     bool            isValid = false;
@@ -1256,6 +1276,9 @@ bool BreakpointHandlers::TryMakeEntry (
     case DebugVerb::BreakOnBasicError:
         breakpoint.kind = BreakpointKind::BasicError;
         return definition.text == "ON";
+
+    case DebugVerb::SetPascalBreakpoint:
+        return PascalHandlers::TryMakeBreakpoint (session, definition, breakpoint, outError);
 
     case DebugVerb::SetMemoryWatchpoint: watchpoint.access = WatchAccess::ReadWrite; isWatchpoint = true; return true;
     case DebugVerb::SetReadWatchpoint:   watchpoint.access = WatchAccess::Read;      isWatchpoint = true; return true;
@@ -1816,6 +1839,7 @@ bool BreakpointHandlers::IsDefinition (DebugVerb verb)
     case DebugVerb::SetBasicLineBreakpoint:
     case DebugVerb::SetBasicVariableBreakpoint:
     case DebugVerb::BreakOnBasicError:
+    case DebugVerb::SetPascalBreakpoint:
         return true;
 
     default:

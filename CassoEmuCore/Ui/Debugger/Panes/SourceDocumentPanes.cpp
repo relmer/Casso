@@ -1677,7 +1677,7 @@ void SourceDocumentGroup::ShowNextLoad()
 
 void SourceDocumentGroup::FollowFocus()
 {
-    std::optional<DebuggerAction>  action = RunActions::GetSteppingToFollow (m_latest.Get(), true);
+    std::optional<DebuggerAction>  action = RunActions::GetSteppingToFollow (m_latest.Get(), StepUnit::SourceLine);
 
 
 

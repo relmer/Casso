@@ -457,8 +457,8 @@ std::string DebuggerWindow::GetMenuState() const
     state = CommandModeNames::GetName (m_latest.Get()->mode);
 
     //  The View menu has rows for the panes that show while llvm-mos debug
-    //  info is loaded.
-    state += std::format ("|c={}", m_latest.Get()->cInfo != nullptr ? 1 : 0);
+    //  info is loaded, and those for a Pascal program in memory.
+    state += std::format ("|c={}|p={}", m_latest.Get()->cInfo != nullptr ? 1 : 0, m_latest.Get()->hasPascal ? 1 : 0);
 
     for (const DebuggerViewSnapshot::PanelInfo & panel : m_latest.Get()->panels)
     {

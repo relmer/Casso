@@ -637,7 +637,7 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
 
     if (command.verb == DebugVerb::SetSourceStepping)
     {
-        m_stepBySource = command.count != 0;
+        m_stepUnit = command.stepUnit.value_or (command.count != 0 ? StepUnit::SourceLine : StepUnit::Instruction);
     }
 
     if (!HasDebugFile())
@@ -657,10 +657,11 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
         message.lines.push_back (std::format ("${:04X} has no source line.", pc));
     }
 
-    message.lines.push_back ((m_stepBySource && hasSource)       ? "Source mode."
-                             : (m_stepBySource && HasDebugFile()) ? "Source mode. The debug file has no source lines, so steps go by instruction."
-                             : m_stepBySource                     ? "Source mode. Until a debug file is loaded, steps go by instruction."
-                             :                                      "Disassembly mode.");
+    message.lines.push_back ((m_stepUnit == StepUnit::PCode)       ? "P-code mode."
+                             : (IsStepBySource() && hasSource)      ? "Source mode."
+                             : (IsStepBySource() && HasDebugFile()) ? "Source mode. The debug file has no source lines, so steps go by instruction."
+                             : IsStepBySource()                     ? "Source mode. Until a debug file is loaded, steps go by instruction."
+                             :                                        "Disassembly mode.");
     reply.data = message;
 }
 
@@ -989,8 +990,8 @@ void DebugProgramFiles::ForgetAddedSymbols (SymbolTableId table)
 
 void DebugProgramFiles::TakeView (DebugSessionView & out) const
 {
-    out.isStepBySource = m_stepBySource;
-    out.programChecks  = m_programChecks;
+    out.stepUnit      = m_stepUnit;
+    out.programChecks = m_programChecks;
 
     if (out.files == nullptr || out.filesRevision != m_filesRevision)
     {
@@ -1015,7 +1016,7 @@ void DebugProgramFiles::TakeView (DebugSessionView & out) const
 
 void DebugProgramFiles::InstallView (const DebugSessionView & view)
 {
-    m_stepBySource  = view.isStepBySource;
+    m_stepUnit      = view.stepUnit;
     m_programChecks = view.programChecks;
 
     if (view.files != nullptr && view.filesRevision != m_filesRevision)

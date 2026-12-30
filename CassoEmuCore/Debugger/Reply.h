@@ -6,6 +6,7 @@
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
+#include "Debugger/Pascal/PascalView.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
@@ -58,6 +59,10 @@ enum class BreakpointKind
     BasicLine,
     BasicVariable,
     BasicError,
+    PascalCode,
+    PascalLine,
+    PascalChange,
+    PascalError,
     UnwrittenRead,      // the session's own stops, listed in the Breakpoints
     VideoLine,          // pane but no entries of the breakpoint table
     Beam,
@@ -207,6 +212,9 @@ struct BreakpointInfo
     // Kind BasicVariable: the variable or array element, as BPBASICVAR was
     // given it. Kind BasicLine has its line number in address.
     std::string                   basicName;
+
+    // The Pascal kinds: what BP PASCAL was given.
+    std::optional<PascalBreakSpec>  pascalSpec;
 
     // Kind UnwrittenRead: true once the heat map tracks which RAM has been
     // written, which starts at a power cycle.
@@ -633,13 +641,15 @@ struct CallStackRow
 // Innermost first. lastReturn is the most recent frame the recorder saw
 // return with a note, such as one that returned past inline parameters.
 // rebuildProgress is set while the record is being rebuilt from history,
-// with how much of it has been replayed, 0 to 1.
+// with how much of it has been replayed, 0 to 1. pascalView has an Apple Pascal
+// program's active procedures, and is null with no such program.
 struct CallStackData
 {
-    CallStackMechanism             mechanism = CallStackMechanism::Hybrid;
-    std::vector<CallStackRow>      rows;
-    std::optional<CallStackFrame>  lastReturn;
-    std::optional<float>           rebuildProgress;
+    CallStackMechanism                 mechanism       = CallStackMechanism::Hybrid;
+    std::vector<CallStackRow>          rows;
+    std::optional<CallStackFrame>      lastReturn;
+    std::optional<float>               rebuildProgress;
+    std::shared_ptr<const PascalView>  pascalView;
 };
 
 // CALLS MODE, with or without a mechanism: the one now in use.
@@ -778,6 +788,28 @@ struct BasicStackData
     std::vector<BasicFrame>  frames;
 };
 
+//  PASCAL: the view of the stop, and which part of it the command lists. For
+//  PCode, the procedure listed and its instructions, their offsets from its
+//  first.
+struct PascalData
+{
+    enum class Part
+    {
+        Summary,
+        Segments,
+        Registers,
+        Stack,
+        PCode,
+    };
+
+    Part                               part     = Part::Summary;
+    std::shared_ptr<const PascalView>  view;
+    StepUnit                           stepUnit = StepUnit::Instruction;
+    PascalPosition                     position;
+    std::string                        segmentName;
+    std::vector<PCodeLine>             code;
+};
+
 using ReplyData = std::variant<MessageData,
                                RegistersData,
                                MemoryData,
@@ -804,6 +836,7 @@ using ReplyData = std::variant<MessageData,
                                TraceData,
                                BasicVariablesData,
                                BasicStackData,
+                               PascalData,
                                ProjectData,
                                TextScreenData,
                                PanelData,
@@ -893,6 +926,8 @@ enum class StopReason
     BasicStep,
     BasicError,
     UnstableOpcode,
+    PascalStep,
+    PascalError,
 };
 
 
@@ -1045,6 +1080,23 @@ struct BasicStopReport
     bool                 isBasicStop = false;     // the Applesoft entry or step made the stop, not another beside it
 };
 
+//  Where the p-machine is at a stop while Apple Pascal runs. isPascalStop is
+//  true when a Pascal breakpoint, step or error made the stop.
+struct PascalStopReport
+{
+    PascalPosition      position;
+    std::string         segmentName;
+    std::string         procedureName;
+    std::string         file;   // of the line, or empty
+    int                 line          = 0;
+    std::string         variable;   // a change breakpoint's expression, and its values
+    std::string         previous;
+    std::string         value;
+    std::optional<int>  errorNumber;
+    std::string         error;
+    bool                isPascalStop  = false;
+};
+
 struct StopFrame
 {
     std::string  function;
@@ -1115,6 +1167,9 @@ struct StopEvent
 
     //  Present for an Applesoft breakpoint, step or error stop.
     std::optional<BasicStopReport> basic;
+
+    //  Present while Apple Pascal runs, whatever made the stop.
+    std::optional<PascalStopReport>  pascalReport;
 
     //  Console lines from the checks made at the stop, such as a debug file
     //  that doesn't match the program in memory.

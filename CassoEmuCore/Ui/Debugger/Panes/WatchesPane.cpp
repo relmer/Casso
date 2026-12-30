@@ -12,6 +12,7 @@
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/CWatchEvaluator.h"
+#include "Debugger/Pascal/PascalView.h"
 #include "Debugger/WatchTable.h"
 #include "Ui/Debugger/UndoBarCommands.h"
 #include "Ui/Debugger/ColorLegend.h"
@@ -665,11 +666,55 @@ void WatchesPane::ApplyLocalRows (const DebuggerViewSnapshot & snapshot)
     m_cKeys.clear();
 
     AddCRows         (snapshot.cLocals, 0, "L:", rows);
+    AddPascalWords   (snapshot, rows);
     AddExpanderSlots (rows);
     RemoveIdCells    (rows);
 
     m_grid->SetGridRows (std::move (rows));
     DensePaneList::FitColumnsWhilePaused (m_grid, snapshot.isPaused, m_fittedText);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddPascalWords
+//
+//  The parameter and local words of the selected Pascal procedure, by number, as
+//  a listing counts them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddPascalWords (const DebuggerViewSnapshot & snapshot, std::vector<DxuiEditableGrid::GridRow> & rows)
+{
+    const StopChanges      & changes = m_latest.GetStopChanges();
+    const PascalFrameView  * frame   = (snapshot.pascalView != nullptr && snapshot.pascalFrame < snapshot.pascalView->frames.size())
+                                     ? &snapshot.pascalView->frames[snapshot.pascalFrame] : nullptr;
+
+
+
+    if (frame == nullptr)
+    {
+        return;
+    }
+
+    for (const PascalFrameWord & word : frame->words)
+    {
+        DxuiListView::Cell  value = { std::format (L"{} (${:04X})", (int16_t) word.value, word.value) };
+
+
+
+        if (changes.IsChanged (std::format ("PL:{:04X}:{}", frame->frame.mp, word.number)))
+        {
+            value.argb = m_look.GetTextColors().changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+        }
+
+        rows.push_back ({ { MakeIdCell (L""), { std::format (L"word {}", word.number) }, value, MakeTypeCell (word.isParameter ? L"Parameter" : L"Local") }, {}, true });
+        m_rows.push_back ({ RowKind::PascalWord, word.number });
+    }
 }
 
 

@@ -44,6 +44,10 @@ public:
     static std::wstring  GetCursorText   (std::optional<std::pair<int, int>> cursor);
     static std::wstring  GetZoomResetTip ();
 
+    //  What a step goes by, on the status bar and on the Debug menu.
+    static std::wstring  GetStepText     (StepUnit unit);
+    static const wchar_t  * GetStepUnitName (StepUnit unit);
+
     //  The emulator's speed as its menu writes it: 1x, 2x or Maximum.
     static std::wstring  GetSpeedText    (SpeedMode speed);
 

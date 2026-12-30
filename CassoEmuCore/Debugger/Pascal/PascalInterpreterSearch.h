@@ -28,6 +28,10 @@ class PascalInterpreterSearch
 public:
     static bool  TryFind (const IPascalMemory & memory, PascalInterpreterInfo & outInfo);
 
+    //  Whether memory has a table of p-code routines. It reads a few words of
+    //  each page, so it is quick enough for every stop.
+    static bool  HasTable (const IPascalMemory & memory);
+
 private:
     using Memory = std::vector<Byte>;
 
@@ -39,7 +43,7 @@ private:
 
     static Word  ReadWord         (const Memory & memory, size_t at);
     static bool  IsFetch          (const Memory & memory, size_t at);
-    static bool  TryFindTable     (const Memory & memory, Word & outTable);
+    static bool  TryFindTable     (const IPascalMemory & memory, Word & outTable);
     static bool  TryFindRegisters (const Memory & memory, Word table, Byte ipc, PascalInterpreterInfo & ioInfo);
     static bool  TryFindSegments  (const Memory & memory, Word table, PascalInterpreterInfo & ioInfo);
     static Word  GetRoutine       (const Memory & memory, Word table, Byte opcode);

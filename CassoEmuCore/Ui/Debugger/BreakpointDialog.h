@@ -294,6 +294,8 @@ private:
 
     static Fields  GetDiskFields (const BreakpointInfo & info, Fields fields);
 
+    static std::string  GetPascalAddress (const BreakpointInfo & info);
+
     const IDxuiTheme             * m_theme              = nullptr;
     BreakpointInfo                 m_info;
     std::optional<Type>            m_presetType;

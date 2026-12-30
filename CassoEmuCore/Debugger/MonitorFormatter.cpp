@@ -4,6 +4,7 @@
 
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 
 
 
@@ -279,6 +280,11 @@ std::string MonitorFormatter::FormatStop (const StopEvent & stop)
     if (stop.basic.has_value() && stop.basic->isBasicStop)
     {
         lines.push_back (AppleWinFormatter::DescribeBasicStop (stop));
+    }
+
+    if (stop.pascalReport.has_value())
+    {
+        lines.push_back ("Pascal " + PascalReplyText::GetPlace (*stop.pascalReport));
     }
 
     if (stop.disk.has_value())

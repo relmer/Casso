@@ -158,6 +158,16 @@ bool AppleWinBreakpointParser::TryMakeBreakpoint (const BreakpointDefinition & d
         command.text = AppleWinText::ToUpper (definition.address);
         return true;
 
+    case Type::PascalPlace:
+    case Type::PascalChange:
+    case Type::PascalError:
+        command.pascalSpec.emplace();
+        command.verb = DebugVerb::SetPascalBreakpoint;
+        command.text = (definition.type == Type::PascalChange) ? "CHANGE " + definition.address
+                     : (definition.type == Type::PascalError)  ? "ERROR "  + definition.address
+                     :                                           definition.address;
+        return PascalBreakSpec::TryParse (command.text, *command.pascalSpec, error);
+
     case Type::VideoLine:
         command.verb = DebugVerb::BreakOnVideoLine;
         return AppleWinArgumentForms::TryParseRange (definition.address, context, command, error) && IsLiveRange (command, error);

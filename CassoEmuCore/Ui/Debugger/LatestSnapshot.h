@@ -36,6 +36,8 @@ public:
     const StopChanges  & GetStopChanges    () const { return m_stopChanges; }
 
 private:
+    static void  AddPascalValues (const PascalView & view, size_t frame, StopChanges::Values & ioValues);
+
     std::shared_ptr<const DebuggerViewSnapshot>  m_snapshot;
     StopChanges                                  m_stopChanges;
 };

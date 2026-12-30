@@ -31,5 +31,6 @@ void DebugHandlerSet::Attach (DebugSession & session)
     session.AddHandler (&m_stateFiles);
     session.AddHandler (&m_machine);
     session.AddHandler (&m_basic);
+    session.AddHandler (&m_pascal);
     session.SetInstructionObserver (&m_execution);
 }

@@ -460,7 +460,7 @@ namespace DebuggerTests
                 WatchListData(), SearchHitsData(), StackData(), SoftSwitchData(), SymbolData(), CyclesData(), ModeData(), FileIoData(),
                 CompareData(), DataBlockListData(), VideoInfoData(), BranchRecordData(), ProfileData(), CalcData(), StepFilterData(),
                 CallStackData(), CallStackModeData(),
-                TraceData(), BasicVariablesData(), BasicStackData(), ProjectData(),
+                TraceData(), BasicVariablesData(), BasicStackData(), PascalData(), ProjectData(),
                 TextScreenData(), PanelData(), ScreenshotData(), BreakpointMessagesData(),
             };
 

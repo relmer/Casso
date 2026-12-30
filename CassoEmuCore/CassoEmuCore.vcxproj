@@ -252,6 +252,7 @@
     <ClCompile Include="Debugger\CapturedDebugTarget.cpp" />
     <ClCompile Include="Debugger\DebugMemoryView.cpp" />
     <ClCompile Include="Debugger\DebugViewCapture.cpp" />
+    <ClCompile Include="Debugger\ReplyJsonPascal.cpp" />
     <ClCompile Include="Debugger\RunStopHook.cpp" />
     <ClCompile Include="Debugger\StepFilter.cpp" />
     <ClCompile Include="Debugger\CallRecordCopies.cpp" />
@@ -281,6 +282,7 @@
     <ClCompile Include="Ui\Debugger\MemoryGoTo.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryWindowViews.cpp" />
     <ClCompile Include="Ui\Debugger\OpenViewsText.cpp" />
+    <ClCompile Include="Ui\Debugger\PascalHistory.cpp" />
     <ClCompile Include="Ui\Debugger\WatchEdits.cpp" />
     <ClCompile Include="Ui\Debugger\StopChanges.cpp" />
     <ClCompile Include="Ui\Debugger\ByteChanges.cpp" />
@@ -299,6 +301,10 @@
     <ClCompile Include="Ui\Debugger\DisassemblyPreview.cpp" />
     <ClCompile Include="Ui\Debugger\FocusAccentOwner.cpp" />
     <ClCompile Include="Ui\Debugger\UndoBarCommands.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PascalRegistersPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PascalStackPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PascalValuePane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\PCodePane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\UndoListPanes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameModes.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\VideoFrameView.cpp" />
@@ -499,11 +505,16 @@
     <ClCompile Include="Debugger\Basic\ApplesoftProgram.cpp" />
     <ClCompile Include="Debugger\Basic\BasicReferenceText.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalCodeFiles.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalDebugger.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalFrameWalker.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalInterpreterSearch.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalInterpreterTable.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalMachine.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalSegmentTable.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalStopMonitor.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalTargetMemory.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalReplyText.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalWatchContext.cpp" />
     <ClCompile Include="Debugger\Basic\BasicStopMonitor.cpp" />
     <ClCompile Include="Debugger\Basic\OverlayCpu.cpp" />
     <ClCompile Include="Debugger\Project\DebugProject.cpp" />
@@ -517,6 +528,7 @@
     <ClCompile Include="Debugger\ReplyJson.cpp" />
     <ClCompile Include="Debugger\ReplyJsonBasic.cpp" />
     <ClCompile Include="Debugger\ReplyJsonDisk.cpp" />
+    <ClCompile Include="Debugger\Handlers\PascalHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\RegisterHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\BasicHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\MachineHandlers.cpp" />
@@ -2490,6 +2502,7 @@
     <ClInclude Include="Ui\Debugger\MemoryGoTo.h" />
     <ClInclude Include="Ui\Debugger\MemoryWindowViews.h" />
     <ClInclude Include="Ui\Debugger\OpenViewsText.h" />
+    <ClInclude Include="Ui\Debugger\PascalHistory.h" />
     <ClInclude Include="Ui\Debugger\WatchEdits.h" />
     <ClInclude Include="Ui\Debugger\StopChanges.h" />
     <ClInclude Include="Ui\Debugger\ByteChanges.h" />
@@ -2560,6 +2573,11 @@
     <ClInclude Include="Ui\Debugger\OperandResultTip.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryEditModel.h" />
     <ClInclude Include="Ui\Debugger\Panes\MemoryPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PascalPaneVisibility.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PascalRegistersPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PascalStackPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PascalValuePane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\PCodePane.h" />
     <ClInclude Include="Ui\Debugger\Panes\SourceDocuments.h" />
     <ClInclude Include="Ui\Debugger\Panes\SourcePane.h" />
     <ClInclude Include="Ui\Debugger\SourceLineText.h" />
@@ -2715,11 +2733,17 @@
     <ClInclude Include="Debugger\Basic\BasicReferenceText.h" />
     <ClInclude Include="Debugger\Pascal\IPascalMemory.h" />
     <ClInclude Include="Debugger\Pascal\PascalCodeFiles.h" />
+    <ClInclude Include="Debugger\Pascal\PascalDebugger.h" />
+    <ClInclude Include="Debugger\Pascal\PascalFrameWalker.h" />
     <ClInclude Include="Debugger\Pascal\PascalInterpreterSearch.h" />
     <ClInclude Include="Debugger\Pascal\PascalInterpreterTable.h" />
     <ClInclude Include="Debugger\Pascal\PascalMachine.h" />
     <ClInclude Include="Debugger\Pascal\PascalSegmentTable.h" />
+    <ClInclude Include="Debugger\Pascal\PascalStopMonitor.h" />
     <ClInclude Include="Debugger\Pascal\PascalTargetMemory.h" />
+    <ClInclude Include="Debugger\Pascal\PascalReplyText.h" />
+    <ClInclude Include="Debugger\Pascal\PascalView.h" />
+    <ClInclude Include="Debugger\Pascal\PascalWatchContext.h" />
     <ClInclude Include="Debugger\Basic\BasicStopMonitor.h" />
     <ClInclude Include="Debugger\Basic\OverlayCpu.h" />
     <ClInclude Include="Debugger\Project\DebugProject.h" />
@@ -2732,6 +2756,7 @@
     <ClInclude Include="Debugger\IDebugNotificationSink.h" />
     <ClInclude Include="Debugger\IDebugCommandHandler.h" />
     <ClInclude Include="Debugger\IInstructionObserver.h" />
+    <ClInclude Include="Debugger\Handlers\PascalHandlers.h" />
     <ClInclude Include="Debugger\Handlers\RegisterHandlers.h" />
     <ClInclude Include="Debugger\Handlers\BasicHandlers.h" />
     <ClInclude Include="Debugger\Handlers\MachineHandlers.h" />

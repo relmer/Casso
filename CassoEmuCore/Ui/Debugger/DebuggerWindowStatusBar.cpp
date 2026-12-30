@@ -46,13 +46,7 @@ void DebuggerWindow::CreateStatusBar()
     fields[kStatusHistory].widthDip = kStatusHistoryDip;
     fields[kStatusHistory].onClick  = [this] (const RECT &) { m_isHistoryPressed = true; };
     fields[kStatusStep].widthDip    = kStatusStepDip;
-    fields[kStatusStep].onClick     = [this] (const RECT &)
-    {
-        if (m_latest.Get() != nullptr && m_latest.Get()->source.has_value())
-        {
-            RunAction (RunActions::GetSourceStepping (!m_latest.Get()->source->stepBySource, m_latest.Get()->mode));
-        }
-    };
+    fields[kStatusStep].onClick     = [this] (const RECT &) { StepBy (RunActions::GetStepByNext (m_latest.Get())); };
     fields[kStatusSpeed].widthDip   = kStatusSpeedDip;
     fields[kStatusSpeed].onClick    = [this] (const RECT &) { m_isSpeedPressed = true; };
     fields[kStatusZoom].widthDip    = kStatusZoomDip;
@@ -305,8 +299,7 @@ void DebuggerWindow::UpdateStatusBar()
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
     m_statusBar->SetBar   (kStatusHistory, fill, DebuggerStatusText::kEmptyArgb, DebuggerStatusText::GetBudgetColor (fill));
-    m_statusBar->SetText  (kStatusStep,    (m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource)
-                                           ? L"Step by source line" : L"Step by instruction");
+    m_statusBar->SetText  (kStatusStep,    DebuggerStatusText::GetStepText ((m_latest.Get() != nullptr) ? m_latest.Get()->GetStepUnit() : StepUnit::Instruction));
     m_statusBar->SetText  (kStatusSpeed,   DebuggerStatusText::GetSpeedText ((m_host != nullptr) ? m_host->GetEmulatorSpeed() : SpeedMode::Authentic));
     m_statusBar->SetText  (kStatusZoom,    DebuggerStatusText::GetZoomText (m_textZooms.GetWindowZoom()));
 }

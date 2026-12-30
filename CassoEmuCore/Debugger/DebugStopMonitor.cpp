@@ -13,6 +13,7 @@
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/InstructionSemantics.h"
+#include "Debugger/Pascal/PascalDebugger.h"
 #include "Debugger/WatchpointTable.h"
 
 
@@ -31,13 +32,15 @@ DebugStopMonitor::DebugStopMonitor (
     BreakpointTable          & breakpoints,
     WatchpointTable          & watchpoints,
     DiskBreakpointMonitor    & diskMonitor,
-    BasicStopMonitor         & basicMonitor) :
+    BasicStopMonitor         & basicMonitor,
+    PascalDebugger           & pascalDebugger) :
     m_target       (target),
     m_context      (context),
     m_breakpoints  (breakpoints),
     m_watchpoints  (watchpoints),
     m_diskMonitor  (diskMonitor),
     m_basicMonitor (basicMonitor),
+    m_pascal       (pascalDebugger),
     m_beamBreaks   (target)
 {
 }
@@ -58,12 +61,13 @@ DebugStopMonitor::DebugStopMonitor (
 
 bool DebugStopMonitor::ShouldStopBefore (Word pc)
 {
-    Byte  opcode     = 0;
-    int   hitId      = -1;
-    bool  isHit      = false;
-    bool  isDiskHit  = false;
-    bool  isBasicHit = false;
-    bool  isPeeked   = false;
+    Byte  opcode      = 0;
+    int   hitId       = -1;
+    bool  isHit       = false;
+    bool  isDiskHit   = false;
+    bool  isBasicHit  = false;
+    bool  isPascalHit = false;
+    bool  isPeeked    = false;
 
 
 
@@ -75,9 +79,10 @@ bool DebugStopMonitor::ShouldStopBefore (Word pc)
     //  has the breakpoint's reason and the disk report beside it. Applesoft's
     //  boundary is polled here too, so its variable entries take every
     //  boundary's values.
-    isDiskHit  = m_diskMonitor.Poll (m_context);
-    isBasicHit = m_basicMonitor.Poll (pc, m_context);
-    isHit      = m_breakpoints.TryMatchBeforeInstruction (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_context, hitId);
+    isDiskHit   = m_diskMonitor.Poll (m_context);
+    isBasicHit  = m_basicMonitor.Poll (pc, m_context);
+    isPascalHit = m_pascal.GetMonitor().Poll (pc, m_context);
+    isHit       = m_breakpoints.TryMatchBeforeInstruction (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_context, hitId);
 
     if (isHit)
     {
@@ -94,6 +99,12 @@ bool DebugStopMonitor::ShouldStopBefore (Word pc)
     if (isBasicHit)
     {
         m_isBasicStop = true;
+        return true;
+    }
+
+    if (isPascalHit)
+    {
+        m_isPascalStop = true;
         return true;
     }
 
@@ -430,11 +441,15 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
             filter.pages[entry.resolved.value_or (0) >> 8] = filter.pages[entry.resolved.value_or (0) >> 8] || entry.resolved.has_value();
             break;
 
-        //  Applesoft's entries are tested where the interpreter passes, on
-        //  the pages the monitor marks below.
+        //  Applesoft's and Pascal's entries are tested where the interpreter
+        //  passes, on the pages the monitors mark below.
         case BreakpointKind::BasicLine:
         case BreakpointKind::BasicVariable:
         case BreakpointKind::BasicError:
+        case BreakpointKind::PascalCode:
+        case BreakpointKind::PascalLine:
+        case BreakpointKind::PascalChange:
+        case BreakpointKind::PascalError:
             break;
 
         default:
@@ -459,6 +474,7 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
 
     m_basicMonitor.ForgetDisabledValues();
     m_basicMonitor.MarkPages (filter.pages);
+    m_pascal.GetMonitor().MarkPages (filter.pages);
 
     //  With only opcode breakpoints armed, the host asks about an instruction
     //  only when its opcode is one of theirs. An address breakpoint beside
@@ -575,6 +591,7 @@ void DebugStopMonitor::ReportStop (StopEvent & event)
 {
     AttachHit            (event);
     AttachBasicReport    (event);
+    AttachPascalReport   (event);
     AttachDiskCallReport (event);
     AttachDiskReport     (event);
     AttachCondition      (event);
@@ -705,6 +722,44 @@ void DebugStopMonitor::AttachBasicReport (StopEvent & event)
     m_basicMonitor.ClearStop();
     m_basicMonitor.EndStep();
     m_isBasicStop = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugStopMonitor::AttachPascalReport
+//
+//  Where the p-machine is, at every stop while Pascal runs. Any stop ends a
+//  Pascal step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugStopMonitor::AttachPascalReport (StopEvent & event)
+{
+    PascalStopMonitor  & monitor = m_pascal.GetMonitor();
+
+
+
+    event.pascalReport = m_pascal.MakeReport();
+
+    if (event.pascalReport.has_value() && m_isPascalStop && monitor.HasStop())
+    {
+        event.pascalReport->isPascalStop = true;
+        event.reason               = monitor.GetStop().reason;
+        event.breakpointId         = monitor.GetStop().breakpointId;
+    }
+    else if (event.pascalReport.has_value() && event.history.has_value() && m_pascal.GetBackStep().has_value())
+    {
+        event.pascalReport->isPascalStop = true;
+        event.reason               = StopReason::PascalStep;
+    }
+
+    monitor.ClearStop();
+    monitor.EndStep();
+    m_isPascalStop = false;
 }
 
 
@@ -970,7 +1025,9 @@ void DebugStopMonitor::OnMachineChanged (bool isKeepingStops)
     m_basicMonitor.EndStep();
     m_basicMonitor.ClearStop();
     m_basicMonitor.Rebase();
-    m_isBasicStop = false;
+    m_pascal.OnReset();
+    m_isBasicStop  = false;
+    m_isPascalStop = false;
 }
 
 
@@ -991,6 +1048,7 @@ void DebugStopMonitor::OnReset()
     m_monitorReturn.reset();
     m_monitorReturned = false;
     m_basicMonitor.Rebase();
+    m_pascal.OnReset();
 }
 
 

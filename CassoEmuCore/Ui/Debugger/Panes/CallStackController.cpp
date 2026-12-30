@@ -25,6 +25,7 @@ CallStackController::CallStackController (const DebuggerPaneParts & parts, Memor
     m_paneReplies (parts.replies),
     m_paneRouting (parts.routing),
     m_paneNavigator (parts.navigator),
+    m_panePlaces (parts.places),
     m_paneCommands (parts.commands),
     m_latest (parts.latest),
     m_look (parts.look),
@@ -87,6 +88,16 @@ void CallStackController::CreateControls()
         [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); },
         [this] (Word address)                        { m_paneNavigator.GoToCode (address); },
         [this] (Word line)                           { m_paneNavigator.ShowBasicLine (line); });
+
+    m_model->SetPascalFrameAction ([this] (size_t frame)
+    {
+        if (m_windowHost != nullptr)
+        {
+            m_windowHost->SetDebuggerCFrame (frame);
+        }
+
+        m_panePlaces.OpenPane (DebuggerLayout::kPCode, false);
+    });
 
     m_model->SetCFrameActions (
         [this] (size_t frame)
@@ -164,7 +175,8 @@ IDxuiControl * CallStackController::GetContent() const
 void CallStackController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_model->SetColors (m_look.GetTextColors());
-    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>(), snapshot.cFrames, snapshot.isPaused);
+    m_model->Apply     (snapshot.callStack, BasicWatches::IsStoppedInProgram (snapshot.basic) ? snapshot.basic->frames : std::vector<BasicFrame>(), snapshot.cFrames, snapshot.isPaused,
+                        (snapshot.pascalView != nullptr) ? snapshot.pascalView->frames : std::vector<PascalFrameView>());
 }
 
 
@@ -197,7 +209,7 @@ bool CallStackController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     frame = m_model->GetShownRows()[(size_t) row];
 
-    if (!frame.basicLine.has_value())
+    if (!frame.basicLine.has_value() && !frame.pascalFrame.has_value())
     {
         items.push_back ({ L"Show call site", [this, at = frame.address] { m_paneNavigator.GoToCode (at); } });
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, frame.address, items);

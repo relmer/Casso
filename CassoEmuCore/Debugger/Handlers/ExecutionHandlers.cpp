@@ -1661,6 +1661,11 @@ void ExecutionHandlers::RunReverse (DebugSession & session, const DebugCommand &
         return;
     }
 
+    if (TryMakePascalBackStep (session, command.verb))
+    {
+        reverse = ReverseCommand::ReverseContinue;
+    }
+
     if (requester != nullptr)
     {
         isTaken = requester (reverse, argument);
@@ -1673,6 +1678,42 @@ void ExecutionHandlers::RunReverse (DebugSession & session, const DebugCommand &
         reply.SetError (CommandStatus::NotAvailable, "no recorded history",
                         "Reverse execution is off. Turn recording on in the debugger's options.");
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::TryMakePascalBackStep
+//
+//  A step back by p-code instruction is a run back to the latest fetch in the
+//  frames the step can end in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExecutionHandlers::TryMakePascalBackStep (DebugSession & session, DebugVerb verb)
+{
+    PascalDebugger            & pascalDebugger = session.GetPascal();
+    PascalRegisters             registers;
+    PascalDebugger::BackStep    step;
+    bool                        isStep         = verb == DebugVerb::StepBack || verb == DebugVerb::StepBackOver || verb == DebugVerb::StepBackOut;
+
+
+
+    if (!isStep || session.GetFiles().GetStepUnit() != StepUnit::PCode || !pascalDebugger.Refresh() || !pascalDebugger.GetMachine().TryGetRegisters (registers))
+    {
+        return false;
+    }
+
+    step.kind = (verb == DebugVerb::StepBackOver) ? PascalStepKind::Over
+              : (verb == DebugVerb::StepBackOut)  ? PascalStepKind::Out
+              :                                     PascalStepKind::Into;
+    step.mp   = registers.mp;
+    pascalDebugger.SetBackStep (step);
+
+    return true;
 }
 
 

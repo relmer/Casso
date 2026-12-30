@@ -203,8 +203,9 @@ namespace DebuggerTests
                 //  available, the same way in every mode. The mock target's memory has no Applesoft, so
                 //  the BASIC commands fail, the same way in every mode, except BASICCLEAR: it only resets
                 //  the zero-page pointers, as Applesoft's NEW does, so it succeeds without a program.
+                //  PASCAL is not available with no Pascal program in memory.
                 status = (name == "SAVESTATE" || name == "LOADSTATE" || name == "VIDEOLOG" || name == "SOUNDLOG" || name == "PROJECT" ||
-                          name == "RESET" || name == "PASTE" || name == "SCREEN" || name == "SCREENSHOT" || name == "EXIT") ? CommandStatus::NotAvailable : CommandStatus::Ok;
+                          name == "RESET" || name == "PASTE" || name == "SCREEN" || name == "SCREENSHOT" || name == "EXIT" || name == "PASCAL") ? CommandStatus::NotAvailable : CommandStatus::Ok;
 
                 if (name.starts_with ("BASIC") && name != "BASICCLEAR")
                 {

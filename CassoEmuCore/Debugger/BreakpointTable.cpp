@@ -738,11 +738,33 @@ int BreakpointTable::AddBasicError()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::TryMatchBasic
+//  BreakpointTable::AddPascal
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context, int & hitId)
+int BreakpointTable::AddPascal (const PascalBreakSpec & spec)
+{
+    static constexpr BreakpointKind  kKinds[] = { BreakpointKind::PascalCode, BreakpointKind::PascalLine, BreakpointKind::PascalChange, BreakpointKind::PascalError };
+    Breakpoint                       entry;
+
+
+
+    entry.kind   = kKinds[(int) spec.kind];
+    entry.pascalSpec = spec;
+    return Add (entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::TryMatchInterpreter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::TryMatchInterpreter (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context, int & hitId)
 {
     bool                    isHit = false;
     std::optional<int32_t>  value;
@@ -752,7 +774,7 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
 
     for (Breakpoint & entry : m_entries)
     {
-        if (!entry.enabled || !entry.IsBasic() || !isMatch (entry))
+        if (!entry.enabled || (!entry.IsBasic() && !entry.IsPascal()) || !isMatch (entry))
         {
             continue;
         }
@@ -786,11 +808,11 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsBasicStop
+//  BreakpointTable::IsInterpreterStop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsBasicStop (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const
+bool BreakpointTable::IsInterpreterStop (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const
 {
     std::optional<int32_t>  value;
 
@@ -798,7 +820,7 @@ bool BreakpointTable::IsBasicStop (const std::function<bool (const Breakpoint &)
 
     return std::ranges::any_of (m_entries, [&] (const Breakpoint & entry)
     {
-        return entry.enabled && entry.stops && entry.IsBasic() && isMatch (entry) &&
+        return entry.enabled && entry.stops && (entry.IsBasic() || entry.IsPascal()) && isMatch (entry) &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value);
     });
 }

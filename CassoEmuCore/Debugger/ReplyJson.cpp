@@ -169,6 +169,11 @@ std::string ReplyJson::WriteStopped (const StopEvent & stop, std::optional<int64
         members.emplace_back ("basic", MakeBasicReport (*stop.basic));
     }
 
+    if (stop.pascalReport.has_value())
+    {
+        members.emplace_back ("pascal", MakePascalReport (*stop.pascalReport));
+    }
+
     if (!stop.condition.empty())
     {
         members.emplace_back ("condition", MakeString (stop.condition));
@@ -364,7 +369,8 @@ const char * ReplyJson::GetRegionName (MemoryRegion region)
 const char * ReplyJson::GetBreakpointKindName (BreakpointKind kind)
 {
     static constexpr const char * kNames[] = { "address", "opcode", "register", "memory", "brk", "interrupt", "memoryValue", "disk",
-                                               "basicLine", "basicVariable", "basicError" };
+                                               "basicLine", "basicVariable", "basicError",
+                                               "pascalCode", "pascalLine", "pascalChange", "pascalError" };
 
 
 
@@ -403,7 +409,7 @@ const char * ReplyJson::GetAccessName (WatchAccess access)
 const char * ReplyJson::GetStopReasonName (StopReason reason)
 {
     static constexpr const char * kNames[] = { "breakpoint", "watchpoint", "step", "runTo", "budget", "pause", "brk", "invalidOpcode", "reset", "disk",
-                                               "basicStep", "basicError", "unstableOpcode" };
+                                               "basicStep", "basicError", "unstableOpcode", "pascalStep", "pascalError" };
 
 
 
@@ -784,6 +790,7 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
     if (auto * v = std::get_if<TraceData>         (&data)) { return MakeTrace      (*v); }
     if (auto * v = std::get_if<BasicVariablesData> (&data)) { return MakeBasicVariables (*v); }
     if (auto * v = std::get_if<BasicStackData>    (&data)) { return MakeBasicStack (*v); }
+    if (auto * v = std::get_if<PascalData>        (&data)) { return MakePascal (*v); }
 
     if (auto * v = std::get_if<ProjectData> (&data))
     {
@@ -1016,6 +1023,7 @@ JsonValue ReplyJson::MakePanel (const PanelData & data)
 JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
 {
     std::vector<JsonValue>  rows;
+    std::vector<JsonValue>  pascalFrames;
 
 
 
@@ -1034,9 +1042,18 @@ JsonValue ReplyJson::MakeCallStack (const CallStackData & data)
         }
     }
 
+    if (data.pascalView != nullptr)
+    {
+        for (const PascalFrameView & frame : data.pascalView->frames)
+        {
+            pascalFrames.push_back (MakePascalFrame (frame));
+        }
+    }
+
     return JsonValue (Members { { "kind",       MakeString ("callStack") },
                                 { "mechanism",  MakeString (CallStack::GetMechanismName (data.mechanism)) },
                                 { "rows",       JsonValue (std::move (rows)) },
+                                { "pascal",     JsonValue (std::move (pascalFrames)) },
                                 { "lastReturn", data.lastReturn.has_value() ? MakeCallFrame (*data.lastReturn) : JsonValue (nullptr) } });
 }
 
@@ -1470,6 +1487,11 @@ JsonValue ReplyJson::MakeBreakpoint (const BreakpointInfo & breakpoint)
     if (breakpoint.kind == BreakpointKind::BasicVariable)
     {
         members.emplace_back ("variable", MakeString (breakpoint.basicName));
+    }
+
+    if (breakpoint.pascalSpec.has_value())
+    {
+        members.emplace_back ("pascal", MakePascalSpec (*breakpoint.pascalSpec));
     }
 
     if (!breakpoint.name.empty())

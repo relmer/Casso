@@ -10,6 +10,7 @@
 #include "Debugger/HeatMapOptions.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/HistoryStatus.h"
+#include "Debugger/StepUnit.h"
 #include "Debugger/TraceFinder.h"
 #include "Ui/Debugger/MemoryRegionKeys.h"
 
@@ -19,6 +20,7 @@ class Microcode;
 class TraceFindProgress;
 class TraceSaveProgress;
 struct HeatAccessHover;
+struct PascalView;
 
 class DebugSession;
 
@@ -522,6 +524,19 @@ struct DebuggerViewSnapshot
     //  C condition against; null without it.
     std::shared_ptr<const CDebugInfo>     cInfo;
     std::optional<SourceState>            source;
+
+    //  While an Apple Pascal interpreter is in memory; at a stop, everything
+    //  its panes list, and the frame the Call stack pane selected.
+    bool                                  hasPascal   = false;
+    std::shared_ptr<const PascalView>     pascalView;
+    size_t                                pascalFrame = 0;
+
+    //  What a step goes by. A walkthrough's sample program has source lines
+    //  whatever the session has.
+    StepUnit                              stepUnit    = StepUnit::Instruction;
+
+    StepUnit  GetStepUnit () const { return (source.has_value() && source->stepBySource) ? StepUnit::SourceLine : stepUnit; }
+
     TraceState                            trace;
     TraceFindState                        traceFind;      // the trace pane's find over history
 

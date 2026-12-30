@@ -92,7 +92,29 @@ Every instruction passes through the fetch address.
 the segment moves or is swapped out.
 
 **Cost**: one compare per p-code instruction while armed, none otherwise
-(SC-005). Measured in phase 3 with the per-instruction timing harness.
+(SC-005).
+
+**Measured** (2026-12-30, Release, one pinned core) in a running `loops` on
+1.3, the fastest of five runs, in nanoseconds of host time per emulated cycle:
+
+| Run | ns per cycle |
+|---|---|
+| No debug hook | 7.62 |
+| A session's hook with no breakpoint | 19.47 |
+| A Pascal breakpoint whose condition is never true | 25.90 |
+
+- The first two rows differ by the cost of a run in 035's debug session, which
+  has nothing of Pascal in it: with no Pascal breakpoint or step the monitor
+  doesn't mark a page.
+- Reading the panes' whole view at a stop takes 109 microseconds, so
+  `GetPascalView` has no cache.
+- The code that runs with the debugger closed has no phase 3 change in it.
+  `MachineRunCostTests` measured 17.94, 16.03, and 20.00 here against 17.68,
+  15.87, and 20.14 in the `Debugger` worktree's build (medians of five runs,
+  Apple //e, //c, and a //e with every storage card). That is +1.5%, +1.0%,
+  and -0.7%. The two builds differ in much more than this feature, so this is
+  not a check of SC-005's 1%. That needs a build of this branch's base, in
+  phase 14.
 
 ## R-003 Reading a listing
 

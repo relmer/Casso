@@ -293,6 +293,9 @@ std::string BreakpointActions::GetBreakpointEcho (const BreakpointDefinition & d
     case Type::UnstableOpcode: return "BRKUNSTABLE" + state;
     case Type::BasicLine:      return "BPBASIC " + definition.address + clause;
     case Type::BasicVariable:  return "BPBASICVAR " + definition.address + clause;
+    case Type::PascalPlace:    return "BP PASCAL " + definition.address + clause;
+    case Type::PascalChange:   return "BP PASCAL CHANGE " + definition.address + clause;
+    case Type::PascalError:    return "BP PASCAL ERROR" + (definition.address.empty() ? std::string() : " " + definition.address) + clause;
     case Type::VideoLine:      return definition.isOff ? std::string ("BPV OFF") : "BPV " + definition.address;
     case Type::SourceLine:     return "BP " + definition.file + ":" + definition.address + clause;
     case Type::Disk:

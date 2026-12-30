@@ -93,6 +93,30 @@ DebuggerAction SessionActions::GetCallStackMode (const std::string & mechanism, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SessionActions::GetPascalWrite
+//
+//  PASCAL SET with a register, or PASCAL STACK with a word's index, and the new
+//  value. `target` is `SET MP` or `STACK 1`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetPascalWrite (const std::string & target, Word value, CommandMode mode)
+{
+    std::string     text   = std::format ("{} {:04X}", target, value);
+    DebuggerAction  action = DebuggerActions::Make (DebugVerb::WritePascal, "PASCAL " + text, mode);
+
+
+
+    action.command.text = text;
+    return action;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SessionActions::GetLoadBasic
 //
 ////////////////////////////////////////////////////////////////////////////////

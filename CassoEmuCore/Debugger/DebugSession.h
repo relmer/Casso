@@ -20,6 +20,7 @@
 #include "Debugger/LineTable.h"
 #include "Debugger/MonitorRun.h"
 #include "Debugger/MonitorState.h"
+#include "Debugger/Pascal/PascalDebugger.h"
 #include "Debugger/ProjectItemLevels.h"
 #include "Debugger/StepFilter.h"
 #include "Debugger/SymbolTable.h"
@@ -151,6 +152,14 @@ public:
     //  Takes the values the Applesoft variable breakpoints compare against
     //  from memory as it is now, for a machine that moved through history.
     void   TakeBasicValues       () { m_parts->basicMonitor.TakeValues (*this); }
+
+    PascalDebugger           & GetPascal      ()       { return m_parts->pascalDebugger; }
+
+    //  What the Pascal panes list, null while the machine runs or with no
+    //  Pascal interpreter; and whether one was in memory at the last stop.
+    std::shared_ptr<const PascalView>  GetPascalView ();
+    bool                               HasPascal     ();
+
     void   OnUserPaused          ();
     void   OnUserResumed         ();
 
@@ -388,7 +397,7 @@ public:
 
     // A reverse command the requester took has not run yet. The machine is
     // paused all the while, so a script waits on this as it waits on a run.
-    void                       SetReversePending   (bool isPending)                { m_isReversePending = isPending; }
+    void                       SetReversePending   (bool isPending);
 
     //  The addresses executed branches, jumps and calls go to, sorted, as
     //  the debugger window last found them. A listing starts a row at each.
@@ -473,6 +482,7 @@ private:
     void     FillRunRequest          (const DebugCommand & command, bool isStep, RunRequest & request, Reply & reply);
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
+    bool     TryBeginPascalStep      (const DebugCommand & command, DebugCommand & outRun);
     void     NoteLastStop            (const StopEvent & stop);
     void     AttachSymbol            (StopEvent & stop) const;
     void     UpdateHookInstalled     ();
@@ -498,7 +508,8 @@ private:
         WatchpointTable            watchpoints  { nextId };
         DiskBreakpointMonitor      diskMonitor  { breakpoints, target };
         BasicStopMonitor           basicMonitor { breakpoints };
-        DebugStopMonitor           stops        { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor };
+        PascalDebugger             pascalDebugger       { target, breakpoints };
+        DebugStopMonitor           stops        { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor, pascalDebugger };
         WatchTable                 watches;
         WatchTable                 zeroPage;
         WatchTable                 bookmarks;
@@ -573,4 +584,13 @@ private:
     //  steps: the one to start after each step completes, how many are left,
     //  and the cycles the steps before it took.
     std::string                           m_runNotice;
+
+    //  A copy's Pascal view, in place of the machine's.
+    struct InstalledPascal
+    {
+        bool                               isRunning = false;
+        std::shared_ptr<const PascalView>  view;
+    };
+
+    std::optional<InstalledPascal>        m_installedPascal;
 };

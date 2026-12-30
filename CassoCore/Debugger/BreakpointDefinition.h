@@ -15,6 +15,9 @@
 //  BRK, an interrupt, a BASIC error, an unwritten read, an unstable opcode,
 //  a video line or a beam position.
 //
+//  A Pascal breakpoint has in its address what follows BP PASCAL, CHANGE or
+//  ERROR: a procedure or a line, a variable, or an error number.
+//
 //  AppleWinBreakpointParser::TryMakeBreakpoint evaluates the fields into the
 //  DebugCommand the session runs, with no command text in between.
 //
@@ -23,6 +26,7 @@
 struct BreakpointDefinition
 {
     enum class Type { Execute, Read, Write, ReadWrite, Value, Condition, Opcode, Brk, Interrupt, Disk, BasicLine, BasicVariable, BasicError,
+                      PascalPlace, PascalChange, PascalError,
                       UnwrittenRead, UnstableOpcode, VideoLine, Beam, SourceLine };
 
     Type         type     = Type::Execute;

@@ -11,6 +11,7 @@
 #include "Debugger/Source/SourcePathList.h"
 #include "Ui/Debugger/DebuggerThemes.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DebuggerFilePicker.h"
@@ -182,6 +183,7 @@ void DebuggerWindow::SetWindowMenus()
     std::vector<DxuiPopupMenuItem>               debug;
     std::vector<DxuiPopupMenuItem>               tools;
     std::vector<DxuiPopupMenuItem>               schemes;
+    std::vector<DxuiPopupMenuItem>               stepUnits;
     std::vector<DxuiPopupMenuItem>               themes;
     std::vector<DxuiPopupMenuItem>               help;
     std::vector<DxuiPopupMenuItem>               walkthroughs;
@@ -296,16 +298,17 @@ void DebuggerWindow::SetWindowMenus()
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kGoLive,          L"Go live"));
     debug.push_back (DxuiPopupMenuItem::ForSeparator());
 
-    row = DebuggerMenuCommand::Make (L"Step by source line", [this]
+    for (StepUnit unit : { StepUnit::Instruction, StepUnit::PCode, StepUnit::SourceLine })
     {
-        if (m_host != nullptr && m_latest.Get() != nullptr && m_latest.Get()->source.has_value())
-        {
-            RunAction (RunActions::GetSourceStepping (!m_latest.Get()->source->stepBySource, m_latest.Get()->mode));
-        }
-    });
-    row->isEnabled = [this] { return m_latest.Get() != nullptr && m_latest.Get()->source.has_value(); };
-    row->isChecked = [this] { return m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource; };
-    add (debug, row);
+        row            = DebuggerMenuCommand::Make (DebuggerStatusText::GetStepUnitName (unit), [this, unit] { StepBy (RunActions::GetStepBy (m_latest.Get(), unit)); });
+        row->isEnabled = [this, unit] { return RunActions::CanStepBy (m_latest.Get(), unit); };
+        row->isChecked = [this, unit] { return m_latest.Get() != nullptr && m_latest.Get()->GetStepUnit() == unit; };
+        add (stepUnits, row);
+    }
+
+    row = DebuggerMenuCommand::Make (L"Step by", [] {});
+    m_menuCommands.push_back (row);
+    debug.push_back (DxuiPopupMenuItem::ForSubmenu (row, std::move (stepUnits)));
 
     row            = MakeKeyedMenuCommand (DebuggerCommands::kTrace, L"Trace");
     row->isChecked = [this] { return m_latest.Get() != nullptr && m_latest.Get()->trace.isOn; };

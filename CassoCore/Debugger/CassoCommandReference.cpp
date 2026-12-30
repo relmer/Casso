@@ -54,7 +54,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "T-",          H::RunningAndStepping, "T-",                                             "Step back one instruction"                                                               },
     { "TF",          H::RunningAndStepping, "TF [ON|OFF] [file] [V]",                         "Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position"    },
 
-    { "BP",          H::Breakpoints,        "BP addr[,len|:last]|file:line [IF expr]",        "Set an execution breakpoint, or one on PC with < > = !"                                  },
+    { "BP",          H::Breakpoints,        "BP addr[,len|:last]|file:line|PASCAL place [IF expr]", "Set an execution breakpoint, or one on PC with < > = !; a Pascal place is seg.proc[+offset], file:line, CHANGE expr or ERROR [n]" },
     { "BPA",         H::Breakpoints,        "BPA addr[,len|:last]",                           "Set an execution breakpoint and a data breakpoint"                                       },
     { "BPBASIC",     H::Breakpoints,        "BPBASIC line [IF expr]",                         "Stop as a BASIC line begins"                                                             },
     { "BPBASICVAR",  H::Breakpoints,        "BPBASICVAR name [IF expr]",                      "Stop after the BASIC statement that changes a variable or array element"                 },
@@ -179,7 +179,8 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BASICCLEAR",  H::SymbolsAndSource,   "BASICCLEAR",                                     "Clear the BASIC program in memory, as NEW does"                                          },
     { "BASICSTACK",  H::SymbolsAndSource,   "BASICSTACK",                                     "List the BASIC program's active GOSUB returns and FOR loops"                             },
     { "BASICVARS",   H::SymbolsAndSource,   "BASICVARS",                                      "List the BASIC program's variables and arrays with their values"                         },
-    { "SRC",         H::SymbolsAndSource,   "SRC [ON|OFF|CLEAR]",                             "Show the source line at PC, step by source lines, or unload the debug file"              },
+    { "PASCAL",      H::SymbolsAndSource,   "PASCAL [SEGMENTS|PCODE [seg proc]|REGISTERS|STACK [n value]|SET reg value|STEP unit]", "Show where a Pascal program is, its segments, p-code, registers or stack; change one; or step by 6502 or p-code instruction or line" },
+    { "SRC",         H::SymbolsAndSource,   "SRC [ON|PCODE|OFF|CLEAR]",                       "Show the source line at PC, step by source line or p-code instruction, or unload the debug file" },
     { "SYM",         H::SymbolsAndSource,   "SYM [name|addr|name=addr|! name|cmd]",           "Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file" },
     { "SYMASM",      H::SymbolsAndSource,   "SYMASM [name|addr|name=addr|! name|cmd]",        "Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol" },
     { "SYMBASIC",    H::SymbolsAndSource,   "SYMBASIC [name|addr|name=addr|! name|cmd]",      "Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol"     },

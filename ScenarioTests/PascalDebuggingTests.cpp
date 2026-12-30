@@ -58,4 +58,286 @@ public:
     TEST_METHOD (TheRunningProgramIsFoundOnPascal12128K) { CheckProgramIsFound (s_kPascalSystems[3]); }
     TEST_METHOD (TheRunningProgramIsFoundOnPascal13)     { CheckProgramIsFound (s_kPascalSystems[4]); }
     TEST_METHOD (TheRunningProgramIsFoundOnPascal13128K) { CheckProgramIsFound (s_kPascalSystems[5]); }
+
+
+
+
+    //  The frame the program is stopped in.
+    static PascalFrameView GetFrame (PascalGuestRig & guest)
+    {
+        std::shared_ptr<const PascalView>  view = guest.rig.session.GetPascalView();
+
+
+
+        Assert::IsTrue (view != nullptr && !view->frames.empty(), L"no procedure is active");
+        return view->frames.front();
+    }
+
+    static const PCodeLine & FindLine (const std::vector<PCodeLine> & lines, int offset, const wchar_t * what)
+    {
+        auto  found = std::ranges::find_if (lines, [offset] (const PCodeLine & line) { return !line.isCase && (int) line.offset == offset; });
+
+
+
+        Assert::IsTrue (found != lines.end(), std::format (L"{}: no instruction at {}", what, offset).c_str());
+        return *found;
+    }
+
+    //  The registers of the p-machine against its zero page, and each frame's
+    //  link against the mark stack.
+    static void CheckAgainstMemory (PascalGuestRig & guest, const wchar_t * what)
+    {
+        static constexpr std::pair<PascalRegister, Word>  kZeroPage[] = { { PascalRegister::Base, 0x50 }, { PascalRegister::Mp,  0x52 },
+                                                                          { PascalRegister::Jtab, 0x54 }, { PascalRegister::Seg, 0x56 },
+                                                                          { PascalRegister::Ipc,  0x58 }, { PascalRegister::Np,  0x5A } };
+        static constexpr Word                             kDynamicLink = 2;
+        std::shared_ptr<const PascalView>                 view         = guest.rig.session.GetPascalView();
+
+
+
+        for (const auto & [id, address] : kZeroPage)
+        {
+            Assert::AreEqual ((int) guest.PeekMain (address), (int) view->registers.Get (id), what);
+        }
+
+        for (size_t i = 0; i + 1 < view->frames.size(); i++)
+        {
+            Assert::AreEqual ((int) guest.PeekMain ((Word) (view->frames[i].frame.mp + kDynamicLink)), (int) view->frames[i + 1].frame.mp, what);
+        }
+    }
+
+    static void CheckPCodeDebugging (const PascalSystem & system)
+    {
+        static constexpr int    kLongRun  = 3;
+        static constexpr int    kClassify = 4;
+        static constexpr int    kSteps    = 60;
+        static constexpr int    kMostRuns = 400;
+        PascalGuestRig          guest (system, "loops");
+        PascalCodeImage         image     = PascalGuestRig::ReadCode (system, "loops");
+        std::wstring            label     = system.GetLabel();
+        std::vector<PCodeLine>  code;
+        std::vector<PCodeLine>  caller;
+        PascalData              shown;
+        PascalFrameView         frame;
+        bool                    isAtCall  = false;
+
+
+
+        image.FindSegment (1)->GetInstructions (kLongRun, code);
+        image.FindSegment (1)->GetInstructions (1,        caller);
+        Assert::IsTrue (!code.empty() && !caller.empty());
+
+        guest.RunToProgram (image);
+
+        //  A breakpoint on the first instruction of a procedure.
+        guest.rig.RunOk ("BP PASCAL 1.3");
+        guest.rig.RunOk ("G");
+        Assert::IsTrue (guest.rig.LastStop().reason == StopReason::Breakpoint, label.c_str());
+        frame = GetFrame (guest);
+        Assert::AreEqual (1,        frame.position.segment,   label.c_str());
+        Assert::AreEqual (kLongRun, frame.position.procedure, label.c_str());
+        Assert::AreEqual (0,        frame.position.offset,    label.c_str());
+        CheckAgainstMemory (guest, label.c_str());
+
+        //  The listing of the procedure against the code file.
+        shown = std::get<PascalData> (guest.rig.RunOk ("PASCAL PCODE").data);
+        Assert::AreEqual (code.size(), shown.code.size(), label.c_str());
+
+        for (size_t i = 0; i < code.size(); i++)
+        {
+            Assert::AreEqual (code[i].offset,   shown.code[i].offset,   label.c_str());
+            Assert::AreEqual (code[i].mnemonic, shown.code[i].mnemonic, label.c_str());
+            Assert::IsTrue   (code[i].bytes ==  shown.code[i].bytes,    label.c_str());
+        }
+
+        //  Each step ends at the next instruction or at the target of a jump,
+        //  so no instruction is passed over by a handler that fetches the next
+        //  one itself.
+        guest.rig.RunOk ("PASCAL STEP PCODE");
+
+        for (int i = 0; i < kSteps; i++)
+        {
+            const PCodeLine  & before = FindLine (code, frame.position.offset, label.c_str());
+            int                next   = (int) (before.offset + before.bytes.size());
+
+
+
+            guest.rig.RunOk ("T");
+            Assert::IsTrue   (guest.rig.LastStop().reason == StopReason::PascalStep, label.c_str());
+            frame = GetFrame (guest);
+            Assert::AreEqual (kLongRun, frame.position.procedure, label.c_str());
+            Assert::IsTrue   (frame.position.offset == next || (before.target.has_value() && frame.position.offset == (int) *before.target),
+                              std::format (L"{}: from {} to {}", label, before.offset, frame.position.offset).c_str());
+        }
+
+        CheckAgainstMemory (guest, label.c_str());
+
+        //  Out, in the program after the call.
+        guest.rig.RunOk ("RTS");
+        frame = GetFrame (guest);
+        Assert::AreEqual (1, frame.position.procedure, label.c_str());
+        (void) FindLine (caller, frame.position.offset, label.c_str());
+
+        //  Over a call, then into the next one.
+        for (int i = 0; i < kMostRuns && !isAtCall; i++)
+        {
+            isAtCall = FindLine (caller, frame.position.offset, label.c_str()).mnemonic == "CLP";
+
+            if (!isAtCall)
+            {
+                guest.rig.RunOk ("P");
+                frame = GetFrame (guest);
+                Assert::AreEqual (1, frame.position.procedure, label.c_str());
+            }
+        }
+
+        Assert::IsTrue (isAtCall, L"CLASSIFY is called");
+        {
+            const PCodeLine  & call = FindLine (caller, frame.position.offset, label.c_str());
+
+
+
+            guest.rig.RunOk ("P");
+            frame = GetFrame (guest);
+            Assert::AreEqual (1, frame.position.procedure, label.c_str());
+            Assert::AreEqual ((int) (call.offset + call.bytes.size()), frame.position.offset, label.c_str());
+        }
+
+        guest.rig.RunOk ("BP PASCAL 1.4");
+        guest.rig.RunOk ("G");
+        frame = GetFrame (guest);
+        Assert::AreEqual (kClassify, frame.position.procedure, label.c_str());
+        Assert::AreEqual (0,         frame.position.offset,    label.c_str());
+
+        //  The program is under the procedure on the call stack.
+        {
+            std::shared_ptr<const PascalView>  view = guest.rig.session.GetPascalView();
+
+
+
+            Assert::IsTrue   (view->frames.size() >= 2);
+            Assert::AreEqual (1, view->frames[1].position.segment,   label.c_str());
+            Assert::AreEqual (1, view->frames[1].position.procedure, label.c_str());
+            Assert::AreEqual (std::string ("CLP"), FindLine (caller, view->frames[1].position.offset, label.c_str()).mnemonic, label.c_str());
+            CheckAgainstMemory (guest, label.c_str());
+        }
+
+        //  The program ends as it does with no debugger.
+        guest.rig.RunOk ("BPC *");
+        guest.RunUntilScreenHas ("LOOPS DONE");
+    }
+
+
+
+
+
+    TEST_METHOD (PCodeDebuggingOnPascal10)     { CheckPCodeDebugging (s_kPascalSystems[0]); }
+    TEST_METHOD (PCodeDebuggingOnPascal11)     { CheckPCodeDebugging (s_kPascalSystems[1]); }
+    TEST_METHOD (PCodeDebuggingOnPascal12)     { CheckPCodeDebugging (s_kPascalSystems[2]); }
+    TEST_METHOD (PCodeDebuggingOnPascal12128K) { CheckPCodeDebugging (s_kPascalSystems[3]); }
+    TEST_METHOD (PCodeDebuggingOnPascal13)     { CheckPCodeDebugging (s_kPascalSystems[4]); }
+    TEST_METHOD (PCodeDebuggingOnPascal13128K) { CheckPCodeDebugging (s_kPascalSystems[5]); }
+
+
+
+
+
+    //  Apple's filer is stopped in the middle of a command, stepped, and
+    //  let go. It goes on to finish that command and accept another.
+    TEST_METHOD (AppleFilerRunsOnAfterItIsStepped)
+    {
+        static constexpr int  kSteps = 200;
+        PascalGuestRig        guest (s_kPascalSystems[4]);
+
+
+
+        guest.RunUntilScreenHas ("Command:");
+        guest.PressKey ('F');
+        guest.RunUntilScreenHas ("Filer:");
+        guest.PressKey ('V');
+        guest.rig.RunOk ("PASCAL STEP PCODE");
+
+        for (int i = 0; i < kSteps; i++)
+        {
+            guest.rig.RunOk ("T");
+            Assert::IsTrue (guest.rig.LastStop().reason == StopReason::PascalStep);
+            (void) GetFrame (guest);
+        }
+
+        guest.RunUntilScreenHas ("APPLE");
+        guest.RunUntilScreenHas ("Filer:");
+        guest.PressKey ('Q');
+        guest.RunUntilScreenHas ("Command:");
+    }
+
+
+
+
+
+    //  The host time per emulated cycle of a running Pascal program: with no
+    //  debug hook, with the session's hook and nothing set, and with a Pascal
+    //  breakpoint whose condition is never true; and the time to read the panes'
+    //  view at a stop. A shared host varies too much for a bound, so the test
+    //  checks only that each ran. The fastest of several runs is logged.
+    TEST_METHOD (LogsTheCostOfAPascalBreakpoint)
+    {
+        using Clock = std::chrono::steady_clock;
+
+        static constexpr uint64_t      kCycles      = 600'000;
+        static constexpr int           kRuns        = 5;
+        static constexpr double        kNsPerSecond = 1e9;
+        static constexpr double        kUsPerSecond = 1e6;
+        static constexpr const char  * kLabels[]    = { "no hook", "nothing set", "a breakpoint set" };
+        double                         fastest[]    = { 1e9, 1e9, 1e9 };
+        double                         view         = 1e9;
+
+
+
+        for (int run = 0; run < kRuns; run++)
+        {
+            for (size_t i = 0; i < std::size (kLabels); i++)
+            {
+                PascalGuestRig     guest (s_kPascalSystems[4], "loops");
+                RunRequest         request;
+                Clock::time_point  start;
+                uint64_t           ran = 0;
+
+
+
+                guest.RunToProgram (PascalGuestRig::ReadCode (s_kPascalSystems[4], "loops"));
+                Assert::IsTrue (guest.rig.session.GetPascalView() != nullptr);
+                request.budget = kCycles;
+
+                if (i == 2)
+                {
+                    guest.rig.RunOk ("BP PASCAL 1.2 IF 0");
+                }
+
+                start = Clock::now();
+
+                if (i == 0)
+                {
+                    ran = guest.rig.machine.GetRunner().RunCycles (kCycles);
+                }
+                else
+                {
+                    AssertSucceeded (guest.rig.driver.Start (request), L"Start");
+                    ran = guest.rig.LastStop().cycles;
+                }
+
+                fastest[i] = std::min (fastest[i], std::chrono::duration<double> (Clock::now() - start).count() * kNsPerSecond / (double) ran);
+
+                start = Clock::now();
+                (void) guest.rig.session.GetPascalView();
+                view = std::min (view, std::chrono::duration<double> (Clock::now() - start).count() * kUsPerSecond);
+            }
+        }
+
+        for (size_t i = 0; i < std::size (kLabels); i++)
+        {
+            Logger::WriteMessage (std::format ("{}: {:.2f} ns per cycle\n", kLabels[i], fastest[i]).c_str());
+        }
+
+        Logger::WriteMessage (std::format ("the panes' view: {:.0f} us\n", view).c_str());
+    }
 };

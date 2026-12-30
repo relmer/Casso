@@ -4,6 +4,8 @@
 #include "HResultAssert.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/Handlers/PascalHandlers.h"
 #include "Debugger/Pascal/PascalCodeFiles.h"
 #include "Debugger/Pascal/PascalMachine.h"
 #include "Debugger/Pascal/PascalSegmentTable.h"
@@ -69,6 +71,8 @@ public:
     static constexpr uint64_t  kBudgetCycles = 120'000'000;
 
     MachineHandlerRig<BreakpointHandlers>  rig;
+    ExecutionHandlers                      execution;
+    PascalHandlers                         pascalHandlers;
     PascalTargetMemory                     memory;
     PascalMachine                          machine;
 
@@ -78,6 +82,9 @@ public:
         std::vector<Byte>  boot = GuestSession::RequireFetchedDisk (system.bootDisk);
 
 
+
+        rig.session.AddHandler (&execution);
+        rig.session.AddHandler (&pascalHandlers);
 
         RemoveFile (boot, "SYSTEM.EDITOR");
         RemoveFile (boot, "SYSTEM.FILER");
@@ -93,6 +100,15 @@ public:
         WriteFile (boot, "SYSTEM.STARTUP", ReadFixture (system, program, ".code"));
 
         GuestSession::Mount (rig.machine, boot);
+    }
+
+    //  The boot disk as it is, for a test that uses Apple's programs.
+    explicit PascalGuestRig (const PascalSystem & system)
+        : rig ("Apple2e", TestMachine::Slots::DiskOnly), memory (rig.target), machine (memory)
+    {
+        rig.session.AddHandler (&execution);
+        rig.session.AddHandler (&pascalHandlers);
+        GuestSession::Mount (rig.machine, GuestSession::RequireFetchedDisk (system.bootDisk));
     }
 
     static std::vector<Byte> ReadFixture (const PascalSystem & system, const char * program, const char * suffix)
@@ -140,6 +156,31 @@ public:
                 Microsoft::VisualStudio::CppUnitTestFramework::Assert::Fail ((std::wstring (what) + L"\n" + TextEncoding::NarrowToWide (screen)).c_str());
             }
         }
+    }
+
+    void RunUntilScreenHas (const char * text)
+    {
+        RunUntil ([&] { return GetScreen().find (text) != std::string::npos; }, TextEncoding::NarrowToWide (text).c_str());
+    }
+
+    void PressKey (char key)
+    {
+        rig.machine.GetRefs().keyboard->PressKey ((Byte) key);
+    }
+
+    //  A word of main memory, where every build has its zero page and frames,
+    //  whichever bank the 6502 reads now.
+    Word PeekMain (Word address)
+    {
+        Byte  low  = 0;
+        Byte  high = 0;
+
+
+
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (rig.target.TrySelectMemorySpace ("MAIN"));
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (rig.target.TryPeek (address, low) && rig.target.TryPeek ((Word) (address + 1), high));
+        rig.target.TrySelectMemorySpace ({});
+        return (Word) (low | (high << 8));
     }
 
     //  Until the p-machine is in a segment of the program.

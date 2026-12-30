@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/DebugExpressionEvaluator.h"
+#include "Debugger/Pascal/PascalBreakSpec.h"
 #include "Debugger/Reply.h"
 
 class IDebugExpressionContext;
@@ -53,6 +54,9 @@ struct Breakpoint
     // its line number in first.
     std::string                   basicName;
 
+    // The Pascal kinds: what the breakpoint stops at.
+    std::optional<PascalBreakSpec>  pascalSpec;
+
     // Whether the message that the condition can't be evaluated was written.
     bool                          isFailureLogged = false;
 
@@ -60,6 +64,7 @@ struct Breakpoint
     bool  IsExecutionAt (Word pc) const { return (pc >= first && pc <= last) || std::ranges::contains (moreAddresses, pc); }
 
     bool  IsBasic() const { return kind == BreakpointKind::BasicLine || kind == BreakpointKind::BasicVariable || kind == BreakpointKind::BasicError; }
+    bool  IsPascal() const { return pascalSpec.has_value(); }
 
     // An RWTS or driver breakpoint, which stops before its routine rather
     // than after the instruction that made a disk event.
@@ -102,6 +107,7 @@ public:
     int   AddBasicLine     (Word line);
     int   AddBasicVariable (const std::string & name);
     int   AddBasicError    ();
+    int   AddPascal        (const PascalBreakSpec & spec);
 
     //  Adds a copy of an entry under a new id, its hit count started afresh,
     //  for an undo that brings back a deleted breakpoint as it was.
@@ -207,12 +213,12 @@ public:
     bool  IsStopOnWrite    (Word address, Byte value, const IDebugExpressionContext & context) const;
     bool  IsDiskStop       (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const;
 
-    //  True when an enabled Applesoft entry that isMatch accepts, its IF
+    //  True when an enabled Applesoft or Pascal entry that isMatch accepts, its IF
     //  expression true, stops. Every such entry counts the hit; hitId
-    //  receives the lowest id of the ones that stop. IsBasicStop is the same
+    //  receives the lowest id of the ones that stop. IsInterpreterStop is the same
     //  for a replay, counting nothing.
-    bool  TryMatchBasic    (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context, int & hitId);
-    bool  IsBasicStop      (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const;
+    bool  TryMatchInterpreter (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context, int & hitId);
+    bool  IsInterpreterStop   (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const;
 
     //  The IF expression's value from the last stop TryMatchBeforeInstruction
     //  reported, when the entry had one.

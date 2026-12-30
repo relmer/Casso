@@ -248,6 +248,21 @@ bool AppleWinRunParser::TryParseEngineArguments (const AppleWinArguments & args,
         return true;
     }
 
+    //  PASCAL's handler parses its words. The two forms that change the
+    //  machine have a separate verb.
+    if (command.verb == DebugVerb::Pascal)
+    {
+        mode         = args.tokens.empty() ? std::string() : AppleWinText::ToUpper (args.tokens[0]);
+        command.text = args.rest;
+
+        if (mode == "SET" || (mode == "STACK" && args.tokens.size() > 1))
+        {
+            command.verb = DebugVerb::WritePascal;
+        }
+
+        return true;
+    }
+
     //  A file name keeps its case.
     if (command.verb == DebugVerb::SaveState || command.verb == DebugVerb::LoadState ||
         command.verb == DebugVerb::LoadBasic || command.verb == DebugVerb::SaveBasic)
@@ -306,14 +321,17 @@ bool AppleWinRunParser::TryParseEngineArguments (const AppleWinArguments & args,
             return true;
         }
 
-        if (mode != "ON" && mode != "OFF")
+        if (mode != "ON" && mode != "OFF" && mode != "PCODE")
         {
-            error = "Use SRC ON for source mode, SRC OFF for disassembly mode, SRC CLEAR to unload the debug file, or SRC alone for the line at PC.";
+            error = "Use SRC ON for source mode, SRC PCODE to step by p-code instruction, SRC OFF for disassembly mode, SRC CLEAR to unload the debug file, or SRC alone for the line at PC.";
             return false;
         }
 
-        command.verb  = DebugVerb::SetSourceStepping;
-        command.count = (mode == "ON") ? 1 : 0;
+        command.verb     = DebugVerb::SetSourceStepping;
+        command.count    = (mode == "ON") ? 1 : 0;
+        command.stepUnit = (mode == "ON")    ? StepUnit::SourceLine
+                         : (mode == "PCODE") ? StepUnit::PCode
+                         :                     StepUnit::Instruction;
         return true;
     }
 

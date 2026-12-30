@@ -327,10 +327,10 @@ bool BasicStopMonitor::PollBoundary (Word pc, const IDebugExpressionContext & co
 
     if (m_isReplay)
     {
-        return m_table.IsBasicStop (isMatch, context);
+        return m_table.IsInterpreterStop (isMatch, context);
     }
 
-    isHit = m_table.TryMatchBasic (isMatch, context, hitId);
+    isHit = m_table.TryMatchInterpreter (isMatch, context, hitId);
 
     if (isHit)
     {
@@ -386,10 +386,10 @@ bool BasicStopMonitor::PollError (const IDebugExpressionContext & context)
 
     if (m_isReplay)
     {
-        return m_table.IsBasicStop (isMatch, context);
+        return m_table.IsInterpreterStop (isMatch, context);
     }
 
-    if (!m_table.TryMatchBasic (isMatch, context, hitId))
+    if (!m_table.TryMatchInterpreter (isMatch, context, hitId))
     {
         return false;
     }

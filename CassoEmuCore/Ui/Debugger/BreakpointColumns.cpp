@@ -114,6 +114,10 @@ BreakpointColumns::RowKind BreakpointColumns::GetRowKind (const BreakpointInfo &
     case BreakpointKind::BasicLine:      return RowKind::BasicLine;
     case BreakpointKind::BasicVariable:  return RowKind::BasicVariable;
     case BreakpointKind::BasicError:     return RowKind::BasicError;
+    case BreakpointKind::PascalCode:     return RowKind::PascalCode;
+    case BreakpointKind::PascalLine:     return RowKind::PascalLine;
+    case BreakpointKind::PascalChange:   return RowKind::PascalChange;
+    case BreakpointKind::PascalError:    return RowKind::PascalError;
     case BreakpointKind::UnwrittenRead:  return RowKind::UnwrittenRead;
     case BreakpointKind::VideoLine:      return RowKind::VideoLine;
     case BreakpointKind::Beam:           return RowKind::Beam;
@@ -143,7 +147,8 @@ std::string BreakpointColumns::GetKindText (RowKind kind)
                                                 "Register", "Opcode", "BRK", "Interrupt",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
                                                 "Disk", "Disk", "Disk", "Disk", "Disk", "Disk",
-                                                "BASIC", "BASIC", "BASIC", "Memory", "Video", "Video", "Opcode" };
+                                                "BASIC", "BASIC", "BASIC",
+                                                "Pascal", "Pascal", "Pascal", "Pascal", "Memory", "Video", "Video", "Opcode" };
 
 
 
@@ -172,7 +177,8 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
                                                 "Condition", "Execute", "Execute", "IRQ or NMI",
                                                 "Read sector", "Read address", "Move head", "Write disk", "Access sector", "Access block",
                                                 "Call RWTS", "Call driver", "Switch motor", "Select drive", "Insert disk", "Eject disk",
-                                                "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position", "Unstable" };
+                                                "Line", "Variable change", "Error",
+                                                "P-code", "Line", "Variable change", "Error", "Uninitialized", "Scanline", "Beam position", "Unstable" };
 
 
 
@@ -567,6 +573,35 @@ bool BreakpointColumns::TryGetSourcePlace (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointColumns::GetPascalName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointColumns::GetPascalName (const BreakpointInfo & info)
+{
+    PascalBreakSpec  spec = info.pascalSpec.value_or (PascalBreakSpec());
+
+
+
+    if (spec.kind == PascalBreakSpec::Kind::Change)
+    {
+        return spec.expression;
+    }
+
+    if (spec.kind == PascalBreakSpec::Kind::Error)
+    {
+        return spec.error.has_value() ? std::format ("Pascal error {}", *spec.error) : std::string ("Pascal errors");
+    }
+
+    return spec.GetPlace();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointColumns::GetName
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -593,6 +628,10 @@ std::string BreakpointColumns::GetName (const DebuggerViewSnapshot::BreakpointLi
     case BreakpointKind::BasicLine:      return std::format ("Line {}{}", info.address, bp.isAbsent ? " (not in the program)" : "");
     case BreakpointKind::BasicVariable:  return info.basicName;
     case BreakpointKind::BasicError:     return "BASIC errors";
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:
+    case BreakpointKind::PascalChange:
+    case BreakpointKind::PascalError:    return GetPascalName (info);
     case BreakpointKind::UnwrittenRead:  return info.isTracking ? "Reading uninitialized memory" : "Reading uninitialized memory, from the next power cycle";
     case BreakpointKind::VideoLine:      return (info.last > info.address) ? std::format ("Scanlines ${:X}-${:X}", info.address, info.last) : std::format ("Scanline ${:X}", info.address);
     case BreakpointKind::Beam:           return std::format ("Scanline ${:X}, cycle ${:X}", info.address, info.last);

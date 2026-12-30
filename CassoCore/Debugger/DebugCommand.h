@@ -2,7 +2,9 @@
 
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DiskBreakSpec.h"
+#include "Debugger/Pascal/PascalBreakSpec.h"
 #include "Debugger/ProjectLevel.h"
+#include "Debugger/StepUnit.h"
 #include "Debugger/TraceColumns.h"
 #include "Debugger/TraceSkip.h"
 
@@ -121,6 +123,7 @@ enum class DebugVerb
     BreakOnUnstableOpcode,
     SetDiskBreakpoint,
     SetBasicLineBreakpoint,
+    SetPascalBreakpoint,
     SetBasicVariableBreakpoint,
     BreakOnBasicError,
     ClearBreakpoint,
@@ -264,6 +267,11 @@ enum class DebugVerb
     LoadBasic,
     SaveBasic,
     ClearBasic,
+
+    // Apple Pascal: Pascal reads, and WritePascal changes a register or a
+    // word of the evaluation stack.
+    Pascal,
+    WritePascal,
     ShowHistory,
     SetHistory,
     SaveHistory,
@@ -402,8 +410,10 @@ struct DebugCommand
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 
-    std::optional<DiskBreakSpec>  disk;    // BPDISK
-    std::optional<ProjectLevel>   level;   // the debug project level the item goes to; absent for the default
+    std::optional<DiskBreakSpec>    disk;   // BPDISK
+    std::optional<PascalBreakSpec>  pascalSpec;   // BP PASCAL
+    std::optional<StepUnit>         stepUnit;   // SRC and PASCAL STEP
+    std::optional<ProjectLevel>     level;   // the debug project level the item goes to; absent for the default
 
     //  BPEDIT from the debugger window: the breakpoint's new definition as
     //  the command that would set it, in place of text to parse.

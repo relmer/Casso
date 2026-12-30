@@ -28,6 +28,71 @@ const PascalCodeProcedure * PascalCodeSegment::FindProcedure (int procedure) con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalCodeSegment::GetInstructions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalCodeSegment::GetInstructions (int procedure, std::vector<PCodeLine> & outLines) const
+{
+    const PascalCodeProcedure  * found = FindProcedure (procedure);
+
+
+
+    outLines.clear();
+
+    if (found == nullptr || found->isDamaged || found->isAssembly)
+    {
+        return;
+    }
+
+    PCodeDisassembler::Disassemble (PCodeDialect::Get (PCodeDialectId::Apple2), bytes, found->enter, found->end, found->attributes, outLines);
+
+    for (PCodeLine & line : outLines)
+    {
+        line.offset -= found->enter;
+
+        if (line.target.has_value())
+        {
+            line.target = *line.target - found->enter;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodeSegment::GetInstructionAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PascalCodeSegment::GetInstructionAt (int procedure, int offset) const
+{
+    std::vector<PCodeLine>  lines;
+
+
+
+    GetInstructions (procedure, lines);
+
+    for (const PCodeLine & line : lines)
+    {
+        if (offset >= (int) line.offset && offset < (int) (line.offset + line.bytes.size()))
+        {
+            return (int) line.offset;
+        }
+    }
+
+    return offset;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalCodeImage::ReadWord
 //
 ////////////////////////////////////////////////////////////////////////////////

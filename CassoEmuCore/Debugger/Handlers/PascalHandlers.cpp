@@ -1,0 +1,493 @@
+#include "Pch.h"
+
+#include "Debugger/Handlers/PascalHandlers.h"
+
+#include "Debugger/AppleWinArgumentForms.h"
+#include "Debugger/AppleWinText.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Pascal/PascalDebugger.h"
+
+
+
+
+
+static constexpr const char * s_kNoPascal = "No Apple Pascal program is in memory.";
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryExecute
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    switch (command.verb)
+    {
+    case DebugVerb::Pascal:              Query         (session, command, reply); return true;
+    case DebugVerb::WritePascal:         Write         (session, command, reply); return true;
+    case DebugVerb::SetPascalBreakpoint: SetBreakpoint (session, command, reply); return true;
+    default:                             return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::Query
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::Query (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    Tokens       tokens = AppleWinText::Split (command.text);
+    std::string  word   = tokens.empty() ? std::string() : AppleWinText::ToUpper (tokens[0]);
+    PascalData   data;
+    std::string  error;
+
+
+
+    if (word == "STEP")
+    {
+        SetStepUnit (session, tokens, reply);
+        return;
+    }
+
+    if (word == "SEGMENTS")
+    {
+        data.part = PascalData::Part::Segments;
+    }
+    else if (word == "REGISTERS")
+    {
+        data.part = PascalData::Part::Registers;
+    }
+    else if (word == "STACK")
+    {
+        data.part = PascalData::Part::Stack;
+    }
+    else if (word == "PCODE")
+    {
+        data.part = PascalData::Part::PCode;
+    }
+    else if (!word.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        "PASCAL takes SEGMENTS, PCODE [segment procedure], REGISTERS, STACK [index value], SET register value, or STEP 6502, PCODE or LINE.");
+        return;
+    }
+
+    data.view     = session.GetPascal().MakeView();
+    data.stepUnit = session.GetFiles().GetStepUnit();
+
+    if (data.part == PascalData::Part::PCode && !TryListPCode (session, tokens, data, error))
+    {
+        reply.SetError (CommandStatus::Error, "no p-code", error);
+        return;
+    }
+
+    if (data.view == nullptr && data.part != PascalData::Part::PCode)
+    {
+        reply.SetError (CommandStatus::NotAvailable, "no Pascal", s_kNoPascal);
+        return;
+    }
+
+    reply.data = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryListPCode
+//
+//  With no segment and procedure, the ones that are running. A segment can be
+//  listed from a mounted disk with no program in memory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryListPCode (DebugSession & session, const Tokens & tokens, PascalData & ioData, std::string & outError)
+{
+    constexpr size_t                            kArguments     = 3;
+    PascalDebugger                            & pascalDebugger = session.GetPascal();
+    std::shared_ptr<const PascalCodeSegment>    code;
+    const PascalCodeProcedure                 * procedure      = nullptr;
+
+
+
+    if (tokens.size() == 1)
+    {
+        if (ioData.view == nullptr || ioData.view->frames.empty())
+        {
+            outError = s_kNoPascal;
+            return false;
+        }
+
+        ioData.position = ioData.view->frames.front().position;
+    }
+    else if (tokens.size() != kArguments || !TryParseNumber (tokens[2], ioData.position.procedure))
+    {
+        outError = "PASCAL PCODE takes a segment, by name or number, and a procedure number.";
+        return false;
+    }
+    else if (!TryParseNumber (tokens[1], ioData.position.segment) && !pascalDebugger.TryFindSegment (tokens[1], ioData.position.segment, ioData.position.segmentHash))
+    {
+        outError = std::format ("No segment {} is in memory or on a mounted disk.", tokens[1]);
+        return false;
+    }
+
+    code      = pascalDebugger.FindCode (ioData.position.segment, ioData.position.segmentHash);
+    procedure = (code != nullptr) ? code->FindProcedure (ioData.position.procedure) : nullptr;
+
+    if (procedure == nullptr)
+    {
+        outError = std::format ("No segment {} with a procedure {} is in memory or on a mounted disk.", ioData.position.segment, ioData.position.procedure);
+        return false;
+    }
+
+    if (procedure->isAssembly || procedure->isDamaged)
+    {
+        outError = std::format ("Procedure {} of segment {} {}.", ioData.position.procedure, ioData.position.segment,
+                                procedure->isAssembly ? "is 6502 code, not p-code" : "is damaged");
+        return false;
+    }
+
+    ioData.position.segmentHash = code->hash;
+    ioData.segmentName          = pascalDebugger.GetSegmentName (ioData.position.segment, code->hash);
+    code->GetInstructions (ioData.position.procedure, ioData.code);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetStepUnit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetStepUnit (DebugSession & session, const Tokens & tokens, Reply & reply)
+{
+    constexpr size_t  kArguments = 2;
+    std::string       word       = (tokens.size() == kArguments) ? AppleWinText::ToUpper (tokens[1]) : std::string();
+    DebugCommand      command;
+
+
+
+    if (word != "6502" && word != "PCODE" && word != "LINE")
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "PASCAL STEP takes 6502, PCODE or LINE.");
+        return;
+    }
+
+    command.verb     = DebugVerb::SetSourceStepping;
+    command.stepUnit = (word == "PCODE") ? StepUnit::PCode
+                     : (word == "LINE")  ? StepUnit::SourceLine
+                     :                     StepUnit::Instruction;
+    command.count    = (*command.stepUnit == StepUnit::SourceLine) ? 1 : 0;
+
+    session.GetFiles().ExecuteSource (command, session.GetTarget().GetRegisters().pc, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::Write
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::Write (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    constexpr size_t  kArguments = 3;
+    Tokens            tokens     = AppleWinText::Split (command.text);
+    bool              isStack    = !tokens.empty() && AppleWinText::ToUpper (tokens[0]) == "STACK";
+
+
+
+    if (tokens.size() != kArguments)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        isStack ? "PASCAL STACK takes a word's index, 0 for the top, and its new value." : "PASCAL SET takes a register, IPC, SP, MP, BASE, SEG, JTAB, NP or KP, and its new value.");
+        return;
+    }
+
+    if (!session.GetPascal().Refresh())
+    {
+        reply.SetError (CommandStatus::NotAvailable, "no Pascal", s_kNoPascal);
+        return;
+    }
+
+    if (isStack)
+    {
+        SetStackWord (session, tokens, reply);
+    }
+    else
+    {
+        SetRegister (session, tokens, reply);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetRegister (DebugSession & session, const Tokens & tokens, Reply & reply)
+{
+    std::string                    name  = AppleWinText::ToUpper (tokens[1]);
+    std::optional<PascalRegister>  which;
+    Word                           value = 0;
+    std::string                    error;
+    PascalData                     data;
+
+
+
+    for (int i = 0; i < (int) PascalRegister::Count_; i++)
+    {
+        if (name == PascalMachine::GetName ((PascalRegister) i))
+        {
+            which = (PascalRegister) i;
+        }
+    }
+
+    if (!which.has_value())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} is not a p-machine register. They are IPC, SP, MP, BASE, SEG, JTAB, NP and KP.", tokens[1]));
+        return;
+    }
+
+    if (!AppleWinArgumentForms::TryEvaluate (tokens[2], session, value, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (!session.GetPascal().GetMachine().TrySetRegister (*which, value))
+    {
+        reply.SetError (CommandStatus::Error, "not written", std::format ("{} can't be set to ${:04X}.", name, value));
+        return;
+    }
+
+    data.part     = PascalData::Part::Registers;
+    data.view     = session.GetPascal().MakeView();
+    data.stepUnit = session.GetFiles().GetStepUnit();
+    reply.data    = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetStackWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetStackWord (DebugSession & session, const Tokens & tokens, Reply & reply)
+{
+    int          index = 0;
+    Word         value = 0;
+    std::string  error;
+    PascalData   data;
+
+
+
+    if (!TryParseNumber (tokens[1], index))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("{} is not a word's index.", tokens[1]));
+        return;
+    }
+
+    if (!AppleWinArgumentForms::TryEvaluate (tokens[2], session, value, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (!session.GetPascal().GetMachine().TrySetStackWord ((size_t) index, value))
+    {
+        reply.SetError (CommandStatus::Error, "not written", std::format ("The evaluation stack has no word {}.", index));
+        return;
+    }
+
+    data.part     = PascalData::Part::Stack;
+    data.view     = session.GetPascal().MakeView();
+    data.stepUnit = session.GetFiles().GetStepUnit();
+    reply.data    = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::SetBreakpoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalHandlers::SetBreakpoint (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    Breakpoint   made;
+    Breakpoint   entry;
+    std::string  error;
+    int          id = 0;
+
+
+
+    if (!TryMakeBreakpoint (session, command, made, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (!BreakpointHandlers::TryValidateCondition (session, command.expression, false, false, reply))
+    {
+        return;
+    }
+
+    id = session.GetBreakpoints().AddPascal (*made.pascalSpec);
+    session.GetBreakpoints().TrySetCondition (id, command.expression);
+    session.OnStopConditionsChanged();
+    session.GetBreakpoints().TryFind (id, entry);
+    reply.data = BreakpointSetData { BreakpointHandlers::MakeInfo (entry) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryMakeBreakpoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryMakeBreakpoint (DebugSession & session, const DebugCommand & definition, Breakpoint & outEntry, std::string & outError)
+{
+    static constexpr BreakpointKind  kKinds[] = { BreakpointKind::PascalCode, BreakpointKind::PascalLine, BreakpointKind::PascalChange, BreakpointKind::PascalError };
+    PascalBreakSpec                  spec     = definition.pascalSpec.value_or (PascalBreakSpec());
+
+
+
+    if (!definition.pascalSpec.has_value() || !TryResolve (session, spec, outError))
+    {
+        return false;
+    }
+
+    outEntry.kind      = kKinds[(int) spec.kind];
+    outEntry.pascalSpec    = spec;
+    outEntry.condition = definition.expression;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryResolve
+//
+//  The segment's number and hash are looked up now, so the breakpoint stops in
+//  that program only. A segment by number that is neither in memory nor on a
+//  mounted disk has no hash, and the breakpoint stops in any with the number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryResolve (DebugSession & session, PascalBreakSpec & ioSpec, std::string & outError)
+{
+    PascalDebugger                            & pascalDebugger = session.GetPascal();
+    std::shared_ptr<const PascalCodeSegment>    code;
+    const PascalCodeProcedure                 * procedure      = nullptr;
+
+
+
+    if (!ioSpec.hasPosition)
+    {
+        return true;
+    }
+
+    if (!ioSpec.segmentName.empty() && !pascalDebugger.TryFindSegment (ioSpec.segmentName, ioSpec.position.segment, ioSpec.position.segmentHash))
+    {
+        outError = std::format ("No segment {} is in memory or on a mounted disk.", ioSpec.segmentName);
+        return false;
+    }
+
+    ioSpec.segmentName.clear();
+
+    if (ioSpec.position.segmentHash.empty())
+    {
+        ioSpec.position.segmentHash = pascalDebugger.FindHash (ioSpec.position.segment);
+    }
+
+    if (ioSpec.position.segmentHash.empty())
+    {
+        return true;
+    }
+
+    code = pascalDebugger.FindCode (ioSpec.position.segment, ioSpec.position.segmentHash);
+
+    if (code == nullptr)
+    {
+        return true;
+    }
+
+    procedure = code->FindProcedure (ioSpec.position.procedure);
+
+    if (procedure == nullptr || procedure->isAssembly || procedure->isDamaged)
+    {
+        outError = std::format ("Segment {} has no p-code procedure {}.", ioSpec.position.segment, ioSpec.position.procedure);
+        return false;
+    }
+
+    if (ioSpec.position.offset >= (int) (procedure->end - procedure->enter))
+    {
+        outError = std::format ("Offset {} is past the end of procedure {}.", ioSpec.position.offset, ioSpec.position.procedure);
+        return false;
+    }
+
+    ioSpec.position.offset = code->GetInstructionAt (ioSpec.position.procedure, ioSpec.position.offset);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalHandlers::TryParseNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryParseNumber (const std::string & text, int & outValue)
+{
+    std::from_chars_result  result = std::from_chars (text.data(), text.data() + text.size(), outValue);
+
+
+
+    return !text.empty() && result.ec == std::errc() && result.ptr == text.data() + text.size() && outValue >= 0;
+}

@@ -255,8 +255,8 @@ int BreakpointDialogPanel::GetTextWidthPx (const DxuiLabel & label, const DxuiDp
 //
 //  BreakpointDialog::GetTypeRows
 //
-//  The types under headings: execution, memory accesses, BASIC's, then the
-//  machine's own. A memory address is ReadWrite here; its checks choose.
+//  The types under headings: execution, memory accesses, BASIC's, Pascal's,
+//  then the machine's own. A memory address is ReadWrite here; its checks choose.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -280,6 +280,10 @@ const std::vector<BreakpointDialog::TypeRow> & BreakpointDialog::GetTypeRows()
         { L"Line",                         Type::BasicLine           },
         { L"Variable change",              Type::BasicVariable       },
         { L"Errors",                       Type::BasicError          },
+        { L"Pascal",                       std::nullopt              },
+        { L"Procedure or line",            Type::PascalPlace         },
+        { L"Variable change",              Type::PascalChange        },
+        { L"Execution errors",             Type::PascalError         },
         { L"Hardware",                     std::nullopt              },
         { L"Disk event",                   Type::Disk                },
         { L"Video line",                   Type::VideoLine           },
@@ -356,8 +360,8 @@ std::wstring BreakpointDialog::GetTitle (Type type, std::optional<int> id)
         return std::format (L"{} breakpoint #{}: {}", heading, *id, rows[(size_t) row].label);
     }
 
-    //  BASIC is an acronym; the other headings are words.
-    if (!heading.empty() && heading != L"BASIC")
+    //  BASIC is an acronym and Pascal is a name; the other headings are words.
+    if (!heading.empty() && heading != L"BASIC" && heading != L"Pascal")
     {
         heading[0] = (wchar_t) towlower (heading[0]);
     }
@@ -730,7 +734,8 @@ BreakpointDialog::VisibleFields BreakpointDialog::GetVisibleFields (Type type)
     shown.file      = type == Type::SourceLine;
     shown.log       = type != Type::UnwrittenRead && type != Type::UnstableOpcode;
     shown.address   = type == Type::Execute || type == Type::SourceLine || isWatched || type == Type::Value || type == Type::BasicLine ||
-                      type == Type::BasicVariable || type == Type::VideoLine || type == Type::Beam;
+                      type == Type::BasicVariable || type == Type::VideoLine || type == Type::Beam || type == Type::PascalPlace ||
+                      type == Type::PascalChange || type == Type::PascalError;
 
     return shown;
 }
@@ -817,6 +822,11 @@ BreakpointDialog::Fields BreakpointDialog::GetFields (const BreakpointInfo & inf
         break;
     case Type::BasicVariable:
         fields.address = info.basicName;
+        break;
+    case Type::PascalPlace:
+    case Type::PascalChange:
+    case Type::PascalError:
+        fields.address = GetPascalAddress (info);
         break;
     case Type::VideoLine:
         fields.address = (info.last > info.address) ? std::format ("{:X}:{:X}", info.address, info.last) : std::format ("{:X}", info.address);
@@ -958,6 +968,38 @@ BreakpointDialog::Fields BreakpointDialog::GetDiskFields (const BreakpointInfo &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointDialog::GetPascalAddress
+//
+//  What the field had when the breakpoint was set. The hash of the segment is
+//  in it, so OK with no change sets the same breakpoint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDialog::GetPascalAddress (const BreakpointInfo & info)
+{
+    PascalBreakSpec  spec = info.pascalSpec.value_or (PascalBreakSpec());
+
+
+
+    if (spec.kind == PascalBreakSpec::Kind::Change)
+    {
+        return spec.expression;
+    }
+
+    if (spec.kind == PascalBreakSpec::Kind::Error)
+    {
+        return spec.error.has_value() ? std::to_string (*spec.error) : std::string();
+    }
+
+    return spec.Format();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointDialog::GetType
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -975,6 +1017,10 @@ BreakpointDialog::Type BreakpointDialog::GetType (const BreakpointInfo & info)
     case BreakpointKind::BasicLine:      return Type::BasicLine;
     case BreakpointKind::BasicVariable:  return Type::BasicVariable;
     case BreakpointKind::BasicError:     return Type::BasicError;
+    case BreakpointKind::PascalCode:
+    case BreakpointKind::PascalLine:     return Type::PascalPlace;
+    case BreakpointKind::PascalChange:   return Type::PascalChange;
+    case BreakpointKind::PascalError:    return Type::PascalError;
     case BreakpointKind::UnwrittenRead:  return Type::UnwrittenRead;
     case BreakpointKind::VideoLine:      return Type::VideoLine;
     case BreakpointKind::Beam:           return Type::Beam;
@@ -1051,6 +1097,21 @@ void BreakpointDialog::ShowFieldsForType()
         m_address.SetPlaceholder (L"A, B%, C$ or D(3)");
         break;
 
+    case Type::PascalPlace:
+        m_addressLabel.SetText   (L"Procedure or line");
+        m_address.SetPlaceholder (L"DEMO.3, DEMO.3+14 or DEMO.TEXT:12");
+        break;
+
+    case Type::PascalChange:
+        m_addressLabel.SetText   (L"Variable");
+        m_address.SetPlaceholder (L"COUNT, REC.NAME or A[3]");
+        break;
+
+    case Type::PascalError:
+        m_addressLabel.SetText   (L"Error number");
+        m_address.SetPlaceholder (L"Any error");
+        break;
+
     case Type::VideoLine:
         m_addressLabel.SetText   (L"Scanlines");
         m_address.SetPlaceholder (L"A hex scanline or range: 64 or 64:6B");
@@ -1094,7 +1155,7 @@ void BreakpointDialog::ShowFieldsForType()
 
     //  The fields the type can't do without are marked, as IsCheckedOnFocusLoss
     //  finds them.
-    m_addressLabel.SetRequired   (shown.address);
+    m_addressLabel.SetRequired   (shown.address && type != Type::PascalError);
     m_valueLabel.SetRequired     (shown.value);
     m_conditionLabel.SetRequired (type == Type::Condition);
 
@@ -1700,7 +1761,7 @@ std::wstring BreakpointDialog::GetTypeArticle (Type type)
 
     heading = (type == Type::Condition) ? L"condition" : (type == Type::Disk) ? L"disk" : heading;
 
-    if (!heading.empty() && heading != L"BASIC")
+    if (!heading.empty() && heading != L"BASIC" && heading != L"Pascal")
     {
         heading[0] = (wchar_t) towlower (heading[0]);
     }
@@ -1725,7 +1786,7 @@ std::wstring BreakpointDialog::GetTypeArticle (Type type)
 bool BreakpointDialog::IsCheckedOnFocusLoss (const Fields & fields)
 {
     VisibleFields  used         = GetVisibleFields (fields.type);
-    bool           isAddressOut = used.address && fields.address.empty();
+    bool           isAddressOut = used.address && fields.address.empty() && fields.type != Type::PascalError;
     bool           isValueOut   = used.value   && fields.value.empty();
     bool           isRuleOut    = fields.type == Type::Condition && fields.condition.empty();
 

@@ -10,6 +10,46 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerStatusText::GetStepText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetStepText (StepUnit unit)
+{
+    switch (unit)
+    {
+    case StepUnit::PCode:       return L"Step by p-code";
+    case StepUnit::SourceLine:  return L"Step by source line";
+    default:                    return L"Step by instruction";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetStepUnitName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DebuggerStatusText::GetStepUnitName (StepUnit unit)
+{
+    switch (unit)
+    {
+    case StepUnit::PCode:       return L"P-code instruction";
+    case StepUnit::SourceLine:  return L"Source line";
+    default:                    return L"6502 instruction";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerStatusText::GetSpeedText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -356,7 +396,8 @@ std::wstring DebuggerStatusText::GetReplayText (const ReplayProgress & progress,
 
 std::wstring DebuggerStatusText::GetStopText (StopReason reason, const std::string & describe)
 {
-    bool  isQuiet = reason == StopReason::Step || reason == StopReason::BasicStep || reason == StopReason::RunTo || reason == StopReason::Budget;
+    bool  isQuiet = reason == StopReason::Step || reason == StopReason::BasicStep || reason == StopReason::PascalStep ||
+                    reason == StopReason::RunTo || reason == StopReason::Budget;
 
 
 
