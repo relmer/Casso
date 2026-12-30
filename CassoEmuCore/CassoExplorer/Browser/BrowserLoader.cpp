@@ -680,6 +680,10 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
             m_parts.list.rows.back().typeText   = L"Apple II disk drive";
             m_parts.list.rows.back().shellOrder = (int) index + 1;
         }
+        else if (m_parts.list.rootChildren[index].kind == TreeNode::Kind::DriveTest)
+        {
+            m_parts.list.rows.back().typeText = L"Disk drive tests";
+        }
 
         //  A drive's tile has its name, its type and how full it is.
         if (m_parts.list.rootChildren[index].kind == TreeNode::Kind::Drive && m_parts.sources.shellIcons != nullptr)

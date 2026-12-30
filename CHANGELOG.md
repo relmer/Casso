@@ -17,8 +17,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
-- Add a drive test for 5.25-inch drives over CassoLink. Right-click CassoLink
-  or an Apple's drive and choose Drive test.
+- Add Casso Drive Test for 5.25-inch drives over CassoLink. Choose Drive Test
+  under CassoLink, or right-click an Apple's drive.
+  - Take a tour on an example computer, and read how each test works.
   - Run the full suite or a shorter quick suite on a scratch disk, or one test
     at a time: speed, read/write, stepper, and alignment. The speed test
     updates live while you turn the drive's speed screw.

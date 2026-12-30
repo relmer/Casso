@@ -85,6 +85,12 @@ public:
     //  Files the run under another drive.
     HRESULT      MoveRun        (const std::string & driveId, const std::string & runId, const std::string & toDriveId);
 
+    //  An example catalog and its runs in place of the saved ones, until
+    //  EndExample. Meanwhile no file is written or deleted.
+    void         StartExample   (DiagnosticCatalogData catalog, std::vector<DiagnosticRun> runs);
+    void         EndExample     ();
+    bool         IsExample      () const { return m_isExample; }
+
     static HRESULT  ToCatalogText   (const DiagnosticCatalogData & catalog, std::string & outText);
     static HRESULT  FromCatalogText (const std::string & text, DiagnosticCatalogData & outCatalog);
     static HRESULT  ToRunText       (const DiagnosticRun & run, std::string & outText);
@@ -129,7 +135,12 @@ private:
     HRESULT       FindRunFile        (const std::string & driveId, const std::string & runId, std::wstring & outPath);
     HRESULT       DeleteDriveRuns    (const std::string & driveId);
 
-    IFileSystem          & m_fs;
-    std::wstring           m_root;
-    DiagnosticCatalogData  m_catalog;
+    static void  SortNewestFirst (std::vector<DiagnosticRun> & ioRuns);
+
+    IFileSystem                 & m_fs;
+    std::wstring                  m_root;
+    DiagnosticCatalogData         m_catalog;
+    DiagnosticCatalogData         m_savedCatalog;           // the saved catalog, during an example
+    std::vector<DiagnosticRun>    m_exampleRuns;
+    bool                          m_isExample    = false;
 };

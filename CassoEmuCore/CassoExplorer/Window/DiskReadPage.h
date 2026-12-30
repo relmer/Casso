@@ -71,6 +71,9 @@ protected:
     //  What the test does, for the text before it starts.
     virtual std::wstring  GetIntroText () const = 0;
 
+    //  The id the test's report has.
+    virtual Byte          GetTestId    () const = 0;
+
     IDxuiControl  * TakeFocusTarget () override { return m_diskView.TakeFocusTarget(); }
 
     //  The state and the time in the status row.

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DiskReadPage.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 
 #include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
@@ -141,6 +142,7 @@ void DiskReadPage::CreateSettings()
     }
 
     m_intro = CreateLabel (text, DxuiTextRole::Muted);
+    CreateHelpLink (DriveTestHelp::GetTestSection (GetTestId()));
 }
 
 

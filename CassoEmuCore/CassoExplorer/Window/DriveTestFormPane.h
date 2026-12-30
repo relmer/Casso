@@ -51,6 +51,20 @@ public:
     static constexpr float  kButtonFontDip    = 13.0f;
     static constexpr float  kAverageEm        = 0.6f;
     static constexpr int    kButtonPadDip     = 16;
+    static constexpr int    kHelpInsetDip     = 6;
+    static constexpr int    kHelpHeightDip    = 24;
+    static constexpr int    kOutlineGapDip    = 8;
+
+    static constexpr const wchar_t  * kHelpLinkText = L"How this test works";
+
+    //  Opens the help page at the section for a test. A page with no such
+    //  function has no link to it.
+    using HelpFn = std::function<void (const std::string & section)>;
+
+    void  SetOnHelp       (HelpFn fn) { m_onHelp = std::move (fn); }
+
+    //  The part of the link that is in view; empty for none.
+    RECT  GetHelpLinkRect () const;
 
     //  Creates the page's panel in the host, hidden.
     void            Create             ();
@@ -58,6 +72,7 @@ public:
     void            Hide               () override;
     bool            IsShowing          () const override { return m_isVisible; }
     void            HandleFocusEntered (bool forward) override;
+    void            FocusOnOpen        () override;
     bool            HandleTabKey       (const DxuiKeyEvent & ev) override;
     bool            HandleKey          (const DxuiKeyEvent & ev) override;
     IDxuiControl  * GetFocusedControl  () const override;
@@ -95,6 +110,9 @@ public:
     int  GetTextHeightPx (const DxuiLabel & label, int widthPx) const;
 
     int  ToPx (int dip) const;
+
+    //  The part of a rectangle of the page that is in view.
+    RECT  ClipToPanel (const RECT & rect) const;
 
     //  The lines of a label's text; 0 for no text.
     static int  GetLineCount (const DxuiLabel & label);
@@ -141,9 +159,16 @@ protected:
     void  CreateHeader (const DriveHeaderModel & model, DriveTestHeader::RenameFn onRename, DriveTestHeader::ActionFn onLink);
     int   PlaceHeader  (int left, int right, int top);
 
+    //  Makes the link to a section of the help page, which isn't a Tab stop
+    //  until it is added. Nothing is made for an empty section. PlaceHelpLink
+    //  returns the top of what follows it.
+    void  CreateHelpLink (const std::string & section);
+    int   PlaceHelpLink  (int left, int top);
+
     IDriveTestHost                    & m_host;
     std::unique_ptr<DriveTestHeader>    m_header;
     DxuiScrollPanel                   * m_panel     = nullptr;
+    DxuiButton                        * m_helpLink  = nullptr;
     RECT                                m_content   = {};
     bool                                m_isVisible = false;
 
@@ -153,6 +178,7 @@ private:
     void         RestoreFocus (int index, const std::string & kind);
     static bool  IsUsable     (const IDxuiControl & control);
 
+    HelpFn                       m_onHelp;
     std::vector<IDxuiControl *>  m_stops;
     int                          m_focused          = -1;
     bool                         m_isRebuildPending = false;

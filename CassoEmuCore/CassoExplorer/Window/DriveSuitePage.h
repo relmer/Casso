@@ -122,7 +122,8 @@ private:
         DxuiLabel  * state  = nullptr;
     };
 
-    static const KindText &  GetKindText (DriveSuiteKind kind);
+    static const KindText &  GetKindText    (DriveSuiteKind kind);
+    static std::string       GetHelpSection (DriveSuiteKind kind);
 
     bool  IsSurface        () const { return m_suite.GetKind() == DriveSuiteKind::Surface; }
     bool  HasPasses        () const { return m_suite.GetKind() == DriveSuiteKind::Full; }

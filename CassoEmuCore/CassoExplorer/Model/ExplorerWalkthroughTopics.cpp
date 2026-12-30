@@ -158,6 +158,10 @@ static const Step  s_kCassoLinkSteps[] =
     { ExplorerArea::None, L"The CassoLink ProDOS virtual drive disk",
       L"Boot the CassoLink ProDOS virtual drive disk on the Apple, and two disk images on this PC appear on the Apple as ProDOS "
       L"drives, read and written over the CassoLink connection. Choose the two images in the connection's settings." },
+
+    { ExplorerArea::DriveTestNode, L"Drive Test",
+      L"If a disk doesn't read, Casso Drive Test helps you find out whether the problem is the disk or the drive. Choose Drive Test "
+      L"to open it or to take its tour." },
 };
 
 
@@ -198,6 +202,16 @@ static const Step  s_kStorageCardSteps[] =
 
 
 
+//  The tour is in the drive test window. This step is for a window that can't
+//  open it.
+static const Step  s_kDriveTestSteps[] =
+{
+    { ExplorerArea::DriveTestNode, L"Drive Test",
+      L"Casso Drive Test checks an Apple II's 5.25-inch drives and disks. Choose Drive Test, then Take the tour." },
+};
+
+
+
 static const ExplorerWalkthroughTopics::Topic  s_kTopics[] =
 {
     { ExplorerTopic::General,      "general",       L"&Casso Explorer",     s_kGeneralSteps     },
@@ -207,6 +221,7 @@ static const ExplorerWalkthroughTopics::Topic  s_kTopics[] =
     { ExplorerTopic::CassoLink,    "cassolink",     L"Casso&Link",          s_kCassoLinkSteps   },
     { ExplorerTopic::FullSend,     "full-send",     L"&Full Send",          s_kFullSendSteps    },
     { ExplorerTopic::StorageCards, "storage-cards", L"S&torage cards",      s_kStorageCardSteps },
+    { ExplorerTopic::DriveTest,    "drive-test",    L"D&rive Test",         s_kDriveTestSteps   },
 };
 
 

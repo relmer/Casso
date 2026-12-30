@@ -949,6 +949,13 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 #endif
     }
 
+    if (hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kDriveTestId)
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"Open Casso Drive &Test", [this]() { OpenDriveTest (std::string(), 0); });
+        m_context.menus.AddMenuCommand (items, L"&How the tests work",    [this]() { ShowHelp (ExplorerHelpTopic::DriveTest); });
+    }
+
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kCassoLinkRootId)
     {
         m_context.menus.AddMenuCommand (items, L"Get started with &CassoLink...",  [this]() { m_context.linkWizard.Open(); });
@@ -976,6 +983,68 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 
 void CassoLinkManager::OpenDriveTest (const std::string & name, int drive)
 {
+    if (TryCreateDriveTest())
+    {
+        m_driveTestWindow->ShowLink (name, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::OpenDriveTestDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::OpenDriveTestDrive (const std::string & driveId)
+{
+    if (TryCreateDriveTest())
+    {
+        m_driveTestWindow->ShowDrive (driveId);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::TryStartDriveTestTour
+//
+//  False when the drive test window can't be opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkManager::TryStartDriveTestTour()
+{
+    bool  isCreated = TryCreateDriveTest();
+
+
+
+    if (isCreated)
+    {
+        m_driveTestWindow->ShowTour();
+    }
+
+    return isCreated;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::TryCreateDriveTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkManager::TryCreateDriveTest()
+{
     IFileSystem  * fs = m_context.app.fs;
 
 
@@ -983,15 +1052,19 @@ void CassoLinkManager::OpenDriveTest (const std::string & name, int drive)
     if (m_driveTestWindow == nullptr && fs != nullptr)
     {
         m_driveTestWindow = DriveTestWindow::Open (m_context, m_context.window.GetHwnd(), *fs, m_context.app.baseDir);
+
+        if (m_driveTestWindow != nullptr)
+        {
+            m_driveTestWindow->SetOnResultsChanged ([this]() { m_context.listPane.GetDriveTestPage().Reload(); });
+        }
     }
 
-    if (m_driveTestWindow == nullptr)
+    if (m_driveTestWindow != nullptr)
     {
-        return;
+        SyncDriveTest();
     }
 
-    SyncDriveTest();
-    m_driveTestWindow->ShowLink (name, drive);
+    return m_driveTestWindow != nullptr;
 }
 
 
@@ -1138,11 +1211,11 @@ void CassoLinkManager::AddAdtProHelpRow (std::vector<DxuiPopupMenuItem> & items,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkManager::ShowHelp (ExplorerHelpTopic topic)
+void CassoLinkManager::ShowHelp (ExplorerHelpTopic topic, const std::string & section, HWND owner)
 {
     if (m_context.app.help != nullptr)
     {
-        m_context.app.help->ShowHelp (topic, m_context.window.GetHwnd(), m_context.theme);
+        m_context.app.help->ShowHelp (topic, section, (owner != nullptr) ? owner : m_context.window.GetHwnd(), m_context.theme);
     }
 }
 

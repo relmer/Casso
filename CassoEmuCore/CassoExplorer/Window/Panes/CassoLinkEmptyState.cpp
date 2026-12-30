@@ -433,14 +433,15 @@ void CassoLinkEmptyState::FocusButton (int index)
 void CassoLinkEmptyState::OpenLink (const std::string & url)
 {
     ExplorerHelpTopic  topic = ExplorerHelpTopic::CassoLink;
+    std::string        section;
 
 
 
-    if (ExplorerHelpTopics::TryParseLink (url, topic))
+    if (ExplorerHelpTopics::TryParseLink (url, topic, section))
     {
         if (m_context.app.help != nullptr)
         {
-            m_context.app.help->ShowHelp (topic, m_context.window.GetHwnd(), m_context.theme);
+            m_context.app.help->ShowHelp (topic, section, m_context.window.GetHwnd(), m_context.theme);
         }
     }
     else if (url.starts_with ("https://"))

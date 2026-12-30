@@ -991,8 +991,10 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    //  The CassoLink empty state's buttons are stops inside the list pane.
-    if (ev.vk == VK_TAB && !ev.ctrl && m_focus == ExplorerPane::List && m_context.listPane.GetLinkEmptyState().HandleTabKey (ev))
+    //  The buttons of the CassoLink empty state and of the Drive Test page are
+    //  stops inside the list pane.
+    if (ev.vk == VK_TAB && !ev.ctrl && m_focus == ExplorerPane::List
+        && (m_context.listPane.GetLinkEmptyState().HandleTabKey (ev) || m_context.listPane.GetDriveTestPage().HandleTabKey (ev)))
     {
         return true;
     }
@@ -1015,6 +1017,7 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         else if (next.kind == FocusStop::Kind::List)
         {
             m_context.listPane.GetLinkEmptyState().HandleFocusEntered (!ev.shift);
+            m_context.listPane.GetDriveTestPage().HandleFocusEntered  (!ev.shift);
         }
 
         return true;

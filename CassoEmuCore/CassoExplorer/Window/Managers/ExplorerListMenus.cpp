@@ -520,7 +520,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
         }
 
         //  A linked machine's or drive's rows, as its node in the tree has.
-        if (location.kind == Location::Kind::AppleDrive || (location.kind == Location::Kind::Root && location.path.starts_with (TreeModel::kLinkRootTag)))
+        if (location.kind == Location::Kind::AppleDrive || (location.kind == Location::Kind::Root && (location.path.starts_with (TreeModel::kLinkRootTag) || location.path == TreeModel::kDriveTestId)))
         {
             size_t  before = items.size();
 
@@ -535,7 +535,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group, std::vecto
 
     //  The open drive's whole disk, from the background of its list, as a
     //  disk with no catalog has no rows to right-click.
-    if (background && ((shown.kind == Location::Kind::Root && shown.path == TreeModel::kCassoLinkRootId) || (shown.kind == Location::Kind::AppleDrive && shown.innerPath.empty())))
+    if (background && ((shown.kind == Location::Kind::Root && (shown.path == TreeModel::kCassoLinkRootId || shown.path == TreeModel::kDriveTestId)) || (shown.kind == Location::Kind::AppleDrive && shown.innerPath.empty())))
     {
         m_context.cassoLinkManager.AddConnectionRows (items, true, shown);
         items.push_back (DxuiPopupMenuItem::ForSeparator());

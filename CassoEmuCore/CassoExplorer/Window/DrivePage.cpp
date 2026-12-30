@@ -619,3 +619,124 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::ShowTests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePage::ShowTests (bool isShown)
+{
+    if (m_panel != nullptr)
+    {
+        m_panel->SetScrollPosPx (isShown ? m_panel->GetMaxScrollPosPx() : 0);
+        Layout (m_content);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::GetSummaryRect
+//
+//  The page above the first group of buttons.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DrivePage::GetSummaryRect() const
+{
+    RECT  rect = {};
+
+
+
+    if (m_panel != nullptr && !m_groups.empty())
+    {
+        rect        = m_panel->GetBounds();
+        rect.bottom = GetGroupRect (m_groups.front()).top - ToPx (kSectionGapDip) / 2;
+    }
+
+    return ClipToPanel (rect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::GetTestsRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DrivePage::GetTestsRect() const
+{
+    RECT  rect  = {};
+    RECT  group = {};
+
+
+
+    for (const Group & each : m_groups)
+    {
+        group = GetGroupRect (each);
+        UnionRect (&rect, &rect, &group);
+    }
+
+    return ClipToPanel (rect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::GetDriveTestsRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DrivePage::GetDriveTestsRect() const
+{
+    return m_groups.empty() ? RECT {} : ClipToPanel (GetGroupRect (m_groups.front()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::GetGroupRect
+//
+//  With a margin around the controls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DrivePage::GetGroupRect (const Group & group) const
+{
+    RECT  rect  = group.heading->GetBounds();
+    RECT  other = {};
+    int   gap   = ToPx (kButtonGapDip);
+
+
+
+    for (const ButtonRow & row : group.rows)
+    {
+        for (const DxuiButton * button : row.buttons)
+        {
+            other = button->GetBounds();
+            UnionRect (&rect, &rect, &other);
+        }
+    }
+
+    InflateRect (&rect, gap, gap);
+
+    return rect;
+}
+
+
+
+
+

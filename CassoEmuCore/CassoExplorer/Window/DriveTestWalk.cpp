@@ -81,6 +81,7 @@ bool DriveTestWalk::IsPresent (DriveTestZone zone, const Parts & parts)
     {
         case DriveTestZone::Tree:   isPresent = true;                    break;
         case DriveTestZone::Back:   isPresent = parts.hasBack;           break;
+        case DriveTestZone::Tour:   isPresent = parts.hasTour;           break;
         case DriveTestZone::Export: isPresent = parts.hasExport;         break;
         case DriveTestZone::Page:   isPresent = parts.page != nullptr;   break;
     }

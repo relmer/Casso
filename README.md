@@ -374,10 +374,12 @@ whole: every nibble of every track, quarter tracks included, with the timing
 between them. It saves the disk as a WOZ image that boots in Casso the way the
 floppy boots on the Apple.
 
-**Is it the disk or the drive?** The drive test checks a real 5.25-inch drive's
+**Is it the disk or the drive?** Casso Drive Test checks a real 5.25-inch drive's
 speed, stepper, alignment, and writing, and the speed updates live while you turn
 the adjustment screw. The read test checks a disk without writing to it and lists
 the files that have errors. A recovery scan saves what it can from a failing disk.
+Choose Drive Test under CassoLink to open it, or to take a tour on an example
+computer first.
 
 <p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to a real Apple //c over a serial cable. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane: a DOS 3.3 disk in the internal drive and the CassoLink disk in drive 2. The DOS 3.3 disk is open, and HELLO, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>A real Apple //c's drives in the navigation pane, over a serial cable</sub></p>
 

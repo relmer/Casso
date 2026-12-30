@@ -155,6 +155,11 @@ void DriveTestAreaPane::CreateAreas()
     m_panel = m_settings;
     CreateSettings();
 
+    if (m_helpLink != nullptr)
+    {
+        AddStop (*m_helpLink);
+    }
+
     m_panel = m_results;
     CreateControls();
 
@@ -179,7 +184,8 @@ void DriveTestAreaPane::CreateAreas()
 //  DriveTestAreaPane::LayoutAreas
 //
 //  The settings and the action bar are as tall as their controls. The settings
-//  have at most half of the pane, and scroll past that.
+//  have at most half of the pane, and scroll past that. The link to the help page
+//  is under them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -214,7 +220,7 @@ void DriveTestAreaPane::LayoutAreas (const RECT & content, int left, int right)
     if (HasSettings())
     {
         m_panel   = m_settings;
-        settingsH = PlaceSettings (left, right, content.top + pad) - ToPx (kRowGapDip) + pad - content.top;
+        settingsH = PlaceHelpLink (left, PlaceSettings (left, right, content.top + pad)) - ToPx (kRowGapDip) + pad - content.top;
         settingsH = (std::min) (settingsH, (int) (rest.bottom - rest.top) / 2);
 
         m_settings->Layout     (RECT { content.left, content.top, content.right, content.top + settingsH }, scaler);

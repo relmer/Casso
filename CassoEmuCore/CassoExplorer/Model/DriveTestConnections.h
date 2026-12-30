@@ -68,6 +68,11 @@ public:
     //  the Apple reports positions only when it connects.
     void     UpdateDetected ();
 
+    //  No connections, for an example catalog in the store, until EndExample.
+    //  Then the ones from before are there again.
+    void     StartExample   ();
+    void     EndExample     ();
+
     std::set<std::string>          GetConnectedComputerIds () const;
 
     //  The connection of each connected computer, by the computer's id.
@@ -122,4 +127,6 @@ private:
     DiagnosticStore                     & m_store;
     std::map<std::string, Active>         m_active;
     std::map<std::string, std::string>    m_linkText;
+    std::map<std::string, Active>         m_savedActive;         // the connections, during an example
+    std::map<std::string, std::string>    m_savedLinkText;
 };

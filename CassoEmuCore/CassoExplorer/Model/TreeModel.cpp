@@ -536,6 +536,12 @@ TreeNode TreeModel::MakeRootNode (const std::wstring & id) const
         node.location  = Location::MakeRoot (id);
         node.canExpand = false;
     }
+    else if (id == kDriveTestId)
+    {
+        node.kind      = TreeNode::Kind::DriveTest;
+        node.location  = Location::MakeRoot (id);
+        node.canExpand = false;
+    }
     else if (id == Location::kRecycleBinId)
     {
         node.kind     = TreeNode::Kind::RecycleBinRoot;
@@ -809,6 +815,11 @@ std::wstring TreeModel::GetRootLabel (const std::wstring & id)
     if (id == kDemoDisksId)
     {
         return L"Demo disks";
+    }
+
+    if (id == kDriveTestId)
+    {
+        return L"Drive Test";
     }
 
     if (id == Location::kRecycleBinId)
@@ -2306,6 +2317,10 @@ HRESULT TreeModel::GetChildren (const std::wstring & id, std::vector<TreeNode> &
     {
         //  Nothing under it in the tree: the stock disks are in the list.
     }
+    else if (id == kDriveTestId)
+    {
+        //  Nothing under it in the tree: its page has the drives.
+    }
     else if (id == kThisPcRootId)
     {
         hr = ListRoot (false, outNodes);
@@ -2317,6 +2332,7 @@ HRESULT TreeModel::GetChildren (const std::wstring & id, std::vector<TreeNode> &
     else if (id == kCassoLinkRootId)
     {
         AppendLinkRoots (outNodes, false);
+        outNodes.push_back (MakeRootNode (kDriveTestId));
 
         if (!m_fullSendFolder.empty() && m_fs.DirectoryExists (m_fullSendFolder))
         {

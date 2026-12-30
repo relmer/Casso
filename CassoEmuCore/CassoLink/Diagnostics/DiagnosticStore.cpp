@@ -1135,6 +1135,8 @@ HRESULT DiagnosticStore::Save()
 
 
 
+    BAIL_OUT_IF (m_isExample, S_OK);
+
     hr = ToCatalogText (m_catalog, text);
     CHR (hr);
 
@@ -1393,6 +1395,8 @@ HRESULT DiagnosticStore::DeleteDriveRuns (const std::string & driveId)
     bool                       folderExists = m_fs.DirectoryExists (folder);
 
 
+
+    BAIL_OUT_IF (m_isExample, S_OK);
 
     if (folderExists)
     {
@@ -1770,6 +1774,7 @@ HRESULT DiagnosticStore::SaveRun (DiagnosticRun & run)
 
 
 
+    BAIL_OUT_IF (m_isExample, S_OK);
     CBREx (driveKnown, E_INVALIDARG);
 
     if (needsId)
@@ -1811,9 +1816,14 @@ HRESULT DiagnosticStore::ListRuns (const std::string & driveId, std::vector<Diag
     std::vector<std::wstring>   fileNames;
     std::vector<DiagnosticRun>  runs;
     size_t                      unreadable   = 0;
-    bool                        folderExists = m_fs.DirectoryExists (folder);
+    bool                        folderExists = !m_isExample && m_fs.DirectoryExists (folder);
 
 
+
+    if (m_isExample)
+    {
+        std::ranges::copy_if (m_exampleRuns, std::back_inserter (runs), [&driveId] (const DiagnosticRun & run) { return run.driveId == driveId; });
+    }
 
     if (folderExists)
     {
@@ -1855,10 +1865,7 @@ HRESULT DiagnosticStore::ListRuns (const std::string & driveId, std::vector<Diag
         }
     }
 
-    std::sort (runs.begin(), runs.end(), [] (const DiagnosticRun & a, const DiagnosticRun & b)
-    {
-        return a.timestamp != b.timestamp ? a.timestamp > b.timestamp : a.id > b.id;
-    });
+    SortNewestFirst (runs);
 
     outRuns       = std::move (runs);
     outUnreadable = unreadable;
@@ -1917,6 +1924,66 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiagnosticStore::SortNewestFirst
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiagnosticStore::SortNewestFirst (std::vector<DiagnosticRun> & ioRuns)
+{
+    std::ranges::sort (ioRuns, [] (const DiagnosticRun & a, const DiagnosticRun & b)
+    {
+        return a.timestamp != b.timestamp ? a.timestamp > b.timestamp : a.id > b.id;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::StartExample
+//
+//  Does nothing during an example, so the saved catalog isn't lost.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiagnosticStore::StartExample (DiagnosticCatalogData catalog, std::vector<DiagnosticRun> runs)
+{
+    if (!m_isExample)
+    {
+        m_isExample    = true;
+        m_savedCatalog = std::exchange (m_catalog, std::move (catalog));
+        m_exampleRuns  = std::move (runs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::EndExample
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiagnosticStore::EndExample()
+{
+    if (m_isExample)
+    {
+        m_isExample = false;
+        m_catalog   = std::exchange (m_savedCatalog, DiagnosticCatalogData());
+        m_exampleRuns.clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiagnosticStore::DeleteRun
 //
 //  Deletes the run's file. ERROR_NOT_FOUND for a drive or run that does not
@@ -1932,6 +1999,7 @@ HRESULT DiagnosticStore::DeleteRun (const std::string & driveId, const std::stri
 
 
 
+    BAIL_OUT_IF (m_isExample, S_OK);
     CBREx (driveKnown, kNotFound);
 
     hr = FindRunFile (driveId, runId, path);
@@ -1970,6 +2038,7 @@ HRESULT DiagnosticStore::MoveRun (const std::string & driveId, const std::string
 
 
 
+    BAIL_OUT_IF (m_isExample, S_OK);
     CBREx (drivesKnown, kNotFound);
     CBREx (isOther,     E_INVALIDARG);
 

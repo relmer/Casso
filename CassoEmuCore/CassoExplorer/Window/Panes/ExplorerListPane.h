@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerListColumns.h"
 #include "CassoExplorer/Window/Panes/ExplorerListBars.h"
 #include "CassoExplorer/Window/Panes/CassoLinkEmptyState.h"
+#include "CassoExplorer/Window/Panes/DriveTestHomePage.h"
 #include "CassoExplorer/Window/Managers/ExplorerListMenus.h"
 #include "CassoExplorer/Model/RefreshAnchor.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
@@ -57,6 +58,7 @@ public:
     ExplorerListMenus                      & GetMenus                () { return m_menus; }
     ExplorerListBars                       & GetBars                 () { return m_bars; }
     CassoLinkEmptyState                    & GetLinkEmptyState       () { return m_linkEmpty; }
+    DriveTestHomePage                      & GetDriveTestPage        () { return m_driveTest; }
     void                                     FillList                ();
     void                                     SetListSelection        (std::vector<int> rows);
     void                                     OnSelectionChanged      ();
@@ -135,7 +137,7 @@ public:
     bool  HandleMessageMouse          (const DxuiMouseEvent & ev);
     bool  HandleCharKey               (const DxuiKeyEvent & ev);
     bool  HandleShortcutKey           (const DxuiKeyEvent & ev);
-    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_linkEmpty.HandleKey (ev) || m_list->OnKey (ev); }
+    bool  HandleKey                   (const DxuiKeyEvent & ev) { return m_linkEmpty.HandleKey (ev) || m_driveTest.HandleKey (ev) || m_list->OnKey (ev); }
     void  HandleFocusChanged          (bool focused) { m_list->OnFocusChanged (focused); }
 
 private:
@@ -205,4 +207,5 @@ private:
     ExplorerListMenus          m_menus         { *this, m_context };
     ExplorerListBars           m_bars          { m_context };
     CassoLinkEmptyState        m_linkEmpty     { m_context };
+    DriveTestHomePage          m_driveTest     { m_context };
 };

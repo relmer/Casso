@@ -4,7 +4,9 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/DiskOperations.h"
+#include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
 #include "CassoExplorer/Model/TreeModel.h"
@@ -234,7 +236,7 @@ void DriveTestPage::ShowTest (DriveTestKind kind)
 
     SetKind (kind);
     Rebuild();
-    HandleFocusEntered (true);
+    FocusOnOpen();
 }
 
 
@@ -336,6 +338,7 @@ void DriveTestPage::UpdateTimes()
 void DriveTestPage::CreateSettings()
 {
     m_intro = CreateLabel (GetRun().model.GetIntroText (m_kind), DxuiTextRole::Muted);
+    CreateHelpLink (DriveTestHelp::GetTestSection (DriveRunBuilder::GetTestId (m_kind)));
 
     m_view->CreateSettings();
 }

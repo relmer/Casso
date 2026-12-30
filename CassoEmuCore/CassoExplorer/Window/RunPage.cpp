@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/RunPage.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Window/DiskImageSaver.h"
 #include "CassoExplorer/Window/DriveAlignmentChart.h"
@@ -31,6 +32,35 @@ RunPage::RunPage (IDriveTestHost & host, DriveTestServices & services)
                                                      [this]() { RequestRebuild(); },
                                                      [this]() { Layout (m_content); } })
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::GetGridRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT RunPage::GetGridRect() const
+{
+    RECT  rect = {};
+
+
+
+    for (const SectionView & view : m_sections)
+    {
+        if (view.grid != nullptr)
+        {
+            rect = view.grid->GetBounds();
+            InflateRect (&rect, ToPx (kOutlineGapDip), ToPx (kOutlineGapDip));
+            break;
+        }
+    }
+
+    return ClipToPanel (rect);
 }
 
 
@@ -108,6 +138,13 @@ void RunPage::CreateControls()
 
     m_header->GetPencil()->SetVisible (false);
     m_header->GetPencil()->SetEnabled (false);
+
+    CreateHelpLink (DriveTestHelp::GetRunSection (*run));
+
+    if (m_helpLink != nullptr)
+    {
+        AddStop (*m_helpLink);
+    }
 
     m_disk.Set (m_services.store->GetCatalog(), *run, DiskDiagnosis::Build (runs));
 
@@ -802,7 +839,14 @@ void RunPage::PlaceControls (int left, int right, int top)
         return;
     }
 
-    top = PlaceHeader (left, right, top) + gap;
+    top = PlaceHeader (left, right, top);
+
+    if (m_helpLink != nullptr)
+    {
+        top = PlaceHelpLink (left, top + ToPx (kRowGapDip)) - ToPx (kRowGapDip);
+    }
+
+    top += gap;
 
     if (m_diskView.heading != nullptr)
     {

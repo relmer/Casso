@@ -124,6 +124,7 @@ public:
 
 
 
+        page.SetOnHelp ([] (const std::string &) {});
         OpenDriveTest (rig, page);
 
         for (DriveTestKind kind : { DriveTestKind::Speed, DriveTestKind::Verify, DriveTestKind::Stepper, DriveTestKind::Alignment, DriveTestKind::Capture })

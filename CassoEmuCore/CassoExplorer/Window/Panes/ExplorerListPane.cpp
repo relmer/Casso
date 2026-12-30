@@ -107,6 +107,7 @@ void ExplorerListPane::Create()
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
 
     m_linkEmpty.Create();
+    m_driveTest.Create();
 
     //  The row the list is scrolled to is saved with a location left, for Back.
     m_context.browser.GetBrowserModel().SetTopRowSource ([this]() { return m_list->GetTopRow(); });
@@ -418,6 +419,7 @@ void ExplorerListPane::Layout (const RECT & rect)
     m_list->Layout        (listRect, m_context.scaler);
     m_listMessage->Layout (GetListMessageRect(), m_context.scaler);
     m_linkEmpty.Layout    (listRect);
+    m_driveTest.Layout    (listRect);
 }
 
 
@@ -1225,11 +1227,12 @@ void ExplorerListPane::SetDarkSurface (bool isDark)
 
 void ExplorerListPane::FillList()
 {
-    const BrowserModel                            & model     = m_context.browser.GetBrowserModel();
-    std::wstring                                    message   = m_context.browser.GetListError();
-    size_t                                          count     = m_context.browser.GetRows().size();
-    bool                                            changed   = false;
-    bool                                            linkEmpty = false;
+    const BrowserModel  & model       = m_context.browser.GetBrowserModel();
+    std::wstring          message     = m_context.browser.GetListError();
+    size_t                count       = m_context.browser.GetRows().size();
+    bool                  changed     = false;
+    bool                  linkEmpty   = false;
+    bool                  isDriveTest = false;
 
 
 
@@ -1445,12 +1448,14 @@ void ExplorerListPane::FillList()
         Layout (m_paneRect);
     }
 
+    isDriveTest = message.empty() && DriveTestHomePage::IsDriveTest (m_context.browser.GetLocation());
+
     //  An empty search's message is File Explorer's, at the top of the list;
     //  any other empty location's is centered in the pane. Until a search
     //  finds its first match or ends, the message is that it is searching.
     m_listMessageTop = false;
 
-    if (message.empty() && m_context.browser.GetRows().empty() && m_context.browser.GetLocation().kind != Location::Kind::None)
+    if (message.empty() && !isDriveTest && m_context.browser.GetRows().empty() && m_context.browser.GetLocation().kind != Location::Kind::None)
     {
         m_listMessageTop = SearchQuery::IsId (m_context.browser.GetLocation().path);
         message                   = m_listMessageTop ? std::wstring (m_context.browser.IsSearchRunning() ? kSearching : kNoSearchMatches) : GetEmptyLocationMessage (m_context.browser.GetLocation().kind);
@@ -1464,8 +1469,9 @@ void ExplorerListPane::FillList()
 
     m_listMessage->SetText (message);
     m_listMessage->SetVisible (!message.empty());
-    m_list->SetVisible (message.empty() && !linkEmpty);
+    m_list->SetVisible (message.empty() && !linkEmpty && !isDriveTest);
     m_linkEmpty.SetVisible (linkEmpty);
+    m_driveTest.SetVisible (isDriveTest);
 
     m_context.linkListActions.FillListAction (!message.empty());
 
@@ -2153,7 +2159,7 @@ LPCWSTR ExplorerListPane::GetCursorForPoint (POINT clientPx) const
 //  ExplorerListPane::Tick
 //
 //  Returns whether a scrollbar, the header or a group is moving, or the
-//  CassoLink empty state is animating.
+//  CassoLink empty state is animating, or the Drive Test page is being measured.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2162,7 +2168,8 @@ bool ExplorerListPane::Tick (int64_t nowMs)
     int  moved = (int) m_list->TickScrollbars (nowMs)
                | (int) m_list->IsHeaderSliding (nowMs)
                | (int) m_list->IsGroupSliding()
-               | (int) m_linkEmpty.Tick (nowMs);
+               | (int) m_linkEmpty.Tick (nowMs)
+               | (int) m_driveTest.Tick (nowMs);
 
 
 

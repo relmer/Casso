@@ -250,3 +250,19 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Each drive formats a scratch disk, and the other drive reads it. Use this to check alignment when you don't have a commercial disk.` | CrossCheckPage.cpp | approved 2026-12-30 |
 | `Erases the disk in the "{}" drive`, on the cross-check page | CrossCheckPage.cpp | awaiting approval |
 | `Move the disk to the "{}" drive, with the same side up, then choose Continue.` | CrossCheck.cpp | awaiting approval |
+
+## Drive Test page, tour, and help
+
+| String | File | Status |
+|---|---|---|
+| `Drive Test`, the node under CassoLink | TreeModel.cpp | awaiting approval |
+| `Open Casso Drive Test`, `Take the tour`, `How the tests work`, `Tested drives`, `Drives are listed here after their first test.` | DriveTestHomePage.h | awaiting approval |
+| `Last test {date}` | DriveTestHomeList.cpp | awaiting approval |
+| The two paragraphs on the page that start `Casso Drive Test checks the 5.25-inch drives` and `You need a CassoLink connection` | DriveTestHomePage.cpp | awaiting approval |
+| `Tour`, the button at the top of the window | DriveTestWindow.cpp | awaiting approval |
+| `The tour can't start while a test is running. Try again when the test ends.` | DriveTestWindow.cpp | awaiting approval |
+| `How this test works` | DriveTestFormPane.h | awaiting approval |
+| `Example Apple //c`, `Example disk` | DriveTestExample.h | awaiting approval |
+| The nine steps of the tour | DriveTestWalkthrough.cpp | awaiting approval |
+| The Drive Test step of the CassoLink walkthrough, and `Drive Test` under Walkthroughs | ExplorerWalkthroughTopics.cpp | awaiting approval |
+| The Casso Drive Test help page | DriveTestHelp.cpp | awaiting approval |

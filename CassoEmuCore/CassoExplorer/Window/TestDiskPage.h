@@ -48,6 +48,10 @@ public:
     const DiskPageModel  & GetModel      () const { return m_model; }
     DxuiButton           * GetReadButton () const { return m_read; }
 
+    //  The part of the first picture of the disk that is in view; empty for
+    //  none.
+    RECT  GetPictureRect () const;
+
 protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;

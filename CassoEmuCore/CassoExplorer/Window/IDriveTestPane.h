@@ -32,6 +32,9 @@ public:
     virtual void            ClearFocus         ()                             = 0;
     virtual void            FocusAtPoint       (POINT point)                  = 0;
 
+    //  Focuses the control to start with, when the page opens.
+    virtual void            FocusOnOpen        ()                             { HandleFocusEntered (true); }
+
     //  Applies a change requested while one of the page's controls was
     //  handling input, since the change would destroy that control inside its
     //  handler.

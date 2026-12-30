@@ -68,6 +68,10 @@ public:
     const RunPageModel  & GetModel     () const { return m_model; }
     const RunDiskModel  & GetDiskModel () const { return m_disk; }
 
+    //  The part of the run's first grid of sectors that is in view; empty for
+    //  none.
+    RECT  GetGridRect  () const;
+
     bool  HandleKey    (const DxuiKeyEvent & ev) override;
     bool  BeginRename  () override { return false; }
 

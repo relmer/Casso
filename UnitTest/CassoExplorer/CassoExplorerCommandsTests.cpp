@@ -68,7 +68,7 @@ public:
         }
 
         Assert::AreEqual (topics.size(), dispatched.size());
-        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::StorageCards, dispatched.back());
+        Assert::AreEqual ((int) CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::DriveTest, dispatched.back());
         Assert::IsFalse  (CassoExplorerCommands::IsAllowedInPicker (CassoExplorerCommands::kWalkthroughs, false));
     }
 

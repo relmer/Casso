@@ -729,15 +729,15 @@ void ExplorerTreePane::RevealLocationInTree()
         return;
     }
 
-    //  A root is a node of its own. A CassoLink connection or one of its
-    //  drives is under CassoLink at the top of the tree, which is opened down
-    //  to it, or else under This PC. A node at the location that is on
-    //  screen stays highlighted, as one just clicked is; one off screen, as
-    //  one restored with the window can be, gives way to the top's.
+    //  A root has a node. A CassoLink connection, one of its drives, or Drive
+    //  Test is under CassoLink at the top of the tree, which is opened down to
+    //  it, or else under This PC. A node at the location that is on screen
+    //  stays highlighted, as one just clicked is; one off screen, as one
+    //  restored with the window can be, gives way to the top's.
     if (location.kind == Location::Kind::Root)
     {
         std::wstring  top     = std::wstring (TreeModel::kLinkCopyTag) + location.path;
-        bool          isLink  = TreeModel::TryParseLinkId (location.path, link, slot, drive);
+        bool          isLink  = TreeModel::TryParseLinkId (location.path, link, slot, drive) || location.path == TreeModel::kDriveTestId;
         int           shown   = m_tree->GetHighlight();
         bool          keep    = TreeModel::StripLinkCopy (current) == location.path && shown >= m_tree->GetTopRow() && shown < m_tree->GetTopRow() + m_tree->GetRowCap();
 

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveSuitePage.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/TreeModel.h"
@@ -422,6 +423,8 @@ void DriveSuitePage::CreateSettings()
         }
     }
 
+    CreateHelpLink (GetHelpSection (m_suite.GetKind()));
+
     if (HasPasses())
     {
         m_passesLabel = CreateLabel (L"Passes of each pattern");
@@ -450,6 +453,32 @@ void DriveSuitePage::CreateSettings()
     }
 
     m_leave.Create ([this]() -> DriveTestPageModel & { return m_suite.GetOptions(); }, [this]() { ApplyModel(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuitePage::GetHelpSection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveSuitePage::GetHelpSection (DriveSuiteKind kind)
+{
+    std::string  section;
+
+
+
+    switch (kind)
+    {
+        case DriveSuiteKind::Full:    section = DriveTestHelp::kFullSuiteSection;                     break;
+        case DriveSuiteKind::Quick:   section = DriveTestHelp::kQuickSuiteSection;                    break;
+        case DriveSuiteKind::Surface: section = DriveTestHelp::GetTestSection (SurfaceTest::kTestId); break;
+    }
+
+    return section;
 }
 
 

@@ -58,6 +58,13 @@ public:
     //  connection's computer selected, or its drive `drive` when that is
     //  above 0.
     void          OpenDriveTest           (const std::string & name, int drive);
+
+    //  The drive test window with a drive of its catalog selected, and with its
+    //  tour started.
+    void          OpenDriveTestDrive      (const std::string & driveId);
+    bool          TryStartDriveTestTour   ();
+
+    void          ShowHelp                (ExplorerHelpTopic topic, const std::string & section = std::string(), HWND owner = nullptr);
     bool          IsSerialConnection      (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
     bool          CanBootstrapConnection  (const std::string & name) const;
@@ -117,7 +124,6 @@ private:
     void  AddBootstrapRow      (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  AddSaveDiskRow       (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  AddAdtProHelpRow     (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
-    void  ShowHelp             (ExplorerHelpTopic topic);
     void  AddSiderReportRow    (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  RunSiderReport       (const std::string & name);
     void  AddSubmenu           (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::vector<DxuiPopupMenuItem> children);
@@ -151,4 +157,7 @@ private:
     std::unique_ptr<DriveTestWindow>  m_driveTestWindow;
 
     void  SyncDriveTest();
+
+    //  Creates the window when it isn't there yet. False when it can't be.
+    bool  TryCreateDriveTest();
 };

@@ -21,7 +21,8 @@
 //
 //  CreateControls and PlaceControls are for the results. GetPanel is the panel
 //  of the area being created or placed, so a page makes its settings in the
-//  same way. Tab visits the settings, the results, then the action bar.
+//  same way. Tab visits the settings, the link to the help page, the results, then
+//  the action bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -66,6 +66,15 @@ public:
 
     void  Rename (const std::wstring & label);
 
+    //  Scrolls to the buttons that start tests, or to the top.
+    void  ShowTests         (bool isShown);
+
+    //  The parts of the page in view: its header and tiles, every button that
+    //  starts a test, and the buttons that test the drive.
+    RECT  GetSummaryRect    () const;
+    RECT  GetTestsRect      () const;
+    RECT  GetDriveTestsRect () const;
+
 protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;
@@ -102,6 +111,7 @@ private:
     Group         CreateGroup        (const std::wstring & heading, DriveButtonGroup kind);
     ButtonRow     CreateRow          (DriveButtonGroup kind, bool isErasing);
     void          RunLater           (const CheckFn & fn, DriveCheck check);
+    RECT          GetGroupRect       (const Group & group) const;
     int           PlaceTiles         (int left, int right, int top);
     int           PlaceTile          (const Tile & tile, int left, int right, int top, int height);
     int           PlaceGroup         (const Group & group, int left, int right, int top);

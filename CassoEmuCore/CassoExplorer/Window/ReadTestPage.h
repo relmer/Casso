@@ -64,6 +64,7 @@ protected:
     bool          HasSettings    () const override { return m_run.GetState() == ReadTestRun::State::Setup; }
     void          CreateControls () override;
     std::wstring  GetIntroText   () const override;
+    Byte          GetTestId      () const override { return ReadTestData::kTestId; }
     void          ApplyStatus    () override;
 
 private:

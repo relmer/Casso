@@ -16,6 +16,7 @@
 #include "CassoExplorer/Window/DriveSuitePage.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
+#include "CassoExplorer/Window/DriveTestTour.h"
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
@@ -41,8 +42,10 @@ struct ExplorerContext;
 //  it. A test the drive's page starts opens the
 //  drive's DriveTestPage in the page area, under a Back button.
 //
-//  A strip above the page has the Back button of a test at its left and the
-//  Export report button at its right. Export report writes the health report
+//  A strip above the page has the Back button of a test at its left, and the
+//  Tour and Export report buttons at its right. Tour opens DriveTestTour, which
+//  also opens the first time the window does. It has every key and mouse event
+//  while it is open, and the connections' changes are applied after it closes. Export report writes the health report
 //  of the selected drive, or of the drive of the selected run, and is enabled
 //  for those nodes only. Ctrl+Shift+E presses it.
 //
@@ -63,8 +66,8 @@ struct ExplorerContext;
 //  node it affected.
 //
 //  Its close button hides it, so a test that is running goes on. Tab moves
-//  through the tree, the Back button, the Export report button, and then the
-//  page's controls, and wraps. DriveTestWalk has the order. F6 moves
+//  through the tree, the Back button, the Tour button, the Export report
+//  button, and then the page's controls, and wraps. DriveTestWalk has the order. F6 moves
 //  between the tree and the page, Enter on a tree row moves into its page,
 //  and Alt+Left or the Back button returns from a test to its drive. Escape
 //  hides the window. For kAnimateMs after each input or change, a timer
@@ -88,6 +91,7 @@ public:
     static constexpr float kPageTint        = 0.035f;
     static constexpr int   kBackWidthDip    = 80;
     static constexpr int   kExportWidthDip  = 112;
+    static constexpr int   kTourWidthDip    = 64;
     static constexpr UINT  kFrameMs         = 16;
     static constexpr int   kAnimateMs       = 500;
     static constexpr UINT  kClockMs         = 1000;
@@ -113,6 +117,13 @@ public:
     void  ShowDrive    (const std::string & driveId);
     void  ShowLink     (const std::string & link, int drive);
 
+    //  Puts the window on screen with the tour open. A message is shown instead
+    //  while a test is running.
+    void  ShowTour     ();
+
+    //  Called when the drives or their saved runs may have changed.
+    void  SetOnResultsChanged (std::function<void ()> fn) { m_onResultsChanged = std::move (fn); }
+
     //  The tests' readings and ends taken from the links' threads.
     void  Refresh ();
 
@@ -130,6 +141,7 @@ public:
 protected:
     void  OnCreate          () override;
     void  SetAppCaptionIcon (HINSTANCE instance);
+    void  OnWindowClose     () override;
     void  OnWindowDestroy   () override;
 
 private:
@@ -148,6 +160,11 @@ private:
     static void  CALLBACK  OnMotionTimer  (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
 
     void  Present          ();
+    void  OpenTour         ();
+    void  SetTourAside     ();
+    void  ShowTourStep     (const std::wstring & nodeId, DriveTestTourArea area);
+    void  EndTour          (const std::wstring & nodeId);
+    RECT  GetTourRect      (DriveTestTourArea area) const;
     void  LoadRuns         ();
     void  RefreshTree      (bool reloadRuns);
     void  ShowNode         (const std::wstring & nodeId);
@@ -252,9 +269,11 @@ private:
     DiskChooser             m_chooser;
     DiskImageSaver          m_imageSaver;
     DriveTestTreeEditor     m_editor;
+    DriveTestTour           m_tour;
 
     DxuiTreeView         * m_tree           = nullptr;
     DxuiButton           * m_back           = nullptr;
+    DxuiButton           * m_tourButton     = nullptr;
     DxuiButton           * m_export         = nullptr;
     DxuiLabel            * m_title          = nullptr;
 
@@ -267,6 +286,12 @@ private:
     std::map<std::string, std::string>  m_testDrives;
 
     std::vector<RunningTest>  m_running;
+
+    //  The tree from before the tour, and the connections that changed during
+    //  it.
+    std::vector<DxuiTreeNode>                      m_savedNodes;
+    std::optional<std::vector<DriveTestLinkInfo>>  m_savedLinks;
+    std::function<void ()>                         m_onResultsChanged;
 
     RECT                   m_boundsPx       = {};
     RECT                   m_pageRect       = {};

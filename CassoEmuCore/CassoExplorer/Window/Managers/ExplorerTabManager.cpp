@@ -592,7 +592,14 @@ void ExplorerTabManager::FillTabs()
         switch (location.kind)
         {
             case Location::Kind::None:          tab.icon = m_context.shellIcons.GetForPath (IShellItemVerbs::kHomeTreeId, true); break;
-            case Location::Kind::Root:          tab.icon = m_context.shellIcons.GetForKind ((location.path == TreeModel::kCassoRootId) ? IShellIcons::Kind::Casso : (location.path == TreeModel::kCassoLinkRootId || location.path.starts_with (TreeModel::kLinkRootTag)) ? IShellIcons::Kind::AppleMachine : IShellIcons::Kind::ThisPc); break;
+            case Location::Kind::Root:
+                tab.icon = m_context.shellIcons.GetForKind ((location.path == TreeModel::kCassoRootId)                ? IShellIcons::Kind::Casso
+                                                          : (location.path == TreeModel::kDriveTestId)                ? IShellIcons::Kind::DiskReads
+                                                          : (location.path == TreeModel::kCassoLinkRootId
+                                                             || location.path.starts_with (TreeModel::kLinkRootTag)) ? IShellIcons::Kind::AppleMachine
+                                                                                                                      : IShellIcons::Kind::ThisPc);
+                break;
+
             case Location::Kind::RecycleBin:    tab.icon = m_context.shellIcons.GetForKind (IShellIcons::Kind::RecycleBin); break;
             case Location::Kind::DiskDirectory: tab.icon = m_context.shellIcons.GetForKind (IShellIcons::Kind::Folder); break;
             case Location::Kind::DiskImage:     tab.icon = m_context.shellIcons.GetForPath (location.path, false);     break;

@@ -13,8 +13,8 @@
 //  DriveTestZone
 //
 //  The parts of the drive test window the keyboard is in, in the order Tab
-//  visits them: the tree, the Back button of a test, the Export report
-//  button, and the visible page.
+//  visits them: the tree, the Back button of a test, the Tour button, the
+//  Export report button, and the visible page.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -22,6 +22,7 @@ enum class DriveTestZone : Byte
 {
     Tree,
     Back,
+    Tour,
     Export,
     Page
 };
@@ -36,7 +37,7 @@ enum class DriveTestZone : Byte
 //
 //  Where Tab and Shift+Tab move the keyboard in the drive test window. The
 //  walk is circular. A zone that is not there is left out: Back is there
-//  while a test is open, Export is there while it is enabled, and the page is
+//  while a test is open, Tour is there when the window has it, Export is there while it is enabled, and the page is
 //  there when it has a control to focus. The tree is always there, so the
 //  keyboard is always in a zone that has a control.
 //
@@ -55,6 +56,7 @@ public:
         bool              hasBack   = false;
         bool              hasExport = false;
         IDriveTestPane  * page      = nullptr;
+        bool              hasTour   = false;
     };
 
     //  The zone the keyboard is in after the key, which is Tab or Shift+Tab.
@@ -62,7 +64,7 @@ public:
     static DriveTestZone  Move (DriveTestZone from, const DxuiKeyEvent & ev, const Parts & parts);
 
 private:
-    static constexpr int  kZoneCount = 4;
+    static constexpr int  kZoneCount = 5;
 
     static DriveTestZone  GetNext   (DriveTestZone from, bool isBackward, const Parts & parts);
     static bool           IsPresent (DriveTestZone zone, const Parts & parts);

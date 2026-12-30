@@ -418,7 +418,7 @@ bool ExplorerAddressBar::HandleFindBoxMouse (const DxuiMouseEvent & ev)
             {
                 if (m_context.app.help != nullptr)
                 {
-                    m_context.app.help->ShowHelp (ExplorerHelpTopic::Search, m_context.window.GetHwnd(), m_context.theme);
+                    m_context.app.help->ShowHelp (ExplorerHelpTopic::Search, std::string(), m_context.window.GetHwnd(), m_context.theme);
                 }
             });
         }

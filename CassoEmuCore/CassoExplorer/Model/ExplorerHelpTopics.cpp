@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 
 
 
@@ -156,6 +157,7 @@ static const ExplorerHelpTopics::Topic  s_kTopics[] =
     { ExplorerHelpTopic::Search,    "search",    L"Search",                     s_kSearchHelp    },
     { ExplorerHelpTopic::CassoLink, "cassolink", L"CassoLink",                  s_kCassoLinkHelp },
     { ExplorerHelpTopic::AdtPro,    "adtpro",    L"ADTPro-compatible servers",  s_kAdtProHelp    },
+    { ExplorerHelpTopic::DriveTest, "drivetest", L"Casso Drive Test",           DriveTestHelp::GetMarkdown() },
 };
 
 
@@ -208,13 +210,15 @@ const ExplorerHelpTopics::Topic & ExplorerHelpTopics::GetTopic (ExplorerHelpTopi
 //
 //  ExplorerHelpTopics::TryParseLink
 //
-//  The topic of a "help:" link; false for any other link.
+//  The topic of a "help:" link, and the key of its heading, which is empty for a
+//  link to the page; false for any other link.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerHelpTopics::TryParseLink (std::string_view url, ExplorerHelpTopic & outId)
+bool ExplorerHelpTopics::TryParseLink (std::string_view url, ExplorerHelpTopic & outId, std::string & outSection)
 {
-    bool  found = false;
+    size_t  hash  = url.find ('#');
+    bool    found = false;
 
 
 
@@ -222,10 +226,11 @@ bool ExplorerHelpTopics::TryParseLink (std::string_view url, ExplorerHelpTopic &
     {
         for (const Topic & topic : s_kTopics)
         {
-            if (url.substr (kLinkScheme.size()) == topic.key)
+            if (url.substr (kLinkScheme.size(), (hash == std::string_view::npos) ? hash : hash - kLinkScheme.size()) == topic.key)
             {
-                outId = topic.id;
-                found = true;
+                outId      = topic.id;
+                outSection = (hash == std::string_view::npos) ? std::string() : std::string (url.substr (hash + 1));
+                found      = true;
             }
         }
     }

@@ -5,8 +5,11 @@
 #include "CassoExplorer/Model/DriveReportExport.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveVerification.h"
+#include "CassoExplorer/Model/ExplorerHelpTopics.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
+#include "CassoExplorer/Window/IExplorerWindow.h"
+#include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "resource.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
@@ -51,7 +54,13 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_imageSaver   (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
       m_editor       (context, *this, m_services,
                       [this] (const std::wstring & nodeId) { SelectNode (nodeId); },
-                      [this] (const std::wstring & nodeId) { OnTreeChanged (nodeId); })
+                      [this] (const std::wstring & nodeId) { OnTreeChanged (nodeId); }),
+      m_tour         (m_store, m_connections, context.prefs,
+                      { [this]() { SetTourAside(); },
+                        [this] (const std::wstring & nodeId, DriveTestTourArea area) { ShowTourStep (nodeId, area); },
+                        [this] (const std::wstring & nodeId) { EndTour (nodeId); },
+                        [this] (DriveTestTourArea area) { return GetTourRect (area); },
+                        [this]() { m_context.window.SaveSession(); } })
 {
     m_services.store       = &m_store;
     m_services.connections = &m_connections;
@@ -191,8 +200,8 @@ void DriveTestWindow::SetAppCaptionIcon (HINSTANCE instance)
 //
 //  DriveTestWindow::OnCreate
 //
-//  The tree, the Back button and title of a test, the Export report button,
-//  and the pages, all hidden but the tree and the button. The first computer
+//  The tree, the Back button and title of a test, the Tour and Export report
+//  buttons, and the pages, all hidden but the tree and those two buttons. The first computer
 //  is selected.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -220,6 +229,9 @@ void DriveTestWindow::OnCreate()
     m_back->SetOnClick ([this]() { GoBack(); });
     m_back->SetVisible (false);
 
+    m_tourButton = CreateChild<DxuiButton> (L"Tour");
+    m_tourButton->SetOnClick ([this]() { ShowTour(); });
+
     m_export = CreateChild<DxuiButton> (L"Export report");
     m_export->SetOnClick ([this]() { ExportSelected(); });
     m_export->SetEnabled (false);
@@ -228,6 +240,11 @@ void DriveTestWindow::OnCreate()
     m_title->SetTextRole    (DxuiTextRole::Heading);
     m_title->SetFontSizeDip (DriveTestFormPane::kHeadingFontDip);
     m_title->SetVisible     (false);
+
+    for (DriveTestFormPane * page : std::initializer_list<DriveTestFormPane *> { &m_testPage, &m_suitePage, &m_crossPage, &m_readPage, &m_recoveryPage, &m_runPage })
+    {
+        page->SetOnHelp ([this] (const std::string & section) { m_context.cassoLinkManager.ShowHelp (ExplorerHelpTopic::DriveTest, section, GetHwnd()); });
+    }
 
     m_testPage.Create();
     m_suitePage.Create();
@@ -310,7 +327,7 @@ void DriveTestWindow::OnCreate()
 //
 //  A change in the connections reloads the saved runs and rebuilds the
 //  visible page, since a drive's tests are enabled while its computer is
-//  connected.
+//  connected. A change during the tour is applied when the tour closes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -318,8 +335,16 @@ void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
 {
     HRESULT  hr        = S_OK;
     bool     isChanged = false;
+    bool     isTour    = m_store.IsExample();
 
 
+
+    if (isTour)
+    {
+        m_savedLinks = links;
+    }
+
+    BAIL_OUT_IF (isTour, S_OK);
 
     hr = m_connections.Sync (links, m_services.getNow(), isChanged);
     CHR (hr);
@@ -359,6 +384,8 @@ Error:
 //
 //  DriveTestWindow::Present
 //
+//  The tour opens the first time, unless a test is running.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::Present()
@@ -370,6 +397,181 @@ void DriveTestWindow::Present()
 
     Show (true);
     SetForegroundWindow (GetHwnd());
+
+    if (m_tour.IsDue() && ListRunning().empty())
+    {
+        OpenTour();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowTour
+//
+//  Not while a test is running, since its result couldn't be saved during the
+//  tour.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowTour()
+{
+    Present();
+
+    if (ListRunning().empty())
+    {
+        OpenTour();
+    }
+    else
+    {
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The tour can't start while a test is running. Try again when the test ends.", L"Casso Drive Test", MB_OK | MB_ICONINFORMATION, {}, -1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OpenTour
+//
+//  With an example that can't be built, the window is as it was before.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenTour()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_tour.Open (std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()), m_selectedId);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::SetTourAside
+//
+//  Closes the page, which is of a drive or a disk that won't be in the store. The
+//  user's tree is put aside, so the same rows are open after the tour.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::SetTourAside()
+{
+    if (!m_store.IsExample())
+    {
+        m_savedNodes = m_tree->GetNodes();
+    }
+
+    if (m_zone != Zone::Tour)
+    {
+        SetZone (Zone::Tree);
+    }
+
+    HideAllPages();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ShowTourStep
+//
+//  The example's tree replaces the user's on the first step.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::ShowTourStep (const std::wstring & nodeId, DriveTestTourArea area)
+{
+    bool  isTests = area == DriveTestTourArea::Tests || area == DriveTestTourArea::DriveTests;
+
+
+
+    LoadRuns();
+    m_connections.UpdateDetected();
+    m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs, m_running));
+    SelectNode (nodeId);
+
+    if (m_view == View::Drive)
+    {
+        m_drivePage.ShowTests (isTests);
+    }
+
+    Animate();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::EndTour
+//
+//  The user's tree is shown again, then what changed in the connections during
+//  the tour is applied.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::EndTour (const std::wstring & nodeId)
+{
+    std::optional<std::vector<DriveTestLinkInfo>>  links = std::exchange (m_savedLinks, std::nullopt);
+
+
+
+    m_tree->SetNodes (std::exchange (m_savedNodes, {}));
+    OnTreeChanged (nodeId);
+
+    if (links.has_value())
+    {
+        Sync (*links);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GetTourRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DriveTestWindow::GetTourRect (DriveTestTourArea area) const
+{
+    RECT  rect = {};
+
+
+
+    switch (area)
+    {
+        case DriveTestTourArea::Tree:        rect = m_tree->GetBounds();              break;
+        case DriveTestTourArea::Summary:     rect = m_drivePage.GetSummaryRect();     break;
+        case DriveTestTourArea::Tests:       rect = m_drivePage.GetTestsRect();       break;
+        case DriveTestTourArea::DriveTests:  rect = m_drivePage.GetDriveTestsRect();  break;
+        case DriveTestTourArea::RunGrid:     rect = m_runPage.GetGridRect();          break;
+        case DriveTestTourArea::DiskPicture: rect = m_diskPage.GetPictureRect();      break;
+        case DriveTestTourArea::HelpLink:    rect = m_runPage.GetHelpLinkRect();      break;
+        case DriveTestTourArea::None:                                                 break;
+    }
+
+    return rect;
 }
 
 
@@ -384,6 +586,7 @@ void DriveTestWindow::Present()
 
 void DriveTestWindow::ShowComputer (const std::string & computerId)
 {
+    m_tour.Close();
     SelectNode (DriveTestTreeModel::MakeComputerNodeId (computerId));
     SetZone (Zone::Tree);
     Present();
@@ -401,6 +604,7 @@ void DriveTestWindow::ShowComputer (const std::string & computerId)
 
 void DriveTestWindow::ShowDrive (const std::string & driveId)
 {
+    m_tour.Close();
     SelectNode (DriveTestTreeModel::MakeDriveNodeId (driveId));
     SetZone (Zone::Tree);
     Present();
@@ -422,10 +626,14 @@ void DriveTestWindow::ShowDrive (const std::string & driveId)
 
 void DriveTestWindow::ShowLink (const std::string & link, int drive)
 {
-    std::string  computerId = m_connections.FindComputerOfLink (link);
+    std::string  computerId;
     std::string  driveId;
 
 
+
+    m_tour.Close();
+
+    computerId = m_connections.FindComputerOfLink (link);
 
     if (drive > 0)
     {
@@ -544,6 +752,11 @@ void DriveTestWindow::RefreshTree (bool reloadRuns)
     m_connections.UpdateDetected();
 
     m_tree->ReplaceRoots (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs, m_running));
+
+    if (m_onResultsChanged && !m_store.IsExample())
+    {
+        m_onResultsChanged();
+    }
 
     Invalidate();
 }
@@ -2083,8 +2296,7 @@ void DriveTestWindow::GoBack()
 //
 //  DriveTestWindow::SetZone
 //
-//  The tree, the Back button, the Export report button, or the page has the
-//  keyboard.
+//  The tree, one of the buttons above the page, or the page has the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2102,6 +2314,9 @@ void DriveTestWindow::SetZone (Zone zone)
     m_back->SetFocused (zone == Zone::Back && HasBack());
     m_back->SetFocusCueVisible (true);
 
+    m_tourButton->SetFocused (zone == Zone::Tour);
+    m_tourButton->SetFocusCueVisible (true);
+
     m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
     m_export->SetFocusCueVisible (true);
 
@@ -2112,7 +2327,7 @@ void DriveTestWindow::SetZone (Zone zone)
 
     if (zone == Zone::Page && pane != nullptr && pane->GetFocusedControl() == nullptr)
     {
-        pane->HandleFocusEntered (true);
+        pane->FocusOnOpen();
     }
 
     Invalidate();
@@ -2169,12 +2384,14 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     int   gap     = scaler.ToPx (kHeaderGapDip);
     int   backW   = scaler.ToPx (kBackWidthDip);
     int   exportW = scaler.ToPx (kExportWidthDip);
+    int   tourW   = scaler.ToPx (kTourWidthDip);
     RECT  tree    = { boundsPx.left, boundsPx.top, boundsPx.left + treeW, boundsPx.bottom };
     RECT  page    = { tree.right, boundsPx.top, boundsPx.right, boundsPx.bottom };
     RECT  below   = { page.left, page.top + headerH, page.right, page.bottom };
     RECT  back    = { page.left + gap, page.top + gap, page.left + gap + backW, page.top + headerH - gap };
     RECT  report  = { page.right - gap - exportW, page.top + gap, page.right - gap, page.top + headerH - gap };
-    RECT  title   = { back.right + gap, back.top, report.left - gap, back.bottom };
+    RECT  tour    = { report.left - gap - tourW, report.top, report.left - gap, report.bottom };
+    RECT  title   = { back.right + gap, back.top, tour.left - gap, back.bottom };
 
 
 
@@ -2188,6 +2405,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     {
         m_tree->Layout (tree, scaler);
         m_back->Layout (back, scaler);
+        m_tourButton->Layout (tour, scaler);
         m_export->Layout (report, scaler);
         m_title->Layout (title, scaler);
     }
@@ -2219,7 +2437,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 //  cards on it, which use the control fill, read as raised in light and dark
 //  themes. A line in the content edge color runs down the page's left edge.
 //  Both fills are drawn before the children, which draw over them. A line in
-//  the same color runs under the strip.
+//  the same color runs under the strip. The tour is drawn last, over the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2238,6 +2456,8 @@ void DriveTestWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     painter.FillRect ((float) page.left, (float) m_belowRect.top - lineW, (float) (page.right - page.left), lineW, theme.ContentEdge());
 
     DxuiWindow::Paint (painter, text, theme);
+
+    m_tour.GetWalkthrough().Paint (painter, text, theme, *GetScaler(), m_boundsPx);
 }
 
 
@@ -2248,8 +2468,8 @@ void DriveTestWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 //
 //  DriveTestWindow::HandleTab
 //
-//  The walk is the tree, the Back button of a test, the Export report button
-//  while it is enabled, and the page's controls, and it wraps from the last
+//  The walk is the tree, the Back button of a test, the Tour button, the Export
+//  report button while it is enabled, and the page's controls, and it wraps from the last
 //  to the first. DriveTestWalk has the rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2261,6 +2481,7 @@ bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 
 
     parts.hasBack   = HasBack();
+    parts.hasTour   = true;
     parts.hasExport = m_export->IsEnabled();
     parts.page      = GetCurrentPane();
 
@@ -2310,7 +2531,7 @@ bool DriveTestWindow::HandleTreeKey (const DxuiKeyEvent & ev)
 //
 //  DriveTestWindow::OnKey
 //
-//  A rename in the tree or a drag has every key. Escape hides the window, or
+//  The tour has every key, then a rename in the tree or a drag. Escape hides the window, or
 //  ends a rename or closes a drop-down's list in the page. F2 starts a rename of the selected node in the
 //  tree, or of the page's label. F6 moves between the tree and the page, and
 //  Alt+Left goes back from a test. Ctrl+Shift+E exports the report. Tab walks
@@ -2327,6 +2548,12 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
 
     Animate();
+
+    if (m_tour.GetWalkthrough().OnKey (ev))
+    {
+        Invalidate();
+        return true;
+    }
 
     pane = GetCurrentPane();
 
@@ -2398,6 +2625,15 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 
             break;
 
+        case Zone::Tour:
+            if (isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE))
+            {
+                m_tourButton->Click();
+                isHandled = true;
+            }
+
+            break;
+
         case Zone::Export:
             if (isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE))
             {
@@ -2432,7 +2668,7 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
 //  DriveTestWindow::OnMouse
 //
 //  A press in the tree or in the page moves the keyboard there. A press in the
-//  strip above the page does not.
+//  strip above the page does not. The tour has every event while it is open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2453,6 +2689,12 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
     if (ev.button == DxuiMouseButton::Left && (isPress || ev.kind == DxuiMouseEventKind::Up))
     {
         m_isPressed = isPress;
+    }
+
+    if (m_tour.GetWalkthrough().OnMouse (ev))
+    {
+        Invalidate();
+        return true;
     }
 
     //  A dragged row has every event, wherever the pointer is, so a page
@@ -2482,9 +2724,10 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
         if (m_zone != Zone::Page)
         {
             m_zone = Zone::Page;
-            m_tree->SetFocused   (false);
-            m_back->SetFocused   (false);
-            m_export->SetFocused (false);
+            m_tree->SetFocused       (false);
+            m_back->SetFocused       (false);
+            m_tourButton->SetFocused (false);
+            m_export->SetFocused     (false);
         }
 
         pane->FocusAtPoint (point);
@@ -2504,7 +2747,8 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 //  DriveTestWindow::GetKeyboardControl
 //
 //  The tree while it has the keyboard, for its menu on the Menu key and
-//  Shift+F10. A text box being typed in, such as a rename's, is first.
+//  Shift+F10. A text box being typed in, such as a rename's, is first. There is
+//  none during the tour.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2513,6 +2757,11 @@ IDxuiControl * DriveTestWindow::GetKeyboardControl() const
     IDxuiControl  * textBox = DxuiTextInput::FindFocusedIn (*this);
 
 
+
+    if (m_tour.IsOpen())
+    {
+        return nullptr;
+    }
 
     if (textBox != nullptr)
     {
@@ -2793,6 +3042,25 @@ void DriveTestWindow::ExportReport (const std::string & driveId, const std::stri
     }
 
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OnWindowClose
+//
+//  The tour closes with the window, so the user's drives are in it the next time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OnWindowClose()
+{
+    m_tour.Close();
+
+    DxuiWindow::OnWindowClose();
 }
 
 

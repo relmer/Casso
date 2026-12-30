@@ -952,18 +952,52 @@ public:
         model.SetLinks ({ apple });
         model.SetFullSendFolder (L"C:\\Box");
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
-        Assert::AreEqual ((size_t) 2, nodes.size(), L"the connection and the row that adds one");
+        Assert::AreEqual ((size_t) 3, nodes.size(), L"the connection, Drive Test, and the row that adds one");
 
         AssertSucceeded (fs.WriteAllText (L"C:\\Box\\0001.dsk", "x"));
 
         model.SetFullSendFolder (L"C:\\Box");
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
 
-        Assert::AreEqual ((size_t) 3, nodes.size());
-        Assert::AreEqual (std::wstring (L"Full Send"), nodes[1].label);
-        Assert::IsTrue   (nodes[1].location == Location::MakeHostFolder (L"C:\\Box"));
-        Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::AddLink);
+        Assert::AreEqual ((size_t) 4, nodes.size());
+        Assert::AreEqual (std::wstring (L"Full Send"), nodes[2].label);
+        Assert::IsTrue   (nodes[2].location == Location::MakeHostFolder (L"C:\\Box"));
+        Assert::IsTrue   (nodes[3].kind == TreeNode::Kind::AddLink);
     }
+
+
+    //  Drive Test follows the connections, and is there with none.
+    TEST_METHOD (CassoLink_ListsDriveTest_WithAndWithoutAConnection)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+        std::vector<TreeNode>  children;
+
+
+
+        AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, nodes));
+
+        Assert::AreEqual ((size_t) 2, nodes.size(), L"Drive Test and the row that adds a connection");
+        Assert::IsTrue   (nodes[0].kind == TreeNode::Kind::DriveTest);
+        Assert::AreEqual (std::wstring (L"Drive Test"), nodes[0].label);
+        Assert::IsTrue   (nodes[0].location == Location::MakeRoot (TreeModel::kDriveTestId));
+        Assert::IsFalse  (nodes[0].canExpand);
+
+        AssertSucceeded (model.GetChildren (nodes[0].id, children));
+        Assert::IsTrue (children.empty());
+
+        model.SetLinks (TwoLinks());
+        AssertSucceeded (model.GetChildren (TreeModel::kLinkCopyTag + std::wstring (TreeModel::kCassoLinkRootId), nodes));
+
+        Assert::AreEqual ((size_t) 4, nodes.size());
+        Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::DriveTest, L"after the two connections");
+        Assert::AreEqual (std::wstring (L"top:drivetest:"), nodes[2].id);
+        Assert::IsTrue   (nodes[2].location == Location::MakeRoot (TreeModel::kDriveTestId), L"both copies open the same page");
+    }
+
+
 
     //  "Sample disks" after the stock and demo disks, as a host folder, once
     //  the folder exists (FR-026).
@@ -1091,7 +1125,7 @@ public:
         model.SetLinks (TwoLinks());
         AssertSucceeded (model.GetChildren (TreeModel::kCassoLinkRootId, links));
 
-        Assert::AreEqual ((size_t) 3, links.size(), L"the links, then Add a CassoLink connection");
+        Assert::AreEqual ((size_t) 4, links.size(), L"the links, Drive Test, then Add a CassoLink connection");
         Assert::IsTrue   (links[0].kind == TreeNode::Kind::CassoLinkConnection);
         Assert::AreEqual (std::wstring (L"link:Apple II (COM3)"), links[0].id);
         Assert::IsTrue   (links[0].location == Location::MakeRoot (L"link:Apple II (COM3)"));
@@ -1099,7 +1133,7 @@ public:
 
         AssertSucceeded (model.GetChildren (TreeModel::kLinkCopyTag + std::wstring (TreeModel::kCassoLinkRootId), links));
 
-        Assert::AreEqual ((size_t) 3, links.size());
+        Assert::AreEqual ((size_t) 4, links.size());
         Assert::AreEqual (std::wstring (L"top:link:Apple II (COM3)"), links[0].id);
         Assert::IsTrue   (links[0].location == Location::MakeRoot (L"link:Apple II (COM3)"), L"both copies open the same link");
         Assert::AreEqual (std::wstring (L"Apple II (Casso)"), links[1].label);

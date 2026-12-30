@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/CrossCheckPage.h"
+#include "CassoExplorer/Model/DriveTestHelp.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
@@ -243,6 +244,7 @@ void CrossCheckPage::CreateSettings()
 {
     m_description = CreateLabel (L"Each drive formats a scratch disk, and the other drive reads it. Use this to check alignment when you don't have a "
                                  L"commercial disk.", DxuiTextRole::Muted);
+    CreateHelpLink (DriveTestHelp::GetTestSection (CrossCheck::kTestId));
 }
 
 

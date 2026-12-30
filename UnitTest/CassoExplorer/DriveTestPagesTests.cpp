@@ -700,6 +700,20 @@ public:
 
 
 
+    TEST_METHOD (Walk_Move_VisitsTourBeforeExport)
+    {
+        FakePane              pane;
+        DriveTestWalk::Parts  parts = { true, true, &pane, true };
+
+
+
+        pane.stops = 1;
+
+        Assert::IsTrue (WalkZones (parts, false) == std::vector<DriveTestZone> { DriveTestZone::Back, DriveTestZone::Tour, DriveTestZone::Export, DriveTestZone::Page, DriveTestZone::Tree });
+        Assert::IsTrue (WalkZones (parts, true)  == std::vector<DriveTestZone> { DriveTestZone::Page, DriveTestZone::Export, DriveTestZone::Tour, DriveTestZone::Back, DriveTestZone::Tree });
+    }
+
+
     TEST_METHOD (Walk_Move_LeavesOutTheZonesThatAreNotThere)
     {
         FakePane                    pane;

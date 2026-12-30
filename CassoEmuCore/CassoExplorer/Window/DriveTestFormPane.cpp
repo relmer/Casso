@@ -192,6 +192,7 @@ void DriveTestFormPane::Rebuild()
     m_stops.clear();
     m_header.reset();
 
+    m_helpLink         = nullptr;
     m_isRebuildPending = false;
 
     RemovePanels();
@@ -202,6 +203,111 @@ void DriveTestFormPane::Rebuild()
 
     Layout (m_content);
     m_host.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::CreateHelpLink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::CreateHelpLink (const std::string & section)
+{
+    if (!m_onHelp || section.empty())
+    {
+        return;
+    }
+
+    m_helpLink = m_panel->CreateChild<DxuiButton> (kHelpLinkText);
+    m_helpLink->SetVariant      (DxuiButton::Variant::Link);
+    m_helpLink->SetLinkCentered (true);
+    m_helpLink->SetOnClick      ([this, section]() { m_onHelp (section); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::PlaceHelpLink
+//
+//  The link's text is in line with the text above it, so its edge is to the left of
+//  that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveTestFormPane::PlaceHelpLink (int left, int top)
+{
+    int  inset  = ToPx (kHelpInsetDip);
+    int  height = ToPx (kHelpHeightDip);
+    int  width  = 0;
+
+
+
+    if (m_helpLink == nullptr)
+    {
+        return top;
+    }
+
+    width = GetButtonWidthPx (kHelpLinkText) - 2 * ToPx (kButtonPadDip) + 2 * inset;
+    m_panel->PlaceChild (*m_helpLink, RECT { left - inset, top, left - inset + width, top + height });
+
+    return top + height + ToPx (kRowGapDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::GetHelpLinkRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DriveTestFormPane::GetHelpLinkRect() const
+{
+    RECT  shown = {};
+    RECT  link  = {};
+    RECT  view  = {};
+
+
+
+    if (m_helpLink != nullptr && m_helpLink->GetParent() != nullptr && m_helpLink->IsVisible())
+    {
+        link = m_helpLink->GetBounds();
+        view = m_helpLink->GetParent()->GetBounds();
+        IntersectRect (&shown, &link, &view);
+    }
+
+    return shown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::ClipToPanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DriveTestFormPane::ClipToPanel (const RECT & rect) const
+{
+    RECT  view    = (m_panel != nullptr) ? m_panel->GetBounds() : RECT {};
+    RECT  clipped = {};
+
+
+
+    IntersectRect (&clipped, &rect, &view);
+
+    return clipped;
 }
 
 
@@ -530,7 +636,7 @@ void DriveTestFormPane::RestoreFocus (int index, const std::string & kind)
     }
     else
     {
-        HandleFocusEntered (true);
+        FocusOnOpen();
     }
 }
 
@@ -621,6 +727,38 @@ void DriveTestFormPane::HandleFocusEntered (bool forward)
 
     ClearFocus();
     FocusAt (GetNextStop (from, !forward));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::FocusOnOpen
+//
+//  The first stop other than the link to the help page, so Enter on a test with
+//  no settings starts it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::FocusOnOpen()
+{
+    int  next = -1;
+
+
+
+    HandleFocusEntered (true);
+
+    if (m_helpLink != nullptr && GetFocusedControl() == m_helpLink)
+    {
+        next = GetNextStop (m_focused, false);
+    }
+
+    if (next >= 0)
+    {
+        FocusAt (next);
+    }
 }
 
 
