@@ -309,6 +309,7 @@ HRESULT CassoLinkHost::SendDueHeartbeat()
 
     hr           = WriteControl (CassoLinkCodec::kStreamHeartbeat);
     m_nextBeatMs = m_stream->GetTickMs() + kHeartbeatMs;
+    m_beatUs     = m_stream->GetTickUs();
     CHR (hr);
 
 Error:
@@ -373,6 +374,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::PauseAfterBeat
+//
+//  A 6551 drops a byte that comes before the last one is read, and the program
+//  can take longer than a byte's time to read a heartbeat. A Cancel or a
+//  Resync is a single byte, which would be lost, so neither is sent directly
+//  after a heartbeat. The caller has the send lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkHost::PauseAfterBeat()
+{
+    static constexpr uint64_t  kReadUs = 5'000;
+    uint64_t                   since   = m_beatUs.has_value() ? m_stream->GetTickUs() - *m_beatUs : kReadUs;
+
+
+
+    if (since < kReadUs)
+    {
+        m_stream->Pause (kReadUs - since);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::SendCancel
 //
 //  A Cancel byte, which the program reads between sectors and at a wait for
@@ -399,6 +428,8 @@ HRESULT CassoLinkHost::SendCancel()
         {
             m_trace (true, "Cancel");
         }
+
+        PauseAfterBeat();
 
         hr = WriteControl (CassoLinkCodec::kStreamCancel);
         CHR (hr);
@@ -449,6 +480,8 @@ HRESULT CassoLinkHost::SendResync()
 
         m_pcTurn   = false;
         m_isAtMain = false;
+
+        PauseAfterBeat();
 
         hr = WriteControl (CassoLinkCodec::kStreamResync);
         CHR (hr);

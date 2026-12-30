@@ -703,6 +703,7 @@ private:
     HRESULT          SendCancel        ();
     HRESULT          SendReadyOnly     (Byte command, std::span<const Byte> payload);
     HRESULT          WriteControl      (Byte value);
+    void             PauseAfterBeat    ();
     void             RunHeartbeats     (std::stop_token stop);
     DWORD            GetBeatWaitMs     ();
     DWORD            GetRecoverWaitMs  () const;
@@ -881,6 +882,7 @@ private:
     uint64_t                    m_promptedMs         = 0;       // the last Hello, or the load
     uint64_t                    m_packetHeardMs      = 0;       // the last packet from the Apple
     uint64_t                    m_nextBeatMs         = 0;       // under m_sendLock
+    std::optional<uint64_t>     m_beatUs;                       // the last heartbeat; under m_sendLock
     std::atomic<uint64_t>       m_requestEndMs       { 0 };     // when the last byte sent is off the line
     std::optional<Unconfirmed>  m_unconfirmed;
 

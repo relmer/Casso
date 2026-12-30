@@ -20,9 +20,10 @@
    compare block transfers with no 5.25 motor on separately from 5.25 disk
    reads, which run at 1 MHz.
 6. PC gone: start a whole-disk read from Casso Explorer, close Explorer, and
-   confirm "PC not answering" and Escape on the Apple. Repeat during a Full
-   Send, and confirm after about five seconds that the motor is off and the
-   screen reads that the send ended incomplete.
+   confirm that the status row reads "CassoLink: No reply" and that Escape
+   ends the wait on the Apple. Repeat during a Full Send, and confirm after
+   about five seconds that the motor is off and the screen reads
+   "Send ended incomplete".
 7. Resync: drop a byte in a request, and in a sector sent for a write. Confirm
    one Ready, then one resend, and that the motor, label, and history do not
    change. Delay a reply past the PC's timeout and confirm that it is used and

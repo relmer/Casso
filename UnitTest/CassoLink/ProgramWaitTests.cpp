@@ -43,6 +43,7 @@ public:
     static constexpr char      kConnected[]  = "Connected";
     static constexpr char      kNoReply[]    = "No reply";
     static constexpr uint64_t  kSecond       = ProgramLine::kClockHz;
+    static constexpr uint64_t  kAfterBeat    = kSecond / 200;     // the host's 5 ms after a heartbeat
 
     static std::vector<Byte>  Dos33()
     {
@@ -802,6 +803,7 @@ public:
             line.Beat (5);
             line.AssertReceived ({}, L"the pause waits");
 
+            line.Run (kAfterBeat);
             line.SendRaw (s_kEnds[i]);
             line.Run (ProgramLine::kSettleCycles);
             line.AssertReceived ({ kReady }, std::format (L"end {}", i).c_str());

@@ -99,6 +99,8 @@ public:
     bool      IsClosed        () const override  { return false; }
     void      Close           () override        {}
     uint64_t  GetTickMs       () override        { return m_nowMs; }
+    uint64_t  GetTickUs       () override        { return m_nowMs * 1000; }
+    void      Pause           (uint64_t microseconds) override  { m_nowMs += (microseconds + 999) / 1000; }
 
     void  Advance (uint64_t ms) { m_nowMs += ms; }
 

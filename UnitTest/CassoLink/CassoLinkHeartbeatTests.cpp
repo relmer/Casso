@@ -59,6 +59,31 @@ public:
 
 
 
+    //  A 6551 drops a byte that comes before the program reads the last one,
+    //  so a Cancel is sent once the program has had time to read a heartbeat.
+    TEST_METHOD (ACancel_IsNotSentDirectlyAfterAHeartbeat)
+    {
+        static constexpr uint64_t  kReadMs = 5;
+
+        ScriptedLine                       line;
+        std::vector<ScriptedApple::Event>  beats;
+        std::vector<ScriptedApple::Event>  cancels;
+
+
+
+        line.TakeReady();
+        Work (line, CassoLinkHost::kHeartbeatMs);
+        AssertSucceeded (line.host->Cancel());
+
+        beats   = line.apple->GetControls (kBeat);
+        cancels = line.apple->GetControls (CassoLinkCodec::kStreamCancel);
+        Assert::AreEqual ((size_t) 1, beats.size());
+        Assert::AreEqual ((size_t) 1, cancels.size());
+        Assert::AreEqual (beats[0].ms + kReadMs, cancels[0].ms);
+    }
+
+
+
     //  The Apple measures the time between two heartbeats, so a slow write of
     //  one isn't followed by the next at once.
     TEST_METHOD (AfterASlowWrite_TheNextIsAFullIntervalLater)

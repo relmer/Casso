@@ -147,6 +147,31 @@ public:
 
 
 
+    //  The start byte of a packet that came while the shim drew, with the rest
+    //  of it dropped by the 6551: the packet after it is read.
+    TEST_METHOD (AStartByteLeftFromAnotherPacket_IsPassedOver)
+    {
+        ProgramRig         rig   ({});
+        std::vector<Byte>  page  (CassoLinkCodec::kPageSize, 0xEE);
+        std::vector<Byte>  wire  = { CassoLinkCodec::kStart };
+        std::vector<Byte>  reply;
+        Byte               count = 1;
+
+
+
+        AwaitPacket (rig, CassoLinkCodec::kReady);
+
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kLoadProgram, std::span<const Byte> (&count, 1), wire));
+        AssertSucceeded (CassoLinkCodec::EncodeSectorData (0, 0, page, wire));
+        AssertSucceeded (rig.pcEnd->Write (wire.data(), wire.size()));
+
+        reply = Receive (rig);
+        Assert::IsFalse (reply.empty());
+        Assert::AreEqual<int> (CassoLinkCodec::kAck, reply[0]);
+    }
+
+
+
     //  A shim built at the link's speed takes the program, and the program's
     //  status is Connected.
     TEST_METHOD (AShimAtTheLinksSpeed_LoadsTheProgram_AndConnects)
