@@ -200,8 +200,10 @@ public:
         folder.Mouse (DxuiMouseEventKind::Up,   at);
         Assert::IsTrue (folder.Popup().IsOpen());
 
+        //  anchorRectScreen doesn't depend on the size of this computer's monitor,
+        //  as the placed rect does.
         picture = folder.Popup().GetPictureRect();
-        placed  = popup->GetPlacedRectScreenPx();
+        placed  = popup->GetParams().anchorRectScreen;
         Assert::IsTrue (std::abs (placed.left + picture.left + (picture.right  - picture.left) / 4  - at.x) <= 2, L"across");
         Assert::IsTrue (std::abs (placed.top  + picture.top  + (picture.bottom - picture.top)  / 10 - at.y) <= 2, L"down");
 
