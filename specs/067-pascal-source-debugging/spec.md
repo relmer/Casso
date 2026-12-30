@@ -20,6 +20,7 @@ also builds on spec 050 (the Apple ///), on the `050-Apple-III` branch.
 - Q: Where does the debugger show p-code? → A: In a separate P-code pane. The Disassembly pane stays 6502, and the step unit gets a third choice: 6502 instruction, p-code instruction, or source line.
 - Q: For a program with no listing, can the user add names? → A: Yes. The user can label a procedure, and give a variable word a name and a Pascal type. The labels are saved in the debug project.
 - Q: Is profiling by Pascal procedure part of this spec? → A: Yes.
+- Q: When may a procedure show as p-code in place of decompiled Pascal? → A: Only when its p-code was altered, encrypted, or damaged, came from another compiler, or has a pattern Casso does not recognize. Every unaltered procedure that Apple's Pascal compiler wrote must decompile.
 - Q: Is p-code the source level for a program with no listing? → A: No. Casso decompiles the p-code into Pascal, and that text is the program's source view. The P-code pane is a view between the 6502 disassembly and the Pascal.
 
 ## Background
@@ -518,8 +519,14 @@ card's anchor and text on screen.
 - **FR-094**: The user's labels and types MUST replace the generated ones
   everywhere in the text, at once, without changing which line a breakpoint is
   on.
-- **FR-095**: A procedure that cannot be decompiled MUST show as p-code with
-  the reason. It MUST NOT stop the rest of the program from being decompiled.
+- **FR-095**: Every procedure that Apple's Pascal compiler wrote, and that
+  nothing altered afterward, MUST decompile. A jump that fits no structured
+  statement, such as a `GOTO` out of nested loops, MUST decompile as a `GOTO`.
+- **FR-095a**: A procedure MUST show as p-code, with the reason, only when its
+  p-code was altered after the compile, is encrypted or damaged, came from
+  another compiler such as Apple FORTRAN, or has a pattern Casso does not
+  recognize. It MUST NOT stop the rest of the program from being decompiled,
+  and Casso MUST NOT show Pascal it is unsure of for it.
 - **FR-096**: For the fixture programs, compiling the decompiled text with
   Apple Pascal MUST produce the same p-code as the original.
 - **FR-097**: With a listing loaded for a code file, the listing MUST be the
@@ -665,9 +672,10 @@ card's anchor and text on screen.
   p-code instruction, and resumed, and it then works normally.
 - **SC-009**: Every procedure of the fixture programs decompiles, and the
   text compiles to the original p-code.
-- **SC-010**: At least 95% of the procedures in the commercial programs the
-  tests use decompile to structured Pascal with no `GOTO`, and no procedure
-  stops the rest from decompiling.
+- **SC-010**: Every unaltered, compiler-written procedure in the fixture
+  programs and in the commercial programs the tests use decompiles. Each
+  procedure that shows as p-code has one of FR-095a's reasons, and none stops
+  the rest from decompiling.
 - **SC-011**: A code file the size of a large commercial program decompiles
   in under two seconds.
 - **SC-008**: Every pane and command of this feature can be used with no
