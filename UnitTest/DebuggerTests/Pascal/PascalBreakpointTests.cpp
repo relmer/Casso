@@ -68,7 +68,7 @@ namespace DebuggerTests
 
         TEST_METHOD (The_text_of_each_form_sets_the_same_breakpoint)
         {
-            std::vector<PascalBreakSpec>  specs = { Parse ("1.3+14"), Parse ("1.3"), Parse ("DEMO.TEXT:12"), Parse ("CHANGE a[3]"), Parse ("ERROR"), Parse ("ERROR 5") };
+            std::vector<PascalBreakSpec>  specs = { Parse ("1.3+14"), Parse ("1.3"), Parse ("DEMO.TEXT:12"), Parse ("CHANGE a[3]"), Parse ("CHANGE ch in ['a'..'z'] AT 1.2"), Parse ("ERROR"), Parse ("ERROR 5") };
 
 
 
@@ -84,9 +84,22 @@ namespace DebuggerTests
             }
         }
 
+        TEST_METHOD (A_change_has_the_procedure_of_its_variable)
+        {
+            PascalBreakSpec  spec = Parse ("CHANGE a in [1..3] AT 7.2 IN 0123456789abcdef");
+
+
+
+            Assert::AreEqual (std::string ("a in [1..3]"), spec.expression);
+            Assert::AreEqual (7, spec.position.segment);
+            Assert::AreEqual (2, spec.position.procedure);
+            Assert::AreEqual (std::string ("0123456789abcdef"), spec.position.segmentHash);
+            Assert::IsTrue   (spec == Parse (spec.Format()));
+        }
+
         TEST_METHOD (Bad_text_has_an_error)
         {
-            const char  * kTexts[] = { "", "1", "1.", "1.3+", "1.3+x", "DEMO.TEXT:0", "DEMO.TEXT:x", "CHANGE", "ERROR x", "1.3 14" };
+            const char  * kTexts[] = { "", "1", "1.", "1.3+", "1.3+x", "DEMO.TEXT:0", "DEMO.TEXT:x", "CHANGE", "CHANGE x AT y", "ERROR x", "1.3 14" };
 
 
 

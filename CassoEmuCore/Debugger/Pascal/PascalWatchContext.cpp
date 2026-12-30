@@ -57,9 +57,24 @@ void PascalWatchContext::GetWords (const PascalMachine & machine, const PascalFr
 ////////////////////////////////////////////////////////////////////////////////
 
 PascalWatchContext::PascalWatchContext (const PascalView & view, size_t frame, const PascalSourceList & sources, const IDebugTarget & target) :
-    m_view   (view),
-    m_frame  ((frame < view.frames.size()) ? &view.frames[frame] : nullptr),
-    m_target (target)
+    PascalWatchContext (view, frame, sources, [&target] (Word address, Byte & outValue) { return target.TryPeek (address, outValue); })
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalWatchContext::PascalWatchContext
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PascalWatchContext::PascalWatchContext (const PascalView & view, size_t frame, const PascalSourceList & sources, Peek peek) :
+    m_view  (view),
+    m_frame ((frame < view.frames.size()) ? &view.frames[frame] : nullptr),
+    m_peek  (std::move (peek))
 {
     for (const std::shared_ptr<const PascalSource> & source : sources)
     {
@@ -109,7 +124,7 @@ bool PascalWatchContext::TryPeek (Word address, Byte & outValue) const
         return true;
     }
 
-    return m_target.TryPeek (address, outValue);
+    return m_peek (address, outValue);
 }
 
 
@@ -286,29 +301,6 @@ bool PascalWatchContext::IsBeforeCopy (const PascalVariable & variable) const
     }
 
     return false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PascalWatchContext::GetPart
-//
-////////////////////////////////////////////////////////////////////////////////
-
-PascalPlace PascalWatchContext::GetPart (const PascalPlace & place, const PascalPart & part)
-{
-    PascalPlace  within = place;
-
-
-
-    within.type      = part.type;
-    within.address   = (Word) (place.address + part.offset * kWordBytes);
-    within.bitOffset = part.bitOffset;
-    within.bitWidth  = part.bitWidth;
-    return within;
 }
 
 

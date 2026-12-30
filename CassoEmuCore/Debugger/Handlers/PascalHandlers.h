@@ -33,6 +33,8 @@ public:
     //  looked up. False with outError for a place that no code has.
     static bool  TryMakeBreakpoint (DebugSession & session, const DebugCommand & definition, Breakpoint & outEntry, std::string & outError);
 
+    static bool  TryValidateCondition (DebugSession & session, const Expression & condition, Reply & reply);
+
     static void  SetBreakpoint     (DebugSession & session, const DebugCommand & command, Reply & reply);
 
     //  Makes a source line breakpoint a Pascal one when its file is a Pascal

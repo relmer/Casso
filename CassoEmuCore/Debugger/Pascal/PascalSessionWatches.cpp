@@ -1,9 +1,9 @@
 #include "Pch.h"
 
 #include "Debugger/DebugSession.h"
+#include "Debugger/Pascal/PascalExpressionParser.h"
 #include "Debugger/Pascal/PascalSessionWatches.h"
 #include "Debugger/Pascal/PascalTips.h"
-#include "Debugger/Pascal/PascalTokenizer.h"
 #include "Debugger/Pascal/PascalWatchRows.h"
 
 
@@ -12,19 +12,20 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalSessionWatches::GetIdentifier
+//  PascalSessionWatches::IsExpression
+//
+//  Any other text is an expression of the debugger's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalSessionWatches::GetIdentifier (const std::string & text)
+bool PascalSessionWatches::IsExpression (const DebugSession & session, const std::string & text)
 {
-    PascalTokenizer           tokenizer;
-    std::vector<PascalToken>  tokens;
+    PascalSyntax  syntax;
+    std::string   error;
 
 
 
-    tokenizer.Tokenize (text, tokens);
-    return (!tokens.empty() && tokens[0].kind == PascalToken::Kind::Identifier) ? tokens[0].text : std::string();
+    return PascalExpressionParser::TryParse (text, syntax, error) && PascalSources::HasVariable (*session.GetPascalSources(), syntax);
 }
 
 
@@ -33,41 +34,29 @@ std::string PascalSessionWatches::GetIdentifier (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalSessionWatches::IsVariable
-//
-//  An identifier with only indexes, fields, and dereferences after it. Any other
-//  text is an expression of the debugger's.
+//  PascalSessionWatches::HasError
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool PascalSessionWatches::IsVariable (const DebugSession & session, const std::string & text)
+bool PascalSessionWatches::HasError (const DebugSession & session, const std::string & text, std::string & outError)
 {
-    PascalTokenizer           tokenizer;
-    std::vector<PascalToken>  tokens;
-    std::string               identifier = GetIdentifier (text);
-    bool                      isPart     = !identifier.empty();
-    bool                      isIndex    = false;
+    PascalSyntax                                 syntax;
+    PascalSyntax                                 first;
+    std::string                                  error;
+    auto                                         isPart = [] (char ch) { return std::isalnum ((unsigned char) ch) != 0 || ch == '_'; };
+    size_t                                       length = (size_t) (std::ranges::find_if_not (text, isPart) - text.begin());
 
 
 
-    tokenizer.Tokenize (text, tokens);
-
-    for (size_t i = 1; i < tokens.size() && isPart; i++)
-    {
-        isIndex = isIndex || tokens[i].Is ("[");
-        isPart  = isIndex || tokens[i].Is (".") || tokens[i].Is ("^") || (tokens[i].kind == PascalToken::Kind::Identifier && tokens[i - 1].Is ("."));
-        isIndex = isIndex && !tokens[i].Is ("]");
-    }
-
-    if (!isPart || isIndex)
+    if (length == 0 || PascalExpressionParser::TryParse (text, syntax, error))
     {
         return false;
     }
 
-    return std::ranges::any_of (*session.GetPascalSources(), [&identifier] (const std::shared_ptr<const PascalSource> & source)
-    {
-        return std::ranges::any_of (source->declarations->scopes, [&identifier] (const PascalScope & scope) { return scope.FindVariable (identifier) != nullptr; });
-    });
+    first.kind       = PascalSyntax::Kind::Identifier;
+    first.identifier = text.substr (0, length);
+    outError         = error;
+    return PascalSources::HasVariable (*session.GetPascalSources(), first);
 }
 
 
@@ -131,9 +120,6 @@ std::vector<CWatchRow> PascalSessionWatches::Evaluate (DebugSession & session, c
 {
     std::shared_ptr<const PascalView>        view    = session.GetPascalView();
     std::shared_ptr<const PascalSourceList>  sources = session.GetPascalSources();
-    std::string                              key     = PascalTokenizer::GetKey (text);
-    std::vector<CWatchRow>                   rows;
-    int                                      depth   = 0;
 
 
 
@@ -144,35 +130,7 @@ std::vector<CWatchRow> PascalSessionWatches::Evaluate (DebugSession & session, c
 
     PascalWatchContext  context (*view, frame, *sources, session.GetTarget());
 
-    rows = PascalWatchRows (context).GetVariableRows (GetIdentifier (text));
-
-    if (rows.front().isError)
-    {
-        rows.front().path = text;
-        rows.front().name = text;
-        return rows;
-    }
-
-    auto  first = std::ranges::find_if (rows, [&key] (const CWatchRow & row) { return PascalTokenizer::GetKey (row.path) == key; });
-
-    if (first == rows.end())
-    {
-        return { PascalWatchRows::MakeErrorRow (text, std::format ("{} has no such part.", GetIdentifier (text))) };
-    }
-
-    depth = first->depth;
-
-    auto  last = std::find_if (first + 1, rows.end(), [depth] (const CWatchRow & row) { return row.depth <= depth; });
-
-    rows = std::vector<CWatchRow> (first, last);
-
-    for (CWatchRow & row : rows)
-    {
-        row.depth -= depth;
-    }
-
-    rows.front().name = text;
-    return rows;
+    return PascalWatchRows (context).GetExpressionRows (text);
 }
 
 

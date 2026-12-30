@@ -1,5 +1,7 @@
 #include "Pch.h"
-#include "PascalGuestRig.h"
+
+#include "Debugger/Pascal/PascalReplyText.h"
+#include "PascalListingGuestRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -269,6 +271,136 @@ public:
         guest.PressKey ('Q');
         guest.RunUntilScreenHas ("Command:");
     }
+
+    //  At the end of the types program.
+    TEST_METHOD (Expressions_have_the_values_and_types_of_the_program)
+    {
+        static const std::vector<std::array<const char *, 3>>  kExpressions =
+        {
+            { "WHOLE + 1",                         "154",             "INTEGER" },
+            { "WHOLE * 1000",                      "21928",           "INTEGER" },
+            { "WHOLE DIV 10 + WHOLE MOD 10",       "18",              "INTEGER" },
+            { "HUGE - 13",                         "123456789000",    "INTEGER[12]" },
+            { "RATIO * 2",                         "3.00000",         "REAL" },
+            { "SHAPE.WIDTH * SHAPE.HEIGHT",        "1200",            "INTEGER" },
+            { "TABLE[1, 3] + SCORES[2]",           "33",              "INTEGER" },
+            { "SCORES[SCORES[5] DIV 5]",           "20",              "INTEGER" },
+            { "HEAD^.NEXT^.VALUE + 1",             "10",              "INTEGER" },
+            { "(WHOLE > 100) AND NOT READY",       "TRUE",            "BOOLEAN" },
+            { "TITLE = 'CASSO II'",                "TRUE",            "BOOLEAN" },
+            { "WORD8 = 'PASCAL !'",                "TRUE",            "BOOLEAN" },
+            { "LETTER IN ['A'..'Z']",              "TRUE",            "BOOLEAN" },
+            { "LETTER IN DIGITS",                  "FALSE",           "BOOLEAN" },
+            { "PALETTE - [WHITE]",                 "[RED, BLUE]",     "SET OF COLOR" },
+            { "SUCC (HUE)",                        "WHITE",           "COLOR" },
+            { "ORD (LETTER)",                      "81",              "INTEGER" },
+            { "LENGTH (TITLE)",                    "8",               "INTEGER" },
+            { "HEAD <> NIL",                       "TRUE",            "BOOLEAN" },
+        };
+
+
+
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            PascalListingGuestRig  rig (system, "types");
+
+
+
+            rig.RunTo (rig.FindLine ("WRITELN ('TYPES DONE')"));
+
+            for (const auto & [text, value, type] : kExpressions)
+            {
+                CWatchRow     row   = PascalSessionWatches::Evaluate (rig.guest.rig.session, text, 0).front();
+                std::wstring  label = system.GetLabel() + L" " + TextEncoding::NarrowToWide (text);
+
+
+
+                Assert::AreEqual (std::string (value), row.value,    label.c_str());
+                Assert::AreEqual (std::string (type),  row.typeName, label.c_str());
+            }
+
+            for (const auto & [text, error] : { std::pair { "SCORES[6]", "The index 6 is outside 1..5." }, { "HEAD^.NEXT^.NEXT^.NEXT^.NEXT^.VALUE", "The pointer is NIL." } })
+            {
+                CWatchRow  row = PascalSessionWatches::Evaluate (rig.guest.rig.session, text, 0).front();
+
+
+
+                Assert::IsTrue (row.isError, system.GetLabel().c_str());
+                Assert::IsTrue (row.value.contains (error), (system.GetLabel() + L" " + TextEncoding::NarrowToWide (row.value)).c_str());
+            }
+        }
+    }
+
+
+    TEST_METHOD (Conditions_and_changes_stop_the_program)
+    {
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            PascalListingGuestRig  rig    (system, "types");
+            std::wstring           label  = system.GetLabel();
+            int                    line   = rig.FindLine ("ITEM^.VALUE := I * I");
+            std::string            text;
+
+
+
+            rig.guest.rig.RunOk (std::format ("BP PASCAL {}:{} IF (I = 3) AND (HEAD^.VALUE = 4)", rig.kFile, line));
+            rig.guest.rig.RunOk ("G");
+            Assert::AreEqual (std::string ("3"), rig.GetValue ("I"), label.c_str());
+            Assert::AreEqual (line, rig.guest.rig.session.GetPascalView()->frames.front().line, label.c_str());
+            rig.guest.rig.RunOk ("BPC *");
+
+            //  A condition with no value stops the program once.
+            rig.guest.rig.RunOk (std::format ("BP PASCAL {}:{} IF SCORES[I + 2] = 0", rig.kFile, line));
+            rig.guest.rig.RunOk ("G");
+            text = rig.guest.rig.LastStop().conditionError;
+            Assert::IsTrue   (text.contains ("The index 6 is outside 1..5."), (label + TextEncoding::NarrowToWide (text)).c_str());
+            Assert::AreEqual (std::string ("4"), rig.GetValue ("I"), label.c_str());
+            rig.guest.rig.RunOk ("BPC *");
+        }
+    }
+
+
+    TEST_METHOD (A_change_of_a_variable_stops_after_its_line)
+    {
+        static const std::vector<std::tuple<const char *, const char *, const char *>>  kChanges =
+        {
+            { "WHOLE := LOW",                      "",                                   "-5"  },
+            { "WHOLE := WHOLE + FACT (5)",         "WHOLE changed from -5 to 115",       "115" },
+            { "WHOLE := WHOLE + LOCAL",            "WHOLE changed from 115 to 120",      "120" },
+        };
+
+
+
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            PascalListingGuestRig  rig (system, "types");
+            std::wstring           label = system.GetLabel();
+
+
+
+            rig.RunTo (rig.FindLine ("HUGE := 123456789012"));
+            rig.guest.rig.RunOk ("BP PASCAL CHANGE WHOLE");
+            Assert::IsFalse (kChanges.empty());
+
+            for (const auto & [line, report, value] : kChanges)
+            {
+                std::string  text;
+
+
+
+                if (*report != '\0')
+                {
+                    rig.guest.rig.RunOk ("G");
+                    text = PascalReplyText::DescribeStop (rig.guest.rig.LastStop());
+                }
+
+                Assert::IsTrue   (text.contains (report), (label + L" " + TextEncoding::NarrowToWide (text)).c_str());
+                Assert::AreEqual (std::string (value), rig.GetValue ("WHOLE"), label.c_str());
+                Assert::AreEqual (rig.FindLine (line) + 1, rig.guest.rig.session.GetPascalView()->frames.front().line, (label + TextEncoding::NarrowToWide (line)).c_str());
+            }
+        }
+    }
+
 
 
 

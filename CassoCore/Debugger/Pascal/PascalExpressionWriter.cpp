@@ -373,7 +373,7 @@ PascalExpressionWriter::Text PascalExpressionWriter::GetOperation (const Express
     }
 
     left = Enclose (operand (*value.a), level);
-    return { std::format ("{} {} {}", left, GetOperator (value.op), Enclose (operand (*value.b), (Level) ((int) level + 1))), level };
+    return { std::format ("{} {} {}", left, PascalOperators::GetText (value.op), Enclose (operand (*value.b), (Level) ((int) level + 1))), level };
 }
 
 
@@ -948,7 +948,7 @@ PascalExpressionWriter::Text PascalExpressionWriter::GetCompare (const Expressio
     }
 
     left = Enclose (operand (*value.a), Level::Sum);
-    return { std::format ("{} {} {}", left, GetOperator (value.op), Enclose (operand (*value.b), Level::Sum)), Level::Relation };
+    return { std::format ("{} {} {}", left, PascalOperators::GetText (value.op), Enclose (operand (*value.b), Level::Sum)), Level::Relation };
 }
 
 

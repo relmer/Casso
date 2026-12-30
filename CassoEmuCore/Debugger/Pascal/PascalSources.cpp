@@ -686,6 +686,34 @@ const PascalSource * PascalSources::Find (const PascalSourceList & sources, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalSources::HasVariable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalSources::HasVariable (const PascalSourceList & sources, const PascalSyntax & syntax)
+{
+    std::vector<std::string>  identifiers;
+    auto                      hasAny = [&identifiers] (const PascalScope & scope)
+    {
+        return std::ranges::any_of (identifiers, [&scope] (const std::string & each) { return scope.FindVariable (each) != nullptr; });
+    };
+
+
+
+    syntax.AddIdentifiers (identifiers);
+
+    return std::ranges::any_of (sources, [&hasAny] (const std::shared_ptr<const PascalSource> & source)
+    {
+        return source->declarations != nullptr && std::ranges::any_of (source->declarations->scopes, hasAny);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalSources::FindFile
 //
 ////////////////////////////////////////////////////////////////////////////////

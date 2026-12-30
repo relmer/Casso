@@ -750,6 +750,9 @@ void DebugStopMonitor::AttachPascalReport (StopEvent & event)
         event.pascalReport->isPascalStop = true;
         event.reason               = monitor.GetStop().reason;
         event.breakpointId         = monitor.GetStop().breakpointId;
+        event.pascalReport->variable     = monitor.GetStop().variable;
+        event.pascalReport->previous     = monitor.GetStop().previous;
+        event.pascalReport->value        = monitor.GetStop().value;
     }
     else if (event.pascalReport.has_value() && event.history.has_value() && m_pascal.GetBackStep().has_value())
     {

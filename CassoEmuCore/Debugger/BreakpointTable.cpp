@@ -560,6 +560,27 @@ void BreakpointTable::NoteFailure (Breakpoint & entry, const std::string & error
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::IsFailureSeen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointTable::IsFailureSeen (Breakpoint & entry, const IDebugExpressionContext & context, const std::string & error)
+{
+    bool  isFailure = !error.empty() && (entry.condition.isPascal || context.IsPascalExpression (entry.condition.text));
+    bool  isSeen    = isFailure && entry.isFailureLogged;
+
+
+
+    entry.isFailureLogged = entry.isFailureLogged || isFailure;
+    return isSeen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::TrySetCondition
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -809,6 +830,11 @@ bool BreakpointTable::TryMatchInterpreter (const std::function<bool (const Break
             continue;
         }
 
+        if (IsFailureSeen (entry, context, error))
+        {
+            continue;
+        }
+
         ++entry.hits;
         NoteLog (entry, context);
 
@@ -820,7 +846,7 @@ bool BreakpointTable::TryMatchInterpreter (const std::function<bool (const Break
         hitId = entry.id;
         isHit = true;
         m_lastConditionValue.reset();
-        m_lastConditionError.clear();
+        m_lastConditionError = error;
     }
 
     return isHit;
@@ -839,13 +865,15 @@ bool BreakpointTable::TryMatchInterpreter (const std::function<bool (const Break
 bool BreakpointTable::IsInterpreterStop (const std::function<bool (const Breakpoint &)> & isMatch, const IDebugExpressionContext & context) const
 {
     std::optional<int32_t>  value;
+    std::string             error;
 
 
 
+    //  A Pascal condition with no value stopped the machine once at the most.
     return std::ranges::any_of (m_entries, [&] (const Breakpoint & entry)
     {
         return entry.enabled && entry.stops && (entry.IsBasic() || entry.IsPascal()) && isMatch (entry) &&
-               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value);
+               ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value, error) && (error.empty() || !entry.isFailureLogged);
     });
 }
 
@@ -912,6 +940,11 @@ bool BreakpointTable::TryMatchDisk (
         if (!ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, entryValue, error))
         {
             NoteFailure (entry, error);
+            continue;
+        }
+
+        if (IsFailureSeen (entry, context, error))
+        {
             continue;
         }
 
@@ -1114,6 +1147,11 @@ bool BreakpointTable::TryMatchBeforeInstruction (
 
             if (TryMatchEntry (entry, entry.resolved, pc, opcode, context, conditionValue, conditionError))
             {
+                if (IsFailureSeen (entry, context, conditionError))
+                {
+                    continue;
+                }
+
                 ++entry.hits;
                 NoteLog (entry, context);
 
@@ -1168,6 +1206,11 @@ bool BreakpointTable::TryMatchInterrupt (const IDebugExpressionContext & context
             continue;
         }
 
+        if (IsFailureSeen (entry, context, error))
+        {
+            continue;
+        }
+
         ++entry.hits;
         NoteLog (entry, context);
 
@@ -1179,7 +1222,7 @@ bool BreakpointTable::TryMatchInterrupt (const IDebugExpressionContext & context
         hitId = entry.id;
         isHit = true;
         m_lastConditionValue.reset();
-        m_lastConditionError.clear();
+        m_lastConditionError = error;
     }
 
     return isHit;
@@ -1225,6 +1268,11 @@ bool BreakpointTable::TryMatchWrite (
         if (!ConditionContext::IsMet (entry.condition, context, address, value, entryValue, error))
         {
             NoteFailure (entry, error);
+            continue;
+        }
+
+        if (IsFailureSeen (entry, context, error))
+        {
             continue;
         }
 

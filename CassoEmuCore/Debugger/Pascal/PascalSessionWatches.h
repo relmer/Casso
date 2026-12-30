@@ -21,20 +21,21 @@ class PascalTips;
 class PascalSessionWatches
 {
 public:
-    //  Whether a text is a variable of a loaded listing, or a part of one.
-    static bool                    IsVariable   (const DebugSession & session, const std::string & text);
+    //  Whether a text is a Pascal expression with a variable of a listing, or of
+    //  the Pascal made from a program.
+    static bool                    IsExpression (const DebugSession & session, const std::string & text);
+
+    //  Whether a text begins with a variable of a listing and isn't a Pascal
+    //  expression, with the reason.
+    static bool                    HasError     (const DebugSession & session, const std::string & text, std::string & outError);
 
     //  Whether a listing has the frame's procedure.
     static bool                    IsDeclared   (DebugSession & session, size_t frame);
     static std::vector<CWatchRow>  GetFrameRows (DebugSession & session, size_t frame);
 
-    //  A variable, or a part of one as a row's path has it, with the rows under
-    //  it; or one row with the reason that it can't be read.
+    //  An expression, with the rows under it for a variable or a part of one; or
+    //  one row with the reason that it has no value.
     static std::vector<CWatchRow>  Evaluate     (DebugSession & session, const std::string & text, size_t frame);
 
     static std::shared_ptr<const PascalTips>  GetTips (DebugSession & session, size_t frame);
-
-private:
-    //  The first identifier of a text.
-    static std::string  GetIdentifier (const std::string & text);
 };

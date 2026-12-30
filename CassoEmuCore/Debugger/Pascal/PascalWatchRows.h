@@ -32,6 +32,10 @@ public:
     //  One variable in scope, or a row with the reason it can't be read.
     std::vector<CWatchRow>  GetVariableRows (const std::string & identifier) const;
 
+    //  The rows of an expression: a variable's, a part's, or one with a value
+    //  that nothing can change.
+    std::vector<CWatchRow>  GetExpressionRows (const std::string & text) const;
+
     static CWatchRow        MakeErrorRow    (const std::string & text, const std::string & error, int depth = 0);
 
     //  Whether the row's value cell takes an edit.

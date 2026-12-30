@@ -16,8 +16,11 @@
 //
 //      <segment>.<procedure>[+offset] [IN <hash>]
 //      <file>:<line> [AT <segment>.<procedure>+<offset>] [IN <hash>]
-//      CHANGE <expression>
+//      CHANGE <expression> [AT <segment>.<procedure>] [IN <hash>]
 //      ERROR [number]
+//
+//  The procedure of a change is the one that declares the variable: the program
+//  for a global.
 //
 //  A segment is its number, or its name until the breakpoint is set. The hash
 //  is of the segment's code (PascalCodeSegment). With none, the breakpoint

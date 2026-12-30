@@ -25,6 +25,19 @@ public:
     //  A value of type `word`, which nothing declares.
     static std::string  FormatWord  (Word value);
 
+    static std::string  FormatPointer (Word address);
+
+    //  The members of a set, by the type of its members. A member with no type
+    //  is a number.
+    static std::string  FormatMembers (const PascalTypes & types, int member, std::span<const Word> value);
+
+    //  The characters of a string or of a packed array of them.
+    static std::string  GetChars      (std::span<const Word> value, size_t first, size_t count);
+    static bool         IsCharArray   (const PascalTypes & types, int type);
+
+    //  Characters as a string constant. One that can't be printed is a dot.
+    static std::string  Quote         (std::string_view chars);
+
     static std::string  Format      (const PascalTypes & types, int type, std::span<const Word> value);
 
     //  The number of a value's Real words, and those of a number.
@@ -62,13 +75,10 @@ private:
     static constexpr int     kDigitBits    = 4;
     static constexpr Byte    kNegativeSign = 0xFF;
 
-    static bool         IsCharArray   (const PascalTypes & types, int type);
     static Word         GetPart       (std::span<const Word> value, const PascalPart & part);
     static std::string  FormatReal    (std::span<const Word> value);
     static std::string  FormatLong    (std::span<const Word> value);
-    static std::string  FormatChars   (std::span<const Word> value, size_t first, size_t count);
     static std::string  FormatString  (const PascalType & type, std::span<const Word> value);
-    static std::string  FormatSet     (const PascalTypes & types, const PascalType & type, std::span<const Word> value);
     static std::string  FormatArray   (const PascalTypes & types, int type, std::span<const Word> value);
     static std::string  FormatRecord  (const PascalTypes & types, const PascalType & type, std::span<const Word> value);
     static std::string  FormatPart    (const PascalTypes & types, const PascalPart & part, std::span<const Word> value);

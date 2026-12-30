@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Pch.h"
+#include "Debugger/Pascal/PascalOperator.h"
 
 
 
@@ -26,24 +26,6 @@ struct PascalCell
     int  offset = 0;
 
     auto  operator<=> (const PascalCell & other) const = default;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PascalOperator
-//
-////////////////////////////////////////////////////////////////////////////////
-
-enum class PascalOperator
-{
-    None,
-    Add, Subtract, Multiply, Divide, Div, Mod,
-    And, Or, Not, Negate,
-    Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual, In,
 };
 
 

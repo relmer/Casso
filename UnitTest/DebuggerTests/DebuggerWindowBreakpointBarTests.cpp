@@ -198,7 +198,7 @@ namespace DebuggerBreakpointBarTests
                 labels.push_back (item.command != nullptr ? item.command->label : std::wstring());
             }
 
-            Assert::IsTrue (labels == std::vector<std::wstring> { L"Address...", L"Source line...", L"Condition...", L"Opcode...", L"BRK", L"BRK on interrupt", L"Unstable opcodes", L"Memory", L"BASIC", L"Hardware" });
+            Assert::IsTrue (labels == std::vector<std::wstring> { L"Address...", L"Source line...", L"Condition...", L"Opcode...", L"BRK", L"BRK on interrupt", L"Unstable opcodes", L"Memory", L"BASIC", L"Pascal", L"Hardware" });
             Assert::IsTrue (items[7].kind == DxuiPopupMenuItem::Kind::Submenu && items[7].children.size() == 3);
             Assert::IsFalse (items[4].command->isChecked && items[4].command->isChecked(), L"BRK is off");
             Assert::IsFalse (items[1].command->IsEnabled(), L"no debug file, so no source line");

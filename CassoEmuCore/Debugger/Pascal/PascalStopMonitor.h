@@ -3,13 +3,18 @@
 #include "Pch.h"
 
 #include "Debugger/DebugHook.h"
+#include "Debugger/Pascal/PascalChangeMonitor.h"
+#include "Debugger/Pascal/PascalExpressionCache.h"
+#include "Debugger/Pascal/PascalFrameWalker.h"
 #include "Debugger/Pascal/PascalMachine.h"
 #include "Debugger/Pascal/PascalSources.h"
 #include "Debugger/Reply.h"
 
-class BreakpointTable;
-class IDebugExpressionContext;
+class  BreakpointTable;
+class  IDebugExpressionContext;
+class  PascalWatchContext;
 struct Breakpoint;
+struct PascalView;
 
 
 
@@ -19,7 +24,8 @@ struct Breakpoint;
 //
 //  PascalStepKind / PascalStop
 //
-//  breakpointId is absent for a step.
+//  breakpointId is absent for a step. variable and its values are those of a
+//  change breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,6 +50,9 @@ struct PascalStop
 {
     StopReason          reason = StopReason::PascalStep;
     std::optional<int>  breakpointId;
+    std::string         variable;
+    std::string         previous;
+    std::string         value;
 };
 
 
@@ -111,6 +120,12 @@ public:
 
     PascalMachine     & GetMachine    ()       { return m_machine; }
 
+    //  Whether a condition is an expression with a variable of a source, and its
+    //  value in the running procedure. TryTest is false with outError for one
+    //  that has no value there.
+    bool                IsExpression  (const std::string & text) { return m_expressions.Find (m_sources, text) != nullptr; }
+    bool                TryTest       (const std::string & text, bool & outIsTrue, std::string & outError);
+
     //  The hash of the segment that ends at `last`, or an empty string.
     const std::string & GetHash       (Word last);
 
@@ -137,11 +152,22 @@ private:
     bool                           IsSystem (const std::optional<PascalStepLine> & line) const;
     void                           NoteLoad (Word ipc);
 
+    std::shared_ptr<const PascalCodeSegment>  FindCode      (Word last);
+    void                                      MakeFrameView (const PascalFrame & frame, const PascalRegisters & registers, PascalView & outView);
+    bool                                      ReadChange    (const Breakpoint & entry, const PascalFrame & running, const PascalRegisters & registers, int runningSource, PascalChangeSample & outSample);
+    bool                                      FindFrame     (const PascalPosition & scope, const PascalFrame & running, PascalFrame & outFrame);
+    void                                      PollChanges   (const PascalRegisters & registers, const PascalLocation & location);
+
     BreakpointTable                          & m_table;
     PascalMachine                              m_machine;
     std::optional<Step>                        m_step;
     std::optional<PascalStop>                  m_stop;
     std::shared_ptr<const PascalSourceList>    m_sources  = std::make_shared<const PascalSourceList>();
-    std::map<Word, std::string>                m_hashes;   // by the address of the segment's last word
+    PascalExpressionCache                      m_expressions;
+    PascalChangeMonitor                        m_changes;
+
+    //  The segments that were looked at, by the address of the last word. Null
+    //  for one that can't be read.
+    std::map<Word, std::shared_ptr<const PascalCodeSegment>>  m_segments;
     bool                                       m_isReplay = false;
 };

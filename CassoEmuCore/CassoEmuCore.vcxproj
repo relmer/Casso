@@ -509,8 +509,11 @@
     <ClCompile Include="Debugger\DiskValueSymbols.cpp" />
     <ClCompile Include="Debugger\Basic\ApplesoftProgram.cpp" />
     <ClCompile Include="Debugger\Basic\BasicReferenceText.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalChangeMonitor.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalCodeFiles.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalConditionContext.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalDebugger.cpp" />
+    <ClCompile Include="Debugger\Pascal\PascalExpressionCache.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalFrameWalker.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalInterpreterSearch.cpp" />
     <ClCompile Include="Debugger\Pascal\PascalInterpreterTable.cpp" />
@@ -2748,8 +2751,11 @@
     <ClInclude Include="Debugger\Basic\ApplesoftProgram.h" />
     <ClInclude Include="Debugger\Basic\BasicReferenceText.h" />
     <ClInclude Include="Debugger\Pascal\IPascalMemory.h" />
+    <ClInclude Include="Debugger\Pascal\PascalChangeMonitor.h" />
     <ClInclude Include="Debugger\Pascal\PascalCodeFiles.h" />
+    <ClInclude Include="Debugger\Pascal\PascalConditionContext.h" />
     <ClInclude Include="Debugger\Pascal\PascalDebugger.h" />
+    <ClInclude Include="Debugger\Pascal\PascalExpressionCache.h" />
     <ClInclude Include="Debugger\Pascal\PascalFrameWalker.h" />
     <ClInclude Include="Debugger\Pascal\PascalInterpreterSearch.h" />
     <ClInclude Include="Debugger\Pascal\PascalInterpreterTable.h" />

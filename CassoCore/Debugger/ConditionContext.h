@@ -30,7 +30,8 @@ public:
     //  receives the value when there is one. A condition that cannot be
     //  evaluated is not met, unless it is a C expression: that one is met,
     //  so the program stops, and error receives the reason. A C variable
-    //  that isn't in scope is a condition not met, also with the reason.
+    //  that isn't in scope is a condition not met, also with the reason. A
+    //  Pascal expression that can't be evaluated is met for any reason.
     static bool     IsMet    (const Expression                & condition,
                               const IDebugExpressionContext   & inner,
                               std::optional<Word>               access,
@@ -58,6 +59,9 @@ public:
     uint64_t  GetSymbolRevision (const std::string & name) const override;
     bool      IsCExpression     (const std::string & text) const override;
     HRESULT   EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
+
+    bool      IsPascalExpression (const std::string & text) const override                                      { return m_inner.IsPascalExpression (text); }
+    HRESULT   TestPascal         (const std::string & text, bool & isTrue, std::string & error) const override  { return m_inner.TestPascal (text, isTrue, error); }
 
 private:
     static constexpr Word  kIoFirst = 0xC000;

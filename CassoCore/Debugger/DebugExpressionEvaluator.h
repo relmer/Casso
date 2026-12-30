@@ -91,7 +91,8 @@ struct ExpressionToken
 //  A parsed expression in postfix order. Registers, memory and symbols are
 //  read when it is evaluated, so a breakpoint condition parsed once sees the
 //  machine as it is at each evaluation. `isC` marks a condition only C's
-//  grammar reads, which has no postfix and is evaluated from its text.
+//  grammar reads, which has no postfix and is evaluated from its text, and
+//  `isPascal` one that only Pascal's does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,9 +100,11 @@ struct Expression
 {
     std::string                   text;
     std::vector<ExpressionToken>  postfix;
-    bool                          isC = false;
+    bool                          isC      = false;
+    bool                          isPascal = false;
+    std::string                   otherError;       // of isPascal: why the other grammars don't read it
 
-    bool  IsEmpty() const { return postfix.empty() && !isC; }
+    bool  IsEmpty() const { return postfix.empty() && !isC && !isPascal; }
 };
 
 

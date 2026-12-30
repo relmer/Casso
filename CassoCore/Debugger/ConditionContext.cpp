@@ -80,6 +80,7 @@ bool ConditionContext::IsMet (
     int32_t           evaluated = 0;
     HRESULT           hr        = S_OK;
     bool              isC       = false;
+    bool              isTrue    = false;
 
 
 
@@ -89,6 +90,12 @@ bool ConditionContext::IsMet (
     if (condition.IsEmpty())
     {
         return true;
+    }
+
+    if (condition.isPascal || inner.IsPascalExpression (condition.text))
+    {
+        hr = inner.TestPascal (condition.text, isTrue, error);
+        return isTrue || FAILED (hr);
     }
 
     isC = inner.IsCExpression (condition.text);
@@ -135,8 +142,9 @@ bool ConditionContext::IsMet (
 //  Evaluated against the machine as it is now, with ACCESS and VALUE 0, to
 //  find an unknown name or an I/O read. A division by zero is not an error
 //  here: the divisor is whatever the machine holds when the condition is
-//  tested. A C expression is not evaluated, since its variables are in
-//  scope only where the breakpoint stops.
+//  tested. A C or Pascal expression is not evaluated, since its variables are
+//  in scope only where the breakpoint stops. One that only Pascal's grammar reads
+//  needs a variable of a Pascal program.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -153,11 +161,13 @@ HRESULT ConditionContext::Validate (
     ConditionContext     context  (inner, access, value);
     int32_t              result   = 0;
     bool                 isIoRead = false;
-    bool                 isC      = condition.isC || inner.IsCExpression (condition.text);
+    bool                 isPascal = inner.IsPascalExpression (condition.text);
+    bool                 isOther  = condition.isC || isPascal || inner.IsCExpression (condition.text);
 
 
 
-    BAIL_OUT_IF (isC, S_OK);
+    BAIL_OUT_IF (isOther, S_OK);
+    CBRFEx (!condition.isPascal, E_INVALIDARG, error = condition.otherError);
 
     hr       = DebugExpressionEvaluator::Evaluate (condition, context, result, error, EvaluationMode::Check);
     isIoRead = context.m_ioRead.has_value();

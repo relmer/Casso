@@ -185,30 +185,48 @@ std::string PascalValueText::FormatLong (std::span<const Word> value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalValueText::FormatChars
-//
-//  A character that can't be printed is a dot.
+//  PascalValueText::Quote
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalValueText::FormatChars (std::span<const Word> value, size_t first, size_t count)
+std::string PascalValueText::Quote (std::string_view chars)
 {
-    constexpr Byte  kFirstPrint = 0x20;
-    constexpr Byte  kLastPrint  = 0x7E;
+    constexpr char  kFirstPrint = 0x20;
+    constexpr char  kLastPrint  = 0x7E;
     std::string     text        = "'";
+
+
+
+    for (char each : chars)
+    {
+        text += (each == '\'') ? "''" : std::string (1, (each >= kFirstPrint && each <= kLastPrint) ? each : '.');
+    }
+
+    return text + "'";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalValueText::GetChars
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalValueText::GetChars (std::span<const Word> value, size_t first, size_t count)
+{
+    std::string  chars;
 
 
 
     for (size_t i = first; i < first + count; i++)
     {
-        Byte  each = GetByte (value, i);
-
-
-
-        text += (each == '\'') ? "''" : std::string (1, (each >= kFirstPrint && each <= kLastPrint) ? (char) each : '.');
+        chars += (char) GetByte (value, i);
     }
 
-    return text + "'";
+    return chars;
 }
 
 
@@ -226,7 +244,7 @@ std::string PascalValueText::FormatChars (std::span<const Word> value, size_t fi
 std::string PascalValueText::FormatString (const PascalType & type, std::span<const Word> value)
 {
     int          length = GetByte (value, 0);
-    std::string  text   = FormatChars (value, 1, (size_t) (std::min) (length, type.length));
+    std::string  text   = Quote (GetChars (value, 1, (size_t) (std::min) (length, type.length)));
 
 
 
@@ -239,13 +257,13 @@ std::string PascalValueText::FormatString (const PascalType & type, std::span<co
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalValueText::FormatSet
+//  PascalValueText::FormatMembers
 //
 //  Three members in a row or more are a range.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string PascalValueText::FormatSet (const PascalTypes & types, const PascalType & type, std::span<const Word> value)
+std::string PascalValueText::FormatMembers (const PascalTypes & types, int member, std::span<const Word> value)
 {
     constexpr int     kRange = 2;
     std::string       text;
@@ -271,7 +289,7 @@ std::string PascalValueText::FormatSet (const PascalTypes & types, const PascalT
         }
 
         last  = (last - first >= kRange) ? last : first;
-        text += (text.empty() ? "" : ", ") + types.GetOrdinalText (type.base, first) + ((last > first) ? ".." + types.GetOrdinalText (type.base, last) : "");
+        text += (text.empty() ? "" : ", ") + types.GetOrdinalText (member, first) + ((last > first) ? ".." + types.GetOrdinalText (member, last) : "");
         first = last;
     }
 
@@ -321,7 +339,7 @@ std::string PascalValueText::FormatArray (const PascalTypes & types, int type, s
 
     if (IsCharArray (types, type))
     {
-        return FormatChars (value, 0, (size_t) (array.last - array.first + 1));
+        return Quote (GetChars (value, 0, (size_t) (array.last - array.first + 1)));
     }
 
     for (int i = array.first; i <= array.last; i++)
@@ -393,6 +411,21 @@ std::string PascalValueText::FormatWord (Word value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalValueText::FormatPointer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalValueText::FormatPointer (Word address)
+{
+    return (address == kNil) ? "NIL" : std::format ("^${:04X}", address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalValueText::Format
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -420,10 +453,10 @@ std::string PascalValueText::Format (const PascalTypes & types, int type, std::s
         case PascalType::Kind::LongInteger:  return FormatLong   (value);
         case PascalType::Kind::Real:         return FormatReal   (value);
         case PascalType::Kind::String:       return FormatString (of, value);
-        case PascalType::Kind::Set:          return FormatSet    (types, of, value);
+        case PascalType::Kind::Set:          return FormatMembers (types, of.base, value);
         case PascalType::Kind::Array:        return FormatArray  (types, type, value);
         case PascalType::Kind::Record:       return FormatRecord (types, of, value);
-        case PascalType::Kind::Pointer:      return (value[0] == kNil) ? "NIL" : std::format ("^${:04X}", value[0]);
+        case PascalType::Kind::Pointer:      return FormatPointer (value[0]);
         case PascalType::Kind::File:         return (value[kFileIsOpen] & 1) != 0 ? "open" : "closed";
         default:                             return FormatWord (value[0]);
     }

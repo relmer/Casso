@@ -98,6 +98,9 @@ public:
     //  "Memory breakpoint #3: Address" for breakpoint 3.
     static std::wstring                  GetTitle    (Type type, std::optional<int> id);
 
+    //  What the address field has for a Pascal breakpoint.
+    static std::string                   GetPascalAddress (const BreakpointInfo & info);
+
     //  The values of the dialog's controls. A disk breakpoint's event is an
     //  index into DiskBreakSpecText::GetEventWords, its drive 0 for either,
     //  its slot 0 for none, and its arguments what BPDISK takes after the
@@ -294,7 +297,6 @@ private:
 
     static Fields  GetDiskFields (const BreakpointInfo & info, Fields fields);
 
-    static std::string  GetPascalAddress (const BreakpointInfo & info);
 
     const IDxuiTheme             * m_theme              = nullptr;
     BreakpointInfo                 m_info;

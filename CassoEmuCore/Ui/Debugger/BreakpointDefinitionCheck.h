@@ -43,11 +43,12 @@ private:
     public:
         explicit SnapshotContext (const DebuggerViewSnapshot & snapshot) : m_snapshot (snapshot) {}
 
-        bool          TryGetRegister   (const std::string & name, Word & value) const override;
-        bool          TryPeek          (Word address, Byte & value) const override;
-        bool          TryResolveSymbol (const std::string & name, Word & address) const override;
-        bool          IsCExpression    (const std::string & text) const override;
-        NumberSyntax  GetNumberSyntax  () const override { return CommandModeHelp::GetNumberSyntax (m_snapshot.mode); }
+        bool          TryGetRegister     (const std::string & name, Word & value) const override;
+        bool          TryPeek            (Word address, Byte & value) const override;
+        bool          TryResolveSymbol   (const std::string & name, Word & address) const override;
+        bool          IsCExpression      (const std::string & text) const override;
+        bool          IsPascalExpression (const std::string & text) const override;
+        NumberSyntax  GetNumberSyntax    () const override { return CommandModeHelp::GetNumberSyntax (m_snapshot.mode); }
 
     private:
         const DebuggerViewSnapshot  & m_snapshot;

@@ -10,6 +10,8 @@
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Pascal/PascalExpressionParser.h"
+#include "Debugger/Pascal/PascalSources.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 
 
@@ -91,7 +93,7 @@ std::string BreakpointDefinitionCheck::GetConditionError (const std::string & te
 
 
 
-    if (text.find_first_not_of (" \t") == std::string::npos)
+    if (text.find_first_not_of (" \t") == std::string::npos || context.IsPascalExpression (text))
     {
         return std::string();
     }
@@ -338,6 +340,29 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryPeek (Word address, Byte & v
 bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::string & text) const
 {
     return m_snapshot.cInfo != nullptr && CExpressionParser::IsCCondition (*m_snapshot.cInfo, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::SnapshotContext::IsPascalExpression
+//
+//  A condition with a variable of the Pascal listings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointDefinitionCheck::SnapshotContext::IsPascalExpression (const std::string & text) const
+{
+    PascalSyntax  syntax;
+    std::string   error;
+
+
+
+    return m_snapshot.source.has_value() && m_snapshot.source->pascalSources != nullptr &&
+           PascalExpressionParser::TryParse (text, syntax, error) && PascalSources::HasVariable (*m_snapshot.source->pascalSources, syntax);
 }
 
 

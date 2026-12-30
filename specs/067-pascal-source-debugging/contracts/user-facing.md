@@ -38,7 +38,7 @@ instruction", "P-code instruction", "Source line".
 | `pascal label` | lists the labels |
 | `pascal unlabel <target>` | removes a label |
 | `bp pascal <file>:<line>`, `bp pascal <segment>.<procedure>[+offset]` | line and p-code instruction breakpoints |
-| `bp pascal change <expression>` | stops when a variable, a field, or an array element changes |
+| `bp pascal change <expression> [at <segment>.<procedure>] [in <hash>]` | stops at the line after one that changes a variable, a field, or an array element; `at` and `in` are the procedure that declares the variable, which a breakpoint gets when it is set |
 | `bp pascal error [number]` | stops on an execution error |
 
 `help` lists each. Replies follow 035's reply lines and JSON. A label's
@@ -46,6 +46,20 @@ instruction", "P-code instruction", "Source line".
 decompiler's identifier or the label it has: `PROC2`, `<segment>.<procedure>`,
 `PROC2.L3`, or `PROC2.L3.F1`. `VOLUME:FILE/` before it is a program that isn't
 running.
+
+## Expressions
+
+A watch (`wa expr <expression>`) and the condition of a breakpoint can be a
+Pascal expression, by the rules of the program's types: variables and their
+parts, constants (`$1F` is hexadecimal), sets, the arithmetic, Boolean, and
+relational operators, `IN`, and the functions `ABS`, `CHR`, `EOF`, `EOLN`,
+`LENGTH`, `ODD`, `ORD`, `PRED`, `ROUND`, `SQR`, `SUCC`, and `TRUNC`. The right
+side of `AND` and `OR` isn't evaluated when the left side has the result.
+
+A condition of a Pascal breakpoint is a Pascal expression when it has a
+variable of the program. In the condition of any other breakpoint, a register or
+a symbol comes before a Pascal variable with the same identifier. A condition
+with no value stops the machine once, with the reason.
 
 ## Labels
 
@@ -67,6 +81,12 @@ and "Cancel". A program with a listing has nothing to label.
 | Procedure not decompiled | first line of the procedure's view: `Casso can't show this procedure as Pascal: <reason>.` |
 | Pointer that can't be followed | `The pointer is NIL.` or `$<address> is outside the heap.` |
 | Variable that isn't there | `<PROCEDURE> has no variable <NAME> in scope.` or `No listing has the variables of this procedure.` |
+| Index out of range | `The index <n> is outside <low>..<high>.` |
+| Condition that isn't BOOLEAN | `The condition is <type>, not BOOLEAN.` |
+| Operator and types that don't fit | `<operator> isn't for <type> and <type>.` |
+| `AND` or `OR` of numbers | `AND needs BOOLEAN values. Put each comparison in parentheses.` |
+| Expression with a syntax error | `A value is missing at column <n>.`, `] is missing at column <n>.`, and the like |
+| Variable that changed | `<expression> changed from <old> to <new>, stopped at <FILE> line <n>, <PROCEDURE>` |
 | Execution error | `Execution error <n>: <Apple's message> at <position>` |
 
 Reasons for a procedure not decompiled: `its p-code was changed after it was

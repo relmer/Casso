@@ -63,6 +63,12 @@ public:
     virtual bool     IsCExpression (const std::string & text) const                               { (void) text; return false; }
     virtual HRESULT  EvaluateC     (const std::string & text, int32_t & value, std::string & error) const { (void) text; value = 0; error = kpszNoCProgram; return E_NOTIMPL; }
 
+    //  The same for an expression of a Pascal program's variables, whose value is
+    //  whether the condition is true.
+    virtual bool     IsPascalExpression (const std::string & text) const                                      { (void) text; return false; }
+    virtual HRESULT  TestPascal         (const std::string & text, bool & isTrue, std::string & error) const  { (void) text; isTrue = false; error = kpszNoPascalProgram; return E_NOTIMPL; }
+
+    static constexpr const char  * kpszNoPascalProgram = "It is a Pascal expression, and no Pascal program with its variables is running.";
     static constexpr const char  * kpszNoCProgram = "No C program is loaded.";
     static constexpr HRESULT       kNotInScope    = __HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
 };

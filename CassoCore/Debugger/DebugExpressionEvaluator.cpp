@@ -3,6 +3,7 @@
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/CDebug/CRegisterMap.h"
+#include "Debugger/Pascal/PascalExpressionParser.h"
 
 #include "Debugger/IDebugExpressionContext.h"
 
@@ -138,9 +139,10 @@ Error:
 //  DebugExpressionEvaluator::ParseCondition
 //
 //  A breakpoint's IF expression: this grammar's, or C's when only C's reads
-//  it, such as `b->y == 23`. Which one evaluates it is decided at the stop,
-//  by whether a name in it is a C variable of the loaded program. A text
-//  neither reads has this grammar's error.
+//  it, such as `b->y == 23`, or Pascal's when only that does, such as
+//  `CH = 'A'`. At the stop, a condition with a variable of the loaded program is
+//  evaluated by that program's grammar. A text that none of them reads has this
+//  grammar's error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -150,9 +152,13 @@ HRESULT DebugExpressionEvaluator::ParseCondition (
     std::string        & error,
     NumberSyntax         syntax)
 {
-    HRESULT      hr       = S_OK;
-    CExpression  cExpression;
-    std::string  cError;
+    HRESULT       hr       = S_OK;
+    HRESULT       hrC      = S_OK;
+    CExpression   cExpression;
+    PascalSyntax  pascalExpression;
+    std::string   otherError;
+    bool          isC      = false;
+    bool          isPascal = false;
 
 
 
@@ -160,13 +166,18 @@ HRESULT DebugExpressionEvaluator::ParseCondition (
 
     if (FAILED (hr))
     {
-        hr = CExpressionParser::Parse (text, nullptr, cExpression, cError);
-        CHR (hr);
+        hrC      = CExpressionParser::Parse (text, nullptr, cExpression, otherError);
+        isC      = SUCCEEDED (hrC);
+        isPascal = !isC && PascalExpressionParser::TryParse (text, pascalExpression, otherError);
+        CBREx (isC || isPascal, hr);
 
+        hr = S_OK;
+        expression            = Expression();
+        expression.text       = text;
+        expression.isC        = isC;
+        expression.isPascal   = isPascal;
+        expression.otherError = isPascal ? error : std::string();
         error.clear();
-        expression      = Expression();
-        expression.text = text;
-        expression.isC  = true;
     }
 
 Error:

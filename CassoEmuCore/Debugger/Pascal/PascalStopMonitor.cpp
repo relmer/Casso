@@ -4,7 +4,11 @@
 
 #include "Debugger/BreakpointTable.h"
 #include "Debugger/Pascal/IPascalMemory.h"
+#include "Debugger/Pascal/PascalConditionContext.h"
+#include "Debugger/Pascal/PascalExpressionEvaluator.h"
 #include "Debugger/Pascal/PascalSegmentTable.h"
+#include "Debugger/Pascal/PascalView.h"
+#include "Debugger/Pascal/PascalWatchContext.h"
 
 
 
@@ -86,7 +90,8 @@ void PascalStopMonitor::MarkPages (DebugHookFilter::Table & pages)
 
 void PascalStopMonitor::Rebase()
 {
-    m_hashes.clear();
+    m_segments.clear();
+    m_changes.Clear();
     m_machine.Update (false);
 }
 
@@ -113,7 +118,7 @@ bool PascalStopMonitor::TryBeginStep (PascalStepKind kind, uint32_t count, bool 
         return false;
     }
 
-    m_hashes.clear();
+    m_segments.clear();
     m_step           = Step { kind, (std::max) (count, 1u), registers.mp, isByLine ? GetLine (isAtStart) : std::nullopt };
     m_step->isSystem = IsSystem (m_step->line);
 
@@ -161,11 +166,15 @@ bool PascalStopMonitor::IsFetchOfAnother (Word pc) const
 //
 //  PascalStopMonitor::Poll
 //
+//  The address of one build's fetch is some other instruction in another build,
+//  so an address in the table can be passed with the same interpreter running.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 {
     bool  isFetch = m_machine.HasInterpreter() && (pc == m_machine.GetInterpreter().fetch || pc == m_machine.GetInterpreter().secondFetch);
+    Word  before  = m_machine.HasInterpreter() ? m_machine.GetInterpreter().fetch : (Word) 0;
 
 
 
@@ -181,6 +190,13 @@ bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 
     if (!isFetch)
     {
+        m_machine.Update (false);
+
+        if (m_machine.HasInterpreter() && m_machine.GetInterpreter().fetch == before)
+        {
+            return false;
+        }
+
         Rebase();
     }
 
@@ -205,20 +221,40 @@ bool PascalStopMonitor::PollInstruction (const IDebugExpressionContext & context
     bool             hasPlace   = m_machine.TryGetRegisters (registers) &&
                                   m_machine.TryGetLocation (registers.seg, registers.jtab, registers.ipc, location);
     bool             isStepDone = m_step.has_value() && (hasPlace || !m_step->line.has_value()) && IsStepDone (registers.mp, location, registers.seg);
-    auto             isMatch    = [&] (const Breakpoint & entry) { return hasPlace && IsAt (entry, location, registers.seg); };
+    auto             isMatch    = [&] (const Breakpoint & entry)
+    {
+        return hasPlace && ((entry.kind == BreakpointKind::PascalChange) ? m_changes.FindHit (entry.id) != nullptr : IsAt (entry, location, registers.seg));
+    };
+    PascalConditionContext               pascalContext (*this, context);
+    const PascalChangeMonitor::Change  * change  = nullptr;
+    Breakpoint                           hit;
 
 
 
     NoteLoad (registers.ipc);
 
-    if (m_isReplay)
+    if (hasPlace && PascalChangeMonitor::IsArmed (m_table))
     {
-        return isStepDone || (!m_step.has_value() && m_table.IsInterpreterStop (isMatch, context));
+        PollChanges (registers, location);
     }
 
-    if (m_table.TryMatchInterpreter (isMatch, context, hitId))
+    if (m_isReplay)
+    {
+        return isStepDone || (!m_step.has_value() && m_table.IsInterpreterStop (isMatch, pascalContext));
+    }
+
+    if (m_table.TryMatchInterpreter (isMatch, pascalContext, hitId))
     {
         m_stop = PascalStop { StopReason::Breakpoint, hitId };
+        change = m_changes.FindHit (hitId);
+
+        if (change != nullptr && m_table.TryFind (hitId, hit))
+        {
+            m_stop->variable = hit.pascalSpec->expression;
+            m_stop->previous = change->previous;
+            m_stop->value    = change->value;
+        }
+
         return true;
     }
 
@@ -245,7 +281,7 @@ bool PascalStopMonitor::PollInstruction (const IDebugExpressionContext & context
 
 bool PascalStopMonitor::IsAt (const Breakpoint & entry, const PascalLocation & location, Word seg)
 {
-    if (!entry.pascalSpec.has_value() || !entry.pascalSpec->hasPosition)
+    if (!entry.pascalSpec.has_value() || !entry.pascalSpec->hasPosition || entry.kind == BreakpointKind::PascalChange)
     {
         return false;
     }
@@ -406,13 +442,13 @@ std::optional<PascalStepLine> PascalStopMonitor::GetLine (bool & outIsAtStart)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PascalStopMonitor::GetHash
+//  PascalStopMonitor::FindCode
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & PascalStopMonitor::GetHash (Word last)
+std::shared_ptr<const PascalCodeSegment> PascalStopMonitor::FindCode (Word last)
 {
-    auto  [found, isNew] = m_hashes.try_emplace (last);
+    auto  [found, isNew] = m_segments.try_emplace (last);
 
 
 
@@ -424,11 +460,219 @@ const std::string & PascalStopMonitor::GetHash (Word last)
 
         if (PascalSegmentTable::TryRead (m_machine, last, segment))
         {
-            found->second = segment.code.hash;
+            found->second = std::make_shared<const PascalCodeSegment> (std::move (segment.code));
         }
     }
 
     return found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::GetHash
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string & PascalStopMonitor::GetHash (Word last)
+{
+    static const std::string                  kNone;
+    std::shared_ptr<const PascalCodeSegment>  code = FindCode (last);
+
+
+
+    return (code != nullptr) ? code->hash : kNone;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::MakeFrameView
+//
+//  The part of a stop's view that the variables of one frame are read with.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalStopMonitor::MakeFrameView (const PascalFrame & frame, const PascalRegisters & registers, PascalView & outView)
+{
+    std::shared_ptr<const PascalCodeSegment>  code = FindCode (frame.seg);
+    PascalFrameView                           view;
+
+
+
+    view.frame              = frame;
+    view.position.segment   = frame.location.segment;
+    view.position.procedure = frame.location.procedure;
+    view.position.offset    = frame.location.offset;
+    outView.interpreter     = m_machine.GetInterpreter();
+    outView.registers       = registers;
+
+    if (code != nullptr)
+    {
+        view.position.segmentHash = code->hash;
+        outView.segments.push_back ({ .number = code->number, .last = frame.seg, .code = code });
+    }
+
+    outView.frames.push_back (std::move (view));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::TryTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::TryTest (const std::string & text, bool & outIsTrue, std::string & outError)
+{
+    const PascalSyntax  * syntax = m_expressions.Find (m_sources, text);
+    PascalRegisters       registers;
+    PascalFrame           frame;
+    PascalView            view;
+
+
+
+    outError = IDebugExpressionContext::kpszNoPascalProgram;
+
+    if (syntax == nullptr || !m_machine.TryGetRegisters (registers) || !m_machine.TryGetLocation (registers.seg, registers.jtab, registers.ipc, frame.location))
+    {
+        return false;
+    }
+
+    frame.seg = registers.seg;
+    frame.mp  = registers.mp;
+    MakeFrameView (frame, registers, view);
+
+    PascalWatchContext  context (view, 0, *m_sources, [this] (Word address, Byte & outValue) { return m_machine.GetMemory().TryPeekData (address, outValue); });
+
+    return PascalExpressionEvaluator (context).TryTest (*syntax, outIsTrue, outError);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::FindFrame
+//
+//  The innermost active frame of a procedure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::FindFrame (const PascalPosition & scope, const PascalFrame & running, PascalFrame & outFrame)
+{
+    std::vector<PascalFrame>  frames;
+    auto                      isOf   = [&] (const PascalFrame & frame) { return frame.location.procedure == scope.procedure && GetHash (frame.seg) == scope.segmentHash; };
+    auto                      found  = frames.end();
+
+
+
+    if (isOf (running))
+    {
+        outFrame = running;
+        return true;
+    }
+
+    PascalFrameWalker::Walk (m_machine, frames);
+    found    = std::ranges::find_if (frames, isOf);
+    outFrame = (found != frames.end()) ? *found : PascalFrame();
+    return found != frames.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::ReadChange
+//
+//  The program's variables are where BASE points while the program runs, so they
+//  are read only at its lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::ReadChange (const Breakpoint & entry, const PascalFrame & running, const PascalRegisters & registers, int runningSource, PascalChangeSample & outSample)
+{
+    const PascalPosition  & scope    = entry.pascalSpec->position;
+    auto                    source   = std::ranges::find_if (*m_sources, [&scope] (const std::shared_ptr<const PascalSource> & each) { return each->FindScope (scope) >= 0; });
+    const PascalSyntax    * syntax   = m_expressions.Find (m_sources, entry.pascalSpec->expression);
+    bool                    isGlobal = false;
+    PascalFrame             frame    = running;
+    PascalView              view;
+    PascalValue             value;
+    std::string             error;
+
+
+
+    if (source == m_sources->end() || syntax == nullptr)
+    {
+        return false;
+    }
+
+    isGlobal = (*source)->declarations->scopes[(size_t) (*source)->FindScope (scope)].isGlobal;
+
+    if (isGlobal ? (*source)->id != runningSource : !FindFrame (scope, running, frame))
+    {
+        return false;
+    }
+
+    outSample.mp = isGlobal ? registers.base : frame.mp;
+    MakeFrameView (frame, registers, view);
+
+    if (isGlobal)
+    {
+        view.frames.front().position = scope;
+    }
+
+    PascalWatchContext  context (view, 0, *m_sources, [this] (Word address, Byte & outValue) { return m_machine.GetMemory().TryPeekData (address, outValue); });
+
+    if (!PascalExpressionEvaluator (context).TryEvaluate (*syntax, value, error))
+    {
+        return false;
+    }
+
+    outSample.text  = value.GetText ((*source)->declarations->types);
+    outSample.words = std::move (value.words);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::PollChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PascalStopMonitor::PollChanges (const PascalRegisters & registers, const PascalLocation & location)
+{
+    bool                           isAtStart = false;
+    std::optional<PascalStepLine>  line      = FindLine (location, registers.seg, isAtStart);
+    PascalFrame                    running;
+
+
+
+    running.location = location;
+    running.seg      = registers.seg;
+    running.mp       = registers.mp;
+
+    m_changes.Poll (m_table, registers.mp, isAtStart, [&] (const Breakpoint & entry, PascalChangeSample & outSample)
+    {
+        return ReadChange (entry, running, registers, line.has_value() ? line->source : 0, outSample);
+    });
 }
 
 
@@ -456,7 +700,7 @@ void PascalStopMonitor::NoteLoad (Word ipc)
 
 
 
-    if (m_hashes.empty() || !memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
+    if (m_segments.empty() || !memory.TryPeekCode (ipc, opcode) || (opcode != (Byte) PCodeOp::Cxp && opcode != (Byte) PCodeOp::Csp))
     {
         return;
     }
@@ -475,6 +719,6 @@ void PascalStopMonitor::NoteLoad (Word ipc)
 
     if (isLoading)
     {
-        m_hashes.clear();
+        m_segments.clear();
     }
 }

@@ -134,7 +134,6 @@ protected:
     virtual Text           GetNatural       (const Expression & value) = 0;
 
     static std::string     Enclose          (const Text & text, Level level);
-    static const char *    GetOperator      (PascalOperator op);
     static Level           GetLevel         (PascalOperator op);
 
     const PascalTree                  & m_tree;

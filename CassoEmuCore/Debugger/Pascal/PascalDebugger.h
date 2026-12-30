@@ -83,6 +83,12 @@ public:
     //  when the file or the line does not exist.
     bool                               TryResolveLine  (PascalBreakSpec & ioSpec, std::string & outError) const;
 
+    //  Finds the procedure that declares the variable of a change breakpoint:
+    //  by the scope rules from a frame of the call stack, or with no program
+    //  stopped, the program whose listing declares it. False with outError for
+    //  an expression that has no variable there.
+    bool                               TryResolveChange (PascalBreakSpec & ioSpec, size_t frame, std::string & outError);
+
     //  The number of a segment by its name, in memory first and then on the
     //  mounted disks, with its hash. False for a name nothing has.
     bool                               TryFindSegment  (const std::string & name, int & outNumber, std::string & outHash);
@@ -111,14 +117,16 @@ public:
     const std::optional<BackStep>    & GetBackStep     () const                       { return m_backStep; }
 
 private:
-    void                                 FillFrames   (PascalView & ioView);
-    void                                 FillSegments (PascalView & ioView);
-    void                                 FillData     (PascalView & ioView);
-    void                                 MatchSources (bool isRunning);
-    std::shared_ptr<const PascalSource>  Decompile    (const PascalCodeImage & file);
-    void                                 AddSource    (const PascalPosition & position, bool isRunning);
-    void                                 UpdateLabels (const std::string & codeHash);
-    void                                 FillLine     (const PascalPosition & position, std::string & outFile, int & outLine) const;
+    void                                 FillFrames      (PascalView & ioView);
+    void                                 FillSegments    (PascalView & ioView);
+    void                                 FillData        (PascalView & ioView);
+    void                                 MatchSources    (bool isRunning);
+    std::shared_ptr<const PascalSource>  Decompile       (const PascalCodeImage & file);
+    void                                 AddSource       (const PascalPosition & position, bool isRunning);
+    void                                 UpdateLabels    (const std::string & codeHash);
+    static bool                          TryPlaceChange  (const PascalSource & source, int scope, std::span<const std::string> identifiers, PascalBreakSpec & ioSpec);
+    bool                                 TryPlaceWaiting (PascalBreakSpec & ioSpec) const;
+    void                                 FillLine        (const PascalPosition & position, std::string & outFile, int & outLine) const;
 
     IDebugTarget             & m_target;
     BreakpointTable          & m_table;

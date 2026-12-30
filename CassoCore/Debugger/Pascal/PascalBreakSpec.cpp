@@ -121,7 +121,22 @@ bool PascalBreakSpec::TryParse (const std::string & text, PascalBreakSpec & outS
 
     if (first == "CHANGE")
     {
-        spec.kind       = Kind::Change;
+        spec.kind = Kind::Change;
+
+        //  IN is an operator too, so the hash is looked for after AT only.
+        if (TryTakeWord (rest, "AT", argument))
+        {
+            if (TryTakeWord (argument, "IN", hash))
+            {
+                spec.position.segmentHash = hash;
+            }
+
+            if (!TryParsePlace (argument, spec))
+            {
+                return false;
+            }
+        }
+
         spec.expression = rest;
         outSpec         = spec;
         return !rest.empty();
@@ -233,7 +248,15 @@ std::string PascalBreakSpec::Format() const
     switch (kind)
     {
     case Kind::Change:
-        return "CHANGE " + expression;
+        text = "CHANGE " + expression;
+
+        if (!hasPosition)
+        {
+            return text;
+        }
+
+        text += std::format (" AT {}.{}", position.segment, position.procedure);
+        break;
 
     case Kind::Error:
         return error.has_value() ? std::format ("ERROR {}", *error) : std::string ("ERROR");

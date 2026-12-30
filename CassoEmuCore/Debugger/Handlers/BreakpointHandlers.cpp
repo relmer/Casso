@@ -1170,8 +1170,9 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
     }
 
     isValueKind = breakpoint.kind == BreakpointKind::MemoryValue;
-    isValid     = isWatchpoint ? TryValidateCondition (session, watchpoint.condition, true, watchpoint.mode == WatchMode::After, reply)
-                               : TryValidateCondition (session, breakpoint.condition, isValueKind, isValueKind, reply);
+    isValid     = isWatchpoint          ? TryValidateCondition (session, watchpoint.condition, true, watchpoint.mode == WatchMode::After, reply)
+                : breakpoint.IsPascal() ? PascalHandlers::TryValidateCondition (session, breakpoint.condition, reply)
+                                        : TryValidateCondition (session, breakpoint.condition, isValueKind, isValueKind, reply);
 
     if (!isValid)
     {

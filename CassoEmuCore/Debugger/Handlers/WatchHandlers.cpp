@@ -322,7 +322,7 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
 
     //  A Pascal variable can be called A or X, so a listing's variables come
     //  before the registers and symbols too.
-    if (PascalSessionWatches::IsVariable (session, trimmed))
+    if (PascalSessionWatches::IsExpression (session, trimmed))
     {
         item.kind       = WatchItem::Kind::Pascal;
         item.expression = trimmed;
@@ -384,6 +384,11 @@ bool WatchHandlers::TryResolveTyped (DebugSession & session, const std::string &
         item.kind       = WatchItem::Kind::Symbol;
         item.expression = trimmed + suffix;
         return true;
+    }
+
+    if (PascalSessionWatches::HasError (session, trimmed, error))
+    {
+        return false;
     }
 
     hr = DebugExpressionEvaluator::Parse (trimmed, parsed, error);

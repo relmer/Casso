@@ -478,6 +478,11 @@ public:
     bool          IsCExpression     (const std::string & text) const override;
     HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
 
+    //  For a breakpoint that isn't Pascal's. A register or a symbol is
+    //  never the Pascal variable with the same identifier.
+    bool          IsPascalExpression (const std::string & text) const override;
+    HRESULT       TestPascal         (const std::string & text, bool & isTrue, std::string & error) const override;
+
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
     Reply    ExecuteInSpace          (const DebugCommand & command, Reply & reply);
@@ -586,6 +591,7 @@ private:
     static constexpr size_t                        kCExpressionLimit      = 256;
     mutable std::unordered_map<std::string, bool>  m_cExpressions;
     mutable uint64_t                               m_cExpressionsRevision = 0;
+    mutable PascalExpressionCache                  m_pascalExpressions;
 
     TraceFindProgress   * m_findProgress = nullptr;
     TraceSaveProgress   * m_saveProgress = nullptr;

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalExpressionParser.h"
 
 #include "Debugger/AppleWinText.h"
 #include "Debugger/BreakpointTable.h"
@@ -267,7 +268,7 @@ void PascalDebugger::MatchSources (bool isRunning)
 
 
 
-        if (spec.kind == PascalBreakSpec::Kind::Line && TryResolveLine (spec, error))
+        if ((spec.kind == PascalBreakSpec::Kind::Line && TryResolveLine (spec, error)) || (spec.kind == PascalBreakSpec::Kind::Change && TryPlaceWaiting (spec)))
         {
             m_table.SetPascalSpec (entry.id, spec);
         }
@@ -322,6 +323,157 @@ bool PascalDebugger::TryResolveLine (PascalBreakSpec & ioSpec, std::string & out
     ioSpec.hasPosition = true;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryPlaceChange
+//
+//  The innermost procedure that declares any of the identifiers, since that is the
+//  one whose frame the expression needs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryPlaceChange (const PascalSource & source, int scope, std::span<const std::string> identifiers, PascalBreakSpec & ioSpec)
+{
+    int   innermost = -1;
+    auto  hash      = source.numbers.end();
+
+
+
+    for (const std::string & identifier : identifiers)
+    {
+        std::optional<PascalDeclarations::Found>  found = source.declarations->FindVariable (scope, identifier);
+
+
+
+        innermost = found.has_value() ? (std::max) (innermost, (int) (found->scope - source.declarations->scopes.data())) : innermost;
+    }
+
+    if (innermost < 0)
+    {
+        return false;
+    }
+
+    const PascalScope  & declaring = source.declarations->scopes[(size_t) innermost];
+
+    hash                        = std::ranges::find_if (source.numbers, [&declaring] (const auto & each) { return each.second == declaring.segment; });
+    ioSpec.hasPosition          = true;
+    ioSpec.position.segment     = declaring.segment;
+    ioSpec.position.procedure   = declaring.procedure;
+    ioSpec.position.segmentHash = (hash != source.numbers.end()) ? hash->first : std::string();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryPlaceWaiting
+//
+//  A change breakpoint that was set while its listing had no program has the
+//  listing's number of the segment, and no hash.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryPlaceWaiting (PascalBreakSpec & ioSpec) const
+{
+    PascalSyntax              syntax;
+    std::vector<std::string>  identifiers;
+    std::string               error;
+
+
+
+    if (!ioSpec.position.segmentHash.empty() || !PascalExpressionParser::TryParse (ioSpec.expression, syntax, error))
+    {
+        return false;
+    }
+
+    syntax.AddIdentifiers (identifiers);
+
+    return std::ranges::any_of (*m_sources.GetAll(), [&] (const std::shared_ptr<const PascalSource> & source)
+    {
+        int  scope = (source->declarations == nullptr || source->numbers.empty()) ? -1 : source->declarations->FindScope (ioSpec.position.segment, ioSpec.position.procedure);
+
+
+
+        return scope >= 0 && TryPlaceChange (*source, scope, identifiers, ioSpec);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalDebugger::TryResolveChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalDebugger::TryResolveChange (PascalBreakSpec & ioSpec, size_t frame, std::string & outError)
+{
+    std::shared_ptr<const PascalView>  view    = MakeView();
+    const PascalSourceList           & sources = *m_sources.GetAll();
+    PascalSyntax                       syntax;
+    std::vector<std::string>           identifiers;
+
+
+
+    if (!PascalExpressionParser::TryParse (ioSpec.expression, syntax, outError))
+    {
+        return false;
+    }
+
+    if (!ioSpec.segmentName.empty() && !TryFindSegment (ioSpec.segmentName, ioSpec.position.segment, ioSpec.position.segmentHash))
+    {
+        outError = std::format ("No segment {} is in memory or on a mounted disk.", ioSpec.segmentName);
+        return false;
+    }
+
+    if (ioSpec.hasPosition && (!ioSpec.position.segmentHash.empty() || TryPlaceWaiting (ioSpec)))
+    {
+        return true;
+    }
+
+    syntax.AddIdentifiers (identifiers);
+    outError = std::format ("{} has no Pascal variable in scope.", ioSpec.expression);
+
+    for (const std::shared_ptr<const PascalSource> & source : sources)
+    {
+        int  scope = (view != nullptr && frame < view->frames.size()) ? source->FindScope (view->frames[frame].position) : -1;
+
+
+
+        if (scope >= 0)
+        {
+            return TryPlaceChange (*source, scope, identifiers, ioSpec);
+        }
+    }
+
+    for (const std::shared_ptr<const PascalSource> & source : sources)
+    {
+        if (source->declarations == nullptr)
+        {
+            continue;
+        }
+
+        auto  program = std::ranges::find_if (source->declarations->scopes, &PascalScope::isGlobal);
+
+        if (!source->isSystem && program != source->declarations->scopes.end() &&
+            TryPlaceChange (*source, (int) (program - source->declarations->scopes.begin()), identifiers, ioSpec))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

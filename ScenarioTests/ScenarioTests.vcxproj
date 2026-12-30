@@ -328,6 +328,7 @@
     <ClInclude Include="DelayedByteStream.h" />
     <ClInclude Include="DiskEventLog.h" />
     <ClInclude Include="EmulatorLink.h" />
+    <ClInclude Include="PascalListingGuestRig.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="FastGuestRig.h" />
     <ClInclude Include="PacedRun.h" />

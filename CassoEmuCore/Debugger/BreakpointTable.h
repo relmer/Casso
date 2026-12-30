@@ -244,6 +244,11 @@ private:
 
     void  NoteLog     (const Breakpoint & entry, const IDebugExpressionContext & context);
     void  NoteFailure (Breakpoint & entry, const std::string & error);
+
+    //  True after the first stop for a Pascal condition that can't be
+    //  evaluated, until the condition is changed.
+    static bool  IsFailureSeen (Breakpoint & entry, const IDebugExpressionContext & context, const std::string & error);
+
     std::vector<bool>         m_addressBits  = std::vector<bool> (kAddressCount, false);
     std::optional<int32_t>    m_lastConditionValue;
     std::string               m_lastConditionError;

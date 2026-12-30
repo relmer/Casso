@@ -32,6 +32,9 @@ public:
     bool          IsCExpression     (const std::string & text) const override                                       { return m_inner.IsCExpression (text); }
     HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override { return m_inner.EvaluateC (text, value, error); }
 
+    bool          IsPascalExpression (const std::string & text) const override                                       { return m_inner.IsPascalExpression (text); }
+    HRESULT       TestPascal         (const std::string & text, bool & isTrue, std::string & error) const override   { return m_inner.TestPascal (text, isTrue, error); }
+
 private:
     const IDebugExpressionContext  & m_inner;
     const IDebugTarget             & m_target;

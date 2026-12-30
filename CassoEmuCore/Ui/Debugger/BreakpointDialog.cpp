@@ -983,7 +983,7 @@ std::string BreakpointDialog::GetPascalAddress (const BreakpointInfo & info)
 
     if (spec.kind == PascalBreakSpec::Kind::Change)
     {
-        return spec.expression;
+        return spec.Format().substr (std::string_view ("CHANGE ").size());
     }
 
     if (spec.kind == PascalBreakSpec::Kind::Error)

@@ -756,6 +756,28 @@ void PascalHandlers::SetStackWord (DebugSession & session, const Tokens & tokens
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalHandlers::TryValidateCondition
+//
+//  A Pascal expression has a value only where the breakpoint stops, and its program
+//  may not be found yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalHandlers::TryValidateCondition (DebugSession & session, const Expression & condition, Reply & reply)
+{
+    bool  isPascal = condition.isPascal || session.GetPascal().GetMonitor().IsExpression (condition.text);
+
+
+
+    return isPascal || BreakpointHandlers::TryValidateCondition (session, condition, false, false, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalHandlers::SetBreakpoint
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -775,7 +797,7 @@ void PascalHandlers::SetBreakpoint (DebugSession & session, const DebugCommand &
         return;
     }
 
-    if (!BreakpointHandlers::TryValidateCondition (session, command.expression, false, false, reply))
+    if (!TryValidateCondition (session, command.expression, reply))
     {
         return;
     }
@@ -877,6 +899,11 @@ bool PascalHandlers::TryResolve (DebugSession & session, PascalBreakSpec & ioSpe
     if (ioSpec.kind == PascalBreakSpec::Kind::Line)
     {
         return pascalDebugger.TryResolveLine (ioSpec, outError);
+    }
+
+    if (ioSpec.kind == PascalBreakSpec::Kind::Change)
+    {
+        return pascalDebugger.TryResolveChange (ioSpec, session.GetPascalFrame(), outError);
     }
 
     if (!ioSpec.hasPosition)

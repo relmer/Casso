@@ -1349,6 +1349,58 @@ HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::IsPascalExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsPascalExpression (const std::string & text) const
+{
+    std::shared_ptr<const PascalSourceList>    sources     = GetPascalSources();
+    const PascalSyntax                       * syntax      = sources->empty() ? nullptr : m_pascalExpressions.Find (sources, text);
+    std::vector<std::string>                   identifiers;
+
+
+
+    if (syntax == nullptr)
+    {
+        return false;
+    }
+
+    syntax->AddIdentifiers (identifiers);
+
+    return std::ranges::none_of (identifiers, [this] (const std::string & each)
+    {
+        Word  address = 0;
+
+
+
+        return DebugExpressionEvaluator::IsRegisterLetter (each) || TryResolveSymbol (each, address);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TestPascal
+//
+//  In the procedure that is running.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugSession::TestPascal (const std::string & text, bool & isTrue, std::string & error) const
+{
+    return m_parts->pascalDebugger.GetMonitor().TryTest (text, isTrue, error) ? S_OK : E_FAIL;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::GetSymbolRevision
 //
 //  A disk value or a search result is worked out at each lookup; any other

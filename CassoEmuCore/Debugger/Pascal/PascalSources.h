@@ -3,6 +3,7 @@
 #include "Pch.h"
 #include "Debugger/Pascal/PascalDeclarations.h"
 #include "Debugger/Pascal/PascalDecompiledText.h"
+#include "Debugger/Pascal/PascalSyntax.h"
 #include "Debugger/Pascal/PascalUserLabels.h"
 #include "Debugger/Pascal/PascalListingReader.h"
 #include "Debugger/Pascal/PascalSourceMap.h"
@@ -146,6 +147,9 @@ public:
     //  The source with a line of the position, and that line's range. Null for
     //  none.
     static const PascalSource *                 Find           (const PascalSourceList & sources, const PascalPosition & position, const PascalLineRange ** outRange);
+
+    //  Whether an expression has a variable that a source declares.
+    static bool                                 HasVariable    (const PascalSourceList & sources, const PascalSyntax & syntax);
 
     //  By path, or by the last part of one, in any case.
     static std::shared_ptr<const PascalSource>  FindFile       (const PascalSourceList & sources, const std::string & file);

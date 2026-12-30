@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Debugger/Pascal/PascalWatchRows.h"
+#include "Debugger/Pascal/PascalExpressionEvaluator.h"
+#include "Debugger/Pascal/PascalExpressionParser.h"
 #include "Debugger/Pascal/PascalValueText.h"
 
 
@@ -87,6 +89,52 @@ std::vector<CWatchRow> PascalWatchRows::GetVariableRows (const std::string & ide
 
     AddRows (identifier, identifier, place, 0, rows);
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalWatchRows::GetExpressionRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<CWatchRow> PascalWatchRows::GetExpressionRows (const std::string & text) const
+{
+    PascalExpressionEvaluator  evaluator (m_context);
+    PascalSyntax               syntax;
+    PascalPlace                place;
+    PascalValue                value;
+    std::string                error;
+    std::string                other;
+    CWatchRow                  row;
+    std::vector<CWatchRow>     rows;
+
+
+
+    if (!PascalExpressionParser::TryParse (text, syntax, error))
+    {
+        return { MakeErrorRow (text, error) };
+    }
+
+    if (evaluator.TryFindPlace (syntax, place, other))
+    {
+        AddRows (text, text, place, 0, rows);
+        return rows;
+    }
+
+    if (!evaluator.TryEvaluate (syntax, value, error))
+    {
+        return { MakeErrorRow (text, error) };
+    }
+
+    row.path     = text;
+    row.name     = text;
+    row.typeName = value.GetTypeText (m_context.GetDeclarations()->types);
+    row.value    = value.GetText     (m_context.GetDeclarations()->types);
+    return { row };
 }
 
 
@@ -232,7 +280,7 @@ void PascalWatchRows::AddRows (const std::string & path, const std::string & nam
         default:
             for (const PascalField & field : type.fields)
             {
-                AddRows (path + "." + field.identifier, field.identifier, PascalWatchContext::GetPart (place, field.part), depth + 1, ioRows);
+                AddRows (path + "." + field.identifier, field.identifier, place.GetPart (field.part), depth + 1, ioRows);
             }
 
             break;
@@ -264,7 +312,7 @@ void PascalWatchRows::AddElements (const std::string & path, const PascalPlace &
 
 
 
-        AddRows (path + index, index, PascalWatchContext::GetPart (place, types.GetElement (place.type, i)), depth, ioRows);
+        AddRows (path + index, index, place.GetPart (types.GetElement (place.type, i)), depth, ioRows);
     }
 
     if (end < array.last)
@@ -313,7 +361,7 @@ void PascalWatchRows::AddMembers (const std::string & path, const PascalPlace & 
 
         if (isWhole || isMember)
         {
-            AddRows (member + " IN " + path, member, PascalWatchContext::GetPart (place, bit), depth, ioRows);
+            AddRows (member + " IN " + path, member, place.GetPart (bit), depth, ioRows);
             listed++;
         }
     }
@@ -355,7 +403,7 @@ void PascalWatchRows::AddTarget (const std::string & path, const PascalPlace & p
 
     for (const PascalField & field : type.fields)
     {
-        AddRows (name + "." + field.identifier, field.identifier, PascalWatchContext::GetPart (target, field.part), depth, ioRows);
+        AddRows (name + "." + field.identifier, field.identifier, target.GetPart (field.part), depth, ioRows);
     }
 }
 
@@ -379,18 +427,18 @@ void PascalWatchRows::AddFileState (const std::string & path, const PascalPlace 
 
 
 
-    AddRows (name, name, PascalWatchContext::GetPart (place, eof), depth, ioRows);
+    AddRows (name, name, place.GetPart (eof), depth, ioRows);
 
     if (element == PascalTypes::kChar)
     {
         name = "EOLN(" + path + ")";
-        AddRows (name, name, PascalWatchContext::GetPart (place, eoln), depth, ioRows);
+        AddRows (name, name, place.GetPart (eoln), depth, ioRows);
     }
 
     if (element >= 0)
     {
         name = path + "^";
-        AddRows (name, name, PascalWatchContext::GetPart (place, buffer), depth, ioRows);
+        AddRows (name, name, place.GetPart (buffer), depth, ioRows);
     }
 }
 
