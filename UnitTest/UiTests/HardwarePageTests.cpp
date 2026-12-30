@@ -487,6 +487,54 @@ public:
     }
 
 
+    //  Both //e models have the auxiliary slot's row, and other machines don't.
+    TEST_METHOD (AuxSlot_ChoosingThePremiumSoftCard)
+    {
+        SettingsPanelState  state;
+        HardwarePage        page    (L"Machine");
+        DxuiDpiScaler       scaler;
+        JsonValue           machine;
+        JsonParseError      error;
+
+
+
+        Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+
+        page.SetState (&state);
+        page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            Assert::AreEqual (S_OK, state.LoadFromMachine (machineId, machine, machine));
+            page.Rebuild();
+
+            Assert::IsTrue   (page.GetAuxSlotDropdown().IsVisible());
+            Assert::IsTrue   (IsReachedByTab (page, page.GetAuxSlotDropdown()));
+            Assert::AreEqual (0, page.GetAuxSlotDropdown().GetSelectedIndex());
+
+            ChooseByKey (page.GetAuxSlotDropdown(), L"Premium SoftCard //e (Z-80)");
+            Assert::IsTrue   (state.GetPrefs().premiumSoftCard);
+            Assert::IsTrue   (state.RequiresReset());
+
+            page.Rebuild();
+            Assert::AreEqual (1, page.GetAuxSlotDropdown().GetSelectedIndex());
+
+            ChooseByKey (page.GetAuxSlotDropdown(), L"Extended 80-column card");
+            Assert::IsFalse  (state.GetPrefs().premiumSoftCard);
+            Assert::IsFalse  (state.RequiresReset());
+        }
+
+        for (const char * machineId : { "Apple2Plus", "Apple2c" })
+        {
+            Assert::AreEqual (S_OK, state.LoadFromMachine (machineId, machine, machine));
+            page.Rebuild();
+
+            Assert::IsFalse  (page.GetAuxSlotDropdown().IsVisible());
+            Assert::IsFalse  (IsReachedByTab (page, page.GetAuxSlotDropdown()));
+        }
+    }
+
+
     TEST_METHOD (RunningCards_ShowTheRunningCard)
     {
         MachineCardChange  change { "Slot 4", "Empty", "Mockingboard A (sound)" };

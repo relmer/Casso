@@ -61,7 +61,6 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     Win32FileSystem        files;
     bool                   thirteen    = machineId.ends_with (BootCheck::kThirteen);
     bool                   isHardDisk  = machineId.ends_with (BootCheck::kHardDisk);
-    bool                   hasZ80      = machineId.ends_with (BootCheck::kZ80Card);
     std::string            baseId      = machineId.substr (0, machineId.find ('/'));
     std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
     fs::path               configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / baseId / (baseId + ".json"));
@@ -90,10 +89,7 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
         CHR (hr);
     }
 
-    if (hasZ80)
-    {
-        AddZ80Card (baseId, config);
-    }
+    AddZ80Card (machineId, config);
 
     SetPrng (std::make_unique<Prng> (s_kSeed));
     SetCurrentMachineName (TextEncoding::NarrowToWide (baseId));
@@ -242,15 +238,20 @@ Error:
 
 void BootMachine::AddZ80Card (const std::string & machineId, MachineConfig & ioConfig)
 {
+    bool        hasCard = machineId.ends_with (BootCheck::kZ80Card);
     SlotConfig  card;
 
 
 
-    if (machineId == BootCheck::kTwoC)
+    if (machineId.ends_with (BootCheck::kPremiumCard))
+    {
+        ioConfig.auxCard = kpszPremiumSoftCard;
+    }
+    else if (hasCard && machineId == std::string (BootCheck::kTwoC) + BootCheck::kZ80Card)
     {
         ioConfig.zramModel = (int) ZRam::Model::kZRam2;
     }
-    else
+    else if (hasCard)
     {
         card.slot   = s_kZ80Slot;
         card.device = kpszSoftCardDevice;
@@ -356,6 +357,11 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
         return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kHardDisk))) + " with a SCSI card";
     }
 
+    if (machineId.ends_with (kPremiumCard))
+    {
+        return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kPremiumCard))) + " with a Premium SoftCard";
+    }
+
     if (machineId.ends_with (kZ80Card))
     {
         std::string  base = machineId.substr (0, machineId.size() - std::strlen (kZ80Card));
@@ -422,12 +428,17 @@ std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFro
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetCpmMachines (const std::string & capturedFrom)
+std::vector<std::string> BootCheck::GetCpmMachines (const std::string & capturedFrom, bool isPremium)
 {
     std::vector<std::string>  machines;
     std::string               first = GetMachineId (capturedFrom);
 
 
+
+    if (isPremium)
+    {
+        return { (first == kTwoE ? first : std::string (kEnhanced)) + kPremiumCard };
+    }
 
     for (const std::string & id : { first, std::string (kEnhanced), std::string (kTwoC) })
     {
@@ -569,7 +580,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     }
 
     isCpm    = UnemulatedHardware::IsCpmDisk (image, format);
-    machines = isCpm ? GetCpmMachines (capturedFrom)
+    machines = isCpm ? GetCpmMachines (capturedFrom, UnemulatedHardware::IsPremiumSoftCardDisk (image, format))
                      : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format));
 
     hr = RunOn (machines, image, format, limits, build, outReport, outMachine, outMissing);

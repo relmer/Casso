@@ -109,6 +109,7 @@ public:
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
+    DxuiComboBox                    & GetAuxSlotDropdown    ()       { return m_auxSlotDropdown; }
     DxuiComboBox                    & GetZRamDropdown       ()       { return m_zramDropdown; }
     DxuiComboBox                    & GetZRamSizeDropdown   ()       { return m_zramSizeDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
@@ -158,6 +159,7 @@ private:
     static std::wstring            Widen               (const std::string & narrow);
     void                           RefreshMachineItems ();
     void                           RebuildMemory       (SettingsPanelState & state);
+    void                           RebuildAuxSlot      (SettingsPanelState & state);
     void                           RebuildZRam         (SettingsPanelState & state);
     void                           RebuildZRamSizes    (SettingsPanelState & state);
     void                           RebuildRunningCards ();
@@ -216,6 +218,11 @@ private:
     DxuiLabel                                                m_memoryLabel;
     DxuiComboBox                                             m_memoryDropdown;
     bool                                                     m_showMemory = false;
+
+    // The card in the //e's auxiliary slot.
+    DxuiLabel                                                m_auxSlotLabel;
+    DxuiComboBox                                             m_auxSlotDropdown;
+    bool                                                     m_showAuxSlot = false;
 
     // The //c's Z-RAM board, and its size while a board is selected.
     DxuiLabel                                                m_zramLabel;

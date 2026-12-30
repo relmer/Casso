@@ -599,6 +599,47 @@ public:
     }
 
 
+    //  The extended 80-column card is the default, so it isn't saved. Only a
+    //  //e has the slot.
+    TEST_METHOD (PremiumSoftCard_LoadsAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  twoC;
+        std::string         json  = kFixtureJson;
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        json.insert (json.find ('{') + 1, "\"auxCard\": \"premium-softcard\",");
+
+        saved = ParseOrFail (json);
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", saved, saved));
+        Assert::IsTrue  (st.GetPrefs().premiumSoftCard);
+        Assert::IsFalse (st.IsDirty());
+
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+        Assert::IsTrue   (text.find ("\"auxCard\":\"premium-softcard\"") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::AreEqual (text.find ("auxCard"), text.rfind ("auxCard"), L"the key is written once");
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2eEnhanced", saved, saved));
+        Assert::IsTrue  (reloaded.GetPrefs().premiumSoftCard);
+
+        reloaded.SetPremiumSoftCard (false);
+        Assert::IsTrue  (reloaded.IsDirty());
+        Assert::IsTrue  (reloaded.RequiresReset());
+
+        text = WriteCompactOrFail (reloaded.BuildCurrentJson());
+        Assert::IsTrue  (text.find ("auxCard") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded (twoC.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::IsFalse (twoC.IsAuxSlotAvailable());
+        Assert::IsFalse (twoC.GetPrefs().premiumSoftCard);
+    }
+
+
     TEST_METHOD (SetZRam_UsesTheSizesTheBoardWasSoldIn)
     {
         SettingsPanelState  st;

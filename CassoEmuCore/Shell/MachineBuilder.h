@@ -197,6 +197,7 @@ private:
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
     void  WireSoftCard          (Z80Card & card);
     void  WireZRam              (const MachineConfig & config);
+    void  WirePremiumSoftCard   (const MachineConfig & config);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);
 
     MachineHost          &  m_host;

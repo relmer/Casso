@@ -1800,6 +1800,7 @@
     <ClCompile Include="Devices\Disk\WriteProtectChange.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
+    <ClCompile Include="Machines\Apple2\Apple2e\PremiumSoftCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostTimeInput.cpp" />
@@ -2933,6 +2934,7 @@
     <ClInclude Include="Debugger\HeatTypes.h" />
     <ClInclude Include="Core\EmuCpu.h" />
     <ClInclude Include="Core\ICoprocessor.h" />
+    <ClInclude Include="Core\IParallelProcessor.h" />
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
     <ClInclude Include="Core\MemoryBusCpu.h" />
@@ -3824,6 +3826,7 @@
     <ClInclude Include="Machines\Apple2\Common\Disk2AddressMarkWatcher.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
+    <ClInclude Include="Machines\Apple2\Apple2e\PremiumSoftCard.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
     <ClInclude Include="Machines\Apple2\Common\HostTimeInput.h" />

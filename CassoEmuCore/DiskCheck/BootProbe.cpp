@@ -193,7 +193,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     ReadTextRows (host, trace.rows);
 
     trace.hasDos = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
-    trace.hasZ80 = host.GetRefs().coprocessor != nullptr;
+    trace.hasZ80 = host.GetRefs().coprocessor != nullptr || host.GetRefs().parallelProcessor != nullptr;
 
     trace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     trace.isBlank    = IsBlank (trace.rows, trace.isTextMode, outReport.frame);
@@ -1027,7 +1027,7 @@ bool BootProbe::HasEndedAtMessage (MachineHost & host, const Trace & trace, cons
     ReadTextRows (host, now.rows);
 
     now.hasDos     = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
-    now.hasZ80     = host.GetRefs().coprocessor != nullptr;
+    now.hasZ80     = host.GetRefs().coprocessor != nullptr || host.GetRefs().parallelProcessor != nullptr;
     now.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     now.isBlank    = IsBlank (now.rows, now.isTextMode, frame);
     verdict        = Judge (now, limits, outReason);

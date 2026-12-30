@@ -148,6 +148,8 @@ HRESULT SettingsPanelState::LoadFromMachine (
         m_original.prefs.memoryExpansionKB = 0;
     }
 
+    m_original.prefs.premiumSoftCard = m_original.prefs.premiumSoftCard && IsAuxSlotAvailable();
+
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
 
@@ -431,6 +433,7 @@ bool SettingsPanelState::RequiresReset() const
     changed = changed || m_original.prefs.memoryExpansionKB != m_current.prefs.memoryExpansionKB;
     changed = changed || m_original.prefs.zramModel         != m_current.prefs.zramModel;
     changed = changed || m_original.prefs.zramKB            != m_current.prefs.zramKB;
+    changed = changed || m_original.prefs.premiumSoftCard   != m_current.prefs.premiumSoftCard;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);

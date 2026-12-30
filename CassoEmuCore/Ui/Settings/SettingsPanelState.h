@@ -121,6 +121,11 @@ struct SettingsUiPrefs
     int                zramModel              = 0;
     int                zramKB                 = 0;
 
+    // //e family only: whether the auxiliary slot has a Premium SoftCard //e
+    // and not the extended 80-column card. Saved as the machine document's
+    // top-level "auxCard".
+    bool               premiumSoftCard        = false;
+
     // Saved as the machine document's top-level "accelerator".
     bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -403,6 +408,9 @@ public:
     // expansion to none. memoryKB is changed to a size the board was sold in.
     void       SetZRam                  (int model, int memoryKB);
     bool       IsZRamAvailable          () const { return m_machineName == "Apple2c"; }
+    // The //e's auxiliary slot. A change takes effect after a restart.
+    void       SetPremiumSoftCard       (bool isInstalled) { m_current.prefs.premiumSoftCard = isInstalled; }
+    bool       IsAuxSlotAvailable       () const { return m_machineName == "Apple2e" || m_machineName == "Apple2eEnhanced"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;

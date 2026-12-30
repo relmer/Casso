@@ -52,6 +52,73 @@ public:
 
 
 
+    //  A disk with the Premium SoftCard's CP/M, from the path in the
+    //  environment variable, because no source has one to download. The program
+    //  in the second variable is started after the directory, and the test
+    //  prints its screen.
+    TEST_METHOD (OnDemand_PremiumSoftCard_BootsAndListsTheDisk)
+    {
+        wchar_t                   path[MAX_PATH] = {};
+        std::string               program;
+        std::vector<Byte>         image;
+        BootReport                report;
+        std::string               ranOn;
+        std::vector<std::string>  missing;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_PREMIUM_SOFTCARD_DISK", path, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_PREMIUM_SOFTCARD_DISK isn't set, so no disk was booted.");
+            return;
+        }
+
+        {
+            std::ifstream  in (path, std::ios::binary);
+
+            image.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        if (GetEnvironmentVariableW (L"CASSO_PREMIUM_SOFTCARD_PROGRAM", path, MAX_PATH) != 0)
+        {
+            program = TextEncoding::WideToUtf8 (path);
+        }
+
+        AssertSucceeded  (BootCheck::Run (image, DiskFormat::Dsk, "", BootProbe::Limits(), BuildFromFixtures, report, ranOn, missing));
+        Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("Apple2eEnhanced/premium"), ranOn);
+
+        for (const char * machineId : { "Apple2e", "Apple2eEnhanced" })
+        {
+            TestMachine  machine (machineId, TestMachine::Video::Timed, [] (MachineConfig & config)
+            {
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
+                config.auxCard = kpszPremiumSoftCard;
+            });
+
+
+
+            GuestSession::Mount (machine, image);
+            GuestWait::RunUntilText (machine, "A>", kBootCycles, L"CP/M boots");
+            Assert::AreEqual ((size_t) 80, TextScreenScraper::Scrape (machine)[0].size());
+
+            GuestProgramRig::Type (machine, "DIR\r");
+            GuestWait::RunUntilText (machine, " : ", kCommandCycles, L"DIR lists the files");
+            PrintScreen (machine);
+
+            if (!program.empty())
+            {
+                GuestProgramRig::Type (machine, program + "\r");
+                machine.RunCycles (kCommandCycles);
+                PrintScreen (machine);
+            }
+        }
+    }
+
+
+
+
+
     TEST_METHOD (ZRam_OnA2c_BootsAndListsTheDisk)
     {
         for (ZRam::Model model : { ZRam::Model::kUltra3, ZRam::Model::kZRam2 })
@@ -261,6 +328,18 @@ private:
 
 
 
+    static void PrintScreen (TestMachine & machine)
+    {
+        for (const std::string & row : TextScreenScraper::Scrape (machine))
+        {
+            Logger::WriteMessage ((row + "\n").c_str());
+        }
+    }
+
+
+
+
+
     static int ReadCount (TestMachine & machine, const std::string & label)
     {
         int  count = 0;
@@ -330,15 +409,11 @@ private:
     static HRESULT BuildFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
     {
         std::string                   baseId  = machineId.substr (0, machineId.find ('/'));
-        bool                          hasCard = machineId.ends_with (BootCheck::kZ80Card);
-        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (baseId, [&baseId, hasCard] (MachineConfig & config)
+        std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (baseId, [&machineId] (MachineConfig & config)
         {
             std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.device != kpszDiskIiDevice; });
 
-            if (hasCard)
-            {
-                BootMachine::AddZ80Card (baseId, config);
-            }
+            BootMachine::AddZ80Card (machineId, config);
         });
 
 

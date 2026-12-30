@@ -86,6 +86,28 @@ public:
     }
 
 
+
+    TEST_METHOD (Load_AuxCard_DefaultsToNone)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (std::string(), config.auxCard);
+
+        json.insert (json.find ('{') + 1, "\"auxCard\": \"premium-softcard\",");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (std::string (kpszPremiumSoftCard), config.auxCard);
+    }
+
+
     TEST_METHOD (Load_MissingRom_ReturnsClearError)
     {
         std::string   json = MinimalJson();

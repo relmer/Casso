@@ -20,6 +20,7 @@
 #include "Shell/MachineTape.h"
 
 class Apple2cRomBank;
+class PremiumSoftCard;
 class ZRam;
 class Apple2eMmu;
 class AppleMouse;
@@ -108,6 +109,7 @@ public:
     ICpuClockScaler         * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
     SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
     ZRam                    * GetZRam           () noexcept { return m_parts.zram.get(); }
+    PremiumSoftCard         * GetPremiumSoftCard () noexcept { return m_parts.premiumSoftCard.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_parts.cpu.get(); }
@@ -128,6 +130,9 @@ public:
 
     //  The Applied Engineering board in a //c; null on every other machine.
     void  SetZRam           (std::unique_ptr<ZRam>                   zram);
+
+    //  The card in a //e's auxiliary slot; null for Apple's.
+    void  SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard>       card);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
 
     //  Replaces the memory bus with an empty one for a machine switch.

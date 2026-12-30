@@ -27,8 +27,9 @@ public:
     //  The machine's directory name, as Apple2c, and BootCheck::kThirteen
     //  after it for its Disk II with the 13-sector boot ROM,
     //  BootCheck::kHardDisk for the card --launch adds for a hard disk,
-    //  with no image on it, or BootCheck::kZ80Card for a Z-80 card. Fails
-    //  with outError when the configuration or a ROM isn't installed.
+    //  with no image on it, BootCheck::kZ80Card for a Z-80 card, or
+    //  BootCheck::kPremiumCard for a Premium SoftCard //e. Fails with
+    //  outError when the configuration or a ROM isn't installed.
     HRESULT           Build      (const std::string & machineId, std::string & outError);
 
     MachineBuilder  & GetBuilder () noexcept { return m_builder; }
@@ -41,7 +42,9 @@ public:
     //  the card's drive empty.
     static HRESULT  AddHardDiskCard (const std::string & machineId, const std::vector<fs::path> & searchPaths, MachineConfig & ioConfig, std::string & outError);
 
-    //  The config with a Z-RAM II for a //c, or with a SoftCard in slot 4.
+    //  The config with the Z-80 card for the end of the machine's id: a
+    //  Premium SoftCard //e, a Z-RAM II for a //c, or a SoftCard in slot 4. An
+    //  id with none of them adds no card.
     static void     AddZ80Card (const std::string & machineId, MachineConfig & ioConfig);
 
 private:
@@ -89,15 +92,17 @@ public:
 
     using MachineFn = std::function<HRESULT (const std::string & machineId, Built & outBuilt, std::string & outError)>;
 
-    static constexpr const char *  kEnhanced = "Apple2eEnhanced";
-    static constexpr const char *  kPlus     = "Apple2Plus";
-    static constexpr const char *  kCPlus    = "Apple2cPlus";
-    static constexpr const char *  kThirteen = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
-    static constexpr const char *  kHardDisk = "/hd";                  // after a machine's id, it has the card --launch adds for a hard disk
-    static constexpr const char *  kZ80Card  = "/z80";                 // after a machine's id, it has a Z-80 card
-    static constexpr const char *  kTwoC     = "Apple2c";
-    static constexpr const char *  kRom13    = "Disk2_13Sector.rom";
-    static constexpr const char *  kHdImage  = "probe.hdv";            // the hard disk's path in the placement; BootProbe attaches the image
+    static constexpr const char *  kTwoE        = "Apple2e";
+    static constexpr const char *  kEnhanced    = "Apple2eEnhanced";
+    static constexpr const char *  kPlus        = "Apple2Plus";
+    static constexpr const char *  kTwoC        = "Apple2c";
+    static constexpr const char *  kCPlus       = "Apple2cPlus";
+    static constexpr const char *  kThirteen    = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
+    static constexpr const char *  kHardDisk    = "/hd";                  // after a machine's id, it has the card --launch adds for a hard disk
+    static constexpr const char *  kZ80Card     = "/z80";                 // after a machine's id, it has a Z-80 card
+    static constexpr const char *  kPremiumCard = "/premium";             // after a //e's id, it has a Premium SoftCard //e
+    static constexpr const char *  kRom13       = "Disk2_13Sector.rom";
+    static constexpr const char *  kHdImage     = "probe.hdv";            // the hard disk's path in the placement; BootProbe attaches the image
 
     //  S_OK with a report from at least one machine; a failure with none,
     //  as when no machine's ROMs are installed.
@@ -113,7 +118,8 @@ public:
     //  A CP/M disk's machines, each with a Z-80 card, in order: the one the
     //  disk was captured from, the enhanced //e, and the //c, as some CP/M
     //  disks have a loader for one kind of card. A //c Plus has no such card.
-    static std::vector<std::string>  GetCpmMachines (const std::string & capturedFrom);
+    //  CP/M for the Premium SoftCard //e runs only on a //e with that card.
+    static std::vector<std::string>  GetCpmMachines (const std::string & capturedFrom, bool isPremium = false);
 
     //  Whether an image is a WOZ whose boot sector format is 13-sector.
     static bool         IsThirteenSector (const std::vector<Byte> & image, DiskFormat format);

@@ -2,6 +2,7 @@
 
 #include "Shell/MachineRunner.h"
 #include "Core/ICoprocessor.h"
+#include "Core/IParallelProcessor.h"
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
@@ -369,6 +370,11 @@ __forceinline Byte MachineRunner::FinishStep (Byte cpuCycles)
     }
 
     cpu.AddCycles (cycles);
+
+    if (refs.parallelProcessor != nullptr)
+    {
+        refs.parallelProcessor->Advance (cycles);
+    }
 
     historyCycles = cpu.GetHistoryCycles();
 

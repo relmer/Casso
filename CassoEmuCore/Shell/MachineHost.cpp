@@ -2,7 +2,9 @@
 
 #include "Shell/MachineHost.h"
 #include "Machines/Apple2/Apple2c/ZRam.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Core/ICoprocessor.h"
+#include "Core/IParallelProcessor.h"
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Debugger/Reverse/DiskFileChange.h"
@@ -287,6 +289,30 @@ void MachineHost::SetZRam (std::unique_ptr<ZRam> zram)
     }
 
     m_parts.zram = std::move (zram);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::SetPremiumSoftCard
+//
+//  The card watches $C07E through the memory bus. No other device of a //e
+//  uses the observer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard> card)
+{
+    if (card != nullptr || m_parts.premiumSoftCard != nullptr)
+    {
+        m_parts.memoryBus->SetIoObserver (card.get());
+    }
+
+    m_parts.refs.parallelProcessor = card.get();
+    m_parts.premiumSoftCard        = std::move (card);
 }
 
 
@@ -601,6 +627,11 @@ void MachineHost::PowerCycle()
     if (m_parts.zram != nullptr)
     {
         m_parts.zram->PowerCycle();
+    }
+
+    if (m_parts.premiumSoftCard != nullptr)
+    {
+        m_parts.premiumSoftCard->PowerCycle (*m_parts.prng);
     }
 
     if (m_parts.accelerator != nullptr)
