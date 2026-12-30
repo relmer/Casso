@@ -237,6 +237,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\MachineDebugTargetTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\AccessHeatMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RamWorksDebugViewTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatBankAccessTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapAccessWindowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatChannelTests.cpp" />

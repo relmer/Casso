@@ -101,9 +101,15 @@ public:
     Byte          GetAuxBank         () const { return m_auxBank; }
     bool          IsAuxBankInstalled () const { return m_auxBank == 0 || m_auxRead == m_auxWrite; }
     Byte        * GetSelectedAuxRam  ()       { return IsAuxBankInstalled() ? m_auxRead : nullptr; }
+    const Byte  * GetSelectedAuxRam  () const { return IsAuxBankInstalled() ? m_auxRead : nullptr; }
 
     // Every bank other than 0, one after the other.
     std::span<const Byte>  GetAuxBankRam () const { return m_bankRam; }
+
+    // Whether a byte is in one of the auxiliary banks, and whether it is where
+    // the accesses to a bank the board doesn't have go.
+    bool  IsAuxCell (const Byte * cell) const { return IsInside (m_auxRam, cell) || IsInside (m_bankRam, cell); }
+    bool  IsNoCell  (const Byte * cell) const { return IsInside (m_noRam,  cell) || IsInside (m_droppedRam, cell); }
 
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
@@ -164,6 +170,7 @@ private:
     void            AddMapDiagnostics     (DiagnosticsSnapshot & snapshot) const;
     HRESULT         LoadClockState        (StateReader & reader);
     Byte          * FindAuxBank           (Byte bank);
+    static bool     IsInside              (const vector<Byte> & ram, const Byte * cell);
 
     // The pages of the board's memory in one chunk of a keyframe's save.
     static constexpr size_t  kBankChunkPages = 64;

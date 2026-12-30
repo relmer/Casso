@@ -57,6 +57,7 @@ private:
     static constexpr Word    kPageMask     = 0x00FF;
     static constexpr size_t  kAuxRamSize   = 0x10000;
     static constexpr Word    kLowRamLast   = 0xBFFF;
+    static constexpr Byte    kNoRamByte    = 0xFF;
 
     bool          TryPeekRomDevice   (Word address, Byte & value) const;
     bool          TryPatchRom        (Word address, Byte value);
@@ -68,9 +69,10 @@ private:
     bool          TrySelectLcSpace   (const std::string & word);
 
     MachineHost   & m_host;
-    Byte          * m_spaceBase   = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view
-    Byte          * m_spaceHigh   = nullptr;   // a language card space's byte at $E000, or null for a space in one piece
-    Word            m_spaceFirst  = 0;
-    Word            m_spaceLast   = 0;
-    MemoryRegion    m_spaceRegion = MemoryRegion::MainRam;
+    Byte          * m_spaceBase    = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view
+    Byte          * m_spaceHigh    = nullptr;   // a language card space's byte at $E000, or null for a space in one piece
+    Word            m_spaceFirst   = 0;
+    Word            m_spaceLast    = 0;
+    MemoryRegion    m_spaceRegion  = MemoryRegion::MainRam;
+    bool            m_isSpaceEmpty = false;   // whether the space is a memory board's bank that isn't installed
 };

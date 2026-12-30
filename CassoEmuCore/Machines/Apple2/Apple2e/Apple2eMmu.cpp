@@ -853,6 +853,12 @@ void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
         switches.rows.push_back (MakeFlagRow ("HIRES", m_ssBank->IsHiresMode(), "Hi-res graphics, and with 80STORE and PAGE2 on, hi-res page 1 in aux memory. $C057 sets it, $C056 clears it."));
     }
 
+    if (m_hasBankRegister)
+    {
+        switches.rows.push_back (MakeTextRow ("Aux bank", std::format ("${:02X}{}", m_auxBank, IsAuxBankInstalled() ? "" : " (not installed)")));
+        switches.rows.back().tip = "The 64 KB bank that is aux memory now. A write to $C073 selects it. The video is always from bank $00.";
+    }
+
     snapshot.groups.push_back (std::move (switches));
 
     if (m_lc != nullptr)
@@ -986,21 +992,32 @@ DiagnosticsMemoryMap Apple2eMmu::GetMemoryMap() const
 
 MemorySource Apple2eMmu::GetRamSource (const Byte * page) const
 {
-    const Byte  * aux = m_auxRam.data();
-
-
-
-    if (page == nullptr)
+    if (page == nullptr || IsNoCell (page))
     {
         return MemorySource::None;
     }
 
-    if (!m_auxRam.empty() && page >= aux && page < aux + m_auxRam.size())
-    {
-        return MemorySource::Aux;
-    }
+    return IsAuxCell (page) ? MemorySource::Aux : MemorySource::Main;
+}
 
-    return MemorySource::Main;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::IsInside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eMmu::IsInside (const vector<Byte> & ram, const Byte * cell)
+{
+    uintptr_t  first = (uintptr_t) ram.data();
+    uintptr_t  where = (uintptr_t) cell;
+
+
+
+    return where >= first && where - first < ram.size();
 }
 
 
