@@ -98,6 +98,66 @@ namespace DebuggerTests
             }
         }
 
+        static bool PollError (MonitorRig & rig, int number, int offset)
+        {
+            Word  error  = rig.row.info.error;
+            bool  isStop = false;
+
+
+
+            rig.builder.Run (rig.seg, 2, offset, PascalRig::kMp);
+            rig.builder.PokeData (error, (Word) 0x8D);
+            rig.context.registers["A"] = (Word) number;
+            rig.target.registers.pc    = error;
+            isStop                     = rig.monitor.Poll (error, rig.context);
+            rig.target.registers.pc    = rig.row.info.fetch;
+            return isStop;
+        }
+
+        TEST_METHOD (An_execution_error_stops_in_every_build)
+        {
+            for (const PascalInterpreterTable::Row & row : PascalInterpreterTable::GetRows())
+            {
+                MonitorRig       rig (row);
+                PascalBreakSpec  spec;
+                PascalLocation   location;
+                int              id = 0;
+
+
+
+                spec.kind = PascalBreakSpec::Kind::Error;
+                Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+                Assert::IsFalse (PollError (rig, 6, 3), L"with no breakpoint");
+
+                id = rig.table.AddPascal (spec);
+                Assert::IsFalse  (rig.PollAt (2, 3, PascalRig::kMp), L"no error");
+                Assert::IsTrue   (PollError (rig, 6, 3));
+                Assert::AreEqual (id, rig.monitor.GetStop().breakpointId.value_or (-1));
+                Assert::AreEqual (6,  rig.monitor.GetStop().error.value_or (-1));
+                Assert::IsTrue   (rig.monitor.GetMachine().TryGetLocation (location));
+                Assert::AreEqual (2, location.procedure);
+                Assert::AreEqual (3, location.offset);
+
+                Assert::IsTrue   (rig.table.TrySetEnabled (id, false));
+                Assert::IsFalse  (PollError (rig, 6, 3), L"it is off");
+            }
+        }
+
+        TEST_METHOD (An_execution_error_breakpoint_can_be_for_one_number)
+        {
+            MonitorRig       rig (GetRow());
+            PascalBreakSpec  spec;
+
+
+
+            spec.kind  = PascalBreakSpec::Kind::Error;
+            spec.error = 1;
+            Assert::IsTrue  (rig.monitor.GetMachine().Update (false));
+            rig.table.AddPascal (spec);
+            Assert::IsFalse (PollError (rig, 6, 3));
+            Assert::IsTrue  (PollError (rig, 1, 3));
+        }
+
         TEST_METHOD (Another_program_with_the_same_numbers_does_not_stop)
         {
             MonitorRig       rig (GetRow());

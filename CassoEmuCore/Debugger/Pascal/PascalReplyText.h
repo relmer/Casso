@@ -38,6 +38,9 @@ public:
     //  What follows a stop's breakpoint or address.
     static std::string   DescribeResult   (const PascalStopReport & report);
 
+    //  Apple's message for an execution error.
+    static std::string   GetErrorText     (int number);
+
     static std::string   DescribeTarget   (const BreakpointInfo & breakpoint);
     static void          Format           (const PascalData & data, Lines & outLines);
     static void          FormatFrames     (const PascalView * view, Lines & outLines);

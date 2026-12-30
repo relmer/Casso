@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/AppleWinText.h"
 #include "Debugger/Pascal/PascalReplyText.h"
 #include "PascalListingGuestRig.h"
 
@@ -271,6 +272,63 @@ public:
         guest.PressKey ('Q');
         guest.RunUntilScreenHas ("Command:");
     }
+
+    static void CheckError (const PascalSystem & system, char key, const std::string & message, const char * line, int number, bool hasListing)
+    {
+        std::unique_ptr<PascalListingGuestRig>  listed   = hasListing ? std::make_unique<PascalListingGuestRig> (system, "errors") : nullptr;
+        std::unique_ptr<PascalGuestRig>         bare     = hasListing ? nullptr : std::make_unique<PascalGuestRig> (system, "errors");
+        PascalGuestRig                        & guest    = hasListing ? listed->guest : *bare;
+        std::wstring                            label    = system.GetLabel() + (hasListing ? L" " : L" decompiled ") + (wchar_t) key;
+        std::string                             text;
+        std::shared_ptr<const PascalSource>     source;
+        PascalStopReport                        report;
+
+
+
+        guest.RunUntilScreenHas ("Q(UIT");
+        guest.PressKey (key);
+        guest.rig.RunOk ("BP PASCAL ERROR");
+        guest.rig.RunOk ("G");
+        report = guest.rig.LastStop().pascalReport.value_or (PascalStopReport());
+        text   = PascalReplyText::DescribeStop (guest.rig.LastStop());
+
+        Assert::AreEqual (number, report.errorNumber.value_or (-1), label.c_str());
+        Assert::IsTrue   (text.contains (message), (label + L" " + TextEncoding::NarrowToWide (text)).c_str());
+        Assert::IsTrue   (report.line > 0, label.c_str());
+
+        source = PascalSources::FindFile (*guest.rig.session.GetPascalSources(), report.file);
+        Assert::IsTrue   (source != nullptr, label.c_str());
+
+        std::istringstream  rows (source->text);
+
+        for (int i = 0; i < report.line; i++)
+        {
+            std::getline (rows, text);
+        }
+
+        Assert::IsTrue (text.contains (line), (label + L" " + TextEncoding::NarrowToWide (text)).c_str());
+        Assert::AreEqual (report.line, guest.rig.session.GetPascalView()->frames.front().line, label.c_str());
+
+        //  The system's message appears after the stop, and with no breakpoint.
+        guest.rig.RunOk ("BPC *");
+        guest.rig.machine.GetRunner().RunCycles (PascalGuestRig::kSliceCycles);
+        guest.RunUntil ([&] { return AppleWinText::ToUpper (guest.GetScreen()).contains ("S# "); }, label.c_str());
+    }
+
+
+    TEST_METHOD (An_execution_error_stops_on_its_line)
+    {
+        for (const PascalSystem & system : s_kPascalSystems)
+        {
+            for (bool hasListing : { true, false })
+            {
+                CheckError (system, 'D', "execution error 6: Divide by zero at ",     "100 DIV ",     6,  hasListing);
+                CheckError (system, 'R', "execution error 1: Value range error at ",  "] := 1",       1,  hasListing);
+                CheckError (system, 'I', "execution error 10: I/O error at ",         "NOSUCH.TEXT",  10, hasListing);
+            }
+        }
+    }
+
 
     //  At the end of the types program.
     TEST_METHOD (Expressions_have_the_values_and_types_of_the_program)

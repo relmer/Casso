@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Pascal/PCodeDialect.h"
 #include "Debugger/Pascal/PascalReplyText.h"
 
 #include "Debugger/Reply.h"
@@ -26,6 +27,25 @@ std::string PascalReplyText::GetPlace (const PascalStopReport & report)
                         report.segmentName,
                         report.procedureName,
                         report.position.offset);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalReplyText::GetErrorText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PascalReplyText::GetErrorText (int number)
+{
+    const char  * text = PCodeDialect::Get (PCodeDialectId::Apple2).GetErrorText (number);
+
+
+
+    return (text != nullptr) ? text : "Unknown error";
 }
 
 

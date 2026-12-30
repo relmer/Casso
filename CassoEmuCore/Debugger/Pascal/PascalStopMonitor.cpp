@@ -65,6 +65,7 @@ void PascalStopMonitor::MarkPages (DebugHookFilter::Table & pages)
     {
         pages[row.info.fetch       >> 8] = true;
         pages[row.info.secondFetch >> 8] = pages[row.info.secondFetch >> 8] || row.info.secondFetch != 0;
+        pages[row.info.error       >> 8] = true;
     }
 
     if (m_machine.HasInterpreter())
@@ -75,6 +76,7 @@ void PascalStopMonitor::MarkPages (DebugHookFilter::Table & pages)
 
         pages[info.fetch       >> 8] = true;
         pages[info.secondFetch >> 8] = pages[info.secondFetch >> 8] || info.secondFetch != 0;
+        pages[info.error       >> 8] = pages[info.error       >> 8] || info.error       != 0;
     }
 }
 
@@ -177,6 +179,11 @@ bool PascalStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
     Word  before  = m_machine.HasInterpreter() ? m_machine.GetInterpreter().fetch : (Word) 0;
 
 
+
+    if (m_machine.HasInterpreter() && pc != 0 && pc == m_machine.GetInterpreter().error)
+    {
+        return IsArmed() && PollError (context);
+    }
 
     if (!isFetch && !IsFetchOfAnother (pc))
     {
@@ -673,6 +680,53 @@ void PascalStopMonitor::PollChanges (const PascalRegisters & registers, const Pa
     {
         return ReadChange (entry, running, registers, line.has_value() ? line->source : 0, outSample);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalStopMonitor::PollError
+//
+//  Every execution error goes to one routine, with its number in A. IPC is the
+//  failing instruction's, since an instruction's handler moves it only at the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalStopMonitor::PollError (const IDebugExpressionContext & context)
+{
+    constexpr Byte          kStoreA  = 0x8D;      // the routine's first instruction, in every build
+    PascalConditionContext  pascalContext (*this, context);
+    int                     hitId    = -1;
+    Word                    number   = 0;
+    Byte                    opcode   = 0;
+    bool                    isThere  = m_machine.GetMemory().TryPeekData (m_machine.GetInterpreter().error, opcode) && opcode == kStoreA && context.TryGetRegister ("A", number);
+    auto                    isMatch  = [number] (const Breakpoint & entry)
+    {
+        return entry.kind == BreakpointKind::PascalError && entry.pascalSpec.has_value() && entry.pascalSpec->error.value_or (number) == number;
+    };
+
+
+
+    if (!isThere)
+    {
+        return false;
+    }
+
+    if (m_isReplay)
+    {
+        return !m_step.has_value() && m_table.IsInterpreterStop (isMatch, pascalContext);
+    }
+
+    if (!m_table.TryMatchInterpreter (isMatch, pascalContext, hitId))
+    {
+        return false;
+    }
+
+    m_stop = PascalStop { .reason = StopReason::Breakpoint, .breakpointId = hitId, .error = number };
+    return true;
 }
 
 

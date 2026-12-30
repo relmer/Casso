@@ -173,9 +173,9 @@ written and mark it unapproved where it is added. T126 gets the approval.
 
 **Independent test**: run `errors`' cases and compare each stop's line and message.
 
-- [ ] T093 [P] [US5] Unit tests in `PascalStopMonitorTests.cpp`: with the error kind armed, a stop at the error routine's entry reports the failing instruction's position and the frame of the failing procedure; an error number filter; with it off, no stop
-- [ ] T094 [US5] Add the execution error kind (optional error number) to `BreakpointTable.cpp` and `PascalStopMonitor.cpp`: stop at `errorAddress`, with the position, call stack, and variables of the failing procedure, and the message `Execution error <n>: <Apple's message> at <position>` with the error texts in a table in `CassoCore/Debugger/Pascal/PCodeDialect.cpp`; `bp pascal error [number]` in `PascalHandlers.cpp` (FR-060)
-- [ ] T095 [US5] Scenario tests in `ScenarioTests/PascalDebuggingTests.cpp` on each Apple II version with `errors`: each case stops on its line with its text, with a listing and with decompiled text; with the breakpoint off the system's message appears
+- [X] T093 [P] [US5] Unit tests in `PascalStopMonitorTests.cpp`: with the error kind armed, a stop at the error routine's entry reports the failing instruction's position and the frame of the failing procedure; an error number filter; with it off, no stop
+- [X] T094 [US5] Add the execution error kind (optional error number) to `BreakpointTable.cpp` and `PascalStopMonitor.cpp`: stop at `errorAddress`, with the position, call stack, and variables of the failing procedure, and the message `Execution error <n>: <Apple's message> at <position>` with the error texts in a table in `CassoCore/Debugger/Pascal/PCodeDialect.cpp`; `bp pascal error [number]` in `PascalHandlers.cpp` (FR-060)
+- [X] T095 [US5] Scenario tests in `ScenarioTests/PascalDebuggingTests.cpp` on each Apple II version with `errors`: each case stops on its line with its text, with a listing and with decompiled text; with the breakpoint off the system's message appears
 
 ## Phase 9: User Story 6 - Debug programs with segments and units (P2)
 

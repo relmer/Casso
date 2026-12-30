@@ -25,7 +25,7 @@ struct PascalView;
 //  PascalStepKind / PascalStop
 //
 //  breakpointId is absent for a step. variable and its values are those of a
-//  change breakpoint.
+//  change breakpoint, and error is an execution error's number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,6 +53,7 @@ struct PascalStop
     std::string         variable;
     std::string         previous;
     std::string         value;
+    std::optional<int>  error;
 };
 
 
@@ -144,6 +145,7 @@ private:
     bool  IsArmed          () const;
     bool  IsFetchOfAnother (Word pc) const;
     bool  PollInstruction  (const IDebugExpressionContext & context);
+    bool  PollError        (const IDebugExpressionContext & context);
     bool  IsAt             (const Breakpoint & entry, const PascalLocation & location, Word seg);
     bool  IsStepDone       (Word mp, const PascalLocation & location, Word seg);
     bool  IsLineStepDone   (Word mp, const PascalLocation & location, Word seg);

@@ -14,6 +14,7 @@
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/InstructionSemantics.h"
 #include "Debugger/Pascal/PascalDebugger.h"
+#include "Debugger/Pascal/PascalReplyText.h"
 #include "Debugger/WatchpointTable.h"
 
 
@@ -748,16 +749,18 @@ void DebugStopMonitor::AttachPascalReport (StopEvent & event)
     if (event.pascalReport.has_value() && m_isPascalStop && monitor.HasStop())
     {
         event.pascalReport->isPascalStop = true;
-        event.reason               = monitor.GetStop().reason;
-        event.breakpointId         = monitor.GetStop().breakpointId;
+        event.reason                     = monitor.GetStop().reason;
+        event.breakpointId               = monitor.GetStop().breakpointId;
         event.pascalReport->variable     = monitor.GetStop().variable;
         event.pascalReport->previous     = monitor.GetStop().previous;
         event.pascalReport->value        = monitor.GetStop().value;
+        event.pascalReport->errorNumber  = monitor.GetStop().error;
+        event.pascalReport->error        = monitor.GetStop().error.has_value() ? PascalReplyText::GetErrorText (*monitor.GetStop().error) : std::string();
     }
     else if (event.pascalReport.has_value() && event.history.has_value() && m_pascal.GetBackStep().has_value())
     {
         event.pascalReport->isPascalStop = true;
-        event.reason               = StopReason::PascalStep;
+        event.reason                     = StopReason::PascalStep;
     }
 
     monitor.ClearStop();
