@@ -24,11 +24,11 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, Apple /// Plus checkbox | Text interlace | approved 2026-12-26 |
 | Machine page, Apple /// row label | Apple II emulation: | awaiting approval |
 | Machine page, Apple II emulation options | Off, Applesoft BASIC, Integer BASIC | awaiting approval |
-| Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation runs the Apple II ROM from Apple's Apple II Emulation disk, which hasn't been downloaded. Download it now? | awaiting approval |
+| Message when a language is picked and the emulation disk is not downloaded (title Apple II emulation; buttons Download, Cancel) | Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now? | approved 2026-12-30 |
 | Message when that download fails (title Apple II emulation) | The Apple II Emulation disk could not be downloaded. %1 | awaiting approval |
 | Disk picker row for the emulation disk, and its label in download messages | Apple II Emulation | awaiting approval |
 | Disk picker tooltip for the emulation disk | For an Apple ///: Apple II emulation with Applesoft or Integer BASIC. | awaiting approval |
-| Download list description of the emulation disk | Apple /// Apple II Emulation disk | awaiting approval |
+| Download list description of the emulation disk | Apple II Emulation disk for the Apple /// | approved 2026-12-30 |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
@@ -125,8 +125,8 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Casso Explorer and `CassoCli disk`, listing heading of a SOS volume (was ProDOS disk) | SOS disk | approved 2026-12-30 |
 | Casso Explorer, File system of a SOS volume in a folder's list and in a collection's results (was ProDOS) | SOS | approved 2026-12-30 |
 | `BASICLOAD` and `BASICCLEAR` error on a machine with Integer BASIC (the existing text of the other BASIC commands) | no Applesoft BASIC: Applesoft BASIC is not in memory: the $D000 bank has other code. | awaiting approval |
-| `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is longer tokenized than a Business BASIC line can be. | awaiting approval |
-| `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing does not fit in the memory Business BASIC has for the program. | awaiting approval |
+| `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is too long for a Business BASIC line once tokenized. | awaiting approval |
+| `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing is too large for Business BASIC's program memory. | approved 2026-12-30 |
 | BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | awaiting approval |
 | Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: No Business BASIC release the debugger supports is in memory. | awaiting approval |
 | `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |

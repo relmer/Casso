@@ -102,7 +102,7 @@ public:
 
     bool                 TryMakeLoadWrites (std::span<const Byte> tokenized, std::vector<Write> & writes) const;
 
-    static constexpr const char * kNoRoom = "The listing does not fit in the memory Business BASIC has for the program.";
+    static constexpr const char * kNoRoom = "The listing is too large for Business BASIC's program memory.";
 
     //  The bytes from TXTTAB through the zero length and number that end
     //  the program.

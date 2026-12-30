@@ -116,7 +116,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("has a line number and no statement, which Business BASIC reads as deleting that line"),   GetReason ("10\n"));
             Assert::AreEqual (std::string ("shares its number with another line"),                                                    GetReason ("10 A=6\n10 A=7\n"));
             Assert::AreEqual (std::string ("the listing has no numbered lines"),                                                      GetReason ("\n  \n"));
-            Assert::AreEqual (std::string ("is longer tokenized than a Business BASIC line can be"),                                  GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
+            Assert::AreEqual (std::string ("is too long for a Business BASIC line once tokenized"),                                  GetReason (("10 REM" + std::string (260, 'X') + "\n").c_str()));
         }
     };
 }

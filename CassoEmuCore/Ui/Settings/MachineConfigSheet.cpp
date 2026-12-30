@@ -1787,7 +1787,7 @@ bool MachineConfigSheet::EnsureApple2EmulationDisk()
     }
 
     answer = DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(),
-                             L"Apple II emulation runs the Apple II ROM from Apple's Apple II Emulation disk, which hasn't been downloaded. Download it now?",
+                             L"Apple II emulation needs the Apple II Emulation disk, which hasn't been downloaded. Download it now?",
                              L"Apple II emulation", MB_OKCANCEL | MB_ICONQUESTION, { L"Download", L"Cancel" });
 
     if (answer != IDOK)

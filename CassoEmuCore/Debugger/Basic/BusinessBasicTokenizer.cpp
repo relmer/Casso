@@ -159,7 +159,7 @@ bool BusinessBasicTokenizer::TryParseLine (std::string_view text, size_t index, 
 
     if (kHeaderBytes + line.body.size() + 1 > kMaxLineBytes)
     {
-        error.reason = "is longer tokenized than a Business BASIC line can be";
+        error.reason = "is too long for a Business BASIC line once tokenized";
         return false;
     }
 
