@@ -88,17 +88,29 @@ No other emulator's source was opened. The CP/AM and CP/M loaders were disassemb
 
 ## R13. Premium SoftCard //e
 
-Added to the scope on 2026-12-30, at the owner's request. Its design differs from the SoftCard's: the Z80 and 64 KB of memory are on a card in the auxiliary slot, and that memory is also the //e's auxiliary memory. CP/M 2.25 and 2.26 are the versions for it, and no other card runs them ([MG's Apple II site](http://apple2.guidero.us/doku.php/mg_notes/cpm/cpm_combos)).
+Added to the scope on 2026-12-30, at the owner's request. The card goes in the auxiliary slot and has a Z80B, 64 KB, and the 80-column circuits. CP/M 2.25 and 2.26 are the versions for it, and no other card runs them ([MG's Apple II site](http://apple2.guidero.us/doku.php/mg_notes/cpm/cpm_combos)).
 
-These facts are from the 6502 startup code on the owner's WordStar and FORTRAN-80 disks, which have identical system tracks:
+**From the manual** (Microsoft's technical manual for the card, scanned in [this thread](https://www.applefritter.com/comment/94160), chapters 4 and 6 and appendix D):
 
-- **Control register**: `$C07E`. The code stores 0, 1, 4, 5, and `$41` there, and reads it once.
-- **Address map**: the Z80 address is the auxiliary address with bit 15 inverted. The code writes a jump to `$FA00` at `$8000`, which is Z80 address 0, loads CP/M at `$6300`, which is `$E300`, and writes the drive count at `$73B8`, which is `$F3B8`, the same address as on the SoftCard.
-- **Loading**: 4 or 5 is in the register, and RAMRD or RAMWRT is on, while the 6502 accesses CP/M's memory. 1 is there while it uses the 80-column screen.
-- **Running**: the code stores `$41`, and then reads auxiliary `$2000` in a loop until bit 7 is 0. It then stores 1 and runs the request the Z80 made, through the zero page. Other code tests bits 3 to 5 of the same byte.
-- The 6502 runs during a Z80 turn, so the two processors run at the same time. On the SoftCard and the Z-RAM one waits for the other.
+- The 64 KB is the //e's auxiliary memory, with the usual switches, and DOS and ProDOS programs use the card as an extended 80-column card. A jumper selects double hi-res.
+- The Z80 can't access the Apple's memory or I/O. It fills a command block at Z80 `$0045` to `$004B`, and a 6502 program does the disk, screen, keyboard, and slot I/O.
+- Both processors run at the same time. The 6502 halts the Z80 while it does a command, and starts it again.
+- The Z80B has a clock that isn't locked to the Apple's, and is three times as fast as the first SoftCard's Z80, so about 6 MHz.
+- There are no interrupts in either direction.
 
-Not known yet: what each bit of the register does, what auxiliary `$2000` returns during a Z80 turn, whether the display memory is separate from the 64 KB, how the Z80 ends its turn, its clock, and what reset does. The likely source is Microsoft's technical manual for the card, scanned in [this thread](https://www.applefritter.com/comment/94160).
+**From the code on the owner's WordStar and FORTRAN-80 disks**, whose system tracks are the same:
+
+- **`$C07E` is the control register.** The 6502 stores 0, 1, 4, 5, and `$41`. Bit 6 runs the Z80. Bit 2 inverts address bit 15 for the 6502, so that it can access Z80 `$C000` to `$FFFF` at auxiliary `$4000` to `$7FFF`. With bit 2 clear, auxiliary and Z80 addresses are the same.
+- **The Z80 signals the 6502 with its I register.** It loads `$80` or `$FF` into I and then 0. The Z80 has I on address lines 8 to 15 during each memory refresh, so the card can detect it with no I/O instruction.
+- **While the Z80 runs, a read of auxiliary memory returns I.** The 6502 reads auxiliary `$2000` in a loop: bit 7 is a request, and any of bits 3 to 5 means `$FF`, a character for the screen.
+- **The Z80 stops at a request.** Its next instructions read the results of the command, so the card has to stop it until the 6502 stores `$41` again.
+- **In CP/M mode the 80-column screen has separate memory.** The 6502 writes characters to auxiliary `$0400` while the Z80 runs, and CP/M's programs use Z80 `$0400`.
+
+**Inferred, with nothing to confirm it yet:**
+
+- While bit 0 is 0 the Z80 is in reset. The code stores 4 and then 0 before the first `$41`, and the Z80 then starts at address 0. The display memory is separate from the Z80's `$0400`-`$07FF` whatever the register has.
+- The register is 0 at power-on. The effect of Control-Reset on it is not known. According to the manual, random characters appear on the 80-column screen after Control-Reset.
+- The clock is 6 MHz with no wait states.
 
 ## Results
 

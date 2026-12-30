@@ -39,6 +39,35 @@ n is the slot for a SoftCard, and a constant (7 until a source has it) for the Z
 
 Bank 0 is the //c's auxiliary 64 KB and is always the video's source. On a Z-RAM Ultra, banks 1 to N are the board's, where N is the size in KB divided by 64 (15 at 960 KB). On a Z-RAM II the board's banks are 3, 7, 11, and 15 at 256 KB, with 1, 5, 9, and 13 added at 512 KB, 2, 6, 10, and 14 at 768 KB, and 4, 8, and 12 at 960 KB.
 
+## Premium SoftCard //e
+
+| Access | By | Effect |
+|---|---|---|
+| Write $C07E | 6502 | Sets the control register. Also triggers the paddle timers, as on any //e |
+| Read $C07E | 6502 | What a //e without the card returns |
+| Read auxiliary memory, bit 6 set | 6502 | The Z80's I register, except $0400-$07FF |
+| Write auxiliary memory, bit 6 set | 6502 | Nothing, except $0400-$07FF |
+| `LD I,A` with bit 7 of A set, after bit 7 of I was clear | Z80 | The Z80 stops after the instruction, until the next write to $C07E with bit 6 set |
+| Power-on | | Register 0. Z80 reset |
+| Reset | | No change |
+
+| Register bit | Effect |
+|---|---|
+| 0 | Clear: the Z80 is in reset |
+| 2 | Set: address bit 15 is inverted for the 6502's auxiliary accesses, except $0400-$07FF |
+| 6 | Set: the Z80 runs |
+| 1, 3, 4, 5, 7 | Unknown. Stored and ignored |
+
+| Z80 address | Memory |
+|---|---|
+| 0000-01FF | Auxiliary zero page and stack |
+| 0200-03FF, 0800-BFFF | Auxiliary 48 KB |
+| 0400-07FF | The card's memory under the text page, which the 6502 accesses at $8400-$87FF with bit 2 set |
+| C000-CFFF | Auxiliary language card, first $D000 bank |
+| D000-FFFF | Auxiliary language card, second $D000 bank and $E000-$FFFF |
+
+The Z80 runs 6,000,000 T-states for each second of the machine's clock, at the same time as the 6502. Its ports and interrupts are as in "Z80 ports" above.
+
 ## Z-RAM Ultra clock (models 2 and 3)
 
 | Access | Effect |

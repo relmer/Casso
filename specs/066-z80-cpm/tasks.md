@@ -176,6 +176,26 @@
 
 ---
 
+## Phase 10: User Story 7 - Premium SoftCard //e (P2)
+
+**Goal**: CP/M 2.25 boots on a //e with the card.
+
+**Independent Test**: `scripts\RunTests.ps1 -Build -Filter PremiumSoftCard`, and the on-demand boot of the owner's WordStar disk.
+
+- [ ] T068 [US7] Add `CassoEmuCore/Core/IParallelProcessor.h` with `Advance (uint32_t machineCycles)`, `MachineRefs::parallelProcessor`, and the call in `MachineHost::StepOne` after `AddCycles`
+- [ ] T069 [US7] Add to `Apple2eMmu` the inverted auxiliary address, the page that auxiliary reads return while the Z80 runs, and the auxiliary language card's memory at $C000 of the auxiliary buffer, with tests in `UnitTest/EmuTests/` that an MMU with none of them set maps every page as an MMU for an extended 80-column card does
+- [ ] T070 [US7] Add `CassoEmuCore/Machines/Apple2/Apple2e/PremiumSoftCard.h` and `.cpp` with the register in `contracts/hardware.md`, the Z80's memory, the stop at a load of I, and the rate
+- [ ] T071 [US7] Add `UnitTest/EmuTests/PremiumSoftCardTests.cpp` to `MachineTests.vcxproj`: each register bit, the inverted address, a Z80 program that loads I and the 6502's read of it, the separate text memory, the T-states in a second of machine time, reset, and power cycle (FR-056)
+- [ ] T072 [US7] Add machine key `auxCard` to `MachineConfig`, build the card in `MachineBuilder` for the //e and the enhanced //e, and set the bus's I/O observer in `MachineHost`
+- [ ] T073 [US7] Boot a disk that `UnemulatedHardware::IsPremiumSoftCard` accepts on an enhanced //e with the card in `BootCheck`, remove `BootProbe::kpszNoPremiumSoftCard`, make `ThumbnailRecord::kVersion` 4, and update the tests in `UnitTest/DiskCheck/`
+- [ ] T074 [US7] Add an on-demand test to `ScenarioTests/CpmBootTests.cpp` that boots the owner's WordStar disk to `A>`, lists its directory, and starts WordStar
+- [ ] T075 [US7] Add the auxiliary slot list to the //e's Machine tab in `HardwarePage`, `SettingsPanelState`, and `SettingsJson`, with tests in `UnitTest/UiTests/`, and send the owner the labels for approval (FR-037, FR-038)
+- [ ] T076 [US7] Update `CHANGELOG.md` and `README.md`
+
+**Checkpoint**: Commit.
+
+---
+
 ## Dependencies
 
 - Phase 2 blocks every later phase.
@@ -185,6 +205,7 @@
 - Phase 7 (US5) needs T033.
 - Phase 8 needs Phases 3 and 4. T055 and T056 need Phases 6 and 7.
 - Phase 9 needs `Debugger` on master.
+- Phase 10 needs Phase 2. T062 and T066 in Phase 9 include the Premium SoftCard //e once Phase 10 is done.
 
 ## Parallel opportunities
 

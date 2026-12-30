@@ -141,11 +141,21 @@ scripts/GenerateZ80Vectors.py, RunHarteTests.ps1 -Cpu z80, RunZ80Exercisers.ps1
 - The boot check builds a machine with a Z80 card for a disk `IsCpmSystem` accepts: a //e with a SoftCard, or a //c with a Z-RAM Ultra 3 when the check is for a //c.
 - `BootProbe::Judge` reports booted for a text screen whose last line is a CP/M prompt.
 
+### Premium SoftCard //e
+
+- `PremiumSoftCard`, in `CassoEmuCore/Machines/Apple2/Apple2e/`, has the register, a `CpuZ80`, and the 1 KB under the text page. It implements `IZ80Bus` over the MMU's auxiliary buffer, the bus's I/O observer for the write to $C07E, and a new `IParallelProcessor`.
+- `IParallelProcessor::Advance (machineCycles)` is called by `MachineHost::StepOne` after `AddCycles`, with the cycles of the instruction that just ran. The card adds 6,000,000 units of credit for each cycle and runs Z80 instructions while the credit is positive, at 1,020,484 units for each T-state. A stopped Z80 has no credit.
+- After each Z80 instruction the card compares bit 7 of I with its value before the instruction, and stops the Z80 on a change from 0 to 1.
+- `Apple2eMmu` gets three settings that the card changes on a register write: the inverted address, a page that every auxiliary read outside the text page returns while the Z80 runs, and the auxiliary language card's memory inside the auxiliary buffer at $C000, so that the buffer is the Z80's address space. The page has I in every byte, and the card fills it when I changes.
+- Settings: machine key `auxCard`, and a list on the //e's Machine tab.
+- Boot check: a machine id suffix for a //e with the card, used for a disk `UnemulatedHardware::IsPremiumSoftCard` accepts. `BootProbe::kpszNoPremiumSoftCard` is removed. `ThumbnailRecord::kVersion` becomes 4, and a version 3 record is checked again.
+
 ## Risks
 
 - **A wrong Z80 flag found late.** The per-instruction vectors run before any card work starts.
 - **The //c control page** (R7) and the **unknown facts** in the spec. Each is one constant.
 - **The exerciser download** was allowed by the owner (R5).
+- **The Premium SoftCard //e's hardware is inferred from the code on two disks** (R13). The check is that those disks boot and run their programs.
 - **A merge of master after `Debugger` lands** will rename call sites in `MachineHost` and the settings pages. The new code touches each in few places.
 
 ## Complexity Tracking
