@@ -140,6 +140,28 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (AClickOutsideTheRegionClearsIt)
+        {
+            Fixture  f;
+
+
+
+            f.Drag (200, 600);
+            (void) f.Send (DxuiMouseEventKind::Down, 400);
+            (void) f.Send (DxuiMouseEventKind::Up,   400);
+            Assert::IsTrue  (f.Has (200, 600), L"a click in it");
+
+            (void) f.Send (DxuiMouseEventKind::Down, 602);
+            (void) f.Send (DxuiMouseEventKind::Up,   602);
+            Assert::IsTrue  (f.Has (200, 600), L"a click on its end");
+
+            (void) f.Send (DxuiMouseEventKind::Down, 800);
+            Assert::IsTrue  (f.Has (200, 600), L"until the button is up, a drag can start");
+            (void) f.Send (DxuiMouseEventKind::Up,   800);
+            Assert::IsFalse (f.navigator.GetRegion().has_value());
+        }
+
+
         TEST_METHOD (ADoubleClickInTheRegionZoomsToIt)
         {
             Fixture  f;

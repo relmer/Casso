@@ -451,9 +451,11 @@ struct ProfileRoutineEntry
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 
-    //  The routine's place in the profile it is colored by, when that is not the
-    //  profile it is in.
+    //  The routine's color, from ProfileColors, and whether the timeline draws
+    //  its cycles apart from the other routines'. With no color, the routine's
+    //  place in the profile sets both.
     std::optional<size_t>  colorIndex;
+    bool                   isColored = false;
 
     //  Top level, the symbol or the address, with BRK or Interrupt ahead of
     //  a routine entered that way.

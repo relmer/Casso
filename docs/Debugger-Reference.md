@@ -2109,7 +2109,7 @@ the instruction that made it, such as `$0803 SPLIT+3`, and the Instruction colum
 shows the instruction, such as `STA $C057`. It is the instruction at the time,
 even if the program has changed that memory since. The sound log's Interval
 column shows the cycles between an entry and the one before it from the same
-sound source, the speaker or the Mockingboards. The log also shows the Mockingboard's slot
+source, the speaker or any Mockingboard. The log also shows the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910, or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
@@ -2144,8 +2144,9 @@ Over the video log's list are a graph with a lane for each switch and a picture
 of the display modes in one frame. The picture shows a band for each mode, with
 the blanking dimmed, and the frame's time under it. It is the frame at the
 pointer while you point to the graph, and otherwise the selected row's, with a
-mark at that row's place. Point to the picture for the mode, the scanline, and
-the cycle. Zoom the graph and select a region of it as you do in the serial log.
+mark at that row's place. Point to a band for the mode, the scanlines and time it
+was on, and the instruction that turned it on. The blanking and the mark have
+tips too. Zoom the graph and select a region of it as you do in the serial log.
 **Graph** on the bar hides both.
 
 Press Enter on a row, double-click it, or choose **Go to this point in history**
@@ -2191,7 +2192,8 @@ region's first row to the top and marks the region's rows in amber, with a bar a
 the left edge, a line above the first row and below the last, and a strip on the
 scroll bar. If there are no rows in the region, a line marks its place in the
 list. Double-click the region, or choose **Zoom to region** on the bar, to fit it
-to the graph. **Clear region** on the bar, or Esc, clears it.
+to the graph. A click outside the region, **Clear region** on the bar, or Esc
+clears it.
 
 From the keyboard, press Tab to get to the graph. The Left and Right arrow keys
 move a cursor across it, and with Ctrl they take bigger steps. Hold Shift to
@@ -2860,11 +2862,13 @@ disassembly to it.
 
 A timeline of the period runs across the top of the Profiler pane, each bar a
 frame, or several frames joined when the period has more than fit, with its
-cycles by routine, the eight hottest in color and the rest in gray; resting
+cycles by routine, the eight hottest in color and the rest in gray. A routine
+has the same color wherever you zoom, and one that is among the eight hottest
+only in a zoomed view gets another color. Resting
 the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
-history, so its bars are single frames. A zoom into a period that was already
+history, with bars as short as a few cycles. A zoom into a period that was already
 profiled takes a moment at most. A drag with the middle button pans a zoomed
 timeline. The strip over the timeline shows the whole period, with a window over
 the part on the timeline, and works as [the logs' strip](#serial-and-network-logs)
@@ -2874,7 +2878,8 @@ Drag across the timeline to select a region. The list and the flame graph then
 cover the region alone. Drag either end of it to change its size, or drag
 anywhere else to select another. The region stays selected while you zoom and
 pan. Double-click it, or choose **Zoom to region** on the bar, to fit it to the
-timeline. **Clear region** on the bar, or Esc, clears it. When no region is
+timeline. A click outside the region, **Clear region** on the bar, or Esc clears
+it. When no region is
 selected, the list and the flame graph cover the time on the timeline, whether the
 machine is paused or running. A profile counted by `PROFILE ON` with no
 history has only each frame's totals, so it can't be zoomed, and you can't select a

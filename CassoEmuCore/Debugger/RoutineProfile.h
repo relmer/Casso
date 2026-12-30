@@ -99,7 +99,6 @@ public:
     static constexpr size_t    kFrameCount     = 600;
     static constexpr size_t    kSharesPerFrame = 16;
     static constexpr uint64_t  kCyclesPerFrame = 17030;
-    static constexpr uint64_t  kFewFrames      = 60;
     static constexpr uint64_t  kMinFrameCycles = 16;
     static constexpr Byte      kJsr            = 0x20;
     static constexpr Byte      kBrk            = 0x00;
@@ -128,8 +127,8 @@ public:
     void  SetFramesCoverAll (bool isAll) { m_isAllFrames = isAll; }
 
     //  The cycles to a frame, for the next Reset on: kCyclesPerFrame, or for
-    //  a period of fewer than kFewFrames of those, the shortest span that has
-    //  no more than kFrameCount to the period.
+    //  a period of fewer than half of kFrameCount of those, the shortest span
+    //  that has no more than kFrameCount to the period.
     void             SetFrameCycles    (uint64_t cycles) { m_frameCycles = cycles; }
     uint64_t         GetFrameCycles    () const          { return m_frameCycles; }
     static uint64_t  GetFrameCyclesFor (uint64_t periodCycles);
@@ -174,6 +173,7 @@ private:
     void    Begin        (const DebugAddress & pc);
     void    EndReturned  ();
     void    AddToFrame   (size_t routine, uint64_t cycles, uint64_t startCycle, uint64_t cyclesPerFrame);
+    void    AddShare     (size_t routine, uint64_t cycles, uint64_t index);
 
     static int64_t  GetSpDrop (Byte from, Byte to);
 

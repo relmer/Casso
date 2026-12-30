@@ -70,10 +70,11 @@ public:
     uint64_t  GetLast  () const { return m_last; }
 
     //  The index of the lane at a point, its label included; none off the lanes.
-    std::optional<size_t>    GetLaneAt   (POINT point) const;
-    const std::wstring     & GetLaneName (size_t lane) const { return m_lanes[lane].name; }
-    std::optional<uint64_t>  GetCycleAt  (POINT point) const;
-    bool                     TryGetTipAt (POINT point, std::wstring & text) const;
+    std::optional<size_t>          GetLaneAt   (POINT point) const;
+    const std::wstring           & GetLaneName (size_t lane) const { return m_lanes[lane].name; }
+    const std::vector<CommLane>  & GetLanes    () const { return m_lanes; }
+    std::optional<uint64_t>        GetCycleAt  (POINT point) const;
+    bool                           TryGetTipAt (POINT point, std::wstring & text) const;
 
     //  A color for each line of the tip at a point, 0 for the tip's text
     //  color: a line that is on, a byte in progress or an open socket in its

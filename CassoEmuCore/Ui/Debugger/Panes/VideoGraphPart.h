@@ -3,8 +3,8 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/LogGraphPart.h"
-
-class VideoFrameView;
+#include "Ui/Debugger/Panes/LogInstructionText.h"
+#include "Ui/Debugger/Panes/VideoFrameView.h"
 
 
 
@@ -30,6 +30,9 @@ public:
 
     VideoFrameView  & GetFrameView () const { return *m_picture; }
 
+    //  The symbol at an address, for the picture's tips.
+    void              SetSymbolFn  (LogInstructionText::SymbolFn symbol) { m_symbol = std::move (symbol); }
+
     //  A lane with a line at each read a program times itself by.
     void              ShowReads    (bool isShown);
     static CommLane   BuildReads   (const Rows & rows, uint64_t before, uint64_t first, uint64_t last);
@@ -49,8 +52,10 @@ private:
     static std::optional<size_t>  FindWholeFrame (const Rows & rows, std::optional<size_t> newest);
     static std::wstring           FormatStart    (const Rows & rows, uint64_t before, uint64_t start);
 
+    std::vector<std::wstring>     FormatChanges  (const Rows & rows, uint64_t before, const VideoFrameView::Spans & spans) const;
     bool                          TryGetFrameTip (POINT clientPx, DxuiTip & tip) const;
 
-    VideoFrameView  * m_picture      = nullptr;
-    bool              m_isReadsShown = false;
+    VideoFrameView                * m_picture      = nullptr;
+    LogInstructionText::SymbolFn    m_symbol;
+    bool                            m_isReadsShown = false;
 };

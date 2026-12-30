@@ -44,7 +44,8 @@ public:
     using ChangeFn = std::function<void ()>;
     using Rows     = std::vector<IoLogRow>;
 
-    static constexpr int  kLabelDip = 152;
+    //  Wide enough for the longest lane name, "Scanline at handler start".
+    static constexpr int  kLabelDip = 184;
 
     //  `log` is the log whose entries the graph is built from, and `name` the
     //  graph's accessible name.
@@ -150,7 +151,11 @@ private:
     void                         OnNavigated     ();
     void                         OnRegionChanged ();
     void                         ShowRegion      ();
-    void                         Rebuild         ();
+
+    //  With `isSameLog`, only the selected row is another one: the lanes are
+    //  built again only for another range.
+    void                         Rebuild         (bool isSameLog = false);
+
     void                         ShowBeside      ();
     void                         OnLanesChanged  ();
     void                         HideLanes       (const std::vector<CommLane> & lanes, std::vector<bool> & shown);
@@ -179,13 +184,14 @@ private:
     SharedLogLanes                     m_shared;
 
     //  What the graph was last built from.
-    const Rows                       * m_rows         = nullptr;
-    std::optional<size_t>              m_selected;
-    uint64_t                           m_before       = UINT64_MAX;
-    std::optional<RowKey>              m_selectedKey;
-    std::optional<RowKey>              m_newestKey;
-    size_t                             m_rowCount     = 0;
-    bool                               m_isAtNewest   = true;
-    bool                               m_isDue        = true;
-    GraphBuildPace                     m_pace;
+    const Rows                           * m_rows        = nullptr;
+    std::optional<size_t>                  m_selected;
+    uint64_t                               m_before      = UINT64_MAX;
+    std::optional<RowKey>                  m_selectedKey;
+    std::optional<RowKey>                  m_newestKey;
+    std::optional<CommGraphZoom::Range>    m_builtRange;
+    size_t                                 m_rowCount    = 0;
+    bool                                   m_isAtNewest  = true;
+    bool                                   m_isDue       = true;
+    GraphBuildPace                         m_pace;
 };

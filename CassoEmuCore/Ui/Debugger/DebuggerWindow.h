@@ -921,6 +921,10 @@ private:
     //  calls them, and the profiler among them, whose bar's commands a test
     //  reads.
     std::vector<std::unique_ptr<IDebuggerPane>>    m_panes;
+
+    //  Each pane's place in m_panes by its id, as FindPane last found it.
+    mutable std::unordered_map<std::wstring, size_t>  m_paneIndexes;
+
     ProfilerPane                                 * m_profilerPane    = nullptr;
     HeatMapPane                                  * m_heatMapPane     = nullptr;
     HeatRangesPane                               * m_heatRangesPane  = nullptr;

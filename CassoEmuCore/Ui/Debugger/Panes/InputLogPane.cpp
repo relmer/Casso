@@ -418,7 +418,7 @@ void InputLogPane::FormatEvent (
 
         case InputEventType::HostButton:
             out.input   = GetLineName (address);
-            out.value   = IsSwitchLine (address) ? ((value != 0) ? L"ON" : L"OFF") : ((value != 0) ? L"DOWN" : L"UP");
+            out.value   = IsSwitchLine (address) ? ((value != 0) ? L"ON" : L"OFF") : ((value != 0) ? L"down" : L"up");
             out.meaning = std::format (L"{} {}", out.input, out.value);
             break;
 
@@ -430,7 +430,7 @@ void InputLogPane::FormatEvent (
 
         case InputEventType::HostMouseButton:
             out.input   = L"Mouse button";
-            out.value   = (value != 0) ? L"DOWN" : L"UP";
+            out.value   = (value != 0) ? L"down" : L"up";
             out.meaning = L"Mouse button " + out.value;
             break;
 

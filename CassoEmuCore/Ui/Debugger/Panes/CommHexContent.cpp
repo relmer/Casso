@@ -168,7 +168,7 @@ CommHexContent::PartLook CommHexContent::GetPartLook (ITransferFrame::Part part)
     case Part::Checksum:    return { L"Sum",    L"Checksum",                       kCheck };
     case Part::Crc:         return { L"CRC",    L"CRC",                            kCheck };
     case Part::LineEnd:     return { L"EOL",    L"End of the line",                kHead };
-    case Part::Xon:         return { L"XON",    L"Lets the other end resume sending", kHead };
+    case Part::Xon:         return { L"XON",    L"Resume sending", kHead };
     default:                return {};
     }
 }

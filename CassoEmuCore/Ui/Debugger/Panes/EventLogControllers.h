@@ -74,6 +74,7 @@ public:
     void                              SetLaneSources       (const std::vector<ILogLaneSource *> & sources) override;
     const char                      * GetLaneLogName       () const override;
     std::wstring                      GetLaneLogTitle      () const override;
+    static std::wstring               GetInSentence        (std::wstring title);
     void                              UseLanes             (const void * user, bool isUsed) override;
     uint64_t                          GetLaneRevision      () const override;
     std::optional<uint64_t>           GetFirstLaneCycle    () const override;

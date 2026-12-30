@@ -807,7 +807,7 @@ void AppleKeyboard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     group.rows.push_back (MakeFlagRow ("Any key down",  m_anyKeyDown.load (memory_order_acquire)));
     group.rows.push_back (MakeTextRow ("Repeat key",    (repeat & kKeyArmedBit) != 0 ? DeviceValueText::FormatKey (repeat) : std::string ("none")));
     group.rows.push_back (MakeFlagRow ("Repeating",     m_repeatStarted));
-    group.rows.push_back (MakeTextRow ("Left to paste", std::format ("{}", m_pasteRemaining)));
+    group.rows.push_back (MakeTextRow ("Characters left to paste", std::format ("{}", m_pasteRemaining)));
 
     snapshot.groups.push_back (std::move (group));
 }

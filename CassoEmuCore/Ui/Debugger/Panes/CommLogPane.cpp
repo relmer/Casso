@@ -554,7 +554,7 @@ void CommLogPane::SetDirectionCell (
 
     if (arrivals.lost > 0 && !isAllLost)
     {
-        out[kDirection].tip = std::format (L"An overrun: {} of {} bytes arrived before the program read the one before, so the serial port dropped them",
+        out[kDirection].tip = std::format (L"An overrun: {} of {} bytes arrived before the program read the one before it, so the serial port dropped them",
                                            DebuggerStatusText::FormatCount (arrivals.lost), DebuggerStatusText::FormatCount (arrivals.lost + arrivals.received));
     }
 

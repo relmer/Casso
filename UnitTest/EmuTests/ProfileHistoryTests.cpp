@@ -263,7 +263,9 @@ namespace ProfileHistoryTests
 
 
 
+            //  The parts of a period this short have shorter frames than the whole's.
             rig.logs.GetProfileHistory().SetBlockPositions (100'000);
+            rig.logs.GetProfileHistory().SetFrameCycles    (RoutineProfile::kCyclesPerFrame);
 
             whole = rig.BuildFrom (0);
             early = rig.BuildFrom (first, middle);

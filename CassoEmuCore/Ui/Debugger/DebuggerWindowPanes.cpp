@@ -177,17 +177,29 @@ void DebuggerWindow::CreatePanes()
 //
 //  DebuggerWindow::FindPane
 //
-//  The pane on the pane interface with a layout id, or null.
+//  The pane on the pane interface with a layout id, or null. Each frame and
+//  each mouse event finds every pane several times, so a pane's place is
+//  stored after the first search for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IDebuggerPane * DebuggerWindow::FindPane (const std::wstring & pane) const
 {
-    for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
+    std::unordered_map<std::wstring, size_t>::const_iterator  place = m_paneIndexes.find (pane);
+
+
+
+    if (place != m_paneIndexes.end() && place->second < m_panes.size() && m_panes[place->second]->GetId() == pane)
     {
-        if (each->GetId() == pane)
+        return m_panes[place->second].get();
+    }
+
+    for (size_t i = 0; i < m_panes.size(); i++)
+    {
+        if (m_panes[i]->GetId() == pane)
         {
-            return each.get();
+            m_paneIndexes[pane] = i;
+            return m_panes[i].get();
         }
     }
 

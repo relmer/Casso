@@ -378,6 +378,12 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
 
     if (target == Target::Whole)
     {
+        //  A live profile's colors last through its next snapshots.
+        if (range.has_value() || m_wholeRange.has_value())
+        {
+            m_colors.Reset();
+        }
+
         if (range.has_value())
         {
             range = ProfileZoom::GetExtent (*profiles.byOpcode->historyRange, profiles.byOpcode->frames, profiles.byOpcode->frameCycles);
@@ -449,12 +455,12 @@ void ProfileTimelineNavigator::SetTimeline (const std::optional<ProfileData> & p
     m_timelineRange = range;
     m_timeline->SetData (profile);
 
-    //  The lists are in the colors of the timeline's new profile.
-    if (m_lists.byOpcode.has_value())
+    if (profile.has_value())
     {
-        SetColors();
-        m_flameGraph->SetData (m_lists.byOpcode);
+        m_colors.Add (profile->routines);
     }
+
+    ShowColors();
 }
 
 
@@ -482,43 +488,21 @@ const std::optional<ProfileData> & ProfileTimelineNavigator::GetTimelineProfile(
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileTimelineNavigator::SetColors
+//  ProfileTimelineNavigator::ShowColors
 //
-//  A region's hottest routines aren't always the timeline's, so each routine in
-//  the lists has the color it has on the timeline.
+//  A routine that a new profile puts in color is in color in every part of the
+//  pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::SetColors()
+void ProfileTimelineNavigator::ShowColors()
 {
-    const std::optional<ProfileData>                 & timeline = GetTimelineProfile();
-    std::map<std::pair<RoutineKind, Word>, size_t>     places;
+    m_timeline->SetColors (m_colors);
 
-
-
-    if (!m_lists.byOpcode.has_value() || !timeline.has_value())
+    if (m_lists.byOpcode.has_value())
     {
-        return;
-    }
-
-    for (size_t i = 0; i < timeline->routines.size(); i++)
-    {
-        places.emplace (std::pair (timeline->routines[i].kind, timeline->routines[i].address), i);
-    }
-
-    for (size_t i = 0; i < m_lists.byOpcode->routines.size(); i++)
-    {
-        ProfileRoutineEntry  & routine = m_lists.byOpcode->routines[i];
-        auto                   place   = places.find ({ routine.kind, routine.address });
-
-
-
-        routine.colorIndex.reset();
-
-        if (m_listsRange != m_timelineRange)
-        {
-            routine.colorIndex = (place != places.end()) ? place->second : timeline->routines.size() + i;
-        }
+        m_colors.Apply (m_lists.byOpcode->routines);
+        m_flameGraph->SetData (m_lists.byOpcode);
     }
 }
 
@@ -546,8 +530,16 @@ void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::o
     m_lists.byAddress = profiles.byAddress;
     m_listsRange      = range;
 
-    SetColors();
-    m_flameGraph->SetData (m_lists.byOpcode);
+    if (m_lists.byOpcode.has_value())
+    {
+        m_colors.Add (m_lists.byOpcode->routines);
+    }
+    else
+    {
+        m_flameGraph->SetData (std::nullopt);
+    }
+
+    ShowColors();
 
     if (m_isFlameDue)
     {
@@ -1118,6 +1110,8 @@ void ProfileTimelineNavigator::PressTimeline (const DxuiMouseEvent & ev)
     m_isDragMoved = false;
     m_keyAnchor.reset();
 
+    m_isPressOutside = m_region.has_value() && !edge.has_value() && (m_dragAnchor < m_region->first || m_dragAnchor >= m_region->second);
+
     if (edge.has_value() && m_region.has_value())
     {
         m_dragAnchor = (*edge == Edge::First) ? m_region->second : m_region->first;
@@ -1134,8 +1128,8 @@ void ProfileTimelineNavigator::PressTimeline (const DxuiMouseEvent & ev)
 //  ProfileTimelineNavigator::RouteDrag
 //
 //  A press on the timeline has the mouse until the button comes up, and the
-//  region follows the pointer. A click with no drag does nothing, and a
-//  double-click in the region zooms to it.
+//  region follows the pointer. A click outside the region clears it, and a
+//  double-click in it zooms to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1172,6 +1166,10 @@ bool ProfileTimelineNavigator::RouteDrag (const DxuiMouseEvent & ev)
         {
             m_zoomDueMs.reset();
             ApplyState (false);
+        }
+        else if (m_isPressOutside && ev.kind == DxuiMouseEventKind::Up)
+        {
+            (void) ClearRegion();
         }
 
         return true;
@@ -1335,6 +1333,7 @@ void ProfileTimelineNavigator::SetSymbols (const SymbolTable & symbols)
 
     m_timeline->SetData   (GetTimelineProfile());
     m_flameGraph->SetData (m_lists.byOpcode);
+    ShowColors();
 }
 
 

@@ -305,7 +305,7 @@ void EventLogController::AskComparison (size_t column, IEventLogFilter::Op op)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isBetween ? L"From and to" : L"Value",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", GetInSentence (heading)), isBetween ? L"From and to" : L"Value",
                                   isBetween ? L"100 to 200" : L"as the column shows it",
                                   [filters, column, isBetween, split] (const std::wstring & text, std::wstring & error)
     {
@@ -366,7 +366,7 @@ void EventLogController::AskTextMatch (size_t column, bool isExcluded)
         return;
     }
 
-    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", heading), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
+    typed = m_paneDialogs.RunTextDialog (std::format (L"Filter by {}", GetInSentence (heading)), isExcluded ? L"Doesn't contain" : L"Contains", L"any part of the text",
                                          [] (const std::wstring & text, std::wstring & error)
     {
         error = text.empty() ? L"Type the text to look for." : L"";
@@ -785,10 +785,24 @@ void                        EventLogController::RequestLanes    (uint64_t first)
 
 std::wstring EventLogController::GetLaneLogTitle() const
 {
-    std::wstring  title = m_title.substr (0, m_title.rfind (L' '));
+    return GetInSentence (m_title.substr (0, m_title.rfind (L' ')));
+}
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogController::GetInSentence
+//
+//  A title in the middle of a sentence: its first letter is lowercase unless
+//  the title begins with an abbreviation, as PC does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EventLogController::GetInSentence (std::wstring title)
+{
     if (title.size() > 1 && iswlower (title[1]))
     {
         title[0] = (wchar_t) towlower (title[0]);
@@ -1933,9 +1947,10 @@ void IoLogController::CreateControls()
         return;
     }
 
-    m_model->SetSymbolFn     ([this] (Word address)         { return FindSymbol (address); });
-    m_list->SetOnTreeToggled ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
-    m_list->SetOnActivateRow ([this] (int row)              { GoToRow (row); });
+    m_model->SetSymbolFn      ([this] (Word address)         { return FindSymbol (address); });
+    m_videoGraph->SetSymbolFn ([this] (Word address)         { return FindSymbol (address); });
+    m_list->SetOnTreeToggled  ([this] (int row, bool isOpen) { OpenRepeats (row, isOpen); });
+    m_list->SetOnActivateRow  ([this] (int row)              { GoToRow (row); });
     m_list->SetActivateOnDoubleClick (true);
 }
 
