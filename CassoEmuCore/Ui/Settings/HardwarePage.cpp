@@ -52,11 +52,11 @@ struct ZRamChoice
 
 static constexpr ZRamChoice  s_kZRamChoices[] =
 {
-    { ZRam::Model::kNone,   L"None"                                },
-    { ZRam::Model::kZRam2,  L"Z-RAM II (memory, Z-80)"             },
-    { ZRam::Model::kUltra1, L"Z-RAM Ultra 1 (memory)"              },
-    { ZRam::Model::kUltra2, L"Z-RAM Ultra 2 (memory, clock)"       },
-    { ZRam::Model::kUltra3, L"Z-RAM Ultra 3 (memory, clock, Z-80)" },
+    { ZRam::Model::kNone,   L"None"                               },
+    { ZRam::Model::kZRam2,  L"Z-RAM II (memory, Z80)"             },
+    { ZRam::Model::kUltra1, L"Z-RAM Ultra 1 (memory)"             },
+    { ZRam::Model::kUltra2, L"Z-RAM Ultra 2 (memory, clock)"      },
+    { ZRam::Model::kUltra3, L"Z-RAM Ultra 3 (memory, clock, Z80)" },
 };
 
 

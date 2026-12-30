@@ -550,7 +550,7 @@ bool BootCheck::IsBetter (BootVerdict verdict, BootVerdict than)
 //
 //  A disk for hardware Casso doesn't emulate is found from its contents,
 //  with no machine built. A CP/M disk whose sectors can't be read is booted
-//  on machines with no Z-80 card first, where its loader prints that it
+//  on machines with no Z80 card first, where its loader prints that it
 //  found none.
 //
 ////////////////////////////////////////////////////////////////////////////////

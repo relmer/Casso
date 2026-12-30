@@ -943,7 +943,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     }
     else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80") || HasRow (trace.rows, "CAN'T FIND STUPID CARD")))
     {
-        //  A CP/M disk's loader looks for its Z-80 card and stops at the
+        //  A CP/M disk's loader looks for its Z80 card and stops at the
         //  monitor without one. The last message is Microsoft's. BootCheck
         //  runs the disk again on machines that have a card.
         verdict   = BootVerdict::NotTested;

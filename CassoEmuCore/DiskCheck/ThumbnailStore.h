@@ -32,7 +32,7 @@
 struct ThumbnailRecord
 {
     static constexpr int  kVersion       = 4;
-    static constexpr int  kVersionNoZ80s = 2;     // the last boot check with no machine that has a Z-80 card
+    static constexpr int  kVersionNoZ80s = 2;     // the last boot check with no machine that has a Z80 card
 
     std::string  verdict;
     std::string  machine;
@@ -124,7 +124,7 @@ public:
 
     //  Whether a record is from the current boot check, or from the one
     //  before it with a result that hasn't changed: any but that of a disk
-    //  for a Z-80 card. A thumbnail the user set has no boot result, so its
+    //  for a Z80 card. A thumbnail the user set has no boot result, so its
     //  record is always current.
     static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
 

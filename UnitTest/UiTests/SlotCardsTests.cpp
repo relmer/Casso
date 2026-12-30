@@ -882,7 +882,7 @@ public:
             page.ChooseCard (1);
             Assert::IsTrue   (st.GetPrefs().premiumSoftCard);
             Assert::IsTrue   (st.RequiresReset());
-            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe (Z-80)"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
+            Assert::AreEqual (std::wstring (L"Microsoft Premium SoftCard IIe (Z80)"), box.GetItems()[(size_t) box.GetSelectedIndex()]);
             Assert::IsTrue   (page.GetPromptText().find (L"CP/M") != std::wstring::npos, page.GetPromptText().c_str());
 
             page.ChooseCard (0);
@@ -936,7 +936,7 @@ public:
 
         AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
         page.SetState (&st);
-        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z-80)", "Extended 80-column card" } });
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Auxiliary slot", "Microsoft Premium SoftCard IIe (Z80)", "Extended 80-column card" } });
         page.SelectSlot (SlotsPage::kAuxSlot);
         Assert::IsTrue (box.GetItems()[(size_t) box.GetSelectedIndex()].starts_with (L"Microsoft Premium SoftCard IIe"));
 
@@ -1437,13 +1437,13 @@ public:
             choices = st.GetCardChoices();
 
             Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & choice)
-                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft SoftCard (Z-80)"; }));
+                                         { return choice.device == kpszSoftCardDevice && choice.allowed && choice.label == L"Microsoft SoftCard (Z80)"; }));
             Assert::IsTrue (std::none_of (st.GetHardware().begin(), st.GetHardware().end(), [] (const HardwareEntry & entry)
                                           { return entry.type == kpszSoftCardDevice; }));
 
             AssertSucceeded (st.SetSlotCard (4, kpszSoftCardDevice, error));
             index = SlotCards::FindSlot (st.GetHardware(), 4);
-            Assert::AreEqual (std::string ("Slot 4: Microsoft SoftCard (Z-80)"), st.GetHardware()[(size_t) index].displayName);
+            Assert::AreEqual (std::string ("Slot 4: Microsoft SoftCard (Z80)"), st.GetHardware()[(size_t) index].displayName);
             Assert::IsTrue   (st.RequiresReset());
 
             st.Apply (sink, out);

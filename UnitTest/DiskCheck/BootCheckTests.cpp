@@ -120,7 +120,7 @@ public:
         Assert::IsFalse (BootCheck::IsFinal (BootVerdict::Unclear));
     }
 
-    //  A CP/M disk's machines each have a Z-80 card, and a disk that doesn't
+    //  A CP/M disk's machines each have a Z80 card, and a disk that doesn't
     //  find its card on one of them is booted on the next.
     TEST_METHOD (TheCpmMachines_HaveAZ80Card)
     {
@@ -137,7 +137,7 @@ public:
         Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c (ROM 3)") == fromC);
         Assert::IsTrue (BootCheck::GetCpmMachines ("Apple ][+") == fromPlus);
         Assert::IsTrue (BootCheck::GetCpmMachines ("") == fromNone);
-        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c Plus") == fromNone, L"A //c Plus has no Z-80 card");
+        Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c Plus") == fromNone, L"A //c Plus has no Z80 card");
 
         Assert::IsTrue (BootCheck::GetCpmMachines ("",                  true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
         Assert::IsTrue (BootCheck::GetCpmMachines ("Apple //c (ROM 3)", true) == std::vector<std::string> { "Apple2eEnhanced/premium" });
@@ -170,7 +170,7 @@ public:
     }
 
     //  A disk whose directory isn't CP/M's, so it is booted on the machines
-    //  with no Z-80 card. Its loader prints that and stops at the monitor. The
+    //  with no Z80 card. Its loader prints that and stops at the monitor. The
     //  disk is booted again on machines that have a card, where its Z80
     //  program prints CP/M's prompt.
     TEST_METHOD (ALoaderThatFindsNoZ80Card_IsBootedAgainWithOne)

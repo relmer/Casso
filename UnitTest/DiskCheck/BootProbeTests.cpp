@@ -244,7 +244,7 @@ public:
 
 
 
-    //  A CP/M loader stops at the monitor after its message that no Z-80
+    //  A CP/M loader stops at the monitor after its message that no Z80
     //  card was found.
     TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_IsNotTested)
     {
@@ -269,7 +269,7 @@ public:
     }
 
 
-    //  CP/M's A> prompt on a machine with a Z-80 card is a boot. The 6502
+    //  CP/M's A> prompt on a machine with a Z80 card is a boot. The 6502
     //  doesn't move while the Z80 runs, which without the prompt is a short
     //  loop. On another machine, and in the middle of a line, A> isn't a prompt.
     TEST_METHOD (Judge_TheCpmPrompt_IsABoot)
@@ -293,7 +293,7 @@ public:
 
         cpm.rows[2] = "A>";
         cpm.hasZ80  = false;
-        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"No Z-80 card");
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Unclear, L"No Z80 card");
     }
 
 

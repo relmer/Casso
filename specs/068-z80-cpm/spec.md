@@ -67,7 +67,7 @@ A user picks Z-RAM Ultra 3 on the Machine tab of a //c and restarts. The CP/AM 5
 **Acceptance Scenarios**:
 
 1. **Given** a //c with a Z-RAM Ultra 3, **When** the CP/AM 5.1 disk boots, **Then** `A>` is on the screen in 80 columns.
-2. **Given** a //c with a Z-RAM Ultra 1 or 2, or with no Z-RAM, **When** the CP/AM 5.1 disk boots, **Then** the loader prints its message that there is no Z-80 card.
+2. **Given** a //c with a Z-RAM Ultra 1 or 2, or with no Z-RAM, **When** the CP/AM 5.1 disk boots, **Then** the loader prints its message that there is no Z80 card.
 3. **Given** the CP/AM 5.1 System Master in the boot check, **When** the check runs, **Then** the result is that the disk boots.
 
 ---
@@ -290,7 +290,7 @@ A user debugs a CP/M program as they debug a 6502 program. When the machine stop
 - **FR-067**: Step back, reverse run, and moving the history MUST work through Z80 code.
 - **FR-068**: Where a view is only for 6502 programs, such as Applesoft BASIC or C source, it MUST be empty or as it is for a 6502 stop outside such a program. It MUST NOT have values made from Z80 memory.
 - **FR-069**: Tests MUST compare the disassembler with the text in the published per-instruction vectors or a table made from Zilog's manual, and MUST cover breakpoints, each kind of step across a control change, trace, and history on each card. With no Z80 card, the debugger's speed MUST be within 2% of its speed before the change.
-- **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z-80 card not available" for a disk it can now test.
+- **FR-035**: The boot check MUST test a CP/M disk on a machine that has a Z80 card, and MUST report that it boots when the `A>` prompt appears. It MUST NOT report "Z80 card not available" for a disk it can now test.
 - **FR-036**: The card choices MUST be saved with the machine's other settings and MUST take effect at the restart that Casso offers for hardware changes.
 - **FR-037**: Every new control MUST be reachable and usable from the keyboard.
 - **FR-038**: Every new label and message MUST have the owner's approval before it ships. The labels in contracts/settings.md were approved on 2026-12-28.

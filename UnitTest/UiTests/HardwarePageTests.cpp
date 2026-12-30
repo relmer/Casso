@@ -452,7 +452,7 @@ public:
         Assert::IsFalse  (page.GetZRamSizeDropdown().IsVisible());
         Assert::IsFalse  (IsReachedByTab (page, page.GetZRamSizeDropdown()));
 
-        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z-80)");
+        ChooseByKey (page.GetZRamDropdown(), L"Z-RAM Ultra 3 (memory, clock, Z80)");
         Assert::AreEqual ((int) ZRam::Model::kUltra3, state.GetPrefs().zramModel);
         Assert::AreEqual (256, state.GetPrefs().zramKB);
         Assert::AreEqual (0,   state.GetPrefs().memoryExpansionKB);

@@ -244,7 +244,7 @@ public:
         Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
     }
 
-    //  The boot check before the current one had no machine with a Z-80 card.
+    //  The boot check before the current one had no machine with a Z80 card.
     //  Its record is current unless the disk is for one.
     TEST_METHOD (ARecordFromBeforeZ80Cards_IsCurrent_UnlessTheDiskIsForOne)
     {
@@ -260,8 +260,8 @@ public:
         record.reason  = BootProbe::kpszNoApple3;
         Assert::IsTrue  (ThumbnailStore::IsCurrent (record, false), L"A disk for an Apple ///");
 
-        record.reason  = BootProbe::kpszNoZ80;
-        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for a Z-80 card");
+        record.reason  = BootProbe::kpszNoZ80Before;
+        Assert::IsFalse (ThumbnailStore::IsCurrent (record, false), L"A disk for a Z80 card");
         Assert::IsTrue  (ThumbnailStore::IsCurrent (record, true),  L"A thumbnail the user set");
 
         record.version = ThumbnailRecord::kVersion;
