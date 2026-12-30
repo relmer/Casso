@@ -163,22 +163,22 @@ public:
 
         for (i = 0; i < kMoves.size(); i++)
         {
-            Rig           rig;
-            std::string   path;
-            std::wstring  problem;
+            std::unique_ptr<Rig>  rig     = std::make_unique<Rig>();
+            std::string           path;
+            std::wstring          problem;
 
 
 
             for (BenchStep step : kMoves[i])
             {
-                rig.Do (step);
+                rig->Do (step);
             }
 
-            path = rig.bench.rig.store.GetSourcePath (kSlot, kDrive);
+            path = rig->bench.rig.store.GetSourcePath (kSlot, kDrive);
 
-            if (path != rig.GetSaved())
+            if (path != rig->GetSaved())
             {
-                problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig.GetSaved()));
+                problem = std::format (L"the drive has {}, and the saved path is {}", Rig::ToWide (path), Rig::ToWide (rig->GetSaved()));
             }
 
             failures += DiskLossBench::JudgeRow (std::format (L"saved path, list {}", i + 1).c_str(), RowMark::None, problem);
