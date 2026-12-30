@@ -18,6 +18,14 @@ A Z-RAM Ultra is two keys on a //c machine:
 - `zramKB`: read only when the model isn't 0. Missing means 256.
 - A file written before this feature has neither key and no `softcard` entry, and loads with no Z80.
 
+A Premium SoftCard //e is one key on a //e machine:
+
+```json
+{ "auxCard": "premium-softcard" }
+```
+
+Missing means the extended 80-column card.
+
 ## User interface
 
 The owner approved the strings below on 2026-12-28 and 2026-12-30.
@@ -30,6 +38,8 @@ The owner approved the strings below on 2026-12-28 and 2026-12-30.
 | //c Machine tab | Choices | "None", "Z-RAM II (memory, Z-80)", "Z-RAM Ultra 1 (memory)", "Z-RAM Ultra 2 (memory, clock)", "Z-RAM Ultra 3 (memory, clock, Z-80)" |
 | //c Machine tab | Drop-down label | "Z-RAM size" |
 | //c Machine tab | Choices | "256 KB", "512 KB", "768 KB", "960 KB" |
+| //e Machine tab | Drop-down label | "Auxiliary slot" (proposed) |
+| //e Machine tab | Choices | "Extended 80-column card", "Premium SoftCard //e (Z-80)" (proposed) |
 
 The size list is hidden while no model is selected, and it is in the tab order only while visible. While a model is selected, the memory expansion card's list is set to none and disabled, because a real //c has room for one of the two boards (FR-033). A file with both loads with the Z-RAM Ultra alone. A change offers the same restart as any other hardware change.
 
@@ -37,12 +47,11 @@ The size list is hidden while no model is selected, and it is in the tab order o
 
 A CP/M system disk is booted on machines that have a Z80 card: the machine it was captured from, an enhanced //e, and a //c. A disk whose sectors can't be read is booted without a card first, and then with one if its loader prints that it found no card. `BootProbe::kpszNoZ80` is the reason only when no such machine could be built.
 
-A disk with CP/M for Microsoft's Premium SoftCard //e, a card for the auxiliary slot, isn't tested, because Casso doesn't emulate that card.
+A disk with CP/M for Microsoft's Premium SoftCard //e is booted on an enhanced //e with that card.
 
-The owner approved these strings on 2026-12-30. The last one goes away when Casso has the Premium SoftCard //e.
+The owner approved these strings on 2026-12-30, apart from the ones marked as proposed.
 
 | Place | Text |
 |---|---|
-| Machine in a boot result | "Apple ][ with a SoftCard", "Apple ][+ with a SoftCard", "Apple //e with a SoftCard", "enhanced Apple //e with a SoftCard", "Apple //c with a Z-RAM II" |
+| Machine in a boot result | "Apple //e with a Premium SoftCard", "enhanced Apple //e with a Premium SoftCard" (proposed), "Apple ][ with a SoftCard", "Apple ][+ with a SoftCard", "Apple //e with a SoftCard", "enhanced Apple //e with a SoftCard", "Apple //c with a Z-RAM II" |
 | Reason a disk booted | "CP/M booted to the A> prompt." |
-| Reason a disk wasn't tested | "Premium SoftCard //e not available" |
