@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "HResultAssert.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Oki6242.h"
 
 
@@ -263,6 +266,114 @@ public:
 
         now.second = 39;
         Assert::AreEqual (9, (int) clock.Read (0));
+    }
+
+
+
+
+
+    //  A replay has only the times that an access read, so a power cycle of a
+    //  running clock doesn't read the time.
+    TEST_METHOD (APowerCycleOfARunningClockReadsNoTime)
+    {
+        int      reads = 0;
+        Oki6242  clock ([&reads] { reads++; return MakeTime (2026, 12, 9, 13, 45, 37); });
+
+
+
+        clock.PowerCycle();
+        Assert::AreEqual (0, reads);
+    }
+
+
+
+
+
+    //  The clock is stopped by HOLD and in 12-hour mode, with another time and weekday
+    //  than the host's, and two of the three writes to a register made.
+    TEST_METHOD (EveryFieldRoundTrips)
+    {
+        HostTime     now    = MakeTime (2026, 12, 9, 13, 45, 37);
+        Oki6242      saved  ([&now] { return now; });
+        Oki6242      loaded ([&now] { return now; });
+        StateWriter  writer;
+        StateWriter  again;
+        HRESULT      hr     = S_OK;
+
+
+
+        Store (saved, kF, 1);
+        Store (saved, kF, 0);
+        Store (saved, 0xC, 4);
+        Store (saved, 8, 5);
+        Store (saved, kE, 0xA);
+        Store (saved, kD, 1);
+        Store (saved, 2, 9);
+        saved.Write (3, 2);
+        saved.Write (3, 2);
+
+        hr = saved.SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+
+        StateReader  reader (writer.GetBytes());
+
+        hr = loaded.LoadState (reader);
+        AssertSucceeded (hr, L"LoadState");
+        Assert::IsTrue (reader.IsAtEnd());
+
+        hr = loaded.SaveState (again);
+        AssertSucceeded (hr, L"SaveState");
+        Assert::IsTrue (writer.GetBytes() == again.GetBytes());
+
+        for (Oki6242 * clock : { &saved, &loaded })
+        {
+            clock->Write (3, 2);
+            Store (*clock, kD, 0);
+        }
+
+        for (int reg = 0; reg <= kF; reg++)
+        {
+            Assert::AreEqual ((int) saved.Read (reg), (int) loaded.Read (reg), std::format (L"register {:X}", reg).c_str());
+        }
+
+        Assert::AreEqual (9,   (int) loaded.Read (2));
+        Assert::AreEqual (2,   (int) loaded.Read (3));
+        Assert::AreEqual (0xA, (int) loaded.Read (kE));
+        Assert::AreEqual (0,   (int) loaded.Read (kF));
+    }
+
+
+
+
+
+    TEST_METHOD (AValueThatTheClockCantHaveFailsToLoad)
+    {
+        static constexpr size_t  kPayload  = StateWriter::kSectionHeaderSize;
+        static constexpr size_t  kWeekday  = kPayload + 8;
+        static constexpr size_t  kFrozen   = kWeekday + 1;
+        static constexpr size_t  kControlE = kFrozen + Oki6242::kTimeRegisterCount + 2;
+
+        for (size_t offset : { kPayload + 7, kWeekday, kFrozen, kFrozen + 12, kControlE, kControlE + 1, kControlE + 2, kControlE + 3 })
+        {
+            HostTime           now   = MakeTime (2026, 12, 9, 13, 45, 37);
+            Oki6242            clock ([&now] { return now; });
+            StateWriter        writer;
+            std::vector<Byte>  bytes;
+            HRESULT            hr    = S_OK;
+
+
+
+            hr = clock.SaveState (writer);
+            AssertSucceeded (hr, L"SaveState");
+
+            bytes         = writer.GetBytes();
+            bytes[offset] = 0x10;
+
+            StateReader  reader (bytes);
+
+            hr = clock.LoadState (reader);
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, std::format (L"offset {}", offset).c_str());
+        }
     }
 
 private:

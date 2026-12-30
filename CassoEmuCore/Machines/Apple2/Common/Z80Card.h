@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Core/ICoprocessor.h"
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "IZ80Bus.h"
 #include "Z80/CpuZ80.h"
@@ -36,7 +37,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Z80Card : public MemoryDevice, public ICoprocessor, public IZ80Bus
+class Z80Card : public MemoryDevice, public ICoprocessor, public IZ80Bus, public IMachineState
 {
 public:
     enum class OddTState
@@ -72,6 +73,13 @@ public:
     Byte                   ReadPort             (Word port) override;
     void                   WritePort            (Word port, Byte value) override;
     Byte                   AcknowledgeInterrupt () override { return kUndrivenByte; }
+
+    // IMachineState: which processor runs, the T-state left over, and the Z80.
+    HRESULT                SaveState            (StateWriter & writer) const override;
+    HRESULT                LoadState            (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('Z', '8', '0', 'C');
+    static constexpr uint16_t  kStateVersion = 1;
 
     int                    GetSlot              () const { return m_slot; }
     const IZ80DebugInfo  & GetZ80               () const { return m_cpu; }

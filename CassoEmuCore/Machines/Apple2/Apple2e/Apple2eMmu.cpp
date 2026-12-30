@@ -751,6 +751,11 @@ void Apple2eMmu::ConnectAuxProcessor (Byte * underText)
     m_processorValue.assign (LanguageCard::kAuxRamSize, 0);
     m_droppedRam.assign     (kPageSize, 0);
 
+    if (m_lc != nullptr)
+    {
+        m_lc->SetAuxHome (m_auxRam.data() + kProcessorLcOffset);
+    }
+
     BindProcessorMemory();
 }
 
@@ -885,6 +890,7 @@ void Apple2eMmu::SelectAuxBank (Byte bank)
         return;
     }
 
+    m_auxBank  = bank;
     m_auxRead  = !isThere ? m_noRam.data()      : (bank == 0) ? m_auxRam.data() : found->second.ram.data();
     m_auxWrite = !isThere ? m_droppedRam.data() : m_auxRead;
 
@@ -1379,6 +1385,62 @@ HRESULT Apple2eMmu::LoadState (StateReader & reader)
     {
         m_lc->RebindWindow();
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAuxBanks
+//
+//  In order by bank number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::SaveAuxBanks (StateWriter & writer) const
+{
+    writer.WriteByte (m_auxBank);
+
+    for (const auto & [number, bank] : m_auxBanks)
+    {
+        bank.pages.Save (writer, bank.ram.data(), bank.ram.size());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadAuxBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::LoadAuxBanks (StateReader & reader)
+{
+    HRESULT  hr       = S_OK;
+    Byte     selected = 0;
+
+
+
+    reader.ReadByte (selected);
+
+    for (auto & [number, bank] : m_auxBanks)
+    {
+        reader.ReadBytes (bank.ram.data(), bank.ram.size());
+        bank.pages.MarkAllWritten();
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    SelectAuxBank (selected);
 
 Error:
     return hr;

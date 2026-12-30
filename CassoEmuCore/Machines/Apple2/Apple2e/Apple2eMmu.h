@@ -84,6 +84,11 @@ public:
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
 
+    // The board's banks and the selected one, in the board's section of a saved
+    // state. The banks must be the ones the state was saved with.
+    void     SaveAuxBanks (StateWriter & writer) const;
+    HRESULT  LoadAuxBanks (StateReader & reader);
+
     // A card in the auxiliary slot with a processor that uses the auxiliary
     // memory. The language card's auxiliary RAM is then at $C000 of
     // GetAuxBuffer, so that the buffer is the processor's 64 KB. `underText` is
@@ -95,6 +100,9 @@ public:
     // with `isInverted`, the byte $8000 away, and with `isRunning`, `value` on
     // every read and nothing on a write.
     void  SetAuxProcessorState (bool isInverted, bool isRunning, Byte value);
+
+    // For a write the processor makes to GetAuxBuffer without the bus.
+    void  MarkAuxWritten       (Word address) { m_auxPages.MarkWritten (address); }
 
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
@@ -184,6 +192,7 @@ private:
     vector<Byte>             m_droppedRam;
     Byte                 *   m_auxRead     = nullptr;
     Byte                 *   m_auxWrite    = nullptr;
+    Byte                     m_auxBank     = 0;
 
     // For a card with a processor in the auxiliary slot; m_underText is null
     // with any other card. The 6502 reads m_processorValue while the processor

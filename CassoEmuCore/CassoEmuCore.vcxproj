@@ -700,6 +700,7 @@
     <ClCompile Include="Core\StateReader.cpp" />
     <ClCompile Include="Core\StateHash.cpp" />
     <ClCompile Include="Core\StateWriter.cpp" />
+    <ClCompile Include="Core\Z80StateSection.cpp" />
     <ClCompile Include="Core\RamPages.cpp" />
     <ClCompile Include="Core\ParallelWorkPool.cpp" />
     <ClCompile Include="Core\ThreadName.cpp" />
@@ -2979,6 +2980,7 @@
     <ClInclude Include="Core\StateFloat.h" />
     <ClInclude Include="Core\StateHash.h" />
     <ClInclude Include="Core\StateWriter.h" />
+    <ClInclude Include="Core\Z80StateSection.h" />
     <ClInclude Include="Core\RamPages.h" />
     <ClInclude Include="Core\IWorkQueue.h" />
     <ClInclude Include="Core\IParallelRunner.h" />

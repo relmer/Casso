@@ -202,7 +202,7 @@ public:
         bus.WriteByte (kRegister, kRun | kNotReset);
         before = machine.GetCpu()->GetTotalCycles();
 
-        machine.RunCycles (60);
+        machine.GetRunner().RunCycles (60);
 
         Assert::IsTrue   (GetCard (machine).IsRunning());
         Assert::AreEqual (0x5A,   ReadZ80 (machine, 0x2000));
@@ -229,16 +229,16 @@ public:
         LoadZ80  (machine, {});
         LoadLoop (machine);
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         bus.WriteByte (kRegister, kNotReset);
         pc = GetPC (machine);
 
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         Assert::AreNotEqual (0,  pc);
         Assert::AreEqual    (pc, GetPC (machine));
 
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         Assert::IsTrue (GetPC (machine) > pc);
     }
 
@@ -257,12 +257,12 @@ public:
         LoadZ80  (machine, {});
         LoadLoop (machine);
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
 
         bus.WriteByte (kRegister, kRun);
         Assert::AreEqual (0, GetPC (machine));
 
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         Assert::AreEqual (0, GetPC (machine));
         Assert::IsFalse  (GetCard (machine).IsRunning());
     }
@@ -292,7 +292,7 @@ public:
         Assert::AreEqual (0x00, (int) bus.ReadByte (0x2000));
         SelectReads   (bus, false);
 
-        machine.RunCycles (100);
+        machine.GetRunner().RunCycles (100);
         Assert::IsFalse  (GetCard (machine).IsRunning());
         Assert::AreEqual (0x0004, GetPC (machine));
 
@@ -302,7 +302,7 @@ public:
 
         bus.WriteByte (kRegister, kNotReset);
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (100);
+        machine.GetRunner().RunCycles (100);
         Assert::IsTrue   (GetCard (machine).IsRunning());
         Assert::AreEqual (0x0008, GetPC (machine));
 
@@ -332,11 +332,11 @@ public:
                             0x18, 0xFE });              // JR $
         LoadLoop (machine);
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (100);
+        machine.GetRunner().RunCycles (100);
         Assert::AreEqual (0x0008, GetPC (machine));
 
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (100);
+        machine.GetRunner().RunCycles (100);
         Assert::IsTrue   (GetCard (machine).IsRunning());
         Assert::AreEqual (0x000C, GetPC (machine));
     }
@@ -359,7 +359,7 @@ public:
                             0x18, 0xFE });              // JR $
         LoadLoop (machine);
         bus.WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         SelectMemory (bus, true);
         SelectLanguageCardBank (bus, 2);
 
@@ -402,7 +402,7 @@ public:
         LoadLoop (machine);
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
         before = machine.GetCpu()->GetTotalCycles();
-        machine.RunCycles (kCycles);
+        machine.GetRunner().RunCycles (kCycles);
 
         seconds  = (double) (machine.GetCpu()->GetTotalCycles() - before) / machine.GetConfig().clockSpeed;
         expected = seconds * PremiumSoftCard::kClockHz / kNopTime;
@@ -428,7 +428,7 @@ public:
         LoadLoop (machine);
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
         before = machine.GetCpu()->GetTotalCycles();
-        machine.RunCycles (1000);
+        machine.GetRunner().RunCycles (1000);
 
         Assert::IsTrue (GetCard (machine).GetZ80().GetRegisters().isHalted);
         Assert::IsTrue (machine.GetCpu()->GetTotalCycles() - before >= 1000);
@@ -454,7 +454,7 @@ public:
                              0x18, 0xFE });             // JR $
         LoadLoop (machine);
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
 
         Assert::AreEqual (0xFF, GetCard (machine).GetZ80().GetRegisters().af >> 8);
     }
@@ -475,7 +475,7 @@ public:
         LoadZ80  (machine, {});
         LoadLoop (machine);
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
         pc = GetPC (machine);
 
         machine.SoftReset();
@@ -499,7 +499,7 @@ public:
         LoadZ80  (machine, {});
         LoadLoop (machine);
         bus.WriteByte (kRegister, kRun | kInvert | kNotReset);
-        machine.RunCycles (30);
+        machine.GetRunner().RunCycles (30);
 
         machine.PowerCycle();
         Assert::AreEqual (0, (int) GetCard (machine).GetRegister());
@@ -527,7 +527,7 @@ public:
         Load (machine, kMain, { 0xAD, 0x64, 0xC0,           // LDA $C064
                                 0x4C, 0x00, 0x03 });        // JMP $0300
         machine.GetCpu()->SetPC (kMain);
-        machine.RunCycles (kPaddleTimeout);
+        machine.GetRunner().RunCycles (kPaddleTimeout);
         Assert::AreEqual (0, bus.ReadByte (0xC064) & 0x80);
 
         bus.WriteByte (kRegister, 0);
@@ -622,7 +622,7 @@ public:
         machine.GetCpu()->SetPC (kMain);
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
 
-        machine.RunCycles (60);
+        machine.GetRunner().RunCycles (60);
         Assert::IsTrue (machine.GetRefs().coprocessor->IsActive());
         Assert::IsTrue (GetPC (machine) > 60);
     }

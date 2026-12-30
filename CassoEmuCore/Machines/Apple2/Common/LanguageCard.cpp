@@ -21,10 +21,6 @@
 static constexpr Word  kLc4KSize           = 0x1000;
 static constexpr Word  kLcHighSize         = 0x2000;
 static constexpr Word  kLcRomDataSize      = 0x3000;
-
-//  Where bank 2 and $E000-$FFFF are in a RAM of LanguageCard::kAuxRamSize.
-static constexpr Word  kAuxBank2Offset     = 0x1000;
-static constexpr Word  kAuxHighOffset      = 0x2000;
 static constexpr Word  kLcWindowStart      = 0xD000;
 static constexpr Word  kLcBank2Last        = 0xDFFF;
 static constexpr Word  kLcHighStart        = 0xE000;

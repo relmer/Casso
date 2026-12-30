@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "Core/ICoprocessor.h"
+#include "Debugger/DebugHook.h"
 #include "Machines/Apple2/Common/Z80Card.h"
 #include "TestMachine.h"
 
@@ -244,7 +245,7 @@ public:
         for (uint64_t budget : { 1ULL, 1'000ULL, 17'030ULL, 170'300ULL })
         {
             uint64_t  before = machine.GetCpu()->GetTotalCycles();
-            uint64_t  spent  = machine.RunCycles (budget);
+            uint64_t  spent  = machine.GetRunner().RunCycles (budget);
 
 
 
@@ -362,7 +363,7 @@ public:
         Step (machine, 1);
 
         before = machine.GetCpu()->GetTotalCycles();
-        machine.RunCycles (10'000);
+        machine.GetRunner().RunCycles (10'000);
         Assert::IsTrue  (machine.GetCpu()->GetTotalCycles() - before >= 10'000);
         Assert::IsTrue  (GetCard (machine).IsActive());
 
@@ -375,20 +376,61 @@ public:
 
 
 
-    //  The card has no ROM and no registers.
-    TEST_METHOD (ReadsMatchAnEmptySlot)
+    //  While the Z80 runs, the 6502's program counter is at the instruction it
+    //  runs next, and the breakpoint there is for the 6502.
+    TEST_METHOD (A6502BreakpointIsNotForTheZ80)
+    {
+        PcHook       hook;
+        TestMachine  machine ("Apple2e", WithSoftCard (4));
+
+
+
+        machine.PowerCycle();
+        Load (machine, kZ80,  { 0x3C,                     // 0000  INC A
+                                0x3C,                     // 0001  INC A
+                                0x32, 0x00, 0xE4,         // 0002  LD (E400H),A
+                                0x18, 0xF9 });            // 0005  JR 0000H
+        Load (machine, kMain, { 0x8D, 0x00, 0xC4,         // 0300  STA $C400
+                                0xEA });                  // 0303  NOP
+
+        hook.stops = { 0x0000, 0x0001, 0x0002, kMain + 3 };
+        machine.GetRunner().SetDebugHook (&hook);
+        machine.GetRunner().RunCycles (1000);
+
+        Assert::AreEqual (kMain + 3, (int) machine.GetCpu()->GetPC());
+        Assert::IsFalse  (GetCard (machine).IsActive(), L"the Z80 ran to the write that stops it");
+        Assert::AreEqual (5, (int) GetCard (machine).GetZ80().GetRegisters().pc);
+        Assert::IsTrue   (hook.asked == std::vector<Word> { kMain, kMain + 3 });
+
+        machine.GetRunner().SetDebugHook (nullptr);
+    }
+
+
+
+
+
+    //  The card has no ROM and no registers. The machine has a video scanner, so
+    //  the floating bus has the screen's bytes.
+    TEST_METHOD (AReadReturnsTheFloatingBus)
     {
         for (const char * machineId : { "Apple2Plus", "Apple2e" })
         {
-            TestMachine  machine (machineId, WithSoftCard (4));
-            TestMachine  empty   (machineId, TestMachine::Slots::Empty);
+            TestMachine  machine (machineId, TestMachine::Video::Timed, WithSoftCard (4));
 
 
 
-            for (Word address : { 0xC0C0, 0xC0CF, 0xC400, 0xC405, 0xC4FF, 0xC800, 0xCFFE })
+            machine.PowerCycle();
+
+            for (Word address : { 0xC0C0, 0xC0CF, 0xC400, 0xC405, 0xC4FF })
             {
-                Assert::AreEqual ((int) empty.GetMemoryBus().ReadByte (address), (int) machine.GetMemoryBus().ReadByte (address));
+                int  expected = machine.GetMemoryBus().ReadFloatingBus();
+
+
+
+                Assert::AreEqual (expected, (int) machine.GetMemoryBus().ReadByte (address), std::format (L"{:04X}", address).c_str());
             }
+
+            Assert::IsFalse (GetCard (machine).IsActive());
         }
     }
 
@@ -411,6 +453,24 @@ public:
     }
 
 private:
+
+    //  Stops before the instructions at `stops`, and has the addresses it was
+    //  called with.
+    class PcHook : public DebugHook
+    {
+    public:
+        bool  ShouldStopBefore (Word pc) override
+        {
+            asked.push_back (pc);
+
+            return std::ranges::contains (stops, pc);
+        }
+
+        bool  HasPendingStop() const override { return false; }
+
+        std::vector<Word>  stops;
+        std::vector<Word>  asked;
+    };
 
     static constexpr Word  kMain = 0x0300;
     static constexpr Word  kZ80  = 0x1000;
@@ -468,7 +528,7 @@ private:
     {
         for (int i = 0; i < count; i++)
         {
-            machine.StepOne();
+            machine.GetRunner().StepOne();
         }
     }
 };

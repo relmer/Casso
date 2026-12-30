@@ -332,6 +332,7 @@
     <ClInclude Include="Z80\CpuZ80.h" />
     <ClInclude Include="Z80\Z80Alu.h" />
     <ClInclude Include="Z80\Z80Registers.h" />
+    <ClInclude Include="Z80\Z80State.h" />
     <ClInclude Include="CpuOperations.h" />
     <ClInclude Include="CpuStatus.h" />
     <ClInclude Include="ExpressionEvaluator.h" />

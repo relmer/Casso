@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/IParallelProcessor.h"
 #include "Core/MemoryBus.h"
 #include "IZ80Bus.h"
@@ -48,7 +49,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class PremiumSoftCard : public IIoAccessObserver, public IParallelProcessor, public IZ80Bus
+class PremiumSoftCard : public IIoAccessObserver, public IParallelProcessor, public IZ80Bus, public IMachineState
 {
 public:
     static constexpr Word      kRegisterAddress = 0xC07E;
@@ -74,6 +75,14 @@ public:
 
     void                   PowerCycle           (Prng & prng);
 
+    // IMachineState: the register, the Z80, the time it hasn't run for yet, and
+    // its $0400-$07FF. The rest of its memory is in the MMU's section.
+    HRESULT                SaveState            (StateWriter & writer) const override;
+    HRESULT                LoadState            (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'S', 'C', ' ');
+    static constexpr uint16_t  kStateVersion = 1;
+
     Byte                   GetRegister          () const { return m_register; }
 
     // False in reset, with bit 6 clear, and from a request until the 6502's
@@ -95,6 +104,9 @@ private:
     static constexpr Word    kTextSize      = 0x0400;
     static constexpr Word    kHiResFirst    = 0x2000;
     static constexpr Word    kHiResLast     = 0x5FFF;
+
+    // More T-states than any instruction takes.
+    static constexpr int64_t  kMostTStates  = 64;
 
     MemoryBus     & m_bus;
     Apple2eMmu    & m_mmu;

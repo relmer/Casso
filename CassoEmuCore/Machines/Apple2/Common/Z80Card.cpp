@@ -3,6 +3,9 @@
 #include "Machines/Apple2/Common/Z80Card.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Core/Z80StateSection.h"
 #include "Machines/Apple2/Common/Z80AddressMap.h"
 
 
@@ -207,4 +210,69 @@ void Z80Card::WritePort (Word port, Byte value)
 {
     (void) port;
     (void) value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Z80Card::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteBool    (m_isActive);
+    writer.WriteUInt32  (m_remainder);
+
+    hr = Z80StateSection::Save (writer, m_cpu);
+    CHR (hr);
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Z80Card::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Z80Card::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool   (m_isActive);
+    reader.ReadUInt32 (m_remainder);
+
+    CBREx (m_remainder < kTStatesPerCycle, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = Z80StateSection::Load (reader, m_cpu);
+    CHR (hr);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }

@@ -359,6 +359,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Z80StateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SecondDiskCardHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SharedCheckpointTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />

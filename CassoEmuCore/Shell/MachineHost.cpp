@@ -832,6 +832,8 @@ void MachineHost::GetStateParts (std::vector<IMachineState *> & outParts)
         m_parts.mouse.get(),
         m_parts.joyport.get(),
         m_parts.accelerator.get(),
+        m_parts.zram.get(),
+        m_parts.premiumSoftCard.get(),
     };
     IMachineState  * device     = nullptr;
     DiskImage      * image      = nullptr;

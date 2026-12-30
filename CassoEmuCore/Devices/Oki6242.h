@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Machines/Apple2/Common/HostClock.h"
 
 
@@ -25,7 +26,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Oki6242
+class Oki6242 : public IMachineState
 {
 public:
     using TimeSource = std::function<HostTime ()>;
@@ -43,6 +44,14 @@ public:
     void  PowerCycle ();
 
     void  SetTimeSource (TimeSource timeSource) { m_timeSource = std::move (timeSource); }
+
+    // IMachineState: the registers, and the time's difference from the time
+    // source's.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('O', 'K', 'I', ' ');
+    static constexpr uint16_t  kStateVersion = 1;
 
 private:
     enum Register
@@ -71,6 +80,9 @@ private:
     static constexpr Byte  kNibble     = 0x0F;
     static constexpr int   kYearBase   = 2000;
 
+    // Two centuries, more than a program can set the clock from any host time.
+    static constexpr int64_t  kMostOffsetSeconds = 200LL * 366 * 24 * 60 * 60;
+
     void       Store         (int reg, Byte value);
     void       StoreControlD (Byte value);
     void       StoreControlF (Byte value);
@@ -83,6 +95,7 @@ private:
     void       SetTime       (const Registers & registers);
     Registers  Encode        (const HostTime & time) const;
     HostTime   Decode        (const Registers & registers) const;
+    bool       IsStateValid  () const;
 
     TimeSource  m_timeSource;
     int64_t     m_offsetSeconds = 0;

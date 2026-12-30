@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Devices/Oki6242.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -99,14 +101,24 @@ void Oki6242::Write (int reg, Byte value)
 //
 //  Oki6242::PowerCycle
 //
+//  The time is read only when the power cycle starts a clock that a program had
+//  stopped.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Oki6242::PowerCycle()
 {
     m_writeCount = 0;
 
-    StoreControlD (0);
-    StoreControlF ((Byte) (m_controlF & ~kRest));
+    if (m_isHeld)
+    {
+        StoreControlD (0);
+    }
+
+    if ((m_controlF & kRest) != 0)
+    {
+        StoreControlF ((Byte) (m_controlF & ~kRest));
+    }
 }
 
 
@@ -443,4 +455,109 @@ HostTime Oki6242::Decode (const Registers & registers) const
     }
 
     return time;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Oki6242::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Oki6242::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteUInt64  (static_cast<uint64_t> (m_offsetSeconds));
+    writer.WriteByte    ((Byte) m_weekdayOffset);
+    writer.WriteBytes   (m_frozen.data(), m_frozen.size());
+    writer.WriteBool    (m_isTimeSet);
+    writer.WriteBool    (m_isHeld);
+    writer.WriteByte    (m_controlE);
+    writer.WriteByte    (m_controlF);
+    writer.WriteByte    ((Byte) m_writeCount);
+    writer.WriteUInt32  (static_cast<uint32_t> (m_writeReg));
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Oki6242::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Oki6242::LoadState (StateReader & reader)
+{
+    HRESULT   hr            = S_OK;
+    uint16_t  version       = 0;
+    uint64_t  offsetSeconds = 0;
+    Byte      weekdayOffset = 0;
+    Byte      writeCount    = 0;
+    uint32_t  writeReg      = 0;
+    bool      isValid       = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt64 (offsetSeconds);
+    reader.ReadByte   (weekdayOffset);
+    reader.ReadBytes  (m_frozen.data(), m_frozen.size());
+    reader.ReadBool   (m_isTimeSet);
+    reader.ReadBool   (m_isHeld);
+    reader.ReadByte   (m_controlE);
+    reader.ReadByte   (m_controlF);
+    reader.ReadByte   (writeCount);
+    reader.ReadUInt32 (writeReg);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    m_offsetSeconds = static_cast<int64_t> (offsetSeconds);
+    m_weekdayOffset = weekdayOffset;
+    m_writeCount    = writeCount;
+    m_writeReg      = static_cast<int> (writeReg);
+
+    isValid = IsStateValid();
+    CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Oki6242::IsStateValid
+//
+//  Whether every value is one that Write can store.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Oki6242::IsStateValid() const
+{
+    bool  isValid = m_offsetSeconds >= -kMostOffsetSeconds && m_offsetSeconds <= kMostOffsetSeconds &&
+                    m_weekdayOffset < s_kDaysPerWeek       && m_writeCount < kWritesToStore         &&
+                    m_writeReg >= -1                       && m_writeReg <= kControlF               &&
+                    m_controlE <= kNibble                  && m_controlF <= kNibble;
+
+
+
+    for (size_t i = 0; i < m_frozen.size(); i++)
+    {
+        isValid = isValid && (m_frozen[i] & ~s_kRegisterBits[i]) == 0;
+    }
+
+    return isValid;
 }

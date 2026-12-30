@@ -3,6 +3,9 @@
 #include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Core/DramPowerOnPattern.h"
 #include "Core/Prng.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Core/Z80StateSection.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 
 
@@ -223,19 +226,26 @@ Byte PremiumSoftCard::ReadMemory (Word address)
 //  PremiumSoftCard::WriteMemory
 //
 //  Double hi-res displays the card's $2000-$5FFF. The Z80's writes don't go
-//  through the bus, which marks the screen for the 6502's, so they mark it here.
+//  through the bus, which marks the screen and the written pages for the
+//  6502's, so they are marked here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PremiumSoftCard::WriteMemory (Word address, Byte value)
 {
-    Byte  * cell = GetMemory (address);
+    Byte  * cell        = GetMemory (address);
+    bool    isUnderText = address >= kTextFirst && address < kTextFirst + kTextSize;
 
 
 
     if (address >= kHiResFirst && address <= kHiResLast && *cell != value)
     {
         m_bus.MarkVideoDirty();
+    }
+
+    if (!isUnderText)
+    {
+        m_mmu.MarkAuxWritten (address);
     }
 
     *cell = value;
@@ -274,4 +284,84 @@ void PremiumSoftCard::WritePort (Word port, Byte value)
 {
     UNREFERENCED_PARAMETER (port);
     UNREFERENCED_PARAMETER (value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PremiumSoftCard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteByte    (m_register);
+    writer.WriteBool    (m_isRunning);
+    writer.WriteUInt64  (static_cast<uint64_t> (m_credit));
+    writer.WriteBytes   (m_underText.data(), m_underText.size());
+
+    hr = Z80StateSection::Save (writer, m_cpu);
+    CHR (hr);
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::LoadState
+//
+//  The Z80 always runs until it has used all its time, so the credit is never
+//  more than 0, nor less than one instruction's time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PremiumSoftCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr       = S_OK;
+    uint16_t  version  = 0;
+    uint64_t  credit   = 0;
+    bool      isCredit = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte   (m_register);
+    reader.ReadBool   (m_isRunning);
+    reader.ReadUInt64 (credit);
+    reader.ReadBytes  (m_underText.data(), m_underText.size());
+
+    m_credit = static_cast<int64_t> (credit);
+    isCredit = m_credit <= 0 && m_credit > -kMostTStates * m_machineClockHz;
+    CBREx (isCredit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = Z80StateSection::Load (reader, m_cpu);
+    CHR (hr);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    m_interruptPage = m_cpu.GetRegisters().i;
+
+    m_mmu.SetAuxProcessorState ((m_register & kInvertAddress) != 0, (m_register & kRun) != 0, m_interruptPage);
+
+Error:
+    return hr;
 }

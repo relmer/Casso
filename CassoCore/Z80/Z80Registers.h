@@ -42,4 +42,6 @@ struct Z80Registers
     bool    iff2          = false;
     bool    isHalted      = false;
     bool    isEiPending   = false;
+
+    bool operator== (const Z80Registers &) const = default;
 };

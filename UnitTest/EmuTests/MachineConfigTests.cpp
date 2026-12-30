@@ -72,14 +72,14 @@ public:
 
 
 
-        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
                          TextEncoding::NarrowToWide (error).c_str());
         Assert::AreEqual (0, config.zramModel);
         Assert::AreEqual (0, config.zramKB);
 
         json.insert (json.find ('{') + 1, "\"zramModel\": 3, \"zramKB\": 768,");
 
-        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
                          TextEncoding::NarrowToWide (error).c_str());
         Assert::AreEqual (3,   config.zramModel);
         Assert::AreEqual (768, config.zramKB);
@@ -96,13 +96,13 @@ public:
 
 
 
-        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
                          TextEncoding::NarrowToWide (error).c_str());
         Assert::AreEqual (std::string(), config.auxCard);
 
         json.insert (json.find ('{') + 1, "\"auxCard\": \"premium-softcard\",");
 
-        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
                          TextEncoding::NarrowToWide (error).c_str());
         Assert::AreEqual (std::string (kpszPremiumSoftCard), config.auxCard);
     }

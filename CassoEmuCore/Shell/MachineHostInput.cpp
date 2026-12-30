@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/DiskLoad.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Devices/ISerialChannel.h"
+#include "Machines/Apple2/Apple2c/ZRam.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -243,6 +244,12 @@ void MachineHostInput::AttachJournal()
         clock->SetHostInputGate (&m_gate);
     }
 
+    if (m_parts.zram != nullptr)
+    {
+        m_parts.zram->SetInputJournal  (journal);
+        m_parts.zram->SetHostInputGate (&m_gate);
+    }
+
     if (refs.cassettePort != nullptr)
     {
         refs.cassettePort->SetInputJournal  (journal);
@@ -322,6 +329,11 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
     for (i = 0; !isApplied && i < refs.thunderClocks.size(); i++)
     {
         isApplied = refs.thunderClocks[i]->ApplyInput (record);
+    }
+
+    if (!isApplied && m_parts.zram != nullptr)
+    {
+        isApplied = m_parts.zram->ApplyInput (record);
     }
 
     if (!isApplied && refs.cassettePort != nullptr)

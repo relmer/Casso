@@ -109,7 +109,7 @@ public:
             if (!program.empty())
             {
                 GuestProgramRig::Type (machine, program + "\r");
-                machine.RunCycles (kCommandCycles);
+                machine.GetRunner().RunCycles (kCommandCycles);
                 PrintScreen (machine);
             }
         }

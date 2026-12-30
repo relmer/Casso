@@ -280,7 +280,7 @@ public:
 
             for (int i = 0; i < kMaxSteps && machine.GetCpu()->GetPC() != kFindBanksEnd; i++)
             {
-                machine.StepOne();
+                machine.GetRunner().StepOne();
             }
 
             Assert::AreEqual ((int) kFindBanksEnd, (int) machine.GetCpu()->GetPC());
@@ -470,7 +470,7 @@ public:
         Load (machine, kMain, { 0xAD, 0x64, 0xC0,           // LDA $C064
                                 0x4C, 0x00, 0x03 });        // JMP $0300
         machine.GetCpu()->SetPC (kMain);
-        machine.RunCycles (kPaddleTimeout);
+        machine.GetRunner().RunCycles (kPaddleTimeout);
         Assert::AreEqual (0, bus.ReadByte (0xC064) & 0x80);
 
         bus.WriteByte (kBankSelect, 1);
@@ -508,7 +508,7 @@ public:
 
 
 
-            machine.GetZRam()->GetClock()->SetTimeSource (&GetFixedTime);
+            machine.GetZRam()->SetTimeSource (&GetFixedTime);
 
             machine.PowerCycle();
             Load (machine, kMain, { 0xAD, 0x60, 0xC0,       // HOLD_CLOCK LDA $C060
@@ -549,7 +549,7 @@ public:
 
             for (int i = 0; i < kMaxSteps && machine.GetCpu()->GetPC() != kReadTimeEnd; i++)
             {
-                machine.StepOne();
+                machine.GetRunner().StepOne();
             }
 
             Assert::AreEqual ((int) kReadTimeEnd, (int) machine.GetCpu()->GetPC());
@@ -571,7 +571,7 @@ public:
 
 
 
-        machine.GetZRam()->GetClock()->SetTimeSource (&GetFixedTime);
+        machine.GetZRam()->SetTimeSource (&GetFixedTime);
         machine.PowerCycle();
 
         Assert::AreEqual (0x03, (int) bus.ReadByte (0xC061));
@@ -732,7 +732,7 @@ private:
     {
         for (int i = 0; i < count; i++)
         {
-            machine.StepOne();
+            machine.GetRunner().StepOne();
         }
     }
 };

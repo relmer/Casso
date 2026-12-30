@@ -5,6 +5,7 @@
 #include "ICpu.h"
 #include "IZ80DebugInfo.h"
 #include "Z80/Z80Registers.h"
+#include "Z80/Z80State.h"
 
 
 
@@ -46,6 +47,10 @@ public:
     // IZ80DebugInfo
     Z80Registers              GetRegisters     () const override { return m_regs; }
     void                      SetRegisters     (const Z80Registers & registers) override;
+
+    // Everything the next step depends on, for a saved state.
+    Z80State                  GetState         () const;
+    void                      SetState         (const Z80State & state);
 
 private:
     enum class Index

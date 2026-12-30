@@ -86,6 +86,54 @@ void CpuZ80::SetRegisters (const Z80Registers & registers)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Z80State CpuZ80::GetState() const
+{
+    Z80State  state;
+
+
+
+    state.registers      = m_regs;
+    state.pendingPrefix  = m_pendingPrefix;
+    state.totalTStates   = m_totalTStates;
+    state.isIntAsserted  = m_isIntAsserted;
+    state.isNmiAsserted  = m_isNmiAsserted;
+    state.isNmiPending   = m_isNmiPending;
+    state.isIff2InParity = m_isIff2InParity;
+
+    return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuZ80::SetState (const Z80State & state)
+{
+    m_regs           = state.registers;
+    m_pendingPrefix  = state.pendingPrefix;
+    m_totalTStates   = state.totalTStates;
+    m_isIntAsserted  = state.isIntAsserted;
+    m_isNmiAsserted  = state.isNmiAsserted;
+    m_isNmiPending   = state.isNmiPending;
+    m_isIff2InParity = state.isIff2InParity;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetInterruptLine
 //
 //  INT is level-sensitive. NMI is edge-triggered, so its assertion is latched
