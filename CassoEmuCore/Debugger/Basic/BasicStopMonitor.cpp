@@ -2,7 +2,7 @@
 
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
-#include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/BreakpointTable.h"
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/IDebugTarget.h"
@@ -106,6 +106,9 @@ void BasicStopMonitor::ForgetDisabledValues()
 //
 //  BasicStopMonitor::MarkPages
 //
+//  The pages of every Business BASIC release, since an entry can be added
+//  before the interpreter is loaded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BasicStopMonitor::MarkPages (DebugHookFilter::Table & pages) const
@@ -119,15 +122,25 @@ void BasicStopMonitor::MarkPages (DebugHookFilter::Table & pages) const
 
         if (entry.kind == BreakpointKind::BasicError)
         {
-            pages[ApplesoftProgram::kError     >> 8] = true;
-            pages[BusinessBasicProgram::kError >> 8] = true;
+            pages[ApplesoftProgram::kError >> 8] = true;
         }
         else
         {
-            pages[ApplesoftProgram::kStatement       >> 8] = true;
-            pages[ApplesoftProgram::kProgramEnd      >> 8] = true;
-            pages[BusinessBasicProgram::kStatement   >> 8] = true;
-            pages[BusinessBasicProgram::kProgramEnd  >> 8] = true;
+            pages[ApplesoftProgram::kStatement  >> 8] = true;
+            pages[ApplesoftProgram::kProgramEnd >> 8] = true;
+        }
+
+        for (const BusinessBasicRelease & release : BusinessBasicRelease::GetAll())
+        {
+            if (entry.kind == BreakpointKind::BasicError)
+            {
+                pages[release.GetErrorAddress() >> 8] = true;
+            }
+            else
+            {
+                pages[release.GetStatementAddress()  >> 8] = true;
+                pages[release.GetProgramEndAddress() >> 8] = true;
+            }
         }
     }
 }
@@ -251,21 +264,21 @@ void BasicStopMonitor::TakeValues (const IDebugExpressionContext & context)
 //
 //  BasicStopMonitor::Poll
 //
-//  The addresses of both interpreters are tested first,
-//  so other code costs one comparison each.
+//  The addresses of Applesoft and of every Business BASIC release are
+//  tested first, so other code costs only those comparisons.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BasicStopMonitor::Poll (Word pc, const IDebugExpressionContext & context)
 {
-    static constexpr Word  kAddresses[] = { ApplesoftProgram::kStatement,     ApplesoftProgram::kProgramEnd,     ApplesoftProgram::kError,
-                                            BusinessBasicProgram::kStatement, BusinessBasicProgram::kProgramEnd, BusinessBasicProgram::kError };
     std::string                     reason;
     std::unique_ptr<IBasicProgram>  program;
+    bool                            isApplesoft = pc == ApplesoftProgram::kStatement || pc == ApplesoftProgram::kProgramEnd || pc == ApplesoftProgram::kError;
+    auto                            isStop      = [pc] (const BusinessBasicRelease & release) { return release.IsStopAddress (pc); };
 
 
 
-    if (std::ranges::find (kAddresses, pc) == std::end (kAddresses))
+    if (!isApplesoft && std::ranges::none_of (BusinessBasicRelease::GetAll(), isStop))
     {
         return false;
     }

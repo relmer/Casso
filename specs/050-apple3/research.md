@@ -471,7 +471,7 @@ and write-protected RAM.
 interface the BASIC panes and `BasicStopMonitor` use. If the panes use
 `ApplesoftProgram` directly, that interface is factored out first. The
 release in memory is identified by a signature of the interpreter's code; an
-unknown signature is reported as not supported.
+unknown signature gets the message that Business BASIC is not in memory.
 
 **Sources**: the token table and data types come from the Business BASIC
 Reference Manual. The interpreter's pointers (program start, variable tables,
@@ -541,8 +541,35 @@ addresses, only for structure.
   JSR to the statement dispatcher `$685C` (`20 6B 68`), INTERM, where
   NEWSTT finds the end of the program, `$6886`, and ERROR `$5E3C` (`A9 00
   85 D6 A5 0F 85 0E 86 95`) with the error's code in X. The codes are the
-  Reference Manual's error code table. These bytes are the release's
-  signature; a different release is reported as not supported.
+  Reference Manual's error code table.
+
+**Every release, 2026-12-30**: five releases are known, each read from a disk
+that boots it. The zero page, the table layouts, the tokens and the error
+codes are the same in all of them. The addresses, some words and some rules
+for a typed line are not.
+
+| Release | Loads at | NEWSTT's TSX | Dispatcher JSR | INTERM | ERROR |
+|---|---|---|---|---|---|
+| 1.0 | `$5F00` | `$7313` | `$7382` | `$73AC` | `$6866` |
+| 1.1 | `$5500` | `$69BF` | `$6A2E` | `$6A58` | `$5E99` |
+| 1.2 | `$5400` | `$68BA` | `$6929` | `$6953` | `$5D9A` |
+| 1.23 | `$5200` | `$67ED` | `$685C` | `$6886` | `$5E3C` |
+| 1.3 | `$5000` | `$67A6` | `$6815` | `$683F` | `$5D55` |
+
+- **Signature**: `BA 86 97 A5 0F 85 0E 20 BB 00 D0` at NEWSTT's TSX and
+  `A5 0F 85 0E 86 95 A5 27 A4 28` at ERROR, which is 4 bytes later in 1.23
+  and 1.3. Each is in an interpreter once. `BusinessBasicRelease` compares
+  them at each release's addresses. It does not search memory for them: a
+  breakpoint's pages are marked before an interpreter is loaded, so the
+  addresses have to be known by then.
+- **Words**: 1.1 adds OUTREC, INDENT and BUTTON(, 1.2 adds BYE, and 1.3 adds
+  PROGPREFIX$ (`$A6`).
+- **Typed lines**: `!` is REM from 1.2 on. In 1.0 a period ends a word, so
+  `A.TO` contains TO, and DATA is a token with a letter right after it.
+- **GOSUB**: in 1.0 the dispatcher's two-byte return address is after the
+  frame, so a frame is eight bytes there.
+- 1.0 runs on SOS 1.0. The run-time and debugger builds of 1.3 are not
+  recognized.
 
 ## R20. 3D models and the desk scene
 
@@ -580,8 +607,8 @@ since MAME is not on CI.
 
 ## R22. Disks for the scenario suite
 
-**Decision**: `scripts/FetchStockDisks.ps1` also fetches the Business BASIC,
-System Utilities, Confidence Test and Apple II Emulation disks into
+**Decision**: `scripts/FetchStockDisks.ps1` also fetches a disk for each
+Business BASIC release, and the System Utilities, Confidence Test and Apple II Emulation disks into
 `Disks/Apple/`, gitignored, by the rules it uses for the DOS 3.3 and ProDOS
 masters.
 

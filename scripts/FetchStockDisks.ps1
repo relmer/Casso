@@ -19,9 +19,9 @@
     `%USERPROFILE%\Downloads\Casso\TestDisks` or the folder CASSO_TEST_DISKS is
     set to, where the scenario cases read them.
 
-    The Apple /// cases boot four of Apple's SOS disks, fetched into
-    `Disks/Apple/` as `apple3-*.dsk`: Business BASIC, System Utilities, the
-    Confidence Test and the Apple II Emulation disk. `apple3-system-demo.woz`
+    The Apple /// cases boot Apple's SOS disks, fetched into `Disks/Apple/` as
+    `apple3-*.dsk`: a disk for each release of Business BASIC, System Utilities,
+    the Confidence Test and the Apple II Emulation disk. `apple3-system-demo.woz`
     is Apple's System Demonstration with its copy protection. A user group's disk of
     SOS drivers, for the 10 MB ProFile's, goes into `Disks/ThirdParty/`.
 
@@ -134,6 +134,40 @@ $assets = @(
        Size      = 143360
        Sha1      = '5D6933EA8F6D14E1D029F5CF071DF4301D8B40A0'
        Desc      = 'Apple /// Business BASIC 1.23' },
+
+    #  The other releases of Business BASIC. 1.2 and 1.3 are on disks of the
+    #  Washington Apple Pi library.
+    @{ RepoName  = 'apple3-business-basic-1.0.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3SOS1.0Basic.dsk'
+       Size      = 143360
+       Sha1      = '0D857E3949EC76C9180F0872A2A3CB24F4AA83A5'
+       Desc      = 'Apple /// Business BASIC 1.0' },
+
+    @{ RepoName  = 'apple3-business-basic-1.1.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za/ftp.apple.asimov.net'
+       UrlPath   = '/images/apple3/programming/basic/Apple3BusBasic1.1.dsk'
+       Size      = 143360
+       Sha1      = 'D142ED3033CDD7CCF09C3ED3E9E85A4C9C274747'
+       Desc      = 'Apple /// Business BASIC 1.1' },
+
+    @{ RepoName  = 'apple3-business-basic-1.2.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-pcl-06b.dsk'
+       Size      = 143360
+       Sha1      = '8C3764521F271833B1B6D2F29B8340527AC4B89C'
+       Desc      = 'Apple /// Business BASIC 1.2 (Washington Apple Pi PCL-06)' },
+
+    @{ RepoName  = 'apple3-business-basic-1.3.dsk'
+       CacheName = $null
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-bsb-19a.dsk'
+       Size      = 143360
+       Sha1      = '3D60ABC161037CD4D7993F8AAE06AAF73977AB1B'
+       Desc      = 'Apple /// Business BASIC 1.3 (Washington Apple Pi BSB-19)' },
 
     @{ RepoName  = 'apple3-system-utilities.dsk'
        CacheName = $null

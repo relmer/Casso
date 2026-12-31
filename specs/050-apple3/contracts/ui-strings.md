@@ -76,7 +76,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disk check, I/O error at startup | SOS reported an I/O error while loading from the disk. | approved 2026-12-26 |
 | Error label | Illegal address | approved 2026-11-18 |
 | Error text | A bank applies only to addresses $2000-$9FFF, and this machine has banks 0 through %1. | approved 2026-11-18 |
-| BASIC view | This Business BASIC release is not supported. | approved 2026-11-18 |
+| BASIC view, with no Business BASIC in memory | Business BASIC is not in memory. | approved 2026-12-30 |
 
 ## Debugger
 
@@ -128,7 +128,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | `BASICLOAD` errors for a Business BASIC listing (the Applesoft wording with the other BASIC) | Line 64000 is numbered above the highest Business BASIC accepts, which is 63999. Line 10 has a line number and no statement, which Business BASIC reads as deleting that line. Line 10 is too long for a Business BASIC line once tokenized. | awaiting approval |
 | `BASICLOAD` error for a listing larger than Business BASIC's memory | file not loadable: The listing is too large for Business BASIC's program memory. | approved 2026-12-30 |
 | BASIC program pane, first filter of the Load and Save dialogs on an Apple /// | Business BASIC listings | awaiting approval |
-| Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: No Business BASIC release the debugger supports is in memory. | awaiting approval |
+| Notice for a BASIC listing dropped on an Apple /// with no Business BASIC in memory | %1 was not loaded as a BASIC program: Business BASIC is not in memory. | approved 2026-12-30 |
 | `DISK` reply, Apple /// (was Slot 6, drive %1) | Drive %1: %2; Drive %1: empty | awaiting approval |
 | Insert disk window, Last used of a disk in an Apple /// drive (was In slot 6 drive %1) | In drive %1 | awaiting approval |
 | `U` reply, the line at the stop with an extended access | 6814: B1 BC    LDA  ($BC),Y  ; -> BANK0:289C | awaiting approval |

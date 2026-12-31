@@ -4,6 +4,7 @@
 
 #include "CpuFetchObservers.h"
 #include "Debugger/Basic/BusinessBasicProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Events/DosCallDecoder.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple3/Apple3System.h"
@@ -1069,7 +1070,7 @@ bool ProgramStartMonitor::IsSosBasicAt (Word pointer) const
     return (pointer & kPageMask) == 0 &&
            ReadWord (buffer) == ReadWord (start) &&
            Read (static_cast<Word> (extension + pointer)) == Read (extension + BusinessBasicProgram::kTxtTab) &&
-           BusinessBasicProgram::IsPresent ([this] (Word address) { return Read (address); });
+           BusinessBasicRelease::Find ([this] (Word address) { return Read (address); }) != nullptr;
 }
 
 

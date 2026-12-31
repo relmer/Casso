@@ -912,17 +912,18 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
 
 void MemoryHandlers::LoadBusinessBasic (DebugSession & session, const std::string & name, Reply & reply)
 {
-    IFileSystem            * files   = nullptr;
-    std::string              content;
-    std::vector<Byte>        bytes;
-    ApplesoftListingError    error;
-    HRESULT                  hr      = S_OK;
+    IFileSystem                           * files   = nullptr;
+    std::unique_ptr<BusinessBasicProgram>   basic   = BasicProgramFactory::CreateBusinessBasic (session);
+    std::string                             content;
+    std::vector<Byte>                       bytes;
+    ApplesoftListingError                   error;
+    HRESULT                                 hr      = S_OK;
 
 
 
-    if (BasicProgramFactory::CreateBusinessBasic (session) == nullptr)
+    if (basic == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return;
     }
 
@@ -939,7 +940,7 @@ void MemoryHandlers::LoadBusinessBasic (DebugSession & session, const std::strin
         return;
     }
 
-    hr = BusinessBasicTokenizer::Tokenize (content, bytes, error);
+    hr = BusinessBasicTokenizer::Tokenize (content, basic->GetRelease(), bytes, error);
 
     if (FAILED (hr))
     {
@@ -978,7 +979,7 @@ bool MemoryHandlers::TryPutBusinessBasic (DebugSession & session, std::span<cons
 
     if (basic == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return false;
     }
 
@@ -1283,7 +1284,7 @@ void MemoryHandlers::SaveBusinessBasic (DebugSession & session, const std::strin
 
     if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kUnsupportedRelease), BasicProgramFactory::kUnsupportedRelease);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (BasicProgramFactory::kNoBusinessBasic), BasicProgramFactory::kNoBusinessBasic);
         return;
     }
 

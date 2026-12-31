@@ -237,11 +237,11 @@ bool EmulatorShell::TryGetDroppedBusinessBasic (const std::vector<Byte> & bytes,
 
     if (basic == nullptr)
     {
-        error = BasicProgramFactory::kUnsupportedRelease;
+        error = BasicProgramFactory::kNoBusinessBasic;
         return false;
     }
 
-    if (!DroppedFiles::TryGetBusinessBasicProgram (bytes, tokenized, error))
+    if (!DroppedFiles::TryGetBusinessBasicProgram (bytes, basic->GetRelease(), tokenized, error))
     {
         return false;
     }

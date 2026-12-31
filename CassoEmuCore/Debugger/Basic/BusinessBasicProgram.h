@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Basic/IBasicProgram.h"
 #include "Debugger/DebugAddress.h"
 
@@ -14,7 +15,7 @@
 //
 //  BusinessBasicProgram
 //
-//  The Apple ///'s Business BASIC 1.23 program and its state (research R19).
+//  The Apple ///'s Business BASIC program and its state (research R19).
 //  The interpreter's zero page is $1A00 with its extension bytes at $1600,
 //  and its stack is $1B00; all three are in the system bank's first 8K,
 //  which is always in the 64K view. The program, the variables and the
@@ -28,7 +29,7 @@
 class BusinessBasicProgram : public IBasicProgram
 {
 public:
-    using PeekView = std::function<Byte (Word)>;
+    using PeekView = BusinessBasicRelease::PeekView;
     using PeekBank = std::function<bool (Byte bank, Word address, Byte & value)>;
 
     static constexpr Byte  kSystemBank  = 0xFF;      // PeekBank's bank for the system bank
@@ -48,32 +49,21 @@ public:
     static constexpr Byte  kRemStk      = 0x97;
     static constexpr Byte  kTxtPtr      = 0xBC;
 
-    //  Release 1.23's code, in the 64K view with the interpreter's bank in.
-    static constexpr Word  kNewStt      = 0x67E9;
-    static constexpr Word  kStatement   = 0x685C;    // the JSR to the statement dispatcher
-    static constexpr Word  kProgramEnd  = 0x6886;    // NEWSTT at the program's end
-    static constexpr Word  kError       = 0x5E3C;    // ERROR, the error's code in X
-
     static constexpr Byte  kEscape      = 0xFF;      // a word from the second list follows
     static constexpr Byte  kGosubToken  = 0xBE;
     static constexpr Byte  kForToken    = 0x81;
-    static constexpr int   kGosubBytes  = 6;
     static constexpr int   kForBytes    = 20;
     static constexpr int   kListColumn  = 6;         // LIST's column for a line's first statement
 
-    BusinessBasicProgram (PeekView view, PeekBank bank) : m_view (std::move (view)), m_bank (std::move (bank)) {}
+    //  The release is one of BusinessBasicRelease::GetAll's.
+    BusinessBasicProgram (const BusinessBasicRelease & release, PeekView view, PeekBank bank)
+        : m_release (release), m_view (std::move (view)), m_bank (std::move (bank)) {}
 
-    //  Whether release 1.23's statement loop and ERROR are in the view.
-    static bool         IsPresent       (const PeekView & view);
-    static bool         IsPresentInBank (const PeekBank & bank);
+    //  The release in the view, or in the interpreter's bank while another
+    //  is switched in; null without an interpreter in memory.
+    static const BusinessBasicRelease * FindRelease (const PeekView & view, const PeekBank & bank);
 
-    //  The bytes IsPresent compares at kNewStt and at kError.
-    static std::span<const Byte>  GetStatementSignature ();
-    static std::span<const Byte>  GetErrorSignature     ();
-
-    //  The word for a token: a statement word, or with isEscape the word
-    //  after $FF; null for an unused token.
-    static const char * GetKeyword   (Byte token, bool isEscape);
+    const BusinessBasicRelease & GetRelease () const { return m_release; }
 
     //  A real as PRINT prints it, from its four bytes: the exponent, then
     //  three mantissa bytes with the sign in the first one's top bit.
@@ -125,9 +115,9 @@ public:
     std::string          GetValueText     (const BasicReference & reference) const override;
     std::string          FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
 
-    Word                 GetStatementAddress  () const override { return kStatement; }
-    Word                 GetProgramEndAddress () const override { return kProgramEnd; }
-    Word                 GetErrorAddress      () const override { return kError; }
+    Word                 GetStatementAddress  () const override { return m_release.GetStatementAddress(); }
+    Word                 GetProgramEndAddress () const override { return m_release.GetProgramEndAddress(); }
+    Word                 GetErrorAddress      () const override { return m_release.GetErrorAddress(); }
     bool                 IsAtLineStart        (Word line) const override;
     Word                 GetStatementStack    () const override;
     bool                 IsErrorHandled       () const override;
@@ -175,6 +165,7 @@ private:
     static bool          IsNameCharacter (Byte ch);
     static double        ToDouble        (Byte exponent, uint32_t mantissa, int bits, bool isNegative);
 
-    PeekView  m_view;
-    PeekBank  m_bank;
+    const BusinessBasicRelease  & m_release;
+    PeekView                      m_view;
+    PeekBank                      m_bank;
 };

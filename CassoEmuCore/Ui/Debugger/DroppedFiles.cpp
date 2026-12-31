@@ -238,7 +238,11 @@ bool DroppedFiles::TryGetBasicProgram (const std::wstring & path, const std::vec
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DroppedFiles::TryGetBusinessBasicProgram (const std::vector<Byte> & bytes, std::vector<Byte> & tokenized, std::string & error)
+bool DroppedFiles::TryGetBusinessBasicProgram (
+    const std::vector<Byte>     & bytes,
+    const BusinessBasicRelease  & release,
+    std::vector<Byte>           & tokenized,
+    std::string                 & error)
 {
     ApplesoftListingError  listingError;
     std::string            text (bytes.begin(), bytes.end());
@@ -246,7 +250,7 @@ bool DroppedFiles::TryGetBusinessBasicProgram (const std::vector<Byte> & bytes, 
 
 
 
-    hr = BusinessBasicTokenizer::Tokenize (text, tokenized, listingError);
+    hr = BusinessBasicTokenizer::Tokenize (text, release, tokenized, listingError);
 
     if (FAILED (hr))
     {

@@ -568,6 +568,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\BankSourceBindingTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\Apple3PanelTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BusinessBasicProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BusinessBasicReleaseTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BusinessBasicTokenizerTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugAddressTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugAddressTargetTests.cpp" />

@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Basic/BusinessBasicRelease.h"
 #include "Debugger/Basic/BusinessBasicTokenizer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -24,9 +25,12 @@ namespace DebuggerTests
     {
     public:
 
-        static void CheckLine (const char * text, std::initializer_list<Byte> stored)
+        using Version = BusinessBasicRelease::Version;
+
+
+        static void CheckLine (const char * text, std::initializer_list<Byte> stored, Version version = Version::Basic123)
         {
-            std::vector<Byte>  body = BusinessBasicTokenizer::TokenizeLine (text);
+            std::vector<Byte>  body = BusinessBasicTokenizer::TokenizeLine (text, BusinessBasicRelease::Get (version));
 
 
 
@@ -42,7 +46,7 @@ namespace DebuggerTests
 
 
 
-            hr = BusinessBasicTokenizer::Tokenize (listing, program, error);
+            hr = BusinessBasicTokenizer::Tokenize (listing, BusinessBasicRelease::Get (Version::Basic123), program, error);
             Assert::IsTrue (FAILED (hr));
             Assert::IsTrue (program.empty());
 
@@ -92,6 +96,40 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (ReleaseOne_EndsAWordAtAPeriodAndAfterData)
+        {
+            CheckLine ("A.TO=1",     { 'A', '.', 0xFF, 0x81, '=', '1' },                        Version::Basic10);
+            CheckLine ("DATAX,TO",   { 0xD4, 'X', ',', 'T', 'O' },                              Version::Basic10);
+            CheckLine ("DATA A B:!", { 0xD4, ' ', 'A', ' ', 'B', ':', '!' },                    Version::Basic10);
+            CheckLine ("OUTREC=9",   { 'O', 'U', 'T', 'R', 'E', 'C', '=', '9' },                Version::Basic10);
+            CheckLine ("X=EXFN.A",   { 'X', '=', 0xA2, 'A' },                                   Version::Basic10);
+
+            for (Version version : { Version::Basic11, Version::Basic12, Version::Basic123, Version::Basic13 })
+            {
+                CheckLine ("A.TO=1",   { 'A', '.', 'T', 'O', '=', '1' },                        version);
+                CheckLine ("DATAX,TO", { 'D', 'A', 'T', 'A', 'X', ',', 0xFF, 0x81 },            version);
+                CheckLine ("OUTREC=9", { 0xA4, '=', '9' },                                      version);
+                CheckLine ("X=EXFN.A", { 'X', '=', 0xA2, 'A' },                                 version);
+            }
+        }
+
+
+        TEST_METHOD (TheShortRemAndBye_AreFrom12)
+        {
+            for (Version version : { Version::Basic10, Version::Basic11 })
+            {
+                CheckLine ("! A B", { '!', 'A', 'B' }, version);
+                CheckLine ("BYE",   { 'B', 'Y', 'E' }, version);
+            }
+
+            for (Version version : { Version::Basic12, Version::Basic123, Version::Basic13 })
+            {
+                CheckLine ("! A B", { 0xC0, ' ', 'A', ' ', 'B' }, version);
+                CheckLine ("BYE",   { 0x8D },                     version);
+            }
+        }
+
+
         TEST_METHOD (AProgram_IsItsLinesInNumberOrder)
         {
             std::vector<Byte>      program;
@@ -103,7 +141,7 @@ namespace DebuggerTests
 
 
 
-            hr = BusinessBasicTokenizer::Tokenize (" 20   PRINT A\r\n\r\n 10   A=6\r\n", program, error);
+            hr = BusinessBasicTokenizer::Tokenize (" 20   PRINT A\r\n\r\n 10   A=6\r\n", BusinessBasicRelease::Get (Version::Basic123), program, error);
             Assert::IsTrue (SUCCEEDED (hr));
             Assert::IsTrue (program == stored);
         }

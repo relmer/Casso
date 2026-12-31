@@ -36,6 +36,8 @@ namespace DebuggerTests
 
         using Linear = uint32_t;
 
+        static const BusinessBasicRelease & GetRelease() { return BusinessBasicRelease::Get (BusinessBasicRelease::Version::Basic123); }
+
         struct Image
         {
             std::vector<Byte>               view   = std::vector<Byte> (0x10000);
@@ -79,7 +81,8 @@ namespace DebuggerTests
 
             BusinessBasicProgram Program() const
             {
-                return BusinessBasicProgram ([this] (Word address) { return view[address]; },
+                return BusinessBasicProgram (GetRelease(),
+                                             [this] (Word address) { return view[address]; },
                                              [this] (Byte bank, Word address, Byte & value)
                                              {
                                                  if (bank == BusinessBasicProgram::kSystemBank)
@@ -324,16 +327,6 @@ namespace DebuggerTests
         }
 
 
-        TEST_METHOD (Release_UnknownCodeIsNotRecognized)
-        {
-            Image  image = MakeProgram();
-
-
-
-            Assert::IsFalse (BusinessBasicProgram::IsPresent ([&image] (Word address) { return image.view[address]; }));
-        }
-
-
         TEST_METHOD (Errors_MessagesFromTheManual)
         {
             Image  image = MakeProgram();
@@ -376,7 +369,7 @@ namespace DebuggerTests
 
 
 
-            hr = BusinessBasicTokenizer::Tokenize (GetListing (image), program, error);
+            hr = BusinessBasicTokenizer::Tokenize (GetListing (image), GetRelease(), program, error);
             Assert::IsTrue (SUCCEEDED (hr), TextEncoding::Utf8ToWide (error.reason).c_str());
             Assert::IsTrue (program == std::vector<Byte> (image.banks[0].begin() + kStart, image.banks[0].begin() + kEnd));
             Assert::IsTrue (program == image.Program().GetProgramBytes());
@@ -491,7 +484,8 @@ namespace DebuggerTests
                 monitor.SetProgramSource ([] (const IDebugExpressionContext & from, std::string & reason) -> std::unique_ptr<IBasicProgram>
                 {
                     (void) reason;
-                    return std::make_unique<BusinessBasicProgram> ([&from] (Word address) { Byte value = 0; from.TryPeek (address, value); return value; },
+                    return std::make_unique<BusinessBasicProgram> (BusinessBasicProgramTests::GetRelease(),
+                                                                   [&from] (Word address) { Byte value = 0; from.TryPeek (address, value); return value; },
                                                                    [&from] (Byte bank, Word address, Byte & value) { return from.TryPeekBank (bank, address, value); });
                 });
             }
@@ -504,7 +498,7 @@ namespace DebuggerTests
                 context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kCurLin + 1] = (Byte) (line >> 8);
             }
 
-            bool PollStatement() { return monitor.Poll (BusinessBasicProgram::kStatement, context); }
+            bool PollStatement() { return monitor.Poll (BusinessBasicProgramTests::GetRelease().GetStatementAddress(), context); }
         };
 
 
@@ -594,7 +588,7 @@ namespace DebuggerTests
             rig.context.registers["X"] = 16;
             rig.context.image.view[BusinessBasicProgram::kZeroPage + BusinessBasicProgram::kErrFlg] = 0x80;
 
-            Assert::IsTrue   (rig.monitor.Poll (BusinessBasicProgram::kError, rig.context));
+            Assert::IsTrue   (rig.monitor.Poll (BusinessBasicProgramTests::GetRelease().GetErrorAddress(), rig.context));
             Assert::IsTrue   (rig.monitor.GetStop().reason == StopReason::BasicError);
             Assert::AreEqual (std::string ("TYPE MISMATCH"), rig.monitor.GetStop().report.error);
             Assert::AreEqual (100, (int) rig.monitor.GetStop().report.line.value_or (0));
@@ -610,8 +604,7 @@ namespace DebuggerTests
     //  BusinessBasicPaneTests
     //
     //  The BASIC program pane with a Business BASIC program: LIST's number
-    //  column, and the note for a program or a release the debugger does
-    //  not read.
+    //  column, and the note with no interpreter or no program.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -635,14 +628,14 @@ namespace DebuggerTests
         }
 
 
-        TEST_METHOD (Note_UnsupportedReleaseAndNoProgram)
+        TEST_METHOD (Note_NoInterpreterAndNoProgram)
         {
             DebuggerViewSnapshot::BasicState  state;
 
 
 
-            state.reason = BasicProgramFactory::kUnsupportedRelease;
-            Assert::AreEqual (std::wstring (L"No Business BASIC release the debugger supports is in memory."), BasicProgramPane::GetNote (state));
+            state.reason = BasicProgramFactory::kNoBusinessBasic;
+            Assert::AreEqual (std::wstring (L"Business BASIC is not in memory."), BasicProgramPane::GetNote (state));
 
             state.isApplesoft = true;
             state.dialect     = "Business BASIC";

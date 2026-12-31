@@ -523,9 +523,9 @@ and check that the mark moves.
    loops.
 6. **Given** an error or an `ON ERR` handler, **When** an error occurs,
    **Then** the debugger can stop there with the error and the line.
-7. **Given** a Business BASIC release the debugger does not recognize,
-   **Then** the BASIC view reports that the release is not supported and
-   lists nothing, never wrong data.
+7. **Given** no Business BASIC in memory, or an interpreter the debugger
+   does not recognize, **Then** the BASIC view reports that Business BASIC is
+   not in memory and lists nothing, never wrong data.
 
 ### Edge Cases
 
@@ -705,7 +705,7 @@ and check that the mark moves.
   the Apple II's BASIC in it. `BASICLOAD`, `BASICCLEAR`, `BASICSAVE` and a
   listing dropped on the emulator window MUST work on a Business BASIC
   program as they do on an Applesoft program: a listing is stored as
-  Business BASIC stores the same lines when typed, and the arrays, variables
+  the release in memory stores the same lines when typed, and the arrays, variables
   and strings are emptied as `NEW` empties them. `BASICLOAD` and
   `BASICCLEAR` MUST fail on a machine whose BASIC is Integer BASIC.
 - **FR-031e**: The Machine page MUST offer an Apple II emulation setting for
@@ -736,8 +736,9 @@ and check that the mark moves.
   breakpoints on a line and on a variable changing, the variables of every
   Business BASIC type with their values, the GOSUB and FOR stack, and a stop
   on an error.
-- **FR-075**: The BASIC view MUST identify the Business BASIC release in
-  memory and MUST report an unrecognized release as not supported.
+- **FR-075**: The debugger MUST support Business BASIC 1.0, 1.1, 1.2, 1.23
+  and 1.3, and MUST identify the one in memory. For any other interpreter it
+  MUST report that Business BASIC is not in memory.
 - **FR-076**: The BASIC commands of every command mode and the debug channel
   MUST work for Business BASIC as for Applesoft.
 

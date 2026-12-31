@@ -493,7 +493,7 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
 
     if (!state.isApplesoft)
     {
-        state.reason = (reason == BasicProgramFactory::kUnsupportedRelease) ? reason : std::string();
+        state.reason = (reason == BasicProgramFactory::kNoBusinessBasic) ? reason : std::string();
         return state;
     }
 
