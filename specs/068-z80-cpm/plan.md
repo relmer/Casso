@@ -157,10 +157,10 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 #### One instruction for each step
 
 - Every call of `MachineRunner::StepOne` runs one instruction of one processor. That is already so for a SoftCard and a Z-RAM. It becomes so for the Premium SoftCard IIe.
-- Today `PremiumSoftCard::Advance` runs several Z80 instructions after each 6502 instruction, inside the 6502's step. That is changed: `Advance` only adds the credit. `PremiumSoftCard` implements `ICoprocessor`, `IsActive` is true while the Z80 runs and its credit is positive, and `Step` runs one instruction and returns 0 machine cycles.
+- `PremiumSoftCard::Advance` ran several Z80 instructions after each 6502 instruction, inside the 6502's step. Now `Advance` only adds the credit. `IParallelProcessor` gets `IsDue`, which is true while the Z80 runs and its credit is positive, and `Step`, which runs one instruction. `MachineRunner::StepOneParallel` calls it and returns 0 machine cycles. The card isn't an `ICoprocessor`, because a //e can have a SoftCard in a slot at the same time.
 - The order of the instructions is the same as today: a 6502 instruction, then Z80 instructions until the credit is used. The CP/M 2.25 boot test and the timing tests check that.
 - With this, a history position, a hook call, and a trace entry are each for one instruction of one processor, on every card. Nothing in the debugger needs a second way to stop inside a step.
-- `ICoprocessor` gets `GetZ80`, which returns the card's `IZ80DebugInfo`, and `IsExclusive`, which is true for a SoftCard and a Z-RAM (one processor at a time) and false for the Premium SoftCard IIe (both run).
+- `ICoprocessor` and `IParallelProcessor` get `GetZ80`, which returns the card's `IZ80DebugInfo`. A SoftCard or a Z-RAM is exclusive (one processor at a time), and the Premium SoftCard IIe isn't (both run). On a //e with both cards, the debugger's Z80 is the SoftCard's while it has the bus, then the Premium SoftCard IIe's while it runs, and the SoftCard's otherwise.
 
 #### The processors of a machine
 
@@ -168,7 +168,7 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 - `IDebugTarget` gets, each with a default for a target that has no Z80:
   - `HasZ80`, false by default. With false, every other addition is unused and the debugger is as it is today.
   - `GetNextProcessor`: the processor whose instruction the next step runs.
-  - `IsZ80Exclusive`, from `ICoprocessor::IsExclusive`.
+  - `IsZ80Exclusive`, true when the Z80 is an `ICoprocessor`'s.
   - `GetZ80Registers` and `SetZ80Registers`, over `IZ80DebugInfo`. `SetZ80Registers` reports the edit to history as `SetRegisters` does.
 - `DebugSession` has the current processor (FR-058). At each stop it is set to `GetNextProcessor` on an exclusive card. On a Premium SoftCard IIe it is set to the processor of the breakpoint or step that stopped the machine, and a pause doesn't change it. The `CPU` command and the window's control change it.
 - `DebugCpuKind` gets `Z80`. `GetCpuKind` is the 6502's kind. The kind of the current processor is `DebugSession::GetCurrentCpuKind`.

@@ -313,6 +313,8 @@ void MachineHost::SetPremiumSoftCard (std::unique_ptr<PremiumSoftCard> card)
 
     m_parts.refs.parallelProcessor = card.get();
     m_parts.premiumSoftCard        = std::move (card);
+
+    m_runner.UpdateInstrumented();
 }
 
 

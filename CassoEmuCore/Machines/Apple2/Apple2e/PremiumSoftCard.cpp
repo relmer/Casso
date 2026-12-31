@@ -87,27 +87,13 @@ void PremiumSoftCard::SetRegister (Byte value)
 //
 //  PremiumSoftCard::Advance
 //
-//  A Z80 instruction can take longer than the 6502's, and the difference is
-//  subtracted from the next call's time. Time with the Z80 stopped isn't added.
+//  Time with the Z80 stopped isn't added.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PremiumSoftCard::Advance (uint32_t machineCycles)
 {
-    if (m_isRunning)
-    {
-        m_credit += (int64_t) machineCycles * kClockHz;
-    }
-
-    while (m_isRunning && m_credit > 0)
-    {
-        StepZ80();
-    }
-
-    if (!m_isRunning)
-    {
-        m_credit = 0;
-    }
+    m_credit = m_isRunning ? m_credit + (int64_t) machineCycles * kClockHz : 0;
 }
 
 
@@ -116,14 +102,17 @@ void PremiumSoftCard::Advance (uint32_t machineCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PremiumSoftCard::StepZ80
+//  PremiumSoftCard::Step
+//
+//  An instruction can take longer than the time that is left, and the
+//  difference is subtracted from the time Advance adds next.
 //
 //  Only a change of bit 7 from 0 to 1 is a request. The bit is 1 when the 6502
 //  starts the Z80 again, and the Z80's next instructions clear it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PremiumSoftCard::StepZ80()
+void PremiumSoftCard::Step()
 {
     uint32_t  tStates = 0;
     HRESULT   hr      = m_cpu.Step (tStates);
@@ -141,6 +130,7 @@ void PremiumSoftCard::StepZ80()
         m_mmu.SetAuxProcessorState ((m_register & kInvertAddress) != 0, true, m_interruptPage);
 
         m_isRunning = (before & kRequest) != 0 || (m_interruptPage & kRequest) == 0;
+        m_credit    = m_isRunning ? m_credit : 0;
     }
 }
 
@@ -326,8 +316,9 @@ Error:
 //
 //  PremiumSoftCard::LoadState
 //
-//  The Z80 always runs until it has used all its time, so the credit is never
-//  more than 0, nor less than one instruction's time.
+//  A state can be saved between two of the Z80's instructions, so the credit is
+//  at most the time of one machine step, and at least one instruction's time
+//  below 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -349,7 +340,7 @@ HRESULT PremiumSoftCard::LoadState (StateReader & reader)
     reader.ReadBytes  (m_underText.data(), m_underText.size());
 
     m_credit = static_cast<int64_t> (credit);
-    isCredit = m_credit <= 0 && m_credit > -kMostTStates * m_machineClockHz;
+    isCredit = m_credit <= kMostCycles * kClockHz && m_credit > -kMostTStates * m_machineClockHz;
     CBREx (isCredit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     hr = Z80StateSection::Load (reader, m_cpu);

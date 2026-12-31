@@ -138,6 +138,11 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         StartBootSlot (cpu);
     }
 
+    if (IsParallelDue())
+    {
+        return StepOneParallel();
+    }
+
     if (IsCoprocessorActive())
     {
         return StepOneCoprocessor();
@@ -196,6 +201,64 @@ Byte MachineRunner::StepOneCoprocessor()
     }
 
     return FinishRecordedStep (RunInstruction (cpu));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::IsParallelDue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineRunner::IsParallelDue() const
+{
+    return m_parts.refs.parallelProcessor != nullptr && m_parts.refs.parallelProcessor->IsDue();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneParallel
+//
+//  An instruction of the processor on a card that runs at the same time as the
+//  6502. Its time is part of the step before, which FinishStep has added to the
+//  clock and the devices, so it returns 0 cycles. The recorder can load
+//  another point in history before the instruction, where the processor might
+//  not be due.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MachineRunner::StepOneParallel()
+{
+    EmuCpu  & cpu = *m_parts.cpu;
+
+
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (!IsParallelDue())
+        {
+            return m_debugHook != nullptr ? StepOneMoved() : FinishRecordedStep (RunInstruction (cpu));
+        }
+    }
+
+    m_parts.refs.parallelProcessor->Step();
+    m_position++;
+
+    if (m_historyRecorder != nullptr)
+    {
+        m_historyRecorder->OnInstructionEnd();
+    }
+
+    return 0;
 }
 
 
@@ -293,6 +356,7 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
 
     if (isAsked && m_debugHook->ShouldStopBefore (pc))
     {
+        m_isHookStop = true;
         return 0;
     }
 
@@ -332,6 +396,7 @@ __declspec (noinline) Byte MachineRunner::StepOneMoved()
 
     if (m_debugHook->ShouldStopBefore (cpu.GetPC()))
     {
+        m_isHookStop = true;
         return 0;
     }
 
@@ -514,6 +579,8 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         return 0;
     }
 
+    m_isHookStop = false;
+
     while (spent < cycleBudget)
     {
         if (m_stopFlag != nullptr && m_stopFlag->load (std::memory_order_relaxed))
@@ -524,7 +591,7 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
         cycles  = m_isInstrumented ? StepOneInstrumented() : StepOne();
         spent  += cycles;
 
-        if (m_isControlled && IsSliceOver (cycles))
+        if (m_isControlled && IsSliceOver())
         {
             break;
         }
@@ -542,11 +609,12 @@ uint64_t MachineRunner::RunCycles (uint64_t cycleBudget)
 //  MachineRunner::IsSliceOver
 //
 //  An EndSlice, a hook stop, or a read of a line the input behind live would
-//  change, in the instruction that just cost cycles.
+//  change, in the last step. A step with no cycles isn't always a stop: a
+//  parallel processor's instructions have none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineRunner::IsSliceOver (Byte cycles)
+bool MachineRunner::IsSliceOver()
 {
     if (m_isSliceEnding)
     {
@@ -555,7 +623,7 @@ bool MachineRunner::IsSliceOver (Byte cycles)
         return true;
     }
 
-    if (m_debugHook != nullptr && (cycles == 0 || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
+    if (m_debugHook != nullptr && (m_isHookStop || (m_debugHook->GetFilter().everyInstruction && m_debugHook->HasPendingStop())))
     {
         return true;
     }
@@ -578,7 +646,8 @@ bool MachineRunner::IsSliceOver (Byte cycles)
 
 void MachineRunner::UpdateInstrumented()
 {
-    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding || m_parts.refs.coprocessor != nullptr;
+    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding
+                    || m_parts.refs.coprocessor != nullptr || m_parts.refs.parallelProcessor != nullptr;
     m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
 }
 

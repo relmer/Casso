@@ -65,6 +65,8 @@ public:
 
     // IParallelProcessor
     void                   Advance              (uint32_t machineCycles) override;
+    bool                   IsDue                () const override { return m_isRunning && m_credit > 0; }
+    void                   Step                 () override;
 
     // IZ80Bus
     Byte                   ReadMemory           (Word address) override;
@@ -94,7 +96,6 @@ public:
 
 private:
     void                   SetRegister          (Byte value);
-    void                   StepZ80              ();
     void                   ResetZ80             ();
     Byte                 * GetMemory            (Word address);
 
@@ -107,6 +108,9 @@ private:
 
     // More T-states than any instruction takes.
     static constexpr int64_t  kMostTStates  = 64;
+
+    // The most machine cycles in one step of the machine.
+    static constexpr int64_t  kMostCycles   = 0xFF;
 
     MemoryBus     & m_bus;
     Apple2eMmu    & m_mmu;

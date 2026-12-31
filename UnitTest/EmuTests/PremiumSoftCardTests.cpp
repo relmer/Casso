@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Core/ICoprocessor.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DebugHook.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/Z80Card.h"
@@ -403,12 +406,147 @@ public:
         machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
         before = machine.GetCpu()->GetTotalCycles();
         machine.GetRunner().RunCycles (kCycles);
+        RunZ80UntilNotDue (machine);
 
         seconds  = (double) (machine.GetCpu()->GetTotalCycles() - before) / machine.GetConfig().clockSpeed;
         expected = seconds * PremiumSoftCard::kClockHz / kNopTime;
 
         Assert::AreEqual (6'000'000u, PremiumSoftCard::kClockHz);
         Assert::AreEqual (expected, (double) GetPC (machine), 1.0);
+    }
+
+
+
+
+
+    //  A step is one instruction of one processor. The Z80's have no cycles,
+    //  because the 6502 instruction before them has added its time to the clock.
+    TEST_METHOD (EachStepIsOneInstructionOfOneProcessor)
+    {
+        static constexpr int  kSteps = 200;
+
+        TestMachine      machine ("Apple2e", WithCard());
+        MachineRunner  & runner    = machine.GetRunner();
+        int              z80Steps  = 0;
+        int              cpuSteps  = 0;
+
+
+
+        machine.PowerCycle();
+        LoadZ80 (machine, {});
+        Load    (machine, kMain, { 0xE8, 0x4C, 0x00, 0x03 });       // INX, JMP $0300
+        machine.GetCpu()->SetPC (kMain);
+        machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
+
+        for (int i = 0; i < kSteps; i++)
+        {
+            bool      isZ80    = GetCard (machine).IsDue();
+            int       z80PC    = GetPC (machine);
+            int       cpuPC    = machine.GetCpu()->GetPC();
+            uint64_t  cycles   = machine.GetCpu()->GetTotalCycles();
+            uint64_t  position = runner.GetPosition();
+            Byte      spent    = runner.StepOne();
+
+
+
+            Assert::AreEqual (position + 1, runner.GetPosition());
+            Assert::AreEqual (cycles + spent, machine.GetCpu()->GetTotalCycles());
+            Assert::AreEqual (isZ80, spent == 0);
+            Assert::AreEqual (isZ80 ? z80PC + 1 : z80PC, GetPC (machine));
+            Assert::AreEqual (isZ80, cpuPC == (int) machine.GetCpu()->GetPC());
+
+            (isZ80 ? z80Steps : cpuSteps)++;
+        }
+
+        Assert::IsTrue (cpuSteps > 0);
+        Assert::IsTrue (z80Steps > 2 * cpuSteps);
+    }
+
+
+
+
+
+    //  A hook's stop also ends a slice with no cycles for the last step, and an
+    //  instruction of the Z80 isn't one.
+    TEST_METHOD (AHookDoesNotEndTheSliceAtAZ80Instruction)
+    {
+        static constexpr uint64_t  kCycles = 1000;
+
+        TestMachine  machine ("Apple2e", WithCard());
+        FixedHook    hook    (false);
+
+
+
+        machine.PowerCycle();
+        LoadZ80  (machine, {});
+        LoadLoop (machine);
+        machine.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
+        machine.GetRunner().SetDebugHook (&hook);
+
+        Assert::IsTrue (machine.GetRunner().RunCycles (kCycles) >= kCycles);
+        machine.GetRunner().SetDebugHook (nullptr);
+    }
+
+
+
+
+
+    TEST_METHOD (AHookStopsBeforeA6502InstructionWithNothingRun)
+    {
+        TestMachine  machine ("Apple2e", WithCard());
+        FixedHook    hook    (true);
+
+
+
+        machine.PowerCycle();
+        LoadZ80  (machine, {});
+        LoadLoop (machine);
+        machine.GetRunner().SetDebugHook (&hook);
+
+        Assert::AreEqual ((uint64_t) 0, machine.GetRunner().RunCycles (1000));
+        Assert::AreEqual ((uint64_t) 0, machine.GetRunner().RunCycles (1000));
+
+        machine.GetRunner().SetDebugHook (nullptr);
+        Assert::IsTrue   (machine.GetRunner().RunCycles (1000) >= 1000);
+    }
+
+
+
+
+
+    //  The state has the time left for the Z80's next instructions.
+    TEST_METHOD (AStateSavedBetweenTwoZ80InstructionsLoads)
+    {
+        TestMachine  saved  ("Apple2e", WithCard());
+        TestMachine  loaded ("Apple2e", WithCard());
+        StateWriter  writer;
+        HRESULT      hr     = S_OK;
+
+
+
+        saved.PowerCycle();
+        LoadZ80  (saved, {});
+        LoadLoop (saved);
+        saved.GetMemoryBus().WriteByte (kRegister, kRun | kNotReset);
+        saved.GetRunner().StepOne();
+        saved.GetRunner().StepOne();
+        Assert::AreEqual (1, GetPC (saved));
+        Assert::IsTrue   (GetCard (saved).IsDue());
+
+        hr = GetCard (saved).SaveState (writer);
+        Assert::AreEqual (S_OK, hr);
+
+        loaded.PowerCycle();
+        LoadZ80 (loaded, {});
+
+        StateReader  reader (writer.GetBytes());
+        hr = GetCard (loaded).LoadState (reader);
+        Assert::AreEqual (S_OK, hr);
+
+        RunZ80UntilNotDue (saved);
+        RunZ80UntilNotDue (loaded);
+        Assert::IsTrue   (GetPC (saved) > 1);
+        Assert::AreEqual (GetPC (saved), GetPC (loaded));
     }
 
 
@@ -666,6 +804,19 @@ private:
     static constexpr Byte      kRun           = PremiumSoftCard::kRun;
     static constexpr uint32_t  kPaddleTimeout = 5000;
 
+    //  Stops before every 6502 instruction, or before none.
+    class FixedHook : public DebugHook
+    {
+    public:
+        explicit FixedHook (bool isStopping) : m_isStopping (isStopping) {}
+
+        bool  ShouldStopBefore (Word) override       { return m_isStopping; }
+        bool  HasPendingStop   () const override     { return false; }
+
+    private:
+        bool  m_isStopping = false;
+    };
+
     //  One address in each region that a switch selects.
     static constexpr Word      kProbes[]      = { 0x0045, 0x01FE, 0x0234, 0x0456, 0x0801, 0x2002, 0x4003, 0x8404, 0xBFFE, 0xD005, 0xE006, 0xFFF0 };
 
@@ -682,6 +833,15 @@ private:
     static int GetPC (TestMachine & machine)
     {
         return GetCard (machine).GetZ80().GetRegisters().pc;
+    }
+
+    //  Runs the instructions left over at the end of a slice.
+    static void RunZ80UntilNotDue (TestMachine & machine)
+    {
+        while (GetCard (machine).IsDue())
+        {
+            machine.GetRunner().StepOne();
+        }
     }
 
     static int ReadZ80 (TestMachine & machine, Word address)

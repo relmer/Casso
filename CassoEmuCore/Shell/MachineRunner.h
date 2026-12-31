@@ -108,11 +108,13 @@ private:
     Byte  StepOneAsked        (const DebugHookFilter & filter, Word pc);
     Byte  StepOneMoved        ();
     Byte  StepOneCoprocessor  ();
+    Byte  StepOneParallel     ();
     bool  IsCoprocessorActive () const;
+    bool  IsParallelDue       () const;
     Byte  RunInstruction      (EmuCpu & cpu);
     Byte  FinishStep          (Byte cpuCycles);
     Byte  FinishRecordedStep  (Byte cpuCycles);
-    bool  IsSliceOver         (Byte cycles);
+    bool  IsSliceOver         ();
     void  CatchUpCards        ();
     void  CountResetHold      ();
     void  StartBootSlot       (EmuCpu & cpu);
@@ -137,4 +139,5 @@ private:
     bool                         m_isInstrumented  = false;
     bool                         m_isControlled    = false;    // any but the recorder
     bool                         m_isSliceEnding   = false;
+    bool                         m_isHookStop      = false;    // the hook stopped before the last step's instruction
 };
