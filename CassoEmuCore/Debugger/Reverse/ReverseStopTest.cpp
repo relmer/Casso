@@ -117,18 +117,21 @@ bool ReverseStopTest::ShouldStopBefore (
     MachineHost  & machine,
     Word           pc)
 {
-    IDebugTarget      & target      = m_session.GetTarget();
-    WatchpointTable   & watches     = m_session.GetWatchpoints();
-    Word                length      = 0;
-    Byte                opcode      = 0;
-    bool                isPeeked    = false;
-    AccessPrediction    prediction;
-    HRESULT             hr          = S_OK;
-    uint64_t            cycle       = target.GetCycleCount();
-    bool                isJump      = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
-    bool                isDiskStop  = false;
-    bool                isBasicStop = false;
-    std::string         mnemonic;
+    IDebugTarget           & target         = m_session.GetTarget();
+    WatchpointTable        & watches        = m_session.GetWatchpoints();
+    Word                     length         = 0;
+    Byte                     opcode         = 0;
+    bool                     isPeeked       = false;
+    AccessPrediction         prediction;
+    HRESULT                  hr             = S_OK;
+    uint64_t                 cycle          = target.GetCycleCount();
+    bool                     isJump         = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
+    bool                     isDiskStop     = false;
+    bool                     isBasicStop    = false;
+    int                      id             = 0;
+    std::string              mnemonic;
+    std::optional<int32_t>   conditionValue;
+    WatchHit                 hit;
 
 
 
@@ -151,13 +154,40 @@ bool ReverseStopTest::ShouldStopBefore (
     isBasicStop = m_basic.Poll (pc, m_session);
     m_disk.ClearStop();
 
-    if (m_session.GetBreakpoints().IsStopBefore (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_session, &m_routines))
+    if (m_session.GetBreakpoints().TryFindStopBefore (pc, isPeeked ? std::optional<Byte> (opcode) : std::nullopt, m_session, &m_routines, id, conditionValue))
     {
+        StopEvent  stop;
+
+
+
+        stop.reason         = StopReason::Breakpoint;
+        stop.breakpointId   = id;
+        stop.conditionValue = conditionValue;
+        NoteStop (stop);
         return true;
     }
 
-    if (isDiskStop || isBasicStop || m_session.GetStops().TryGetUnstableStop (pc, mnemonic))
+    //  A disk or Applesoft stop in a replay doesn't have a report.
+    if (isDiskStop || isBasicStop)
     {
+        StopEvent  stop;
+
+
+
+        stop.reason = isDiskStop ? StopReason::Disk : StopReason::Breakpoint;
+        NoteStop (stop);
+        return true;
+    }
+
+    if (m_session.GetStops().TryGetUnstableStop (pc, mnemonic))
+    {
+        StopEvent  stop;
+
+
+
+        stop.reason   = StopReason::UnstableOpcode;
+        stop.mnemonic = mnemonic;
+        NoteStop (stop);
         return true;
     }
 
@@ -167,7 +197,21 @@ bool ReverseStopTest::ShouldStopBefore (
     }
 
     hr = EffectiveAddress::Predict (target.GetInstructionSet(), pc, target.GetRegisters(), m_session, prediction);
-    return SUCCEEDED (hr) && watches.IsStopBefore (prediction);
+
+    if (SUCCEEDED (hr) && watches.TryFindStopBefore (prediction, hit))
+    {
+        StopEvent  stop;
+
+
+
+        hit.accessPc = pc;
+        stop.reason  = StopReason::Watchpoint;
+        stop.watch   = hit;
+        NoteStop (stop);
+        return true;
+    }
+
+    return false;
 }
 
 
@@ -182,11 +226,22 @@ bool ReverseStopTest::ShouldStopBefore (
 
 bool ReverseStopTest::TakePendingStop()
 {
-    bool  isPending = m_isPending;
+    bool  isPending = m_pendingHit.has_value();
 
 
 
-    m_isPending = false;
+    if (isPending)
+    {
+        StopEvent  stop;
+
+
+
+        stop.reason = StopReason::Watchpoint;
+        stop.watch  = m_pendingHit;
+        NoteStop (stop);
+    }
+
+    m_pendingHit.reset();
     return isPending;
 }
 
@@ -200,7 +255,8 @@ bool ReverseStopTest::TakePendingStop()
 //
 //  An access to a watched page during the replay. One that an after-mode
 //  watchpoint or a value breakpoint would stop on raises the pending stop
-//  for the next instruction boundary.
+//  for the next instruction boundary. As in a forward run, the instruction's
+//  first hit is the one reported, and a write replaces one at its address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -210,7 +266,10 @@ void ReverseStopTest::OnWatchedAccess (
     BusAccess            access,
     std::optional<Byte>  previous)
 {
-    (void) previous;
+    WatchHit  hit;
+    bool      isFirst = !m_pendingHit.has_value();
+
+
 
     if (access == BusAccess::Write && std::ranges::find (m_vectorBytes, address) != m_vectorBytes.end())
     {
@@ -222,10 +281,83 @@ void ReverseStopTest::OnWatchedAccess (
         return;
     }
 
-    if (m_session.GetWatchpoints().IsStopOnAccess (address, value, access))
+    if (!m_session.GetWatchpoints().TryFindStopOnAccess (address, value, access, previous, hit))
     {
-        m_isPending = true;
+        return;
     }
+
+    if (isFirst || (access == BusAccess::Write && m_pendingHit->address == address))
+    {
+        hit.accessPc = m_fetchPc;
+        m_pendingHit = hit;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::NoteStop
+//
+//  At the machine's cycle. An instruction's data breakpoint and a breakpoint
+//  before the next instruction are at the same cycle, and only the first is
+//  noted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseStopTest::NoteStop (StopEvent stop)
+{
+    stop.cycles = m_session.GetTarget().GetCycleCount();
+
+    if (!m_stops.empty() && m_stops.back().cycles == stop.cycles)
+    {
+        return;
+    }
+
+    if (m_stops.size() == kStopsKept)
+    {
+        m_stops.erase (m_stops.begin());
+    }
+
+    m_stops.push_back (std::move (stop));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseStopTest::TryTakeStop
+//
+//  Only the reason and what raised the stop are set. The PC, the registers
+//  and the rest of ioStop are the caller's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReverseStopTest::TryTakeStop (
+    uint64_t     cycle,
+    StopEvent  & ioStop)
+{
+    auto  found   = std::ranges::find (m_stops, cycle, &StopEvent::cycles);
+    bool  isFound = found != m_stops.end();
+
+
+
+    if (isFound)
+    {
+        ioStop.reason         = found->reason;
+        ioStop.breakpointId   = found->breakpointId;
+        ioStop.watch          = found->watch;
+        ioStop.mnemonic       = found->mnemonic;
+        ioStop.conditionValue = found->conditionValue;
+    }
+
+    m_stops.clear();
+
+    return isFound;
 }
 
 

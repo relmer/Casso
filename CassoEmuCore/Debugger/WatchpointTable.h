@@ -150,10 +150,11 @@ public:
 
     //  The same tests as TryMatchBefore and OnWatchedAccess, for a replay of
     //  history: true when an enabled watchpoint that stops, or a value
-    //  breakpoint on a write, matches. No hit is counted or recorded, and
-    //  neither sink is offered the access.
-    bool   IsStopBefore     (const AccessPrediction & prediction) const;
-    bool   IsStopOnAccess   (Word address, Byte value, BusAccess access) const;
+    //  breakpoint on a write, matches, with the hit it would record, less its
+    //  instruction. No hit is counted or recorded, and neither sink is
+    //  offered the access.
+    bool   TryFindStopBefore   (const AccessPrediction & prediction, WatchHit & outHit) const;
+    bool   TryFindStopOnAccess (Word address, Byte value, BusAccess access, std::optional<Byte> previous, WatchHit & outHit) const;
 
     //  One instruction, one stop: after a before-stop on the instruction at
     //  pc, the accesses that instruction makes to the range are not reported

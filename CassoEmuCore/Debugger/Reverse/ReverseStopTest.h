@@ -57,6 +57,7 @@ public:
     IWatchSink      * GetWatchSink     () override { return this; }
     IDisk2EventSink * GetDiskSink      (int bay) override;
     bool              CanStopIn        (const StretchSummary & summary) override;
+    bool              TryTakeStop      (uint64_t cycle, StopEvent & ioStop) override;
 
     // IWatchSink
     void          OnWatchedAccess  (Word address, Byte value, BusAccess access, std::optional<Byte> previous) override;
@@ -64,12 +65,18 @@ public:
 private:
     bool  TryConsumeCpuOwnRead (Word address);
     void  ResolveRoutines      ();
+    void  NoteStop             (StopEvent stop);
 
-    DebugSession         & m_session;
-    bool                   m_isPending   = false;
-    Word                   m_fetchPc     = 0;
-    Byte                   m_fetchesLeft = 0;       // bit n: the byte at m_fetchPc + n
-    std::optional<Word>    m_storeTarget;
+    //  The latest stops: one raised where the run began isn't landed on, so
+    //  the one before it is needed too.
+    static constexpr size_t  kStopsKept = 2;
+
+    DebugSession             & m_session;
+    std::optional<WatchHit>    m_pendingHit;
+    std::vector<StopEvent>     m_stops;
+    Word                       m_fetchPc     = 0;
+    Byte                       m_fetchesLeft = 0;       // bit n: the byte at m_fetchPc + n
+    std::optional<Word>        m_storeTarget;
 
     DiskBreakpointMonitor    m_disk;
     BasicStopMonitor         m_basic;

@@ -14,6 +14,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/HeadlessMachineFactory.h"
+#include "Shell/HistoryDivergence.h"
 #include "Shell/LiveCallRecord.h"
 #include "Shell/MachineBuilder.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
@@ -313,6 +314,29 @@ namespace CallHistoryShellTests
         //  Instructions enough for a few keyframes, and for the measurement.
         static constexpr uint64_t  kKeyframesApart    = 200000;
         static constexpr uint64_t  kMeasuredPositions = 2000000;
+
+
+
+        static std::vector<std::string> TakeLines (ShellRig & rig)
+        {
+            std::shared_ptr<const DebuggerViewSnapshot>  snapshot;
+            std::vector<std::string>                     lines;
+            bool                                         isTaken = false;
+
+
+
+            isTaken = rig.shell->GetDebugger().TakeDebuggerUpdate (snapshot, lines);
+            IGNORE_RETURN_VALUE (isTaken, false);
+
+            return lines;
+        }
+
+
+
+        static bool HasLine (const std::vector<std::string> & lines, const std::string & text)
+        {
+            return std::ranges::any_of (lines, [&text] (const std::string & line) { return line.starts_with (text); });
+        }
 
 
 
@@ -617,6 +641,59 @@ namespace CallHistoryShellTests
 
             rig.shell->GetCpuManager().Stop();
             Assert::IsTrue  (history.IsStopRequested(), L"exit stops a search");
+        }
+
+
+        //  A run back to a data breakpoint has the line in the console that a
+        //  run forward to one has.
+        TEST_METHOD (ARunBackToADataBreakpointHasAStoppedLine)
+        {
+            ShellRig  rig;
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+            rig.debugger->GetSession().ExecuteLine ("BPMW 300", CommandMode::AppleWin);
+            TakeLines (rig);
+
+            rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::ReverseContinue, 0);
+
+            Assert::IsTrue (HasLine (TakeLines (rig), "Stopped: Data breakpoint #"));
+        }
+
+
+        //  A debugger edit made in the past, and the console's line for each
+        //  answer to its question.
+        TEST_METHOD (TheAnswerForAnEditInThePastHasAConsoleLine)
+        {
+            for (bool isYes : { true, false })
+            {
+                ShellRig             rig;
+                ShellHistory       & history    = rig.shell->GetDebugger().GetHistory();
+                HistoryDivergence  & divergence = rig.shell->GetDebugger().GetDivergence();
+                Byte                 value      = 0;
+                bool                 isRead     = false;
+
+
+
+                rig.shell->GetDebugger().ServiceDebugger();
+                history.RunCommand     (ReverseCommand::Seek, ShellRig::kOpenAt / 2);
+                divergence.SetQuestion ([isYes] () { return isYes; });
+                rig.debugger->GetSession().ExecuteLine ("MEB 310 A5", CommandMode::AppleWin);
+                TakeLines (rig);
+
+                divergence.OnConfirmDiverge();
+
+                if (isYes)
+                {
+                    rig.Dispatch (IDM_DEBUG_DIVERGE, std::string());
+                }
+
+                isRead = rig.debugger->GetTarget().TryPeek (0x0310, value);
+                Assert::IsTrue   (isRead);
+                Assert::AreEqual (isYes, value == 0xA5);
+                Assert::IsTrue   (HasLine (TakeLines (rig), isYes ? HistoryDivergence::kpszDiscardedAndChanged : HistoryDivergence::kpszKept));
+            }
         }
 
 

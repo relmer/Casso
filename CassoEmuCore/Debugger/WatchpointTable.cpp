@@ -540,12 +540,15 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchpointTable::IsStopBefore
+//  WatchpointTable::TryFindStopBefore
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
+bool WatchpointTable::TryFindStopBefore (
+    const AccessPrediction  & prediction,
+    WatchHit                & outHit) const
 {
+    WatchAccess             access = WatchAccess::Write;
     std::optional<int32_t>  conditionValue;
     std::string             error;
 
@@ -566,6 +569,10 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 
             if (IsConditionMet (entry.condition, touch.address, std::nullopt, conditionValue, error))
             {
+                access = (entry.access != WatchAccess::ReadWrite) ? entry.access
+                       : (touch.access == PredictedAccess::Read) ? WatchAccess::Read
+                       :                                           WatchAccess::Write;
+                outHit = WatchHit { entry.id, touch.address, 0, std::nullopt, access, 0, WatchMode::Before, conditionValue };
                 return true;
             }
         }
@@ -580,14 +587,23 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchpointTable::IsStopOnAccess
+//  WatchpointTable::TryFindStopOnAccess
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access) const
+bool WatchpointTable::TryFindStopOnAccess (
+    Word                  address,
+    Byte                  value,
+    BusAccess             access,
+    std::optional<Byte>   previous,
+    WatchHit            & outHit) const
 {
+    WatchAccess             watched        = (access == BusAccess::Read) ? WatchAccess::Read : WatchAccess::Write;
+    std::optional<Byte>     replaced       = (access == BusAccess::Write) ? previous : std::nullopt;
     std::optional<int32_t>  conditionValue;
     std::string             error;
+    int                     id             = 0;
+    bool                    isHit          = false;
 
 
 
@@ -604,12 +620,23 @@ bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access
 
         if (IsConditionMet (entry.condition, address, value, conditionValue, error))
         {
-            return true;
+            id    = entry.id;
+            isHit = true;
+            break;
         }
     }
 
-    return access == BusAccess::Write && m_valueBreakpoints != nullptr && m_context != nullptr &&
-           m_valueBreakpoints->IsStopOnWrite (address, value, *m_context);
+    if (!isHit && access == BusAccess::Write && m_valueBreakpoints != nullptr && m_context != nullptr)
+    {
+        isHit = m_valueBreakpoints->TryFindStopOnWrite (address, value, *m_context, id, conditionValue);
+    }
+
+    if (isHit)
+    {
+        outHit = WatchHit { id, address, value, replaced, watched, 0, WatchMode::After, conditionValue };
+    }
+
+    return isHit;
 }
 
 

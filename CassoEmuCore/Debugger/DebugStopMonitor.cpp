@@ -663,7 +663,7 @@ void DebugStopMonitor::AttachHit (StopEvent & event)
             event.reason = StopReason::RunTo;
         }
     }
-    else if (event.reason == StopReason::Watchpoint)
+    else if (event.reason == StopReason::Watchpoint && !event.watch.has_value())
     {
         event.watch = m_watchpoints.GetPendingHit();
 
@@ -830,8 +830,9 @@ void DebugStopMonitor::AttachCondition (StopEvent & event) const
     if (event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, breakpoint) && breakpoint.kind != BreakpointKind::Register)
     {
         event.condition      = breakpoint.condition.text;
-        event.conditionValue = m_breakpoints.GetLastConditionValue();
-        event.conditionError = m_breakpoints.GetLastConditionError();
+        //  A reverse run's landing has its value already.
+        event.conditionValue = event.history.has_value() ? event.conditionValue : m_breakpoints.GetLastConditionValue();
+        event.conditionError = event.history.has_value() ? std::string()        : m_breakpoints.GetLastConditionError();
     }
     else if (event.watch.has_value() && m_watchpoints.TryFind (event.watch->id, watchpoint))
     {

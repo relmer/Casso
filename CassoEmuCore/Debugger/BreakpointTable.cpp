@@ -1204,18 +1204,19 @@ bool BreakpointTable::TryMatchWrite (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsStopBefore
+//  BreakpointTable::TryFindStopBefore
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopBefore (
-    Word                            pc,
-    std::optional<Byte>             opcode,
-    const IDebugExpressionContext & context,
-    const std::map<int, Word>     * routines) const
+bool BreakpointTable::TryFindStopBefore (
+    Word                               pc,
+    std::optional<Byte>                opcode,
+    const IDebugExpressionContext    & context,
+    const std::map<int, Word>        * routines,
+    int                              & outId,
+    std::optional<int32_t>           & outConditionValue) const
 {
-    std::optional<int32_t>  conditionValue;
-    std::string             conditionError;
+    std::string  conditionError;
 
 
 
@@ -1229,8 +1230,9 @@ bool BreakpointTable::IsStopBefore (
 
 
 
-        if (entry.enabled && entry.stops && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, conditionValue, conditionError))
+        if (entry.enabled && entry.stops && !isDiskEvent && TryMatchEntry (entry, routine, pc, opcode, context, outConditionValue, conditionError))
         {
+            outId = entry.id;
             return true;
         }
     }
@@ -1244,19 +1246,17 @@ bool BreakpointTable::IsStopBefore (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointTable::IsStopOnWrite
+//  BreakpointTable::TryFindStopOnWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::IsStopOnWrite (
-    Word                            address,
-    Byte                            value,
-    const IDebugExpressionContext & context) const
+bool BreakpointTable::TryFindStopOnWrite (
+    Word                               address,
+    Byte                               value,
+    const IDebugExpressionContext    & context,
+    int                              & outId,
+    std::optional<int32_t>           & outConditionValue) const
 {
-    std::optional<int32_t>  conditionValue;
-
-
-
     for (const Breakpoint & entry : m_entries)
     {
         bool  isTarget = entry.enabled && entry.stops && entry.kind == BreakpointKind::MemoryValue && address >= entry.first && address <= entry.last &&
@@ -1264,8 +1264,9 @@ bool BreakpointTable::IsStopOnWrite (
 
 
 
-        if (isTarget && ConditionContext::IsMet (entry.condition, context, address, value, conditionValue))
+        if (isTarget && ConditionContext::IsMet (entry.condition, context, address, value, outConditionValue))
         {
+            outId = entry.id;
             return true;
         }
     }

@@ -43,6 +43,12 @@ public:
     // sees a click rather than nothing. The timer is on the emulator's window.
     static constexpr UINT  kClickHoldMs = 100;
 
+    //  The console's lines after a yes or a no for a debugger edit.
+    static constexpr const char *  kpszDiscarded              = "The Wayback Machine discarded its history after this point.";
+    static constexpr const char *  kpszDiscardedAndChanged    = "The Wayback Machine discarded its history after this point, and the change was made.";
+    static constexpr const char *  kpszDiscardedAndChangedAll = "The Wayback Machine discarded its history after this point, and the changes were made.";
+    static constexpr const char *  kpszKept                   = "The change wasn't made, and the Wayback Machine kept its history.";
+
     //  Puts up the question; true for a yes.
     using QuestionFn = std::function<bool()>;
 

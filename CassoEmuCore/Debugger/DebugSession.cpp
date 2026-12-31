@@ -271,7 +271,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
     //  the user first, and runs the command again on a yes.
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
-        SetError (reply, CommandStatus::Error, "history kept",
+        SetError (reply, CommandStatus::Error, "answer needed",
                   "This change discards the history after this point. Answer the question in the Casso window to make the change.");
         return reply;
     }

@@ -203,6 +203,8 @@ HRESULT HistoryDivergence::Diverge()
     HRESULT                    hr       = S_OK;
     std::vector<DebugCommand>  edits;
     std::vector<std::string>   failures;
+    std::vector<std::string>   lines;
+    size_t                     made     = 0;
     Reply                      reply;
 
 
@@ -229,9 +231,19 @@ HRESULT HistoryDivergence::Diverge()
         {
             failures.push_back (reply.error.detail);
         }
+        else
+        {
+            made++;
+        }
     }
 
-    m_context.AddConsoleLines (failures);
+    if (!edits.empty())
+    {
+        lines.push_back (made == 0 ? kpszDiscarded : made == 1 ? kpszDiscardedAndChanged : kpszDiscardedAndChangedAll);
+    }
+
+    lines.insert (lines.end(), failures.begin(), failures.end());
+    m_context.AddConsoleLines (lines);
     m_viewModel.MarkDirty();
 
 Error:
@@ -333,7 +345,8 @@ bool HistoryDivergence::GuardEdit (const DebugCommand & command)
 //  HistoryDivergence::OnConfirmDiverge
 //
 //  UI thread: puts the question for the deferred debugger edits. A yes
-//  queues the cut, which runs them; a no drops them.
+//  queues the cut, which runs them; a no drops them. The reply to each edit
+//  was sent ahead of the question, so what came of it is a line in the console.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -347,6 +360,7 @@ void HistoryDivergence::OnConfirmDiverge()
     if (!AskToDiverge())
     {
         m_deferredEdits.Clear();
+        m_context.AddConsoleLines ({ kpszKept });
         return;
     }
 

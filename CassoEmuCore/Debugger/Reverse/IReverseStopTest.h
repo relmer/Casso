@@ -3,6 +3,7 @@
 class IDisk2EventSink;
 class IWatchSink;
 class MachineHost;
+struct StopEvent;
 
 
 
@@ -63,6 +64,10 @@ struct StretchSummary
 //  the stretch could stop, so the search goes past it without replaying it.
 //  The default replays every stretch.
 //
+//  TryTakeStop is called once the machine has landed. It fills in the stop
+//  raised at the machine's cycle, or returns false without one, and clears
+//  the stops noted so far.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class IReverseStopTest
@@ -75,4 +80,5 @@ public:
     virtual IWatchSink       * GetWatchSink     ()                               { return nullptr; }
     virtual IDisk2EventSink  * GetDiskSink      (int bay)                        { (void) bay; return nullptr; }
     virtual bool               CanStopIn        (const StretchSummary & summary) { (void) summary; return true; }
+    virtual bool               TryTakeStop      (uint64_t cycle, StopEvent & ioStop)  { (void) cycle; (void) ioStop; return false; }
 };
