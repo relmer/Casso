@@ -9,10 +9,11 @@
 ;  star, the sun or the moon, and the hills, put together. So nothing
 ;  flickers. The box has an empty edge, which erases the last step's picture.
 ;
-;  When the sky changes color, each step also paints the next few lines of
-;  the new sky, so the sun never stops. Wait makes every step take the same
-;  time. It counts cycles, since not every Apple II can read the vertical
-;  blank.
+;  When the sky changes color, each step paints every seventh line of the new
+;  one, and starts from a different line each time. So the new sky fades in
+;  over seven steps, and the sun never stops. Wait makes every step take about
+;  the same time. It counts cycles, since not every Apple II can read the
+;  vertical blank.
 ;
 ;  It is a good program to try the debugger on. Everything moves, so each
 ;  picture on the Wayback Machine's timeline is different.
@@ -34,18 +35,23 @@ MOTOROFF = $C0E8
 
 ; -- The picture -------------------------------------------------------------
 WIDTH    = 40               ; bytes in a line
+LANDTOP  = 64               ; the first line with land in it
 LANDALL  = 152              ; from here down it is all land
 BELOW    = 3560             ; bytes of landPaint before that line
 BODYH    = 56               ; the sun and the moon: lines,
 BODYW    = 9                ;   and bytes in each
 SHIFTS   = 7                ; pictures of each, a pixel apart
 STEPS    = 49               ; bytes across the sky
-SKYROWS  = 22               ; lines of a new sky painted in each step
 STAR     = $18              ; two dots, so it is white
+FADE     = 7                ; steps to fade in a new sky
+FADENEXT = 3                ; from one step's first line to the next one's
 
 ; -- Time, in units of Wait: about as long as one line of the sun ------------
-PAUSE    = 14               ; every step
-SKYTIME  = 56               ; what SKYROWS lines of new sky take
+PAUSE    = 70               ; every step, less the time to paint a new sky:
+SCANTIME = 3                ;   to look for the lines that differ,
+SKYTIME  = 1                ;   for a line with only sky,
+LANDTIME = 2                ;   for a line with land,
+SUNTIME  = 3                ;   and for a line with the sun
 
 ; -- Zero page ---------------------------------------------------------------
 ROW      = $06              ; the line being painted
@@ -54,13 +60,14 @@ SHIFT    = $08              ; pixels to the right of that, 0 to SHIFTS-1
 YPOS     = $09              ; the sun's top line
 MOON     = $0A              ; 0 by day, 1 by night
 PHASE    = $0B              ; the sky's color scheme
-NEWSKY   = $0C              ; the next line of a new sky, LANDALL if none
+NEWSKY   = $0C              ; the first line to paint of a new sky, or FADE
 TIME     = $0D              ; how long to wait after this step
 FIRST    = $0E              ; the sun's first column on the screen
 END      = $0F              ; the column after its last one
 CLIP     = $10              ; bytes of it off the left edge
 STOP     = $11              ; the column after PaintSpan's last one
 COUNT    = $12
+SPENT    = $13              ; the time PaintSky has taken
 ARC      = $14              ; the sun's place in arcY
 SKYE     = $16              ; the scheme's colors, even columns
 SKYO     = $18              ;   and odd columns
@@ -68,6 +75,7 @@ DST      = $1A              ; the line's address on the screen
 KEEP     = $1C              ; what to keep of the sky
 PAINT    = $1E              ;   and what to paint over it
 BODY     = $20              ; the line of the sun or the moon
+PICTURE  = $22              ;   and its first line
 SKY      = $80              ; the sky behind that line
 
 ; -- The sky on the screen, for each line ------------------------------------
@@ -153,10 +161,10 @@ pb_picture
     lda bodyLo,x                ; less STEP, so that the column on the
     sec                         ;   screen is the index to the picture
     sbc STEP
-    sta BODY
+    sta PICTURE
     lda bodyHi,x
     sbc #0
-    sta BODY+1
+    sta PICTURE+1
     rts
 pb_hidden
     sta FIRST
@@ -180,7 +188,7 @@ ps_compare
     cpy PHASE
     beq ps_done
     sty PHASE
-    lda #0                      ; paint it from the top
+    lda #0                      ; start to fade it in
     sta NEWSKY
     lda #<skyEven
     sta SKYE
@@ -224,41 +232,92 @@ PaintFrame
 
 
 ; ----------------------------------------------------------------------------
-;  PaintSky -- the next lines of a new sky. PaintBody has painted the ones
-;  that the sun is on.
+;  PaintSky -- if there is a new sky, some of the lines that differ
 ; ----------------------------------------------------------------------------
 PaintSky
     lda NEWSKY
-    cmp #LANDALL
-    bcs pk_none
+    cmp #FADE
+    bcs pk_none                 ; the fade is done
     sta ROW
-    lda #SKYROWS
-    sta COUNT
+    lda #SCANTIME
+    sta SPENT
 pk_row
+    jsr NewColors
+    bcc pk_next                 ; the line has the right colors
+    jsr PaintRow
+    clc
+    adc SPENT
+    sta SPENT
+pk_next
     lda ROW
+    clc
+    adc #FADE
+    sta ROW
     cmp #LANDALL
-    bcs pk_done
+    bcc pk_row
+    lda NEWSKY
+    clc
+    adc #FADENEXT               ; lines 0, 3, 6, 2, 5, 1 and 4
+    cmp #FADE
+    bcc pk_first
+    sbc #FADE
+    bne pk_first
+    lda #FADE                   ; back to line 0, so that was the last step
+pk_first
+    sta NEWSKY
+    lda TIME
+    sec
+    sbc SPENT                   ; wait that much less
+    bcs pk_time
+    lda #1
+pk_time
+    sta TIME
+pk_none
+    rts
+
+
+; ----------------------------------------------------------------------------
+;  PaintRow -- all of line ROW, in its new colors; returns the time in A
+; ----------------------------------------------------------------------------
+PaintRow
+    jsr FindRow
+    lda ROW
     sec
     sbc YPOS
     cmp #BODYH
-    bcc pk_next
-    jsr FindRow
-    jsr NewColors
+    bcc pr_sun
+    cpx #LANDTOP
+    bcc pr_sky
     ldy #0
     lda #WIDTH
     jsr PaintSpan
     jsr DrawStar
-pk_next
-    inc ROW
-    dec COUNT
-    bne pk_row
-pk_done
-    lda ROW
-    sta NEWSKY
+    lda #LANDTIME
     rts
-pk_none
-    lda #SKYTIME                ; the sky is done, so wait instead
-    jmp AddTime
+pr_sky
+    jsr PaintPlain
+    jsr DrawStar
+    lda #SKYTIME
+    rts
+pr_sun
+    tay
+    clc
+    lda PICTURE
+    adc lineLo,y
+    sta BODY
+    lda PICTURE+1
+    adc lineHi,y
+    sta BODY+1
+    ldy #0                      ; paint both sides, and then the sun
+    lda FIRST
+    jsr PaintSpan
+    ldy END
+    lda #WIDTH
+    jsr PaintSpan
+    jsr DrawStar
+    jsr DrawBody
+    lda #SUNTIME
+    rts
 
 
 ; ----------------------------------------------------------------------------
@@ -269,25 +328,15 @@ PaintBody
     sta COUNT
     lda YPOS
     sta ROW
+    lda PICTURE
+    sta BODY
+    lda PICTURE+1
+    sta BODY+1
 pd_row
     lda ROW
     cmp #LANDALL
     bcs pd_done
     jsr FindRow
-    lda ROW
-    sec
-    sbc NEWSKY
-    cmp #SKYROWS
-    bcs pd_body
-    jsr NewColors               ; a line of the new sky: paint both sides
-    ldy #0
-    lda FIRST
-    jsr PaintSpan
-    ldy END
-    lda #WIDTH
-    jsr PaintSpan
-    jsr DrawStar
-pd_body
     jsr DrawBody
     clc
     lda BODY
@@ -333,21 +382,53 @@ FindRow
 
 
 ; ----------------------------------------------------------------------------
-;  NewColors -- line ROW gets its colors from the new sky
+;  NewColors -- line ROW gets its colors from the new sky. The carry is clear
+;  if they are the ones it had.
 ; ----------------------------------------------------------------------------
 NewColors
-    ldx ROW
     ldy ROW
+    ldx #$FF
+    lda PHASE
+    bne nc_compare              ; the stars are out only at night
+    ldx starCol,y
+nc_compare
     lda (SKYE),y
-    sta nowEven,x
+    cmp nowEven,y
+    bne nc_store
+    txa
+    cmp nowStar,y
+    bne nc_store
+    clc
+    rts
+nc_store
+    lda (SKYE),y
+    sta nowEven,y
     lda (SKYO),y
-    sta nowOdd,x
-    lda #$FF
-    ldy PHASE
-    bne nc_star                 ; the stars are out only at night
-    lda starCol,x
-nc_star
-    sta nowStar,x
+    sta nowOdd,y
+    txa
+    sta nowStar,y
+    sec
+    rts
+
+
+; ----------------------------------------------------------------------------
+;  PaintPlain -- line X, which has only sky
+; ----------------------------------------------------------------------------
+PaintPlain
+    lda nowEven,x
+    ldy #WIDTH-2
+pl_even
+    sta (DST),y
+    dey
+    dey
+    bpl pl_even
+    lda nowOdd,x                ; hi-res colors alternate from one byte
+    ldy #WIDTH-1                ;   to the next
+pl_odd
+    sta (DST),y
+    dey
+    dey
+    bpl pl_odd
     rts
 
 
@@ -370,8 +451,8 @@ pn_even
     cpy STOP
     beq pn_done
 pn_odd
-    lda nowOdd,x                ; hi-res colors alternate from one byte
-    and (KEEP),y                ;   to the next
+    lda nowOdd,x
+    and (KEEP),y
     ora (PAINT),y
     sta (DST),y
     iny
@@ -476,6 +557,11 @@ FirstDay
     sta MOON
     lda #$FF                    ; no sky yet, so PickSky starts one
     sta PHASE
+    ldx #LANDALL
+fd_line
+    dex
+    sta nowEven,x               ; not a color, so each line gets painted
+    bne fd_line
     jsr StartArc
     jsr PickSky
     jmp PlaceBody
