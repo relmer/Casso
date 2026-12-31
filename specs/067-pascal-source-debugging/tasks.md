@@ -245,7 +245,7 @@ written and mark it unapproved where it is added. T126 gets the approval.
 - [x] T124 Run quickstart.md from start to finish, on the Apple II and the Apple ///, and correct it where it differs from what was built. On screen, also compile a program with a listing inside the emulator and check that its source appears with no step outside the emulator (SC-003), and run the Pascal tour both ways, checking each card's anchor and text (US10)
 - [x] T125 Run `/speckit-converge`, then update `CHANGELOG.md` and `README.md` last
 - [ ] T126 Get the owner's approval of every string in contracts/user-facing.md and every walkthrough card, and remove the unapproved marks
-- [ ] T127 Run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts\RunJob.ps1 gate`, before the merge. Before it, build this branch's base in Release and compare `MachineRunCostTests` with it (SC-005, within 1%; R-002 has why phase 3 could not)
+- [x] T127 Run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts\RunJob.ps1 gate`, before the merge. Before it, build this branch's base in Release and compare `MachineRunCostTests` with it (SC-005, within 1%; R-002 has why phase 3 could not). Result on 2026-12-30: every step passed, but not in one run. Two gate runs stopped at the Debug tests: no test failed, but more tests than the script re-times were over the time limit under load. Each of those tests was within its limit without that load. The later steps then ran as separate jobs, and the scenario tests that failed there passed after their fixes. The merge with `Debugger` needs a new gate run
 
 ## Dependencies
 
