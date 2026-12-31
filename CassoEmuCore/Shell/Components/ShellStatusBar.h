@@ -33,8 +33,9 @@ class ShellStatusBar
 public:
     explicit ShellStatusBar (EmulatorShell & shell);
 
-    DxuiToolbar  & GetBar  ()       { return m_bar; }
-    ChromeBand   & GetBand ()       { return m_band; }
+    DxuiToolbar        & GetBar  ()       { return m_bar; }
+    const DxuiToolbar  & GetBar  () const { return m_bar; }
+    ChromeBand         & GetBand ()       { return m_band; }
 
     //  Fills the bar from the command table and wires the machine and zoom
     //  pickers to the shell.

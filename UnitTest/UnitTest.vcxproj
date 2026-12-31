@@ -1047,6 +1047,7 @@
     <ClCompile Include="UiTests\ChromeFocusOrderTests.cpp" />
     <ClCompile Include="UiTests\CrashDumpsTests.cpp" />
     <ClCompile Include="UiTests\DriveBandTapeLayoutTests.cpp" />
+    <ClCompile Include="UiTests\StorageMenuTests.cpp" />
     <ClCompile Include="UiTests\MachineDevicePrefsTests.cpp" />
     <ClCompile Include="UiTests\ShellModalTickTests.cpp" />
     <ClCompile Include="UiTests\HardwarePageTests.cpp" />
@@ -1111,6 +1112,7 @@
     <ClCompile Include="Dxui\DxuiComboBoxItemEnabledTests.cpp" />
     <ClCompile Include="Dxui\DxuiComboBoxRichRowsTests.cpp" />
     <ClCompile Include="Dxui\DxuiComboBoxScrollTests.cpp" />
+    <ClCompile Include="Dxui\DxuiAccessKeysTests.cpp" />
     <ClCompile Include="Dxui\DxuiMenuBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiPanelTests.cpp" />
     <ClCompile Include="Dxui\DxuiPanZoomTests.cpp" />

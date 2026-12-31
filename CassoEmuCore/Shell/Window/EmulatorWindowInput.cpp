@@ -165,8 +165,7 @@ ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
         driveBarCounts = m_chrome->GetDriveBarFan().GetFan().GetEntryCounts();
     }
 
-    return ChromeFocusOrder (m_chrome->m_toolbar.GetEntryCount(), m_chrome->m_status.GetBar().GetEntryCount(), driveBarCounts,
-                             m_scene->GetExtraFocusOrder());
+    return ChromeFocusOrder (m_chrome->m_toolbar.GetEntryCount(), m_chrome->m_status.GetBar().GetEntryCount(), driveBarCounts);
 }
 
 
@@ -179,9 +178,10 @@ ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
 //
 //  The stop after `index`, wrapping at either end. A stop with nothing on
 //  screen is skipped: a bar entry that is in its See more menu, a drive the
-//  machine doesn't have, a drive that isn't drawn on the desk, a drive in a
-//  closed fan on the drive bar, and a recorder that isn't connected. A Disk II
-//  on the drive bar has its stop there.
+//  machine doesn't have, a drive in a closed fan on the drive bar, and a
+//  recorder that isn't connected. Drives drawn in 3D are skipped too, since
+//  the Storage menu has every drive's commands. A Disk II on the drive bar has
+//  its stop there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -201,14 +201,12 @@ int EmulatorShell::GetNextChromeFocusStop (int index, bool isForward) const
         int                toolbarEntry = order.GetToolbarEntry (stop);
         int                statusEntry  = order.GetStatusEntry  (stop);
         int                drive        = order.GetDrive        (stop);
-        int                extra        = order.GetExtra        (stop);
         DriveBarFan::Stop  onBar        = order.GetDriveBarStop (stop);
 
-        if ((toolbarEntry >= 0 && !m_chrome->m_toolbar.IsEntryShown (toolbarEntry))              ||
-            (statusEntry  >= 0 && !status.IsEntryShown (statusEntry))                            ||
-            (drive        >= 0 && (drive >= driveCount || m_chrome->IsDiskIiOnDriveBar (drive))) ||
-            (extra        >= 0 && !m_scene->CanFocusExtra (extra))                               ||
-            (onBar.IsValid()   && !fan.IsStopShown (onBar))                                      ||
+        if ((toolbarEntry >= 0 && !m_chrome->m_toolbar.IsEntryShown (toolbarEntry)) ||
+            (statusEntry  >= 0 && !status.IsEntryShown (statusEntry))               ||
+            (drive        >= 0 && !ChromeFocusOrder::CanFocusDrive (drive, driveCount, m_chrome->IsDiskIiOnDriveBar (drive), DeskSceneActive())) ||
+            (onBar.IsValid()   && !fan.IsStopShown (onBar))                         ||
             (order.IsTape (stop) && !hasTape))
         {
             canFocus[(size_t) stop] = false;
@@ -227,7 +225,7 @@ int EmulatorShell::GetNextChromeFocusStop (int index, bool isForward) const
 //  EmulatorShell::IsDriveRowFocused
 //
 //  Whether the keyboard focus is on a drive or the recorder, which raises the
-//  strip they slide up on. A hard disk on the desk doesn't slide.
+//  strip they slide up on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,7 +236,7 @@ bool EmulatorShell::IsDriveRowFocused() const
 
 
     return order.GetDrive (m_chromeFocusIndex) >= 0 || order.IsTape (m_chromeFocusIndex) ||
-           order.GetDriveBarStop (m_chromeFocusIndex).IsValid() || m_scene->IsExtraOnSlide (order.GetExtra (m_chromeFocusIndex));
+           order.GetDriveBarStop (m_chromeFocusIndex).IsValid();
 }
 
 
@@ -420,10 +418,6 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
         {
             m_disks->BrowseForDisk (m_disks->GetDriveChrome()[(size_t) order.GetDrive (index)].GetDrive());
         }
-        else if (order.GetExtra (index) >= 0)
-        {
-            m_scene->BrowseExtraDrive (order.GetExtra (index));
-        }
         else if (order.IsTape (index))
         {
             m_tapeDeck->HandleTapeClick (TapeDeckRegion::Name);
@@ -482,6 +476,8 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     POINT              pointer      = { x, y };
     bool               leftDown     = (wParam & MK_LBUTTON) != 0;
     bool               shellHandled = false;
+    bool               onFlyout     = false;
+    POINT              onCompass    = {};
     DriveWidget *      wpDrive      = nullptr;
     DriveWidget *      infoDrive    = nullptr;
     int64_t            nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -500,7 +496,10 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     // call is what keeps its hover highlight honest. Ahead of the drags
     // below because a press the compass took must never feed the orbit's
     // own anchor math as well.
-    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (x, y))
+    onFlyout  = !m_scene->m_sceneCompass.IsArmed() && m_chrome->m_status.GetBar().IsPointOnFlyout (x, y);
+    onCompass = onFlyout ? POINT { LONG_MIN / 2, LONG_MIN / 2 } : pointer;
+
+    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (onCompass.x, onCompass.y))
     {
         return DxuiMessageResult::Handled;
     }
@@ -1210,8 +1209,18 @@ DxuiMessageResult EmulatorShell::OnMouseWheel (WPARAM wParam, LPARAM lParam, boo
     bool    detent  = (delta % WHEEL_DELTA) == 0;
     float   notch   = 0.0f;
     float   factor  = 1.0f;
+    POINT   onFly   = pt;
 
 
+
+    // The volume flyout is drawn over the scene, so the wheel over it sets the
+    // volume and must not also zoom the desk.
+    if (!m_paddleCaptured && delta != 0 && m_hwnd != nullptr && ScreenToClient (m_hwnd, &onFly) &&
+        m_chrome->m_status.GetBar().OnToolbarWheel (onFly.x, onFly.y, horizontal ? 0.0f : (float) delta / (float) WHEEL_DELTA))
+    {
+        m_renderer->m_d3dRenderer.MarkRedrawNeeded();
+        return DxuiMessageResult::Handled;
+    }
 
     // Ctrl+wheel over the drive bar zooms the bar, in any theme, ahead of
     // the scene, which would otherwise take it as a zoom of the desk.
@@ -1583,7 +1592,9 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
         m_renderer->m_d3dRenderer.MarkRedrawNeeded();
     }
 
-    chromeTook = chromeTook || toolbarTook;
+    // Return on a press the toolbar took, as the release does: the volume
+    // flyout is drawn over the compass and the scene.
+    BAIL_OUT_IF (toolbarTook, S_OK);
 
     if (IsSwitchBarShown())
     {
@@ -2214,7 +2225,8 @@ DxuiMessageResult EmulatorShell::OnRButtonDown (WPARAM wParam, LPARAM lParam)
         PushPaddleButton (1, true);
         result = DxuiMessageResult::Handled;
     }
-    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen())
+    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen() &&
+             !m_chrome->m_status.GetBar().IsPointOnFlyout ((int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam)))
     {
         // Right-drag orbits the scene. Unconditionally on the scene -- unlike
         // the pan there is no widget interaction to share the button with,

@@ -1900,9 +1900,9 @@ void ShellDeskScene::SyncStripTapeLabels (const DeskSceneComposition            
 //
 //  ShellDeskScene::SyncFocusOutline
 //
-//  The scene draws the drives and the recorder, so no control paints a focus
-//  mark on them. A docked device is a flat widget, which paints its focus
-//  mark itself.
+//  The scene draws the recorder, so no control paints a focus mark on it. A
+//  docked device is a flat widget, which paints its focus mark itself. The
+//  scene's drives don't take focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1913,28 +1913,14 @@ void ShellDeskScene::SyncFocusOutline()
     const DeskSceneComposition &  comp    = onStrip ? m_stripComp : m_deskScene.Composition();
     ChromeFocusOrder              order   = m_shell.GetChromeFocusOrder();
     int                           stop    = m_shell.m_chromeFocusIndex;
-    int                           drive   = order.GetDrive (stop);
-    int                           extra   = order.GetExtra (stop);
     RECT                          rc      = {};
 
 
 
-    if (m_shell.DeskSceneActive() && (!stripOn || onStrip))
+    if (m_shell.DeskSceneActive() && (!stripOn || onStrip) &&
+        order.IsTape (stop) && comp.hasRecorder != 0 && m_shell.m_tapeDeck->IsRecorderOnDesk())
     {
-        if (drive >= 0 && drive < comp.driveCount)
-        {
-            rc = comp.driveRectPx[drive];
-        }
-        else if (order.IsTape (stop) && comp.hasRecorder != 0 && m_shell.m_tapeDeck->IsRecorderOnDesk())
-        {
-            rc = comp.recorderRectPx;
-        }
-    }
-
-    // The strip has no extra drives, so they are always in the desk's picture.
-    if (m_shell.DeskSceneActive() && m_deskScene.Composition().IsExtraShown (extra))
-    {
-        rc = m_deskScene.Composition().extraRectPx[extra];
+        rc = comp.recorderRectPx;
     }
 
     m_focusOutline.Layout     (rc, m_shell.m_scaler);
@@ -3688,7 +3674,7 @@ void ShellDeskScene::PlanDrives()
     monitor = hi[0] - lo[0];
 
     m_plannedDiskIiCount = CountDiskIiDrives();
-    drives               = DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), m_plannedDiskIiCount, m_shell.m_disks->HasDiskIicDrives());
+    drives               = GetMachineDrives();
     m_plannedDrives      = drives;
 
     // A compact theme's drive band has the Disk II widgets or the drive bar.
@@ -3754,8 +3740,7 @@ void ShellDeskScene::ReplanIfDrivesChanged()
 
 
     if (m_deskSceneReady &&
-        (diskIiCount != m_plannedDiskIiCount ||
-         DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), diskIiCount, m_shell.m_disks->HasDiskIicDrives()) != m_plannedDrives))
+        (diskIiCount != m_plannedDiskIiCount || GetMachineDrives() != m_plannedDrives))
     {
         PlanDrives();
 
@@ -4197,11 +4182,51 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::GetMachineDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DeskDrive> ShellDeskScene::GetMachineDrives() const
+{
+    return DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), CountDiskIiDrives(), m_shell.m_disks->HasDiskIicDrives());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::GetDriveTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
+{
+    std::wstring  title = GetModelTitle (drive);
+    int           count = 0;
+
+
+
+    for (const DeskDrive & other : GetMachineDrives())
+    {
+        count += (GetModelTitle (other) == title) ? 1 : 0;
+    }
+
+    return (count > 1) ? DriveLabel::AddAddress (title, drive) : title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::GetModelTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDeskScene::GetModelTitle (const DeskDrive & drive) const
 {
     std::wstring  title;
     uint32_t      blocks = (drive.model == DeskDriveModel::HardDisk20SC) ? GetDriveDiskBlocks (drive) : GetDriveCapacityBlocks (drive);
@@ -4484,113 +4509,6 @@ void ShellDeskScene::BrowseExtraDrive (int index)
     {
         BrowseDeskDrive (m_deskScene.GetExtraDrive (index));
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::GetExtraFocusOrder
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<int> ShellDeskScene::GetExtraFocusOrder() const
-{
-    std::vector<DeskDrive>  extras;
-
-
-
-    for (int i = 0; i < m_deskScene.GetExtraCount(); i++)
-    {
-        extras.push_back (m_deskScene.GetExtraDrive (i));
-    }
-
-    return GetExtraFocusOrder (extras);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::GetExtraFocusOrder
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<int> ShellDeskScene::GetExtraFocusOrder (const std::vector<DeskDrive> & extras)
-{
-    std::vector<int>  order (extras.size());
-
-
-
-    std::iota (order.begin(), order.end(), 0);
-
-    std::stable_partition (order.begin(), order.end(), [&extras] (int index)
-    {
-        return DeskDrivePlan::GetClass (extras[(size_t) index].model) == DeskDriveClass::Floppy;
-    });
-
-    return order;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::IsExtraOnSlide
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ShellDeskScene::IsExtraOnSlide (int index) const
-{
-    bool  isExtra = index >= 0 && index < m_deskScene.GetExtraCount();
-
-
-
-    return isExtra && m_shell.IsDeskSlideActive() &&
-           DeskDrivePlan::GetClass (m_deskScene.GetExtraDrive (index).model) == DeskDriveClass::Floppy;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::CanFocusExtra
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ShellDeskScene::CanFocusExtra (int index) const
-{
-    bool  isExtra = index >= 0 && index < m_deskScene.GetExtraCount() && m_shell.DeskSceneActive();
-
-
-
-    return isExtra && TakesImage (m_deskScene.GetExtraDrive (index)) &&
-           CanFocusExtra (IsExtraOnSlide (index), m_shell.m_renderer->GetD3D().IsFullscreen(), m_deskScene.Composition().IsExtraShown (index));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShellDeskScene::CanFocusExtra
-//
-//  Fullscreen draws the tube and the sliding drives alone.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ShellDeskScene::CanFocusExtra (bool isOnSlide, bool isFullscreen, bool isShown)
-{
-    return isOnSlide || (!isFullscreen && isShown);
 }
 
 

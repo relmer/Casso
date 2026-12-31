@@ -599,6 +599,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     m_chrome->m_mainMenu.SetDispatch ([this] (WORD commandId) { HandleCommand (commandId); });
 
+    // The Storage menu has a submenu for each drive, so its rows are built
+    // when it opens.
+    m_chrome->m_mainMenu.SetRowBuilder ((int) MainMenuId::Disk, [this] () { return BuildStorageMenuRows(); });
+
     // Command toolbar: its entries are the same command table the menu
     // reads, so a click dispatches through HandleCommand like a menu row;
     // the volume group drives the master output gain and persists in
