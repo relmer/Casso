@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 8    ; raw write, version 8
+        .byte 'C', 'M', 4, 9    ; raw write, version 9
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -576,19 +576,20 @@ rslotlo: asl a
         rts
 
 ; rquarter: the half track's phase and the next one's on, and a pause while
-; the arm settles between them; rqoff: both off, the upper one first, so the
-; arm ends on or just above the half track in curhalf (Capture.s, cpoff).
+; the arm settles between them; rqoff: both off, as a step down from the half
+; track above, so the arm settles on the half track in curhalf before the last
+; goes off. With both off at once, it ends a quarter track above.
 rquarter: jsr rqfirst
         lda p_PHASEON,x
         jsr rqsecond
         lda p_PHASEON,x
         lda #25
         jmp p_delayms
-rqoff:  jsr rqsecond
-        lda p_PHASEOFF,x
-        jsr rqfirst
-        lda p_PHASEOFF,x
-        rts
+rqoff:  ldx p_drive
+        lda p_curhalf-1,x
+        sta p_target
+        inc p_curhalf-1,x
+        jmp p_stepto
 rqfirst: ldx p_drive
         lda p_curhalf-1,x
         jmp rqphase
