@@ -39,6 +39,7 @@ public:
     bool                HasZ80            () const override;
     bool                IsZ80Exclusive    () const override;
     DebugProcessor      GetNextProcessor  () const override;
+    DebugProcessor      GetActiveProcessor() const override;
     Z80Registers        GetZ80Registers   () const override;
     void                SetZ80Registers   (const Z80Registers & registers) override;
     bool                TryPeekZ80        (Word address, Byte & value) const override { return m_view.TryPeekZ80 (address, value); }

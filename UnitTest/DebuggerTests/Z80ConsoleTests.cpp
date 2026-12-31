@@ -327,9 +327,12 @@ namespace DebuggerTests
 
         TEST_METHOD (AStopSelectsTheProcessorWithControl)
         {
-            Rig  rig;
+            Rig        rig;
+            StopEvent  other;
 
 
+
+            other.reason = StopReason::Watchpoint;
 
             rig.target.nextProcessor = DebugProcessor::Z80;
             rig.target.Stop (StopEvent());
@@ -339,15 +342,17 @@ namespace DebuggerTests
             rig.target.Stop (StopEvent());
             Assert::IsTrue (rig.session.GetProcessor() == DebugProcessor::M6502);
 
-            // With both running, a stop does not change the choice.
+            // With both running, only a pause changes the choice.
             rig.target.isZ80Exclusive = false;
             rig.target.nextProcessor  = DebugProcessor::Z80;
-            rig.target.Stop (StopEvent());
+            rig.target.Stop (other);
             Assert::IsTrue (rig.session.GetProcessor() == DebugProcessor::M6502);
 
-            rig.RunOk ("CPU Z80");
-            rig.target.nextProcessor  = DebugProcessor::M6502;
             rig.target.Stop (StopEvent());
+            Assert::IsTrue (rig.session.GetProcessor() == DebugProcessor::Z80);
+
+            rig.target.nextProcessor  = DebugProcessor::M6502;
+            rig.target.Stop (other);
             Assert::IsTrue (rig.session.GetProcessor() == DebugProcessor::Z80);
         }
 

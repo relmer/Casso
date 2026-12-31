@@ -170,7 +170,7 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
   - `GetNextProcessor`: the processor whose instruction the next step runs.
   - `IsZ80Exclusive`, true when the Z80 is an `ICoprocessor`'s.
   - `GetZ80Registers` and `SetZ80Registers`, over `IZ80DebugInfo`. `SetZ80Registers` reports the edit to history as `SetRegisters` does.
-- `DebugSession` has the current processor (FR-058). At each stop it is set to `GetNextProcessor` on an exclusive card. On a Premium SoftCard IIe it is set to the processor of the breakpoint or step that stopped the machine, and a pause doesn't change it. The `CPU` command and the window's control change it.
+- `DebugSession` has the current processor (FR-058). At each stop it is set to `GetNextProcessor` on an exclusive card. On a Premium SoftCard IIe it is set to the processor of the breakpoint or step that stopped the machine, and a pause sets it to the active processor: the Z80 while it runs, or the 6502 while the Z80 is stopped or waiting for it. The `CPU` command and the window's control change it.
 - `DebugCpuKind` gets `Z80`. `GetCpuKind` is the 6502's kind. The kind of the current processor is `DebugSession::GetCurrentCpuKind`.
 
 #### Z80 addresses
