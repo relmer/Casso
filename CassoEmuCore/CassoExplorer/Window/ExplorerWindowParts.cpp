@@ -117,7 +117,8 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .pickerMode       = pickerMode,
                  .pickerBar        = pickerBar,
                  .pickerSearch     = pickerSearch,
-                 .walkthroughs     = walkthroughs }
+                 .walkthroughs     = walkthroughs,
+                 .screenPopup      = screenPopup }
 {
 }
 
@@ -490,6 +491,7 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
     {
         listPane.HandlePicturesReady (wParam);
         preview.HandlePicturesReady();
+        screenPopup.Refresh();
 
         if (context.app.host != nullptr)
         {

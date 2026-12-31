@@ -29,6 +29,8 @@ public:
                                   std::string        & outContent) override;
     HRESULT WriteAllText         (const std::wstring & path,
                                   const std::string  & content) override;
+    HRESULT RunLocked            (const std::wstring             & path,
+                                  const std::function<HRESULT()> & work) override;
     bool    Exists               (const std::wstring & path) override;
     bool    DirectoryExists      (const std::wstring & path) override;
     HRESULT MakeDirectory        (const std::wstring & path) override;
@@ -55,7 +57,12 @@ public:
 
     static bool  IsBusyError (DWORD error);
 
+    //  Longer than a read and a replace that each wait kBusyRetryMs.
+    static constexpr DWORD  kLockTimeoutMs  = 3000;
+
 private:
+    static std::wstring  GetLockName (const std::wstring & path);
+
     static HRESULT  ListEntries (const std::wstring           & directory,
                                  bool                           includeHidden,
                                  std::vector<FileSystemEntry> & outEntries);

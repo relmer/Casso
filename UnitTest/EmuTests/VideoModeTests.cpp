@@ -609,8 +609,13 @@ public:
 
         hires.Render (nullptr, fb.data(), fbW, fbH);
 
-        // Blue = kNtscBlue (0xFF14CFFF in B8G8R8A8 byte layout)
-        Assert::AreEqual (0xFF14CFFFu, fb[0],
+        // Blue = kNtscBlue (0xFF14CFFF in B8G8R8A8 byte layout). The palette
+        // bit delays the byte by a half-dot, so the pixel covers fb[1..2].
+        Assert::AreEqual (0xFF000000u, fb[0],
+            L"Palette 1 shifts its pixel right by a half-dot");
+        Assert::AreEqual (0xFF14CFFFu, fb[1],
+            L"Single pixel palette 1 even col should be blue");
+        Assert::AreEqual (0xFF14CFFFu, fb[2],
             L"Single pixel palette 1 even col should be blue");
     }
 

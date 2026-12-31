@@ -143,6 +143,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Theme/DxuiLightTheme.h"
 #include "Theme/DxuiDarkTheme.h"
 #include "Theme/DxuiRowLook.h"
+#include "Widgets/DxuiAccessKeys.h"
 #include "Widgets/DxuiButton.h"
 #include "Widgets/DxuiCheckbox.h"
 #include "Widgets/DxuiCalendar.h"

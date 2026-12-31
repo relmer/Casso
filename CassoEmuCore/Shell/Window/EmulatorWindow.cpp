@@ -377,6 +377,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[0]);
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[1]);
     m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[2]);
+    m_host->GetRoot().Adopt (m_scene->m_focusOutline);
     m_host->GetRoot().Adopt (m_scene->m_sceneCompass);
     m_host->GetRoot().Adopt (m_scene->m_compassHint);
 
@@ -597,6 +598,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     }
 
     m_chrome->m_mainMenu.SetDispatch ([this] (WORD commandId) { HandleCommand (commandId); });
+
+    // The Storage menu has a submenu for each drive, so its rows are built
+    // when it opens.
+    m_chrome->m_mainMenu.SetRowBuilder ((int) MainMenuId::Disk, [this] () { return BuildStorageMenuRows(); });
 
     // Command toolbar: its entries are the same command table the menu
     // reads, so a click dispatches through HandleCommand like a menu row;

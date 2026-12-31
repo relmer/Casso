@@ -1466,8 +1466,8 @@ bool ExplorerPreviewManager::HandleWheel (const DxuiMouseEvent & ev)
 //  does, so the cursor over it is the I-beam, except over its scrollbars.
 //  The pane's bar beside a disk image's thumbnail is drawn over the view, so
 //  the bar is checked first. Over the thumbnail's platter, block map or file
-//  system infobar, which open the inspector on a click, the cursor is
-//  IDC_HAND.
+//  system infobar, which open the inspector on a click, and over its picture,
+//  which opens at 100%, the cursor is IDC_HAND.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1477,7 +1477,7 @@ LPCWSTR ExplorerPreviewManager::GetCursorForPoint (POINT clientPx) const
 
 
 
-    cursor = (cursor != nullptr) ? cursor : (m_thumbnail.IsShown() && (m_thumbnail.IsOverPlatter (clientPx) || m_thumbnail.IsOverVerdict (clientPx)) ? IDC_HAND : nullptr);
+    cursor = (cursor != nullptr) ? cursor : (m_thumbnail.IsShown() && (m_thumbnail.IsOverPlatter (clientPx) || m_thumbnail.IsOverVerdict (clientPx) || m_thumbnail.IsOverScreen (clientPx)) ? IDC_HAND : nullptr);
     cursor = (cursor != nullptr) ? cursor : m_text.GetCursorForPoint (clientPx);
     cursor = (cursor != nullptr) ? cursor : m_hex.GetCursorForPoint (clientPx);
     cursor = (cursor != nullptr) ? cursor : m_listing.GetCursorForPoint (clientPx);

@@ -43,6 +43,11 @@ struct MachineConfig;
 //        reads only. Any alias usage is rewritten to canonical
 //        `$cassoMachineVersion` before merge/persist.
 //
+//  Several running Cassos share the file:
+//      * A save reads the file again under IFileSystem::RunLocked and writes
+//        only the keys this store changed since it last loaded or saved them.
+//      * A save with nothing to change writes nothing.
+//
 //  All I/O is funnelled through `IFileSystem` — no direct file APIs.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -273,17 +278,47 @@ private:
                                       IFileSystem               & fs,
                                       bool                      & outFoundLegacy,
                                       std::vector<std::wstring> & outSkipped) const;
+    // What a save does with the global prefs it is passed.
+    enum class GlobalWrite
+    {
+        Changes,   // write the keys that differ from m_savedGlobal
+        Whole,     // replace the section
+    };
+
+    // A document to write, and the global section to compare the next save
+    // with once it is written.
+    struct CombinedJson
+    {
+        JsonValue  root;
+        JsonValue  global;
+        bool       hasChanges = false;
+    };
+
     // A null `prefs` preserves the on-disk global section instead of writing
     // one. A non-null `omitMachine` leaves that machine out of the document,
     // which is how Reset removes an entry the on-disk read-back would
     // otherwise carry straight back in.
     HRESULT      SaveCombinedJson    (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
-                                      const std::string     * omitMachine) const;
+                                      const std::string     * omitMachine,
+                                      GlobalWrite             write = GlobalWrite::Changes) const;
+    HRESULT      WriteCombinedJson   (const GlobalUserPrefs * prefs,
+                                      IFileSystem           & fs,
+                                      const std::string     * omitMachine,
+                                      GlobalWrite             write) const;
     HRESULT      BuildCombinedJson   (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine,
-                                      JsonValue             & outRoot) const;
+                                      GlobalWrite             write,
+                                      CombinedJson          & outDocument) const;
+    void         BuildGlobal         (const GlobalUserPrefs & prefs,
+                                      const JsonValue       * existing,
+                                      GlobalWrite             write,
+                                      CombinedJson          & outDocument,
+                                      JsonValue             & outGlobal) const;
+    JsonValue    BuildMachine        (const std::string     & machineName,
+                                      const JsonValue       & mine,
+                                      const JsonValue       * existing) const;
 
     // Moves an unreadable prefs file aside under a stamped name. The copy is
     // written before the original is removed, so a copy that did not land
@@ -296,6 +331,13 @@ private:
 
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
+
+    // The machine deltas and the global section as this store last loaded or
+    // saved them. A key that differs from these is one this store changed.
+    // m_savedGlobal is null until LoadAll or a save sets it, and every key
+    // then counts as changed, as does a machine missing from m_savedMachines.
+    mutable std::map<std::string, JsonValue>    m_savedMachines;
+    mutable JsonValue                           m_savedGlobal;
 
     // Whether this store has established what the document on disk holds,
     // either through LoadAll or through Load's first-touch read. The cache

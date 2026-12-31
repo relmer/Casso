@@ -82,6 +82,13 @@ public:
     // read-only state; all three are surfaced independently in the UI.
     std::array<bool, 2>  & GetUserWriteProtect () { return m_userWriteProtect; }
 
+    // Seeds fast floppy loading and the drives' write protection from the
+    // machine's saved $cassoUiPrefs block, before its disks are mounted. A key
+    // that is absent gets its default. On a machine switch a protected disk
+    // moves to the new machine, so its drive stays protected there even when
+    // that machine's saved setting is off.
+    void                   ApplyMachinePrefs   (const JsonValue & uiPrefs);
+
     // Records the user's per-drive write-protect preference and applies it to
     // the currently mounted image (if any) so the change takes effect
     // immediately. CPU thread.

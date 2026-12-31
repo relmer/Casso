@@ -35,29 +35,27 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },
     { 0,                            MainMenuId::Machine, nullptr,                   nullptr          },
     { IDM_VIEW_CONTROLLER_SETTINGS, MainMenuId::Machine, L"&Controller settings...", nullptr         },
-    { IDM_DISK_INSERT1,             MainMenuId::Disk,    L"&Insert drive 1...",     L"Ctrl+1"        },
-    { IDM_DISK_EJECT1,              MainMenuId::Disk,    L"Eject dri&ve 1",         L"Ctrl+Shift+1"  },
-    { IDM_DISK_WP1,                 MainMenuId::Disk,    L"&Write-protect disk 1",  nullptr          },
-    { IDM_DISK_SALVAGE1,            MainMenuId::Disk,    L"Sa&lvage readable sectors...", nullptr    },
-    { IDM_DISK_INSPECT1,            MainMenuId::Disk,    L"Inspect &disk 1...",     nullptr          },
-    { IDM_DISK_THUMBNAIL1,          MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail", nullptr },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
+    { IDM_DISK_INSERT1,             MainMenuId::Disk,    L"&Insert drive 1...",                     L"Ctrl+1",       false, true },
+    { IDM_DISK_EJECT1,              MainMenuId::Disk,    L"Eject dri&ve 1",                         L"Ctrl+Shift+1", false, true },
+    { IDM_DISK_WP1,                 MainMenuId::Disk,    L"&Write-protect disk 1",                  nullptr,         false, true },
+    { IDM_DISK_SALVAGE1,            MainMenuId::Disk,    L"Sa&lvage readable sectors...",           nullptr,         false, true },
+    { IDM_DISK_INSPECT1,            MainMenuId::Disk,    L"Inspect &disk 1...",                     nullptr,         false, true },
+    { IDM_DISK_THUMBNAIL1,          MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail", nullptr,         false, true },
+    { IDM_DISK_INSERT2,             MainMenuId::Disk,    L"I&nsert drive 2...",                     L"Ctrl+2",       false, true },
+    { IDM_DISK_EJECT2,              MainMenuId::Disk,    L"Eje&ct drive 2",                         L"Ctrl+Shift+2", false, true },
+    { IDM_DISK_WP2,                 MainMenuId::Disk,    L"Write-&protect disk 2",                  nullptr,         false, true },
+    { IDM_DISK_SALVAGE2,            MainMenuId::Disk,    L"Salvage readable sec&tors...",           nullptr,         false, true },
+    { IDM_DISK_INSPECT2,            MainMenuId::Disk,    L"Inspect dis&k 2...",                     nullptr,         false, true },
+    { IDM_DISK_THUMBNAIL2,          MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail", nullptr,         false, true },
+    { IDM_DISK_INSERT3,             MainMenuId::Disk,    L"In&sert drive 3...",                     L"Ctrl+3",       false, true },
+    { IDM_DISK_EJECT3,              MainMenuId::Disk,    L"Eject d&rive 3",                         L"Ctrl+Shift+3", false, true },
+    { IDM_DISK_WP3,                 MainMenuId::Disk,    L"&Write-protect disk 3",                  nullptr,         false, true },
+    { IDM_DISK_SALVAGE3,            MainMenuId::Disk,    L"Sa&lvage readable sectors...",           nullptr,         false, true },
+    { IDM_DISK_INSPECT3,            MainMenuId::Disk,    L"Inspect &disk 3...",                     nullptr,         false, true },
+    { IDM_DISK_THUMBNAIL3,          MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail", nullptr,         false, true },
     { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Attac&h a 3.5-inch drive", nullptr        },
     { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"&Attach a 5.25-inch drive", nullptr       },
     { IDM_STORAGE_DRIVE2,           MainMenuId::Disk,    L"Attac&h drive 2",        nullptr          },
-    { IDM_DISK_INSERT2,             MainMenuId::Disk,    L"I&nsert drive 2...",     L"Ctrl+2"        },
-    { IDM_DISK_EJECT2,              MainMenuId::Disk,    L"Eje&ct drive 2",         L"Ctrl+Shift+2"  },
-    { IDM_DISK_WP2,                 MainMenuId::Disk,    L"Write-&protect disk 2",  nullptr          },
-    { IDM_DISK_SALVAGE2,            MainMenuId::Disk,    L"Salvage readable sec&tors...", nullptr    },
-    { IDM_DISK_INSPECT2,            MainMenuId::Disk,    L"Inspect dis&k 2...",     nullptr          },
-    { IDM_DISK_THUMBNAIL2,          MainMenuId::Disk,    L"Save screenshot as disk 2's thum&bnail", nullptr },
-    { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_DISK_INSERT3,             MainMenuId::Disk,    L"In&sert drive 3...",     L"Ctrl+3"        },
-    { IDM_DISK_EJECT3,              MainMenuId::Disk,    L"Eject d&rive 3",         L"Ctrl+Shift+3"  },
-    { IDM_DISK_WP3,                 MainMenuId::Disk,    L"&Write-protect disk 3",  nullptr          },
-    { IDM_DISK_SALVAGE3,            MainMenuId::Disk,    L"Sa&lvage readable sectors...", nullptr    },
-    { IDM_DISK_INSPECT3,            MainMenuId::Disk,    L"Inspect &disk 3...",     nullptr          },
-    { IDM_DISK_THUMBNAIL3,          MainMenuId::Disk,    L"Save screenshot as disk 3's thu&mbnail", nullptr },
     { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
     { IDM_STORAGE_RECORDER,         MainMenuId::Disk,    L"Attach ca&ssette recorder", nullptr       },
     { IDM_TAPE_INSERT,              MainMenuId::Disk,    L"Insert t&ape...",        nullptr          },
@@ -69,19 +67,22 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
     { IDM_DISK_OPEN_CASSO_EXPLORER, MainMenuId::Disk,    L"Browse disks in Casso &Explorer...", nullptr },
     { IDM_VIEW_FULLSCREEN,          MainMenuId::View,    L"&Full screen",           L"Alt+Enter"     },
-    { IDM_VIEW_AUTOHIDE_DRIVES,     MainMenuId::View,    L"&Auto-hide drives",      nullptr,          true   },
-    { IDM_VIEW_FLOPPIES_ON_DESK,    MainMenuId::View,    L"Show f&loppy drives on the desk", nullptr     },
-    { IDM_VIEW_HARD_DISKS_ON_DESK,  MainMenuId::View,    L"Show &hard disks on the desk", nullptr        },
-    { IDM_VIEW_RECORDER_ON_DESK,    MainMenuId::View,    L"Show the &cassette recorder on the desk", nullptr },
-    { IDM_VIEW_FLOPPY_PAIR_BESIDE,  MainMenuId::View,    L"Show floppy drives beside the &monitor", nullptr },
-    { IDM_VIEW_DRIVE_STRIP,         MainMenuId::View,    L"Drive &strip",           L"F8"            },
-    { IDM_VIEW_STATUS_BAR,          MainMenuId::View,    L"Status &bar",            nullptr,          true   },
-    { IDM_VIEW_MONITOR_FRAME,       MainMenuId::View,    L"Hide mo&nitor frame",    nullptr          },
-    { IDM_VIEW_SWITCH_BAR,          MainMenuId::View,    L"Hide //c s&witch bar",   nullptr          },
     { IDM_VIEW_ZOOM_IN,             MainMenuId::View,    L"Zoom &in",               L"Ctrl++"        },
     { IDM_VIEW_ZOOM_OUT,            MainMenuId::View,    L"Zoom &out",              L"Ctrl+-"        },
     { IDM_VIEW_RESET_SIZE,          MainMenuId::View,    L"&Reset view",            L"Ctrl+0"        },
-    { IDM_VIEW_FRAME_RATE,          MainMenuId::View,    L"Frame &rate",            nullptr,          true   },
+    { 0,                            MainMenuId::View,    nullptr,                   nullptr          },
+    { IDM_VIEW_AUTOHIDE_DRIVES,     MainMenuId::View,    L"&Auto-hide drives",      nullptr,          true   },
+    { IDM_VIEW_DRIVE_STRIP,         MainMenuId::View,    L"Drive &strip",           L"F8"            },
+    { IDM_VIEW_FLOPPIES_ON_DESK,    MainMenuId::View,    L"Show f&loppy drives on the desk", nullptr     },
+    { IDM_VIEW_FLOPPY_PAIR_BESIDE,  MainMenuId::View,    L"Show floppy drives beside the &monitor", nullptr },
+    { IDM_VIEW_HARD_DISKS_ON_DESK,  MainMenuId::View,    L"Show &hard disks on the desk", nullptr        },
+    { IDM_VIEW_RECORDER_ON_DESK,    MainMenuId::View,    L"Show the &cassette recorder on the desk", nullptr },
+    { 0,                            MainMenuId::View,    nullptr,                   nullptr          },
+    { IDM_VIEW_MONITOR_FRAME,       MainMenuId::View,    L"Hide mo&nitor frame",    nullptr          },
+    { IDM_VIEW_SWITCH_BAR,          MainMenuId::View,    L"Hide //c s&witch bar",   nullptr          },
+    { IDM_VIEW_STATUS_BAR,          MainMenuId::View,    L"Status &bar",            nullptr,          true   },
+    { 0,                            MainMenuId::View,    nullptr,                   nullptr          },
+    { IDM_VIEW_FRAME_RATE,          MainMenuId::View,    L"Fram&e rate",            nullptr,          true   },
     { IDM_VIEW_SCENE_VIEW,          MainMenuId::View,    L"Scene &pose",            nullptr,          true   },
     { 0,                            MainMenuId::View,    nullptr,                   nullptr          },
     { IDM_VIEW_SETTINGS,            MainMenuId::View,    L"Se&ttings...",           L"Ctrl+,"        },
@@ -1307,6 +1308,13 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         topItem.label = GetMenuName ((MainMenuId) m);
 
+        if ((MainMenuId) m == MainMenuId::Disk)
+        {
+            topItem.submenu = BuildStorageItems ({}, false);
+            items.push_back (std::move (topItem));
+            continue;
+        }
+
         for (const EmulatorMenuEntry & e : s_kMenuEntries)
         {
             if (e.menu != (MainMenuId) m)
@@ -1326,6 +1334,56 @@ std::vector<DxuiMenuBarItem> EmulatorCommands::BuildMenuItems() const
 
         items.push_back (std::move (topItem));
     }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::BuildStorageItems
+//
+//  A drive's access key is the digit its title ends with, the drive number or
+//  SCSI ID, when no earlier drive has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorCommands::BuildStorageItems (std::vector<StorageDriveMenu> drives, bool isDrive2Attached) const
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    for (StorageDriveMenu & drive : drives)
+    {
+        std::shared_ptr<DxuiCommand>  parent = std::make_shared<DxuiCommand>();
+
+        parent->label = drive.title;
+
+        if (!drive.title.empty() && iswdigit (drive.title.back()))
+        {
+            parent->label.insert (drive.title.size() - 1, 1, L'&');
+        }
+
+        items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (drive.rows)));
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    for (const EmulatorMenuEntry & e : s_kMenuEntries)
+    {
+        if (e.menu != MainMenuId::Disk || e.isInDriveMenu || (e.commandId == IDM_STORAGE_DRIVE2 && isDrive2Attached))
+        {
+            continue;
+        }
+
+        items.push_back (IsSeparator (e) ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (Find (e.commandId)));
+    }
+
+    DxuiAccessKeys::MakeUnique (items);
 
     return items;
 }

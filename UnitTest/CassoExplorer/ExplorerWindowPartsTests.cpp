@@ -555,6 +555,45 @@ public:
 
 
 
+    //  A delete that fails or is canceled watches the folder again.
+    TEST_METHOD (DeletingAFolder_ClosesTheWatchesInsideItUntilItReturns)
+    {
+        Rig                        rig;
+        std::wstring               subId    = TreeModel::MakeFolderId (true, L"C:\\Disks\\Sub");
+        std::vector<std::wstring>  during;
+        auto                       isInside = [] (const std::wstring & path) { return path.starts_with (L"c:\\disks\\sub"); };
+
+
+
+        AssertSucceeded (rig.fs.WriteAllText (L"C:\\Disks\\Sub\\Deeper\\Deepest\\note.txt", "x"));
+        rig.Open();
+        rig.parts->folderSync.StartWatch();
+        rig.browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
+        rig.browser.GetTreeModel().SetDirectoryProbe ([] (const std::wstring &) { return true; });
+        rig.browser.GetTreeModel().InvalidateAll();
+        rig.parts->treePane.RefreshTree();
+        rig.parts->treePane.ExpandNode (TreeModel::kCassoRootId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks"));
+        rig.parts->treePane.ExpandNode (subId);
+        rig.parts->treePane.ExpandNode (TreeModel::MakeFolderId (true, L"C:\\Disks\\Sub\\Deeper"));
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+        rig.parts->folderSync.UpdateWatchedFolders();
+
+        Assert::AreEqual ((ptrdiff_t) 2, std::count_if (rig.watcher.watched.begin(), rig.watcher.watched.end(), isInside), L"Both open folders are watched");
+
+        rig.verbs->onRecycle = [&] () { during = rig.watcher.watched; };
+        rig.browser.GetSelection().SetSelectedRows ({ 0 });
+        rig.parts->deletion.DeleteSelected();
+
+        Assert::AreEqual ((size_t) 1, rig.verbs->recycled.size());
+        Assert::IsFalse  (during.empty(), L"The parent is watched during the delete");
+        Assert::IsTrue   (std::none_of (during.begin(), during.end(), isInside), L"No folder inside is watched during the delete");
+        Assert::AreEqual ((ptrdiff_t) 2, std::count_if (rig.watcher.watched.begin(), rig.watcher.watched.end(), isInside), L"Both are watched again");
+    }
+
+
+
     TEST_METHOD (TreeSelect_MarksAnImageThatDoesNotOpen)
     {
         Rig                   rig;

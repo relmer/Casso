@@ -795,6 +795,8 @@
     <ClCompile Include="CassoExplorer\PreviewStepsTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewViewChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerPreviewPaneTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerMenuKeyTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerScreenPopupTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerWindowPartsTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerCommandsTests.cpp" />
     <ClCompile Include="CassoExplorer\ActionsGoToTests.cpp" />
@@ -901,6 +903,7 @@
     <ClCompile Include="CassoExplorer\ExplorerMenuEndTests.cpp" />
     <ClCompile Include="CassoExplorer\FullSendDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\KrunchMapTests.cpp" />
+    <ClCompile Include="CassoExplorer\SearchJobsTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchQueryTests.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesTests.cpp" />
     <ClCompile Include="CassoExplorer\WozDetailsTests.cpp" />
@@ -1034,6 +1037,7 @@
     <ClCompile Include="Casso\ClipboardSeamTests.cpp" />
     <ClCompile Include="Casso\MenuPredicatesTests.cpp" />
     <ClCompile Include="UiTests\UserConfigStoreTests.cpp" />
+    <ClCompile Include="UiTests\SharedPrefsTests.cpp" />
     <ClCompile Include="UiTests\MachineInputPrefsTests.cpp" />
     <ClCompile Include="UiTests\FileBrowseModelTests.cpp" />
     <ClCompile Include="UiTests\GlobalUserPrefsTests.cpp" />
@@ -1058,6 +1062,7 @@
     <ClCompile Include="UpdateTests\ZipArchiveTests.cpp" />
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
+    <ClCompile Include="UiTests\ShellWindowTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />
     <ClCompile Include="Dxui\DxuiRadioGroupTests.cpp" />
@@ -1114,7 +1119,11 @@
     <ClCompile Include="UiTests\ColorUtilTests.cpp" />
     <ClCompile Include="EmuTests\CreateDiskChoicesTests.cpp" />
     <ClCompile Include="UiTests\HardwareTreeTests.cpp" />
+    <ClCompile Include="UiTests\ChromeFocusOrderTests.cpp" />
+    <ClCompile Include="UiTests\CrashDumpsTests.cpp" />
     <ClCompile Include="UiTests\DriveBandTapeLayoutTests.cpp" />
+    <ClCompile Include="UiTests\StorageMenuTests.cpp" />
+    <ClCompile Include="UiTests\MachineDevicePrefsTests.cpp" />
     <ClCompile Include="UiTests\ShellModalTickTests.cpp" />
     <ClCompile Include="UiTests\HardwarePageTests.cpp" />
     <ClCompile Include="UiTests\JoyportSwitchViewTests.cpp" />
@@ -1148,6 +1157,7 @@
     <ClCompile Include="UiTests\HitTesterTests.cpp" />
     <ClCompile Include="UiTests\AnimationSyncTests.cpp" />
     <ClCompile Include="Dxui\DxuiLayerFlushTests.cpp" />
+    <ClCompile Include="Dxui\DxuiOcclusionTests.cpp" />
     <ClCompile Include="Dxui\DxuiPainterTests.cpp" />
     <ClCompile Include="Dxui\DxuiCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiFrameRateTests.cpp" />
@@ -1179,6 +1189,7 @@
     <ClCompile Include="Dxui\DxuiComboBoxRichRowsTests.cpp" />
     <ClCompile Include="Dxui\DxuiComboBoxScrollTests.cpp" />
     <ClCompile Include="Dxui\DxuiContextMenuRoutingTests.cpp" />
+    <ClCompile Include="Dxui\DxuiAccessKeysTests.cpp" />
     <ClCompile Include="Dxui\DxuiMenuBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiPanelTests.cpp" />
     <ClCompile Include="Dxui\DxuiPanZoomTests.cpp" />

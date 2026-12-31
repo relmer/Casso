@@ -15,6 +15,7 @@
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Ui/PrinterFocusOrder.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
@@ -101,16 +102,29 @@ void EmulatorShell::SetChromeFocusIndex (int index)
 //  EmulatorShell::UpdateChromeFocusVisuals
 //
 //  Push the current ring index into the MainMenu (focused-closed menu title),
-//  the joystick-mode button, and the two drive widgets so exactly one of them
-//  paints a focus ring.
+//  the two bars, the drive widgets, the flat recorder and the desk scene's
+//  outline so exactly one of them paints a focus ring.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::UpdateChromeFocusVisuals()
 {
-    int  index = m_chromeFocusIndex;
+    int                index = m_chromeFocusIndex;
+    ChromeFocusOrder   order = GetChromeFocusOrder();
+    DriveBarFan::Stop  onBar = order.GetDriveBarStop (index);
+    int                drive = order.GetDrive (index);
 
 
+
+    m_chrome->SetDriveBarFocus (onBar);
+
+    // A Disk II on the drive bar is drawn by its widget there.
+    if (onBar.IsValid() && !onBar.isArrow)
+    {
+        const DeskDrive  & barDrive = m_chrome->GetDriveBarFan().GetFan().GetDrive (onBar.driveClass, onBar.entry);
+
+        drive = DeskDrivePlan::IsMainDiskII (barDrive) ? barDrive.drive : -1;
+    }
 
     if (index >= s_kChromeFocusMenuFirst && index <= s_kChromeFocusMenuLast)
     {
@@ -121,13 +135,134 @@ void EmulatorShell::UpdateChromeFocusVisuals()
         m_chrome->m_mainMenu.ClearFocus();
     }
 
-    m_chrome->m_toolbar.SetFocusIndex ((index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast)
-                                           ? index - s_kChromeFocusToolbarFirst : -1);
-    m_chrome->m_status.GetBar().SetFocusIndex ((index >= s_kChromeFocusStatusFirst && index <= s_kChromeFocusStatusLast)
-                                                   ? index - s_kChromeFocusStatusFirst : -1);
+    m_chrome->m_toolbar.SetFocusIndex         (order.GetToolbarEntry (index));
+    m_chrome->m_status.GetBar().SetFocusIndex (order.GetStatusEntry (index));
 
-    m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
-    m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
+    m_disks->GetDriveChrome()[0].SetFocused (drive == 0);
+    m_disks->GetDriveChrome()[1].SetFocused (drive == 1);
+    m_tapeDeck->GetWidget().SetFocused      (order.IsTape (index));
+    m_scene->SyncFocusOutline();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetChromeFocusOrder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChromeFocusOrder EmulatorShell::GetChromeFocusOrder() const
+{
+    std::vector<int>  driveBarCounts;
+
+
+
+    if (m_scene->AreDrivesOnBar())
+    {
+        driveBarCounts = m_chrome->GetDriveBarFan().GetFan().GetEntryCounts();
+    }
+
+    return ChromeFocusOrder (m_chrome->m_toolbar.GetEntryCount(), m_chrome->m_status.GetBar().GetEntryCount(), driveBarCounts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetNextChromeFocusStop
+//
+//  The stop after `index`, wrapping at either end. A stop with nothing on
+//  screen is skipped: a bar entry that is in its See more menu, a drive the
+//  machine doesn't have, a drive in a closed fan on the drive bar, and a
+//  recorder that isn't connected. Drives drawn in 3D are skipped too, since
+//  the Storage menu has every drive's commands. A Disk II on the drive bar has
+//  its stop there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int EmulatorShell::GetNextChromeFocusStop (int index, bool isForward) const
+{
+    ChromeFocusOrder     order      = GetChromeFocusOrder();
+    int                  driveCount = m_scene->CountDiskIiDrives();
+    bool                 hasTape    = m_tapeDeck->IsTapeRecorderShown();
+    const DxuiToolbar  & status     = m_chrome->m_status.GetBar();
+    const DriveBarFan  & fan        = m_chrome->GetDriveBarFan().GetFan();
+    std::vector<bool>    canFocus ((size_t) order.GetCount(), true);
+
+
+
+    for (int stop = 0; stop < order.GetCount(); stop++)
+    {
+        int                toolbarEntry = order.GetToolbarEntry (stop);
+        int                statusEntry  = order.GetStatusEntry  (stop);
+        int                drive        = order.GetDrive        (stop);
+        DriveBarFan::Stop  onBar        = order.GetDriveBarStop (stop);
+
+        if ((toolbarEntry >= 0 && !m_chrome->m_toolbar.IsEntryShown (toolbarEntry)) ||
+            (statusEntry  >= 0 && !status.IsEntryShown (statusEntry))               ||
+            (drive        >= 0 && !ChromeFocusOrder::CanFocusDrive (drive, driveCount, m_chrome->IsDiskIiOnDriveBar (drive), DeskSceneActive())) ||
+            (onBar.IsValid()   && !fan.IsStopShown (onBar))                         ||
+            (order.IsTape (stop) && !hasTape))
+        {
+            canFocus[(size_t) stop] = false;
+        }
+    }
+
+    return PrinterFocusOrder::GetNext (canFocus, order.GetCount(), index, isForward, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsDriveRowFocused
+//
+//  Whether the keyboard focus is on a drive or the recorder, which raises the
+//  strip they slide up on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsDriveRowFocused() const
+{
+    ChromeFocusOrder  order = GetChromeFocusOrder();
+
+
+
+    return order.GetDrive (m_chromeFocusIndex) >= 0 || order.IsTape (m_chromeFocusIndex) ||
+           order.GetDriveBarStop (m_chromeFocusIndex).IsValid();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::MoveFocusOffClosedFan
+//
+//  The pointer opened another class's fan, which closed the one with the
+//  focus. The focus moves to the arrow of the closed one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::MoveFocusOffClosedFan()
+{
+    ChromeFocusOrder   order = GetChromeFocusOrder();
+    DriveBarFan::Stop  onBar = order.GetDriveBarStop (m_chromeFocusIndex);
+
+
+
+    if (onBar.IsValid() && !onBar.isArrow && !m_chrome->GetDriveBarFan().GetFan().IsStopShown (onBar))
+    {
+        SetChromeFocusIndex (order.FindDriveBarStop ({ onBar.driveClass, -1, true }));
+    }
 }
 
 
@@ -139,25 +274,28 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 //  EmulatorShell::HandleChromeFocusKey
 //
 //  Own every keydown while the chrome keyboard-focus ring is active. Tab /
-//  Shift+Tab traverse the whole ring (menu titles -> drives, wrapping);
+//  Shift+Tab traverse the whole ring (see ChromeFocusOrder);
 //  Left/Right move among the menu titles; Enter/Space/Down open a dropdown
-//  or activate the focused drive; the Menu key and Shift+F10 open the
-//  focused drive's menu; Esc/F10 turn the ring off. When
-//  a dropdown is open, keys delegate to MainMenu and the index is reconciled
+//  or activate the focused drive or recorder; the Menu key and Shift+F10 open
+//  the focused drive's menu; Up/Down move through a class's drives on the drive
+//  bar, opening its fan, which Esc closes; Esc/F10 exits the ring. When a
+//  dropdown is open, keys delegate to MainMenu and the index is reconciled
 //  with whatever the menu did. Always consumes the key.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
 {
-    bool  shift       = (GetKeyState (VK_SHIFT) & 0x8000) != 0;
-    int   dir         = shift ? -1 : 1;
-    int   index       = m_chromeFocusIndex;
-    bool  exitVk      = (vk == VK_ESCAPE || vk == VK_F10);
-    bool  menuIsOpen  = m_chrome->m_mainMenu.IsOpen();
-    bool  onMenuTitle = index >= s_kChromeFocusMenuFirst && index <= s_kChromeFocusMenuLast;
-    bool  onToolbar   = index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast;
-    bool  onStatus    = index >= s_kChromeFocusStatusFirst  && index <= s_kChromeFocusStatusLast;
+    ChromeFocusOrder   order       = GetChromeFocusOrder();
+    bool               shift       = (GetKeyState (VK_SHIFT) & 0x8000) != 0;
+    int                index       = m_chromeFocusIndex;
+    bool               exitVk      = (vk == VK_ESCAPE || vk == VK_F10);
+    bool               menuIsOpen  = m_chrome->m_mainMenu.IsOpen();
+    bool               onMenuTitle = order.GetMenu (index) >= 0;
+    bool               onToolbar   = order.GetToolbarEntry (index) >= 0;
+    bool               onStatus    = order.GetStatusEntry  (index) >= 0;
+    DriveBarFan::Stop  onBar       = order.GetDriveBarStop (index);
+    int                fanClass    = m_chrome->GetDriveBarFan().GetFan().GetKeyboardClass();
 
 
 
@@ -210,13 +348,20 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     {
         // The menu has the keys until it closes.
     }
+
+    // Escape closes the fan that the keyboard opened, and the focus moves to
+    // the arrow that opens it again.
+    else if (vk == VK_ESCAPE && onBar.IsValid() && fanClass >= 0)
+    {
+        SetChromeFocusIndex (order.FindDriveBarStop ({ fanClass, -1, true }));
+    }
     else if (exitVk)
     {
         SetChromeFocusIndex (s_kChromeFocusNone);
     }
     else if (vk == VK_TAB)
     {
-        SetChromeFocusIndex ((index + dir + s_kChromeFocusCount) % s_kChromeFocusCount);
+        SetChromeFocusIndex (GetNextChromeFocusStop (index, !shift));
     }
 
     // A menu title is focused with its dropdown closed. Left/Right wrap within
@@ -248,25 +393,42 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
         m_chrome->m_status.GetBar().ActivateFocused();
     }
 
-    // A toolbar entry or a drive widget is focused. Left/Right walk the whole
+    // The fans open upward, so Up opens one from its widget or its arrow.
+    else if (onBar.IsValid() && (vk == VK_UP || (onBar.isArrow && (vk == VK_RETURN || vk == VK_SPACE))))
+    {
+        SetChromeFocusIndex (order.GetStopAbove (index));
+    }
+    else if (onBar.IsValid() && vk == VK_DOWN)
+    {
+        SetChromeFocusIndex (order.GetStopBelow (index));
+    }
+
+    // The drive moves to its class's widget, and the focus goes with it.
+    else if (onBar.IsValid() && (vk == VK_RETURN || vk == VK_SPACE))
+    {
+        m_chrome->ActivateDriveBarEntry (onBar.driveClass, onBar.entry);
+        SetChromeFocusIndex (order.FindDriveBarStop ({ onBar.driveClass, 0, false }));
+    }
+
+    // A bar entry, a drive or the recorder is focused. Left/Right walk the whole
     // ring so horizontal arrows feel natural along the strips.
     else if (vk == VK_LEFT)
     {
-        SetChromeFocusIndex ((index - 1 + s_kChromeFocusCount) % s_kChromeFocusCount);
+        SetChromeFocusIndex (GetNextChromeFocusStop (index, false));
     }
     else if (vk == VK_RIGHT)
     {
-        SetChromeFocusIndex ((index + 1) % s_kChromeFocusCount);
+        SetChromeFocusIndex (GetNextChromeFocusStop (index, true));
     }
     else if (vk == VK_RETURN || vk == VK_SPACE)
     {
-        if (index == s_kChromeFocusDrive0)
+        if (order.GetDrive (index) >= 0)
         {
-            m_disks->BrowseForDisk (m_disks->GetDriveChrome()[0].GetDrive());
+            m_disks->BrowseForDisk (m_disks->GetDriveChrome()[(size_t) order.GetDrive (index)].GetDrive());
         }
-        else if (index == s_kChromeFocusDrive1)
+        else if (order.IsTape (index))
         {
-            m_disks->BrowseForDisk (m_disks->GetDriveChrome()[1].GetDrive());
+            m_tapeDeck->HandleTapeClick (TapeDeckRegion::Name);
         }
     }
 
@@ -322,6 +484,8 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     POINT              pointer      = { x, y };
     bool               leftDown     = (wParam & MK_LBUTTON) != 0;
     bool               shellHandled = false;
+    bool               onFlyout     = false;
+    POINT              onCompass    = {};
     DriveWidget *      wpDrive      = nullptr;
     DriveWidget *      infoDrive    = nullptr;
     int64_t            nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -340,7 +504,10 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     // call is what keeps its hover highlight honest. Ahead of the drags
     // below because a press the compass took must never feed the orbit's
     // own anchor math as well.
-    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (x, y))
+    onFlyout  = !m_scene->m_sceneCompass.IsArmed() && m_chrome->m_status.GetBar().IsPointOnFlyout (x, y);
+    onCompass = onFlyout ? POINT { LONG_MIN / 2, LONG_MIN / 2 } : pointer;
+
+    if (!m_paddleCaptured && m_scene->m_sceneCompass.OnPointerMove (onCompass.x, onCompass.y))
     {
         return DxuiMessageResult::Handled;
     }
@@ -481,6 +648,7 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
     // pointer moves off it and its panel.
     if (m_chrome->UpdateDriveBarHover (pointer))
     {
+        MoveFocusOffClosedFan();
         m_renderer->m_d3dRenderer.MarkRedrawNeeded();
     }
 
@@ -1049,8 +1217,18 @@ DxuiMessageResult EmulatorShell::OnMouseWheel (WPARAM wParam, LPARAM lParam, boo
     bool    detent  = (delta % WHEEL_DELTA) == 0;
     float   notch   = 0.0f;
     float   factor  = 1.0f;
+    POINT   onFly   = pt;
 
 
+
+    // The volume flyout is drawn over the scene, so the wheel over it sets the
+    // volume and must not also zoom the desk.
+    if (!m_paddleCaptured && delta != 0 && m_hwnd != nullptr && ScreenToClient (m_hwnd, &onFly) &&
+        m_chrome->m_status.GetBar().OnToolbarWheel (onFly.x, onFly.y, horizontal ? 0.0f : (float) delta / (float) WHEEL_DELTA))
+    {
+        m_renderer->m_d3dRenderer.MarkRedrawNeeded();
+        return DxuiMessageResult::Handled;
+    }
 
     // Ctrl+wheel over the drive bar zooms the bar, in any theme, ahead of
     // the scene, which would otherwise take it as a zoom of the desk.
@@ -1422,7 +1600,9 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
         m_renderer->m_d3dRenderer.MarkRedrawNeeded();
     }
 
-    chromeTook = chromeTook || toolbarTook;
+    // Return on a press the toolbar took, as the release does: the volume
+    // flyout is drawn over the compass and the scene.
+    BAIL_OUT_IF (toolbarTook, S_OK);
 
     if (IsSwitchBarShown())
     {
@@ -2053,7 +2233,8 @@ DxuiMessageResult EmulatorShell::OnRButtonDown (WPARAM wParam, LPARAM lParam)
         PushPaddleButton (1, true);
         result = DxuiMessageResult::Handled;
     }
-    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen())
+    else if (DeskSceneActive() && !m_renderer->m_d3dRenderer.IsFullscreen() &&
+             !m_chrome->m_status.GetBar().IsPointOnFlyout ((int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam)))
     {
         // Right-drag orbits the scene. Unconditionally on the scene -- unlike
         // the pan there is no widget interaction to share the button with,

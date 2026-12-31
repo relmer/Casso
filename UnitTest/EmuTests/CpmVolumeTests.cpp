@@ -560,6 +560,48 @@ public:
 
 
 
+    //  A data disk formatted with no room set aside for the system. Its last
+    //  file continues from track 34 to track 0.
+    TEST_METHOD (ADataDisksFilesContinueOntoTheBootTracks)
+    {
+        std::vector<Byte>  image = BuildSample();
+        std::vector<Byte>  past  = BuildSample();
+        std::vector<Byte>  edited;
+        FilePayload        payload;
+        VolumeListing      listing;
+
+        Assert::IsFalse (CpmVolume::HasFilesOnBootTracks (image));
+
+        PutEntry  (image, 5, 0, "LAST    COM", 0, 24, { 127, 128, 139 });
+        FillBlock (image, 127, 7);
+        FillBlock (image, 128, 9);
+        FillBlock (image, 139, 11);
+
+        Assert::IsTrue  (CpmVolume::IsFound (image), L"No entry is damaged");
+        Assert::IsTrue  (CpmVolume::HasFilesOnBootTracks (image));
+        Assert::IsFalse (CpmVolume::HasSystemTracks (image), L"A file isn't a system");
+        Assert::IsFalse (CpmVolume (image).IsReadOnly());
+
+        AssertSucceeded (CpmVolume (image).Read (FilePath::Parse ("LAST.COM"), payload));
+        Assert::AreEqual (3 * kBlockBytes, payload.bytes.size());
+        Assert::AreEqual ((int) 7,  (int) payload.bytes[0]);
+        Assert::AreEqual ((int) 9,  (int) payload.bytes[kBlockBytes]);
+        Assert::AreEqual ((int) 11, (int) payload.bytes[2 * kBlockBytes]);
+
+        AssertSucceeded (CpmVolume (image).Enumerate (listing));
+        Assert::IsTrue (listing.damage.empty());
+
+        //  A new file isn't written over the last one.
+        AssertSucceeded (CpmVolume (image).Write (FilePath::Parse ("NEW.COM"), MakePayload (4000, 0), edited));
+        AssertSucceeded (CpmVolume (edited).Read (FilePath::Parse ("LAST.COM"), payload));
+        Assert::AreEqual ((int) 9, (int) payload.bytes[kBlockBytes]);
+
+        PutEntry (past, 5, 0, "LAST    COM", 0, 8, { 140 });
+        Assert::IsFalse (CpmVolume::IsFound (past), L"Block 140 is past the end of the disk");
+    }
+
+
+
     TEST_METHOD (ReadOfAMissingFileFails)
     {
         std::vector<Byte>  image = BuildSample();

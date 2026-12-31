@@ -98,6 +98,7 @@ public:
 
     bool  Dragging  () const { return m_armed && m_dragging; }
     bool  IsHovered () const { return m_hover != Part::None; }
+    bool  IsArmed   () const { return m_armed; }
 
     //
     //  IDxuiControl.

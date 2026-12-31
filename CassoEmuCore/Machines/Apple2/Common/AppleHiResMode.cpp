@@ -97,20 +97,24 @@ Byte AppleHiResMode::ReadScreenByte (const Byte * videoRam, Word addr) const
 //
 //  Render
 //
-//  Rasterizes the hi-res screen. Which decode runs depends on the monitor:
-//  a color monitor gets NTSC artifact color at 280 pixels, a monochrome one
-//  gets the 560 half-dot stream. They are separate decodes because artifact
-//  color is what a color monitor MAKES from the dots -- tinting it cannot
-//  recover the dots, and a monochrome monitor never saw the color at all.
+//  Rasterizes the hi-res screen. Both monitors are driven by the same 560
+//  half-dot stream, and the decode applied to it depends on the monitor: a
+//  color monitor gets NTSC artifact color, a monochrome one gets the
+//  half-dots themselves. The two are separate decodes because artifact
+//  color is produced by a color monitor FROM the dots -- tinting it cannot
+//  recover the dots, and no color is present on a monochrome monitor.
 //
-//  The description below is the color path.
+//  THREE PASSES per scanline. A hi-res pixel's color depends on its
+//  NEIGHBORS -- the Apple II produced color by exploiting NTSC chroma
+//  aliasing, so an isolated dot is colored while adjacent dots read as
+//  white. What lies to the right is unavailable within a single pass, so
+//  pass 1 decodes the whole line's pixels and palette bits, pass 2 places
+//  them in the half-dot stream, and pass 3 decodes that stream.
 //
-//  TWO PASSES per scanline, and the split is what makes artifact color
-//  possible. A hi-res pixel's color depends on its NEIGHBORS -- the Apple II
-//  produced color by exploiting NTSC chroma aliasing, so an isolated dot is
-//  colored while adjacent dots read as white. A single pass cannot know what
-//  is to the right yet, so pass 1 decodes the whole line's pixels and palette
-//  bits and pass 2 colors them with both neighbors in hand.
+//  The color decode must run on half-dots rather than on pixels: the
+//  palette bit's half-dot shift determines whether two lit pixels either
+//  side of a byte seam overlap, touch, or are separated by a gap, which in
+//  turn determines their color.
 //
 //  Bit 7 of each byte is a PALETTE selector, not pixel data -- it shifts that
 //  byte's seven pixels by half a dot and swaps the color pair. Which is why
@@ -133,8 +137,14 @@ void AppleHiResMode::Render (
     int          fbWidth,
     int          fbHeight)
 {
-    static constexpr int kPixelsPerScanline   = 280;
-    static constexpr int kHalfDotsPerScanline = 560;
+    // kPhaseBit is the color-number bit for each subcarrier phase, by
+    // half-dot position mod 4. Hi-res runs one half-dot behind double
+    // hi-res's color clock, so this is the DHR rotation shifted by one: an
+    // unshifted even pixel spans phases 0-1 and decodes as violet (3).
+    static constexpr int kPixelsPerScanline            = 280;
+    static constexpr int kHalfDotsPerScanline          = 560;
+    static constexpr int kHalfDotsPerPeriod            = 4;
+    static constexpr int kPhaseBit[kHalfDotsPerPeriod] = { 1, 2, 4, 8 };
 
 
 
@@ -147,8 +157,6 @@ void AppleHiResMode::Render (
     uint32_t  color         = 0;
     int       fbX           = 0;
     int       fbY           = 0;
-    bool      leftOn        = false;
-    bool      rightOn       = false;
 
 
 
@@ -173,48 +181,48 @@ void AppleHiResMode::Render (
 
         fbY = scanline * 2;
 
+        // Pass 2: the 560 half-dot stream, which both monitors decode.
+        //
+        // The shift register clocks 7 pixels per byte, and the palette bit
+        // DELAYS that byte's output by one half-dot -- the physical cause of
+        // the color pair swap. No color is present on a monochrome monitor,
+        // so the shift itself is visible there: a byte with bit 7 set paints
+        // half a dot right of its neighbor. That is real horizontal detail,
+        // and it exists only at 560.
+        //
+        // Each pixel occupies two adjacent half-dots. Runs are OR-ed in
+        // rather than assigned, because a shifted byte butting against an
+        // unshifted one makes the two overlap by a half-dot -- the hardware
+        // lights that slot, so the later byte must not clear what the
+        // earlier one lit.
+        for (fbX = 0; fbX < kHalfDotsPerScanline; fbX++)
+        {
+            halfDots[fbX] = false;
+        }
+
+        for (int x = 0; x < kPixelsPerScanline; x++)
+        {
+            if (!pixels[x])
+            {
+                continue;
+            }
+
+            int slot = x * 2 + (palettes[x] ? 1 : 0);
+
+            if (slot < kHalfDotsPerScanline)
+            {
+                halfDots[slot] = true;
+            }
+
+            if (slot + 1 < kHalfDotsPerScanline)
+            {
+                halfDots[slot + 1] = true;
+            }
+        }
+
         if (m_monochrome)
         {
-            // Pass 2, monochrome: the 560 half-dot stream itself.
-            //
-            // The shift register clocks 7 pixels per byte, and the palette
-            // bit DELAYS that byte's output by one half-dot -- which is the
-            // physical cause of the color pair swap the color decode models
-            // as a palette. A monochrome monitor has no color to swap, so
-            // what it shows instead is the shift: a byte with bit 7 set
-            // paints half a dot to the right of where its neighbor would.
-            // That is real horizontal detail, and it only exists at 560.
-            //
-            // Each pixel occupies two adjacent half-dots. Runs are OR-ed in
-            // rather than assigned, because a shifted byte butting against
-            // an unshifted one makes the two overlap by a half-dot -- the
-            // hardware lights that slot, so the later byte must not clear
-            // what the earlier one lit.
-            for (fbX = 0; fbX < kHalfDotsPerScanline; fbX++)
-            {
-                halfDots[fbX] = false;
-            }
-
-            for (int x = 0; x < kPixelsPerScanline; x++)
-            {
-                if (!pixels[x])
-                {
-                    continue;
-                }
-
-                int slot = x * 2 + (palettes[x] ? 1 : 0);
-
-                if (slot < kHalfDotsPerScanline)
-                {
-                    halfDots[slot] = true;
-                }
-
-                if (slot + 1 < kHalfDotsPerScanline)
-                {
-                    halfDots[slot + 1] = true;
-                }
-            }
-
+            // Pass 3, monochrome: one half-dot, one pixel.
             for (fbX = 0; fbX < kHalfDotsPerScanline; fbX++)
             {
                 color = halfDots[fbX] ? kNtscWhite : kNtscBlack;
@@ -229,45 +237,53 @@ void AppleHiResMode::Render (
             continue;
         }
 
-        // Pass 2, color: determine artifact color for each pixel
-        for (int x = 0; x < 280; x++)
+        // Pass 3, color: artifact color from runs of lit half-dots.
+        //
+        // Four half-dots span one period of the color subcarrier. A run of
+        // four or more lit half-dots spans a whole lit period, which has no
+        // chroma and is therefore white. A shorter run is colored by the
+        // phases it covers: each half-dot contributes the bit for its
+        // position mod 4, and the sum indexes the machine's 16 colors. An
+        // isolated pixel spans two phases and lands on the familiar four --
+        // violet, green, blue, orange -- and the three-half-dot run where a
+        // shifted byte overlaps an unshifted one lands on a brighter color
+        // between them.
+        //
+        // A dark half-dot is black, and a run is white end to end rather
+        // than fringed. Both are deliberate idealizations for legibility.
+        for (fbX = 0; fbX < kHalfDotsPerScanline; )
         {
-            if (!pixels[x])
+            int runEnd    = fbX;
+            int phaseBits = 0;
+
+            while (runEnd < kHalfDotsPerScanline && halfDots[runEnd])
             {
-                color = kNtscBlack;
+                phaseBits |= kPhaseBit[runEnd % kHalfDotsPerPeriod];
+                runEnd++;
+            }
+
+            if (runEnd == fbX)
+            {
+                color  = kNtscBlack;
+                runEnd = fbX + 1;
+            }
+            else if (runEnd - fbX >= kHalfDotsPerPeriod)
+            {
+                color = kNtscWhite;
             }
             else
             {
-                leftOn  = (x > 0)   && pixels[x - 1];
-                rightOn = (x < 279) && pixels[x + 1];
-
-                if (leftOn || rightOn)
-                {
-                    color = kNtscWhite;
-                }
-                else
-                {
-                    // Isolated pixel — artifact color
-                    bool evenCol = (x % 2) == 0;
-
-                    if (!palettes[x])
-                    {
-                        color = evenCol ? kNtscViolet : kNtscGreen;
-                    }
-                    else
-                    {
-                        color = evenCol ? kNtscBlue : kNtscOrange;
-                    }
-                }
+                color = kAppleColors[phaseBits];
             }
 
-            // Write 2x2 pixels to framebuffer (560x384 from 280x192)
-            fbX = x * 2;
-
-            framebuffer[fbY       * fbWidth + fbX]     = color;
-            framebuffer[fbY       * fbWidth + fbX + 1] = color;
-            framebuffer[(fbY + 1) * fbWidth + fbX]     = color;
-            framebuffer[(fbY + 1) * fbWidth + fbX + 1] = color;
+            for (; fbX < runEnd; fbX++)
+            {
+                if (fbX < fbWidth && fbY + 1 < fbHeight)
+                {
+                    framebuffer[fbY       * fbWidth + fbX] = color;
+                    framebuffer[(fbY + 1) * fbWidth + fbX] = color;
+                }
+            }
         }
     }
 }

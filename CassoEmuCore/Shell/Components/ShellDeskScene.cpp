@@ -1819,6 +1819,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
     }
 
     SyncStripTapeLabels (comp, onStrip, fullNames);
+    SyncFocusOutline();
 
     if (inScene)
     {
@@ -1889,6 +1890,41 @@ void ShellDeskScene::SyncStripTapeLabels (const DeskSceneComposition            
         m_stripTapeLabel[i].Layout         (rc, m_shell.m_scaler);
         m_stripTapeLabel[i].SetVisible     (!name.empty() && !IsBelowStripArea (rc, onStrip));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::SyncFocusOutline
+//
+//  The scene draws the recorder, so no control paints a focus mark on it. A
+//  docked device is a flat widget, which paints its focus mark itself. The
+//  scene's drives don't take focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::SyncFocusOutline()
+{
+    bool                          stripOn = m_shell.AreDrivesOnStrip();
+    bool                          onStrip = stripOn && m_stripRectPx.bottom > m_stripRectPx.top;
+    const DeskSceneComposition &  comp    = onStrip ? m_stripComp : m_deskScene.Composition();
+    ChromeFocusOrder              order   = m_shell.GetChromeFocusOrder();
+    int                           stop    = m_shell.m_chromeFocusIndex;
+    RECT                          rc      = {};
+
+
+
+    if (m_shell.DeskSceneActive() && (!stripOn || onStrip) &&
+        order.IsTape (stop) && comp.hasRecorder != 0 && m_shell.m_tapeDeck->IsRecorderOnDesk())
+    {
+        rc = comp.recorderRectPx;
+    }
+
+    m_focusOutline.Layout     (rc, m_shell.m_scaler);
+    m_focusOutline.SetVisible (!IsRectEmpty (&rc));
 }
 
 
@@ -3638,7 +3674,7 @@ void ShellDeskScene::PlanDrives()
     monitor = hi[0] - lo[0];
 
     m_plannedDiskIiCount = CountDiskIiDrives();
-    drives               = DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), m_plannedDiskIiCount, m_shell.m_disks->HasDiskIicDrives());
+    drives               = GetMachineDrives();
     m_plannedDrives      = drives;
 
     // A compact theme's drive band has the Disk II widgets or the drive bar.
@@ -3704,8 +3740,7 @@ void ShellDeskScene::ReplanIfDrivesChanged()
 
 
     if (m_deskSceneReady &&
-        (diskIiCount != m_plannedDiskIiCount ||
-         DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), diskIiCount, m_shell.m_disks->HasDiskIicDrives()) != m_plannedDrives))
+        (diskIiCount != m_plannedDiskIiCount || GetMachineDrives() != m_plannedDrives))
     {
         PlanDrives();
 
@@ -4147,11 +4182,51 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::GetMachineDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DeskDrive> ShellDeskScene::GetMachineDrives() const
+{
+    return DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), CountDiskIiDrives(), m_shell.m_disks->HasDiskIicDrives());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::GetDriveTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
+{
+    std::wstring  title = GetModelTitle (drive);
+    int           count = 0;
+
+
+
+    for (const DeskDrive & other : GetMachineDrives())
+    {
+        count += (GetModelTitle (other) == title) ? 1 : 0;
+    }
+
+    return (count > 1) ? DriveLabel::AddAddress (title, drive) : title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::GetModelTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDeskScene::GetModelTitle (const DeskDrive & drive) const
 {
     std::wstring  title;
     uint32_t      blocks = (drive.model == DeskDriveModel::HardDisk20SC) ? GetDriveDiskBlocks (drive) : GetDriveCapacityBlocks (drive);

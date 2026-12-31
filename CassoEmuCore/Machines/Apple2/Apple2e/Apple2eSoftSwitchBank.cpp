@@ -147,6 +147,30 @@ Byte Apple2eSoftSwitchBank::ReadStatusRegister (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StrobePaddleTimers
+//
+//  Starts each axis's timer at its staged position. A timer that is running
+//  isn't restarted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eSoftSwitchBank::StrobePaddleTimers()
+{
+    if (m_cpuCycleSource != nullptr)
+    {
+        for (int axis = 0; axis < s_knPaddleAxisCount; axis++)
+        {
+            m_paddleTimers.Strobe (axis, m_paddlePosition[axis].load (memory_order_acquire), *m_cpuCycleSource);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadPaddle
 //
 //  Models the //e 558 one-shot: after a $C070 strobe each axis holds bit 7
@@ -161,19 +185,11 @@ Byte Apple2eSoftSwitchBank::ReadStatusRegister (Word address)
 
 Byte Apple2eSoftSwitchBank::ReadPaddle (Word address) const
 {
-    int       axis    = static_cast<int> (address - s_kwPaddle0Address);
-    Byte      pos     = m_paddlePosition[axis].load (memory_order_acquire);
-    uint64_t  elapsed = UINT64_MAX;
-    Byte      value   = 0;
+    int   axis      = static_cast<int> (address - s_kwPaddle0Address);
+    bool  isRunning = m_cpuCycleSource != nullptr && m_paddleTimers.IsRunning (axis, *m_cpuCycleSource);
+    Byte  value     = isRunning ? s_knPaddleTiming : 0x00;
 
 
-
-    if (m_cpuCycleSource != nullptr)
-    {
-        elapsed = *m_cpuCycleSource - m_paddleTriggerCycle;
-    }
-
-    value = (elapsed < static_cast<uint64_t> (pos) * s_knPaddleCyclesPerUnit) ? s_knPaddleTiming : 0x00;
 
     if (m_joyport != nullptr && m_joyport->IsDrivingPaddles())
     {
@@ -324,10 +340,10 @@ Byte Apple2eSoftSwitchBank::Read (Word address)
     else if ((address & 0xFFF0) == s_kwPaddleTimerStrobe)
     {
         // $C070-$C07F (PTRIG): the paddle-timer trigger is only partially
-        // decoded -- ANY access across the whole $C07x page strobes it. Latch
-        // the current CPU cycle so subsequent $C064-$C067 reads measure the
-        // resistor-capacitor countdown.
-        m_paddleTriggerCycle = (m_cpuCycleSource != nullptr) ? *m_cpuCycleSource : 0;
+        // decoded -- ANY access across the whole $C07x page strobes it. The
+        // $C064-$C067 reads that follow measure the resistor-capacitor
+        // countdown.
+        StrobePaddleTimers();
 
         if (m_mouse != nullptr)
         {
@@ -599,8 +615,8 @@ void Apple2eSoftSwitchBank::Write (Word address, Byte value)
 //  take, so the first event after a reset is emitted rather than suppressed as
 //  a duplicate of whatever was current before it.
 //
-//  The trigger cycle is cleared so a PREAD started before the reset cannot
-//  complete against a stale timestamp and report an arbitrary position.
+//  The paddle timers stop, so a PREAD started before the reset cannot complete
+//  against a stale timestamp and report an arbitrary position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -618,7 +634,7 @@ void Apple2eSoftSwitchBank::Reset()
         m_romBank->ResetRomBank();
     }
 
-    m_paddleTriggerCycle = 0;
+    m_paddleTimers.Reset();
 
     for (int & last : m_lastEmittedPaddle)
     {

@@ -249,6 +249,88 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetLockName
+//
+//  A path is longer than a mutex name can be, and has backslashes, which a
+//  mutex name can't. So the name is an FNV-1a hash of the path in lower case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Win32FileSystem::GetLockName (const std::wstring & path)
+{
+    constexpr uint64_t  kFnvOffset = 14695981039346656037ull;
+    constexpr uint64_t  kFnvPrime  = 1099511628211ull;
+
+
+
+    uint64_t  hash = kFnvOffset;
+
+
+
+    for (wchar_t ch : path)
+    {
+        hash ^= (uint64_t) towlower (ch == L'/' ? L'\\' : ch);
+        hash *= kFnvPrime;
+    }
+
+    return std::format (L"Local\\Casso-File-{:016x}", hash);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunLocked
+//
+//  Uses a mutex, so the lock is released when its process ends, and one thread
+//  can take it twice. An abandoned mutex is as good as a free one here, since
+//  WriteAllText replaces a file whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::RunLocked (
+    const std::wstring             & path,
+    const std::function<HRESULT()> & work)
+{
+    HRESULT  hr       = S_OK;
+    HANDLE   lock     = nullptr;
+    DWORD    waited   = WAIT_FAILED;
+    bool     isLocked = false;
+
+
+
+    lock = CreateMutexW (nullptr, FALSE, GetLockName (path).c_str());
+    CWR (lock != nullptr);
+
+    waited   = WaitForSingleObject (lock, kLockTimeoutMs);
+    isLocked = waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED;
+    CBREx (isLocked, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+    hr = work();
+    CHR (hr);
+
+Error:
+    if (isLocked)
+    {
+        ReleaseMutex (lock);
+    }
+
+    if (lock != nullptr)
+    {
+        CloseHandle (lock);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Exists
 //
 ////////////////////////////////////////////////////////////////////////////////

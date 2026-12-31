@@ -216,6 +216,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     std::string            carryDisk1;
     std::string            carryDisk2;
     const JsonValue *      inputUiPrefs      = nullptr;
+    JsonValue              noUiPrefs (std::vector<std::pair<std::string, JsonValue>> {});
 
 
 
@@ -417,6 +418,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     m_shell.AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
     m_shell.ApplyDefaultPointerForMachine();
 
+    // While the disks are in the drives, so a protected one stays protected.
+    m_shell.m_disks->ApplyMachinePrefs (inputUiPrefs != nullptr ? *inputUiPrefs : noUiPrefs);
+
     // Auto-flush every dirty disk before tearing down the previous
     // machine so user writes survive the machine switch.
     {
@@ -501,21 +505,15 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         m_shell.ApplyJoyportToMachine();
     }
 
+    // The drive sounds, the tape settings and the //c case switches, as at
+    // startup. The build created new disk-audio sources with no samples in
+    // them, and applying the saved mechanism loads the samples.
+    m_shell.ApplyMachineDevicePrefs (inputUiPrefs);
+
     // The new devices hold none of the game-port state the mixer wrote to the
     // old ones, and a write refused while the rebuild held the lock is still
     // pending. Both are delivered by this, on the UI thread.
     m_shell.m_gamePortMixer.NotifyMachineRebuilt();
-
-    // The build unregistered the old disk-audio sources and created new
-    // ones. They are registered with the mixer but hold no sample data yet
-    // -- SetMechanism is what triggers LoadSamples on each registered
-    // source. Without this re-poke, the new machine's drive plays in eerie
-    // silence (FR-009).
-    {
-        std::wstring  currentMechanism = m_shell.m_audio->GetDriveMixer().GetMechanism();
-        HRESULT       hrMech           = m_shell.m_audio->GetDriveMixer().SetMechanism (currentMechanism);
-        IGNORE_RETURN_VALUE (hrMech, S_OK);
-    }
 
     m_shell.m_window->UpdateWindowTitle();
 

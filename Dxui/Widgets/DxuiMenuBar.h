@@ -32,6 +32,8 @@ class DxuiHwndSource;
 //      * Alt+letter routes to the menu whose `&X` mnemonic matches.
 //      * Left / Right swap the active menu while one is open.
 //      * Up / Down move the highlight inside the open menu.
+//      * Right or Enter on a submenu's row opens the submenu. Left or Escape
+//        closes the innermost open submenu.
 //      * Escape dismisses the menu and returns focus to the bar.
 //      * Clicking outside the open menu dismisses it; clicking the same
 //        title that opened it dismisses it.
@@ -61,6 +63,10 @@ struct DxuiMenuBarItem
     std::wstring                     label;
     wchar_t                          altLetter = 0;
     std::vector<DxuiPopupMenuItem>   submenu;
+
+    //  Builds the rows each time the menu opens, for a menu whose rows depend
+    //  on what the host has at the time. Without it, `submenu` is fixed.
+    std::function<std::vector<DxuiPopupMenuItem>()>  buildRows;
 };
 
 
@@ -72,6 +78,7 @@ public:
     ~DxuiMenuBar () override;
 
     void  SetItems          (std::vector<DxuiMenuBarItem> items);
+    void  SetRowBuilder     (int menuIndex, std::function<std::vector<DxuiPopupMenuItem>()> buildRows);
     void  SetPopupHost      (DxuiHwndSource * host);
     void  SetStripColors    (uint32_t stripArgb,
                              uint32_t hoverArgb,
@@ -189,13 +196,10 @@ private:
     bool  HasMenu           (int menuIndex) const { return menuIndex >= 0 && menuIndex < (int) m_items.size(); }
     bool  HasTitleRect      (int menuIndex) const { return menuIndex >= 0 && menuIndex < (int) m_titleRects.size(); }
 
-    bool  ActivateMnemonicRow (wchar_t ch);
-    void  ShowOpenMenu        ();
-
-    int                        HitTitleIndex      (int x, int y) const;
-    int                        GetVisibleRowCount (int menuIndex) const;
-    int                        ToRowIndex         (int itemIndex) const;
-    const DxuiPopupMenuItem  * GetEntryAt         (int menuIndex, int rowIndex) const;
+    void  ShowOpenMenu      ();
+    bool  CanDispatchRow    (int itemIndex) const;
+    int   HitTitleIndex     (int x, int y) const;
+    int   ToRowIndex        (int itemIndex) const;
 
     static bool  ShouldShowMnemonicCues (bool openedByKeyboard);
 

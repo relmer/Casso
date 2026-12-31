@@ -301,6 +301,13 @@ public:
     void  HighlightFirst   ()                     { SetHover (FindFirstSelectable()); }
     void  ActivateRow      (int index)            { Commit (index); }
 
+    //  Acts on the first enabled row of the innermost open menu whose access
+    //  key is `ch`: opens its submenu or dispatches it. False without one.
+    bool  ActivateMnemonic     (wchar_t ch);
+
+    //  Whether the innermost open menu's highlight is on a submenu's row.
+    bool  IsSubmenuHighlighted () const;
+
     //  A pointer move inside the hosted popup, in popup-local pixels.
     void  MovePopupPointerForTest (POINT localPx) { OnPopupMove (localPx); }
 

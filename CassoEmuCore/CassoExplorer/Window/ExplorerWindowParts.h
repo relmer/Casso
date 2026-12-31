@@ -29,6 +29,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerThemes.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
@@ -151,4 +152,5 @@ struct ExplorerWindowParts
     ExplorerPickerBar                       pickerBar        { context };
     ExplorerPickerSearch                    pickerSearch     { context };
     ExplorerWalkthroughs                    walkthroughs     { context };
+    ExplorerScreenPopup                     screenPopup      { context };
 };

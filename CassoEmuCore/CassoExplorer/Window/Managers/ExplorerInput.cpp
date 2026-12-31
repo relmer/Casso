@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/FocusRing.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerScreenPopup.h"
 #include "CassoExplorer/CassoExplorerCommands.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
@@ -604,6 +605,13 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    //  The wheel zooms the open popup wherever the pointer is.
+    if (ev.kind == DxuiMouseEventKind::Wheel && !ev.wheelHorizontal && m_context.screenPopup.IsOpen())
+    {
+        m_context.screenPopup.ZoomBy (ev.wheelDelta);
+        return true;
+    }
+
     //  Ctrl with the wheel over the preview zooms it, as in a browser. Over a
     //  map, the map zooms instead.
     if (ev.kind == DxuiMouseEventKind::Wheel && ev.ctrl && !ev.wheelHorizontal
@@ -772,6 +780,63 @@ LPCWSTR ExplorerInput::GetCursorForPoint (POINT clientPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerInput::TryToolbarMenuKey
+//
+//  Keys go to an open drop-down on any of the toolbars before the focused
+//  pane, since a click on a toolbar button doesn't move the focus. The
+//  window's shortcuts, Tab and the Alt keys are passed over.
+//
+//  Characters are dropped while a menu is open. So is the one a Space sends
+//  after it closes the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::TryToolbarMenuKey (const DxuiKeyEvent & ev)
+{
+    DxuiToolbar  * open    = nullptr;
+    bool           isTaken = false;
+
+
+
+    for (DxuiToolbar * bar : { &m_context.toolbars.GetCommandBar(), &m_context.toolbars.GetNavToolbar(), &m_context.preview.GetToolbar() })
+    {
+        open = (open == nullptr && bar->OwnsKeyboard()) ? bar : open;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Char)
+    {
+        isTaken          = open != nullptr || (m_dropsMenuSpace && ev.vk == L' ');
+        m_dropsMenuSpace = false;
+
+        return isTaken;
+    }
+
+    if (ev.kind != DxuiKeyEventKind::Down)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = false;
+
+    if (open == nullptr || ev.alt || ev.vk == VK_TAB || CassoExplorerCommands::TranslateKey (ev.vk, ev.ctrl, ev.alt, ev.shift) != 0)
+    {
+        return false;
+    }
+
+    m_dropsMenuSpace = ev.vk == VK_SPACE;
+    isTaken          = open->HandleKey (ev.vk);
+
+    m_context.window.Invalidate();
+
+    return isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerInput::HandleKey
 //
 //  Command keys first, then the menu bar's mnemonics and its open dropdown,
@@ -822,6 +887,18 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     if (m_context.rename.IsRenaming())
     {
         m_context.rename.HandleRenameKey (ev);
+        return true;
+    }
+
+    if (TryToolbarMenuKey (ev))
+    {
+        return true;
+    }
+
+    //  Space on a disk image opens its screen at 100%, and the open popup has
+    //  the keys that close it.
+    if (m_context.screenPopup.HandleKey (ev))
+    {
         return true;
     }
 

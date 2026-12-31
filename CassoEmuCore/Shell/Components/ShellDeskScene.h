@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Tape/TapeDeck.h"
+#include "Ui/Chrome/FocusOutline.h"
 #include "Ui/Scene/DeskScene.h"
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneHitTester.h"
@@ -77,6 +78,10 @@ public:
     // The Disk II drives the machine has, on the desk or not.
     int   CountDiskIiDrives () const;
 
+    // Every drive the machine has, on the desk or not, in the desk plan's
+    // order.
+    std::vector<DeskDrive>  GetMachineDrives () const;
+
     // Whether the desk plan puts any of the machine's drives on the drive
     // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
@@ -101,6 +106,7 @@ public:
     static bool  IsSecondDiskII     (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
+
     void         BrowseDeskDrive    (const DeskDrive & drive);
 
     // The image in a 3.5-inch drive or a hard disk, or an empty string; the
@@ -125,8 +131,9 @@ public:
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, with a hard
-    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    // A drive's name, as its right-click menu is headed and its submenu of the
+    // Storage menu is labeled, with a hard drive's size, and Disk II drive
+    // `drive` (0 or 1) as the desk plans it.
     std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
@@ -340,6 +347,10 @@ public:
     float  GetSceneLabelScrollPx  (int drive, int64_t nowMs);
     bool   SyncRecorderKeys       (int64_t nowMs);
     void   SyncSceneTapeLabel     ();
+
+    // Puts the keyboard focus outline around the drive or recorder that has
+    // the focus, where the scene draws it.
+    void   SyncFocusOutline       ();
     bool   GetRecorderLabelAnchor (const DeskSceneComposition & comp, int key, float anchor[3]);
     void    SyncStripTapeLabels    (const DeskSceneComposition & comp, bool onStrip,
                                     const std::array<std::wstring, s_kSceneLabelCount> & names);
@@ -434,6 +445,10 @@ public:
                    "every baked label the shell makes needs a slot in the scene");
 
 private:
+    //  GetDriveTitle without the slot and drive that are added when two
+    //  drives have the same title.
+    std::wstring  GetModelTitle (const DeskDrive & drive) const;
+
     EmulatorShell  & m_shell;
 
     bool  m_sceneOrbitMoved = false;
@@ -505,6 +520,8 @@ private:
     // chrome. A control of its own because the glyph needs the icon font and
     // a label has one face. On the desk the icon is baked with the names.
     std::array<DxuiShadowedText, 2>  m_sceneDriveInfoIcon;
+
+    FocusOutline                     m_focusOutline;
 
     // The recorder's tape name, counter and key name on the fullscreen strip,
     // chrome there for the same reason the strip's drive names are.

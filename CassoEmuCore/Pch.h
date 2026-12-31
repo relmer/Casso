@@ -59,6 +59,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cmath>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>

@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
@@ -374,12 +375,13 @@ bool ExplorerRename::ResolveTakenName (const std::wstring & path, std::wstring &
 
 void ExplorerRename::EndRename (bool commit)
 {
-    HRESULT       hr      = S_OK;
-    int           row     = m_renameRow;
-    std::wstring  newName = m_renameBox->GetText() + ((m_renameRow >= 0) ? m_renameHiddenExtension : std::wstring());
-    std::wstring  oldName;
-    std::wstring  path;
-    std::wstring  treeId  = m_renameTreeId;
+    HRESULT           hr      = S_OK;
+    int               row     = m_renameRow;
+    std::wstring      newName = m_renameBox->GetText() + ((m_renameRow >= 0) ? m_renameHiddenExtension : std::wstring());
+    std::wstring      oldName;
+    std::wstring      path;
+    std::wstring      treeId  = m_renameTreeId;
+    FolderWatchPause  pause;
 
 
 
@@ -397,7 +399,11 @@ void ExplorerRename::EndRename (bool commit)
 
         if (commit && !path.empty() && !newName.empty() && newName != oldName && ResolveTakenName (path, newName))
         {
+            pause.Start ({ path });
+
             hr = m_context.shellVerbs.RenameItem (m_context.window.GetHwnd(), path, newName);
+
+            pause.Stop();
 
             if (SUCCEEDED (hr))
             {
@@ -432,7 +438,11 @@ void ExplorerRename::EndRename (bool commit)
 
         if (!path.empty())
         {
+            pause.Start ({ path });
+
             hr = m_context.shellVerbs.RenameItem (m_context.window.GetHwnd(), path, newName);
+
+            pause.Stop();
 
             if (SUCCEEDED (hr))
             {

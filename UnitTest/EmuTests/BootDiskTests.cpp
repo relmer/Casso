@@ -1000,7 +1000,7 @@ public:
     // Golden hash over all 256 rendered color fields, captured from the
     // first deterministic run. Any change to NtscColorTable, the hi-res
     // scanline walk, or the framebuffer pixel layout moves it.
-    static constexpr uint64_t  kSweepRenderHash     = 0xD883834A016C9325ULL;
+    static constexpr uint64_t  kSweepRenderHash     = 0xE2406118340F8325ULL;
 
     static constexpr const char *  kSweepOneLiner =
         "HGR : FOR J=0 TO 255 : POKE 228,J : HPLOT 0,0 : CALL -3082 : NEXT";

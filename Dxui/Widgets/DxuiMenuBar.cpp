@@ -163,6 +163,26 @@ void DxuiMenuBar::SetItems (std::vector<DxuiMenuBarItem> items)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiMenuBar::SetRowBuilder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::SetRowBuilder (int menuIndex, std::function<std::vector<DxuiPopupMenuItem>()> buildRows)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (HasMenu (menuIndex))
+    {
+        m_items[(size_t) menuIndex].buildRows = std::move (buildRows);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiMenuBar::SetPopupHost
 //
 //  Wires the menu bar to a popup-hosting `DxuiHwndSource`. When set, an
@@ -486,8 +506,14 @@ void DxuiMenuBar::ShowOpenMenu()
 {
     RECT                 anchor = {};
     IDxuiTextRenderer &  text   = (m_textRendererForMeasure != nullptr) ? *m_textRendererForMeasure : m_nullText;
+    DxuiMenuBarItem   &  item   = m_items[(size_t) m_openIndex];
 
 
+
+    if (item.buildRows)
+    {
+        item.submenu = item.buildRows();
+    }
 
     if (HasTitleRect (m_openIndex))
     {
@@ -495,7 +521,7 @@ void DxuiMenuBar::ShowOpenMenu()
     }
 
     m_dropdown.SetShowMnemonicCues (ShouldShowMnemonicCues (m_openedByKeyboard));
-    m_dropdown.ShowUnder (anchor, m_items[(size_t) m_openIndex].submenu, text, m_hostClient);
+    m_dropdown.ShowUnder (anchor, item.submenu, text, m_hostClient);
 
     if (m_dropdown.IsVisible())
     {
@@ -696,40 +722,47 @@ bool DxuiMenuBar::HandleAltKey (wchar_t ch)
 //  Keyboard navigation while a menu is open. Returns true if the key was
 //  consumed.
 //
-//      Escape / F10      dismiss
-//      Left  / Shift+Tab swap to previous menu
-//      Right / Tab       swap to next menu
-//      Up   / Down       move highlight within the open menu
-//      Enter / Space     dispatch the highlighted entry
-//      A-Z               mnemonic activation within the open menu
+//      F10               dismiss
+//      Escape            close the innermost submenu, or dismiss
+//      Left              close the innermost submenu, or swap to previous menu
+//      Right             open the highlighted submenu, or swap to next menu
+//      Shift+Tab / Tab   swap to previous / next menu
+//      Up   / Down       move highlight within the innermost open menu
+//      Enter / Space     dispatch the highlighted entry, or open its submenu
+//      A-Z, 0-9          mnemonic activation within the innermost open menu
 //
-//  Up and Down go to the popup menu, which owns the skip-and-wrap rule.
-//  Enter stays here: a highlighted row that cannot dispatch leaves the key
-//  UNCONSUMED and the menu open, exactly as before, which the popup's own
-//  key handling would not report.
+//  Up and Down go to the popup menu, which has the skip-and-wrap rule, and
+//  so does every key that opens a submenu or acts in one. Enter on a row of
+//  the menu itself is handled here: on a highlighted row that cannot dispatch,
+//  the key is UNCONSUMED and the menu stays open, which DxuiPopupMenu::OnKey
+//  would not report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiMenuBar::HandleKey (WPARAM vk)
 {
-    const DxuiPopupMenuItem  * entry     = nullptr;
-    int                        count     = GetVisibleRowCount (m_openIndex);
-    int                        menuCount = (int) m_items.size();
-    int                        next      = 0;
-    // The three guards the original ladder re-tested at each step: a key is
-    // only interesting while open, menu-switching also needs menus, and
-    // row navigation also needs rows.
-    bool  hasMenus  = m_isOpen && menuCount > 0;
-    bool  hasRows   = hasMenus && count > 0;
-    bool  isPrevKey = vk == VK_LEFT  || (vk == VK_TAB && (GetKeyState (VK_SHIFT) & 0x8000));
-    bool  isNextKey = vk == VK_RIGHT || vk == VK_TAB;
-    bool  handled   = false;
+    int   menuCount    = (int) m_items.size();
+    int   next         = 0;
+    bool  hasMenus     = m_isOpen && menuCount > 0;
+    bool  hasRows      = hasMenus && m_dropdown.IsVisible();
+    bool  isInSubmenu  = hasRows && m_dropdown.HasOpenChild();
+    bool  isOnSubmenu  = hasRows && m_dropdown.IsSubmenuHighlighted();
+    bool  isEnterKey   = vk == VK_RETURN || vk == VK_SPACE;
+    bool  isPrevKey    = vk == VK_LEFT  || (vk == VK_TAB && (GetKeyState (VK_SHIFT) & 0x8000));
+    bool  isNextKey    = vk == VK_RIGHT || vk == VK_TAB;
+    bool  isSubmenuKey = (isInSubmenu && (vk == VK_ESCAPE || vk == VK_LEFT || isEnterKey)) ||
+                         (isOnSubmenu && (vk == VK_RIGHT || isEnterKey));
+    bool  handled      = false;
 
 
 
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_isOpen && (vk == VK_ESCAPE || vk == VK_F10))
+    if (isSubmenuKey)
+    {
+        handled = m_dropdown.OnKey (vk);
+    }
+    else if (m_isOpen && (vk == VK_ESCAPE || vk == VK_F10))
     {
         Close();
         handled = true;
@@ -750,77 +783,21 @@ bool DxuiMenuBar::HandleKey (WPARAM vk)
     {
         handled = m_dropdown.OnKey (vk);
     }
-    else if (hasRows && (vk == VK_RETURN || vk == VK_SPACE))
+    else if (hasRows && isEnterKey)
     {
-        // A highlighted-but-undispatchable row leaves the key unconsumed,
-        // exactly as before.
-        entry = GetEntryAt (m_openIndex, GetHighlightIndex());
-
-        if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
+        // On a highlighted-but-undispatchable row the key is unconsumed.
+        if (CanDispatchRow (m_dropdown.GetHighlight()))
         {
             m_dropdown.ActivateRow (m_dropdown.GetHighlight());
             handled = true;
         }
     }
-    else if (hasRows && vk >= 'A' && vk <= 'Z')
+    else if (hasRows && ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')))
     {
-        handled = ActivateMnemonicRow ((wchar_t) vk);
+        handled = m_dropdown.ActivateMnemonic ((wchar_t) vk);
     }
 
     return handled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DxuiMenuBar::ActivateMnemonicRow
-//
-//  Dispatches the open menu's row whose label carries mnemonic `ch`, and
-//  reports whether one was found. A row that matches but is disabled or has
-//  no dispatch is not a match, so the key stays unconsumed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DxuiMenuBar::ActivateMnemonicRow (wchar_t ch)
-{
-    const std::vector<DxuiPopupMenuItem> &  rows  = m_items[(size_t) m_openIndex].submenu;
-    std::wstring                            stripped;
-    wchar_t                                 lower = (wchar_t) towlower (ch);
-    wchar_t                                 mnCh  = 0;
-    int                                     mnIdx = -1;
-    int                                     hit   = -1;
-
-
-
-    for (int i = 0; i < (int) rows.size() && hit < 0; i++)
-    {
-        const DxuiCommand *  cmd = rows[(size_t) i].command.get();
-
-        if (rows[(size_t) i].kind == DxuiPopupMenuItem::Kind::Separator || cmd == nullptr)
-        {
-            continue;
-        }
-
-        ParseMnemonic (cmd->GetLabelText(), stripped, mnIdx, mnCh);
-
-        if (mnCh != 0 && mnCh == lower && cmd->IsEnabled() && cmd->dispatch)
-        {
-            hit = i;
-        }
-    }
-
-    if (hit >= 0)
-    {
-        // Highlight before dispatching: the callback can close or rebuild the
-        // menu, and the original set the highlight first for that reason.
-        m_dropdown.SetHighlight (hit);
-        m_dropdown.ActivateRow (hit);
-    }
-
-    return hit >= 0;
 }
 
 
@@ -983,24 +960,18 @@ bool DxuiMenuBar::HandleMouseDown (int x, int y)
 
 bool DxuiMenuBar::HandleMouseUp (int x, int y)
 {
-    int                        hit     = m_isOpen ? m_dropdown.HitTestRow (x, y) : -1;
-    const DxuiPopupMenuItem  * entry   = nullptr;
-    bool                       handled = false;
+    int   hit     = m_isOpen ? m_dropdown.HitTestRow (x, y) : -1;
+    bool  handled = false;
 
 
 
     DXUI_ASSERT_UI_THREAD();
 
-    if (hit >= 0)
-    {
-        entry = &m_items[(size_t) m_openIndex].submenu[(size_t) hit];
-    }
-
-    if (entry != nullptr && entry->kind == DxuiPopupMenuItem::Kind::Submenu)
+    if (hit >= 0 && m_dropdown.GetRows()[(size_t) hit].kind == DxuiPopupMenuItem::Kind::Submenu)
     {
         handled = true;
     }
-    else if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
+    else if (CanDispatchRow (hit))
     {
         m_dropdown.ActivateRow (hit);
         handled = true;
@@ -1415,28 +1386,27 @@ int DxuiMenuBar::HitTitleIndex (int x, int y) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiMenuBar::GetVisibleRowCount
+//  DxuiMenuBar::CanDispatchRow
+//
+//  Whether the open menu's row at `itemIndex` is enabled and has a command to
+//  dispatch. The index is into the popup's rows, which don't include the
+//  hidden rows of the item's list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DxuiMenuBar::GetVisibleRowCount (int menuIndex) const
+bool DxuiMenuBar::CanDispatchRow (int itemIndex) const
 {
-    int  count = 0;
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
+    const DxuiCommand                    *  cmd  = nullptr;
 
 
 
-    if (HasMenu (menuIndex))
+    if (m_isOpen && itemIndex >= 0 && itemIndex < (int) rows.size())
     {
-        for (const DxuiPopupMenuItem & row : m_items[(size_t) menuIndex].submenu)
-        {
-            if (row.kind != DxuiPopupMenuItem::Kind::Separator)
-            {
-                count++;
-            }
-        }
+        cmd = rows[(size_t) itemIndex].command.get();
     }
 
-    return count;
+    return cmd != nullptr && cmd->IsEnabled() && cmd->dispatch;
 }
 
 
@@ -1456,78 +1426,25 @@ int DxuiMenuBar::GetVisibleRowCount (int menuIndex) const
 
 int DxuiMenuBar::ToRowIndex (int itemIndex) const
 {
-    const std::vector<DxuiPopupMenuItem> *  rows = nullptr;
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
     int                                     row  = 0;
 
 
 
-    if (itemIndex < 0 || !HasMenu (m_openIndex))
-    {
-        return -1;
-    }
-
-    rows = &m_items[(size_t) m_openIndex].submenu;
-
-    if (itemIndex >= (int) rows->size() || (*rows)[(size_t) itemIndex].kind == DxuiPopupMenuItem::Kind::Separator)
+    if (itemIndex < 0 || itemIndex >= (int) rows.size() || rows[(size_t) itemIndex].kind == DxuiPopupMenuItem::Kind::Separator)
     {
         return -1;
     }
 
     for (int i = 0; i < itemIndex; i++)
     {
-        if ((*rows)[(size_t) i].kind != DxuiPopupMenuItem::Kind::Separator)
+        if (rows[(size_t) i].kind != DxuiPopupMenuItem::Kind::Separator)
         {
             row++;
         }
     }
 
     return row;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DxuiMenuBar::GetEntryAt
-//
-//  Maps a selectable ROW index to its item, skipping separators.
-//
-//  This is the single place the two numbering schemes are reconciled in
-//  that direction: the item list holds separators, while every index the
-//  rest of the menu bar deals in -- keyboard highlight, callbacks -- counts
-//  only selectable rows. Returns null for an out-of-range menu or row, so
-//  callers can test the pointer instead of pre-validating bounds.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const DxuiPopupMenuItem * DxuiMenuBar::GetEntryAt (int menuIndex, int rowIndex) const
-{
-    const DxuiPopupMenuItem *  entry = nullptr;
-    int                        row   = 0;
-
-
-
-    if (HasMenu (menuIndex) && rowIndex >= 0)
-    {
-        for (const DxuiPopupMenuItem & item : m_items[(size_t) menuIndex].submenu)
-        {
-            if (item.kind != DxuiPopupMenuItem::Kind::Separator)
-            {
-                // `row` only ever passes rowIndex once, so this cannot
-                // overwrite an entry already found.
-                if (row == rowIndex)
-                {
-                    entry = &item;
-                }
-
-                row++;
-            }
-        }
-    }
-
-    return entry;
 }
 
 

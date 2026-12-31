@@ -227,6 +227,31 @@ public:
         Assert::IsFalse (FullSendProtection::Find (cpm).isUnrecognized, L"CP/M's loader");
     }
 
+    //  A Turbo Toolbox disk is a CP/M data disk whose last file continues onto
+    //  tracks 0 to 2, so its boot sector has part of a program.
+    TEST_METHOD (OtherBoot_IsNoSign_WhenACpmFileIsOnTheBootTracks)
+    {
+        static constexpr size_t  kDirectory = 3 * NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+        Image                    image (NibbleFormat::kImageByteSize, 0xE5);
+        const std::string_view   name = "LAST    COM";
+
+
+
+        Put (image, 0, { 0x21, 0x04, 0x00, 0xD1, 0x19, 0x22 });
+
+        std::fill_n (image.begin() + (ptrdiff_t) kDirectory, 32, (Byte) 0);
+        std::copy (name.begin(), name.end(), image.begin() + (ptrdiff_t) (kDirectory + 1));
+        Put (image, kDirectory + 15, { 16, 126, 127 });
+
+        Assert::IsTrue  (VolumeImage::DetectFilesystem (image) == VolumeKind::Cpm);
+        Assert::IsTrue  (FullSendProtection::Find (image).hasOtherBoot, L"No file on track 0");
+
+        Put (image, kDirectory + 15, { 16, 127, 128 });
+
+        Assert::IsFalse (FullSendProtection::Find (image).hasOtherBoot, L"A file on track 0");
+        Assert::IsFalse (FullSendProtection::Find (image).isUnrecognized);
+    }
+
     //  A .d13 buffer with a DOS 3.2 catalog has no sign, and one with disk
     //  code in a program is a sign, as for a 16-sector image.
     TEST_METHOD (ThirteenSectorDisk_IsJudgedByItsFileSystemAndItsProgramsDiskCode)

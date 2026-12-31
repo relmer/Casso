@@ -747,8 +747,8 @@ Error:
 //
 //  EmulatorShell::AddStorageMenuRows
 //
-//  A device's right-click menu. A drive's is the floppy menu
-//  (AddFloppyMenuRows) or a hard disk's; the recorder's is the switch
+//  A device's right-click menu. A drive's is the same rows as its submenu of
+//  the Storage menu (AddDriveMenuRows); the recorder's is the switch
 //  that connects it, then the Storage menu's tape commands, so their
 //  enabled state matches the menu's.
 //
@@ -789,7 +789,7 @@ void EmulatorShell::AddStorageMenuRows (int device, std::vector<DxuiPopupMenuIte
 
     if (device != kStorageMenuRecorder)
     {
-        AddFloppyMenuRows (m_scene->GetDiskIiDrive (device), items);
+        AddDriveMenuRows (m_scene->GetDiskIiDrive (device), items);
         return;
     }
 
@@ -1095,17 +1095,16 @@ bool EmulatorShell::IsOnDriveBar (int x, int y) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::AddFloppyMenuRows
+//  EmulatorShell::AddFloppyRows
 //
-//  The drive's name, the disk's commands, the drive's place on the port, the
-//  rows that attach a detached drive or recorder, then the switches every
-//  storage menu ends with. Rows that don't apply are left out: the Disk II
-//  commands on a 3.5-inch drive, "Unplug drive" on a built-in drive, and
-//  the plug-in and swap rows the port has no room for.
+//  The disk's commands, then the drive's place on the port. Rows that don't
+//  apply are left out: the Disk II commands on a 3.5-inch drive, "Unplug
+//  drive" on a built-in drive, and the plug-in and swap rows the port has no
+//  room for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::AddFloppyMenuRows (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
+void EmulatorShell::AddFloppyRows (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
 {
     const EmulatorCommands  & commands = m_chrome->m_mainMenu.GetCommands();
     bool                      isDiskIi = DeskDrivePlan::IsMainDiskII (drive);
@@ -1116,12 +1115,10 @@ void EmulatorShell::AddFloppyMenuRows (const DeskDrive & drive, std::vector<Dxui
 
 
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
-
     // A machine's second Disk II is connected and disconnected here.
     if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
     {
-        // The header gives the drive number, so the row leaves it out.
+        // The drive number is in the menu's title, so it isn't in the row.
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (IDM_STORAGE_DRIVE2),
                                                                        m_disks->ShouldShowExternalDrive() ? L"Detac&h drive" : L"Attac&h drive")));
         items.push_back (DxuiPopupMenuItem::ForSeparator());
@@ -1145,7 +1142,7 @@ void EmulatorShell::AddFloppyMenuRows (const DeskDrive & drive, std::vector<Dxui
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kEject[menu]),     L"&Eject disk")));
         auto  wp = std::make_shared<DxuiCommand> (*commands.Find (s_kWp[menu]));
 
-        // An empty drive's row leaves out the number the header gives.
+        // The number in the menu's title isn't in an empty drive's row either.
         wp->labelText = [mainText = wp->labelText, mainLabel = wp->label] ()
         {
             std::wstring  text = mainText ? mainText() : mainLabel;
@@ -1203,27 +1200,6 @@ void EmulatorShell::AddFloppyMenuRows (const DeskDrive & drive, std::vector<Dxui
         FindPortDrive (drive, device, nth);
         AddPortDriveRows (device, nth, items);
     }
-
-    // Drive 1 is always there, so its menu is where a detached drive 2 or
-    // recorder is attached again: neither is on screen to be clicked.
-    items.push_back (DxuiPopupMenuItem::ForSeparator());
-
-    if (isFirst && m_disks->IsSecondDriveOffered() && !m_disks->ShouldShowExternalDrive())
-    {
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_STORAGE_DRIVE2)));
-    }
-
-    if (isFirst && m_tapeDeck->MachineHasCassettePort() && !m_tapeDeck->IsTapeRecorderShown())
-    {
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_STORAGE_RECORDER)));
-    }
-
-    items.push_back (DxuiPopupMenuItem::ForSeparator());
-
-    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
-    {
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
-    }
 }
 
 
@@ -1234,8 +1210,8 @@ void EmulatorShell::AddFloppyMenuRows (const DeskDrive & drive, std::vector<Dxui
 //
 //  EmulatorShell::AddSecondDiskIiRows
 //
-//  The Disk menu's commands for one of the main Disk II's drives, for a drive
-//  on a second Disk II card. The Disk menu doesn't list that card's drives.
+//  The commands of the main Disk II's drives, for a drive on a second Disk II
+//  card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1407,25 +1383,36 @@ void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, std::vector<DxuiPop
 //
 //  EmulatorShell::AddDriveMenuRows
 //
-//  A drive's menu from the desk or the drive bar. A floppy drive's is the
-//  floppy menu; a hard disk's is its name, its image change, then the
-//  switches every storage menu ends with.
+//  A drive's menu from the desk or the drive bar, headed by its title.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::AddDriveMenuRows (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
 {
-    const EmulatorCommands  & commands = m_chrome->m_mainMenu.GetCommands();
+    items = BuildDriveMenuRows (drive);
+    AddSharedDriveRows (drive, items);
+    DxuiAccessKeys::MakeUnique (items);
+    items.insert (items.begin(), DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
+}
 
 
 
-    if (ShellDeskScene::IsFloppy35 (drive) || drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
-    {
-        AddFloppyMenuRows (drive, items);
-        return;
-    }
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::BuildDriveMenuRows
+//
+//  The commands for one drive, which are its submenu of the Storage menu and
+//  the start of its right-click menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorShell::BuildDriveMenuRows (const DeskDrive & drive)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
 
     if (ShellDeskScene::IsHardDisk (drive))
     {
@@ -1438,11 +1425,85 @@ void EmulatorShell::AddDriveMenuRows (const DeskDrive & drive, std::vector<DxuiP
 
         items.push_back (DxuiPopupMenuItem::ForCommand (change));
     }
+    else
+    {
+        AddFloppyRows (drive, items);
+    }
+
+    DxuiAccessKeys::MakeUnique (items);
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::AddSharedDriveRows
+//
+//  The end of a drive's right-click menu: the rows that attach a detached
+//  drive or recorder, then the switches for every drive. They aren't in the
+//  drive's submenu, because the Storage and View menus have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AddSharedDriveRows (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
+{
+    const EmulatorCommands  & commands = m_chrome->m_mainMenu.GetCommands();
+    bool                      isFirst  = DeskDrivePlan::IsMainDiskII (drive) && m_disks->GetMenuIndex (drive.drive) == 0;
+    std::vector<int>          switches = { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE };
+
+
+
+    if (ShellDeskScene::IsHardDisk (drive))
+    {
+        switches = { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_HARD_DISKS_ON_DESK };
+    }
+
+    // Drive 1 is always there, so its menu is where a detached drive 2 or
+    // recorder is attached again: neither is on screen to be clicked.
+    items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    if (isFirst && m_disks->IsSecondDriveOffered() && !m_disks->ShouldShowExternalDrive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_STORAGE_DRIVE2)));
+    }
+
+    if (isFirst && m_tapeDeck->MachineHasCassettePort() && !m_tapeDeck->IsTapeRecorderShown())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_STORAGE_RECORDER)));
+    }
 
     items.push_back (DxuiPopupMenuItem::ForSeparator());
 
-    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_HARD_DISKS_ON_DESK })
+    for (int id : switches)
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::BuildStorageMenuRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiPopupMenuItem> EmulatorShell::BuildStorageMenuRows()
+{
+    std::vector<StorageDriveMenu>  drives;
+
+
+
+    for (const DeskDrive & drive : m_scene->GetMachineDrives())
+    {
+        drives.push_back ({ m_scene->GetDriveTitle (drive), BuildDriveMenuRows (drive) });
+    }
+
+    return m_chrome->m_mainMenu.GetCommands().BuildStorageItems (std::move (drives), m_disks->ShouldShowExternalDrive());
 }

@@ -745,6 +745,19 @@ void TapeDeckWidget::Paint (
 
     ComputeControlRects (GetNowMs(), rects, scales);
 
+    if (m_focused)
+    {
+        int   ring = Scale (kFocusRingPx, m_dpi);
+        RECT  o    = GetOuterRect();
+
+        painter.OutlineRect ((float) (o.left - ring),
+                             (float) (o.top  - ring),
+                             (float) (o.right  - o.left + ring * 2),
+                             (float) (o.bottom - o.top  + ring * 2),
+                             (float) std::max (1, Scale (1, m_dpi)),
+                             theme.link);
+    }
+
     // The highlight spans the name, not the caption.
     if (m_hover == TapeDeckRegion::Name)
     {

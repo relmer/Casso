@@ -666,5 +666,180 @@ public:
         Assert::AreEqual (2, dispatched);
         Assert::IsFalse (bar.IsOpen());
     }
+
+
+    //  File: New, a Recent submenu of two rows, Exit. Edit: Cut.
+    std::vector<DxuiMenuBarItem>  MakeItemsWithSubmenu (int & outDispatched)
+    {
+        std::vector<DxuiMenuBarItem>    items;
+        std::vector<DxuiPopupMenuItem>  recent = { Row (Cmd (L"First, drive &1", L"", [&outDispatched] { outDispatched = 1; })),
+                                                   Row (Cmd (L"&Second",         L"", [&outDispatched] { outDispatched = 2; })) };
+
+
+
+        items.push_back ({ L"&File", 0, {
+            Row (Cmd (L"&New", L"", [&outDispatched] { outDispatched = 10; })),
+            DxuiPopupMenuItem::ForSubmenu (Cmd (L"&Recent", L""), std::move (recent)),
+            Row (Cmd (L"E&xit", L"", [&outDispatched] { outDispatched = 11; })),
+        } });
+        items.push_back ({ L"&Edit", 0, { Row (Cmd (L"&Cut", L"")) } });
+
+        return items;
+    }
+
+
+    TEST_METHOD (Submenu_RightOpensItAndLeftClosesOnlyIt)
+    {
+        DxuiMenuBar  bar;
+        int          dispatched = 0;
+
+
+
+        bar.SetItems (MakeItemsWithSubmenu (dispatched));
+        bar.Open (0, true);
+
+        Assert::IsTrue (bar.HandleKey (VK_DOWN));
+        Assert::IsTrue (bar.HandleKey (VK_RIGHT));
+        Assert::AreEqual (0, bar.OpenIndex(), L"Right on the submenu's row stays in the menu");
+
+        Assert::IsTrue (bar.HandleKey (VK_DOWN));
+        Assert::IsTrue (bar.HandleKey (VK_RETURN));
+        Assert::AreEqual (2, dispatched, L"Down moved inside the submenu");
+        Assert::IsFalse (bar.IsOpen());
+
+        bar.Open (0, true);
+        bar.HandleKey (VK_DOWN);
+        bar.HandleKey (VK_RETURN);
+        Assert::IsTrue (bar.HandleKey (VK_LEFT));
+        Assert::AreEqual (0, bar.OpenIndex(), L"Left closes the submenu that Enter opened");
+        Assert::AreEqual (1, bar.GetHighlightIndex());
+
+        Assert::IsTrue (bar.HandleKey (VK_LEFT));
+        Assert::AreEqual (1, bar.OpenIndex(), L"and with it closed, swaps menus");
+    }
+
+
+    TEST_METHOD (Submenu_RightInsideItSwapsToTheNextMenu)
+    {
+        DxuiMenuBar  bar;
+        int          dispatched = 0;
+
+
+
+        bar.SetItems (MakeItemsWithSubmenu (dispatched));
+        bar.Open (0, true);
+        bar.HandleKey (VK_DOWN);
+        bar.HandleKey (VK_RIGHT);
+
+        Assert::IsTrue (bar.HandleKey (VK_RIGHT));
+        Assert::AreEqual (1, bar.OpenIndex());
+    }
+
+
+    TEST_METHOD (Submenu_EscapeClosesOneLevelAndF10ClosesAll)
+    {
+        DxuiMenuBar  bar;
+        int          dispatched = 0;
+
+
+
+        bar.SetItems (MakeItemsWithSubmenu (dispatched));
+        bar.Open (0, true);
+        bar.HandleKey (VK_DOWN);
+        bar.HandleKey (VK_RIGHT);
+
+        Assert::IsTrue (bar.HandleKey (VK_ESCAPE));
+        Assert::IsTrue (bar.IsOpen());
+        Assert::IsTrue (bar.HandleKey (VK_ESCAPE));
+        Assert::IsFalse (bar.IsOpen());
+
+        bar.Open (0, true);
+        bar.HandleKey (VK_DOWN);
+        bar.HandleKey (VK_RIGHT);
+        Assert::IsTrue (bar.HandleKey (VK_F10));
+        Assert::IsFalse (bar.IsOpen());
+    }
+
+
+    TEST_METHOD (Submenu_AccessKeysActInTheInnermostMenu)
+    {
+        DxuiMenuBar  bar;
+        int          dispatched = 0;
+
+
+
+        bar.SetItems (MakeItemsWithSubmenu (dispatched));
+        bar.Open (0, true);
+
+        Assert::IsTrue (bar.HandleKey ((WPARAM) 'R'));
+        Assert::IsTrue (bar.IsOpen(), L"R opens the submenu");
+        Assert::IsFalse (bar.HandleKey ((WPARAM) 'X'), L"X is a row of the menu, not of the submenu");
+        Assert::IsTrue (bar.HandleKey ((WPARAM) '1'), L"a digit is an access key too");
+        Assert::AreEqual (1, dispatched);
+        Assert::IsFalse (bar.IsOpen());
+    }
+
+
+    TEST_METHOD (HiddenRows_DoNotShiftKeys)
+    {
+        // Hidden rows are dropped from the popup, so its row indices differ
+        // from the item list's.
+        DxuiMenuBar                   bar;
+        std::vector<DxuiMenuBarItem>  items;
+        std::shared_ptr<DxuiCommand>  hidden     = std::make_shared<DxuiCommand>();
+        int                           dispatched = 0;
+
+
+
+        hidden->label     = L"&Hidden";
+        hidden->dispatch  = [&] { dispatched = 1; };
+        hidden->isVisible = [] () { return false; };
+
+        items.push_back ({ L"&File", 0, {
+            Row (hidden),
+            Row (Cmd (L"&Open", L"", [&] { dispatched = 2; })),
+            Row (Cmd (L"&Save", L"", nullptr, nullptr, false)),
+            Row (Cmd (L"E&xit", L"", [&] { dispatched = 3; })),
+        } });
+        bar.SetItems (std::move (items));
+
+        bar.Open (0, true);
+        Assert::IsFalse (bar.HandleKey ((WPARAM) 'H'), L"a hidden row has no key");
+        Assert::IsTrue (bar.HandleKey ((WPARAM) 'O'));
+        Assert::AreEqual (2, dispatched);
+
+        bar.Open (0, true);
+        bar.HandleKey (VK_DOWN);
+        Assert::IsTrue (bar.HandleKey (VK_RETURN));
+        Assert::AreEqual (3, dispatched);
+    }
+
+
+    TEST_METHOD (RowBuilder_RunsEachTimeTheMenuOpens)
+    {
+        DxuiMenuBar  bar;
+        int          built      = 0;
+        int          dispatched = 0;
+
+
+
+        bar.SetItems (MakeTestItems());
+        bar.SetRowBuilder (1, [&] ()
+        {
+            built++;
+            return std::vector<DxuiPopupMenuItem> { Row (Cmd (L"&Built", L"", [&dispatched, built] { dispatched = built; })) };
+        });
+        Assert::AreEqual (0, built);
+
+        bar.Open (1, true);
+        bar.Open (1, true);
+        Assert::AreEqual (1, built, L"an open menu isn't built again");
+
+        bar.Open (0, true);
+        bar.Open (1, true);
+        Assert::AreEqual (2, built);
+        Assert::IsTrue (bar.HandleKey ((WPARAM) 'B'));
+        Assert::AreEqual (2, dispatched);
+    }
 };
 

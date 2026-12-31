@@ -139,6 +139,93 @@ public:
         Assert::IsNotNull (folder.FindWithImage ([] (const FullSendRow & row) { return row.sequence == 1; }));
     }
 
+    //  A folder from before the fingerprint had CP/M's directory track.
+    TEST_METHOD (Load_AnOlderManifest_ComputesItsFingerprintsAgain_Once)
+    {
+        FakeDiskFileIo    io;
+        FullSendFolder    folder (io, kFolder, "");
+        FullSendFolder    again  (io, kFolder, "");
+        FullSendManifest  manifest;
+        FullSendManifest  written;
+        FullSendRow       row     = SentRow (1, "0001.dsk", Other (1));
+        std::string       current = row.fingerprint;
+        int               reads   = 0;
+
+        row.fingerprint = std::string (64, 'c');
+        manifest.Add (row);
+
+        io.files["C:\\Box\\0001.dsk"]          = Other (1);
+        io.files["C:\\Box\\manifest.fullsend"] = FormatWithoutVersion (manifest);
+
+        Assert::AreEqual (S_OK, folder.Load());
+        Assert::AreEqual (current, folder.GetManifest().GetRows()[0].fingerprint);
+
+        AssertSucceeded (written.Parse (io.files["C:\\Box\\manifest.fullsend"]));
+        Assert::AreEqual (current, written.GetRows()[0].fingerprint);
+        Assert::IsTrue (written.HasCurrentFingerprints());
+
+        reads = io.wholeReads;
+
+        Assert::AreEqual (S_OK, again.Load());
+        Assert::AreEqual (reads + 1, io.wholeReads, L"only the manifest is read the next time");
+    }
+
+    TEST_METHOD (Load_AnOlderManifest_LeavesARowWhoseImageCannotGiveItsFingerprint)
+    {
+        FakeDiskFileIo    io;
+        FullSendFolder    folder (io, kFolder, "");
+        FullSendManifest  manifest;
+        FullSendRow       edited  = SentRow (1, "0001.dsk", Other (1));
+        FullSendRow       raw     = SentRow (2, "0002.woz", Other (2));
+        FullSendRow       damaged = SentRow (3, "0003.dsk", Other (3));
+        FullSendRow       missing = SentRow (4, "0004.dsk", Other (4));
+
+        damaged.unreadable = 1;
+
+        for (FullSendRow * row : { &edited, &raw, &damaged, &missing })
+        {
+            row->fingerprint = std::string (64, 'c');
+            manifest.Add (*row);
+        }
+
+        io.files["C:\\Box\\0001.dsk"]          = Other (9);
+        io.files["C:\\Box\\0002.woz"]          = Other (2);
+        io.files["C:\\Box\\0003.dsk"]          = Other (3);
+        io.files["C:\\Box\\manifest.fullsend"] = FormatWithoutVersion (manifest);
+
+        Assert::AreEqual (S_OK, folder.Load());
+
+        for (const FullSendRow & row : folder.GetManifest().GetRows())
+        {
+            Assert::AreEqual (std::string (64, 'c'), row.fingerprint);
+        }
+    }
+
+    TEST_METHOD (MakeDiskMatch_ADuplicateWithNoFile_MatchesTheImageItRepeats)
+    {
+        FakeDiskFileIo  io;
+        FullSendFolder  folder (io, kFolder, "");
+        FullSendRow     copy = Row (3, "", 'd');
+
+        copy.duplicateOf = "0002.dsk";
+
+        folder.GetManifest().Add (Row (1, "0001.dsk", 'a'));
+        folder.GetManifest().Add (Row (2, "0002.dsk", 'c'));
+        folder.GetManifest().Add (copy);
+
+        io.files["C:\\Box\\0001.dsk"] = Other (1);
+
+        Assert::IsNull (folder.FindWithImage (folder.MakeDiskMatch (std::string (64, 'd'))), L"its image isn't in the folder");
+
+        io.files["C:\\Box\\0002.dsk"] = Other (2);
+
+        const FullSendRow * match = folder.FindWithImage (folder.MakeDiskMatch (std::string (64, 'd')));
+
+        Assert::IsNotNull (match);
+        Assert::AreEqual (2, match->sequence);
+        Assert::IsNull (folder.FindWithImage (folder.MakeDiskMatch (std::string (64, 'e'))));
+    }
+
     TEST_METHOD (AManifestThatDoesNotParse_LeavesTheRowsInMemory_AndDamagesTheFolder)
     {
         FakeDiskFileIo  io;

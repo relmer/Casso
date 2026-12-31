@@ -68,6 +68,18 @@ public:
     virtual HRESULT WriteAllText         (const std::wstring & path,
                                           const std::string  & content) = 0;
 
+    // Runs `work`, which reads `path` and writes it back, while no other
+    // RunLocked on the same path runs in any process. Returns the result of
+    // `work`, or a failure without running it. When only one process uses the
+    // file system, a lock isn't needed, so the default only runs `work`.
+    virtual HRESULT RunLocked            (const std::wstring             & path,
+                                          const std::function<HRESULT()> & work)
+    {
+        UNREFERENCED_PARAMETER (path);
+
+        return work();
+    }
+
     // True iff `path` exists and is a regular file.
     virtual bool    Exists               (const std::wstring & path) = 0;
 

@@ -35,8 +35,19 @@ Entries before versioning was introduced use dates only.
   - Capture one track to a WOZ image, and export a health report for a drive.
 - Open context menus with the Menu key or Shift+F10, and move to the toolbar
   with F10.
+- Open a disk image's thumbnail at 100%. Press Space on the image, or click its
+  picture in the preview. Drag it to move it, and zoom it with the mouse wheel
+  or a two-finger swipe.
 
 ### Changed
+
+#### Casso
+
+- Magnify auto-hidden drives less under the pointer.
+- Skip the drives drawn in 3D when tabbing through the window.
+- List every drive in the Storage menu, including hard disks and 3.5-inch
+  drives. Each drive has a submenu of its commands.
+- Group related commands in the View menu.
 
 #### Casso Explorer
 
@@ -51,6 +62,42 @@ Entries before versioning was introduced use dates only.
   it between two phases on a quarter track.
 - Fix lost writes to a disk after many of its half tracks were written.
 - Fix a detached floppy drive that programs could find.
+- Fix auto-hidden drives popping up from anywhere along the bottom of the
+  window. The pointer has to be under the drives, in a zone half as tall.
+- Fix auto-hidden drives rising smaller than half their size in a narrow
+  window.
+- Fix auto-hidden drives rising farther into the window than needed to clear
+  the status bar and the drive bar.
+- Fix clicks on the volume popup also turning the desk, where the popup
+  overlaps the compass.
+- Fix the mouse wheel over the volume popup zooming the desk. It changes the
+  volume instead.
+- Fix auto-hidden drives rising too far after the drive bar empties.
+- Fix auto-hidden floppy drives being drawn behind the drive bar as it rises.
+- GH #165: Fix settings being lost when several Cassos run at once. Saving one
+  Casso's settings put old values back over changes made in another.
+- GH #96: Fix saved settings that a machine switch ignored until the next launch:
+  drive sounds, tape settings, write protection, fast disk loading and the //c
+  80/40 and keyboard switches.
+- GH #192: Fix paddle and joystick readings in programs that trigger the paddle
+  timers again before all of them finish.
+- GH #173: Fix keyboard focus in the main window. Tab includes the Power
+  button and the cassette recorder.
+- Fix Tab skipping hard disks and 3.5-inch drives in the drive bar. It also
+  stops on the arrow that opens a group of drives, and skips drives that are out
+  of sight.
+- GH #138: Fix hi-res and double hi-res colors on a color monitor. White areas in
+  double hi-res are white wherever they start, and hi-res colors are correct
+  where a byte of one palette is next to a byte of the other.
+- GH #145: Write a crash dump for more kinds of crash. Each release includes the
+  debugging symbols for its dumps.
+- Fix the window opening at about half its normal size when the first launch
+  starts minimized.
+- Fix shadow alignment on the 3D monitor.
+- Fix the status bar's divider cutting off the edge of the focus outline beside
+  it.
+- Fix access keys in the Storage and View menus running the wrong command, or
+  none.
 
 #### Casso Explorer
 
@@ -61,12 +108,24 @@ Entries before versioning was introduced use dates only.
   when you click.
 - Remove the black border around a picture preview with CRT effects.
 - Reopen a context menu when the same spot is right-clicked again.
+- Fix "access denied" when deleting, renaming or moving a folder while one of
+  its subfolders is open in Casso Explorer.
 - Fix damaged sectors on some protected disks that CassoLink wrote in a real
   drive.
 - Fix a CassoLink capture that could stop with a read error when the cable
   damaged a request.
 - Fix hard disks and 3.5-inch disks that CassoLink couldn't read from an Apple
   with an Uthernet II.
+- Fix Esc, the arrow keys, and Enter in a toolbar menu opened with the mouse.
+- Fix Full Send reading some CP/M and other disks again that were already in the
+  folder, when an older version of Casso captured them.
+- Fix Full Send capturing some full CP/M data disks as copy-protected.
+- Fix full CP/M data disks that opened read-only with files missing from the
+  list.
+- Speed up search. Files that match by name are listed first, and matches inside
+  disk images and zips are added as they are found.
+- Stop saving a thumbnail for a disk with no boot code, and remove the ones
+  already saved.
 
 ## [1.35.1] - 2026-12-26
 

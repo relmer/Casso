@@ -129,6 +129,27 @@ public:
     }
 
 
+    TEST_METHOD (Decode_PlainTextHasTheSameLinesAndNoStyles)
+    {
+        std::vector<Byte>  bytes = MakeCodefile (MakeLinefeedSegment(), kPCodeLowFirst);
+        DecodedFile        styled;
+        DecodedFile        plain;
+        DecodeOptions      options;
+        std::wstring       error;
+
+
+
+        options.plainText = true;
+
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), DecodeOptions(), styled, error));
+        AssertSucceeded (PascalCodefile::Decode (bytes, FileFacts(), options, plain, error));
+
+        Assert::IsTrue (plain.kind == DecodedFile::Kind::Lines);
+        Assert::IsTrue (plain.lines == styled.lines);
+        Assert::IsTrue (plain.paragraphs.empty());
+    }
+
+
     TEST_METHOD (Decode_NativeProcedureEndsAtItsRelocationTables)
     {
         //  Four instruction bytes, four empty relocation tables, the

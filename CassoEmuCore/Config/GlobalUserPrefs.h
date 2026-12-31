@@ -311,8 +311,17 @@ struct GlobalUserPrefs
 
     HRESULT     Load     (const std::wstring & baseDir,
                           IFileSystem        & fs);
+
+    // Writes every field.
     HRESULT     Save     (const std::wstring & baseDir,
                           IFileSystem        & fs) const;
+
+    // Writes only the fields that differ from `loaded`, the prefs as this
+    // Casso loaded them, so another running Casso's changes stay in the file.
+    // Writes nothing when none differ.
+    HRESULT     SaveChanges (const std::wstring    & baseDir,
+                             IFileSystem           & fs,
+                             const GlobalUserPrefs & loaded) const;
 
     JsonValue   ToJson   () const;
     HRESULT     FromJson (const JsonValue & v);

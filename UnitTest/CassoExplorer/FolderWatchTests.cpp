@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "FakeFolderWatcher.h"
 #include "CassoExplorer/Model/FolderWatch.h"
+#include "CassoExplorer/Model/FolderWatchPause.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -171,5 +172,77 @@ public:
 
         Assert::AreEqual ((size_t) 2, watcher.unwatched.size(), L"Both watches are given up");
         Assert::IsTrue   (watcher.callbacks.empty());
+    }
+
+
+
+    //  Windows doesn't move a folder while one inside it is watched, in any
+    //  window.
+    TEST_METHOD (APauseClosesTheWatchesInsideTheFolder_InEveryWindow)
+    {
+        FakeFolderWatcher  first;
+        FakeFolderWatcher  second;
+        FolderWatch        firstWatch  (first);
+        FolderWatch        secondWatch (second);
+        FolderWatchPause   pause;
+
+        firstWatch.SetWatched  ({ kDisks, L"C:\\Disks\\Sub", L"C:\\Disks\\Sub\\Deep", L"C:\\Disks\\Subway" });
+        secondWatch.SetWatched ({ L"C:\\Disks\\Sub\\Deep", kGames });
+
+        pause.Start ({ L"C:\\DISKS\\sub\\" });
+
+        Assert::AreEqual ((size_t) 2, first.watched.size(),  L"The parent and a folder whose name only starts the same are watched");
+        Assert::AreEqual ((size_t) 1, second.watched.size(), L"The other window's watch is closed too");
+
+        //  The tree is read again while the delete's prompt is open.
+        firstWatch.SetWatched ({ kDisks, L"C:\\Disks\\Sub", L"C:\\Disks\\Sub\\Deep" });
+        Assert::AreEqual ((size_t) 1, first.watched.size(), L"A paused folder isn't watched again");
+
+        pause.Stop();
+
+        Assert::AreEqual ((size_t) 3, first.watched.size());
+        Assert::AreEqual ((size_t) 2, second.watched.size());
+    }
+
+
+
+    TEST_METHOD (EndingAPauseReportsThePausedFoldersOnce)
+    {
+        FakeFolderWatcher          watcher;
+        FolderWatch                watch (watcher);
+        std::vector<std::wstring>  changed;
+
+        watch.SetWatched ({ kDisks, kGames });
+
+        {
+            FolderWatchPause  pause;
+
+            pause.Start ({ kDisks });
+            Assert::IsFalse (watch.TakeChanged (changed));
+        }
+
+        Assert::IsTrue   (watch.TakeChanged (changed), L"A change made during the pause isn't lost");
+        Assert::AreEqual ((size_t) 1, changed.size());
+        Assert::AreEqual (std::wstring (L"c:\\disks"), changed[0]);
+    }
+
+
+
+    TEST_METHOD (OverlappingPausesEndWithTheLast)
+    {
+        FakeFolderWatcher  watcher;
+        FolderWatch        watch (watcher);
+        FolderWatchPause   first;
+        FolderWatchPause   second;
+
+        watch.SetWatched ({ kDisks });
+
+        first.Start  ({ kDisks });
+        second.Start ({ kDisks });
+        first.Stop();
+        Assert::IsTrue (watcher.watched.empty());
+
+        second.Stop();
+        Assert::AreEqual ((size_t) 1, watcher.watched.size());
     }
 };

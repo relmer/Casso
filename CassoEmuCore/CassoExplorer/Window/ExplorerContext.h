@@ -37,6 +37,7 @@ class ExplorerLayout;
 class ExplorerListPane;
 class ExplorerMenus;
 class ExplorerPreviewManager;
+class ExplorerScreenPopup;
 class ExplorerStatusBar;
 class ExplorerTabManager;
 class ExplorerThemes;
@@ -169,6 +170,7 @@ public:
     ExplorerPickerBar           & pickerBar;
     ExplorerPickerSearch        & pickerSearch;
     ExplorerWalkthroughs        & walkthroughs;
+    ExplorerScreenPopup         & screenPopup;
 
     //  Whether the window is a picker, which lists and chooses and changes
     //  no file.

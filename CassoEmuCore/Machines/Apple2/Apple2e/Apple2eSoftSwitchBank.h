@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/PaddleTimers.h"
 
 class Apple2eMmu;
 class IMmu;                 // MmuSwitch below names its setters
@@ -102,22 +103,17 @@ public:
     static constexpr Byte s_knPaddleCenter = 127;
 
 private:
-    static constexpr int      s_knPaddleAxisCount   = 4;
+    static constexpr int      s_knPaddleAxisCount   = PaddleTimers::s_knAxisCount;
     static constexpr Word     s_kwPaddle0Address    = 0xC064;
     static constexpr Word     s_kwPaddleTimerStrobe = 0xC070;
 
-    // PREAD's poll loop advances its counter once per ~11 CPU cycles, so an
-    // axis holds bit 7 for position*11 cycles to yield a returned count equal
-    // to the position. The //e game-port resistor-capacitor full-scale read
-    // (~2.82 ms) lands at 255*11 cycles.
-    static constexpr uint64_t s_knPaddleCyclesPerUnit = 11;
-
     // Bit 7 of a paddle read whose one-shot is still timing: what an input
     // with no potentiometer connected reads forever.
-    static constexpr Byte     s_knPaddleTiming        = 0x80;
+    static constexpr Byte     s_knPaddleTiming      = 0x80;
 
     Byte ReadStatusRegister (Word address);
     Byte ReadPaddle         (Word address) const;
+    void StrobePaddleTimers ();
     void EmitHostPaddle     (int axis, Byte value);
     void EmitPaddleTrigger  ();
     void EmitPaddleRead     (Word address, Byte value);
@@ -133,7 +129,7 @@ private:
     const uint64_t       * m_cpuCycleSource                             = nullptr;
     const SiriusJoyport  * m_joyport                                    = nullptr;
     class CassettePort   * m_cassettePort                               = nullptr;
-    uint64_t               m_paddleTriggerCycle                         = 0;
+    PaddleTimers           m_paddleTimers;
     bool                   m_80colMode                                  = false;
     bool                   m_doubleHiRes                                = false;
     bool                   m_altCharSet                                 = false;
