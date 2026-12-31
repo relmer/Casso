@@ -433,14 +433,14 @@ back; the tab is marked when its pane has new output. A slid-out pane has a
 title bar: its pin docks the pane back where it was, and dragging it docks the
 pane wherever it is dropped. The arrangement, including floating windows and
 the monitor each is on, is saved between sessions, and **View > Reset window
-layout** puts back the default arrangement. It also closes the panes that are
-closed in a new installation, such as the logs.
+layout** restores the default layout. Panes that start closed, such as the
+logs, are closed again.
 
 There are two default arrangements. On a landscape monitor, the logs open in a
 column between the Disassembly and the memory windows. On a portrait monitor, or
 in a window taller than it is wide, they open in a band across the bottom. The
 large device panels, such as **Mockingboard** and **Video**, and the
-**Profiler** open as tabs beside the logs. The small ones, such as **Speaker**,
+**Profiler** open as tabs beside the logs. The small panels, such as **Speaker**,
 open in a strip under the Disassembly on a landscape monitor, and as tabs beside
 the logs on a portrait monitor.
 
@@ -1935,8 +1935,8 @@ under it. The Left and Right arrow keys close and open the selected heading.
 
 A register's bits are after its value. A set bit is in bold capitals, and a clear
 bit is dimmed and in lowercase: `$80  BSY req` is a register with BSY set and REQ
-clear. A switch is **ON** or off in the same way. A name that ends in `#` is a
-signal that is on when its bit is clear.
+clear. A switch that is on shows a bold **ON**, and one that is off shows a
+dimmed off. A name that ends in `#` is a signal that is on when its bit is clear.
 
 These rows put a device's state in words:
 
@@ -1947,9 +1947,9 @@ These rows put a device's state in words:
 | Video | The addresses and the bank on the screen, such as `$2000-$3FFF, main`. |
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
-| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
-| Hard disks | The cards in slot order, each with its chips and drives under it. For a card, its registers or bus state. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has changes not in the file yet, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
-| 3.5-inch drives | The cards in slot order, or the disk port, with the chips and drives under each. For a chip, its registers. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
+| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has unsaved changes. |
+| Hard disks | The cards, in slot order. Each card's chips and drives are under it. For a card, its registers or bus state. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has unsaved changes, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
+| 3.5-inch drives | The cards, in slot order, or the //c's disk port. The chips and drives on each are under it. For a chip, its registers. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |

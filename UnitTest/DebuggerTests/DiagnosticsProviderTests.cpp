@@ -1460,7 +1460,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("write protected ($07)"), StorageDiagnostics::FormatResult (BlockDeviceKind::Scsi,    ScsiHardDisk::kSenseDataProtect));
             Assert::AreEqual (std::string ("I/O error ($27)"),       StorageDiagnostics::FormatResult (BlockDeviceKind::Scsi,    0x27));
             Assert::AreEqual (std::string ("write protected ($2B)"), StorageDiagnostics::FormatResult (BlockDeviceKind::ProFile, 0x2B));
-            Assert::AreEqual (std::string ("failed ($01)"),          StorageDiagnostics::FormatResult (BlockDeviceKind::ProFile, 0x01));
+            Assert::AreEqual (std::string ("unknown error ($01)"),   StorageDiagnostics::FormatResult (BlockDeviceKind::ProFile, 0x01));
         }
 
 

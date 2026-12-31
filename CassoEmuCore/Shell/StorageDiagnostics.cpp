@@ -236,7 +236,7 @@ std::string StorageDiagnostics::FormatResult (BlockDeviceKind kind, Byte result)
         name = DeviceEventText::GetProDosError (result);
     }
 
-    return std::format ("{} (${:02X})", name.empty() ? std::string ("failed") : name, result);
+    return std::format ("{} (${:02X})", name.empty() ? std::string ("unknown error") : name, result);
 }
 
 

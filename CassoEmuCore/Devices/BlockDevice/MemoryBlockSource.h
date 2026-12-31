@@ -29,7 +29,7 @@ public:
     HRESULT        Flush              () override { return S_OK; }
     bool           HasPendingWrites   () const override { return false; }
     bool           HasChangedOnHost   () override { return false; }
-    const char   * GetFormat          () const override { return "blocks in memory"; }
+    const char   * GetFormat          () const override { return "In memory, no file"; }
     bool           IsWhole            () const override { return true; }
     HRESULT        ReadAll            () override { return S_OK; }
     HRESULT        GetAttachedBlocks  (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
