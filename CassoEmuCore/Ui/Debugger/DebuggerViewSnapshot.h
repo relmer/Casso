@@ -346,6 +346,8 @@ struct DebuggerViewSnapshot
     std::string                  name6502      = "6502";    // or "65C02"
     //  The processor whose instruction is next.
     DebugProcessor               nextProcessor = DebugProcessor::M6502;
+    //  Each processor's PC, in DebugProcessor's order; the Z80's is 0 without one.
+    std::array<Word, 2>          processorPcs  = {};
 
     std::string  GetProcessorName (DebugProcessor each) const { return (each == DebugProcessor::Z80) ? std::string ("Z80") : name6502; }
 

@@ -2893,6 +2893,8 @@ Z80:BRKOP LDIR                  stop on every opcode of a mnemonic
   `DD CB` and `FD CB`, type the opcode that follows the offset, as in
   `DD CB 46`.
 - `BRKUNINIT` stops only for the 6502's reads.
+- The breakpoint dialog has a **Processor** list for the types that can be for
+  either processor. It starts at the current one, or at an edited breakpoint's.
 
 ### Stepping, trace, and history for Z80 code
 

@@ -96,7 +96,7 @@ public:
 
     //  The dialog's title for a type: "New memory breakpoint: Address", or
     //  "Memory breakpoint #3: Address" for breakpoint 3.
-    static std::wstring                  GetTitle    (Type type, std::optional<int> id, const std::wstring & processor = {});
+    static std::wstring                  GetTitle    (Type type, std::optional<int> id);
 
     //  Whether a type of breakpoint can be for either processor. The rest are
     //  for the 6502, or for the machine.
@@ -146,6 +146,9 @@ public:
         //  The debug project level chosen; none for a new breakpoint's
         //  Automatic, or with only one level in effect.
         std::optional<ProjectLevel>  level;
+
+        //  The processor chosen, for a type that can be for either.
+        DebugProcessor  processor = DebugProcessor::M6502;
     };
 
     //  The fields a type uses, which are the dialog's only visible fields
@@ -223,27 +226,45 @@ public:
     static Type  GetType (const BreakpointInfo & info);
 
     //  Why a definition cannot be set, or nothing when it can.
-    using Validator = std::function<std::string (const BreakpointDefinition & definition)>;
+    using Validator = std::function<std::string (const BreakpointDefinition & definition, DebugProcessor processor)>;
+
+    //  The Processor list's rows, in DebugProcessor's order, and each one's
+    //  PC. No rows on a machine with no Z80.
+    struct ProcessorList
+    {
+        std::vector<std::wstring>  names;
+        std::array<Word, 2>        pcs = {};
+    };
+
+    //  Whether the dialog has a Processor list, and the processor a
+    //  breakpoint of a type is for when `chosen` is the list's.
+    static bool            HasProcessorList (const ProcessorList & processors, Type type) { return !processors.names.empty() && HasProcessor (type); }
+    static DebugProcessor  GetProcessor     (const ProcessorList & processors, Type type, DebugProcessor original, DebugProcessor chosen);
+
+    //  The address after another processor is chosen: the new one's PC in
+    //  place of the PC a new execution breakpoint starts at, and otherwise
+    //  what is in the field.
+    static std::wstring    GetAddressAfter  (const std::wstring & text, const std::wstring & oldPc, const std::wstring & newPc) { return (text == oldPc) ? newPc : text; }
 
     //  Runs the dialog modally over `owner`, on `type` when given and on
     //  the breakpoint's own type otherwise; the definition when OK. OK
     //  closes the dialog only once the validator, when given, accepts the
     //  definition; otherwise its reason is drawn under the fields. The Disk
     //  II cards' slots, the main card's first, are for the Drive list.
-    //  `processor` is the one the breakpoint is for, for the title, and
-    //  empty on a machine with no Z80.
     //  A source file's name and a line in it, from 1.
     using SourcePlace = std::pair<std::wstring, int>;
 
     static std::optional<Result>  RunModal (HWND owner, const IDxuiTheme * theme, const BreakpointInfo & info, std::vector<int> diskSlots, std::optional<Type> type = std::nullopt,
                                             Validator validator = {}, std::vector<std::wstring> sourceFiles = {},
                                             std::optional<SourcePlace> sourcePlace = std::nullopt, std::vector<ProjectLevel> levels = {},
-                                            const std::wstring & processor = {});
+                                            ProcessorList processors = {});
 
-    //  A new breakpoint's dialog for the type chosen: an execution address
-    //  starts at the PC, and every other type's fields start empty.
+    //  A new breakpoint's dialog for the type chosen, on the processor given:
+    //  an execution address starts at the PC, and every other type's fields
+    //  start empty.
     static std::optional<Result>  RunNew   (HWND owner, const IDxuiTheme * theme, Type type, Word pc, std::vector<int> diskSlots, Validator validator = {},
-                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {}, const std::wstring & processor = {});
+                                            std::vector<std::wstring> sourceFiles = {}, std::vector<ProjectLevel> levels = {}, DebugProcessor processor = DebugProcessor::M6502,
+                                            ProcessorList processors = {});
 
     //  The Keep for list's rows, Automatic first for a new breakpoint, and the
     //  level a row is, none for Automatic. No rows for fewer than two levels,
@@ -270,7 +291,7 @@ public:
 
     //  The condition's info tip text for a type, and the type's heading with
     //  its article: "A memory", "An execution".
-    static std::wstring     GetConditionTip (Type type);
+    static std::wstring     GetConditionTip (Type type, DebugProcessor processor = DebugProcessor::M6502);
     static std::wstring     GetTypeArticle  (Type type);
 
     //  Whether moving the focus off a field checks the fields: not while a
@@ -288,6 +309,8 @@ protected:
 private:
     void                  ShowFieldsForType    ();
     void                  ShowDiskFields       (bool isDisk);
+    void                  OnProcessorChosen    ();
+    DebugProcessor        GetEditedProcessor   () const;
     void                  Resize               ();
     void                  Confirm              ();
     BreakpointDefinition  MakeEditedDefinition () const;
@@ -309,6 +332,9 @@ private:
     Validator                      m_validator;
     bool                           m_isCheckDue         = false;   // the focus moved off a field
     DxuiFieldError                 m_error;
+    ProcessorList                  m_processors;
+    DxuiLabel                      m_processorLabel;
+    DxuiComboBox                   m_processor;
     DxuiLabel                      m_accessLabel;
     DxuiLabel                      m_modeLabel;
     DxuiLabel                      m_addressLabel;

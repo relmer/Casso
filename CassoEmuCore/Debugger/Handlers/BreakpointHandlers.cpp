@@ -1033,8 +1033,9 @@ void BreakpointHandlers::Enable (DebugSession & session, const DebugCommand & co
 //  BreakpointHandlers::Edit
 //
 //  BPEDIT # definition: the definition is parsed as its own line and must be
-//  one of the setting commands. An edit from the debugger window has the
-//  definition as a command, and nothing is parsed. A source line's definition
+//  one of the setting commands. It is for the breakpoint's processor unless it
+//  has a prefix. An edit from the debugger window has the definition as a
+//  command for the line's processor, and nothing is parsed. A source line's definition
 //  is every address its line's statements start at, in the one breakpoint. A
 //  line with no code moves to the next one with code, and the reply has a
 //  notice saying so. The old entry is removed and the new one takes its id,
@@ -1055,7 +1056,7 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         return;
     }
 
-    outer = session.SetLineProcessor (command.space.empty() ? old.processor : session.GetProcessor());
+    outer = session.SetLineProcessor ((command.space.empty() && command.definition == nullptr) ? old.processor : session.GetProcessor());
     ReplaceDefinition (session, command, old, reply);
     session.SetLineProcessor (outer);
 }

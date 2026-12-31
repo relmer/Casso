@@ -98,8 +98,8 @@ public:
     //  The debug project's levels in effect, for the dialog's Keep for.
     static std::vector<ProjectLevel>  GetLevels      (const DebuggerViewSnapshot * snapshot);
 
-    //  The processor for a dialog's title, empty on a machine with no Z80.
-    static std::wstring               GetProcessorName (const DebuggerViewSnapshot * snapshot, DebugProcessor processor);
+    //  The dialog's Processor list, empty on a machine with no Z80.
+    static BreakpointDialog::ProcessorList  GetProcessors (const DebuggerViewSnapshot * snapshot);
 
     //  The actions the breakpoint dialog's OK runs: the definition, as an
     //  edit of editedId or a new breakpoint, then BPLOG when the message or

@@ -14,6 +14,7 @@
 #include "Ui/Debugger/FlagsDialog.h"
 #include "Ui/Debugger/LatestSnapshot.h"
 #include "Ui/Debugger/MemoryActions.h"
+#include "Ui/Debugger/Panes/BreakpointsPane.h"
 #include "Ui/Debugger/RegisterHistory.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/WatchActions.h"
@@ -544,9 +545,6 @@ namespace Z80PaneTests
 
 
 
-            Assert::AreEqual (BreakpointDialog::GetTitle (BreakpointDialog::Type::Execute, 3) + L" - Z80", BreakpointDialog::GetTitle (BreakpointDialog::Type::Execute, 3, L"Z80"));
-            Assert::AreEqual (BreakpointDialog::GetTitle (BreakpointDialog::Type::Disk, 3), BreakpointDialog::GetTitle (BreakpointDialog::Type::Disk, 3, L"Z80"), L"a disk has no processor");
-
             snapshot.hasZ80 = true;
             Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetConditionError ("HL=1234", snapshot));
             Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetConditionError ("X=12", snapshot));
@@ -565,7 +563,6 @@ namespace Z80PaneTests
                 info.opcodePrefix = 0xED;
                 info.opcode       = 0xB0;
                 Assert::AreEqual (std::string ("ED B0"), BreakpointDialog::GetFields (info).value);
-                Assert::AreEqual (BreakpointDialog::GetTitle (BreakpointDialog::Type::Opcode, 3) + L" - Z80", BreakpointDialog::GetTitle (BreakpointDialog::Type::Opcode, 3, L"Z80"));
 
                 definition.type    = BreakpointDefinition::Type::Opcode;
                 snapshot.hasZ80    = true;
@@ -583,6 +580,131 @@ namespace Z80PaneTests
 
             Assert::AreEqual ((size_t) 8, FlagsDialog::GetFlags (DebugProcessor::Z80).size());
             Assert::AreNotEqual (FlagsDialog::Describe (0x81), FlagsDialog::Describe (0x81, DebugProcessor::Z80));
+        }
+
+
+        //  The list is only for a type that can be for either processor, on a
+        //  machine with both.
+        TEST_METHOD (TheBreakpointDialogHasAProcessorListWhereThereIsAChoice)
+        {
+            using Type = BreakpointDialog::Type;
+
+            PaneRig                                rig        (Card::Premium);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot   = rig.Build();
+            BreakpointDialog::ProcessorList        processors = BreakpointsPane::GetProcessors (snapshot.get());
+
+
+
+            Assert::AreEqual ((size_t) 2, processors.names.size());
+            Assert::AreEqual (std::wstring (L"Z80"), processors.names[(size_t) DebugProcessor::Z80]);
+            Assert::AreEqual (TextEncoding::NarrowToWide (snapshot->name6502), processors.names[(size_t) DebugProcessor::M6502]);
+            Assert::AreEqual (rig.target.GetZ80Registers().pc, processors.pcs[(size_t) DebugProcessor::Z80]);
+            Assert::AreEqual (rig.target.GetRegisters().pc,    processors.pcs[(size_t) DebugProcessor::M6502]);
+            Assert::AreNotEqual (processors.pcs[0], processors.pcs[1], L"the test needs two addresses");
+
+            for (Type type : { Type::Execute, Type::Condition, Type::Read, Type::Write, Type::ReadWrite, Type::Value, Type::Opcode })
+            {
+                Assert::IsTrue (BreakpointDialog::HasProcessorList (processors, type));
+                Assert::IsTrue (BreakpointDialog::GetProcessor (processors, type, DebugProcessor::Z80, DebugProcessor::M6502) == DebugProcessor::M6502, L"the one chosen");
+            }
+
+            for (Type type : { Type::Disk, Type::BasicLine, Type::SourceLine, Type::VideoLine, Type::Beam })
+            {
+                Assert::IsFalse (BreakpointDialog::HasProcessorList (processors, type));
+                Assert::IsTrue  (BreakpointDialog::GetProcessor (processors, type, DebugProcessor::M6502, DebugProcessor::Z80) == DebugProcessor::M6502, L"nothing to choose");
+            }
+
+            snapshot->hasZ80 = false;
+            processors       = BreakpointsPane::GetProcessors (snapshot.get());
+            Assert::IsFalse (BreakpointDialog::HasProcessorList (processors, Type::Execute), L"no Z80");
+            Assert::IsFalse (BreakpointDialog::HasProcessorList (BreakpointsPane::GetProcessors (nullptr), Type::Execute));
+        }
+
+
+        //  A new breakpoint's address changes to the chosen processor's PC,
+        //  unless another was typed.
+        TEST_METHOD (TheNewAddressIsTheChosenProcessorsPc)
+        {
+            Assert::AreEqual (std::wstring (L"FB9D"), BreakpointDialog::GetAddressAfter (L"C8A0",  L"C8A0", L"FB9D"));
+            Assert::AreEqual (std::wstring (L"FDED"), BreakpointDialog::GetAddressAfter (L"FDED",  L"C8A0", L"FB9D"));
+            Assert::AreEqual (std::wstring(),         BreakpointDialog::GetAddressAfter (L"",      L"C8A0", L"FB9D"));
+        }
+
+
+        //  The dialog's breakpoint is for the processor chosen in it, whichever
+        //  is current, and so is an edit's.
+        TEST_METHOD (TheDialogsBreakpointIsForTheProcessorChosen)
+        {
+            for (DebugProcessor current : { DebugProcessor::M6502, DebugProcessor::Z80 })
+            {
+                PaneRig                         rig    (Card::SoftCard);
+                const std::vector<Breakpoint>  & all   = rig.session.GetBreakpoints().GetAll();
+                DebugProcessor                   other = (current == DebugProcessor::Z80) ? DebugProcessor::M6502 : DebugProcessor::Z80;
+                BreakpointDialog::Result        result { BreakpointDefinition::MakeExecute ("0300"), "", false, std::nullopt, other };
+                std::vector<std::string>        lines;
+                std::string                     line;
+                BreakpointInfo                  info;
+                auto                            run    = [&] (std::optional<int> id)
+                {
+                    lines = {};
+
+                    for (const DebuggerAction & action : BreakpointsPane::GetDialogActions (result, id, info, rig.session.GetNextId(), CommandMode::AppleWin))
+                    {
+                        lines = rig.Act (action);
+                    }
+
+                    line = lines.at (0).substr (std::string (DebugSession::GetPrompt (CommandMode::AppleWin)).size());
+                };
+
+
+
+                rig.Act (SessionActions::GetSetProcessor (current, CommandMode::AppleWin));
+
+                run (std::nullopt);
+                Assert::AreEqual ((size_t) 1, all.size());
+                Assert::IsTrue   (all.at (0).processor == other, L"a new one");
+
+                info.id          = all.at (0).id;
+                info.processor   = other;
+                result.processor = current;
+                run (info.id);
+                Assert::AreEqual ((size_t) 1, all.size());
+                Assert::IsTrue   (all.at (0).processor == current, L"an edit");
+                Assert::IsTrue   (rig.session.GetProcessor() == current, L"the current one is the same");
+
+                //  The edit's echoed line has the same effect.
+                rig.RunOk (std::format ("BPEDIT {} {}:BP 0300", info.id, (other == DebugProcessor::Z80) ? "Z80" : "M6502"));
+                Assert::IsTrue (all.at (0).processor == other);
+                rig.RunOk (line);
+                Assert::IsTrue (all.at (0).processor == current, TextEncoding::NarrowToWide (line).c_str());
+            }
+        }
+
+
+        //  A definition is checked for the processor chosen: its registers, and
+        //  its breakpoints for a duplicate.
+        TEST_METHOD (TheDialogChecksForTheProcessorChosen)
+        {
+            using Type = BreakpointDialog::Type;
+
+            PaneRig                                rig (Card::SoftCard);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot;
+            BreakpointDefinition                   place = BreakpointDefinition::MakeExecute ("0300");
+            BreakpointDefinition                   rule  { Type::Condition, false, false, "", "", "HL == 1234" };
+
+
+
+            rig.RunOk ("Z80:BP 0300");
+            snapshot = rig.Build();
+
+            Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetError (rule,  *snapshot, std::nullopt, DebugProcessor::Z80));
+            Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetError (rule,  *snapshot, std::nullopt, DebugProcessor::M6502));
+            Assert::AreNotEqual (std::string(), BreakpointDefinitionCheck::GetError (place, *snapshot, std::nullopt, DebugProcessor::Z80));
+            Assert::AreEqual    (std::string(), BreakpointDefinitionCheck::GetError (place, *snapshot, std::nullopt, DebugProcessor::M6502));
+
+            Assert::IsTrue  (BreakpointDialog::GetConditionTip (Type::Execute, DebugProcessor::Z80).find (L"HL") != std::wstring::npos);
+            Assert::IsTrue  (BreakpointDialog::GetConditionTip (Type::Execute, DebugProcessor::Z80).find (L"P.C") == std::wstring::npos);
+            Assert::IsFalse (BreakpointDialog::GetConditionTip (Type::Execute).find (L"HL") != std::wstring::npos);
         }
     };
 }

@@ -137,8 +137,11 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
     snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::M6502);
 
+    snapshot.processorPcs[(size_t) DebugProcessor::M6502] = session.GetTarget().GetRegisters().pc;
+
     if (snapshot.hasZ80)
     {
+        snapshot.processorPcs[(size_t) DebugProcessor::Z80] = session.GetTarget().GetZ80Registers().pc;
         snapshot.heatMapSymbolsZ80 = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::Z80);
     }
 

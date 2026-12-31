@@ -331,14 +331,16 @@ void DebuggerViewCommands::AddActionLines (DebugSession & session, const Debugge
 //  DebuggerViewCommands::GetEcho
 //
 //  A Z80 command always has the prefix, and a 6502 command has one only while
-//  the Z80 is current, so the line typed again does the same thing.
+//  the Z80 is current, so the line typed again does the same thing. An edit of
+//  a breakpoint always has one, because with none it doesn't change the
+//  breakpoint's processor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DebuggerViewCommands::GetEcho (DebugSession & session, const DebuggerAction & action, CommandMode mode)
 {
     bool  isZ80      = action.processor == DebugProcessor::Z80;
-    bool  isPrefixed = session.GetTarget().HasZ80() && action.processor.has_value() && (isZ80 || session.GetProcessor() == DebugProcessor::Z80);
+    bool  isPrefixed = session.GetTarget().HasZ80() && action.processor.has_value() && (isZ80 || session.GetProcessor() == DebugProcessor::Z80 || action.command.verb == DebugVerb::EditBreakpoint);
 
 
 

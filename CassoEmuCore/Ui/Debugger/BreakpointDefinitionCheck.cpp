@@ -28,10 +28,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId)
+std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId,
+                                                 std::optional<DebugProcessor> processor)
 {
-    DebugProcessor       processor = GetProcessor (snapshot, editedId);
-    SnapshotContext      context   (snapshot, processor);
+    DebugProcessor       cpu     = processor.value_or (GetProcessor (snapshot, editedId));
+    SnapshotContext      context (snapshot, cpu);
     DebugCommand         command;
     std::string          error;
     bool                 isMade  = AppleWinBreakpointParser::TryMakeBreakpoint (definition, context, command, error);
@@ -71,7 +72,7 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
         }
     }
 
-    return GetDuplicateError (command, snapshot, editedId);
+    return GetDuplicateError (command, snapshot, editedId, cpu);
 }
 
 
@@ -277,10 +278,9 @@ std::string BreakpointDefinitionCheck::GetSourceFileError (const DebugCommand & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId)
+std::string BreakpointDefinitionCheck::GetDuplicateError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId, DebugProcessor processor)
 {
-    Word            last      = command.hasA2 ? command.a2 : command.a1;
-    DebugProcessor  processor = GetProcessor (snapshot, editedId);
+    Word  last = command.hasA2 ? command.a2 : command.a1;
 
 
 

@@ -1035,22 +1035,21 @@ void BreakpointsPane::NewBreakpoint (BreakpointDialog::Type type)
 {
     const DebuggerViewSnapshot               * snapshot = m_latest.Get();
     std::optional<BreakpointDialog::Result>    result;
-    BreakpointInfo                             added;
+    DebugProcessor                             current  = BreakpointDialog::HasProcessor (type) ? m_latest.GetProcessor() : DebugProcessor::M6502;
 
 
 
     result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0,
                                        (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), MakeValidator (std::nullopt),
-                                       GetSourceFiles (snapshot), GetLevels (snapshot), GetProcessorName (snapshot, m_latest.GetProcessor()));
+                                       GetSourceFiles (snapshot), GetLevels (snapshot), current, GetProcessors (snapshot));
 
     //  The dialog is modal, so the latest snapshot is read again for the id
-    //  the new breakpoint takes and for the current processor.
-    snapshot        = m_latest.Get();
-    added.processor = BreakpointDialog::HasProcessor (type) ? m_latest.GetProcessor() : DebugProcessor::M6502;
+    //  the new breakpoint takes.
+    snapshot = m_latest.Get();
 
     if (result.has_value())
     {
-        RunStep ({ BreakpointStep::Kind::Actions, GetDialogActions (*result, std::nullopt, added, (snapshot != nullptr) ? snapshot->nextBreakpointId : 0, m_latest.GetMode()), {} });
+        RunStep ({ BreakpointStep::Kind::Actions, GetDialogActions (*result, std::nullopt, BreakpointInfo {}, (snapshot != nullptr) ? snapshot->nextBreakpointId : 0, m_latest.GetMode()), {} });
     }
 }
 
@@ -1084,7 +1083,7 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
     }
 
     result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), std::nullopt,
-                                           MakeValidator (editedId), GetSourceFiles (snapshot), place, GetLevels (snapshot), GetProcessorName (snapshot, bp.info.processor));
+                                           MakeValidator (editedId), GetSourceFiles (snapshot), place, GetLevels (snapshot), GetProcessors (snapshot));
     snapshot = m_latest.Get();
 
     if (result.has_value())
@@ -1122,8 +1121,8 @@ std::vector<DebuggerAction> BreakpointsPane::GetDialogActions (const BreakpointD
 
 
 
-    actions.push_back (editedId.has_value() ? BreakpointActions::GetEditBreakpoint (*editedId, result.definition, mode, original.processor)
-                                            : BreakpointActions::GetDefineBreakpoint (result.definition, mode, original.processor));
+    actions.push_back (editedId.has_value() ? BreakpointActions::GetEditBreakpoint (*editedId, result.definition, mode, result.processor)
+                                            : BreakpointActions::GetDefineBreakpoint (result.definition, mode, result.processor));
 
     if (isLogChanged)
     {
@@ -1149,13 +1148,27 @@ std::vector<DebuggerAction> BreakpointsPane::GetDialogActions (const BreakpointD
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BreakpointsPane::GetProcessorName
+//  BreakpointsPane::GetProcessors
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BreakpointsPane::GetProcessorName (const DebuggerViewSnapshot * snapshot, DebugProcessor processor)
+BreakpointDialog::ProcessorList BreakpointsPane::GetProcessors (const DebuggerViewSnapshot * snapshot)
 {
-    return (snapshot != nullptr && snapshot->hasZ80) ? TextEncoding::NarrowToWide (snapshot->GetProcessorName (processor)) : std::wstring();
+    BreakpointDialog::ProcessorList  processors;
+
+
+
+    if (snapshot != nullptr && snapshot->hasZ80)
+    {
+        processors.pcs = snapshot->processorPcs;
+
+        for (DebugProcessor each : { DebugProcessor::M6502, DebugProcessor::Z80 })
+        {
+            processors.names.push_back (TextEncoding::NarrowToWide (snapshot->GetProcessorName (each)));
+        }
+    }
+
+    return processors;
 }
 
 
@@ -1199,13 +1212,13 @@ std::vector<ProjectLevel> BreakpointsPane::GetLevels (const DebuggerViewSnapshot
 
 BreakpointDialog::Validator BreakpointsPane::MakeValidator (std::optional<int> editedId)
 {
-    return [this, editedId] (const BreakpointDefinition & definition)
+    return [this, editedId] (const BreakpointDefinition & definition, DebugProcessor processor)
     {
         const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
 
 
-        return (snapshot != nullptr) ? BreakpointDefinitionCheck::GetError (definition, *snapshot, editedId) : std::string();
+        return (snapshot != nullptr) ? BreakpointDefinitionCheck::GetError (definition, *snapshot, editedId, processor) : std::string();
     };
 }
 

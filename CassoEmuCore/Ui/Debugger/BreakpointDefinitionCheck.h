@@ -26,8 +26,11 @@ class BreakpointDefinitionCheck
 {
 public:
     //  Nothing when the definition can be set; editedId is the breakpoint
-    //  being edited, which is no duplicate of itself.
-    static std::string  GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
+    //  being edited, which is no duplicate of itself. With no processor given,
+    //  the breakpoint is for the one the edited breakpoint is for, or for the
+    //  current one.
+    static std::string  GetError (const BreakpointDefinition & definition, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId,
+                                  std::optional<DebugProcessor> processor = std::nullopt);
 
     //  Why a condition typed alone, such as a trace filter, can't be used:
     //  it can't be read, or it has a name that is no register, number or
@@ -61,5 +64,5 @@ private:
     static std::string     GetCError          (const Expression & condition, const IDebugExpressionContext & context, const DebuggerViewSnapshot & snapshot);
     static std::string     GetRangeError      (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
     static std::string     GetSourceFileError (const DebugCommand & command, const DebuggerViewSnapshot & snapshot);
-    static std::string     GetDuplicateError  (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId);
+    static std::string     GetDuplicateError  (const DebugCommand & command, const DebuggerViewSnapshot & snapshot, std::optional<int> editedId, DebugProcessor processor);
 };
