@@ -1930,13 +1930,14 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
 
-Click a heading's chevron, or double-click the heading, to close or open the rows
-under it. The Left and Right arrow keys close and open the selected heading.
+Click a heading's chevron, or double-click the heading, to collapse or expand
+it. The Left and Right arrow keys collapse and expand the selected heading.
 
-A register's bits are after its value. A set bit is in bold capitals, and a clear
-bit is dimmed and in lowercase: `$80  BSY req` is a register with BSY set and REQ
-clear. A switch that is on shows a bold **ON**, and one that is off shows a
-dimmed off. A name that ends in `#` is a signal that is on when its bit is clear.
+A register's value is displayed in hex along with its individual bits decoded. A
+set bit is in bold capitals, and a clear bit is dimmed and in lowercase: in
+`$80  BSY req`, BSY is set and REQ is clear. A switch that is on shows a bold
+**ON**, and one that is off shows a dimmed off. A `#` at the end of a name
+indicates an active-low signal, which is on when its bit is clear.
 
 These rows put a device's state in words:
 
@@ -1948,8 +1949,8 @@ These rows put a device's state in words:
 | MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
 | Speaker | The current tone's frequency and note. |
 | Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has unsaved changes. |
-| Hard disks | The cards, in slot order. Each card's chips and drives are under it. For a card, its registers or bus state. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has unsaved changes, the last read or write, such as `Read blocks 64 to 71`, its result, and the total data read and written. |
-| 3.5-inch drives | The cards, in slot order, or the //c's disk port. The chips and drives on each are under it. For a chip, its registers. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
+| Hard disks | The cards, in slot order, including registers from their controller chips and the drives attached to them. For a drive, the image's name, path, and format, the volume, whether it is write protected, whether it has unsaved changes, the last read or write, such as `Read blocks 64 to 71`, the result of that transfer, and the total data read and written. |
+| 3.5-inch drives | The cards, in slot order, or the //c's disk port, including registers from their controller chips and the drives attached to them. For a drive, the image, whether it is write protected, whether the motor is on, and the track and side the head is on. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
 | Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
