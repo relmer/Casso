@@ -419,10 +419,13 @@ IDxuiTextRenderer * ControllersPage::GetMeasuringRenderer() const
 //  Each player's row is its entry and its mode, with a warning under it
 //  while the Joyport has taken the player's buttons. Both rows are always
 //  there: Player 2's Disabled entry is how two-player play is turned off.
-//  The mode drop-down is as wide as the widest mode and ends at the right
-//  edge of the Profile row at the design width, moving right with a wider
-//  sheet; the entry, and Editing below it, take the rest of the row. What each player drives is the heading above the input
-//  picture, for the controller in Editing.
+//  What each player drives is the heading above the input picture, for the
+//  controller in Editing.
+//
+//  The page is two columns right of the labels, and both widen with the
+//  sheet. The first has the entries, Editing, the Profile drop-down, each
+//  mapping drop-down with its "+", and the sliders. The second has the
+//  modes, the profile buttons, and the picture with the lights under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -431,13 +434,13 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int                  pad         = scaler.ToPx (s_kPagePadDp);
     int                  rowH        = scaler.ToPx (s_kRowHeightDp);
     int                  labelWidth  = scaler.ToPx (s_kLabelWidthDp);
-    int                  rowWidth    = scaler.ToPx (s_kRowWidthDp);
+    int                  designRowW  = scaler.ToPx (s_kRowWidthDp);
     int                  addWidth    = scaler.ToPx (s_kAddWidthDp);
     int                  stickSize   = scaler.ToPx (s_kStickSizeDp);
     int                  lightSize   = scaler.ToPx (s_kLightSizeDp);
     int                  wideWidth   = scaler.ToPx (s_kWideWidthDp);
     int                  buttonWidth = scaler.ToPx (s_kButtonWidthDp);
-    int                  profileBtnW = scaler.ToPx (s_kProfileButtonWidthDp);
+    int                  designBtnW  = scaler.ToPx (s_kProfileButtonWidthDp);
     int                  optionWidth = scaler.ToPx (s_kOptionWidthDp);
     int                  indent      = scaler.ToPx (DxuiTreeView::kIndentDip);
     int                  gap         = scaler.ToPx (s_kGapDp);
@@ -447,16 +450,21 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int                  y           = rect.top  + pad;
     int                  rowsX       = x + indent;
     int                  columnX     = x + labelWidth;
-    int                  columnEnd   = columnX + rowWidth + gap + addWidth;
+    int                  designEnd   = columnX + designRowW + gap + (designBtnW + gap) * 2 + designBtnW;
+    int                  stretch     = std::max (0, (int) rect.right - pad - designEnd);
+    int                  rowWidth    = designRowW + stretch / 2;
+    int                  tableWidth  = rowWidth - gap - addWidth;
+    int                  columnEnd   = columnX + rowWidth;
     int                  labelW      = columnX - gap - rowsX;
-    int                  profileEnd  = x + labelWidth + rowWidth + gap + (profileBtnW + gap) * 2 + profileBtnW;
-    int                  pictureX    = profileEnd - stickSize;
+    int                  profileEnd  = designEnd + stretch;
+    int                  pictureX    = columnEnd + gap;
+    int                  profileBtnW = (profileEnd - pictureX - gap * 2) / 3;
+    int                  lastBtnX    = pictureX + (profileBtnW + gap) * 2;
     int                  stickTop    = 0;
     int                  axesBottom  = 0;
     int                  contentH    = 0;
     int                  playerStep  = rowH + gap;
     int                  warnW       = columnEnd - rowsX;
-    int                  stretch     = GetDesignWidthPx() > 0 ? std::max (0, (int) (rect.right - rect.left) - GetDesignWidthPx()) : 0;
     bool                 isJoyport   = IsJoyportMode();
     bool                 isPaddles   = !isJoyport && IsPaddlesMode();
     int                  responseW   = 0;
@@ -521,18 +529,18 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_controllerLabel.SetRect (MakeRect (x, y, labelWidth, rowH));
 
     m_controllerLabel.SetText (L"Controller:");
-    m_controller.SetRect      (MakeRect (x + labelWidth, y, wideWidth, rowH));
+    m_controller.SetRect      (MakeRect (x + labelWidth, y, rowWidth, rowH));
     y += rowH + gap;
 
     m_profileLabel.SetRect (MakeRect (x, y, labelWidth, rowH));
     m_profileLabel.SetText (L"Profile:");
     m_profile.SetRect      (MakeRect (x + labelWidth, y, rowWidth, rowH));
     m_newProfile.SetLabel    (L"New...");
-    m_newProfile.Layout      (MakeRect (x + labelWidth + rowWidth + gap, y, profileBtnW, rowH));
+    m_newProfile.Layout      (MakeRect (pictureX, y, profileBtnW, rowH));
     m_renameProfile.SetLabel (L"Rename...");
-    m_renameProfile.Layout   (MakeRect (x + labelWidth + rowWidth + gap + (profileBtnW + gap), y, profileBtnW, rowH));
+    m_renameProfile.Layout   (MakeRect (pictureX + profileBtnW + gap, y, profileBtnW, rowH));
     m_deleteProfile.SetLabel (L"Delete...");
-    m_deleteProfile.Layout   (MakeRect (x + labelWidth + rowWidth + gap + (profileBtnW + gap) * 2, y, profileBtnW, rowH));
+    m_deleteProfile.Layout   (MakeRect (lastBtnX, y, profileEnd - lastBtnX, rowH));
     y += rowH + sectionGap;
 
     // The heading gives what this controller drives: its joystick, paddle,
@@ -548,8 +556,9 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     stickTop   = y;
     axesBottom = y;
 
-    // The stick and the Joyport's switches end at the Delete button's right
-    // edge, as the players' rows do; a paddle's bar goes in its own row below.
+    // The stick and the Joyport's switches start at the second column's left
+    // edge, as the modes and the New button do; a paddle's bar is in the
+    // paddle's row below.
     m_stick.SetVisible (!isJoyport && !isPaddles);
     m_stick.Layout (MakeRect (pictureX, stickTop, stickSize, stickSize), scaler);
     m_switchView.SetVisible (isJoyport);
@@ -575,16 +584,16 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         // the Joyport attached its label is the switches it closes.
         m_targetLabel[target].SetText (GetRowLabel (target, playLabel, isJoyport, isPaddles));
 
-        // A paddle's bar is on its first row, level with its label, ending
-        // where the stick would.
+        // A paddle's bar is on its first row, level with its label, as wide
+        // as the second column.
         m_paddleBars[target].SetVisible (isPaddles && isInPlay);
         m_paddleBars[target].Layout     (MakeRect (pictureX, axesBottom, profileEnd - pictureX, rowH), scaler);
 
-        tableH = LayOutTable (target, columnX, axesBottom, rowWidth, isInPlay, scaler);
+        tableH = LayOutTable (target, columnX, axesBottom, tableWidth, isInPlay, scaler);
 
         m_addRow[target].SetLabel   (L"+");
         m_addRow[target].SetVisible (isInPlay);
-        m_addRow[target].Layout     (MakeRect (columnX + rowWidth + gap, axesBottom, addWidth, rowH));
+        m_addRow[target].Layout     (MakeRect (columnEnd - addWidth, axesBottom, addWidth, rowH));
 
         if (!isInPlay)
         {
@@ -610,14 +619,14 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         m_response[target].SetItems ({ L"Position", L"Paddle speed" });
         m_response[target].Layout (m_response[target].GetBounds(), scaler);
 
-        responseW = rowWidth - optionWidth;
+        responseW = tableWidth - optionWidth;
 
         if (text != nullptr)
         {
             responseW = std::max (responseW, (int) std::ceil (m_response[target].GetFitWidthPx (*text)));
         }
 
-        responseX = columnX + rowWidth - responseW;
+        responseX = columnX + tableWidth - responseW;
 
         m_invert[target].SetVisible (true);
         m_invert[target].SetRect    (MakeRect (columnX, axesBottom, responseX - columnX, rowH));
@@ -629,7 +638,7 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         // The speed slider takes the row under Invert, with its label in the
         // target labels' column, while the axis plays at paddle speed: its
         // track, not the puck's room left of it, starts at the drop-down
-        // column's edge and runs to the end of the "+" column, as the dead
+        // column's edge and runs to the "+" buttons' right edge, as the dead
         // zone's does.
         m_speedLabel[target].SetVisible (isSpeed);
         m_speed[target].SetVisible      (isSpeed);
@@ -686,11 +695,11 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         m_targetLabel[target].SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
         m_targetLabel[target].SetText      (GetRowLabel (target, playLabel, isJoyport, isPaddles));
 
-        tableH = LayOutTable (target, columnX, y, rowWidth, isInPlay, scaler);
+        tableH = LayOutTable (target, columnX, y, tableWidth, isInPlay, scaler);
 
         m_addRow[target].SetLabel   (L"+");
         m_addRow[target].SetVisible (isInPlay);
-        m_addRow[target].Layout     (MakeRect (columnX + rowWidth + gap, y, addWidth, rowH));
+        m_addRow[target].Layout     (MakeRect (columnEnd - addWidth, y, addWidth, rowH));
 
         if (isInPlay)
         {
@@ -778,13 +787,11 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     RebuildChoices();
     Refresh();
 
-    // The content width is taken with the player rows at their design
-    // extent, so stretching them never raises the width the sheet may grow
-    // to.
-    StretchPlayerRows    (x + labelWidth, profileEnd, gap, scaler);
+    // The content width is the page's width before any stretch, so widening
+    // the columns never raises the width the sheet needs.
+    StretchPlayerRows    (columnX, profileEnd, gap, rowWidth, scaler);
     DxuiPanel::SetBounds (rect);
-    SetContentWidthPx    (GetRightmostChildEdgePx() + pad - rect.left);
-    StretchPlayerRows    (x + labelWidth, profileEnd + stretch, gap, scaler);
+    SetContentWidthPx    (designEnd + pad - rect.left);
     SetContentHeightPx   (contentH);
 }
 
@@ -796,29 +803,28 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 //
 //  StretchPlayerRows
 //
-//  The entry column and the mode column each at least as wide as the longest
-//  string it can show, with any room left over shared between them in
-//  proportion to those widths; the mode drop-downs end at `right`. When both
-//  cannot fit, the mode column keeps its width and the entries elide. The
-//  Editing drop-down is as wide as the entries, and the warning under a
-//  player spans both. Only the widths change; Layout has placed the rows.
+//  The entries are `entryWidth` wide, the first column's width, and the mode
+//  drop-downs fill the second column, ending at `right`. When the widest mode
+//  doesn't fit there, the mode column is as wide as that mode and the entries
+//  elide. The Editing drop-down is as wide as the entries, and the warning
+//  under a player spans both. Only the widths change; Layout has placed the
+//  rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ControllersPage::StretchPlayerRows (int left, int right, int gap, const DxuiDpiScaler & scaler)
+void ControllersPage::StretchPlayerRows (int left, int right, int gap, int entryWidth, const DxuiDpiScaler & scaler)
 {
-    int     modeWidth  = GetModeWidthPx (scaler);
-    int     entryFit   = GetEntryFitWidthPx();
+    int     modeFit    = GetModeWidthPx (scaler);
     int     available  = right - left - gap;
-    int     entryWidth = available - modeWidth;
+    int     modeWidth  = available - entryWidth;
     RECT    editing    = m_controller.GetRect();
     size_t  player     = 0;
 
 
 
-    if (entryFit > 0 && available > entryFit + modeWidth)
+    if (modeWidth < modeFit)
     {
-        modeWidth  = MulDiv (available, modeWidth, entryFit + modeWidth);
+        modeWidth  = modeFit;
         entryWidth = available - modeWidth;
     }
 
@@ -878,42 +884,6 @@ int ControllersPage::GetModeWidthPx (const DxuiDpiScaler & scaler) const
     measure.SetItems (labels);
 
     return (int) std::ceil (measure.GetFitWidthPx (*text));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetEntryFitWidthPx
-//
-//  Wide enough for the longest entry the player and Editing drop-downs now
-//  list, beside their arrow. Zero with nothing to measure with.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int ControllersPage::GetEntryFitWidthPx() const
-{
-    IDxuiTextRenderer  * text   = GetMeasuringRenderer();
-    float                width  = 0.0f;
-    size_t               player = 0;
-
-
-
-    if (text == nullptr)
-    {
-        return 0;
-    }
-
-    width = m_controller.GetFitWidthPx (*text);
-
-    for (player = 0; player < kPlayerCount; player++)
-    {
-        width = std::max (width, m_playerEntry[player].GetFitWidthPx (*text));
-    }
-
-    return (int) std::ceil (width);
 }
 
 
