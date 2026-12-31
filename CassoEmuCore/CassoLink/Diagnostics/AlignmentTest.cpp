@@ -704,7 +704,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
         case AlignFindingKind::Centering:
             if (!finding.isMeasured)
             {
-                return "Head centering can't be measured on this disk";
+                return "This disk can't be used to measure whether the head is centered";
             }
 
             return (finding.level == AlignLevel::Green) ? std::string ("Head is centered") : std::format ("Head is off center by about {:.1f} quarter tracks, {}", std::abs (finding.quarterSteps), direction);
@@ -712,7 +712,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
         case AlignFindingKind::Repeatability:
             if (!finding.isMeasured)
             {
-                return "Stepper repeatability can't be measured on this disk";
+                return "This disk can't be used to measure whether the head stops in the same place each time";
             }
 
             return std::format ("Head stops {:.2f} quarter tracks apart moving inward and outward (limit {:.1f})", finding.quarterSteps, kRepeatLimit);

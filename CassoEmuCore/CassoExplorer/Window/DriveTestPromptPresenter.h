@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Diagnostics/IDiskCheckPrompt.h"
+
 class DriveTestPrompt;
 struct ExplorerContext;
 
@@ -31,8 +33,15 @@ public:
     //  false after the last one closes, so a test's clock can stop meanwhile.
     using OpenFn = std::function<void (bool isOpen)>;
 
+    //  Which disk is in the drive, picked in a dialog over the window. A
+    //  presenter with no function set answers with a new disk.
+    using ChooseDiskFn = std::function<DiskAnswer()>;
+
+    void  SetChooseDisk (ChooseDiskFn chooseDisk) { m_chooseDisk = std::move (chooseDisk); }
+
     void  Show (ExplorerContext & context, HWND hwnd, DriveTestPrompt & prompt, const std::wstring & title, const OpenFn & onOpen = {});
 
 private:
-    bool  m_isPrompting = false;
+    ChooseDiskFn  m_chooseDisk;
+    bool          m_isPrompting = false;
 };

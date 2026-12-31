@@ -365,7 +365,7 @@ public:
 
 
 
-        model.SetDiagnosisText (L"Tested on Scratch disk 1.");
+        model.SetDiagnosisText (L"Tested on Scratch disk 1.", false);
 
         Assert::IsTrue (model.GetVerifySummaryText().ends_with (L"\nTested on Scratch disk 1."), L"after the findings");
 

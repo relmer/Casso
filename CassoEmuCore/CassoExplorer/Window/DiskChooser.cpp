@@ -117,9 +117,49 @@ bool DiskChooser::Choose (const std::vector<std::string> & runIds)
         getNote = [this, &catalog, &runIds] (const DiskChoice & picked) { return GetNote (catalog, m_services.getRuns(), runIds, picked); };
     }
 
-    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, getNote, diskId, choice);
+    isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, getNote, diskId, std::wstring(), choice);
 
     return isChosen && Apply (runIds, choice);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskChooser::ChooseForTest
+//
+//  The disk is in the catalog before the test writes its ID, so the run is
+//  saved under it. When the catalog can't be saved, the test goes ahead and
+//  the run's save has a message.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskAnswer DiskChooser::ChooseForTest()
+{
+    const DiagnosticCatalogData  & catalog = m_services.store->GetCatalog();
+    HRESULT                        hr      = S_OK;
+    DiskAnswer                     answer  = { true };
+    DiskChoice                     choice;
+    DiskChoiceDialog::NoteFn       getNote = [] (const DiskChoice &) { return std::wstring (kNoIdText); };
+
+
+
+    BAIL_OUT_IF (catalog.disks.empty(), S_OK);
+
+    answer.isChosen = DiskChoiceDialog::Ask (m_host.GetHwnd(), m_context.theme, catalog, getNote, std::string(),
+                                             TextEncoding::Utf8ToWide (DiskAssignment::GetNextLabel (catalog)), choice);
+    BAIL_OUT_IF (!answer.isChosen, S_OK);
+
+    hr = DiskAssignment::FindOrAdd (*m_services.store, choice, answer.diskId);
+    CHR (hr);
+
+    hr = m_services.store->Save();
+    CHR (hr);
+
+Error:
+    return answer;
 }
 
 

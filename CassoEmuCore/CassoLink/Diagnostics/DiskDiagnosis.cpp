@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiskDiagnosis.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 
 
 
@@ -33,17 +34,79 @@ DiskDiagnosis DiskDiagnosis::Build (const RunsByDrive & runs)
         }
     }
 
-    std::stable_sort (diagnosis.m_results.begin(), diagnosis.m_results.end(), [] (const Result & a, const Result & b)
+    diagnosis.EvaluateAll();
+
+    return diagnosis;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::BuildReads
+//
+//  A read test from before the latest write test on its disk read other data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskDiagnosis DiskDiagnosis::BuildReads (const RunsByDrive & runs)
+{
+    DiskDiagnosis                       diagnosis;
+    std::map<std::string, std::string>  written;
+    Result                              result;
+
+
+
+    for (const auto & [driveId, driveRuns] : runs)
+    {
+        for (const DiagnosticRun & run : driveRuns)
+        {
+            if (TryMakeResult (run, driveId, result))
+            {
+                written[run.diskId] = (std::max) (written[run.diskId], run.timestamp);
+            }
+        }
+    }
+
+    for (const auto & [driveId, driveRuns] : runs)
+    {
+        for (const DiagnosticRun & run : driveRuns)
+        {
+            if (TryMakeReadResult (run, driveId, result) && run.timestamp > written[run.diskId])
+            {
+                diagnosis.m_results.push_back (result);
+            }
+        }
+    }
+
+    diagnosis.EvaluateAll();
+
+    return diagnosis;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::EvaluateAll
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskDiagnosis::EvaluateAll()
+{
+    std::stable_sort (m_results.begin(), m_results.end(), [] (const Result & a, const Result & b)
     {
         return a.timestamp < b.timestamp;
     });
 
-    for (size_t count = 1; count <= diagnosis.m_results.size(); count++)
+    for (size_t count = 1; count <= m_results.size(); count++)
     {
-        diagnosis.Evaluate (count);
+        Evaluate (count);
     }
-
-    return diagnosis;
 }
 
 
@@ -156,6 +219,67 @@ bool DiskDiagnosis::TryMakeResult (const DiagnosticRun & run, const std::string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskDiagnosis::TryMakeReadResult
+//
+//  False for a run that has no disk or no completed read test, and for a disk
+//  whose only errors are on tracks that may be copy-protected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskDiagnosis::TryMakeReadResult (const DiagnosticRun & run, const std::string & driveId, Result & outResult)
+{
+    bool  isTested = false;
+
+
+
+    outResult           = Result {};
+    outResult.runId     = run.id;
+    outResult.driveId   = driveId;
+    outResult.diskId    = run.diskId;
+    outResult.timestamp = run.timestamp;
+    outResult.failing.assign ((size_t) TrackVerifyTest::kTrackCount, 0);
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        ReadTestData  data;
+        bool          isRead = report.testId == ReadTestData::kTestId && report.status == DiagnosticStatus::Complete;
+        HRESULT       hr     = isRead ? ReadTestData::Decode (report.results, data) : S_FALSE;
+
+
+
+        if (!isRead || FAILED (hr) || data.IsOnlyProtected() || data.GetCounts().GetRead() == 0)
+        {
+            continue;
+        }
+
+        isTested = true;
+
+        for (int track = 0; track < ReadTestData::kTrackCount; track++)
+        {
+            for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+            {
+                ReadClass  readClass = data.GetClass (track, sector);
+
+                if (readClass == ReadClass::Weak || readClass == ReadClass::Unreadable)
+                {
+                    outResult.failing[(size_t) track] |= (Word) (1u << sector);
+                    outResult.isFailure                = true;
+                }
+            }
+        }
+    }
+
+    outResult.cause = outResult.isFailure ? FailureCause::Undetermined : FailureCause::None;
+
+    return isTested && !run.diskId.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskDiagnosis::Evaluate
 //
 //  The runs of a bad disk and the failures in a bad drive don't count in the
@@ -225,31 +349,46 @@ void DiskDiagnosis::ClearRepaired (size_t count)
 {
     std::erase_if (m_badDrives, [this, count] (const auto & entry)
     {
-        std::set<std::string>  passed;
+        return GetPassedSinceFailure (entry.first, count).size() >= kPassesToClear;
+    });
+}
 
 
 
-        for (size_t index = 0; index < count; index++)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::GetPassedSinceFailure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::set<std::string> DiskDiagnosis::GetPassedSinceFailure (const std::string & driveId, size_t count) const
+{
+    std::set<std::string>  passed;
+
+
+
+    for (size_t index = 0; index < count; index++)
+    {
+        const Result  & result = m_results[index];
+
+        if (result.driveId != driveId)
         {
-            const Result  & result = m_results[index];
-
-            if (result.driveId != entry.first)
-            {
-                continue;
-            }
-
-            if (!result.isFailure)
-            {
-                passed.insert (result.diskId);
-            }
-            else if (!m_badDisks.contains (result.diskId))
-            {
-                passed.clear();
-            }
+            continue;
         }
 
-        return passed.size() >= kPassesToClear;
-    });
+        if (!result.isFailure)
+        {
+            passed.insert (result.diskId);
+        }
+        else if (!m_badDisks.contains (result.diskId))
+        {
+            passed.clear();
+        }
+    }
+
+    return passed;
 }
 
 
@@ -418,10 +557,12 @@ void DiskDiagnosis::EvaluatePair (
 //  DiskDiagnosis::EvaluateOneDisk
 //
 //  A disk that fails with no other failing disk to compare. With no disk
-//  that passed after it, the request is a second disk. With one, the disk is
-//  likely bad, and bad once it fails again in the same places, in any drive.
-//  A failure in other places, or a pass in another drive, is evidence
-//  against that, and the cause is undetermined.
+//  that passed after it, the request is a second disk. A disk that then fails
+//  in another drive is bad when it fails in the same places, and likely bad
+//  otherwise, and one that passes there isn't the suspect. With a disk that
+//  passed after it, the disk is likely bad, and bad once it fails again in the
+//  same places or in another drive. A failure in other places, or a pass in
+//  another drive, is evidence against that, and the cause is undetermined.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -444,6 +585,21 @@ void DiskDiagnosis::EvaluateOneDisk (
 
 
 
+    if (streak.passes.empty() && isPassed)
+    {
+        Merge (ioDrives, driveId, MakeVerdict (DiskVerdict::Undetermined, { newest, *elsewhere }, DiskRequestKind::SecondDisk));
+        return;
+    }
+
+    if (streak.passes.empty() && elsewhere.has_value())
+    {
+        verdict = IsSameElsewhere (streak, *elsewhere) ? MakeVerdict (DiskVerdict::Bad,       { newest, *elsewhere })
+                                                       : MakeVerdict (DiskVerdict::LikelyBad, { newest, *elsewhere }, DiskRequestKind::SecondDisk);
+
+        Merge (ioDisks, streak.diskId, verdict);
+        return;
+    }
+
     if (streak.passes.empty())
     {
         verdict = MakeVerdict (DiskVerdict::Undetermined, { newest }, DiskRequestKind::SecondDisk);
@@ -456,11 +612,16 @@ void DiskDiagnosis::EvaluateOneDisk (
     pass   = streak.passes.front();
     repeat = FindRepeat (streak, pass, count, isRepeated);
 
+    if (!elsewhere.has_value())
+    {
+        elsewhere = FindEarlierFailure (driveId, streak);
+    }
+
     if (repeat.has_value())
     {
         Merge (ioDisks, streak.diskId, MakeVerdict (DiskVerdict::Bad, { first, pass, *repeat }));
     }
-    else if (isRepeated && elsewhere.has_value() && !isPassed)
+    else if (elsewhere.has_value() && !isPassed)
     {
         Merge (ioDisks, streak.diskId, MakeVerdict (DiskVerdict::Bad, { first, pass, newest, *elsewhere }));
     }
@@ -614,6 +775,59 @@ std::optional<size_t> DiskDiagnosis::FindElsewhere (const std::string & driveId,
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::FindEarlierFailure
+//
+//  The disk's last result in another drive that isn't bad, from before the
+//  streak began, when it is a failure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> DiskDiagnosis::FindEarlierFailure (const std::string & driveId, const Streak & streak) const
+{
+    std::optional<size_t>  found;
+
+
+
+    for (size_t index = 0; index < streak.failures.front(); index++)
+    {
+        const Result  & result = m_results[index];
+
+        if (result.diskId == streak.diskId && result.driveId != driveId && !m_badDrives.contains (result.driveId))
+        {
+            found = result.isFailure ? std::optional<size_t> (index) : std::nullopt;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::IsSameElsewhere
+//
+//  Whether the failure in another drive is in the same places as one of the
+//  streak's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskDiagnosis::IsSameElsewhere (const Streak & streak, size_t elsewhere) const
+{
+    return std::any_of (streak.failures.begin(), streak.failures.end(), [this, elsewhere] (size_t failure)
+    {
+        return IsSamePlaces (m_results[failure].failing, m_results[elsewhere].failing);
+    });
 }
 
 
@@ -867,15 +1081,77 @@ DiagnosisVerdict DiskDiagnosis::GetDiskVerdict (const std::string & diskId) cons
 //
 //  DiskDiagnosis::GetDriveVerdict
 //
+//  A bad drive's request is its repair.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DiagnosisVerdict DiskDiagnosis::GetDriveVerdict (const std::string & driveId) const
 {
-    auto  found = m_drives.find (driveId);
+    auto                   found   = m_drives.find (driveId);
+    DiagnosisVerdict       verdict = (found != m_drives.end()) ? found->second : DiagnosisVerdict();
+    std::set<std::string>  passed;
 
 
 
-    return (found != m_drives.end()) ? found->second : DiagnosisVerdict();
+    if (verdict.verdict == DiskVerdict::Bad)
+    {
+        passed          = GetPassedSinceFailure (driveId, m_results.size());
+        verdict.request = { DiskRequestKind::Repair, { passed.begin(), passed.end() } };
+    }
+
+    return verdict;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosis::CountPassedElsewhere
+//
+//  A disk that is bad, or whose last result in another drive is a failure,
+//  isn't counted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DiskDiagnosis::CountPassedElsewhere (const std::string & driveId) const
+{
+    size_t  count = 0;
+
+
+
+    for (const std::string & diskId : GetDisksOf (driveId))
+    {
+        bool  hasFailed = false;
+        bool  hasPassed = false;
+
+
+
+        for (const Result & result : m_results)
+        {
+            if (result.diskId != diskId)
+            {
+                continue;
+            }
+
+            if (result.driveId == driveId)
+            {
+                hasFailed = hasFailed || result.isFailure;
+            }
+            else if (hasFailed)
+            {
+                hasPassed = !result.isFailure;
+            }
+        }
+
+        if (hasPassed && !m_badDisks.contains (diskId))
+        {
+            count++;
+        }
+    }
+
+    return count;
 }
 
 

@@ -33,7 +33,7 @@ class CrossCheckSteps : public ICrossCheckSteps
 {
 public:
     CrossCheckSteps (CassoLinkHost & host, int driveA, int driveB, const std::wstring & labelA, const std::wstring & labelB,
-                     DriveTestPrompt & prompt, DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled, const KnownDisk & lastDisk = {});
+                     DriveTestPrompt & prompt, DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled);
 
     HRESULT  RunStep (size_t index, const CrossCheckStep & step, CrossCheckStepResult & outResult) override;
 

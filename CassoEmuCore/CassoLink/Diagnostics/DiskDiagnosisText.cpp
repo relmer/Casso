@@ -53,6 +53,21 @@ std::string DiskDiagnosisText::FormatDrive (DiskVerdict verdict)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskDiagnosisText::FormatPassedElsewhere
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskDiagnosisText::FormatPassedElsewhere (size_t count)
+{
+    return (count == 0) ? std::string() : std::format ("{} {} failed in this drive and passed in another drive.", count, count == 1 ? "disk" : "disks");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskDiagnosisText::FormatRequest
 //
 //  A likely verdict requests the run that confirms it. An undetermined one
@@ -92,6 +107,11 @@ std::string DiskDiagnosisText::FormatRequest (const DiagnosticCatalogData & cata
 
         case DiskRequestKind::AllInOtherDrive:
             text = std::format ("{}, run the read/write test on {} in another drive.", purpose, Join (labels, "and"));
+            break;
+
+        case DiskRequestKind::Repair:
+            text = labels.empty() ? std::string (kRepairText)
+                                  : std::format ("{} passed since the last failure. Run the full suite on a different disk. If it passes too, the drive is good again.", Join (labels, "and"));
             break;
     }
 
@@ -193,7 +213,7 @@ std::string DiskDiagnosisText::FormatResult (const DiagnosticCatalogData & catal
 
 
 
-    return std::format ("{} in {} {}", GetDiskLabel (catalog, result.diskId), GetDriveLabel (catalog, result.driveId), outcome);
+    return std::format ("{} in {} {}", GetDiskLabel (catalog, result.diskId), GetUniqueDriveLabel (catalog, result.driveId), outcome);
 }
 
 
@@ -253,6 +273,47 @@ std::string DiskDiagnosisText::GetDriveLabel (const DiagnosticCatalogData & cata
 
 
     return (found != catalog.drives.end()) ? found->label : "Deleted drive";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosisText::GetUniqueDriveLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskDiagnosisText::GetUniqueDriveLabel (const DiagnosticCatalogData & catalog, const std::string & driveId)
+{
+    std::string  label      = GetDriveLabel (catalog, driveId);
+    std::string  computerId;
+    bool         isShared   = false;
+
+
+
+    for (const Drive & drive : catalog.drives)
+    {
+        if (drive.id == driveId)
+        {
+            computerId = drive.computerId;
+        }
+        else
+        {
+            isShared = isShared || drive.label == label;
+        }
+    }
+
+    for (const Computer & computer : catalog.computers)
+    {
+        if (isShared && computer.id == computerId)
+        {
+            label += " on " + computer.label;
+        }
+    }
+
+    return label;
 }
 
 

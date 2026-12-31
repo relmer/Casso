@@ -34,7 +34,8 @@ DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
 //  format and verify for each pattern, and the pass that leaves the disk
 //  formatted when the settings have one. The surface test has a second speed
 //  measurement in place of the stepper test, after the disk's last write. The
-//  quick suite has two of the patterns (GetPatterns). The alignment test is
+//  quick suite has two of the patterns (GetPatterns). The read/write test has
+//  every pattern, with no speed or stepper step. The alignment test is
 //  the last step of a full suite whose settings have it.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -43,13 +44,18 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
 {
     std::vector<DriveSuiteStep>  plan;
     bool                         isSurface = settings.kind == DriveSuiteKind::Surface;
+    bool                         isVerify  = settings.kind == DriveSuiteKind::ReadWrite;
 
 
 
     plan.push_back (DriveSuiteStep { DriveSuiteStepKind::CheckAndFormat, 0 });
-    plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed,          0 });
 
-    if (!isSurface)
+    if (!isVerify)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed, 0 });
+    }
+
+    if (!isSurface && !isVerify)
     {
         plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Stepper, 0 });
     }

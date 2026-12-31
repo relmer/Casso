@@ -236,8 +236,8 @@ public:
         rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
         rig.parts->cassoLinkManager.AddConnectionRows (drive,      true, disk);
 
-        Assert::IsTrue (HasCommand (connection, L"Drive &test..."), L"The connection's menu has Drive test");
-        Assert::IsTrue (HasCommand (drive,      L"Drive &test..."), L"The drive's menu has Drive test");
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (drive,      L"Drive &test"), L"The drive's menu has Drive test");
     }
 
 
@@ -261,8 +261,8 @@ public:
         rig.parts->cassoLinkManager.AddConnectionRows (connection, true, apple);
         rig.parts->cassoLinkManager.AddConnectionRows (root,       true, cassoLink);
 
-        Assert::IsTrue (HasCommand (connection, L"Drive &test..."), L"The connection's menu has Drive test");
-        Assert::IsTrue (HasCommand (root,       L"Drive &test..."), L"The CassoLink root's menu has Drive test");
+        Assert::IsTrue (HasCommand (connection, L"Drive &test"), L"The connection's menu has Drive test");
+        Assert::IsTrue (HasCommand (root,       L"Drive &test"), L"The CassoLink root's menu has Drive test");
     }
 
 

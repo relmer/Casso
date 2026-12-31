@@ -162,7 +162,7 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
     }
     else if (counts.notRead == 0)
     {
-        text = std::format (L"All {} sectors were read with no retries, but not all of them twice.", counts.good);
+        text = std::format (L"All {} sectors were read with no retries, but some were read only once.", counts.good);
     }
 
     text += pattern.empty() ? L"" : L" " + pattern;
@@ -485,7 +485,7 @@ std::wstring ReadTestVerdict::GetCompareHeading (ReadComparison comparison, cons
         case ReadComparison::FirstDrive:    text = std::format (L"It's probably the drive: {}", firstLabel);  break;
         case ReadComparison::SecondDrive:   text = std::format (L"It's probably the drive: {}", secondLabel); break;
         case ReadComparison::Protected:     text = kProtected;                                                break;
-        case ReadComparison::Undetermined:  text = L"The two results are different";                              break;
+        case ReadComparison::Undetermined:  text = L"The cause isn't clear yet";                                 break;
     }
 
     return text;

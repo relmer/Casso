@@ -732,6 +732,7 @@
     <ClCompile Include="CassoExplorer\ReadTestPageTests.cpp" />
     <ClCompile Include="CassoExplorer\RecoveryScanPageTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskTreeTests.cpp" />
+    <ClCompile Include="CassoExplorer\CauseChecklistTests.cpp" />
     <ClCompile Include="CassoExplorer\TestDiskPageTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteQueueTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteRunTests.cpp" />

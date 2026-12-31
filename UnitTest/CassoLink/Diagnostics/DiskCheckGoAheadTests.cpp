@@ -21,8 +21,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DiskCheckGoAheadTests
 //
 //  The go-ahead after the disk check, on an emulated //c. One go-ahead runs
-//  one format and verify, of the drive that was checked, with its motor on
-//  since the check.
+//  one format and verify, of the drive that was checked. Its motor is off
+//  during the wait.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,8 +35,8 @@ public:
     static constexpr size_t  kStatusOffset = 1;
 
 
-    //  A prompt that runs `onConfirm` while the Apple waits with the motor on
-    //  for the go-ahead, then confirms.
+    //  A prompt that runs `onConfirm` while the Apple waits for the
+    //  go-ahead, then confirms.
     class ConfirmingPrompt : public FakeDiskCheckPrompt
     {
     public:
@@ -75,7 +75,8 @@ public:
     static constexpr Byte  kStatusDone       = 1;
     static constexpr Byte  kVerifyId         = 2;
     static constexpr Word  kSpinningAddress  = 0x1B;     // the program's spinning: the drive whose motor runs, or 0
-    static constexpr Word  kMotorOffSwitch   = 0xC0E8;   // slot 6's motor off
+    static constexpr int   kWaitFrames       = 120;      // about 2 seconds, past the drive's 1-second motor-off delay
+    static constexpr int   kFrameCycles      = 17030;
 
 
     //  A one-track format and verify of `requestDrive` through a disk check
@@ -143,7 +144,7 @@ public:
 
 
 
-        Assert::AreEqual (std::string ("Waiting for the PC"), waiting);
+        Assert::AreEqual (std::string ("Waiting for Casso Drive Test"), waiting);
         Assert::IsTrue (track.find ("Track 17") != std::string::npos, TextEncoding::NarrowToWide (track).c_str());
     }
 
@@ -175,23 +176,33 @@ public:
     }
 
 
-    //  The motor turned off after the check, before the go-ahead's command
-    //  runs, clears the check: the command ends not checked.
-    TEST_METHOD (Verify_AfterTheMotorTurnsOff_EndsNotChecked_AndWritesNothing)
+    //  The drive stops while the PC's confirmation is open, and starts again
+    //  for the format and verify, which passes every sector.
+    TEST_METHOD (Verify_TheMotorIsOffDuringTheWait_ThenTheTestRuns)
     {
         ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         CheckedRun         run;
-        std::vector<Byte>  before = rig.Sectors();
+        bool               isMotorOn = true;
+        Byte               spinning  = 1;
 
 
 
-        RunChecked (rig, 1, [&rig] ()
+        RunChecked (rig, 1, [&] ()
         {
-            rig.machine.GetCpu()->ReadByte (kMotorOffSwitch);
-            rig.machine.GetCpu()->WriteByte (kSpinningAddress, 0);
+            for (int frame = 0; frame < kWaitFrames; frame++)
+            {
+                rig.machine.RunCycles (kFrameCycles);
+            }
+
+            isMotorOn = rig.machine.GetRefs().diskController->IsMotorOn();
+            spinning  = rig.machine.GetCpu()->ReadByte (kSpinningAddress);
         }, run);
 
-        AssertNotChecked (rig, run, before);
+        Assert::IsFalse (isMotorOn, L"the motor is off during the wait");
+        Assert::AreEqual<int> (0, spinning, L"the program has it off");
+        Assert::AreEqual<int> (0, run.status.error, L"the verify's Status");
+        Assert::AreEqual<size_t> (1, run.tracks, L"the track is tested");
+        Assert::AreEqual<int> (kStatusDone, run.results.at (kStatusOffset), L"the test status");
     }
 
 

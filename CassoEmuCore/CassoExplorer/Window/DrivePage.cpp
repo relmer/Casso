@@ -92,6 +92,7 @@ void DrivePage::CreateControls()
         return;
     }
 
+    m_cause     = CauseChecklist::FindDriveTopic (runs, m_driveId);
     diagnosis   = DiskDiagnosis::Build (runs, store.GetCatalog());
     computer    = drive->computerId.empty() ? nullptr : store.FindComputer (drive->computerId);
     isConnected = m_services.connections->GetConnectedComputerIds().contains (drive->computerId);
@@ -188,6 +189,19 @@ void DrivePage::CreateVerdict (const DriveVerdict & verdict)
 
     m_verdict.finding = verdict.findingText.empty() ? nullptr : CreateLabel (verdict.findingText);
     m_verdict.advice  = verdict.adviceText.empty()  ? nullptr : CreateLabel (verdict.adviceText);
+    if (m_cause.has_value())
+    {
+        m_verdict.cause = m_panel->CreateChild<DxuiButton> (CauseChecklist::GetOpenText (m_services.getRuns(), *m_cause));
+        m_verdict.cause->SetVariant (DxuiButton::Variant::Primary);
+        m_verdict.cause->SetOnClick ([this]()
+        {
+            m_pending = [this, topic = *m_cause]() { if (m_services.openCause) { m_services.openCause (topic); } };
+            m_host.Invalidate();
+        });
+
+        AddStop (*m_verdict.cause);
+    }
+
     m_verdict.verify  = verdict.verifyText.empty()  ? nullptr : CreateLabel (verdict.verifyText, DxuiTextRole::Muted);
 
     for (const DriveVerifyStep & each : verdict.steps)
@@ -471,12 +485,13 @@ void DrivePage::PlaceControls (int left, int right, int top)
 
 int DrivePage::PlaceVerdict (int left, int right, int top)
 {
-    int  pad   = ToPx (DriveTestTile::kPadDip);
-    int  gap   = ToPx (kRowGapDip);
-    int  rowH  = ToPx (kRowHeightDip);
-    int  textL = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
-    int  textR = right - pad;
-    int  at    = top + pad + ToPx (DriveTestTile::kLineDip);
+    int   pad           = ToPx (DriveTestTile::kPadDip);
+    int   gap           = ToPx (kRowGapDip);
+    int   rowH          = ToPx (kRowHeightDip);
+    int   textL         = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
+    int   textR         = right - pad;
+    int   at            = top + pad + ToPx (DriveTestTile::kLineDip);
+    bool  isCausePlaced = false;
 
 
 
@@ -496,6 +511,16 @@ int DrivePage::PlaceVerdict (int left, int right, int top)
 
             m_panel->PlaceChild (*label, RECT { textL, at, textR, at + textH });
             at += textH;
+        }
+
+        if (label == m_verdict.advice && m_verdict.cause != nullptr && !isCausePlaced)
+        {
+            at += gap;
+
+            m_panel->PlaceChild (*m_verdict.cause, RECT { textL, at, textL + GetButtonWidthPx (m_verdict.cause->GetAccessibleName()), at + rowH });
+            at += rowH;
+
+            isCausePlaced = true;
         }
     }
 

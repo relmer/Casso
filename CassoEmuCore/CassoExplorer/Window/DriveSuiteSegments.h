@@ -30,7 +30,12 @@ public:
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
-    static uint32_t  GetColor (DriveSuiteStepState state, const IDxuiTheme & theme);
+    static uint32_t  GetColor     (DriveSuiteStepState state, const IDxuiTheme & theme);
+
+    //  The colors of a step's dot and of its result in words, on the page's
+    //  background.
+    static uint32_t  GetDotColor  (DriveSuiteStepState state, const IDxuiTheme & theme);
+    static uint32_t  GetTextColor (DriveSuiteStepState state, const IDxuiTheme & theme);
 
 private:
     DxuiDpiScaler                     m_scaler;

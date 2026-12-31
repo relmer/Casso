@@ -81,7 +81,7 @@ std::wstring DriveTestPage::GetTitle (DriveTestKind kind)
         case DriveTestKind::Verify:    title = L"Read/write test";  break;
         case DriveTestKind::Stepper:   title = L"Stepper test";       break;
         case DriveTestKind::Alignment: title = L"Alignment test";     break;
-        case DriveTestKind::Capture:   title = L"Raw track capture";  break;
+        case DriveTestKind::Capture:   title = L"Track capture";      break;
         case DriveTestKind::Scan:      title = L"Quarter-track scan"; break;
     }
 
@@ -107,6 +107,7 @@ void DriveTestPage::SetKind (DriveTestKind kind)
     source.getModel      = [this]() -> DriveTestPageModel & { return GetRun().model; };
     source.onChanged     = [this]() { ApplyModel(); };
     source.onSaveCapture = [this]() { SaveCapture(); };
+    source.onFindCause   = [this]() { if (m_onFindCause) { m_onFindCause(); } };
 
     m_kind = kind;
     m_view = DriveTestView::Make (kind, *this, source);
@@ -290,7 +291,7 @@ void DriveTestPage::SelectLeaveFormat (DriveTestKind kind, VerifyLeaveFormat for
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPage::SetDiagnosisText (const std::string & link, const std::wstring & text)
+void DriveTestPage::SetDiagnosisText (const std::string & link, const std::wstring & text, bool hasCause)
 {
     auto  found = m_runs.find (link);
 
@@ -298,7 +299,7 @@ void DriveTestPage::SetDiagnosisText (const std::string & link, const std::wstri
 
     if (found != m_runs.end())
     {
-        found->second.model.SetDiagnosisText (text);
+        found->second.model.SetDiagnosisText (text, hasCause);
     }
 
     if (link == m_link && m_isVisible)
@@ -670,7 +671,6 @@ DriveTestPage::WorkFn DriveTestPage::BeginRun (Run & run)
     Byte                              pattern  = run.model.GetPatternByte();
     int                               position = run.model.GetCapturePosition();
     VerifyFindings                    leave    = run.model.GetLeave (m_kind);
-    KnownDisk                         last     = m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk();
     WorkFn                            work;
 
 
@@ -690,17 +690,17 @@ DriveTestPage::WorkFn DriveTestPage::BeginRun (Run & run)
 
         case DriveTestKind::Verify:
             run.model.StartVerify();
-            work = [drive, passes, pattern, leave, last, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+            work = [drive, passes, pattern, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
             {
-                return DriveTestRuns::RunVerifyTest (host, drive, passes, pattern, leave, last, *prompt, *feed, report, isCanceled);
+                return DriveTestRuns::RunVerifyTest (host, drive, passes, pattern, leave, *prompt, *feed, report, isCanceled);
             };
             break;
 
         case DriveTestKind::Stepper:
             run.model.StartStepper();
-            work = [drive, leave, last, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
+            work = [drive, leave, feed, prompt] (CassoLinkHost & host, const std::function<void (int)> & report, const std::function<bool()> & isCanceled)
             {
-                return DriveTestRuns::RunStepperTest (host, drive, leave, last, *prompt, *feed, report, isCanceled);
+                return DriveTestRuns::RunStepperTest (host, drive, leave, *prompt, *feed, report, isCanceled);
             };
             break;
 

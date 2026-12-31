@@ -473,15 +473,15 @@ std::wstring CrossCheck::GetOutcomeText (const CrossCheckResult & result, const 
             break;
 
         case CrossCheckOutcome::OffCenterOnB:
-            text = std::format (L"{} reads the disk {} wrote off center. {}", labelB, labelA, kNeedsMore);
+            text = std::format (L"The head is off center when {} reads the disk {} wrote. {}", labelB, labelA, kNeedsMore);
             break;
 
         case CrossCheckOutcome::OffCenterOnA:
-            text = std::format (L"{} reads the disk {} wrote off center. {}", labelA, labelB, kNeedsMore);
+            text = std::format (L"The head is off center when {} reads the disk {} wrote. {}", labelA, labelB, kNeedsMore);
             break;
 
         case CrossCheckOutcome::OffCenterBoth:
-            text = std::format (L"Each drive reads the disk the other wrote off center. {}", kNeedsMore);
+            text = std::format (L"The head is off center when each drive reads the disk the other wrote. {}", kNeedsMore);
             break;
 
         case CrossCheckOutcome::Unreadable:
@@ -515,7 +515,7 @@ std::wstring CrossCheck::GetEndText (DriveSuiteEnd end)
         case DriveSuiteEnd::Canceled:    text = L"Stopped.";                                                                     break;
         case DriveSuiteEnd::SpeedRed:    text = L"Stopped after the speed measurement.";                                         break;
         case DriveSuiteEnd::DiskStopped: text = L"Stopped at the disk check, so the disk wasn't formatted. Use a scratch disk that isn't write-protected."; break;
-        case DriveSuiteEnd::DriveError:  text = L"Stopped: no disk or no drive was found.";                                      break;
+        case DriveSuiteEnd::DriveError:  text = L"Stopped because no disk or drive was found.";                                 break;
         case DriveSuiteEnd::LinkFailed:  text = L"Stopped because the connection was lost.";                                break;
     }
 

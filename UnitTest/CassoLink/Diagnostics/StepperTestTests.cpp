@@ -181,7 +181,7 @@ public:
 
         Assert::AreEqual<size_t> (1, findings.size());
         Assert::IsTrue (findings[0].kind == StepFindingKind::Backlash);
-        Assert::AreEqual (std::string ("Backlash: the arm lands differently going up than going down"), StepperTest::GetFindingText (findings[0]));
+        Assert::AreEqual (std::string ("The head undershoots: it stops short after changing direction"), StepperTest::GetFindingText (findings[0]));
     }
 
 
@@ -202,6 +202,49 @@ public:
 
         Assert::AreEqual<size_t> (1, findings.size());
         Assert::IsTrue (HasFinding (findings, StepFindingKind::ShortStep, 66));
+        Assert::AreEqual (std::string ("The head undershoots track 16.5: it stops short after changing direction"), StepperTest::GetFindingText (findings[0]));
+    }
+
+
+    //  After it moves inward, the head reads a position from its outward side
+    //  and not from its inward side.
+    TEST_METHOD (InwardSideFailingAfterMovingInward_IsAnOvershoot)
+    {
+        std::vector<Byte>          area     = MakeArea();
+        std::vector<StepFinding>   findings;
+
+
+
+        SetHealthyPositions (area, 60, 72);
+        SetFailed (area, 66, 5);
+
+        findings = FindIn (area);
+
+        Assert::AreEqual<size_t> (1, findings.size());
+        Assert::IsTrue (findings[0].miss == StepMiss::Overshoot);
+        Assert::AreEqual (std::string ("The head overshoots track 16.5: it goes too far after changing direction"), StepperTest::GetFindingText (findings[0]));
+    }
+
+
+    //  As many positions missed each way have no miss in common.
+    TEST_METHOD (Backlash_WithMixedMisses_HasTheDirectionsText)
+    {
+        std::vector<Byte>          area     = MakeArea();
+        std::vector<StepFinding>   findings;
+
+
+
+        SetHealthyPositions (area, 10, 19);
+
+        for (int position = 10; position <= 19; position++)
+        {
+            SetFailed (area, position, (position % 2 == 0) ? 3 : 5);
+        }
+
+        findings = FindIn (area);
+
+        Assert::AreEqual<size_t> (1, findings.size());
+        Assert::AreEqual (std::string ("The head stops in a different place moving inward than moving outward"), StepperTest::GetFindingText (findings[0]));
     }
 
 
@@ -245,7 +288,7 @@ public:
 
         Assert::AreEqual<size_t> (1, findings.size());
         Assert::IsTrue (HasFinding (findings, StepFindingKind::DirectionDependent, 12));
-        Assert::AreEqual (std::string ("Track 3 reads differently going up than going down"), StepperTest::GetFindingText (findings[0]));
+        Assert::AreEqual (std::string ("Track 3 reads differently after moving inward than after moving outward"), StepperTest::GetFindingText (findings[0]));
     }
 
 

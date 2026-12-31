@@ -127,7 +127,7 @@ public:
     TEST_METHOD (Header_EachKindHasItsTitle)
     {
         Assert::AreEqual (L"Read/write test, " + GetNowText(),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
-        Assert::AreEqual (L"Raw track capture, " + GetNowText(), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
+        Assert::AreEqual (L"Track capture, " + GetNowText(), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
         Assert::AreEqual (L"Stepper test, " + GetNowText(),      MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetHeader().title);
     }
 
@@ -218,7 +218,7 @@ public:
 
         section = MakePage (run).GetSections()[0];
 
-        Assert::AreEqual (std::wstring (L"Lowest 280.0 and highest 305.0 RPM over the whole test. Mean 290.3 RPM over the last minute."), section.summaryText);
+        Assert::AreEqual (std::wstring (L"Lowest 280.0 and highest 305.0 RPM over the whole test. Average 290.3 RPM over the last minute."), section.summaryText);
         Assert::AreEqual (280.0, section.range.lowest,  0.01);
         Assert::AreEqual (305.0, section.range.highest, 0.01);
     }
@@ -264,7 +264,7 @@ public:
 
 
         Assert::IsTrue (done.kind == RunSectionKind::Capture);
-        Assert::AreEqual (std::wstring (L"Raw track capture"), done.heading);
+        Assert::AreEqual (std::wstring (L"Track capture"), done.heading);
         Assert::IsFalse (done.summaryText.empty());
         Assert::IsFalse (done.hasHealth);
         Assert::IsTrue (canceled.summaryText.empty());
@@ -555,8 +555,8 @@ public:
 
         Assert::IsTrue (section.hasSecondHalf);
         Assert::IsFalse (section.secondHalf.empty());
-        Assert::IsTrue (section.summaryText.find (L"Second half") != std::wstring::npos);
-        Assert::IsTrue (section.summaryText.find (L"oxide") != std::wstring::npos);
+        Assert::IsTrue (section.summaryText.find (L"half a sector later") != std::wstring::npos);
+        Assert::IsTrue (section.summaryText.find (L"coating") != std::wstring::npos);
         Assert::IsTrue (section.summaryText.find (L"left formatted as ProDOS, volume /BLANK") != std::wstring::npos);
     }
 
@@ -606,6 +606,56 @@ public:
 
         Assert::AreEqual (L"Quick suite, " + GetNowText(), page.GetHeader().title);
         Assert::AreEqual (std::wstring (L"Quick suite result"), page.GetSections()[0].heading);
+    }
+
+
+
+    //  Each step's line in a saved suite's summary is a step with its result,
+    //  and the rest of the summary is text.
+    TEST_METHOD (Suite_ResultHasAStepForEachLine)
+    {
+        DiagnosticReport  report = MakeSuiteText (DriveSuite::kResultTestId,
+                                                  "The suite finished. 1 passed, 1 with a warning, 1 failed. Took 31:27.\n"
+                                                  "Disk check and format of track 0: Passed, 0:12\n"
+                                                  "Read/write test, Sparse: Warning, 4:01, 3 sectors failed\n"
+                                                  "Alignment test, commercial disk: Failed, 1:02:03, head stops 1.20 quarter tracks apart");
+        RunSection        section = RunPageModel::MakeSection (report);
+
+
+
+        Assert::AreEqual (std::wstring (L"The suite finished. 1 passed, 1 with a warning, 1 failed. Took 31:27."), section.summaryText);
+        Assert::AreEqual<size_t> (3, section.steps.size());
+
+        Assert::AreEqual (std::wstring (L"Disk check and format of track 0"), section.steps[0].name);
+        Assert::IsTrue   (section.steps[0].state == DriveSuiteStepState::Passed);
+        Assert::AreEqual (std::wstring (L"0:12"), section.steps[0].timeText);
+        Assert::IsTrue   (section.steps[0].detailText.empty());
+
+        Assert::AreEqual (std::wstring (L"Read/write test, Sparse"), section.steps[1].name);
+        Assert::IsTrue   (section.steps[1].state == DriveSuiteStepState::Warning);
+        Assert::AreEqual (std::wstring (L"3 sectors failed"), section.steps[1].detailText);
+
+        Assert::IsTrue   (section.steps[2].state == DriveSuiteStepState::Failed);
+        Assert::AreEqual (std::wstring (L"1:02:03"), section.steps[2].timeText);
+    }
+
+
+
+    //  A suite that ended early has its reason as the outcome, apart from the
+    //  steps.
+    TEST_METHOD (Suite_ThatFailed_HasItsStepsApartFromTheReason)
+    {
+        DiagnosticReport  report = MakeSuiteText (DriveSuite::kResultTestId, "A step failed.\nStepper test: Failed, 5:12, 2 problems");
+        RunSection        section;
+
+
+
+        report.status = DiagnosticStatus::Failed;
+        section       = RunPageModel::MakeSection (report);
+
+        Assert::AreEqual (std::wstring (L"A step failed."), section.outcomeText);
+        Assert::IsTrue (section.summaryText.empty());
+        Assert::AreEqual<size_t> (1, section.steps.size());
     }
 
 

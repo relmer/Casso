@@ -99,8 +99,8 @@ public:
     //  each pass, each track's results added to the feed, until the last
     //  pass, a check that stops the run, a Status with an error, or Cancel;
     //  then the pass that leaves the disk formatted as leave.leaveFormat
-    //  specifies. lastDisk is the disk TestDiskId's prompt is about.
-    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, const KnownDisk & lastDisk, DriveTestPrompt & prompt,
+    //  specifies.
+    static HRESULT  RunVerifyTest (CassoLinkHost & host, int drive, int passes, Byte pattern, const VerifyFindings & leave, DriveTestPrompt & prompt,
                                    DriveSpeedFeed & feed, const ReportFn & report, const CanceledFn & isCanceled);
 
     //  The passes of one pattern, with no end to the feed and no results
@@ -126,7 +126,7 @@ public:
     //  feed, until the last, a check that stops the run, a Status with an
     //  error, or Cancel. The disk is formatted last, or only track 0 with
     //  VerifyLeaveFormat::None, so it has its ID.
-    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, const KnownDisk & lastDisk, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
+    static HRESULT  RunStepperTest (CassoLinkHost & host, int drive, const VerifyFindings & leave, DriveTestPrompt & prompt, DriveSpeedFeed & feed,
                                     const ReportFn & report, const CanceledFn & isCanceled);
 
     //  The stepper test's two stages, with no end to the feed and no results

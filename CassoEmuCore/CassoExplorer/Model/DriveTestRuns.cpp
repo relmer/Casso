@@ -31,7 +31,7 @@ HRESULT DriveTestRuns::RunSpeedTest (CassoLinkHost & host, int drive, DriveSpeed
 
 
 
-    ShowOnApple (host, drive, kAppleLabel, "Spindle speed");
+    ShowOnApple (host, drive, kAppleLabel, "Speed test");
 
     hr = host.RunDriveTest (CassoLinkCodec::kDriveTestSpeed, request, [&feed, &report] (const CassoLinkPacket & packet)
     {
@@ -170,14 +170,13 @@ HRESULT DriveTestRuns::RunVerifyTest (
     int                     passes,
     Byte                    pattern,
     const VerifyFindings  & leave,
-    const KnownDisk       & lastDisk,
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
     const ReportFn        & report,
     const CanceledFn      & isCanceled)
 {
     HRESULT     hr     = S_OK;
-    TestDiskId  disk (lastDisk);
+    TestDiskId  disk;
     VerifySpec  spec;
     Ending      ending;
 
@@ -663,7 +662,6 @@ HRESULT DriveTestRuns::RunStepperTest (
     CassoLinkHost         & host,
     int                     drive,
     const VerifyFindings  & leave,
-    const KnownDisk       & lastDisk,
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
     const ReportFn        & report,
@@ -671,7 +669,7 @@ HRESULT DriveTestRuns::RunStepperTest (
 {
     HRESULT         hr       = S_OK;
     HRESULT         hrFormat = S_OK;
-    TestDiskId      disk (lastDisk);
+    TestDiskId      disk;
     StepperSpec     spec;
     Ending          ending;
     Ending          format;
@@ -805,7 +803,7 @@ HRESULT DriveTestRuns::RunAlignmentTest (
 
 
 
-    ShowOnApple (host, drive, kAppleLabel, "Alignment");
+    ShowOnApple (host, drive, kAppleLabel, "Alignment test");
 
     hr = host.RunDriveTest (CassoLinkCodec::kStepTestAlign, request, [&feed, &report] (const CassoLinkPacket & packet)
     {

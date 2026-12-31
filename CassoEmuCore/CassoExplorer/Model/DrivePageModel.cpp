@@ -59,6 +59,7 @@ void DrivePageModel::Set (
     m_requirementText.clear();
     m_driveVerdictText.clear();
     m_requestText.clear();
+    m_evidenceText.clear();
     m_problems.clear();
 
     for (const std::wstring & line : DriveVerification::GetRequirementLines (m_status))
@@ -101,6 +102,7 @@ void DrivePageModel::SetDiagnosis (const DiagnosticCatalogData & catalog, const 
 
     m_driveVerdictText = TextEncoding::Utf8ToWide (DiskDiagnosisText::FormatDrive (verdict.verdict));
     m_requestText      = TextEncoding::Utf8ToWide (DiskDiagnosisText::FormatRequest (catalog, verdict));
+    m_evidenceText     = (verdict.verdict == DiskVerdict::Bad) ? TextEncoding::Utf8ToWide (DiskDiagnosisText::FormatPassedElsewhere (diagnosis.CountPassedElsewhere (m_driveId))) : std::wstring();
 
     BuildVerdict();
     BuildTiles();
@@ -161,8 +163,9 @@ std::wstring DrivePageModel::GetProblemHeading() const
 //  DrivePageModel::BuildVerdict
 //
 //  The heading is the diagnosis of the drive when there is one, and the checks
-//  that aren't good otherwise. The finding is each of those checks' results,
-//  and the next step is the diagnosis's, or the first of those checks'.
+//  that aren't good otherwise. The finding is the evidence that the drive is
+//  bad, if it is, and each of those checks' results. The next step is the
+//  diagnosis's, or the first of those checks'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -183,6 +186,8 @@ void DrivePageModel::BuildVerdict()
     {
         hasResults = hasResults || HasResult (check);
     }
+
+    m_verdict.findingText = m_evidenceText;
 
     for (DriveCheck check : m_problems)
     {
@@ -592,7 +597,7 @@ void DrivePageModel::AddDiskTestButtons()
 
     //  The capture is last, in a separate section: it examines one track
     //  and doesn't test the drive or the disk.
-    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack, L"Capture a track", isEnabled, DriveButtonGroup::Tools });
+    m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack, L"Track capture", isEnabled, DriveButtonGroup::Tools });
 }
 
 

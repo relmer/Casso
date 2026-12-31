@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/RunPageModel.h"
+#include "CassoExplorer/Model/DriveHistoryRows.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
@@ -50,6 +51,7 @@ void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Co
         if (report.testId == DriveSuite::kResultTestId)
         {
             m_sections.back().heading = isSurface                              ? L"Steps"
+                                      : run.kind == DiagnosticRunKind::Test  ? L"Read/write test result"
                                       : run.kind == DiagnosticRunKind::Quick ? L"Quick suite result"
                                                                                : L"Full suite result";
         }
@@ -119,7 +121,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
         {
             case DriveSpeedTest::kTestId:   what = L"Speed test";         break;
             case TrackVerifyTest::kTestId:  what = L"Read/write test";  break;
-            case TrackCaptureTest::kTestId: what = L"Raw track capture";  break;
+            case TrackCaptureTest::kTestId: what = L"Track capture";  break;
             case StepperTest::kTestId:      what = L"Stepper test";       break;
             case AlignmentTest::kTestId:    what = L"Alignment test";     break;
             case CrossCheck::kTestId:       what = L"Cross-check";        break;
@@ -171,7 +173,8 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report, const std
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
     }
 
-    section.healthText = DriveTestTreeModel::GetHealthText (section.health);
+    //  A read test that ran can have no health, as on a copy-protected disk.
+    section.healthText = (section.kind == RunSectionKind::ReadTest && section.health == DriveHealth::Untested) ? DriveHistoryRows::kNoResultText : DriveTestTreeModel::GetHealthText (section.health);
 
     FillOutcome (report, section);
 
@@ -186,15 +189,32 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report, const std
 //
 //  RunPageModel::FillSuiteText
 //
-//  A section of a full suite that is not a test's results: its heading and
-//  the report's summary.
+//  A section of a full suite that is not a test's results: its heading, the
+//  report's summary, and the steps, which are lines of a result's summary.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticReport & report, RunSection & section)
 {
-    section.heading     = heading;
-    section.summaryText = TextEncoding::Utf8ToWide (report.summary);
+    std::wistringstream      lines (TextEncoding::Utf8ToWide (report.summary));
+    std::wstring             line;
+    DriveSuiteRun::StepView  step;
+
+
+
+    section.heading = heading;
+
+    while (std::getline (lines, line))
+    {
+        if (DriveSuiteRun::TryParseStepLine (line, step))
+        {
+            section.steps.push_back (step);
+        }
+        else
+        {
+            section.summaryText = DriveTestPageModel::JoinLines (section.summaryText, line);
+        }
+    }
 }
 
 
@@ -236,6 +256,11 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
             section.outcomeText = report.summary.empty() ? DriveTestTreeModel::GetRunSummary (run).status : TextEncoding::Utf8ToWide (report.summary);
             section.isFailure   = true;
             break;
+    }
+
+    if (section.isFailure && !section.steps.empty())
+    {
+        section.outcomeText = section.summaryText;
     }
 
     if (section.outcomeText == section.summaryText)
@@ -392,7 +417,7 @@ void RunPageModel::FillCapture (const DiagnosticReport & report, RunSection & se
 
 
     section.kind    = RunSectionKind::Capture;
-    section.heading = L"Raw track capture";
+    section.heading = L"Track capture";
 
     hr = TrackCaptureTest::DecodeResults (report.results, capture);
     CHR (hr);

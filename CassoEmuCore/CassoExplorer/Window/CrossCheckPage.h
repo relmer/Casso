@@ -40,7 +40,7 @@ public:
     using RunEndedFn = std::function<void (const std::string & link, CrossCheckRun & run)>;
 
     void  SetOnRunEnded  (RunEndedFn fn) { m_onRunEnded  = std::move (fn); }
-    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
+    void  SetChooseDisk  (DriveTestPromptPresenter::ChooseDiskFn fn) { m_presenter.SetChooseDisk (std::move (fn)); }
 
     //  The page for the two drives on the link with the id, in `slot`. A
     //  cross-check that has ended is cleared, and one that runs is not.
@@ -86,7 +86,6 @@ private:
     LinkCompletionGuard          m_guard;
     DriveTestPromptPresenter     m_presenter;
     RunEndedFn                   m_onRunEnded;
-    LastDiskFn                   m_getLastDisk;
     std::string                  m_link;
     std::wstring                 m_failure;
     CrossCheckRun::State         m_builtState   = CrossCheckRun::State::Setup;

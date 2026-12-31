@@ -330,8 +330,8 @@ read. The PC identifies the format with Casso's existing file system readers
 and matches the blocked disks: the CassoLink disk by its boot sector and
 volume name, the DOS 3.3 System Master by its catalog entries, and the ProDOS
 User's Disk by the volume name `USERS.DISK` and its file list. The motor
-stays on for up to 60 seconds until the PC's go-ahead arrives, so the first
-write is in the same motor-on session.
+is off while the Apple waits up to 60 seconds for the PC's go-ahead, and back
+at speed before the first write.
 
 **Rationale**: Every DOS 3.3 disk has the same boot code and the default
 volume 254, so only the catalog identifies the System Master. Sending five

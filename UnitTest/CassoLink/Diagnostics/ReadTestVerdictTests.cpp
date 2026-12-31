@@ -197,7 +197,7 @@ public:
         data.status = DiagnosticStatus::Canceled;
 
         Assert::AreEqual<std::wstring> (L"The test didn't finish", ReadTestVerdict::GetHeading (data));
-        Assert::AreEqual<std::wstring> (L"All 560 sectors were read with no retries, but not all of them twice.", ReadTestVerdict::GetDetail (data));
+        Assert::AreEqual<std::wstring> (L"All 560 sectors were read with no retries, but some were read only once.", ReadTestVerdict::GetDetail (data));
     }
 
 

@@ -377,8 +377,8 @@ std::wstring SurfaceTest::GetHeading (const SurfaceData & data)
         case SurfaceVerdict::NotFinished: text = L"The surface test didn't finish";                                                            break;
         case SurfaceVerdict::Good:        text = L"This disk is good";                                                                         break;
         case SurfaceVerdict::BadSpots:    text = (sectors == 1) ? L"This disk has a bad sector" : std::format (L"This disk has {} bad sectors", sectors); break;
-        case SurfaceVerdict::FailsAcross: text = L"This disk is failing across its surface";                                                   break;
-        case SurfaceVerdict::DriveFault:  text = L"The drive has a problem";                                                                   break;
+        case SurfaceVerdict::FailsAcross: text = L"This disk has bad spots on many tracks";                                                    break;
+        case SurfaceVerdict::DriveFault:  text = L"The drive isn't working right";                                                              break;
         case SurfaceVerdict::Unclear:     text = L"The errors didn't repeat";                                                                  break;
     }
 
@@ -550,7 +550,7 @@ std::wstring SurfaceTest::GetNextText (const SurfaceData & data, const std::wstr
     }
     else if (isDisk && !data.isDriveVerified)
     {
-        text = L"This drive isn't verified, so the errors may be the drive's fault and not the disk's.";
+        text = L"This drive isn't verified, so errors may be the drive's fault and not the disk's.";
     }
 
     return text;

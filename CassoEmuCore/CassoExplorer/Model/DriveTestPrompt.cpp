@@ -118,18 +118,18 @@ bool DriveTestPrompt::ConfirmSwap (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPrompt::AskSameDisk
+//  DriveTestPrompt::AskWhichDisk
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SameDiskAnswer DriveTestPrompt::AskSameDisk (const std::string & text, const KeepWaitingFn & keepWaiting)
+DiskAnswer DriveTestPrompt::AskWhichDisk (const KeepWaitingFn & keepWaiting)
 {
-    bool                         isAnswered = Ask (Kind::SameDisk, text, keepWaiting);
+    bool                         isAnswered = Ask (Kind::WhichDisk, std::string(), keepWaiting);
     std::lock_guard<std::mutex>  lock (m_lock);
 
 
 
-    return isAnswered ? m_sameDisk : SameDiskAnswer::Canceled;
+    return isAnswered ? DiskAnswer { true, m_diskId } : DiskAnswer();
 }
 
 
@@ -242,11 +242,13 @@ bool DriveTestPrompt::TryTakeRequest (Request & outRequest)
 //
 //  DriveTestPrompt::Answer
 //
+//  For the choice of disk, a confirmation is a new disk.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestPrompt::Answer (bool isConfirmed)
 {
-    SetAnswer (isConfirmed, SameDiskAnswer::Canceled);
+    SetAnswer (isConfirmed, std::string());
 }
 
 
@@ -255,13 +257,13 @@ void DriveTestPrompt::Answer (bool isConfirmed)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestPrompt::AnswerSameDisk
+//  DriveTestPrompt::AnswerDisk
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPrompt::AnswerSameDisk (SameDiskAnswer answer)
+void DriveTestPrompt::AnswerDisk (const DiskAnswer & answer)
 {
-    SetAnswer (answer != SameDiskAnswer::Canceled, answer);
+    SetAnswer (answer.isChosen, answer.diskId);
 }
 
 
@@ -276,7 +278,7 @@ void DriveTestPrompt::AnswerSameDisk (SameDiskAnswer answer)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestPrompt::SetAnswer (bool isConfirmed, SameDiskAnswer sameDisk)
+void DriveTestPrompt::SetAnswer (bool isConfirmed, const std::string & diskId)
 {
     {
         std::lock_guard<std::mutex>  lock (m_lock);
@@ -285,7 +287,7 @@ void DriveTestPrompt::SetAnswer (bool isConfirmed, SameDiskAnswer sameDisk)
         {
             m_hasAnswer   = true;
             m_isConfirmed = isConfirmed;
-            m_sameDisk    = sameDisk;
+            m_diskId      = diskId;
         }
     }
 

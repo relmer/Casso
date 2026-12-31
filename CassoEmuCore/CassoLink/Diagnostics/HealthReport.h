@@ -15,6 +15,24 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReportScope
+//
+//  A report of all of a drive's runs, or of one run alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class ReportScope : Byte
+{
+    Drive,
+    Run,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HealthReport
 //
 //  One drive's health as a single HTML file with an inline style and
@@ -44,18 +62,26 @@ public:
     //  `madeAt` is an ISO 8601 UTC timestamp. `diagnosis` is from the runs of
     //  every drive, since a disk may have failed in another one. A failure of
     //  a disk that is likely bad or bad is under the disk, and in its test's
-    //  section only when the test has no other run.
+    //  section only when the test has no other run. `scope` selects the title.
     static std::string  Build (const DiagnosticCatalogData  & catalog,
                                const Drive                  & drive,
                                const std::vector<DiagnosticRun> & runs,
                                size_t                         unreadableRuns,
                                const std::string            & madeAt,
                                const std::string            & version,
-                               const DiskDiagnosis          & diagnosis = DiskDiagnosis());
+                               const DiskDiagnosis          & diagnosis = DiskDiagnosis(),
+                               ReportScope                    scope     = ReportScope::Drive);
 
-    //  "<label> health report.html", with each character a file name
-    //  cannot have replaced by an underscore.
-    static std::wstring  GetDefaultFileName (const Drive & drive);
+    //  "Drive summary report", or "Drive test report" for one run.
+    static std::string  GetTitle (ReportScope scope);
+
+    //  "<machine> - <drive> - Summary Report <when>.html", or "Test Report"
+    //  for one run. An empty label is left out.
+    static std::wstring  GetDefaultFileName (const std::string & machine, const std::string & drive, const std::wstring & when, ReportScope scope);
+
+    //  The label with // as II and /// as III, and each other character that a
+    //  file name cannot have replaced by an underscore.
+    static std::wstring  GetFileNameText (const std::string & label);
 
     //  The text with &, <, >, and both quotes as entities.
     static std::string  EscapeHtml (const std::string & text);
@@ -107,7 +133,7 @@ private:
     static Latest  FindLatest   (Byte testId, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
     static bool    IsConclusive (const DiagnosticReport & report);
 
-    static void  AppendHead         (std::string & out, const Drive & drive);
+    static void  AppendHead         (std::string & out, const Drive & drive, ReportScope scope);
     static void  AppendSummary      (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, DriveHealth health);
     static void  AppendSpeed        (std::string & out, const Latest & latest);
     static void  AppendVerify       (std::string & out, const Latest & latest);

@@ -23,8 +23,7 @@ CrossCheckSteps::CrossCheckSteps (
     const std::wstring         & labelB,
     DriveTestPrompt            & prompt,
     DriveTestRuns::ReportFn      report,
-    DriveTestRuns::CanceledFn    isCanceled,
-    const KnownDisk            & lastDisk)
+    DriveTestRuns::CanceledFn    isCanceled)
     : m_host       (host),
       m_driveA     (driveA),
       m_driveB     (driveB),
@@ -32,8 +31,7 @@ CrossCheckSteps::CrossCheckSteps (
       m_labelB     (labelB),
       m_prompt     (prompt),
       m_report     (std::move (report)),
-      m_isCanceled (std::move (isCanceled)),
-      m_disk       (lastDisk)
+      m_isCanceled (std::move (isCanceled))
 {
 }
 

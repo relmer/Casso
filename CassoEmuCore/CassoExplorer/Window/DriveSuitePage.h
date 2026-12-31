@@ -48,7 +48,8 @@ public:
     static constexpr int    kProgressHeightDip = 8;
     static constexpr int    kGridHeightDip     = 280;
     static constexpr int    kMapHeightDip      = 160;
-    static constexpr int    kStepsWidthDip     = 260;
+    static constexpr int    kStepsWidthDip     = 284;
+    static constexpr int    kDotGapDip         = 8;
     static constexpr int    kStepStateDip      = 64;
     static constexpr int    kTileHeightDip     = 56;
     static constexpr int    kTileCaptionDip    = 20;
@@ -62,7 +63,7 @@ public:
     using RunEndedFn = std::function<void (const std::string & link, DriveSuiteRun & run)>;
 
     void  SetOnRunEnded  (RunEndedFn fn) { m_onRunEnded  = std::move (fn); }
-    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
+    void  SetChooseDisk  (DriveTestPromptPresenter::ChooseDiskFn fn) { m_presenter.SetChooseDisk (std::move (fn)); }
 
     //  What the surface test compares the drive with: its last good speed, 0
     //  for none, and whether it is verified.
@@ -117,16 +118,18 @@ private:
 
     struct StepRow
     {
-        DxuiLabel  * name   = nullptr;
-        DxuiLabel  * detail = nullptr;
-        DxuiLabel  * time   = nullptr;
-        DxuiLabel  * state  = nullptr;
+        DxuiStatusDot  * dot    = nullptr;
+        DxuiLabel      * name   = nullptr;
+        DxuiLabel      * detail = nullptr;
+        DxuiLabel      * time   = nullptr;
+        DxuiLabel      * state  = nullptr;
     };
 
     static const KindText &  GetKindText    (DriveSuiteKind kind);
     static std::string       GetHelpSection (DriveSuiteKind kind);
 
     bool  IsSurface        () const { return m_suite.GetKind() == DriveSuiteKind::Surface; }
+    bool  HasSpeed         () const { return m_suite.GetKind() != DriveSuiteKind::ReadWrite; }
     bool  HasPasses        () const { return m_suite.GetKind() == DriveSuiteKind::Full; }
     bool  HasNeighborCheck () const { return m_suite.GetKind() != DriveSuiteKind::Quick; }
     void  ClearControls    ();
@@ -145,7 +148,6 @@ private:
     LinkCompletionGuard          m_guard;
     DriveTestPromptPresenter     m_presenter;
     RunEndedFn                   m_onRunEnded;
-    LastDiskFn                   m_getLastDisk;
     std::string                  m_link;
     std::wstring                 m_failure;
     DriveSuiteRun::State         m_builtState    = DriveSuiteRun::State::Setup;

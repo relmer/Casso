@@ -605,7 +605,7 @@ std::string DiskCheck::GetBlockedMessage (DiskCheckBlocked blocked)
 
     if (!disk.empty())
     {
-        message = "This is " + disk + ", so Casso Explorer won't erase it. Use a scratch disk.";
+        message = "This is " + disk + ", so Casso Drive Test won't erase it. Use a scratch disk.";
     }
 
     return message;
@@ -634,12 +634,12 @@ std::string DiskCheck::GetConfirmationText (const DiskCheckResult & result)
 
     if (result.HasData())
     {
-        text = (description.empty() ? "This disk has data on it, but Casso Explorer doesn't recognize the format." : "This is " + description + ".")
+        text = (description.empty() ? "This disk has data on it, but Casso Drive Test doesn't recognize the format." : "This is " + description + ".")
              + " Erase it and run the test?";
     }
     else if (result.IsBlank())
     {
-        text = "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?";
+        text = "Casso Drive Test can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?";
     }
 
     return text;

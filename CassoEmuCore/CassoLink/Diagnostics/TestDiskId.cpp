@@ -15,9 +15,8 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TestDiskId::TestDiskId (const KnownDisk & lastDisk)
-    : m_lastDisk (lastDisk),
-      m_id       (Make())
+TestDiskId::TestDiskId()
+    : m_id (Make())
 {
 }
 
@@ -41,10 +40,9 @@ bool TestDiskId::Choose (
     IDiskCheckPrompt                       & prompt,
     const IDiskCheckPrompt::KeepWaitingFn  & keepWaiting)
 {
-    DiskId          lastId     = {};
-    bool            hasLast    = TryParse (m_lastDisk.id, lastId);
-    bool            hasId      = command == CassoLinkCodec::kDriveTestVerify && ioRequest.size() >= TrackVerifyTest::kRequestSize;
-    SameDiskAnswer  answer     = SameDiskAnswer::Different;
+    DiskId      pickedId = {};
+    bool        hasId    = command == CassoLinkCodec::kDriveTestVerify && ioRequest.size() >= TrackVerifyTest::kRequestSize;
+    DiskAnswer  answer   = { true };
 
 
 
@@ -52,13 +50,13 @@ bool TestDiskId::Choose (
     {
         m_id = result.diskId;
     }
-    else if (!m_isChosen && hasLast && IsPromptNeeded (result))
+    else if (!m_isChosen)
     {
-        answer = prompt.AskSameDisk (GetPromptText (m_lastDisk.label), keepWaiting);
-        m_id   = (answer == SameDiskAnswer::Same) ? lastId : m_id;
+        answer = prompt.AskWhichDisk (keepWaiting);
+        m_id   = TryParse (answer.diskId, pickedId) ? pickedId : m_id;
     }
 
-    if (answer == SameDiskAnswer::Canceled)
+    if (!answer.isChosen)
     {
         return false;
     }
@@ -71,29 +69,6 @@ bool TestDiskId::Choose (
     }
 
     return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TestDiskId::IsPromptNeeded
-//
-//  A disk with no address fields, or with fields of an unknown format, whose
-//  ID sector didn't read. It may be the last disk with a bad spot there, or a
-//  new one. A last disk that has no ID on it yet can be any disk with no ID.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool TestDiskId::IsPromptNeeded (const DiskCheckResult & result) const
-{
-    bool  isUnknown = result.IsBlank() || result.format == DiskCheckFormat::Unknown;
-
-
-
-    return m_lastDisk.isByName || (isUnknown && !result.isIdSectorRead);
 }
 
 
@@ -198,19 +173,4 @@ bool TestDiskId::TryParse (const std::string & text, DiskId & outId)
     }
 
     return isValid;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TestDiskId::GetPromptText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string TestDiskId::GetPromptText (const std::string & label)
-{
-    return std::format ("Casso Explorer can't read the ID on this disk. Is it the same disk as \"{}\"?", label);
 }

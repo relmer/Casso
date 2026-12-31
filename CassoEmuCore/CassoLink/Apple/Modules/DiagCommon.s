@@ -48,13 +48,13 @@
 ; dtnotsup, and a Status with the error ERRLINK.
 ;
 ; A command that writes to the disk runs only after a disk check and the
-; PC's go-ahead, in one motor-on session: the check ends in dtawait, whose
+; PC's go-ahead: the check ends in dtawait, whose
 ; go-ahead packet has the writing command, and the command calls dtguard
 ; before anything else. dtarmed is set in one place, dtawait, just before
 ; the command runs, and cleared by dtguard, by each test's start (dtbegin
 ; and dtopen) and end (dtend), and by the module's load, since it is 0 in
 ; the module's bytes. dtguard also requires the request's drive to be the
-; drive checked and its motor to have run since. A writing command whose
+; drive checked and its motor to be on since dtawait. A writing command whose
 ; request has a disk ID also runs when the disk's ID sector has the same ID
 ; (dtguardid, dtidchk), which a format of the same run wrote; that sets no
 ; flag, and lets only the request with the ID run. Any other writing command
@@ -92,6 +92,7 @@ CTLNONE    = 0
 CTLDISK2   = 1
 CTLIWM     = 2
 
+DTSPINUP   = 3                  ; and the 250 ms waits for the disk's speed after it
 DTPKTMAX   = 72                 ; the longest payload dtsend sends: the disk check's reply is 71 bytes
 
 ; dtawait's polls: about 45 cycles each on a serial card, DTWAITHI * 65,536
@@ -370,21 +371,22 @@ diid:   lda p_PKTBUF,x
 dinone: sec
         rts
 
-; dtawait: a disk check's wait, motor on, for the PC's go-ahead: the link
+; dtawait: a disk check's wait, motor off, for the PC's go-ahead: the link
 ; polled as dtpoll polls it, DTWAITHI * 65,536 times, about 60 seconds on a
 ; serial card. The go-ahead is the packet CMDDTGO, whose payload is a
 ; writing command and then its request. With it, the request is moved to the
 ; start of p_PKTBUF, where the command's code reads it, p_lenlo is set to the
 ; request's length, as for a request sent alone, dtarmed is set to the
-; drive checked, and the command returns in A. The keepalive byte, CMDDTACK,
+; drive checked, the motor is turned on and brought up to speed, and the
+; command returns in A. The keepalive byte, CMDDTACK,
 ; starts the wait again, so the PC keeps the Apple waiting while the user
 ; decides. A byte other than a packet's first or the keepalive, a damaged packet, a packet other than CMDDTGO, one with no command,
-; or the end of the wait ends the test with status 2 through dtend, which
-; turns the motor off.
+; or the end of the wait ends the test with status 2 through dtend.
 ;
 ; While the drive was read, the 6551 had room for only one byte, so a Cancel
 ; sent then is its first byte alone, which ends the wait here.
-dtawait: lda #0
+dtawait: jsr p_motoroff
+        lda #0
 dawagain: sta dtwl
         sta dtwm
         lda #DTWAITHI
@@ -422,6 +424,12 @@ dawmove: lda p_PKTBUF+1,x
         cpx p_lenlo
         bne dawmove
         dec p_lenlo             ; the request without the command
+        jsr p_motoron
+        ldx #DTSPINUP           ; another 750 ms for the disk's speed
+dawspin: lda #250
+        jsr p_delayms
+        dex
+        bne dawspin
         lda p_drive
         sta dtarmed
         lda dtgocmd
@@ -493,7 +501,7 @@ dtqdone: rts
 
 dtmsgs:  .text "Checking the disk"
          .byte 0
-dtmwait1: .text "Waiting for the PC"
+dtmwait1: .text "Waiting for Casso Drive Test"
          .byte 0
 dtmtrk1: .text "Track "
          .byte 0
@@ -953,9 +961,9 @@ vsiset: lda vp
 ; fields.
 ;
 ; The results area isn't cleared (dtopen), so a format and verify's
-; counts remain for the pass after the check. The motor stays on through
-; the wait for the go-ahead (dtawait); with it, the go-ahead's command runs
-; with the drive's motor on since the check, through the module's ckgo,
+; counts remain for the pass after the check. The motor is off during the
+; wait for the go-ahead (dtawait) and on again after it, and the go-ahead's
+; command runs through the module's ckgo,
 ; which runs the module's writing command for that command's code and ends
 ; the check with status 2 for any other.
 ckrun:  lda p_PKTBUF            ; the drive, for the status line

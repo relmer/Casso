@@ -901,7 +901,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         //  A connection that isn't live opens the window too: its computer's
         //  drives and reports are in the catalog.
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, name]() { OpenDriveTest (name, 0); });
+        m_context.menus.AddMenuCommand (items, L"Drive &test", [this, name]() { OpenDriveTest (name, 0); });
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddBootstrapRow (items, name);
@@ -940,7 +940,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         if (!isBlock)
         {
             items.push_back (DxuiPopupMenuItem::ForSeparator());
-            m_context.menus.AddMenuCommand (items, L"Drive &test...", [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
+            m_context.menus.AddMenuCommand (items, L"Drive &test", [this, link, drive]() { OpenDriveTest (TextEncoding::WideToNarrow (link), drive); });
         }
 
 #if defined (_DEBUG)
@@ -962,7 +962,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...",  [this]() { EditConnection (std::string()); });
         m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...",   [this]() { m_context.linkDrives.SaveLinkDisk (CassoLinkSettings()); });
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        m_context.menus.AddMenuCommand (items, L"Drive &test...",                  [this]() { OpenDriveTest (std::string(), 0); });
+        m_context.menus.AddMenuCommand (items, L"Drive &test",                     [this]() { OpenDriveTest (std::string(), 0); });
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"&Learn more about CassoLink",     [this]() { ShowHelp (ExplorerHelpTopic::CassoLink); });
     }

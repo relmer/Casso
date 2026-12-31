@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/DiskPageModel.h"
 
 #include "CassoExplorer/Model/DiskTreeNodes.h"
+#include "CassoExplorer/Model/DriveHistoryRows.h"
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "Core/TextEncoding.h"
@@ -125,6 +126,7 @@ void DiskPageModel::Set (const DiagnosticCatalogData & catalog, const DriveRunsB
 
     SetHeader  (catalog, *disk, selection, whole);
     SetVerdict (catalog);
+    SetCause   (catalog, runs);
 
     for (const DiskRead & read : m_history.GetReads())
     {
@@ -143,7 +145,9 @@ void DiskPageModel::Set (const DiagnosticCatalogData & catalog, const DriveRunsB
 
     if (otherSide != nullptr && !other.GetNewest().empty())
     {
-        m_otherSide = std::format (L"{}: {}. Last test: {}.", DiskTreeNodes::GetSideText (catalog, *otherSide), DriveTestTreeModel::GetHealthText (other.GetHealth()), other.GetNewestText());
+        std::wstring  result = (other.GetHealth() == DriveHealth::Untested) ? DriveHistoryRows::kNoResultText : DriveTestTreeModel::GetHealthText (other.GetHealth());
+
+        m_otherSide = std::format (L"{}: {}. Last test: {}.", DiskTreeNodes::GetSideText (catalog, *otherSide), result, other.GetNewestText());
     }
 }
 
@@ -183,7 +187,7 @@ void DiskPageModel::SetHeader (const DiagnosticCatalogData & catalog, const Test
 
     if (disk.isByName)
     {
-        m_header.parts.push_back (L"Never formatted by Casso Explorer");
+        m_header.parts.push_back (L"Never formatted by Casso Drive Test");
     }
 
     if (disk.isReference)
@@ -223,6 +227,8 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
         case DiskFinding::Undetermined:  comparison = ReadComparison::Undetermined; break;
         default:                                                                    break;
     }
+
+    m_health = (m_history.GetFinding() == DiskFinding::None) ? DriveHealth::Untested : m_history.GetHealth();
 
     if (m_history.GetReads().empty())
     {
@@ -264,6 +270,63 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
     }
     else if (isMany && comparison == ReadComparison::Undetermined)
     {
-        m_heading = L"The results are different";
+        m_heading = L"The cause isn't clear yet";
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPageModel::SetCause
+//
+//  With errors in the read tests, those are the problem and the page has their
+//  text. The tracks of a copy-protected disk aren't a problem. Otherwise the
+//  verdict is that of the tests that wrote to the disk, when there is no read
+//  test or when the disk isn't known to be fine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPageModel::SetCause (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs)
+{
+    const std::vector<DiskRead>  & reads       = m_history.GetReads();
+    bool                           isReadError = std::any_of (reads.begin(), reads.end(), [] (const DiskRead & each) { return each.data.GetCounts().HasError() && !each.data.IsOnlyProtected(); });
+    CauseTopic                     topic       = { CauseSubject::Disk, std::string(), m_diskId, isReadError };
+    CauseChecklist                 list;
+    std::wstring                   failures;
+    bool                           isWriteUsed = false;
+
+
+
+    if (!CauseChecklist::HasResults (runs, topic))
+    {
+        return;
+    }
+
+    list.Set (topic, catalog, runs, {});
+
+    isWriteUsed = !isReadError && (reads.empty() || list.GetHealth() != DriveHealth::Good);
+
+    if (isWriteUsed)
+    {
+        for (const CauseStep & step : list.GetSteps())
+        {
+            failures += (step.state == CauseStepState::Failed) ? (failures.empty() ? L"" : L" ") + step.text + L"." : L"";
+        }
+
+        m_health  = list.GetHealth();
+        m_heading = list.GetHeading();
+        m_detail  = !list.GetDetail().empty() ? list.GetDetail() : failures;
+        m_next.clear();
+    }
+
+    if (list.IsSettled() || (!isReadError && !isWriteUsed))
+    {
+        return;
+    }
+
+    m_cause     = list.GetOther().has_value() ? *list.GetOther()    : topic;
+    m_causeText = list.GetOther().has_value() ? list.GetOtherText() : CauseChecklist::kOpenText;
 }

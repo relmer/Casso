@@ -36,7 +36,7 @@ DSPTRIES   = 34                 ; dspitch's address fields: two revolutions, and
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 8    ; disk scan, version 8
+        .byte 'C', 'M', 8, 9    ; disk scan, version 9
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in

@@ -85,7 +85,7 @@ uint32_t DriveSuiteSegments::GetColor (DriveSuiteStepState state, const IDxuiThe
     switch (state)
     {
         case DriveSuiteStepState::Waiting: argb = theme.ControlBackground();                                       break;
-        case DriveSuiteStepState::Running: argb = DriveTestTreeModel::GetReadColor (theme);                         break;
+        case DriveSuiteStepState::Running: argb = theme.Accent();                                                  break;
         case DriveSuiteStepState::Passed:  argb = DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme);    break;
         case DriveSuiteStepState::Warning: argb = DriveTestTreeModel::GetHealthColor (DriveHealth::Warning, theme); break;
         case DriveSuiteStepState::Failed:  argb = DriveTestTreeModel::GetHealthColor (DriveHealth::Bad, theme);     break;
@@ -93,4 +93,40 @@ uint32_t DriveSuiteSegments::GetColor (DriveSuiteStepState state, const IDxuiThe
     }
 
     return argb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSegments::GetDotColor
+//
+//  A waiting step's segment is the background color with an outline. Its dot
+//  has no outline, so it is gray.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveSuiteSegments::GetDotColor (DriveSuiteStepState state, const IDxuiTheme & theme)
+{
+    return (state == DriveSuiteStepState::Waiting) ? theme.ForegroundDisabled() : GetColor (state, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSegments::GetTextColor
+//
+//  The dot's green is too dark for text, so a step that passed has the
+//  brighter green a good speed has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DriveSuiteSegments::GetTextColor (DriveSuiteStepState state, const IDxuiTheme & theme)
+{
+    return (state == DriveSuiteStepState::Passed) ? DriveTestTreeModel::GetReadColor (theme) : GetDotColor (state, theme);
 }

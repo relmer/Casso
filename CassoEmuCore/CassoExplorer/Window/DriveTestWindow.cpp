@@ -12,6 +12,7 @@
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "resource.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostDialogs.h"
 #include "Seams/IMessageBoxes.h"
@@ -49,6 +50,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_drivePage    (m_host, m_services),
       m_historyPage  (m_host, m_services),
       m_runPage      (m_host, m_services),
+      m_causePage    (m_host, m_services),
       m_diskPage     (m_host, m_services),
       m_chooser      (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
       m_imageSaver   (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
@@ -75,6 +77,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { OpenReadTest (driveId, diskId); };
     m_services.saveImage   = [this] (const std::string & runId, const DiskImageSaver::BuildFn & build, const ReadCounts & counts) { m_imageSaver.Save (runId, build, counts); };
     m_services.showImage   = [this] (const std::string & path) { m_imageSaver.ShowInFolder (path); };
+    m_services.openCause   = [this] (const CauseTopic & topic) { OpenCause (topic); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};
@@ -133,7 +136,7 @@ std::unique_ptr<DriveTestWindow> DriveTestWindow::Open (ExplorerContext & contex
 
     if (FAILED (hr))
     {
-        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso Explorer can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
+        context.messageBoxes.Show (owner, context.theme, std::format (L"Casso Drive Test can't read its saved drive tests.\n\n\"{}\" is damaged or can't be opened.", std::filesystem::path (window->m_store.GetCatalogPath()).make_preferred().wstring()), L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     CHR (hr);
@@ -208,7 +211,7 @@ void DriveTestWindow::SetAppCaptionIcon (HINSTANCE instance)
 
 void DriveTestWindow::OnCreate()
 {
-    LastDiskFn  getLastDisk;
+    DriveTestPromptPresenter::ChooseDiskFn  chooseDisk = [this]() { return m_chooser.ChooseForTest(); };
 
 
 
@@ -256,6 +259,10 @@ void DriveTestWindow::OnCreate()
     m_runPage.Create();
     m_diskPage.Create();
     m_historyPage.Create();
+    m_causePage.Create();
+
+    m_causePage.SetOnStart    ([this] (const CauseTopic & topic, const CauseStep & step) { StartCauseStep (topic, step); });
+    m_testPage.SetOnFindCause ([this]() { FindTestCause(); });
 
     m_readPage.SetServices     (m_services);
     m_recoveryPage.SetServices (m_services);
@@ -302,11 +309,9 @@ void DriveTestWindow::OnCreate()
         RecordRun (link, kind, model);
     });
 
-    getLastDisk = [this] (const std::string & link, int driveNumber) { return m_recorder.FindLastDisk (link, driveNumber, m_runs); };
-
-    m_testPage.SetGetLastDisk  (getLastDisk);
-    m_suitePage.SetGetLastDisk (getLastDisk);
-    m_crossPage.SetGetLastDisk (getLastDisk);
+    m_testPage.SetChooseDisk  (chooseDisk);
+    m_suitePage.SetChooseDisk (chooseDisk);
+    m_crossPage.SetChooseDisk (chooseDisk);
 
     LoadRuns();
     m_tree->SetNodes (DriveTestTreeModel::Build (m_store.GetCatalog(), m_connections.GetLinkTextsByComputer(), m_runs, m_running));
@@ -368,6 +373,7 @@ void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
 
         m_diskPage.Refresh();
         m_historyPage.Refresh();
+        m_causePage.Refresh();
 
         Animate();
     }
@@ -912,7 +918,7 @@ void DriveTestWindow::ShowDiagnosis (const std::string & link, const std::string
     {
         disk.Set (m_store.GetCatalog(), *newest, DiskDiagnosis::Build (m_runs));
 
-        m_testPage.SetDiagnosisText (link, disk.GetSummaryText());
+        m_testPage.SetDiagnosisText (link, disk.GetSummaryText(), CauseChecklist::FindTopic (m_runs, newest->id, false).has_value());
     }
 }
 
@@ -932,8 +938,9 @@ void DriveTestWindow::ShowDiagnosis (const std::string & link, const std::string
 
 void DriveTestWindow::ApplyPending()
 {
-    IDriveTestPane  * pane = GetCurrentPane();
-    std::wstring      id;
+    IDriveTestPane             * pane  = GetCurrentPane();
+    std::wstring                 id;
+    std::optional<CauseTopic>    cause;
 
 
 
@@ -942,11 +949,18 @@ void DriveTestWindow::ApplyPending()
         return;
     }
 
-    id.swap (m_pendingId);
+    id.swap    (m_pendingId);
+    cause.swap (m_pendingCause);
 
     if (pane != nullptr)
     {
         pane->ApplyPending();
+    }
+
+    if (cause.has_value())
+    {
+        OpenCause (*cause);
+        return;
     }
 
     if (!id.empty())
@@ -983,6 +997,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Recovery:  pane = &m_recoveryPage; break;
         case View::Disk:      pane = &m_diskPage;     break;
         case View::History:   pane = &m_historyPage;  break;
+        case View::Cause:     pane = &m_causePage;    break;
         case View::None:      break;
     }
 
@@ -1011,6 +1026,7 @@ void DriveTestWindow::HideAllPages()
     m_runPage.Hide();
     m_diskPage.Hide();
     m_historyPage.Hide();
+    m_causePage.Hide();
 
     m_back->SetVisible  (false);
     m_title->SetVisible (false);
@@ -1071,6 +1087,7 @@ void DriveTestWindow::RefreshPages()
     m_runPage.UpdateState();
     m_diskPage.Refresh();
     m_historyPage.Refresh();
+    m_causePage.Refresh();
 }
 
 
@@ -1097,6 +1114,7 @@ std::vector<RunningTest> DriveTestWindow::ListRunning()
         DriveSuiteKind  kind = m_suitePage.GetRun().GetKind();
 
         running.push_back ({ m_suiteDriveId, "", (kind == DriveSuiteKind::Surface) ? DriveTestTreeModel::GetTestName (SurfaceTest::kTestId)
+                                               : (kind == DriveSuiteKind::ReadWrite) ? DriveTestTreeModel::GetTestName (TrackVerifyTest::kTestId)
                                                : (kind == DriveSuiteKind::Quick)   ? L"quick suite"
                                                                                    : L"full suite" });
     }
@@ -1337,6 +1355,11 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
 
     m_selectedId = nodeId;
 
+    if (!m_suitePage.IsRunning() && !m_readPage.IsRunning())
+    {
+        m_startedCause.reset();
+    }
+
     SetFocusCueVisible (isCueShown);
 
     //  Back from a running test's page is to its drive or its disk, whose row
@@ -1373,7 +1396,7 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
                 break;
 
             case DriveTestNodeKind::Run:
-                m_runPage.Open (selection.driveId, selection.runId);
+                m_runPage.Open (selection.driveId, selection.runId, !selection.diskId.empty());
                 m_view = View::Run;
                 break;
 
@@ -1677,6 +1700,7 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
         state = (driveId != m_suiteDriveId)       ? DriveRunState::Busy
               : (kind == DriveSuiteKind::Surface) ? DriveRunState::SurfaceHere
               : (kind == DriveSuiteKind::Quick)   ? DriveRunState::QuickHere
+              : (kind == DriveSuiteKind::ReadWrite) ? DriveRunState::TestHere
                                                   : DriveRunState::SuiteHere;
     }
     else if (read != nullptr)
@@ -1762,7 +1786,7 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
         StartCrossCheck (drive->computerId);
         isShown = true;
     }
-    else if (state == DriveRunState::SuiteHere || state == DriveRunState::QuickHere || state == DriveRunState::SurfaceHere)
+    else if (m_suitePage.IsRunning() && driveId == m_suiteDriveId)
     {
         isShown = OpenSuite (driveId);
     }
@@ -2045,16 +2069,27 @@ void DriveTestWindow::OpenReadPage (DiskReadPage & page, View view, const std::s
 //
 //  DriveTestWindow::RecordReadTest
 //
+//  A test that was started from a checklist opens it again, except when the
+//  user has to choose the disk on the test's page first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DriveTestWindow::RecordReadTest (const std::string & link, ReadTestRun & run)
 {
     DiagnosticRun  saved;
     HRESULT        hr    = run.BuildRun (m_services.getNow(), saved);
+    std::string    id;
 
 
 
-    return RecordDiskRun (link, m_readPage, run.GetDrive().number, hr, saved, L"The read test's results couldn't be saved.");
+    id = RecordDiskRun (link, m_readPage, run.GetDrive().number, hr, saved, L"The read test's results couldn't be saved.");
+
+    if (m_startedCause.has_value() && m_view == View::ReadTest && !saved.diskId.empty())
+    {
+        m_pendingCause = m_startedCause;
+    }
+
+    return id;
 }
 
 
@@ -2158,7 +2193,9 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
     {
         m_queue.Clear();
 
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, (run.GetKind() == DriveSuiteKind::Surface) ? L"The surface test's results couldn't be saved." : L"The suite's results couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, (run.GetKind() == DriveSuiteKind::Surface)   ? L"The surface test's results couldn't be saved."
+                                                                       : (run.GetKind() == DriveSuiteKind::ReadWrite) ? L"The read/write test's results couldn't be saved."
+                                                                                                                      : L"The suite's results couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
         return;
     }
 
@@ -2177,12 +2214,124 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
         m_queue.Clear();
     }
 
-    if (isShown)
+    if (isShown && run.GetKind() == DriveSuiteKind::ReadWrite && m_startedCause.has_value())
+    {
+        m_pendingCause = m_startedCause;
+    }
+    else if (isShown)
     {
         OnChanged (DriveTestTreeModel::MakeRunNodeId (driveId, saved.id));
     }
 
     Animate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OpenCause
+//
+//  The checklist of a drive or a disk, under the Back button. The row that is
+//  selected is the one Back returns to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenCause (const CauseTopic & topic)
+{
+    const DiagnosticCatalogData  & catalog = m_store.GetCatalog();
+    std::string                    label   = (topic.subject == CauseSubject::Drive) ? DiskDiagnosisText::GetUniqueDriveLabel (catalog, topic.driveId)
+                                                                                    : DiskDiagnosisText::GetDiskLabel        (catalog, topic.diskId);
+
+
+
+    HideAllPages();
+    HighlightNode (m_selectedId);
+
+    m_view = View::Cause;
+
+    m_causePage.Open (topic);
+
+    ShowPageTitle (CauseChecklist::GetOpenText (m_runs, topic), TextEncoding::Utf8ToWide (label));
+
+    SetFocusCueVisible (false);
+    EnterPage          (true);
+    Layout (m_boundsPx, *GetScaler());
+    UpdateExport();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::StartCauseStep
+//
+//  A prompt for the disk and the drive, and then the step's test: a read test,
+//  or a read/write test with every pattern.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::StartCauseStep (const CauseTopic & topic, const CauseStep & step)
+{
+    const wchar_t  * title  = topic.isReadOnly ? ReadTestPage::kTitle : DriveSuitePage::GetTitle (DriveSuiteKind::ReadWrite);
+    int              answer = m_context.messageBoxes.Show (GetHwnd(), m_context.theme, step.promptText, title,
+                                                           MB_OKCANCEL | (topic.isReadOnly ? MB_ICONINFORMATION : MB_ICONWARNING), { L"Start", L"Cancel" }, -1);
+
+
+
+    //  Another test may have started while the prompt was open.
+    if (answer != IDOK || GetRunState (step.driveId) != DriveRunState::Idle)
+    {
+        return;
+    }
+
+    m_startedCause = topic;
+
+    if (topic.isReadOnly)
+    {
+        OpenReadTest (step.driveId, step.diskId);
+
+        if (m_view == View::ReadTest)
+        {
+            m_readPage.Start();
+        }
+    }
+    else if (OpenSuite (step.driveId, DriveSuiteKind::ReadWrite))
+    {
+        m_suitePage.Start();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::FindTestCause
+//
+//  The checklist of the drive whose read/write test ended on the test's page.
+//  It is opened at ApplyPending, since the change deletes the button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::FindTestCause()
+{
+    auto  found = m_testDrives.find (m_testPage.GetLink());
+
+
+
+    if (found != m_testDrives.end())
+    {
+        m_pendingCause = CauseChecklist::FindTopic (m_runs, DriveTestTreeModel::GetNewestRunId (m_runs[found->second]), false);
+
+        Animate();
+    }
 }
 
 
@@ -2263,6 +2412,12 @@ void DriveTestWindow::GoBack()
 
     if (!HasBack())
     {
+        return;
+    }
+
+    if (m_startedCause.has_value() && (m_view == View::Suite || m_view == View::ReadTest))
+    {
+        OpenCause (*m_startedCause);
         return;
     }
 
@@ -2428,6 +2583,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_runPage.Layout (below);
     m_diskPage.Layout (below);
     m_historyPage.Layout (below);
+    m_causePage.Layout (below);
     m_testPage.Layout (below);
     m_suitePage.Layout (below);
     m_crossPage.Layout (below);
@@ -3051,7 +3207,7 @@ void DriveTestWindow::ExportReport (const std::string & driveId, const std::stri
 
     if (outcome == DriveReportOutcome::Failed)
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The health report couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The report couldn't be saved.", L"Casso Drive Test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
     Invalidate();

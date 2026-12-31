@@ -63,8 +63,14 @@ public:
 
     static const DiagnosticRun  * FindRun (const DriveRunsByDrive & runs, const std::string & runId);
 
-private:
+    //  The entry of the disk and side of the choice, which is added when it
+    //  isn't in the catalog. The caller saves the store.
     static HRESULT  FindOrAdd (DiagnosticStore & store, const DiskChoice & choice, std::string & outDiskId);
+
+    //  "Scratch disk" and the first number no disk has, for a new disk.
+    static std::string  GetNextLabel (const DiagnosticCatalogData & catalog);
+
+private:
     static HRESULT  Assign    (DiagnosticStore & store, const DiagnosticRun & run, const std::string & diskId);
 
     static std::string  GetComparedRunId (const DiagnosticRun & run);

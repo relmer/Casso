@@ -46,4 +46,5 @@ private:
     DriveVerifyGrid       * m_grid         = nullptr;
     DxuiLabel             * m_summary      = nullptr;
     DxuiLabel             * m_failures     = nullptr;
+    DxuiButton            * m_cause        = nullptr;
 };

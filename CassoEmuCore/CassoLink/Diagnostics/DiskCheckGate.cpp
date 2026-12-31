@@ -33,9 +33,9 @@ DiskCheckGate::DiskCheckGate (IDiskCheckLink & link, IDiskCheckPrompt & prompt, 
 //  DiskCheckGate::Open
 //
 //  A blocked disk is stopped before a write-protected one, since its message
-//  is the more specific. The Apple waits with the motor on until the
+//  is the more specific. The Apple waits with the motor off until the
 //  go-ahead or Cancel, so every outcome but Go sends Cancel first, which
-//  turns the motor off, and then displays its message. A check that fails
+//  ends the wait, and then displays its message. A check that fails
 //  or that the Apple ends sends nothing more: the Apple isn't waiting, or
 //  the wait ends at the Apple's time limit.
 //

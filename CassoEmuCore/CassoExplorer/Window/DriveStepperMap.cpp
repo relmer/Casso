@@ -167,11 +167,11 @@ std::wstring DriveStepperMap::GetTipText (int col, int row) const
     }
 
     text += DriveTestTreeModel::GetHealthText (GetCellHealth (col, row));
-    text += FormatReads (L"After the arm moved down", result->fromAbove);
+    text += FormatReads (L"After moving outward", result->fromAbove);
 
     if (isPosition)
     {
-        text += FormatReads (L"After the arm moved up", result->fromBelow);
+        text += FormatReads (L"After moving inward", result->fromBelow);
     }
 
     return text;
@@ -192,7 +192,7 @@ std::wstring DriveStepperMap::GetTipText (int col, int row) const
 
 std::wstring DriveStepperMap::FormatReads (const wchar_t * heading, const std::array<StepRead, 3> & reads)
 {
-    static constexpr std::array<const wchar_t *, 3>  kPlaces = { L"1/4 track below", L"On the position", L"1/4 track above" };
+    static constexpr std::array<const wchar_t *, 3>  kPlaces = { L"1 quarter track outward", L"On the position", L"1 quarter track inward" };
     std::wstring                                     text;
 
 

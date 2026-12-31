@@ -7,6 +7,7 @@
 #include "CassoExplorer/Window/DiskFileList.h"
 #include "CassoExplorer/Window/DiskPicture.h"
 #include "CassoExplorer/Window/DiskPictureLegend.h"
+#include "CassoExplorer/Window/DriveTestTile.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/ReadTestView.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
@@ -104,11 +105,20 @@ void TestDiskPage::Refresh()
 
 void TestDiskPage::ApplyPending()
 {
-    std::string  driveId = std::move (m_pendingId);
+    std::string                driveId = std::move (m_pendingId);
+    std::optional<CauseTopic>  cause   = m_isCausePending ? m_cause : std::nullopt;
 
 
 
     m_pendingId.clear();
+
+    m_isCausePending = false;
+
+    if (cause.has_value() && m_services.openCause)
+    {
+        m_services.openCause (*cause);
+        return;
+    }
 
     if (!driveId.empty() && m_services.openReadTest)
     {
@@ -142,12 +152,15 @@ void TestDiskPage::CreateControls()
     m_driveBox   = nullptr;
     m_driveLabel = nullptr;
     m_noDrive    = nullptr;
-    m_heading    = nullptr;
+    m_card       = nullptr;
     m_detail     = nullptr;
     m_next       = nullptr;
     m_older      = nullptr;
     m_otherSide  = nullptr;
     m_writesHead = nullptr;
+
+    m_causeButton    = nullptr;
+    m_isCausePending = false;
 
     m_model.Set (m_services.store->GetCatalog(), m_services.getRuns(), m_selection);
 
@@ -158,9 +171,29 @@ void TestDiskPage::CreateControls()
 
     CreateHeader (m_model.GetHeader(), [this] (const std::wstring & label) { Rename (label); }, nullptr);
 
-    m_heading = CreateHeading (m_model.GetHeading());
-    m_detail  = CreateLabel   (m_model.GetDetail());
-    m_next    = CreateLabel   (m_model.GetNextStep());
+    //  The card is created first, so its text and button are drawn on it.
+    m_card = m_panel->CreateChild<DriveTestTile>();
+    m_card->Set             (m_model.GetHeading(), std::wstring(), m_model.GetHealth());
+    m_card->SetTitleFontDip (kHeadingFontDip);
+    m_card->SetDetail       (m_model.GetDetail());
+
+    m_detail = CreateLabel (m_model.GetDetail());
+    m_next   = CreateLabel (m_model.GetNextStep());
+
+    m_cause = m_model.GetCause();
+
+    if (m_cause.has_value())
+    {
+        m_causeButton = m_panel->CreateChild<DxuiButton> (m_model.GetCauseText());
+        m_causeButton->SetVariant (DxuiButton::Variant::Primary);
+        m_causeButton->SetOnClick ([this]()
+        {
+            m_isCausePending = true;
+            m_host.Invalidate();
+        });
+
+        AddStop (*m_causeButton);
+    }
 
     CreatePictures();
 
@@ -401,6 +434,55 @@ int TestDiskPage::PlaceText (DxuiLabel * label, int left, int right, int top)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TestDiskPage::PlaceVerdict
+//
+//  The detail, the next step, and the checklist's button are under the heading.
+//  Returns the bottom of the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int TestDiskPage::PlaceVerdict (int left, int right, int top)
+{
+    int  pad   = ToPx (DriveTestTile::kPadDip);
+    int  gap   = ToPx (kRowGapDip);
+    int  textL = left + DriveTestTile::GetTextInsetPx (m_host.GetScaler());
+    int  textR = right - pad;
+    int  at    = top + pad + ToPx (DriveTestTile::kLineDip);
+
+
+
+    for (DxuiLabel * label : { m_detail, m_next })
+    {
+        int  textH = label->GetText().empty() ? 0 : GetTextHeightPx (*label, textR - textL);
+
+        if (textH > 0)
+        {
+            at += gap;
+
+            m_panel->PlaceChild (*label, RECT { textL, at, textR, at + textH });
+            at += textH;
+        }
+    }
+
+    if (m_causeButton != nullptr)
+    {
+        at += gap;
+
+        m_panel->PlaceChild (*m_causeButton, RECT { textL, at, textL + GetButtonWidthPx (m_model.GetCauseText()), at + ToPx (kRowHeightDip) });
+        at += ToPx (kRowHeightDip);
+    }
+
+    m_panel->PlaceChild (*m_card, RECT { left, top, right, at + pad });
+
+    return at + pad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TestDiskPage::PlacePictures
 //
 //  Two in a row, each under its caption, then the legend.
@@ -494,15 +576,13 @@ void TestDiskPage::PlaceControls (int left, int right, int top)
 
 
 
-    if (m_heading == nullptr)
+    if (m_card == nullptr)
     {
         return;
     }
 
     top = PlaceHeader (left, right, top) + ToPx (kSectionGapDip);
-    top = PlaceText (m_heading, left, right, top);
-    top = PlaceText (m_detail,  left, right, top);
-    top = PlaceText (m_next,    left, right, top) + gap;
+    top = PlaceVerdict (left, right, top) + ToPx (kSectionGapDip);
     top = PlacePictures (left, right, top);
 
     if (m_files != nullptr)

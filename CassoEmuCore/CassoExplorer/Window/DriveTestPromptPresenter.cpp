@@ -71,12 +71,9 @@ void DriveTestPromptPresenter::Show (ExplorerContext & context, HWND hwnd, Drive
             continue;
         }
 
-        if (request.kind == DriveTestPrompt::Kind::SameDisk)
+        if (request.kind == DriveTestPrompt::Kind::WhichDisk)
         {
-            answer = context.messageBoxes.Show (hwnd, context.theme, text, title,
-                                                MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2, { L"Same disk", L"Different disk", L"Cancel" }, -1);
-
-            prompt.AnswerSameDisk ((answer == IDYES) ? SameDiskAnswer::Same : (answer == IDNO) ? SameDiskAnswer::Different : SameDiskAnswer::Canceled);
+            prompt.AnswerDisk (m_chooseDisk ? m_chooseDisk() : DiskAnswer { true });
             continue;
         }
 

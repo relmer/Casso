@@ -84,7 +84,8 @@ std::string HealthReport::Build (
     size_t                             unreadableRuns,
     const std::string                & madeAt,
     const std::string                & version,
-    const DiskDiagnosis              & diagnosis)
+    const DiskDiagnosis              & diagnosis,
+    ReportScope                        scope)
 {
     std::string            out;
     Latest                 speed   = FindLatest (DriveSpeedTest::kTestId,   runs, diagnosis);
@@ -109,7 +110,7 @@ std::string HealthReport::Build (
         }
     }
 
-    AppendHead (out, drive);
+    AppendHead (out, drive, scope);
     AppendSummary (out, catalog, drive, health);
     AppendVerification (out, runs, diagnosis);
     AppendDisks (out, catalog, drive, runs, diagnosis);
@@ -233,13 +234,13 @@ HealthReport::Latest HealthReport::FindLatest (Byte testId, const std::vector<Di
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HealthReport::AppendHead (std::string & out, const Drive & drive)
+void HealthReport::AppendHead (std::string & out, const Drive & drive, ReportScope scope)
 {
     out += "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n";
-    out += "<title>Drive health report - " + EscapeHtml (drive.label) + "</title>\n";
+    out += "<title>" + GetTitle (scope) + " - " + EscapeHtml (drive.label) + "</title>\n";
     out += "<style>\n";
     out += s_kpszStyle;
-    out += "</style>\n</head>\n<body>\n<main>\n<h1>Drive health report</h1>\n";
+    out += "</style>\n</head>\n<body>\n<main>\n<h1>" + GetTitle (scope) + "</h1>\n";
 }
 
 
@@ -293,7 +294,7 @@ void HealthReport::AppendSectionHead (std::string & out, const char * title, con
     out += std::format ("<h2>{}</h2>\n", title);
     out += "<p class=\"meta\">" + MakeDateText (latest.run->timestamp) + ", " + MakeRunKindText (*latest.run);
 
-    if (health != DriveHealth::Untested || latest.report->testId != TrackCaptureTest::kTestId)
+    if (health != DriveHealth::Untested || (latest.report->testId != TrackCaptureTest::kTestId && latest.report->testId != ReadTestData::kTestId))
     {
         out += ". Result: " + MakeBadge (health);
     }
@@ -335,14 +336,14 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 
     if (!hasRun)
     {
-        out += "<h2>Drive speed</h2>\n<p class=\"note\">No completed speed test.</p>\n";
+        out += "<h2>Speed test</h2>\n<p class=\"note\">No completed speed test.</p>\n";
         BAIL_OUT_IF (true, S_OK);
     }
 
-    AppendSectionHead (out, "Drive speed", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+    AppendSectionHead (out, "Speed test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = DriveSpeedTest::DecodeReadings (latest.report->results, readings);
-    CHRF (hr, out += "<p class=\"note\">The readings of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The readings of this run couldn't be read.</p>\n");
 
     lowest  = readings.front().rpm;
     highest = readings.front().rpm;
@@ -453,9 +454,9 @@ void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedR
         points += std::format ("{:.1f},{:.1f} ", lastX, lastY);
     }
 
-    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Spindle speed over the run\">\n",
+    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Drive speed over the run\">\n",
                         kChartWidth, kChartHeight, kChartWidth, kChartHeight);
-    out += "<title>Spindle speed in RPM over the run</title>\n";
+    out += "<title>Drive speed in RPM over the run</title>\n";
 
     for (const Band & band : { Band { low, high, "bandbad" }, Band { DriveSuite::kYellowLowRpm, DriveSuite::kYellowHighRpm, "bandwarn" }, Band { DriveSuite::kGreenLowRpm, DriveSuite::kGreenHighRpm, "band" } })
     {
@@ -518,15 +519,15 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     AppendSectionHead (out, "Read/write test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = TrackVerifyTest::DecodeSectors (latest.report->results, sectors);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     hr = TrackVerifyTest::DecodeLatest (latest.report->results, latestResults);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     TrackVerifyTest::ComputeTotals (latestResults, totals);
 
     hr = TrackVerifyTest::DecodeSecondHalf (latest.report->results, secondHalf, hasHalf);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     TrackVerifyTest::ComputeTotals (secondHalf, halfTotals);
     TrackVerifyTest::DecodeFindings (latest.report->results, findings);
@@ -543,7 +544,7 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
 
     if (hasHalf)
     {
-        out += Row ("Second half sectors passed", std::format ("{} of {}", halfTotals.sectorsPassed, halfTotals.sectorsTested));
+        out += Row ("Sectors passed, each half a sector later", std::format ("{} of {}", halfTotals.sectorsPassed, halfTotals.sectorsTested));
     }
 
     if (findings.cause != FailureCause::None)
@@ -560,16 +561,16 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
         out += Row ("Diagnosis", EscapeHtml (diagnosis));
     }
 
-    out += Row ("Oxide shedding",               findings.isOxideShedding ? "Failures rose on tracks that passed the first pass" : "No");
+    out += Row ("Coating wearing off",          findings.isOxideShedding ? "More sectors failed on each pass, on tracks that passed at first" : "No");
     out += Row ("Disk left formatted as",       FormatLeave (findings));
     out += "</table>\n";
 
     AppendVerifyCounts (out, totals);
-    AppendVerifyGrid (out, sectors, hasHalf ? "Tracks and sectors, first half" : "Tracks and sectors");
+    AppendVerifyGrid (out, sectors, hasHalf ? "Tracks and sectors, in their original places" : "Tracks and sectors");
 
     if (hasHalf)
     {
-        AppendVerifyGrid (out, secondHalf, "Tracks and sectors, second half, with each sector half a sector later");
+        AppendVerifyGrid (out, secondHalf, "Tracks and sectors, each half a sector later");
     }
 
     AppendFailures (out, latestResults);
@@ -631,7 +632,7 @@ std::string HealthReport::FormatLeave (const VerifyFindings & findings)
 
 void HealthReport::AppendVerifyCounts (std::string & out, const VerifyTotals & totals)
 {
-    out += "<h3>Failing sectors by kind</h3>\n<table class=\"list\">\n";
+    out += "<h3>Failed sectors by type</h3>\n<table class=\"list\">\n";
     out += Row ("Missing sector",       std::format ("{}", totals.missing));
     out += Row ("Bad address checksum", std::format ("{}", totals.badAddressChecksum));
     out += Row ("Bad data checksum",    std::format ("{}", totals.badDataChecksum));
@@ -703,7 +704,7 @@ void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<Verify
 
     out += "</svg>\n";
     out += "<p class=\"note\">Tracks run left to right and sectors top to bottom. Green is a sector that passed. "
-           "Red with a cross is a sector that failed. Gray is a sector that was not tested.</p>\n";
+           "Red with a cross is a sector that failed. Gray is a sector that wasn't tested.</p>\n";
 }
 
 
@@ -735,7 +736,7 @@ void HealthReport::AppendFailures (std::string & out, const std::vector<VerifySe
 
         if (listed == 0)
         {
-            out += "<h3>Failing sectors</h3>\n<ul>\n";
+            out += "<h3>Failed sectors</h3>\n<ul>\n";
         }
 
         if (listed == kMaxFailureLines)
@@ -750,7 +751,7 @@ void HealthReport::AppendFailures (std::string & out, const std::vector<VerifySe
 
     if (listed == 0)
     {
-        out += "<p>No failing sectors.</p>\n";
+        out += "<p>No failed sectors.</p>\n";
         return;
     }
 
@@ -784,10 +785,10 @@ void HealthReport::AppendCapture (std::string & out, const Latest & latest)
 
     BAIL_OUT_IF (!hasRun, S_OK);
 
-    AppendSectionHead (out, "Raw track capture", latest, DriveHealth::Untested);
+    AppendSectionHead (out, "Track capture", latest, DriveHealth::Untested);
 
     hr = TrackCaptureTest::DecodeResults (latest.report->results, capture);
-    CHRF (hr, out += "<p class=\"note\">The capture of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The capture of this run couldn't be read.</p>\n");
 
     out += "<p>" + EscapeHtml (Utf8Of (DriveTestPageModel::FormatCaptureSummary (capture))) + "</p>\n";
 
@@ -879,7 +880,7 @@ void HealthReport::AppendDisks (std::string & out, const DiagnosticCatalogData &
     out += "<h3>" + EscapeHtml (drive.label) + "</h3>\n";
 
     AppendVerdict (out, catalog, driveVerdict, DiskDiagnosisText::GetVerdictText (driveVerdict.verdict, hasFailures, isDiskBlamed));
-    AppendResults (out, catalog, "Runs behind the verdict", driveVerdict.runIds, diagnosis);
+    AppendResults (out, catalog, "Runs used for this verdict", driveVerdict.runIds, diagnosis);
 
     for (const std::string & diskId : diskIds)
     {
@@ -897,7 +898,7 @@ void HealthReport::AppendDisks (std::string & out, const DiagnosticCatalogData &
         out += "<h3>" + EscapeHtml (DiskDiagnosisText::GetDiskLabel (catalog, diskId)) + ((disk != nullptr && disk->isReference) ? " (reference disk)" : "") + "</h3>\n";
 
         AppendVerdict (out, catalog, verdict, DiskDiagnosisText::GetVerdictText (verdict.verdict, !failures.empty(), isDriveBad));
-        AppendResults (out, catalog, "Runs behind the verdict", verdict.runIds, diagnosis);
+        AppendResults (out, catalog, "Runs used for this verdict", verdict.runIds, diagnosis);
         AppendResults (out, catalog, "Failures in this drive",  failures,       diagnosis);
     }
 }
@@ -1004,7 +1005,7 @@ void HealthReport::AppendStepper (std::string & out, const Latest & latest)
     AppendSectionHead (out, "Stepper test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = StepperTest::DecodeResults (latest.report->results, run);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     out += "<p>" + EscapeHtml (Utf8Of (DriveTestPageModel::FormatStepperSummary (run))) + "</p>\n";
 
@@ -1086,8 +1087,8 @@ void HealthReport::AppendStepperMap (std::string & out, const StepperRun & run)
     }
 
     out += "</svg>\n";
-    out += "<p class=\"note\">Tracks run left to right and the four quarters of a track top to bottom. Green is a position that read right, "
-           "yellow one that is off, and red one that failed. Gray is a position that was not tested.</p>\n";
+    out += "<p class=\"note\">Tracks run left to right and the four quarters of a track top to bottom. Green is a position that passed, "
+           "yellow is one with a warning, and red is one that failed. Gray is a position that wasn't tested.</p>\n";
 }
 
 
@@ -1121,7 +1122,7 @@ void HealthReport::AppendAlignment (std::string & out, const Latest & latest)
     AppendSectionHead (out, "Alignment test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = AlignmentTest::DecodeResults (latest.report->results, run);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     AlignmentTest::Evaluate (run, result);
 
@@ -1250,7 +1251,7 @@ void HealthReport::AppendCrossCheck (std::string & out, const Latest & latest)
     AppendSectionHead (out, "Cross-check", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = CrossCheck::DecodeResults (latest.report->results, data, side);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     CrossCheck::Evaluate (data, result);
 
@@ -1287,7 +1288,7 @@ void HealthReport::AppendReadTest (std::string & out, const Latest & latest, con
     AppendSectionHead (out, "Read test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = ReadTestData::Decode (latest.report->results, data);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     out += "<p>" + EscapeHtml (Utf8Of (ReadTestVerdict::GetHeading (data) + L". " + ReadTestVerdict::GetDetail (data))) + "</p>\n<ul>\n";
 
@@ -1335,7 +1336,7 @@ void HealthReport::AppendRecovery (std::string & out, const Latest & latest)
     AppendSectionHead (out, "Recovery scan", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = RecoveryScanData::Decode (*latest.report, data);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     out += "<p>" + EscapeHtml (Utf8Of (RecoveryScanVerdict::GetHeading (data) + L". " + RecoveryScanVerdict::GetDetail (data))) + "</p>\n<ul>\n";
 
@@ -1376,7 +1377,7 @@ void HealthReport::AppendSurface (std::string & out, const Latest & latest, cons
     AppendSectionHead (out, "Surface test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
 
     hr = SurfaceTest::Decode (latest.report->results, data);
-    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+    CHRF (hr, out += "<p class=\"note\">The results of this run couldn't be read.</p>\n");
 
     out += "<p>" + EscapeHtml (Utf8Of (SurfaceTest::GetHeading (data) + L". " + SurfaceTest::GetDetail (data))) + "</p>\n<ul>\n";
 
@@ -1494,11 +1495,11 @@ void HealthReport::AppendFooter (std::string & out, size_t unreadableRuns, const
 
     if (unreadableRuns > 0)
     {
-        out += std::format ("<p>{} saved {} could not be read and {} not in this report.</p>\n",
+        out += std::format ("<p>{} saved {} couldn't be read and {} not in this report.</p>\n",
                             unreadableRuns, unreadableRuns == 1 ? "run" : "runs", unreadableRuns == 1 ? "is" : "are");
     }
 
-    out += "<p>Report made " + MakeDateText (madeAt) + " by Casso Explorer " + EscapeHtml (version) + ".</p>\n";
+    out += "<p>Report made " + MakeDateText (madeAt) + " by Casso Drive Test " + EscapeHtml (version) + ".</p>\n";
     out += "</footer>\n</main>\n</body>\n</html>\n";
 }
 
@@ -1581,7 +1582,7 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
         {
             case DriveSpeedTest::kTestId:   text = "Speed test";         break;
             case TrackVerifyTest::kTestId:  text = "Read/write test";  break;
-            case TrackCaptureTest::kTestId: text = "Raw track capture";  break;
+            case TrackCaptureTest::kTestId: text = "Track capture";  break;
             case StepperTest::kTestId:      text = "Stepper test";       break;
             case AlignmentTest::kTestId:    text = "Alignment test";     break;
             case CrossCheck::kTestId:       text = "Cross-check";        break;
@@ -1697,25 +1698,84 @@ std::string HealthReport::EscapeHtml (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HealthReport::GetDefaultFileName
-//
-//  A character that is not allowed in a file name, or a control character, is
-//  replaced by an underscore. A label that is empty once its edge spaces are
-//  trimmed is "Drive".
+//  HealthReport::GetTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring HealthReport::GetDefaultFileName (const Drive & drive)
+std::string HealthReport::GetTitle (ReportScope scope)
 {
-    std::wstring                      label           = TextEncoding::Utf8ToWide (drive.label);
-    size_t                            first           = label.find_first_not_of (s_kSpaces);
-    size_t                            last            = label.find_last_not_of (s_kSpaces);
+    return (scope == ReportScope::Run) ? "Drive test report" : "Drive summary report";
+}
 
 
 
-    label = (first == std::wstring::npos) ? std::wstring() : label.substr (first, last - first + 1);
 
-    for (wchar_t & ch : label)
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::GetDefaultFileName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HealthReport::GetDefaultFileName (const std::string & machine, const std::string & drive, const std::wstring & when, ReportScope scope)
+{
+    std::wstring  name;
+
+
+
+    for (const std::string & label : { machine, drive })
+    {
+        std::wstring  text = GetFileNameText (label);
+
+        if (!text.empty())
+        {
+            name += text + L" - ";
+        }
+    }
+
+    name += (scope == ReportScope::Run) ? L"Test Report " : L"Summary Report ";
+
+    return name + when + L".html";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::GetFileNameText
+//
+//  A character that is not allowed in a file name, or a control character, is
+//  replaced by an underscore, after the slashes of a model such as the //c or
+//  the /// are replaced by the letter I. The spaces at the ends are removed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HealthReport::GetFileNameText (const std::string & label)
+{
+    constexpr size_t  kModelSlashes = 2;
+    std::wstring      text          = TextEncoding::Utf8ToWide (label);
+    size_t            first         = text.find_first_not_of (s_kSpaces);
+    size_t            last          = text.find_last_not_of (s_kSpaces);
+    size_t            start         = 0;
+    size_t            end           = 0;
+
+
+
+    text = (first == std::wstring::npos) ? std::wstring() : text.substr (first, last - first + 1);
+
+    for (start = text.find (L'/'); start != std::wstring::npos; start = text.find (L'/', end))
+    {
+        end = (std::min) (text.find_first_not_of (L'/', start), text.size());
+
+        if (end - start >= kModelSlashes)
+        {
+            std::fill (text.begin() + start, text.begin() + end, L'I');
+        }
+    }
+
+    for (wchar_t & ch : text)
     {
         if (ch < s_kFirstPrintable || std::wstring (s_kInvalid).find (ch) != std::wstring::npos)
         {
@@ -1723,7 +1783,7 @@ std::wstring HealthReport::GetDefaultFileName (const Drive & drive)
         }
     }
 
-    return (label.empty() ? std::wstring (L"Drive") : label) + L" health report.html";
+    return text;
 }
 
 

@@ -8,6 +8,7 @@
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
+#include "CassoExplorer/Window/DriveSuiteSegments.h"
 #include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
@@ -73,12 +74,44 @@ RECT RunPage::GetGridRect() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RunPage::Open (const std::string & driveId, const std::string & runId)
+void RunPage::Open (const std::string & driveId, const std::string & runId, bool isOfDisk)
 {
-    m_driveId = driveId;
-    m_runId   = runId;
+    m_driveId        = driveId;
+    m_runId          = runId;
+    m_isOfDisk       = isOfDisk;
+    m_isCausePending = false;
 
     Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::ApplyPending
+//
+//  The checklist replaces this page here and not in the button's handler, since
+//  the change deletes the button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::ApplyPending()
+{
+    std::optional<CauseTopic>  cause = m_isCausePending ? m_cause : std::nullopt;
+
+
+
+    m_isCausePending = false;
+
+    if (cause.has_value() && m_services.openCause)
+    {
+        m_services.openCause (*cause);
+        return;
+    }
+
+    DriveTestFormPane::ApplyPending();
 }
 
 
@@ -111,6 +144,7 @@ void RunPage::CreateControls()
     m_missing  = nullptr;
     m_diskView = DiskView();
     m_disk     = RunDiskModel();
+    m_cause    = CauseChecklist::FindTopic (runs, m_runId, m_isOfDisk);
 
     m_choice.Clear();
 
@@ -148,7 +182,7 @@ void RunPage::CreateControls()
 
     m_disk.Set (m_services.store->GetCatalog(), *run, DiskDiagnosis::Build (runs));
 
-    if (!m_disk.IsEmpty())
+    if (!m_disk.IsEmpty() || m_cause.has_value())
     {
         CreateDisk();
     }
@@ -164,9 +198,12 @@ void RunPage::CreateControls()
     }
 
     //  The diagnosis and its button are below the choice of the disk.
-    if (m_diskView.rerun != nullptr)
+    for (DxuiButton * button : { m_diskView.rerun, m_diskView.cause })
     {
-        AddStop (*m_diskView.rerun);
+        if (button != nullptr)
+        {
+            AddStop (*button);
+        }
     }
 
     for (const RunSection & section : m_model.GetSections())
@@ -185,7 +222,8 @@ void RunPage::CreateControls()
 //
 //  The label's field, its Save button, and the check box are made for a disk
 //  in the catalog. The diagnosis has a separate heading, since it can be
-//  about the drive or another disk, and is made only when there is one.
+//  about the drive or another disk, and is made only when there is one. A run
+//  that failed has Find the cause, whose steps have the test to run again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -222,7 +260,7 @@ void RunPage::CreateDisk()
         AddStop (*m_diskView.reference);
     }
 
-    if (m_disk.HasDiagnosis())
+    if (m_disk.HasDiagnosis() || m_cause.has_value())
     {
         m_diskView.diagnosis = CreateHeading (RunDiskModel::kDiagnosisText);
     }
@@ -237,7 +275,17 @@ void RunPage::CreateDisk()
         m_diskView.request = CreateLabel (m_disk.GetRequestText());
     }
 
-    if (m_disk.HasRerun())
+    if (m_cause.has_value())
+    {
+        m_diskView.cause = m_panel->CreateChild<DxuiButton> (CauseChecklist::GetOpenText (m_services.getRuns(), *m_cause));
+        m_diskView.cause->SetVariant (DxuiButton::Variant::Primary);
+        m_diskView.cause->SetOnClick ([this]()
+        {
+            m_isCausePending = true;
+            m_host.Invalidate();
+        });
+    }
+    else if (m_disk.HasRerun())
     {
         m_diskView.rerun = m_panel->CreateChild<DxuiButton> (RunDiskModel::kRerunText);
         m_diskView.rerun->SetEnabled (CanRerun());
@@ -474,10 +522,44 @@ void RunPage::CreateSection (const RunSection & section)
         default:
             view.summary  = section.summaryText.empty()  ? nullptr : CreateLabel (section.summaryText);
             view.failures = section.failuresText.empty() ? nullptr : CreateLabel (section.failuresText);
+            CreateSteps (section, view);
             break;
     }
 
     m_sections.push_back (view);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateSteps
+//
+//  A row for each step of a suite: a dot and the result in the same color, as
+//  the live page has them, then the time and the detail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateSteps (const RunSection & section, SectionView & view)
+{
+    for (const DriveSuiteRun::StepView & step : section.steps)
+    {
+        StepRow  row;
+
+
+
+        row.dot    = m_panel->CreateChild<DxuiStatusDot>();
+        row.name   = CreateLabel (step.name);
+        row.state  = CreateLabel (step.stateText);
+        row.detail = CreateLabel (step.detailText.empty() ? step.timeText : step.timeText + L", " + step.detailText, DxuiTextRole::Muted);
+
+        row.dot->SetColorFn   ([state = step.state] (const IDxuiTheme & theme) { return DriveSuiteSegments::GetDotColor  (state, theme); });
+        row.state->SetColorFn ([state = step.state] (const IDxuiTheme & theme) { return DriveSuiteSegments::GetTextColor (state, theme); });
+
+        view.steps.push_back (row);
+    }
 }
 
 
@@ -553,7 +635,7 @@ void RunPage::CreateVerify (const RunSection & section, SectionView & view)
 
     if (section.hasSecondHalf)
     {
-        view.halfLabel = CreateLabel (L"Second half, with each sector half a sector later", DxuiTextRole::Muted);
+        view.halfLabel = CreateLabel (L"With each sector half a sector later", DxuiTextRole::Muted);
 
         view.halfGrid = m_panel->CreateChild<DriveVerifyGrid>();
         view.halfGrid->SetSectors (section.secondHalf);
@@ -946,6 +1028,12 @@ int RunPage::PlaceDiagnosis (int left, int right, int top)
         top += rowH + gap;
     }
 
+    if (m_diskView.cause != nullptr)
+    {
+        m_panel->PlaceChild (*m_diskView.cause, RECT { left, top, left + GetButtonWidthPx (m_diskView.cause->GetAccessibleName()), top + rowH });
+        top += rowH + gap;
+    }
+
     return top - gap;
 }
 
@@ -1070,6 +1158,43 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
         m_panel->PlaceChild (*view.failures, RECT { left, top, right, top + textH });
         top += textH;
+    }
+
+    return view.steps.empty() ? top : PlaceSteps (view, left, right, top + gap);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::PlaceSteps
+//
+//  A column each for the dot, the step, the result, and the detail. Returns the
+//  bottom of the last row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RunPage::PlaceSteps (const SectionView & view, int left, int right, int top)
+{
+    int  gap     = ToPx (DriveTestPage::kRowGapDip);
+    int  labelH  = ToPx (DriveTestPage::kLabelHeightDip);
+    int  dotPx   = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
+    int  dotTop  = (labelH - dotPx) / 2;
+    int  nameL   = left + dotPx + ToPx (kDotGapDip);
+    int  stateL  = nameL + ToPx (kStepNameDip);
+    int  detailL = stateL + ToPx (DriveTestPage::kWordWidthDip);
+
+
+
+    for (const StepRow & row : view.steps)
+    {
+        m_panel->PlaceChild (*row.dot,    RECT { left, top + dotTop, left + dotPx, top + dotTop + dotPx });
+        m_panel->PlaceChild (*row.name,   RECT { nameL, top, stateL - gap, top + labelH });
+        m_panel->PlaceChild (*row.state,  RECT { stateL, top, detailL, top + labelH });
+        m_panel->PlaceChild (*row.detail, RECT { detailL, top, (std::max) (detailL, right), top + labelH });
+        top += labelH;
     }
 
     return top;

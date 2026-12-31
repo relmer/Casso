@@ -45,7 +45,6 @@ public:
     static constexpr size_t        kLateInSector  = 1'950;   // in the second half
     static constexpr size_t        kSpotBits      = 400;
     static constexpr int64_t       kSectorCells   = 3'200;
-    static constexpr int64_t       kFieldCells    = 150;   // an address field, and a little more
     static constexpr int           kFaultTrack    = 0;
     static constexpr double        kFaultRate     = 8.0e-5;
     static constexpr int           kOnePass       = 0;   // an index into kPassChoices
@@ -54,7 +53,9 @@ public:
 
 
     //  A //c with faults in its disk or its drive. Each run is added to the
-    //  drive's saved runs.
+    //  drive's saved runs. The faults start with the first reply of the test,
+    //  after the disk check. A spot that the check read would make it retry a
+    //  sector, which changes the angle the first format starts from.
     struct Rig
     {
         ProgramRig       rig;
@@ -65,6 +66,22 @@ public:
         Rig() : rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0))
         {
             rig.machine.GetRefs().diskController->SetDriveLag (false);
+
+            //  The disk is unformatted, and each run's disk is a new one.
+            prompt.SetOnRequest ([this] () { AnswerPrompts(); });
+        }
+
+
+        void  AnswerPrompts()
+        {
+            DriveTestPrompt::Request  request;
+
+
+
+            while (prompt.TryTakeRequest (request))
+            {
+                prompt.Answer (true);
+            }
         }
 
 
@@ -79,10 +96,17 @@ public:
             TestDiskId                 disk;
             DiagnosticRun              run;
             VerifyFindings             findings;
+            bool                       isFaulty = false;
+            DriveTestRuns::ReportFn    onReply  = [&] (int)
+            {
+                if (!isFaulty)
+                {
+                    rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
+                    isFaulty = true;
+                }
+            };
 
 
-
-            rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
 
             model.SetDriveMap     (1);
             model.SelectIndex     (0);
@@ -95,7 +119,7 @@ public:
             spec.lastTrack         = lastTrack;
             spec.isFirstPassDirect = true;
 
-            AssertSucceeded (DriveTestRuns::RunVerifyPasses (*rig.host, spec, disk, prompt, feed, [] (int) {}, [] () { return false; }, ending));
+            AssertSucceeded (DriveTestRuns::RunVerifyPasses (*rig.host, spec, disk, prompt, feed, onReply, [] () { return false; }, ending));
             Assert::IsFalse (ending.isDone, L"every pass ends with no error");
 
             for (const VerifyTrack & track : feed.TakeTracks())
@@ -143,20 +167,15 @@ public:
 
     //  A cell `after` cells past the start of a sector that a machine's first
     //  format writes. Each new machine formats the track from the same angle,
-    //  so the cell is in the same sector on the next one's first pass. A spot
-    //  over an address field from before the format would change that angle, so
-    //  the sector is one where the spot misses them all.
+    //  so the cell is in the same sector on the next one's first pass.
     static size_t  FindSpotBit (size_t after)
     {
         Rig                          rig;
         DriveTestRunRig::FieldCells  address;
         DriveTestRunRig::FieldCells  data;
-        DriveTestRunRig::FieldCells  old;
         int64_t                      start = -1;
 
 
-
-        DriveTestRunRig::ReadFieldCells (rig.rig, kSpotTrack, old, data);
 
         rig.Run (kV, kA, DriveFaultModel(), kSpotTrack, kSpotTrack, kOnePass);
 
@@ -164,14 +183,14 @@ public:
 
         for (int64_t cell : address)
         {
-            int64_t  spot    = cell + (int64_t) after;
-            bool     isInner = cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells;
-            bool     isClear = std::none_of (old.begin(), old.end(), [spot] (int64_t field) { return spot < field + kFieldCells && spot + (int64_t) kSpotBits > field - kFieldCells; });
+            bool  isInner = cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells;
 
-            start = (start < 0 && isInner && isClear) ? cell : start;
+
+
+            start = (start < 0 && isInner) ? cell : start;
         }
 
-        Assert::IsTrue (start >= 0, L"a sector that isn't across the start of the track, and has no old address field under the spot");
+        Assert::IsTrue (start >= 0, L"a sector that isn't across the start of the track");
 
         return (size_t) start + after;
     }

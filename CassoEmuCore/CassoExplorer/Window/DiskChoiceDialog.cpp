@@ -83,12 +83,13 @@ bool DiskChoicePanel::TryMeasureHeightPx (IDxuiTextRenderer &, const IDxuiTheme 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskChoiceDialog::Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId)
+void DiskChoiceDialog::Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, const std::wstring & newName)
 {
     m_theme   = theme;
     m_catalog = &catalog;
     m_getNote = std::move (getNote);
     m_diskId  = diskId;
+    m_newName = newName;
 }
 
 
@@ -114,6 +115,9 @@ void DiskChoiceDialog::OnCreate()
         m_body->Layout (m_body->GetBounds(), *GetScaler());
         Update();
     });
+
+    m_form.GetName()->SetText (m_newName);
+    m_form.GetName()->SelectAll();
 
     m_body->Init (m_form, m_note, m_getNote != nullptr);
 
@@ -180,7 +184,7 @@ void DiskChoiceDialog::Accept()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskChoiceDialog::Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, DiskChoice & outChoice)
+bool DiskChoiceDialog::Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, const std::wstring & newName, DiskChoice & outChoice)
 {
     HRESULT                   hr = S_OK;
     DiskChoiceDialog          dialog;
@@ -188,7 +192,7 @@ bool DiskChoiceDialog::Ask (HWND owner, const IDxuiTheme * theme, const Diagnost
 
 
 
-    dialog.Configure (theme, catalog, std::move (getNote), diskId);
+    dialog.Configure (theme, catalog, std::move (getNote), diskId, newName);
 
     params.title                    = L"Which disk is this?";
     params.hInstance                = GetModuleHandleW (nullptr);

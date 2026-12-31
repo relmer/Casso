@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoExplorer/Model/RunDrop.h"
+#include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Window/DiskChooser.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
@@ -292,17 +293,31 @@ public:
         world.Add (world.d1, kA, "10:00", ReadTestData::kTestId, area, DiagnosticStatus::Complete);
         history = DiskHistory::Build (world.runs, kA);
         Assert::IsTrue (history.GetFinding() == DiskFinding::Errors);
-        Assert::IsTrue (history.GetHealth()  == DriveHealth::Warning);
+        Assert::IsTrue (history.GetHealth()  == DriveHealth::Untested);
 
         world.Add (world.d2, kA, "11:00", ReadTestData::kTestId, area, DiagnosticStatus::Complete);
         history = DiskHistory::Build (world.runs, kA);
         Assert::IsTrue (history.GetFinding() == DiskFinding::Protected);
-        Assert::IsTrue (history.GetHealth()  == DriveHealth::Warning);
+        Assert::IsTrue (history.GetHealth()  == DriveHealth::Untested);
 
         report.testId  = ReadTestData::kTestId;
         report.status  = DiagnosticStatus::Complete;
         report.results = area;
-        Assert::IsTrue (DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Warning);
+        Assert::IsTrue (DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Untested);
+        Assert::AreEqual (std::wstring (L"No result"), RunPageModel::MakeSection (report).healthText);
+
+        data.classes[ReadTestData::GetIndex (9, 0)] = ReadClass::Weak;
+        Assert::IsTrue (DriveTestTreeModel::GetReadHealth (data) == DriveHealth::Warning, L"a weak sector on another track");
+
+        data.classes[ReadTestData::GetIndex (9, 0)] = ReadClass::Unreadable;
+        Assert::IsTrue (DriveTestTreeModel::GetReadHealth (data) == DriveHealth::Bad, L"an unreadable sector on another track");
+
+        area.clear();
+        data.Encode (area);
+        world.Add (world.d2, kA, "12:00", ReadTestData::kTestId, area, DiagnosticStatus::Complete);
+        history = DiskHistory::Build (world.runs, kA);
+        Assert::IsTrue (history.GetFinding() == DiskFinding::Protected);
+        Assert::IsTrue (history.GetHealth()  == DriveHealth::Bad);
     }
 
 
@@ -919,7 +934,7 @@ public:
         AssertSucceeded (world.store.AddDisk (kC, "Scratch", false));
 
         Assert::IsTrue   (RunDrop::TryGetTarget (world.store.GetCatalog(), world.runs, one, Select (DriveTestNodeKind::DiskSide, kA), target));
-        Assert::AreEqual (std::wstring (L"Casso Explorer recognizes \"Scratch\", so its other run also moves to \"Boot disk\"."), RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, one, target));
+        Assert::AreEqual (std::wstring (L"Casso Drive Test recognizes \"Scratch\", so its other run also moves to \"Boot disk\"."), RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, one, target));
         Assert::IsTrue   (RunDrop::GetPrompt (world.store.GetCatalog(), world.runs, both, target).empty(), L"no other run moves");
     }
 

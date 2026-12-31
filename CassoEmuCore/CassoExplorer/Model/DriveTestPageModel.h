@@ -209,7 +209,10 @@ public:
 
     //  The disk's label and the diagnosis of a verify, as lines after its
     //  findings, set once the run is saved and removed when a test starts.
-    void                  SetDiagnosisText (const std::wstring & text) { m_diagnosisText = text; }
+    void                  SetDiagnosisText (const std::wstring & text, bool hasCause) { m_diagnosisText = text; m_hasCause = hasCause; }
+
+    //  True when the test that ended has a checklist for its failures.
+    bool                  HasCause         () const { return m_hasCause; }
 
     //  The failure of a test that found no disk.
     static std::wstring  GetNoDiskText (DriveTestKind kind);
@@ -478,6 +481,7 @@ private:
     std::wstring                     m_failure;
     std::string                      m_diskId;
     std::wstring                     m_diagnosisText;
+    bool                             m_hasCause         = false;
     DriveTestState                   m_state            = DriveTestState::Idle;
     TestClock                        m_clock;
     DriveTestKind                    m_kind             = DriveTestKind::Speed;

@@ -70,6 +70,9 @@ public:
 
     void  Rename (const std::wstring & label);
 
+    //  Opens the checklist of the drive; null when no verdict is about it.
+    DxuiButton  * GetCauseButton () const { return m_verdict.cause; }
+
     //  Scrolls to the buttons that start tests, or to the top.
     void  ShowTests         (bool isShown);
 
@@ -112,6 +115,7 @@ private:
         DriveTestTile         * card    = nullptr;
         DxuiLabel             * finding = nullptr;
         DxuiLabel             * advice  = nullptr;
+        DxuiButton            * cause   = nullptr;
         DxuiLabel             * verify  = nullptr;
         std::vector<StepRow>    steps;
     };
@@ -149,6 +153,7 @@ private:
     ActionFn                  m_onAction;
     CheckFn                   m_onHistory;
     CheckFn                   m_onRetest;
+    std::optional<CauseTopic> m_cause;
     std::function<void()>     m_pending;
     std::vector<Tile>         m_tiles;
     std::vector<Group>        m_groups;

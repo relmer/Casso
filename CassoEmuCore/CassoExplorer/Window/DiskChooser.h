@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Model/DiskAssignment.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
+#include "CassoLink/Diagnostics/IDiskCheckPrompt.h"
 
 class  IDriveTestHost;
 struct ExplorerContext;
@@ -25,12 +26,19 @@ struct ExplorerContext;
 class DiskChooser
 {
 public:
+    static constexpr const wchar_t  * kNoIdText = L"This disk doesn't have an ID that Casso Drive Test can read. The test writes one, so Casso Drive Test will recognize the disk next time.";
+
     using ReloadFn = std::function<void()>;
 
     DiskChooser (ExplorerContext & context, IDriveTestHost & host, DriveTestServices & services, ReloadFn reload);
 
     bool  Choose (const std::vector<std::string> & runIds);
     bool  Apply  (const std::vector<std::string> & runIds, const DiskChoice & choice);
+
+    //  The disk a writing test found with no ID on it: a new disk, with the
+    //  next scratch disk's label, or one in the catalog. With no disk in the
+    //  catalog the answer is a new disk, with no dialog.
+    DiskAnswer  ChooseForTest ();
 
     //  Before a run is saved: puts it under `diskId`, the disk whose page it was
     //  started from. A read of other data has a prompt first, and a run with an

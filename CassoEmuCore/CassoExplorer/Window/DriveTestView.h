@@ -28,6 +28,7 @@ public:
         std::function<DriveTestPageModel & ()>  getModel;
         std::function<void()>                   onChanged;
         std::function<void()>                   onSaveCapture;
+        std::function<void()>                   onFindCause;
     };
 
     DriveTestView (DriveTestAreaPane & pane, const Source & source) : m_pane (pane), m_source (source) {}

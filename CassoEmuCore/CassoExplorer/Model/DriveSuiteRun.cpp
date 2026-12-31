@@ -106,8 +106,9 @@ int DriveSuiteRun::GetPassIndex() const
     switch (m_settings.kind)
     {
         case DriveSuiteKind::Full:                               break;
-        case DriveSuiteKind::Surface: index = kSurfacePassIndex; break;
-        case DriveSuiteKind::Quick:   index = kQuickPassIndex;   break;
+        case DriveSuiteKind::Surface:   index = kSurfacePassIndex;   break;
+        case DriveSuiteKind::Quick:     index = kQuickPassIndex;     break;
+        case DriveSuiteKind::ReadWrite: index = kReadWritePassIndex; break;
     }
 
     return index;
@@ -142,7 +143,7 @@ void DriveSuiteRun::Start()
     settings.kind            = m_settings.kind;
     settings.reads           = (settings.kind == DriveSuiteKind::Surface) ? SurfaceTest::kReads : 1;
     settings.passes          = DriveTestPageModel::kPassChoices[(size_t) GetPassIndex()];
-    settings.isNeighborCheck = settings.kind != DriveSuiteKind::Quick && m_options.IsNeighborCheck();
+    settings.isNeighborCheck = settings.kind == DriveSuiteKind::ReadWrite || (settings.kind != DriveSuiteKind::Quick && m_options.IsNeighborCheck());
     settings.hasAlignment    = m_settings.hasAlignment;
     settings.leave           = m_options.GetLeave (DriveTestKind::Verify);
     settings.firstTrack      = m_firstTrack;
@@ -215,15 +216,14 @@ DriveSuiteRun::WorkFn DriveSuiteRun::GetWork() const
     std::shared_ptr<Shared>  shared   = m_shared;
     DriveSuiteSettings       settings = m_settings;
     int                      drive    = m_drive;
-    KnownDisk                lastDisk = m_lastDisk;
 
 
 
-    return [shared, settings, drive, lastDisk] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
+    return [shared, settings, drive] (CassoLinkHost & host, const DriveTestRuns::ReportFn & report, const DriveTestRuns::CanceledFn & isCanceled)
     {
         HRESULT                     hr       = S_OK;
         DriveTestRuns::CanceledFn   canceled = [shared, isCanceled] () { return shared->isCanceled.load() || (isCanceled && isCanceled()); };
-        DriveSuiteSteps             steps (host, drive, settings, shared->prompt, shared->feeds, report, canceled, lastDisk);
+        DriveSuiteSteps             steps (host, drive, settings, shared->prompt, shared->feeds, report, canceled);
 
 
 
@@ -779,6 +779,61 @@ std::wstring DriveSuiteRun::GetTimesText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteRun::TryParseStepLine
+//
+//  "Stepper test: Passed, 5:12, 0 problems": the name, the state, the time,
+//  and for a step that has one, the detail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSuiteRun::TryParseStepLine (const std::wstring & line, StepView & outStep)
+{
+    constexpr std::wstring_view  kNameEnd  = L": ";
+    constexpr std::wstring_view  kFieldEnd = L", ";
+    std::wstring                 rest;
+    size_t                       at        = std::wstring::npos;
+    bool                         isFound   = false;
+
+
+
+    for (DriveSuiteStepState state : { DriveSuiteStepState::Running, DriveSuiteStepState::Passed, DriveSuiteStepState::Warning, DriveSuiteStepState::Failed, DriveSuiteStepState::Skipped })
+    {
+        std::wstring  mark = std::wstring (kNameEnd) + GetStepStateText (state) + std::wstring (kFieldEnd);
+
+
+
+        at = line.find (mark);
+
+        if (at == std::wstring::npos)
+        {
+            continue;
+        }
+
+        isFound           = true;
+        outStep           = StepView();
+        outStep.name      = line.substr (0, at);
+        outStep.state     = state;
+        outStep.stateText = GetStepStateText (state);
+        rest              = line.substr (at + mark.size());
+        break;
+    }
+
+    if (isFound)
+    {
+        at                 = rest.find (kFieldEnd);
+        outStep.timeText   = rest.substr (0, at);
+        outStep.detailText = (at == std::wstring::npos) ? std::wstring() : rest.substr (at + kFieldEnd.size());
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteRun::GetCurrentStep
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -998,18 +1053,20 @@ std::wstring DriveSuiteRun::GetStepStateText (DriveSuiteStepState state)
 std::wstring DriveSuiteRun::GetEndText (DriveSuiteEnd end, DriveSuiteKind kind)
 {
     std::wstring  text;
-    bool          isSurface = kind == DriveSuiteKind::Surface;
+    std::wstring  finished = (kind == DriveSuiteKind::Surface)   ? L"The surface test finished."
+                           : (kind == DriveSuiteKind::ReadWrite) ? L"The read/write test finished."
+                                                                 : L"The suite finished.";
 
 
 
     switch (end)
     {
         case DriveSuiteEnd::Running:     text = L"Running.";                                                                                                                                  break;
-        case DriveSuiteEnd::Complete:    text = isSurface ? L"The surface test finished." : L"The suite finished.";                                                                                                                       break;
+        case DriveSuiteEnd::Complete:    text = finished;                                                                                                                                       break;
         case DriveSuiteEnd::Canceled:    text = L"Stopped.";                                                                                                                                  break;
         case DriveSuiteEnd::SpeedRed:    text = L"Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the test again."; break;
         case DriveSuiteEnd::DiskStopped: text = L"Stopped at the disk check, so the disk wasn't tested. Use a scratch disk that isn't write-protected.";                                       break;
-        case DriveSuiteEnd::DriveError:  text = L"Stopped: no disk or no drive was found.";                                                                                                   break;
+        case DriveSuiteEnd::DriveError:  text = L"Stopped because no disk or drive was found.";                                                                                              break;
         case DriveSuiteEnd::LinkFailed:  text = L"Stopped because the connection was lost.";                                                                                             break;
     }
 
@@ -1039,7 +1096,7 @@ std::string DriveSuiteRun::GetResultSummary (DriveSuiteEnd end, DriveSuiteKind k
 //
 //  DriveSuiteRun::GetRunKind
 //
-//  A surface test is saved as one test.
+//  A surface test and a read/write test are each saved as one test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1052,7 +1109,8 @@ DiagnosticRunKind DriveSuiteRun::GetRunKind (DriveSuiteKind kind)
     switch (kind)
     {
         case DriveSuiteKind::Full:                                          break;
-        case DriveSuiteKind::Surface: runKind = DiagnosticRunKind::Test;    break;
+        case DriveSuiteKind::Surface:
+        case DriveSuiteKind::ReadWrite: runKind = DiagnosticRunKind::Test;  break;
         case DriveSuiteKind::Quick:   runKind = DiagnosticRunKind::Quick;   break;
     }
 
@@ -1238,10 +1296,12 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
 //
 //  DriveSuiteRun::BuildRun
 //
-//  One run of the kind full suite, or a test for a surface test, whose result
-//  is the first report. Its reports are the disk check, each
-//  test that ran as the single test saves it, and the suite's result. A
-//  step that never ran has no report.
+//  One run of the kind full suite, or a test for a surface test or a read/write
+//  test. Its reports are the disk check, each test that ran as the single test
+//  saves it, and the suite's result. A step that never ran has no report. The
+//  title of a run of one test is from its first report, so a surface test's
+//  first report is its result, and a read/write test's disk check comes after
+//  its patterns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1252,6 +1312,7 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
     DiagnosticRun  one;
     bool           hasEnded  = m_state == State::Ended && m_shared != nullptr;
     bool           isSurface = m_settings.kind == DriveSuiteKind::Surface;
+    bool           isVerify  = m_settings.kind == DriveSuiteKind::ReadWrite;
 
 
 
@@ -1269,7 +1330,10 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
         built.reports.push_back (BuildSurfaceReport (timestamp));
     }
 
-    built.reports.push_back (BuildCheckReport (timestamp));
+    if (!isVerify)
+    {
+        built.reports.push_back (BuildCheckReport (timestamp));
+    }
 
     for (size_t index = 0; index < m_plan.size(); index++)
     {
@@ -1289,6 +1353,11 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
         CHR (hr);
 
         built.reports.push_back (std::move (one.reports.front()));
+    }
+
+    if (isVerify)
+    {
+        built.reports.push_back (BuildCheckReport (timestamp));
     }
 
     built.reports.push_back (BuildResultReport (timestamp, built.status));

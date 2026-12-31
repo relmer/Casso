@@ -290,6 +290,7 @@ private:
     std::wstring                                m_verifyHelpText;
     std::wstring                                m_driveVerdictText;
     std::wstring                                m_requestText;
+    std::wstring                                m_evidenceText;
     bool                                        m_isValid         = false;
     bool                                        m_hasTests        = false;
     bool                                        m_canRun          = false;

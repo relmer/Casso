@@ -441,7 +441,7 @@ void DriveVerifyGrid::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & t
         { L"Reading",         DriveTestTreeModel::GetReadColor (theme) },
         { L"Passed",          DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme) },
         { L"Earlier pass",    DriveTestTreeModel::GetEarlierColor (theme) },
-        { L"Neighbor damage", theme.WarningAccent() },
+        { L"Neighboring track", theme.WarningAccent() },
         { L"Failed",          theme.ErrorForeground() },
         { L"Not tested",      theme.ControlBackground() },
     };

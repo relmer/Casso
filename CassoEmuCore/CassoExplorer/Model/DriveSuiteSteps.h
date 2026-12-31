@@ -43,7 +43,7 @@ public:
     using FeedList = std::vector<std::shared_ptr<DriveSpeedFeed>>;
 
     DriveSuiteSteps (CassoLinkHost & host, int drive, const DriveSuiteSettings & settings, DriveTestPrompt & prompt, FeedList feeds,
-                     DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled, const KnownDisk & lastDisk = {});
+                     DriveTestRuns::ReportFn report, DriveTestRuns::CanceledFn isCanceled);
 
     HRESULT  RunStep (size_t index, const DriveSuiteStep & step, DriveSuiteStepResult & outResult) override;
 

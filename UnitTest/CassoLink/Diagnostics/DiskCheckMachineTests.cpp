@@ -107,7 +107,7 @@ public:
 
         EraseTracks (rig, -1);
 
-        AssertDeclined (rig, "Casso Explorer can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?");
+        AssertDeclined (rig, "Casso Drive Test can't read this disk. It may be unformatted or copy-protected. Erase it and run the test?");
     }
 
 

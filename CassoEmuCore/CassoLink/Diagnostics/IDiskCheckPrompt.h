@@ -8,18 +8,18 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SameDiskAnswer
+//  DiskAnswer
 //
-//  The user's answer for a disk whose ID can't be read. Closing the prompt is
-//  Canceled, which ends the run with nothing written.
+//  The user's answer for a disk with no ID: the ID of the disk they picked, as
+//  32 hex digits, or empty for a new disk. Closing the prompt sets isChosen
+//  to false, which ends the run with nothing written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class SameDiskAnswer
+struct DiskAnswer
 {
-    Canceled,
-    Same,
-    Different,
+    bool         isChosen = false;
+    std::string  diskId;
 };
 
 
@@ -35,9 +35,9 @@ enum class SameDiskAnswer
 //  return without waiting for it to close. ConfirmErase displays the
 //  confirmation with Cancel as the default button and returns true only
 //  when the user explicitly confirms; Cancel or closing it returns false.
-//  AskSameDisk is the choice of "Same disk" or "Different disk". While either
-//  waits, keepWaiting is called every few seconds, so the Apple waits as long
-//  as the user takes.
+//  AskWhichDisk is the choice of a new disk or one in the catalog. While
+//  either waits, keepWaiting is called every few seconds, so the Apple waits
+//  as long as the user takes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,8 +48,8 @@ public:
 
     virtual ~IDiskCheckPrompt() = default;
 
-    virtual void            ShowBlocked        (const std::string & message) = 0;
-    virtual void            ShowWriteProtected (const std::string & message) = 0;
-    virtual bool            ConfirmErase       (const std::string & text, const KeepWaitingFn & keepWaiting) = 0;
-    virtual SameDiskAnswer  AskSameDisk        (const std::string & text, const KeepWaitingFn & keepWaiting) = 0;
+    virtual void        ShowBlocked        (const std::string & message) = 0;
+    virtual void        ShowWriteProtected (const std::string & message) = 0;
+    virtual bool        ConfirmErase       (const std::string & text, const KeepWaitingFn & keepWaiting) = 0;
+    virtual DiskAnswer  AskWhichDisk       (const KeepWaitingFn & keepWaiting) = 0;
 };

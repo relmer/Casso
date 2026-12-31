@@ -91,9 +91,6 @@ public:
     //  The result of a surface test that ended.
     SurfaceData  GetSurfaceData () const;
 
-    //  The drive's last disk, for the prompt of a disk whose ID can't be read.
-    void   SetLastDisk (const KnownDisk & disk) { m_lastDisk = disk; }
-
     State  GetState  () const { return m_state; }
     bool   CanStart  () const;
     bool   CanStop   () const;
@@ -137,6 +134,11 @@ public:
 
     static std::wstring  GetStepName       (const DriveSuiteStep & step, const DriveSuiteSettings & settings);
     static std::wstring  GetStepStateText  (DriveSuiteStepState state);
+
+    //  A step from its line of GetTimesText, as a saved suite has it. False
+    //  for any other line.
+    static bool          TryParseStepLine  (const std::wstring & line, StepView & outStep);
+
     static std::wstring  GetEndText        (DriveSuiteEnd end, DriveSuiteKind kind = DriveSuiteKind::Full);
 
     //  Minutes and seconds, with hours for an hour or more.
@@ -149,8 +151,9 @@ public:
     static std::string   GetResultSummary  (DriveSuiteEnd end, DriveSuiteKind kind = DriveSuiteKind::Full);
 
 private:
-    static constexpr int  kSurfacePassIndex = 1;
-    static constexpr int  kQuickPassIndex   = 0;
+    static constexpr int  kSurfacePassIndex   = 1;
+    static constexpr int  kQuickPassIndex     = 0;
+    static constexpr int  kReadWritePassIndex = 1;
 
     struct Shared
     {
@@ -193,7 +196,6 @@ private:
     std::vector<Pending>              m_pending;
     std::shared_ptr<Shared>           m_shared;
     DriveSuiteSettings                m_settings;
-    KnownDisk                         m_lastDisk;
     DriveSuite::NowFn                 m_now;
     State                             m_state       = State::Setup;
     DriveSuiteEnd                     m_end         = DriveSuiteEnd::Running;

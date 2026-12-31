@@ -264,6 +264,7 @@ public:
         RunQuarters (rig, 40, 44, findings);
 
         Assert::IsTrue  (HasKind (findings, StepFindingKind::Backlash),  L"backlash");
+        Assert::IsTrue  (findings[0].miss == StepMiss::Undershoot,       L"slack stops the head short");
         Assert::IsFalse (HasKind (findings, StepFindingKind::ShortStep), L"no short step");
     }
 

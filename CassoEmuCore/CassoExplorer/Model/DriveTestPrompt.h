@@ -34,7 +34,7 @@ public:
         WriteProtected,
         Confirm,
         Move,
-        SameDisk,
+        WhichDisk,
         Swap,
     };
 
@@ -61,8 +61,8 @@ public:
     void  ShowWriteProtected (const std::string & message) override;
     bool  ConfirmErase       (const std::string & text, const KeepWaitingFn & keepWaiting) override;
 
-    //  Abandon, and no answer in time, are Canceled.
-    SameDiskAnswer  AskSameDisk (const std::string & text, const KeepWaitingFn & keepWaiting) override;
+    //  Abandon, and no answer in time, choose no disk.
+    DiskAnswer  AskWhichDisk (const KeepWaitingFn & keepWaiting) override;
 
     //  The request to move the disk to another drive, waited for as the
     //  erase confirmation is. Only Continue returns true.
@@ -76,12 +76,12 @@ public:
     //  On the window's thread.
     bool  TryTakeRequest     (Request & outRequest);
     void  Answer             (bool isConfirmed);
-    void  AnswerSameDisk     (SameDiskAnswer answer);
+    void  AnswerDisk         (const DiskAnswer & answer);
     void  Abandon            ();
 
 private:
     bool  Ask                (Kind kind, const std::string & text, const KeepWaitingFn & keepWaiting);
-    void  SetAnswer          (bool isConfirmed, SameDiskAnswer sameDisk);
+    void  SetAnswer          (bool isConfirmed, const std::string & diskId);
     void  Queue              (Kind kind, const std::string & text);
 
     std::mutex               m_lock;
@@ -94,6 +94,6 @@ private:
     bool                     m_isAsking      = false;
     bool                     m_hasAnswer     = false;
     bool                     m_isConfirmed   = false;
-    SameDiskAnswer           m_sameDisk      = SameDiskAnswer::Canceled;
+    std::string              m_diskId;
     bool                     m_isAbandoned   = false;
 };

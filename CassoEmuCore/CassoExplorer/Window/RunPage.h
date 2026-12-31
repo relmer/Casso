@@ -52,6 +52,7 @@ public:
     RunPage (IDriveTestHost & host, DriveTestServices & services);
 
     static constexpr int    kDotGapDip         = 8;
+    static constexpr int    kStepNameDip       = 240;
     static constexpr int    kLabelCaptionDip   = 48;
     static constexpr int    kLabelFieldDip     = 240;
     static constexpr int    kReferenceWidthDip = 240;
@@ -59,7 +60,9 @@ public:
     static constexpr float  kFieldFontDip      = 12.0f;
 
     //  The page of the run, built from the saved runs and made visible.
-    void  Open (const std::string & driveId, const std::string & runId);
+    //  Find the cause opens the disk's checklist for a run opened from a disk's
+    //  row, and the drive's otherwise.
+    void  Open (const std::string & driveId, const std::string & runId, bool isOfDisk = false);
 
     //  The button of the format and verify set from the drive's state, after
     //  a connection or a running test changed.
@@ -74,6 +77,9 @@ public:
 
     bool  HandleKey    (const DxuiKeyEvent & ev) override;
     bool  BeginRename  () override { return false; }
+    void  ApplyPending () override;
+
+    DxuiButton  * GetCauseButton () const { return m_diskView.cause; }
 
     DiskChoiceView  & GetDiskView () { return m_choice; }
 
@@ -86,6 +92,14 @@ protected:
 private:
     using AlignDots   = std::array<DxuiStatusDot *, AlignmentResult::kFindingCount>;
     using AlignLabels = std::array<DxuiLabel *, AlignmentResult::kFindingCount>;
+
+    struct StepRow
+    {
+        DxuiStatusDot  * dot    = nullptr;
+        DxuiLabel      * name   = nullptr;
+        DxuiLabel      * state  = nullptr;
+        DxuiLabel      * detail = nullptr;
+    };
 
     struct SectionView
     {
@@ -109,6 +123,7 @@ private:
         AlignDots               lineDots  = {};
         AlignLabels             lineWords = {};
         AlignLabels             lineTexts = {};
+        std::vector<StepRow>    steps;
     };
 
     struct DiskView
@@ -122,6 +137,7 @@ private:
         DxuiLabel      * verdict   = nullptr;
         DxuiLabel      * request   = nullptr;
         DxuiButton     * rerun     = nullptr;
+        DxuiButton     * cause     = nullptr;
     };
 
     void  CreateDisk       ();
@@ -140,10 +156,12 @@ private:
     void  CreateCrossCheck   (const RunSection & section, SectionView & view);
     void  CreateReadTest     (const RunSection & section, SectionView & view);
     void  CreateRecovery     (const RunSection & section, SectionView & view);
+    void  CreateSteps        (const RunSection & section, SectionView & view);
     void  CreateView         (SectionView & view);
     void  CreateImageButtons (const RecoveryScanData & data);
     void  AddViewStops       ();
     int   PlaceSection       (const SectionView & view, int left, int right, int top);
+    int   PlaceSteps         (const SectionView & view, int left, int right, int top);
     void  ScrollBy           (int deltaPx);
     void  GoToDrive          ();
 
@@ -153,8 +171,11 @@ private:
     DiskView                         m_diskView;
     std::string                      m_driveId;
     std::string                      m_runId;
+    bool                             m_isOfDisk       = false;
+    bool                             m_isCausePending = false;
+    std::optional<CauseTopic>        m_cause;
     std::vector<SectionView>         m_sections;
     std::unique_ptr<ReadTestView>    m_readTest;
     DiskChoiceView                   m_choice;
-    DxuiLabel                      * m_missing  = nullptr;
+    DxuiLabel                      * m_missing        = nullptr;
 };

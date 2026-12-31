@@ -1028,20 +1028,23 @@ Error:
 //
 //  DriveTestTreeModel::GetReadHealth
 //
-//  Untested for a test that didn't finish.
+//  Untested for a test that didn't finish, and for a disk whose only errors are
+//  on tracks that may be copy-protected, since those can't be judged. Errors on
+//  the other tracks count.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveHealth DriveTestTreeModel::GetReadHealth (const ReadTestData & data)
 {
-    DriveHealth  health = DriveHealth::Untested;
-    ReadCounts   counts = data.GetCounts();
+    DriveHealth  health     = DriveHealth::Untested;
+    ReadCounts   counts     = data.GetCounts();
+    int          unreadable = counts.unreadable - (int) data.GetProtectedTracks().size() * ReadTestData::kSectorsPerTrack;
 
 
 
-    if (data.status == DiagnosticStatus::Complete)
+    if (data.status == DiagnosticStatus::Complete && !data.IsOnlyProtected())
     {
-        health = data.IsOnlyProtected() ? DriveHealth::Warning : counts.unreadable > 0 ? DriveHealth::Bad : counts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
+        health = unreadable > 0 ? DriveHealth::Bad : counts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
     }
 
     return health;

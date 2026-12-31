@@ -276,7 +276,7 @@ public:
 
     //  The drive test module's disk check (DriveTest.s): the drive. The reply
     //  is a CMDDTPAGE for each sector of tracks 0, 1, 2, 3, and 17 that reads,
-    //  then CMDDTCHECKR. The module then waits, motor on, for the go-ahead,
+    //  then CMDDTCHECKR. The module then waits, motor off, for the go-ahead,
     //  CMDDTGO, whose payload is a writing command and its request.
     static constexpr Byte    kDriveTestCheck         = 0x8F;
     static constexpr Byte    kDriveTestCheckReply    = 0x90;

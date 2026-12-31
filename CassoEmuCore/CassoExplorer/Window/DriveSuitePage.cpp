@@ -129,8 +129,6 @@ bool DriveSuitePage::Start()
     }
 
     m_failure.clear();
-
-    m_suite.SetLastDisk (m_getLastDisk ? m_getLastDisk (m_link, drive) : KnownDisk());
     m_suite.Start();
     BAIL_OUT_IF (!IsRunning(), S_OK);
 
@@ -268,7 +266,7 @@ void DriveSuitePage::UpdateTimes()
 //  DriveSuitePage::CreateControls
 //
 //  Before the suite starts, a row for each step it will run. Once it starts, the
-//  segments, the tiles, and the live results, too.
+//  segments, the tiles, the live results, and a dot for each step, too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -294,6 +292,8 @@ void DriveSuitePage::CreateControls()
             m_tileCaptions[index] = CreateLabel (s_captions[index], DxuiTextRole::Muted);
             m_tileValues[index]   = CreateLabel (s_kpszEmDash);
             m_tileValues[index]->SetFontSizeDip (kTileFontDip);
+            m_tileCaptions[index]->SetVisible (index != 0 || HasSpeed());
+            m_tileValues[index]->SetVisible   (index != 0 || HasSpeed());
         }
     }
 
@@ -303,6 +303,7 @@ void DriveSuitePage::CreateControls()
     {
         StepRow  row;
 
+        row.dot    = isSetup ? nullptr : m_panel->CreateChild<DxuiStatusDot>();
         row.name   = CreateLabel (step.name);
         row.detail = CreateLabel (step.detailText, DxuiTextRole::Muted);
         row.time   = CreateLabel (step.timeText, DxuiTextRole::Muted);
@@ -342,14 +343,14 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
     {
         L"Full suite",
         L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
-        L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk. "
+        L"then runs the read/write test with every pattern. The suite erases the disk, so use a scratch disk. "
         L"At the end, you can insert a commercial disk for the alignment test.",
         L"The suite couldn't be started."
     };
     static const KindText  s_kSurface =
     {
         L"Surface test",
-        L"Finds bad spots on a disk. Formats the disk with every pattern, reads each write several times, "
+        L"Finds bad spots on a disk. Writes every pattern to the disk, reads each one several times, "
         L"and measures the speed before and after. The surface test erases the disk.",
         L"The surface test couldn't be started."
     };
@@ -357,16 +358,23 @@ const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kin
     {
         L"Quick suite",
         L"A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test "
-        L"on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. "
+        L"on whole tracks only, then runs the read/write test once with Dense and once with Sparse. "
         L"It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.",
         L"The suite couldn't be started."
+    };
+    static const KindText  s_kReadWrite =
+    {
+        L"Read/write test",
+        L"Runs the read/write test with two passes of every pattern. The test erases the disk, so use a scratch disk.",
+        L"The read/write test couldn't be started."
     };
 
 
 
     return (kind == DriveSuiteKind::Surface) ? s_kSurface
          : (kind == DriveSuiteKind::Quick)   ? s_kQuick
-                                             : s_kFull;
+         : (kind == DriveSuiteKind::ReadWrite) ? s_kReadWrite
+                                               : s_kFull;
 }
 
 
@@ -480,6 +488,7 @@ std::string DriveSuitePage::GetHelpSection (DriveSuiteKind kind)
         case DriveSuiteKind::Full:    section = DriveTestHelp::kFullSuiteSection;                     break;
         case DriveSuiteKind::Quick:   section = DriveTestHelp::kQuickSuiteSection;                    break;
         case DriveSuiteKind::Surface: section = DriveTestHelp::GetTestSection (SurfaceTest::kTestId); break;
+        case DriveSuiteKind::ReadWrite: section = DriveTestHelp::GetTestSection (TrackVerifyTest::kTestId); break;
     }
 
     return section;
@@ -586,9 +595,12 @@ void DriveSuitePage::ApplyModel()
         m_rows[index].time->SetText (steps[index].timeText);
         m_rows[index].state->SetText (steps[index].stateText);
         states.push_back (steps[index].state);
-        m_rows[index].state->SetTextRole ((steps[index].state == DriveSuiteStepState::Failed)  ? DxuiTextRole::Error
-                                        : (steps[index].state == DriveSuiteStepState::Waiting ||
-                                           steps[index].state == DriveSuiteStepState::Skipped) ? DxuiTextRole::Muted : DxuiTextRole::Body);
+
+        if (m_rows[index].dot != nullptr)
+        {
+            m_rows[index].dot->SetColorFn   ([state = steps[index].state] (const IDxuiTheme & theme) { return DriveSuiteSegments::GetDotColor  (state, theme); });
+            m_rows[index].state->SetColorFn ([state = steps[index].state] (const IDxuiTheme & theme) { return DriveSuiteSegments::GetTextColor (state, theme); });
+        }
     }
 
     ApplyOptions();
@@ -868,8 +880,8 @@ int DriveSuitePage::PlaceHeader (int left, int right, int top)
 //
 //  DriveSuitePage::PlaceTiles
 //
-//  The tiles side by side, each a caption over its value. Returns where the
-//  next row goes.
+//  The tiles side by side, each a caption over its value. The read/write test
+//  has no speed tile. Returns where the next row goes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -880,10 +892,11 @@ int DriveSuitePage::PlaceTiles (int left, int right, int top)
     int  tileH    = ToPx (kTileHeightDip);
     int  tileW    = (right - left - gap * (kTileCount - 1)) / kTileCount;
     int  x        = left;
+    int  first    = HasSpeed() ? 0 : 1;
 
 
 
-    for (size_t index = 0; index < kTileCount; index++)
+    for (size_t index = (size_t) first; index < kTileCount; index++)
     {
         m_panel->PlaceChild (*m_tileCaptions[index], RECT { x, top, x + tileW, top + captionH });
         m_panel->PlaceChild (*m_tileValues[index],   RECT { x, top + captionH, x + tileW, top + tileH });
@@ -913,6 +926,9 @@ void DriveSuitePage::PlaceLive (int left, int right, int top)
     int  stepsR = (std::min) (right, left + ToPx (kStepsWidthDip));
     int  stateL = stepsR - ToPx (kStepStateDip);
     int  liveL  = (std::min) (right, stepsR + ToPx (kSectionGapDip));
+    int  dotPx  = (int) std::ceil (DxuiStatusDot::GetDiameterPx (m_host.GetScaler()));
+    int  nameL  = left + dotPx + ToPx (kDotGapDip);
+    int  dotTop = (rowH - dotPx) / 2;
     int  y      = top;
 
 
@@ -922,7 +938,8 @@ void DriveSuitePage::PlaceLive (int left, int right, int top)
 
     for (const StepRow & row : m_rows)
     {
-        m_panel->PlaceChild (*row.name,  RECT { left, y, stateL - gap, y + rowH });
+        m_panel->PlaceChild (*row.dot,   RECT { left, y + dotTop, left + dotPx, y + dotTop + dotPx });
+        m_panel->PlaceChild (*row.name,  RECT { nameL, y, stateL - gap, y + rowH });
         m_panel->PlaceChild (*row.state, RECT { stateL, y, stepsR, y + rowH });
         y += rowH;
     }

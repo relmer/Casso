@@ -873,7 +873,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"damaged by the next track's write (bad data checksum)"),              DriveTestPageModel::GetResultText ((VerifyResult) kDamaged));
+        Assert::AreEqual (std::wstring (L"damaged when the next track was written (bad data checksum)"),              DriveTestPageModel::GetResultText ((VerifyResult) kDamaged));
         Assert::AreEqual (std::wstring (L"misread once after the next track was written (data mismatch)"),      DriveTestPageModel::GetResultText ((VerifyResult) kMisread));
         Assert::AreEqual (std::wstring (L"failed after the next track was written"),                            DriveTestPageModel::GetResultText (VerifyResult::NeighborDamage), L"a run saved before the retries");
     }
@@ -1203,7 +1203,7 @@ public:
 
         Assert::IsTrue (model.GetState() == DriveTestState::Failed);
         Assert::IsFalse (model.CanSave());
-        Assert::IsTrue (model.GetStatusText (DriveTestKind::Capture).find (L"No repeating track") == 0);
+        Assert::IsTrue (model.GetStatusText (DriveTestKind::Capture).find (L"Nothing was found to capture") == 0);
     }
 
 
@@ -1332,7 +1332,7 @@ public:
 
         hr = model.BuildReport (DriveTestKind::Speed, kTimestamp, report);
         Assert::IsTrue (SUCCEEDED (hr));
-        Assert::IsTrue (report.summary.find ("Mean 300.5") != std::string::npos, L"the readings' mean");
+        Assert::IsTrue (report.summary.find ("Average 300.5") != std::string::npos, L"the readings' mean");
         Assert::IsTrue (report.drive.controller == DriveController::DiskII, L"a Disk II unless set");
     }
 
@@ -1874,7 +1874,7 @@ public:
         Assert::IsTrue (findings.isOxideShedding);
         Assert::IsTrue (findings.formatOutcome == VerifyFormatOutcome::Ready);
         Assert::IsTrue (model.GetVerifySummaryText().find (L"left formatted as ProDOS, volume /BLANK") != std::wstring::npos);
-        Assert::IsTrue (model.GetVerifySummaryText().find (L"oxide") != std::wstring::npos);
+        Assert::IsTrue (model.GetVerifySummaryText().find (L"coating") != std::wstring::npos);
     }
 
 

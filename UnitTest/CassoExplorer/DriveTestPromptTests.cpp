@@ -162,21 +162,21 @@ public:
     }
 
 
-    TEST_METHOD (SameDisk_ReturnsTheAnswer_AndStopIsCanceled)
+    TEST_METHOD (WhichDisk_ReturnsTheAnswer)
     {
-        for (SameDiskAnswer expected : { SameDiskAnswer::Same, SameDiskAnswer::Different, SameDiskAnswer::Canceled })
+        for (const DiskAnswer & expected : { DiskAnswer { true, "A1B2" }, DiskAnswer { true }, DiskAnswer() })
         {
             DriveTestPrompt           prompt (kLongLimitMs);
             DriveTestPrompt::Request  request;
             std::atomic<bool>         isQueued { false };
-            SameDiskAnswer            result   = SameDiskAnswer::Canceled;
+            DiskAnswer                result;
             std::thread               asker;
 
 
 
             prompt.SetOnRequest ([&isQueued] () { isQueued = true; });
 
-            asker = std::thread ([&prompt, &result] () { result = prompt.AskSameDisk ("Same?", nullptr); });
+            asker = std::thread ([&prompt, &result] () { result = prompt.AskWhichDisk (nullptr); });
 
             while (!isQueued)
             {
@@ -184,20 +184,13 @@ public:
             }
 
             Assert::IsTrue (prompt.TryTakeRequest (request), L"the request is queued");
-            Assert::IsTrue (request.kind == DriveTestPrompt::Kind::SameDisk, L"its kind");
+            Assert::IsTrue (request.kind == DriveTestPrompt::Kind::WhichDisk, L"its kind");
 
-            if (expected == SameDiskAnswer::Canceled)
-            {
-                prompt.Answer (false);
-            }
-            else
-            {
-                prompt.AnswerSameDisk (expected);
-            }
-
+            prompt.AnswerDisk (expected);
             asker.join();
 
-            Assert::IsTrue (expected == result, L"the answer");
+            Assert::AreEqual (expected.isChosen, result.isChosen, L"whether a disk was picked");
+            Assert::AreEqual (expected.diskId,   result.diskId,   L"the disk");
         }
     }
 

@@ -10,6 +10,7 @@
 class DiskFileList;
 class DiskPicture;
 class DiskPictureLegend;
+class DriveTestTile;
 
 
 
@@ -48,6 +49,9 @@ public:
     const DiskPageModel  & GetModel      () const { return m_model; }
     DxuiButton           * GetReadButton () const { return m_read; }
 
+    //  Opens the checklist of the disk; null for a disk that has no failures.
+    DxuiButton  * GetCauseButton () const { return m_causeButton; }
+
     //  The part of the first picture of the disk that is in view; empty for
     //  none.
     RECT  GetPictureRect () const;
@@ -66,6 +70,7 @@ private:
     void  CreatePictures ();
     void  CreateActions  ();
     void  CreateWrites   ();
+    int   PlaceVerdict   (int left, int right, int top);
     int   PlacePictures  (int left, int right, int top);
     int   PlaceActions   (int left, int right, int top);
     int   PlaceText      (DxuiLabel * label, int left, int right, int top);
@@ -77,23 +82,26 @@ private:
     DiskPageModel                            m_model;
     DriveTestSelection                       m_selection;
     std::vector<ReadTestDrives::DriveRef>    m_drives;
-    size_t                                   m_drive      = 0;
-    bool                                     m_isGrid     = false;
+    size_t                                   m_drive          = 0;
+    bool                                     m_isGrid         = false;
     std::string                              m_pendingId;
+    std::optional<CauseTopic>                m_cause;
+    bool                                     m_isCausePending = false;
     std::vector<DiskPicture *>               m_pictures;
     std::vector<DxuiLabel *>                 m_captions;
     std::vector<WriteRow>                    m_writes;
-    DiskPictureLegend                      * m_legend     = nullptr;
-    DiskFileList                           * m_files      = nullptr;
-    DxuiSegmentedControl                   * m_picker     = nullptr;
-    DxuiButton                             * m_read       = nullptr;
-    DxuiComboBox                           * m_driveBox   = nullptr;
-    DxuiLabel                              * m_driveLabel = nullptr;
-    DxuiLabel                              * m_noDrive    = nullptr;
-    DxuiLabel                              * m_heading    = nullptr;
-    DxuiLabel                              * m_detail     = nullptr;
-    DxuiLabel                              * m_next       = nullptr;
-    DxuiLabel                              * m_older      = nullptr;
-    DxuiLabel                              * m_otherSide  = nullptr;
-    DxuiLabel                              * m_writesHead = nullptr;
+    DiskPictureLegend                      * m_legend         = nullptr;
+    DiskFileList                           * m_files          = nullptr;
+    DxuiSegmentedControl                   * m_picker         = nullptr;
+    DxuiButton                             * m_read           = nullptr;
+    DxuiComboBox                           * m_driveBox       = nullptr;
+    DxuiLabel                              * m_driveLabel     = nullptr;
+    DxuiLabel                              * m_noDrive        = nullptr;
+    DriveTestTile                          * m_card           = nullptr;
+    DxuiLabel                              * m_detail         = nullptr;
+    DxuiLabel                              * m_next           = nullptr;
+    DxuiButton                             * m_causeButton    = nullptr;
+    DxuiLabel                              * m_older          = nullptr;
+    DxuiLabel                              * m_otherSide      = nullptr;
+    DxuiLabel                              * m_writesHead     = nullptr;
 };

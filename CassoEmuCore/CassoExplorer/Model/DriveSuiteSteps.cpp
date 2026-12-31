@@ -27,16 +27,14 @@ DriveSuiteSteps::DriveSuiteSteps (
     DriveTestPrompt            & prompt,
     FeedList                     feeds,
     DriveTestRuns::ReportFn      report,
-    DriveTestRuns::CanceledFn    isCanceled,
-    const KnownDisk            & lastDisk)
+    DriveTestRuns::CanceledFn    isCanceled)
     : m_host       (host),
       m_drive      (drive),
       m_settings   (settings),
       m_prompt     (prompt),
       m_feeds      (std::move (feeds)),
       m_report     (std::move (report)),
-      m_isCanceled (std::move (isCanceled)),
-      m_disk       (lastDisk)
+      m_isCanceled (std::move (isCanceled))
 {
 }
 
@@ -103,15 +101,16 @@ Error:
 
 const char * DriveSuiteSteps::GetAppleTitle (DriveSuiteKind kind)
 {
-    const char  * title = "Full drive test";
+    const char  * title = "Full suite";
 
 
 
     switch (kind)
     {
-        case DriveSuiteKind::Full:                                 break;
-        case DriveSuiteKind::Surface: title = "Surface test";      break;
-        case DriveSuiteKind::Quick:   title = "Quick drive test";  break;
+        case DriveSuiteKind::Full:                            break;
+        case DriveSuiteKind::Surface: title = "Surface test"; break;
+        case DriveSuiteKind::Quick:   title = "Quick suite";  break;
+        case DriveSuiteKind::ReadWrite: title = "Read/write test"; break;
     }
 
     return title;

@@ -191,6 +191,23 @@ public:
 
 
 
+    TEST_METHOD (BuildPlan_ReadWrite_HasEveryPatternAndNoSpeedOrStepper)
+    {
+        DriveSuiteSettings           settings;
+        std::vector<DriveSuiteStep>  plan;
+
+
+
+        settings.kind = DriveSuiteKind::ReadWrite;
+        plan          = DriveSuite::BuildPlan (settings);
+
+        Assert::AreEqual<size_t> (6, plan.size());
+        Assert::IsTrue (plan.front().kind == DriveSuiteStepKind::CheckAndFormat);
+        Assert::IsTrue (std::all_of (plan.begin() + 1, plan.end(), [] (const DriveSuiteStep & step) { return step.kind == DriveSuiteStepKind::Verify; }));
+    }
+
+
+
     TEST_METHOD (BuildPlan_WithALeaveFormat_EndsWithTheLeaveStep)
     {
         DriveSuiteSettings           settings;

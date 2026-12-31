@@ -18,7 +18,7 @@ Entries before versioning was introduced use dates only.
 #### Casso Explorer
 
 - Add Casso Drive Test for 5.25-inch drives over CassoLink. Choose Drive Test
-  under CassoLink, or right-click an Apple's drive.
+  under CassoLink, or right-click a computer's 5.25-inch drive.
   - Take a tour on an example computer, and read how each test works.
   - Run the full suite or a shorter quick suite on a scratch disk, or one test
     at a time: speed, read/write, stepper, and alignment. The speed test
@@ -28,6 +28,8 @@ Entries before versioning was introduced use dates only.
     lists the files on any bad sectors, and can save the disk as an image.
   - Save what can be read from a failing disk with a recovery scan.
   - Find bad spots on a disk with a surface test, which erases the disk.
+  - Find out whether the disk or the drive is bad after a test fails. Choose
+    Find the cause for a checklist that starts each test for you.
   - Save every run under its machine, drive, and disk, and compare two drives
     with a cross-check.
   - Capture one track to a WOZ image, and export a health report for a drive.

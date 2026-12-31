@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/CauseChecklist.h"
 #include "CassoExplorer/Model/DiskAssignment.h"
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
@@ -32,7 +33,8 @@ struct ReadCounts;
 //  openReadTest opens the read test of a drive for a disk, which can be empty.
 //
 //  saveImage saves a disk image of a run's data where the user picks, and the
-//  path with the run. showImage opens the folder of one.
+//  path with the run. showImage opens the folder of one. openCause opens the
+//  checklist that finds the cause of a drive's or a disk's failures.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -51,6 +53,7 @@ struct DriveTestServices
     std::function<bool (const std::vector<std::string> & runIds, const DiskChoice & choice)>  setDisk;
     std::function<void (const std::string & driveId, const std::string & diskId)>       openReadTest;
     std::function<void (const std::string & path)>              showImage;
+    std::function<void (const CauseTopic & topic)>              openCause;
 
     using BuildImageFn = std::function<HRESULT (DiskFormat format, std::vector<Byte> & outImage)>;
 

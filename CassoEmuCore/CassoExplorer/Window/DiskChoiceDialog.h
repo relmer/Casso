@@ -53,14 +53,15 @@ public:
     //  The note for the disk that is picked.
     using NoteFn = std::function<std::wstring (const DiskChoice & choice)>;
 
-    void  Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId);
+    void  Configure (const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, const std::wstring & newName);
 
     bool                IsConfirmed () const { return m_isConfirmed; }
     const DiskChoice  & GetChoice   () const { return m_choice; }
 
-    //  Runs the dialog over `owner`, with the disk `diskId` picked at first.
+    //  Runs the dialog over `owner`, with the disk `diskId` picked at first, or
+    //  a new disk with `newName` in its name's field.
     //  False when it was canceled or could not open.
-    static bool  Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, DiskChoice & outChoice);
+    static bool  Ask (HWND owner, const IDxuiTheme * theme, const DiagnosticCatalogData & catalog, NoteFn getNote, const std::string & diskId, const std::wstring & newName, DiskChoice & outChoice);
 
 protected:
     void  OnCreate() override;
@@ -73,6 +74,7 @@ private:
     const DiagnosticCatalogData  * m_catalog     = nullptr;   // non-owning
     NoteFn                         m_getNote;
     std::string                    m_diskId;
+    std::wstring                   m_newName;
     DiskChoice                     m_choice;
     bool                           m_isConfirmed = false;
     DiskChoiceForm                 m_form;

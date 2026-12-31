@@ -76,7 +76,7 @@ public:
     static constexpr double  kMsPerMinute        = 60000.0;
 
     Byte         GetTestId      () const override { return kTestId; }
-    std::string  GetDisplayName () const override { return "Drive speed"; }
+    std::string  GetDisplayName () const override { return "Speed test"; }
     Byte         GetModuleId    () const override { return kModuleId; }
     bool         WritesToDisk   () const override { return false; }
 

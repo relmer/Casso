@@ -119,7 +119,7 @@ public:
         }
 
         CassoLinkHost    host  (pcEnd, folder, [] () { return std::array<Byte, 4> {}; });
-        DriveSuiteSteps  steps (host, 1, run.GetSettings(), *run.GetPrompt(), feeds, [] (int) {}, []() { return false; }, KnownDisk());
+        DriveSuiteSteps  steps (host, 1, run.GetSettings(), *run.GetPrompt(), feeds, [] (int) {}, []() { return false; });
         LeaveOnly        leave (steps, run);
 
         AssertSucceeded (run.RunSteps (leave, nullptr));

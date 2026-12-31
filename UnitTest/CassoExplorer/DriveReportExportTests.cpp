@@ -88,8 +88,10 @@ public:
 
 
 
-    TEST_METHOD (Export_OfARun_HasThatRunAloneAndItsDate)
+    TEST_METHOD (Export_OfARun_HasThatRunAloneAndItsDateAndTime)
     {
+        std::string                 local      = DriveTestTreeModel::GetLocalTimestamp ("2026-12-12T10:20:30Z");
+        std::string                 when       = local.substr (0, 10) + " " + local.substr (11, 2) + local.substr (14, 2);
         World                       world;
         std::wstring                path;
         std::string                 text;
@@ -113,7 +115,7 @@ public:
         Assert::AreEqual (S_OK, world.fs.ReadAllText (kTarget, text));
         Assert::IsTrue   (text.find ("296.0 RPM") != std::string::npos, L"The file has the run");
         Assert::IsTrue   (text.find ("300.0 RPM") == std::string::npos, L"and not the drive's other run");
-        Assert::AreEqual (std::wstring (L"Doug's Disk ][ 2026-12-12 health report.html"), world.dialogs.lastSpec.defaultFileName);
+        Assert::AreEqual (L"Den - Doug's Disk ][ - Test Report " + TextEncoding::Utf8ToWide (when) + L".html", world.dialogs.lastSpec.defaultFileName);
     }
 
 
@@ -135,13 +137,14 @@ public:
         Assert::IsTrue (text.starts_with ("<!DOCTYPE html>"), L"The file is an HTML document");
         Assert::IsTrue (text.find ("Doug&#39;s Disk ][") != std::string::npos, L"The file has the drive's label, escaped");
         Assert::IsTrue (text.find ("300.0 RPM") != std::string::npos, L"The file has the saved run's result");
-        Assert::IsTrue (text.find ("Casso Explorer 9.8.7") != std::string::npos, L"The file has the version it was made by");
+        Assert::IsTrue (text.find ("Casso Drive Test 9.8.7") != std::string::npos, L"The file has the version it was made by");
     }
 
 
 
-    TEST_METHOD (Export_TheDialogHasTheDriveLabelAsTheFileName)
+    TEST_METHOD (Export_TheFileNameHasTheMachineTheDriveAndTheDateOfTheExport)
     {
+        std::string   date = DriveTestTreeModel::GetLocalTimestamp (kMadeAt).substr (0, 10);
         World         world;
         std::wstring  path;
 
@@ -150,12 +153,35 @@ public:
         world.Export (path);
 
         Assert::AreEqual (1, world.dialogs.saves, L"One Save dialog");
-        Assert::AreEqual (std::wstring (L"Doug's Disk ][ health report.html"), world.dialogs.lastSpec.defaultFileName);
+        Assert::AreEqual (L"Den - Doug's Disk ][ - Summary Report " + TextEncoding::Utf8ToWide (date) + L".html", world.dialogs.lastSpec.defaultFileName);
         Assert::AreEqual (std::wstring (L"html"), world.dialogs.lastSpec.defaultExtension);
         Assert::AreEqual (std::wstring (L"Export report"), world.dialogs.lastSpec.title);
         Assert::AreEqual<size_t> (1, world.dialogs.lastSpec.filters.size());
         Assert::AreEqual (std::wstring (L"*.html"), world.dialogs.lastSpec.filters[0].pattern);
         Assert::IsTrue (IsEqualGUID (DriveReportExport::kPickerGuid, world.dialogs.lastSpec.clientGuid) != FALSE, L"The picker uses the export folder GUID");
+    }
+
+
+
+    TEST_METHOD (Export_OfARun_TheFileNameHasTheMachineTheRunWasOn)
+    {
+        World                       world;
+        std::wstring                path;
+        std::vector<DiagnosticRun>  runs;
+        size_t                      unreadable = 0;
+
+
+
+        world.SaveSpeedRun ("2026-12-13T10:20:30Z", 300.0);
+        world.store.FindDrive (world.driveId)->computerId = world.store.AddComputer ("Attic", "Apple //c");
+
+        Assert::AreEqual (S_OK, world.store.ListRuns (world.driveId, runs, unreadable));
+
+        world.Export (path, runs.front().id);
+        Assert::IsTrue (world.dialogs.lastSpec.defaultFileName.starts_with (L"Den - "));
+
+        world.Export (path);
+        Assert::IsTrue (world.dialogs.lastSpec.defaultFileName.starts_with (L"Attic - "));
     }
 
 
@@ -250,7 +276,7 @@ public:
         Assert::AreEqual (S_OK, world.fs.WriteAllText (L"C:/Profile/Diagnostics/Runs/" + TextEncoding::Utf8ToWide (world.driveId) + L"/junk.cassodiag", "not json"));
         Assert::IsTrue (DriveReportOutcome::Saved == world.Export (path));
         Assert::AreEqual (S_OK, world.fs.ReadAllText (kTarget, text));
-        Assert::IsTrue (text.find ("1 saved run could not be read") != std::string::npos);
+        Assert::IsTrue (text.find ("1 saved run couldn't be read") != std::string::npos);
     }
 
 

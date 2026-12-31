@@ -342,6 +342,37 @@ public:
     }
 
 
+    //  Three disks fail in one drive at scattered places and pass in another.
+    TEST_METHOD (DisksThatFailInOneDriveOnly_TheDriveIsBad_AndNoOtherRunIsRequested)
+    {
+        Fixture  runs;
+
+
+
+        runs.Add (kV, kA, GetWander());
+        runs.Add (kV, kB, GetOther());
+        runs.Add (kV, kC, GetSpot());
+
+        Assert::AreEqual<size_t> (0, runs.Compare().CountPassedElsewhere (kV));
+
+        runs.Add (kW, kC);
+        runs.Add (kW, kA);
+        runs.Add (kW, kB);
+
+        AssertVerdict (DiskVerdict::Bad, runs.Compare().GetDriveVerdict (kV), L"the drive");
+        AssertRequest (DiskRequestKind::Repair, {}, runs.Compare().GetDriveVerdict (kV));
+        AssertVerdict (DiskVerdict::None, runs.Compare().GetDriveVerdict (kW), L"the other drive");
+        Assert::AreEqual<size_t> (3, runs.Compare().CountPassedElsewhere (kV));
+        Assert::AreEqual<size_t> (0, runs.Compare().CountPassedElsewhere (kW));
+
+        for (const char * diskId : { kA, kB, kC })
+        {
+            AssertVerdict (DiskVerdict::None, runs.Compare().GetDiskVerdict (diskId), L"the disk");
+        }
+    }
+
+
+
     TEST_METHOD (BadDrive_StaysBad_UntilTwoDisksPass)
     {
         Fixture  runs;
@@ -354,6 +385,7 @@ public:
         runs.Add (kV, kC);
 
         AssertVerdict (DiskVerdict::Bad, runs.Compare().GetDriveVerdict (kV), L"the drive after one disk passes");
+        AssertRequest (DiskRequestKind::Repair, { kC }, runs.Compare().GetDriveVerdict (kV));
 
         runs.Add (kV, kC);
 

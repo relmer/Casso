@@ -93,7 +93,9 @@ struct StepperRun
 //  a read at a position that finds another position's fields. Unreadable is
 //  a position that fails at its center both ways. A track 0 fault is track 0
 //  not read as track 0 before or after stage 0. position is a quarter track,
-//  and foundPosition the one a missed step read.
+//  and foundPosition the one a missed step read. miss is how a finding from one
+//  direction missed: the head stopped short of the position after a change of
+//  direction, or went past it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -109,11 +111,21 @@ enum class StepFindingKind : Byte
 
 
 
+enum class StepMiss : Byte
+{
+    Unknown,
+    Undershoot,
+    Overshoot
+};
+
+
+
 struct StepFinding
 {
     StepFindingKind  kind          = StepFindingKind::ShortStep;
     int              position      = 0;
     int              foundPosition = StepRead::kNoPosition;
+    StepMiss         miss          = StepMiss::Unknown;
 };
 
 
@@ -182,6 +194,8 @@ public:
     static void     FindAtResult  (const StepResult & result, std::vector<StepFinding> & outFindings, bool & outIsDirectional);
     static bool     IsGoodRead    (const StepRead & read, int position);
     static bool     IsReadOneWay  (const StepResult & result);
+    static StepMiss GetMiss       (const StepResult & result);
+    static StepMiss GetMostMissed (const std::vector<StepFinding> & findings);
     static bool     HasTested     (const StepperRun & run);
     static int      CountTested   (const std::vector<StepResult> & results);
 

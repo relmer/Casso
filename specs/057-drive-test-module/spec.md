@@ -473,8 +473,9 @@ good drive.
 8. **Given** a disk with a verdict of likely bad or bad, **Then** its failures
    don't lower the drive's health, and the health report lists them under the
    disk.
-9. **Given** a rerun on a disk whose ID can't be read, **Then** the user is
-   prompted to choose "Same disk" or "Different disk".
+9. **Given** a test that writes to a disk with no ID, **Then** the user is
+   prompted to choose which disk it is, with a new disk selected at first, and
+   the prompt doesn't suggest a disk.
 
 ---
 
@@ -681,9 +682,8 @@ under the same disk.
 8. **Given** a disk chosen by name, **When** format and verify runs on it,
    **Then** the format writes that disk's ID, and later tests of it are added to
    the disk with no question.
-9. **Given** a format and verify in a drive whose last run was of a disk with a
-   name and no ID, **Then** the "Same disk" or "Different disk" prompt of
-   FR-050d is about that disk.
+9. **Given** a disk with a name and no ID, **Then** it is in the list of the
+   prompt of FR-050d.
 10. **Given** a disk with one side tested, **When** the user chooses its other
     side for a run, **Then** the disk has both sides in the tree, each with its
     computers, drives, and runs.
@@ -751,8 +751,8 @@ section on the alignment test from a saved alignment run.
 - The disk is write-protected when a destructive test starts.
 - Two copies of Casso connect to the same Apple.
 - The user swaps the disk between the disk check and the first write. The
-  drive can't detect a swap, so the check and the first write share one
-  motor-on session.
+  drive can't detect a swap, with the motor on or off, so the disk in the drive
+  when the user confirms is the one erased.
 - A disk has data on one track only, or only in the 13-sector format.
 - A copy of a blocked disk, or a blocked disk with files added or deleted.
 - Two computers of the same model connect at the same time.
@@ -876,7 +876,11 @@ section on the alignment test from a saved alignment run.
   and a run MUST NOT move between a built-in drive and another drive, or
   between an emulator and a real Apple.
 - **FR-028**: Export report MUST write a health report for one drive from the
-  latest result of each check, as one self-contained HTML file.
+  latest result of each check, as one self-contained HTML file. The title
+  is "Drive summary report", or "Drive test report" for a report of one run. The
+  suggested file name is "{machine} - {drive} - Summary Report {date}", or
+  "{machine} - {drive} - Test Report {date} {time}" for one run, which has the
+  run's machine, date, and time. In a file name, "//" is "II" and "///" is "III".
 
 **Speed**
 
@@ -922,8 +926,8 @@ section on the alignment test from a saved alignment run.
   a disk with a recognized format. A disk with a disk ID (FR-037) and no files
   doesn't need confirmation, since a format and verify wrote it and nothing was
   saved on it afterward.
-- **FR-033**: The disk check and the first write MUST share one motor-on
-  session.
+- **FR-033**: The drive's motor MUST be off while a confirmation is open,
+  and up to speed before the first write.
 
 **Format and verify**
 
@@ -1038,14 +1042,18 @@ section on the alignment test from a saved alignment run.
 - **FR-050c**: The health report MUST have separate verdicts for the drive and
   for each disk, with the runs behind each one. Failures of a disk that is
   likely bad or bad MUST NOT lower the drive's health, and a later pass on
-  another disk MUST NOT hide them.
+  another disk MUST NOT hide them. When disks that failed in a drive pass in
+  another one, the drive's page and report MUST state that the drive is bad and
+  how many disks that was, MUST give the repair as the next step, and MUST NOT
+  suggest another disk or drive. The next step MUST count a disk that passes
+  after the repair.
 - **FR-050d**: Each run MUST be saved with the ID of the disk in the drive.
-  Formatting a disk that has an ID MUST write the same ID again. When the ID
-  can't be read, a prompt MUST let the user choose "Same disk" or "Different disk".
-  The prompt is about the disk the diagnosis requests again, or else the last
-  disk in that drive. There MUST be no prompt about the last disk after a newer
-  read in the drive of a disk with other data. "Different disk" MUST be the default
-  button. Cancel ends the run before anything is written.
+  Formatting a disk that has an ID MUST write the same ID again. When a disk
+  has no ID that reads, a prompt MUST let the user choose which disk it is: a
+  new disk, with a name the user can change, or any disk already tested. A new
+  disk MUST be selected at first, and the prompt MUST NOT suggest another disk.
+  There MUST be no prompt when no disk has been tested before. Cancel ends the
+  run before anything is written.
 - **FR-050e**: The comparison MUST use writing tests only. A speed result and
   an alignment result MUST NOT change the verdict on a disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with
@@ -1097,7 +1105,8 @@ section on the alignment test from a saved alignment run.
   copy-protected, with a list of those tracks. On a disk with a readable DOS 3.3
   or ProDOS catalog, a track with no address fields is an error instead. If the other tracks have no errors, the result
   MUST NOT suggest a fault of the disk or the drive, a recovery scan, or format
-  and verify, and the disk's health MUST be a warning.
+  and verify, and the disk MUST have the gray dot, since its protected tracks
+  can't be judged. Errors on the other tracks MUST count as on any disk.
 - **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
   unreadable or weak sector, or state that the errors are in free space. An
   unreadable sector of the catalog or the free-space map MUST be reported as such.
@@ -1226,6 +1235,37 @@ section on the alignment test from a saved alignment run.
   A limit in the text MUST be the value the test uses. Each test's page and each
   saved run's page MUST have a How this test works link that opens the help
   window at that test's section.
+
+**Find the cause**
+
+- **FR-082**: After a read/write test or a read test with failures, Find the
+  cause MUST open a checklist that ends with a verdict of good, likely bad, or
+  bad. It MUST be available on the saved run's page, the drive's page, the
+  disk's page, and the page of the single test that just ended.
+- **FR-083**: The checklist MUST be for the drive when it is opened from a row
+  under a drive, and for the disk when it is opened from a row under Disks. The
+  drive's checklist tests another disk in the drive first. The disk's checklist
+  tests the disk in another drive first. The verdict of one MUST have a button
+  that opens the other when the other is the suspect. A disk's page MUST have the
+  checklist's verdict when the disk has no read test, and MUST have the button
+  only when the page has a problem with a cause that isn't known. The verdict MUST
+  be in a card with its status dot, as on a drive's page.
+- **FR-084**: Each step MUST have a result from the saved runs, or a Start button
+  that prompts for the disk and the drive, and then runs only the read/write
+  test with two passes of every pattern. When that run ends, the checklist MUST
+  be on screen again with the step checked off. The steps MUST be found from the
+  saved runs only, so a checklist can be closed and opened again at any time.
+- **FR-085**: The checklist of a read test's run MUST use read tests only, for its
+  evidence and for its steps, and MUST NOT start a test that writes. When a step's
+  read test ends, the checklist MUST be on screen again, except when the user has
+  to choose the disk first.
+- **FR-086**: With no other drive connected, the drive's checklist MUST end with
+  likely bad at most, and the disk's MUST use another disk in the same drive.
+- **FR-087**: A bad drive's checklist MUST have the steps of its repair: clean the
+  head, then a test on each of two disks.
+- **FR-088**: A disk that fails in two drives in the same places is bad. In
+  different places it is likely bad, and bad once another disk passes in one of
+  those drives. A drive that is bad doesn't count as one of the two.
 
 **Raw capture**
 

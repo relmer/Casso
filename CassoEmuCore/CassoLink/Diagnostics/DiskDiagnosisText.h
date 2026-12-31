@@ -23,11 +23,16 @@ public:
     static constexpr const char  * kUndeterminedText = "Cause not determined.";
     static constexpr const char  * kClearedText      = "Likely cause: the disk sat off center. The errors cleared after it was put back.";
     static constexpr const char  * kSecondDiskText   = "Clean the head, then run the read/write test on a second scratch disk.";
+    static constexpr const char  * kRepairText       = "Clean the drive's head, then run the full suite on two different disks. If both pass, the drive is good again.";
 
     //  "Scratch disk 1 is likely bad." and "This drive is likely bad.", or
     //  empty for a verdict of neither likely bad nor bad.
     static std::string  FormatDisk  (const DiagnosticCatalogData & catalog, const std::string & diskId, DiskVerdict verdict);
     static std::string  FormatDrive (DiskVerdict verdict);
+
+    //  "2 disks failed in this drive and passed in another drive.", or empty
+    //  for none.
+    static std::string  FormatPassedElsewhere (size_t count);
 
     //  The run to do next, or empty.
     //  The label of the reference disk, or empty for none.
@@ -52,6 +57,10 @@ public:
     //  "Deleted drive".
     static std::string  GetDiskLabel  (const DiagnosticCatalogData & catalog, const std::string & diskId);
     static std::string  GetDriveLabel (const DiagnosticCatalogData & catalog, const std::string & driveId);
+
+    //  The drive's label, with its computer when another drive has the same
+    //  label.
+    static std::string  GetUniqueDriveLabel (const DiagnosticCatalogData & catalog, const std::string & driveId);
 
     //  The label, with the side for a disk that has two sides and for side B.
     static std::string  GetDiskLabel  (const TestDisk & disk);

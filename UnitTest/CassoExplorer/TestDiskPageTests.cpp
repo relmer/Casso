@@ -367,6 +367,26 @@ public:
 
 
 
+    TEST_METHOD (DiskChooser_ForATest_WithNoDisks_IsANewDisk)
+    {
+        std::unique_ptr<Rig>      rigOwner = std::make_unique<Rig>();
+        Rig                     & rig      = *rigOwner;
+        ExplorerWindowPartsRig    parts;
+        DiskChooser               chooser (parts.parts->context, rig.host, rig.fixture.services, []() {});
+        DiskAnswer                answer;
+
+
+
+        answer = chooser.ChooseForTest();
+
+        Assert::IsTrue (answer.isChosen,       L"the test goes ahead with no dialog");
+        Assert::IsTrue (answer.diskId.empty(), L"a new disk");
+    }
+
+
+
+
+
     //  The disk whose page a read test was started from isn't the disk in the
     //  drive: other data has a prompt, and the same data doesn't.
     TEST_METHOD (DiskChooser_AReadOfOtherData_HasAPrompt)

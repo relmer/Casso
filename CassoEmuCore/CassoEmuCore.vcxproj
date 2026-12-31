@@ -683,6 +683,8 @@
     <ClCompile Include="CassoExplorer\Model\CrossCheckRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\ReadTestRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\RecoveryScanRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\CauseChecklist.cpp" />
+    <ClCompile Include="CassoExplorer\Window\CauseChecklistPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\ReadTestDrives.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckSteps.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveVerification.cpp" />
@@ -2260,6 +2262,8 @@
     <ClInclude Include="CassoExplorer\Model\CrossCheckRun.h" />
     <ClInclude Include="CassoExplorer\Model\ReadTestRun.h" />
     <ClInclude Include="CassoExplorer\Model\RecoveryScanRun.h" />
+    <ClInclude Include="CassoExplorer\Model\CauseChecklist.h" />
+    <ClInclude Include="CassoExplorer\Window\CauseChecklistPage.h" />
     <ClInclude Include="CassoExplorer\Model\ReadTestDrives.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckSteps.h" />
     <ClInclude Include="CassoExplorer\Model\DriveVerification.h" />

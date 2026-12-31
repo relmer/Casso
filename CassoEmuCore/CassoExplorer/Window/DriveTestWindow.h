@@ -22,6 +22,7 @@
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/ReadTestPage.h"
 #include "CassoExplorer/Window/RecoveryScanPage.h"
+#include "CassoExplorer/Window/CauseChecklistPage.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -152,7 +153,7 @@ private:
     static constexpr WPARAM    kExportKey     = 'E';
 
     using       Zone = DriveTestZone;
-    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk, History };
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk, History, Cause };
 
     void                   Animate        ();
     bool                   HasMotion      ();
@@ -188,8 +189,11 @@ private:
     void  OpenRecoveryScan (const std::string & driveId, const std::string & diskId = std::string());
     void  OpenReadPage     (DiskReadPage & page, View view, const std::string & driveId, const std::string & diskId);
     void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
+    void  OpenCause        (const CauseTopic & topic);
+    void  StartCauseStep   (const CauseTopic & topic, const CauseStep & step);
+    void  FindTestCause    ();
     void  GoBack           ();
-    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery || m_view == View::History; }
+    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery || m_view == View::History || m_view == View::Cause; }
     void  SetZone          (Zone zone);
     void  FocusNewPage     ();
     void  EnterPage        (bool forward);
@@ -227,7 +231,7 @@ private:
     //  of a test whose page is open.
     void  HighlightNode  (const std::wstring & nodeId);
     void  HighlightSaved (const std::string & driveId, const std::string & runId);
-    bool  IsTestView     () const { return HasBack() && m_view != View::History; }
+    bool  IsTestView     () const { return HasBack() && m_view != View::History && m_view != View::Cause; }
 
     IDriveTestPane  * GetCurrentPane();
 
@@ -266,6 +270,7 @@ private:
     DrivePage               m_drivePage;
     DriveHistoryPage        m_historyPage;
     RunPage                 m_runPage;
+    CauseChecklistPage      m_causePage;
     TestDiskPage            m_diskPage;
     DiskChooser             m_chooser;
     DiskImageSaver          m_imageSaver;
@@ -287,6 +292,11 @@ private:
     std::map<std::string, std::string>  m_testDrives;
 
     std::vector<RunningTest>  m_running;
+
+    //  The checklist whose step was started last, which Back returns to and the
+    //  end of a read/write test opens, and the one to open at ApplyPending.
+    std::optional<CauseTopic>  m_startedCause;
+    std::optional<CauseTopic>  m_pendingCause;
 
     //  The tree from before the tour, and the connections that changed during
     //  it.

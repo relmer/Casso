@@ -442,6 +442,68 @@ bool StepperTest::IsReadOneWay (const StepResult & result)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StepperTest::GetMiss
+//
+//  Each position is written after the head moves outward, so the reads made
+//  after it moves inward are from where it stops after a change of direction. When
+//  the outward side fails and the inward side reads, the head stopped short of
+//  the position. When the inward side fails and the outward side reads, it
+//  went past.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+StepMiss StepperTest::GetMiss (const StepResult & result)
+{
+    const StepRead  & below     = result.fromBelow[StepResult::kBelow];
+    const StepRead  & above     = result.fromBelow[StepResult::kAbove];
+    bool              isBelowOk = IsGoodRead (below, result.position);
+    bool              isAboveOk = IsGoodRead (above, result.position);
+
+
+
+    if (!below.isMade || !above.isMade || isBelowOk == isAboveOk)
+    {
+        return StepMiss::Unknown;
+    }
+
+    return isAboveOk ? StepMiss::Undershoot : StepMiss::Overshoot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepperTest::GetMostMissed
+//
+//  The miss more than half of the findings have, or Unknown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+StepMiss StepperTest::GetMostMissed (const std::vector<StepFinding> & findings)
+{
+    for (StepMiss miss : { StepMiss::Undershoot, StepMiss::Overshoot })
+    {
+        size_t  count = (size_t) std::count_if (findings.begin(), findings.end(), [miss] (const StepFinding & each) { return each.miss == miss; });
+
+
+
+        if (count * 2 > findings.size())
+        {
+            return miss;
+        }
+    }
+
+    return StepMiss::Unknown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StepperTest::FindFindings
 //
 //  Each tested track and position, then the direction-dependent positions:
@@ -483,13 +545,13 @@ void StepperTest::FindFindings (const StepperRun & run, std::vector<StepFinding>
 
         if (isDirectional)
         {
-            directional.push_back ({ IsReadOneWay (position) ? StepFindingKind::ShortStep : StepFindingKind::DirectionDependent, position.position, StepRead::kNoPosition });
+            directional.push_back ({ IsReadOneWay (position) ? StepFindingKind::ShortStep : StepFindingKind::DirectionDependent, position.position, StepRead::kNoPosition, GetMiss (position) });
         }
     }
 
     if (!directional.empty() && (double) directional.size() >= kBacklashShare * (double) tested)
     {
-        outFindings.push_back ({ StepFindingKind::Backlash, 0, StepRead::kNoPosition });
+        outFindings.push_back ({ StepFindingKind::Backlash, 0, StepRead::kNoPosition, GetMostMissed (directional) });
     }
     else
     {
@@ -532,21 +594,33 @@ std::string StepperTest::FormatPosition (int position)
 //
 //  StepperTest::GetFindingText
 //
-//  One line for the list of findings.
+//  One line for the list of findings. A finding whose miss is known has the
+//  miss in place of its kind.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string StepperTest::GetFindingText (const StepFinding & finding)
 {
     std::string  where = FormatPosition (finding.position);
+    std::string  what  = (finding.kind == StepFindingKind::Backlash) ? std::string() : " track " + where;
 
 
+
+    if (finding.miss == StepMiss::Undershoot)
+    {
+        return std::format ("The head undershoots{}: it stops short after changing direction", what);
+    }
+
+    if (finding.miss == StepMiss::Overshoot)
+    {
+        return std::format ("The head overshoots{}: it goes too far after changing direction", what);
+    }
 
     switch (finding.kind)
     {
         case StepFindingKind::ShortStep:          return std::format ("Short step at track {}", where);
-        case StepFindingKind::DirectionDependent: return std::format ("Track {} reads differently going up than going down", where);
-        case StepFindingKind::Backlash:           return "Backlash: the arm lands differently going up than going down";
+        case StepFindingKind::DirectionDependent: return std::format ("Track {} reads differently after moving inward than after moving outward", where);
+        case StepFindingKind::Backlash:           return "The head stops in a different place moving inward than moving outward";
         case StepFindingKind::MissedStep:         return std::format ("Track {} reads as track {}", where, FormatPosition (finding.foundPosition));
         case StepFindingKind::Unreadable:         return std::format ("Track {} can't be read", where);
         case StepFindingKind::TrackZero:          return "Track 0 wasn't found again at the end of the test";

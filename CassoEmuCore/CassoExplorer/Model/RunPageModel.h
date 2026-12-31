@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveHeaderModel.h"
+#include "CassoExplorer/Model/DriveSuiteRun.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
@@ -54,7 +55,8 @@ enum class RunSectionKind : Byte
 //  summary, the speeds in rpmText, and the findings of each read in
 //  failuresText. The read test section and the recovery scan section have the
 //  test's data. The surface test section has the verdict in its summary, and the
-//  tracks with bad sectors in failuresText. A section has a health when the test judges one. outcomeText is
+//  tracks with bad sectors in failuresText. A suite's result section has its
+//  steps. A section has a health when the test judges one. outcomeText is
 //  empty for a test that completed, and otherwise is the way it ended.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -87,6 +89,8 @@ struct RunSection
     DriveTestPageModel::AlignmentLines  alignmentLines;
     ReadTestData                        readTest;
     RecoveryScanData                    recovery;
+
+    std::vector<DriveSuiteRun::StepView>  steps;
 };
 
 

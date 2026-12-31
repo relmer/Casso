@@ -343,7 +343,7 @@ public:
         Assert::IsTrue (result.outcome == CrossCheckOutcome::OffCenterOnB);
         Assert::IsFalse (CrossCheck::IsPassed (result));
         Assert::IsTrue (result.level == AlignLevel::Yellow);
-        Assert::IsTrue (text.find (L"Drive B reads the disk Drive A wrote off center") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"The head is off center when Drive B reads the disk Drive A wrote.") != std::wstring::npos);
         Assert::IsTrue (text.find (L"A third drive or a commercial disk is needed") != std::wstring::npos);
     }
 
@@ -361,7 +361,7 @@ public:
         text          = CrossCheck::GetOutcomeText (result, L"Drive A", L"Drive B");
 
         Assert::IsTrue (result.outcome == CrossCheckOutcome::OffCenterOnA);
-        Assert::IsTrue (text.find (L"Drive A reads the disk Drive B wrote off center") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"The head is off center when Drive A reads the disk Drive B wrote.") != std::wstring::npos);
     }
 
 

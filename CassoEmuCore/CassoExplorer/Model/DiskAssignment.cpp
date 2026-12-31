@@ -189,6 +189,34 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskAssignment::GetNextLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskAssignment::GetNextLabel (const DiagnosticCatalogData & catalog)
+{
+    std::string  label;
+    int          number  = 0;
+    bool         isTaken = true;
+
+
+
+    while (isTaken)
+    {
+        number++;
+        label   = std::format ("Scratch disk {}", number);
+        isTaken = std::any_of (catalog.disks.begin(), catalog.disks.end(), [&label] (const TestDisk & disk) { return disk.label == label; });
+    }
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskAssignment::Assign
 //
 ////////////////////////////////////////////////////////////////////////////////

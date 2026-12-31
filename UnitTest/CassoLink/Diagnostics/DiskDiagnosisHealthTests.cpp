@@ -329,6 +329,19 @@ public:
 
         Assert::AreEqual (std::string ("To confirm, run the read/write test on Red label, Blue label, or Deleted disk in another drive."), DiskDiagnosisText::FormatRequest (catalog, verdict));
 
+        verdict.verdict = DiskVerdict::Bad;
+        verdict.request = { DiskRequestKind::Repair, {} };
+
+        Assert::AreEqual (std::string (DiskDiagnosisText::kRepairText), DiskDiagnosisText::FormatRequest (catalog, verdict));
+
+        verdict.request.diskIds = { kA };
+
+        Assert::AreEqual (std::string ("Red label passed since the last failure. Run the full suite on a different disk. If it passes too, the drive is good again."), DiskDiagnosisText::FormatRequest (catalog, verdict));
+
+        Assert::IsTrue (DiskDiagnosisText::FormatPassedElsewhere (0).empty());
+        Assert::AreEqual (std::string ("1 disk failed in this drive and passed in another drive."), DiskDiagnosisText::FormatPassedElsewhere (1));
+        Assert::AreEqual (std::string ("3 disks failed in this drive and passed in another drive."), DiskDiagnosisText::FormatPassedElsewhere (3));
+
         Assert::AreEqual (std::string ("Red label is likely bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::LikelyBad));
         Assert::AreEqual (std::string ("Red label is bad."), DiskDiagnosisText::FormatDisk (catalog, kA, DiskVerdict::Bad));
         Assert::AreEqual (std::string ("This drive is bad."), DiskDiagnosisText::FormatDrive (DiskVerdict::Bad));

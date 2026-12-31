@@ -375,9 +375,9 @@ between them. It saves the disk as a WOZ image that boots in Casso the way the
 floppy boots on the Apple.
 
 **Is it the disk or the drive?** Casso Drive Test checks a real 5.25-inch drive's
-speed, stepper, alignment, and writing, and the speed updates live while you turn
-the adjustment screw. The read test checks a disk without writing to it and lists
-the files that have errors. A recovery scan saves what it can from a failing disk.
+speed, stepper, and alignment, and how well it reads and writes. The speed updates
+live while you turn the adjustment screw. The read test checks a disk without
+writing to it and lists the files that have errors. A recovery scan saves what it can from a failing disk.
 Choose Drive Test under CassoLink to open it, or to take a tour on an example
 computer first.
 

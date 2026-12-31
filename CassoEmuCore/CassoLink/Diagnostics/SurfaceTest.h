@@ -153,7 +153,7 @@ public:
     static std::wstring      GetNextText   (const SurfaceData & data, const std::wstring & referenceDisk);
 
     //  The warning before a test in a drive that isn't verified.
-    static constexpr const wchar_t  * kNotVerifiedText = L"This drive isn't verified, so the result can't separate the disk's errors from the drive's.";
+    static constexpr const wchar_t  * kNotVerifiedText = L"This drive isn't verified, so errors may be the drive's fault and not the disk's.";
 
 private:
     static constexpr Byte    kVersion          = 1;

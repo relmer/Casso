@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/VerifyTestView.h"
+#include "CassoExplorer/Model/CauseChecklist.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 
@@ -115,6 +116,9 @@ void VerifyTestView::CreateResults()
     m_summary  = m_pane.CreateLabel (L"");
     m_failures = m_pane.CreateLabel (L"");
 
+    m_cause = m_pane.AddFollowUp (CauseChecklist::kOpenText, true, m_source.onFindCause);
+    m_cause->SetVisible (false);
+
     m_pane.AddStop (*m_grid);
 }
 
@@ -162,6 +166,8 @@ bool VerifyTestView::Apply (const DriveTestPageModel & model)
 
     m_neighbor->SetChecked (model.IsNeighborCheck());
     m_neighbor->SetEnabled (canChange);
+
+    m_cause->SetVisible (model.HasCause());
 
     m_grid->SetSectors     (model.GetSectors());
     m_grid->SetActiveTrack (model.GetActiveTrack(), model.IsActiveTrackWriting(), model.GetWrittenTracks());

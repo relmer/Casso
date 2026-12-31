@@ -3,6 +3,8 @@
 #include "../CassoLink/Diagnostics/DiskRunFixtures.h"
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
+#include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -227,7 +229,7 @@ public:
         Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
         Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[7].label);
         Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[8].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[9].label);
+        Assert::AreEqual (std::wstring (L"Track capture"),     model.GetButtons()[9].label);
         Assert::IsTrue (model.GetButtons()[5].group == DriveButtonGroup::DriveTests);
         Assert::IsTrue (model.GetButtons()[6].group == DriveButtonGroup::DiskTests);
         Assert::IsTrue (model.GetButtons()[7].group == DriveButtonGroup::DiskTests);
@@ -362,6 +364,16 @@ public:
         Assert::AreEqual (std::wstring (L"This drive is likely bad"), model.GetVerdict().heading);
         Assert::IsTrue (model.GetVerdict().health == DriveHealth::Bad);
         Assert::IsTrue (model.GetVerdict().adviceText.starts_with (L"To confirm, run the read/write test on "));
+
+        runs.Add (Runs::kDriveW, Runs::kDiskA);
+        runs.Add (Runs::kDriveW, Runs::kDiskB);
+        model.Set (drive, &computer, true, runs.runs[Runs::kDriveV]);
+        model.SetDiagnosis (catalog, runs.Compare());
+
+        Assert::AreEqual (std::wstring (L"This drive is bad"), model.GetVerdict().heading);
+        Assert::IsTrue (model.GetVerdict().findingText.starts_with (L"2 disks failed in this drive and passed in another drive.\n"));
+        Assert::AreEqual (TextEncoding::Utf8ToWide (DiskDiagnosisText::kRepairText), model.GetVerdict().adviceText, L"no other disk or drive is suggested");
+        Assert::IsTrue (model.GetTiles()[2].nextText.find (DriveCheckReasons::kOtherDisk) == std::wstring::npos);
 
         badDisk.Add (Runs::kDriveV, Runs::kDiskA, { { 17, 4 } });
         badDisk.Add (Runs::kDriveV, Runs::kDiskB);

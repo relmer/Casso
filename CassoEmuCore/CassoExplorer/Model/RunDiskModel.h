@@ -25,7 +25,7 @@ public:
     static constexpr const wchar_t  * kHeadingText   = L"Disk";
     static constexpr const wchar_t  * kDiagnosisText = L"Disk or drive";
     static constexpr const wchar_t  * kLabelText     = L"Label";
-    static constexpr const wchar_t  * kSaveText      = L"Save label";
+    static constexpr const wchar_t  * kSaveText      = L"Save";
     static constexpr const wchar_t  * kReferenceText = L"Reference disk";
     static constexpr const wchar_t  * kRerunText     = L"Read/write test";
 

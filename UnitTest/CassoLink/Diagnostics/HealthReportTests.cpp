@@ -301,7 +301,7 @@ public:
         AssertHas (html, "No tests have been run on this drive.");
         AssertHas (html, "<span class=\"badge untested\">Untested</span>");
         AssertHas (html, "No other runs.");
-        AssertHasNot (html, "Drive speed");
+        AssertHasNot (html, "<h2>Speed test");
         AssertHasNot (html, "Read/write test");
     }
 
@@ -345,7 +345,7 @@ public:
 
 
 
-        AssertHas (html, "Report made " + GetLocalText ("2026-12-14T09:30:15Z") + " by Casso Explorer 9.8.7.");
+        AssertHas (html, "Report made " + GetLocalText ("2026-12-14T09:30:15Z") + " by Casso Drive Test 9.8.7.");
     }
 
 
@@ -356,7 +356,7 @@ public:
 
 
 
-        AssertHas (html, "<h2>Drive speed</h2>");
+        AssertHas (html, "<h2>Speed test</h2>");
         AssertHas (html, GetLocalText ("2026-12-13T10:20:30Z") + ", Speed test");
         AssertHas (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
         AssertHas (html, "<tr><th>Lowest speed</th><td>299.0 RPM</td></tr>");
@@ -484,7 +484,7 @@ public:
 
         AssertHas (html, "<tr><th>Pattern</th><td>Dense</td></tr>");
         AssertHas (html, "<tr><th>Neighboring tracks checked</th><td>Yes</td></tr>");
-        AssertHas (html, "No failing sectors.");
+        AssertHas (html, "No failed sectors.");
         AssertHas (html, "<span class=\"badge good\">Good</span>");
     }
 
@@ -517,7 +517,7 @@ public:
 
 
 
-        AssertHas (html, "<h2>Raw track capture</h2>");
+        AssertHas (html, "<h2>Track capture</h2>");
         AssertHas (html, "6656 nibbles, 51200 bits");
         AssertHas (html, "<span class=\"badge untested\">Untested</span>");
         AssertHasNot (html, "Result:");
@@ -531,7 +531,7 @@ public:
 
 
 
-        AssertHasNot (html, "Raw track capture");
+        AssertHasNot (html, "Track capture");
     }
 
 
@@ -726,9 +726,9 @@ public:
 
     TEST_METHOD (Build_UnreadableRuns_AreStatedOnlyWhenThereAreSome)
     {
-        AssertHasNot (Build ({}, 0), "could not be read");
-        AssertHas (Build ({}, 1), "1 saved run could not be read and is not in this report.");
-        AssertHas (Build ({}, 2), "2 saved runs could not be read and are not in this report.");
+        AssertHasNot (Build ({}, 0), "couldn't be read");
+        AssertHas (Build ({}, 1), "1 saved run couldn't be read and is not in this report.");
+        AssertHas (Build ({}, 2), "2 saved runs couldn't be read and are not in this report.");
     }
 
 
@@ -764,7 +764,7 @@ public:
 
 
         AssertHas (html, "&lt;x&gt;");
-        AssertHas (html, "Casso Explorer 1.0&lt;y&gt;.");
+        AssertHas (html, "Casso Drive Test 1.0&lt;y&gt;.");
         AssertHasNot (html, "<y>");
     }
 
@@ -805,46 +805,58 @@ public:
 
 
 
-    TEST_METHOD (GetDefaultFileName_IsTheLabelAndHealthReport)
+    TEST_METHOD (GetDefaultFileName_IsTheMachineTheDriveTheReportAndTheDate)
     {
-        Drive  drive;
-
-
-
-        drive.label = "Original Disk ][";
-
-        Assert::AreEqual (std::wstring (L"Original Disk ][ health report.html"), HealthReport::GetDefaultFileName (drive));
+        Assert::AreEqual (std::wstring (L"Apple IIc - Built-in - Summary Report 2026-12-30.html"), HealthReport::GetDefaultFileName ("Apple //c", "Built-in", L"2026-12-30", ReportScope::Drive));
+        Assert::AreEqual (std::wstring (L"Apple IIc - Disk ][ - Test Report 2026-12-30 2136.html"), HealthReport::GetDefaultFileName ("Apple //c", "Disk ][", L"2026-12-30 2136", ReportScope::Run));
     }
 
 
 
-    TEST_METHOD (GetDefaultFileName_ReplacesCharactersAFileNameCannotHave)
+    TEST_METHOD (Build_ARunsReportHasAnotherTitleThanTheDrives)
     {
-        Drive  drive;
+        DiagnosticCatalogData  catalog;
+        Drive                  drive;
+        std::string            summary;
+        std::string            test;
 
 
 
-        drive.label = "Disk ][ <1>: \"a\"/b\\c|?*";
+        drive.label = "Doug";
+        summary     = HealthReport::Build (catalog, drive, {}, 0, "2026-12-30T10:00:00Z", "1.0");
+        test        = HealthReport::Build (catalog, drive, {}, 0, "2026-12-30T10:00:00Z", "1.0", DiskDiagnosis(), ReportScope::Run);
 
-        Assert::AreEqual (std::wstring (L"Disk ][ _1__ _a__b_c___ health report.html"), HealthReport::GetDefaultFileName (drive));
+        Assert::IsTrue (summary.find ("<title>Drive summary report - Doug</title>") != std::string::npos);
+        Assert::IsTrue (summary.find ("<h1>Drive summary report</h1>") != std::string::npos);
+        Assert::IsTrue (test.find ("<title>Drive test report - Doug</title>") != std::string::npos);
+        Assert::IsTrue (test.find ("<h1>Drive test report</h1>") != std::string::npos);
     }
 
 
 
-    TEST_METHOD (GetDefaultFileName_TrimsEdgeSpacesAndAnEmptyLabelIsDrive)
+    TEST_METHOD (GetFileNameText_ReplacesCharactersAFileNameCannotHave)
     {
-        Drive  drive;
+        Assert::AreEqual (std::wstring (L"Disk ][ _1__ _a__b_c___"), HealthReport::GetFileNameText ("Disk ][ <1>: \"a\"/b\\c|?*"));
+        Assert::AreEqual (std::wstring (L"Doug"), HealthReport::GetFileNameText ("  Doug  "));
+        Assert::AreEqual (std::wstring(), HealthReport::GetFileNameText ("   "));
+    }
 
 
 
-        drive.label = "  Doug  ";
-        Assert::AreEqual (std::wstring (L"Doug health report.html"), HealthReport::GetDefaultFileName (drive));
+    TEST_METHOD (GetFileNameText_ReplacesAModelsSlashesWithRomanNumerals)
+    {
+        Assert::AreEqual (std::wstring (L"Apple IIc (ROM 4)"), HealthReport::GetFileNameText ("Apple //c (ROM 4)"));
+        Assert::AreEqual (std::wstring (L"Apple IIe"), HealthReport::GetFileNameText ("Apple //e"));
+        Assert::AreEqual (std::wstring (L"Apple III"), HealthReport::GetFileNameText ("Apple ///"));
+        Assert::AreEqual (std::wstring (L"IIc and IIe_x"), HealthReport::GetFileNameText ("//c and //e/x"));
+    }
 
-        drive.label = "   ";
-        Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
 
-        drive.label.clear();
-        Assert::AreEqual (std::wstring (L"Drive health report.html"), HealthReport::GetDefaultFileName (drive));
+
+    TEST_METHOD (GetDefaultFileName_OmitsAnEmptyLabel)
+    {
+        Assert::AreEqual (std::wstring (L"Apple 5.25 - Summary Report 2026-12-30.html"), HealthReport::GetDefaultFileName ("", "Apple 5.25", L"2026-12-30", ReportScope::Drive));
+        Assert::AreEqual (std::wstring (L"Summary Report 2026-12-30.html"), HealthReport::GetDefaultFileName ("", "   ", L"2026-12-30", ReportScope::Drive));
     }
 
 
@@ -1005,9 +1017,9 @@ public:
 
         html = Build ({ run });
 
-        AssertHas (html, "Second half sectors passed");
-        AssertHas (html, "Tracks and sectors, second half");
-        AssertHas (html, "Failures rose on tracks that passed the first pass");
+        AssertHas (html, "Sectors passed, each half a sector later");
+        AssertHas (html, "Tracks and sectors, each half a sector later");
+        AssertHas (html, "More sectors failed on each pass, on tracks that passed at first");
         AssertHas (html, "ProDOS, volume /SCRATCH");
     }
 };

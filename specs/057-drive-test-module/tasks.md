@@ -356,6 +356,18 @@ Added 2026-12-30. T213 to T216 are the node and its page. T217 to T219 are the t
 - [X] T221 [US15] Open the help window at a section in `CassoEmuCore/CassoExplorer/ExplorerHelpWindow.cpp`, and add the How this test works link to each test's page and each saved run's page. Needs T220 (FR-081)
 - [X] T222 [US15] Add every new string to `contracts/ui-strings.md` as awaiting approval, and the CHANGELOG and README entries
 - [X] T223 [US15] Walk the node's page, the tour, and each help link on screen with an emulated //c, by mouse and by Tab
+- [X] T224 [US9] Replace the "Same disk" or "Different disk" prompt with a choice of disk for a disk with no ID, in `CassoEmuCore/CassoExplorer/Window/DiskChooser.cpp` and `CassoEmuCore/CassoLink/Diagnostics/TestDiskId.cpp` (FR-050d)
+
+## Phase 24: Find the cause (P1)
+
+Added 2026-12-31. T225 and T226 come first and can run together.
+
+- [x] T225 [P] Add the rules for a disk that fails in two drives, and a diagnosis of read tests, in `CassoEmuCore/CassoLink/Diagnostics/DiskDiagnosis.cpp`, with unit tests (FR-085, FR-088)
+- [x] T226 [P] Add a read/write kind of suite, with every pattern and no speed or stepper step, in `CassoEmuCore/CassoLink/Diagnostics/DriveSuite.cpp` and `CassoEmuCore/CassoExplorer/Model/DriveSuiteRun.cpp`, with unit tests (FR-084)
+- [x] T227 Add `CauseChecklist`, the checklist of a drive or a disk as data, in `CassoEmuCore/CassoExplorer/Model/CauseChecklist.h` and `.cpp`, with unit tests. Needs T225 (FR-083 to FR-087)
+- [x] T228 Add `CauseChecklistPage` in `CassoEmuCore/CassoExplorer/Window/CauseChecklistPage.h` and `.cpp`, and its view in `DriveTestWindow`, with a page test that visits every control by Tab. Needs T226 and T227 (FR-082, FR-084)
+- [x] T229 Add Find the cause to `RunPage`, `DrivePage`, `TestDiskPage`, and `VerifyTestView`. Needs T228 (FR-082, FR-083)
+- [x] T230 Walk both checklists on screen with an emulated //c
 
 ## Dependencies after the redesign
 

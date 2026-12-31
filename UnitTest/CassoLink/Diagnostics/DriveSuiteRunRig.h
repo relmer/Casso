@@ -218,7 +218,7 @@ struct DriveSuiteRunRig
             feeds.emplace_back (outcome.run.GetFeed (index), [] (DriveSpeedFeed *) {});
         }
 
-        DriveSuiteSteps  steps (*rig.host, 1, outcome.run.GetSettings(), *outcome.run.GetPrompt(), feeds, report, []() { return false; }, KnownDisk());
+        DriveSuiteSteps  steps (*rig.host, 1, outcome.run.GetSettings(), *outcome.run.GetPrompt(), feeds, report, []() { return false; });
         SomeSteps        some  (steps, scope.realSteps);
 
         outcome.hr = outcome.run.RunSteps (some, []() { return false; });

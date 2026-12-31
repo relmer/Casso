@@ -1285,7 +1285,7 @@ std::string DiskRecoveryScan::GetSummaryText (const RecoveryCounts & counts)
 
 std::string DiskRecoveryScan::GetUnverifiedDriveText()
 {
-    return "This drive isn't verified, so sectors that failed may be the drive's fault and not the disk's.";
+    return "This drive isn't verified, so errors may be the drive's fault and not the disk's.";
 }
 
 

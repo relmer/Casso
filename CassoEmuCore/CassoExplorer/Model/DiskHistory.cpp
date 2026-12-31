@@ -265,7 +265,8 @@ void DiskHistory::Judge()
 //  DiskHistory::GetHealth
 //
 //  The disk's health, so errors that are a drive's don't count. With no read
-//  since the latest write, it is that write's.
+//  since the latest write, it is that write's. It is Untested when the only
+//  errors are on tracks that may be copy-protected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -283,17 +284,17 @@ DriveHealth DiskHistory::GetHealth() const
             break;
 
         case DiskFinding::Undetermined:
-        case DiskFinding::Protected:
             health = DriveHealth::Warning;
             break;
 
         case DiskFinding::Errors:
+        case DiskFinding::Protected:
         case DiskFinding::Disk:
-            health = DriveHealth::Warning;
+            health = DriveHealth::Untested;
 
             for (const DiskRead & read : m_reads)
             {
-                health = read.data.GetCounts().unreadable > 0 && !read.data.IsOnlyProtected() ? DriveHealth::Bad : health;
+                health = (std::max) (health, DriveTestTreeModel::GetReadHealth (read.data));
             }
 
             break;

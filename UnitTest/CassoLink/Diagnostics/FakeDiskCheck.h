@@ -101,22 +101,21 @@ public:
         return answer;
     }
 
-    SameDiskAnswer  AskSameDisk (const std::string & text, const KeepWaitingFn & keepWaiting) override
+    DiskAnswer  AskWhichDisk (const KeepWaitingFn & keepWaiting) override
     {
-        m_log.push_back ("same disk");
-        lastText = text;
+        m_log.push_back ("which disk");
 
         if (keepWaiting)
         {
             keepWaiting();
         }
 
-        return sameDisk;
+        return disk;
     }
 
-    bool            answer   = false;
-    SameDiskAnswer  sameDisk = SameDiskAnswer::Canceled;
-    std::string     lastText;
+    bool         answer = false;
+    DiskAnswer   disk   = { true };
+    std::string  lastText;
 
 private:
     std::vector<std::string>  & m_log;

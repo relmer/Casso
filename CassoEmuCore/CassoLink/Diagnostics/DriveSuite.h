@@ -16,7 +16,9 @@
 //  which tests a disk: every pattern with several reads of each write, and the
 //  speed before and after them. Quick is the quick suite, which tests a drive
 //  in less time: the whole tracks of the stepper test, and one pass each of
-//  Dense and Sparse without the neighbor-track check.
+//  Dense and Sparse without the neighbor-track check. ReadWrite is the
+//  read/write test alone: the full suite's patterns with two passes of each,
+//  and no speed or stepper step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,7 +26,8 @@ enum class DriveSuiteKind : Byte
 {
     Full,
     Surface,
-    Quick
+    Quick,
+    ReadWrite
 };
 
 
@@ -273,7 +276,7 @@ public:
     static constexpr int64_t  kUsualCheckMs       = 5'000;
     static constexpr int64_t  kUsualStepperMs     = 546'000;
     static constexpr int64_t  kUsualWholeTracksMs = 68'000;
-    static constexpr int64_t  kUsualPassMs        = 165'000;
+    static constexpr int64_t  kUsualPassMs        = 122'000;
     static constexpr int64_t  kUsualPlainPassMs   = 70'000;
     static constexpr int64_t  kUsualAlignmentMs   = 75'000;
 

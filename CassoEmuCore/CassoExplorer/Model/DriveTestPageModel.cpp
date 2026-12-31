@@ -108,6 +108,8 @@ void DriveTestPageModel::ClearResults()
     m_run.Clear();
     m_sectors.clear();
     m_diagnosisText.clear();
+
+    m_hasCause = false;
     m_samples.assign ((size_t) QuarterTrackScan::kPositionCount, QuarterTrackSample {});
 
     m_stepper       = StepperRun {};
@@ -252,11 +254,11 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorWriteProtected)
     {
-        Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.", DiagnosticStatus::WriteProtected);
+        Fail (L"The disk is write-protected, so nothing was written. Remove the write-protect tab or use a different disk.", DiagnosticStatus::WriteProtected);
     }
     else if (status.error == CassoLinkHost::kErrorDrive)
     {
-        Fail (L"No Disk II controller or IWM was found in the drive's slot.", DiagnosticStatus::NoDrive);
+        Fail (L"No 5.25-inch drive controller was found.", DiagnosticStatus::NoDrive);
     }
     else
     {
@@ -854,8 +856,8 @@ std::wstring DriveTestPageModel::GetSummaryText() const
 
 std::wstring DriveTestPageModel::FormatSpeedSummary (const DriveSpeedRun::Summary & summary, const SpeedRange & range)
 {
-    return range.IsRecorded() ? std::format (L"Lowest {:.1f} and highest {:.1f} RPM over the whole test. Mean {:.1f} RPM over the last minute.", range.lowest, range.highest, summary.mean)
-                              : std::format (L"Lowest {:.1f}, highest {:.1f}, mean {:.1f} RPM over the last minute", summary.min, summary.max, summary.mean);
+    return range.IsRecorded() ? std::format (L"Lowest {:.1f} and highest {:.1f} RPM over the whole test. Average {:.1f} RPM over the last minute.", range.lowest, range.highest, summary.mean)
+                              : std::format (L"Lowest {:.1f}, highest {:.1f}, average {:.1f} RPM over the last minute", summary.min, summary.max, summary.mean);
 }
 
 
@@ -1378,7 +1380,7 @@ std::wstring DriveTestPageModel::FormatVerifyFindings (const VerifyFindings & fi
 
     if (findings.isOxideShedding)
     {
-        text = JoinLines (text, L"Failures rose on each of the last passes on tracks that passed the first pass. The disk's oxide may be shedding.");
+        text = JoinLines (text, L"More sectors failed on each of the last passes, on tracks that passed at first. The disk's coating may be wearing off.");
     }
 
     if (findings.leaveFormat == VerifyLeaveFormat::None || findings.formatOutcome == VerifyFormatOutcome::NotRun)
@@ -1689,7 +1691,7 @@ std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
         case VerifyResult::BadDataChecksum:    text = L"bad data checksum";                                                                          break;
         case VerifyResult::NoDataField:        text = L"no data field";                                                                              break;
         case VerifyResult::DataMismatch:       text = L"data mismatch";                                                                              break;
-        case VerifyResult::NeighborDamage:     text = hasReadError ? L"damaged by the next track's write" : L"failed after the next track was written"; break;
+        case VerifyResult::NeighborDamage:     text = hasReadError ? L"damaged when the next track was written" : L"failed after the next track was written"; break;
         case VerifyResult::NeighborMisread:    text = L"misread once after the next track was written";                                              break;
         case VerifyResult::NotTested:          text = L"not tested";                                                                                 break;
     }
@@ -1801,7 +1803,7 @@ std::wstring DriveTestPageModel::FormatHalvesSummary (const std::vector<VerifySe
     TrackVerifyTest::ComputeTotals (firstHalf,  first);
     TrackVerifyTest::ComputeTotals (secondHalf, second);
 
-    return std::format (L"First half: {} of {} sectors passed. Second half, with each sector half a sector later: {} of {} passed.",
+    return std::format (L"In their original places, {} of {} sectors passed. With each sector half a sector later, {} of {} passed.",
                         first.sectorsPassed, first.sectorsTested, second.sectorsPassed, second.sectorsTested);
 }
 
@@ -2577,7 +2579,7 @@ void DriveTestPageModel::FinishCapture (HRESULT hr, const TrackCaptureResult & r
     }
     else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
     {
-        Fail (L"No repeating track was found at that position, as on an unformatted track or with no disk in the drive.");
+        Fail (L"Nothing was found to capture. The track may be unformatted, or the drive may be empty.");
     }
     else if (FAILED (hr))
     {
@@ -2940,7 +2942,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
             break;
 
         case DiagnosticStatus::WriteProtected:
-            Fail (L"The disk is write-protected, so nothing was written. Use a disk whose notch is uncovered.", DiagnosticStatus::WriteProtected);
+            Fail (L"The disk is write-protected, so nothing was written. Remove the write-protect tab or use a different disk.", DiagnosticStatus::WriteProtected);
             break;
 
         case DiagnosticStatus::NoDisk:
@@ -2948,7 +2950,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
             break;
 
         default:
-            Fail (L"No Disk II controller or IWM was found in the drive's slot.", DiagnosticStatus::NoDrive);
+            Fail (L"No 5.25-inch drive controller was found.", DiagnosticStatus::NoDrive);
             break;
     }
 

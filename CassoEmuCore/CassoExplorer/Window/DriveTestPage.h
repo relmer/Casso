@@ -82,7 +82,10 @@ public:
 
     //  The diagnosis of the verify that ended on the link, displayed after
     //  its findings until the next test starts.
-    void  SetDiagnosisText (const std::string & link, const std::wstring & text);
+    //  hasCause is for a test with failures, whose checklist SetOnFindCause's
+    //  function opens.
+    void  SetDiagnosisText (const std::string & link, const std::wstring & text, bool hasCause);
+    void  SetOnFindCause   (std::function<void()> fn) { m_onFindCause = std::move (fn); }
 
     //  A run that ended, failed, or was canceled is passed to this function
     //  once, with the link it ran on and the model that has its results. The
@@ -91,9 +94,11 @@ public:
 
     void  SetOnRunEnded (RunEndedFn fn) { m_onRunEnded = std::move (fn); }
 
-    //  The function that finds the last disk of a drive on a link, for the
-    //  prompt of a disk whose ID can't be read.
-    void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
+    //  The link of the drive whose page this is.
+    const std::string  & GetLink () const { return m_link; }
+
+    //  The function that picks the disk in the drive, for a disk with no ID.
+    void  SetChooseDisk (DriveTestPromptPresenter::ChooseDiskFn fn) { m_presenter.SetChooseDisk (std::move (fn)); }
 
     //  The runs' readings and ends taken from the link's thread, and the
     //  controls set from the shown computer's model.
@@ -134,7 +139,7 @@ private:
     LinkCompletionGuard               m_guard;
     DriveTestPromptPresenter          m_presenter;
     RunEndedFn                        m_onRunEnded;
-    LastDiskFn                        m_getLastDisk;
+    std::function<void()>             m_onFindCause;
     DriveTestKind                     m_kind  = DriveTestKind::Speed;
     std::unique_ptr<DriveTestView>    m_view;
     DxuiLabel                       * m_intro = nullptr;
