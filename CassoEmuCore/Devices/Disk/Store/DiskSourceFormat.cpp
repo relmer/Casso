@@ -2,10 +2,12 @@
 
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -101,6 +103,98 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetSourceFormat
+//
+//  A .do file is DOS order by definition. A .dsk file is usually DOS order,
+//  and some are in ProDOS order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskSourceFormat::GetSourceFormat (const string & path, const vector<Byte> & bytes, DiskFormat & outFmt)
+{
+    HRESULT  hr = GetSourceFormatByExtension (path, outFmt);
+
+
+
+    if (SUCCEEDED (hr) && outFmt == DiskFormat::Dsk && IsProDosOrder (bytes))
+    {
+        outFmt = DiskFormat::Po;
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsProDosOrder
+//
+//  Only a volume found in ProDOS order and not in DOS order counts. A disk
+//  with neither, such as a game with a loader of its author's design, is DOS
+//  order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskSourceFormat::IsProDosOrder (const vector<Byte> & bytes)
+{
+    vector<Byte>  sectors;
+    bool          isProDosOrder = false;
+
+
+
+    if (bytes.size() == (size_t) NibbleFormat::kImageByteSize && !HasVolume (bytes))
+    {
+        VolumeImage::ProDosFileToDosLogical (bytes, sectors);
+        isProDosOrder = HasVolume (sectors);
+    }
+
+    return isProDosOrder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasVolume
+//
+//  Whether the sectors, in DOS order, have a ProDOS, SOS or Pascal directory
+//  or a DOS 3.3 catalog. The VTOC and the first catalog sector are at the
+//  same place in both orders, so the catalog's second sector is checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskSourceFormat::HasVolume (const vector<Byte> & sectors)
+{
+    constexpr int       kCatalogTrack  = 17;
+    constexpr int       kSecondSector  = 14;
+    constexpr int       kThirdSector   = 13;
+    size_t              second         = Dos33Skeleton::GetSectorOffset (kCatalogTrack, kSecondSector);
+    bool                hasVolume      = sectors[second + 1] == kCatalogTrack && sectors[second + 2] == kThirdSector;
+    vector<VolumeKind>  kinds;
+
+
+
+    VolumeImage::DetectFilesystems (sectors, kinds);
+
+    for (VolumeKind kind : kinds)
+    {
+        hasVolume = hasVolume || kind == VolumeKind::ProDos || kind == VolumeKind::Pascal;
+    }
+
+    return hasVolume;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsTwoImgExtension
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -140,7 +234,7 @@ HRESULT DiskSourceFormat::ResolveFormat (
 
 
     HRESULT       hr       = S_OK;
-    HRESULT       hrName   = GetSourceFormatByExtension (path, outFmt);
+    HRESULT       hrName   = GetSourceFormat (path, bytes, outFmt);
     bool          isWoz    = SUCCEEDED (hrName) && outFmt == DiskFormat::Woz;
     bool          isTwoImg = !isWoz && (TwoImgContainer::IsTwoImg (bytes) || IsTwoImgExtension (path));
     bool          hasData  = !bytes.empty();

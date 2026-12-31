@@ -3,8 +3,12 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Machines/Apple2/Common/BlankDiskBuilder.h"
+#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -124,6 +128,45 @@ public:
                 L"and must route back to the format it came from");
         }
     }
+
+    TEST_METHOD (GetSourceFormat_ADskFileInProDosOrder_IsPo)
+    {
+        vector<Byte>  proDos (NibbleFormat::kImageByteSize, 0);
+        vector<Byte>  dos    (NibbleFormat::kImageByteSize, 0);
+        vector<Byte>  blank  (NibbleFormat::kImageByteSize, 0);
+
+
+
+        AssertSucceeded (ProDosSkeleton::Write (proDos, "SANDMAN"));
+        AssertSucceeded (Dos33Skeleton::Write (dos, 254));
+
+        for (const vector<Byte> & sectors : { proDos, dos })
+        {
+            vector<Byte>  blocks;
+            vector<Byte>  loaded;
+            DiskFormat    fmt = DiskFormat::Woz;
+
+            AssertSucceeded (BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, sectors, blocks));
+
+            AssertSucceeded (DiskSourceFormat::GetSourceFormat ("game.dsk", blocks, fmt));
+            Assert::AreEqual ((int) DiskFormat::Po, (int) fmt);
+
+            AssertSucceeded (DiskSourceFormat::GetSourceFormat ("game.dsk", sectors, fmt));
+            Assert::AreEqual ((int) DiskFormat::Dsk, (int) fmt);
+
+            AssertSucceeded (DiskSourceFormat::GetSourceFormat ("game.do", blocks, fmt));
+            Assert::AreEqual ((int) DiskFormat::Do, (int) fmt, L"a .do file is DOS order by definition");
+
+            VolumeImage::ProDosFileToDosLogical (blocks, loaded);
+            Assert::IsTrue (loaded == sectors);
+        }
+
+        DiskFormat  fmt = DiskFormat::Woz;
+
+        AssertSucceeded (DiskSourceFormat::GetSourceFormat ("game.dsk", blank, fmt));
+        Assert::AreEqual ((int) DiskFormat::Dsk, (int) fmt, L"no volume in either order");
+    }
+
 
     TEST_METHOD (IsMountableImageExtension_AcceptsNibbleImages)
     {

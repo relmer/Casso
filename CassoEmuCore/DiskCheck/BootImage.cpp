@@ -98,7 +98,7 @@ HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & 
     }
     else
     {
-        hr = DiskSourceFormat::GetSourceFormatByExtension (path, outFormat);
+        hr = DiskSourceFormat::GetSourceFormat (path, file, outFormat);
         CHR (hr);
 
         outDisk = file;
