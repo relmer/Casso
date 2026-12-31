@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Writes daybreak.inc, the tables for daybreak.a65.
 
-The land and the cassowary are drawn with Pillow at four times their size and
-scaled down. Each byte of hi-res memory becomes a pair: the bits to keep of
+The land and the cassowary are drawn at four times their size and scaled down,
+with no library outside Python's, so a CI runner can build them. Each byte of hi-res memory becomes a pair: the bits to keep of
 the sky, and the bits to paint over it.
 
 Run it from this folder:  python gen-daybreak-data.py
 """
 
 import math
-
-from PIL import Image, ImageDraw
 
 
 WIDTH, HEIGHT = 280, 192
@@ -60,48 +58,72 @@ def front_hill (x):
     return 148 - 20 * math.exp (-((x - 212) / 52) ** 2) + 5 * math.sin (x / 24)
 
 
-def draw_land ():
+def samples (x, y):
+    """The points sampled in one pixel, SCALE across and SCALE down."""
+    for j in range (SCALE):
+        for i in range (SCALE):
+            yield x + (i + 0.5) / SCALE, y + (j + 0.5) / SCALE
+
+
+def land_shade (x, y):
     """The two hills: 0 is sky, 120 is the back one and 255 the front one."""
-    image = Image.new ('L', (WIDTH * SCALE, HEIGHT * SCALE), 0)
-    draw  = ImageDraw.Draw (image)
+    total = 0
 
-    for hill, shade in ((back_hill, 120), (front_hill, 255)):
-        edge = [(x * SCALE, int (hill (x) * SCALE)) for x in range (WIDTH + 1)]
-        draw.polygon (edge + [(WIDTH * SCALE, HEIGHT * SCALE), (0, HEIGHT * SCALE)], fill=shade)
+    for sx, sy in samples (x, y):
+        total += 255 if sy >= front_hill (sx) else 120 if sy >= back_hill (sx) else 0
 
-    return image.resize ((WIDTH, HEIGHT), Image.LANCZOS)
+    return total / SCALE ** 2
 
 
-def draw_cassowary ():
-    """The cassowary's outline, with its feet on the front hill."""
-    image = Image.new ('L', (WIDTH * SCALE, HEIGHT * SCALE), 0)
-    draw  = ImageDraw.Draw (image)
-    x0    = 212
-    y0    = front_hill (x0)
+def in_oval (oval, x, y):
+    left, top, right, bottom = oval
+    dx = (2 * x - left - right) / (right - left)
+    dy = (2 * y - top - bottom) / (bottom - top)
 
-    def oval (left, top, right, bottom):
-        draw.ellipse ([v * SCALE for v in (x0 + left, y0 + top, x0 + right, y0 + bottom)], fill=255)
+    return dx * dx + dy * dy <= 1
 
-    def patch (*points):
-        draw.polygon ([(int ((x0 + x) * SCALE), int ((y0 + y) * SCALE)) for x, y in points], fill=255)
 
-    oval  (-16, -46, 24, -19)                                               # body
-    patch ((10, -44), (26, -34), (30, -18), (20, -20), (8, -22))            # tail
-    patch ((-13, -40), (-20, -62), (-13, -64), (-4, -44))                   # neck
-    oval  (-24, -69, -11, -58)                                              # head
-    patch ((-23, -65), (-19, -78), (-12, -76), (-11, -64))                  # casque
-    patch ((-22, -66), (-35, -60), (-22, -60))                              # beak
-    patch ((-20, -58), (-19, -50), (-16, -50), (-15, -58))                  # wattle
-    patch ((-2, -22), (1, -10), (-2, 1), (1, 1), (5, -10), (5, -22))        # legs
-    patch ((8, -22), (13, -11), (11, 1), (14, 1), (17, -11), (15, -22))
-    patch ((-8, 2), (1, -1), (1, 2))                                        # feet
-    patch ((5, 2), (14, -1), (14, 2))
+def in_patch (points, x, y):
+    inside = False
 
-    return image.resize ((WIDTH, HEIGHT), Image.LANCZOS)
+    for (x1, y1), (x2, y2) in zip (points, points[1:] + points[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+
+    return inside
+
+
+# The cassowary's outline, from the point between its feet.
+BIRD_X  = 212
+OVALS   = [(-16, -46, 24, -19),                                             # body
+           (-24, -69, -11, -58)]                                            # head
+PATCHES = [
+    [(10, -44), (26, -34), (30, -18), (20, -20), (8, -22)],                 # tail
+    [(-13, -40), (-20, -62), (-13, -64), (-4, -44)],                        # neck
+    [(-23, -65), (-19, -78), (-12, -76), (-11, -64)],                       # casque
+    [(-22, -66), (-35, -60), (-22, -60)],                                   # beak
+    [(-20, -58), (-19, -50), (-16, -50), (-15, -58)],                       # wattle
+    [(-2, -22), (1, -10), (-2, 1), (1, 1), (5, -10), (5, -22)],             # legs
+    [(8, -22), (13, -11), (11, 1), (14, 1), (17, -11), (15, -22)],
+    [(-8, 2), (1, -1), (1, 2)],                                             # feet
+    [(5, 2), (14, -1), (14, 2)],
+]
+
+
+def is_bird (x, y):
+    """Whether at least half of a pixel is inside the cassowary."""
+    x, y = x - BIRD_X, y - front_hill (BIRD_X)
+
+    if not (-37 <= x <= 32 and -80 <= y <= 4):
+        return False
+
+    hits = sum (any (in_oval (o, sx, sy) for o in OVALS) or any (in_patch (p, sx, sy) for p in PATCHES)
+                for sx, sy in samples (x, y))
+
+    return 2 * hits >= SCALE ** 2
 
 
 def land_tables ():
-    land, bird  = draw_land (), draw_cassowary ()
     keep, paint = [], []
 
     for y in range (LAND_TOP, HEIGHT):
@@ -110,9 +132,9 @@ def land_tables ():
 
             for bit in range (7):
                 x     = column * 7 + bit
-                shade = land.getpixel ((x, y))
+                shade = land_shade (x, y)
 
-                if bird.getpixel ((x, y)) >= 128:
+                if is_bird (x, y):
                     continue
 
                 if shade < 60:
