@@ -95,7 +95,7 @@ void AciaComPortEndpoint::OnByteTransmitted (Byte value)
         if (!m_isOverflowReported)
         {
             m_isOverflowReported = true;
-            Report (std::format ("{} is slower than the Apple's output, so some of the output was dropped.", m_portName));
+            Report (std::format ("{} is slower than the emulated computer's output, so some of the output was dropped.", m_portName));
         }
 
         return;
@@ -511,7 +511,7 @@ HRESULT AciaComPortEndpoint::ApplyFormat (const SerialLineFormat & format)
     if (isRejected)
     {
         m_isFormatRejected = true;
-        Report (std::format ("{} does not support the Apple's serial settings: {}.", m_portName, applied.GetDescription()));
+        Report (std::format ("{} does not support the emulated computer's serial settings: {}.", m_portName, applied.GetDescription()));
     }
 
     BAIL_OUT_IF (isRejected, S_OK);

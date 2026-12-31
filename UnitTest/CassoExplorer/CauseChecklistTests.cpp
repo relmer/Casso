@@ -242,7 +242,7 @@ public:
         runs.Add (kV, kA, GetSpot());
         runs.Add (kW, kA, GetOther());
 
-        Assert::AreEqual (std::wstring (L"This disk is likely bad"), ForDisk (runs).GetHeading());
+        Assert::AreEqual (std::wstring (L"This disk is probably bad"), ForDisk (runs).GetHeading());
         Assert::AreEqual (std::wstring (L"Test a different scratch disk in Built-in"), ForDisk (runs).GetSteps().back().text);
 
         runs.Add (kW, kB);
@@ -287,7 +287,7 @@ public:
 
         list = ForDrive (runs, false);
 
-        Assert::AreEqual (std::wstring (L"This drive is likely bad"), list.GetHeading());
+        Assert::AreEqual (std::wstring (L"This drive is probably bad"), list.GetHeading());
 
         AssertSteps ({ { State::Failed, L"Disk A failed in Doug's drive" },
                        { State::Failed, L"Disk B failed in Doug's drive" },

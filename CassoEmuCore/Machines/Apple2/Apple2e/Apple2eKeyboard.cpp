@@ -232,7 +232,8 @@ Byte Apple2eKeyboard::PeekButton (Word address) const
     }
     else
     {
-        isDown = m_shift.load (memory_order_acquire);
+        // Active low: bit 7 is 1 with Shift up.
+        return m_shift.load (memory_order_acquire) ? 0x00 : 0x80;
     }
 
     return isDown ? 0x80 : 0x00;
@@ -253,9 +254,13 @@ Byte Apple2eKeyboard::PeekButton (Word address) const
 //    $C061  Open Apple (bit 7), or the key held through a reset
 //    $C062  Closed Apple (bit 7), or the key held through a reset; up through
 //           a reset with Open Apple alone, whatever the host's key does
-//    $C063  Shift (bit 7) on the //e; the mouse button on the //c (ACTIVE
-//           LOW; the //c wires the button where the //e had its shift-key
-//           mod)
+//    $C063  Shift on the //e, ACTIVE LOW: bit 7 is 1 with Shift up and 0
+//           with it down. The mouse button on the //c, also ACTIVE LOW.
+//
+//  The //e is a board from 820-0087-C on, where the X6 jumper connects PB2
+//  to the keyboard's Shift line. A 1k resistor pulls that line to +5V and a
+//  Shift key grounds it (Apple IIe Technical Note 9). The Apple keys are
+//  wired like paddle buttons, so they read 1 when pressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -331,7 +336,7 @@ Byte Apple2eKeyboard::ReadButton (Word address)
             m_heldInputWatch->CheckButton (kShiftButton, isHost);
         }
 
-        value = isHost ? 0x80 : 0x00;
+        value = isHost ? 0x00 : 0x80;
     }
 
     return value;
@@ -449,9 +454,8 @@ bool Apple2eKeyboard::ApplyInput (const InputRecord & record)
 //  EmitButtonRead
 //
 //  CPU thread. Coalesced emit for a guest read of $C061-$C063: fires only
-//  when that button's returned byte (bit 7 = pressed) changed since the
-//  last emit, so a tight button-poll loop yields one event per press /
-//  release edge.
+//  when that button's returned byte changed since the last emit, so a tight
+//  button-poll loop yields one event per press / release edge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

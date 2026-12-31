@@ -234,7 +234,7 @@ void ComputerPageModel::BuildStatus()
 //
 //  ComputerPageModel::GetStatusText
 //
-//  "1 drive healthy, 1 needs a look", "2 drives need a look", or "No drives
+//  "1 drive healthy, 1 with problems", "2 drives with problems", or "No drives
 //  tested yet".
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -242,8 +242,8 @@ void ComputerPageModel::BuildStatus()
 std::wstring ComputerPageModel::GetStatusText (size_t goodCount, size_t attentionCount)
 {
     std::wstring  good      = std::to_wstring (goodCount) + ((goodCount == 1) ? L" drive healthy" : L" drives healthy");
-    std::wstring  attention = std::to_wstring (attentionCount) + ((attentionCount == 1) ? L" needs a look" : L" need a look");
-    std::wstring  only      = std::to_wstring (attentionCount) + ((attentionCount == 1) ? L" drive needs a look" : L" drives need a look");
+    std::wstring  attention = std::to_wstring (attentionCount) + L" with problems";
+    std::wstring  only      = std::to_wstring (attentionCount) + ((attentionCount == 1) ? L" drive with problems" : L" drives with problems");
     std::wstring  text      = L"No drives tested yet";
 
 

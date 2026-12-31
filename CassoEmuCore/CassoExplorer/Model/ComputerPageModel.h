@@ -163,7 +163,7 @@ public:
     static std::wstring  GetDriveOptionText (const DiagnosticCatalogData & catalog, const DriveChoice & choice);
 
     //  The status line for the drives that are good and the drives that need
-    //  a look: "1 drive healthy, 1 needs a look", or "No drives tested yet".
+    //  a look: "1 drive healthy, 1 with problems", or "No drives tested yet".
     static std::wstring  GetStatusText (size_t goodCount, size_t attentionCount);
 
     static std::wstring               GetDrivesHeadingText ();

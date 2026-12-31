@@ -276,13 +276,13 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `The tests on the scratch disk are done.` then `To test the drive's alignment, take out the scratch disk and insert a commercial disk without copy protection, then choose Continue. The alignment test only reads it.` then `Choose Skip to finish without the alignment test.` | DriveSuiteSteps.h | awaiting approval |
 | `The scratch disk is in the drive. The alignment test needs a disk that a different drive wrote.` then `Insert a commercial disk without copy protection, then choose Continue. Choose Skip to finish without the alignment test.` | DriveSuiteSteps.h | awaiting approval |
 | `Continue`, `Skip`, the buttons of those two messages | DriveTestPromptPresenter.cpp | awaiting approval |
-| `{Check} test failed`, `{Check} test has a warning`, `{} tests need a look`, `Verified: this drive passed every test`, `No problems found`, `Not tested yet`, the verdict's heading | DrivePageModel.cpp | awaiting approval |
+| `{Check} test failed`, `{Check} test has a warning`, `{} tests had problems`, `Verified: this drive passed every test`, `No problems found`, `Not tested yet`, the verdict's heading | DrivePageModel.cpp | approved |
 | `To verify this drive, pass the full suite and either the alignment test or a cross-check.`, followed by ` The full suite ends with the alignment test.` until the suite has passed | DrivePageModel.cpp | awaiting approval |
 | `Run full suite`, `Run alignment test`, the buttons of the steps that verify a drive | DrivePageModel.cpp | awaiting approval |
 | `Run`, the button of a tile with no result | DrivePage.h | awaiting approval |
-| `Not run.`, `Not run. Needs a commercial disk.`, `Not run. Needs any formatted disk.` | DrivePageModel.cpp | awaiting approval |
+| `Not run yet.`, `Not run yet. Use a commercial disk.`, `Not run yet. Use any formatted disk.` | DrivePageModel.cpp | approved |
 | `Speed test`, `Stepper test`, `Read/write test`, `Alignment test`, titles of the message before a first run | DrivePageModel.cpp | awaiting approval |
-| Full suite help: `Last, you can insert a commercial disk for the alignment test, or skip that step.` and `The alignment test at the end needs a commercial disk without copy protection, and only reads it.` | DriveTestHelp.cpp | awaiting approval |
+| Full suite help: `Last, you can insert a commercial disk without copy protection for the alignment test, which only reads the disk, or skip that step.` | DriveTestHelp.cpp | approved |
 | Tour: `At the end, insert a commercial disk for the alignment test, which verifies the drive.` | DriveTestWalkthrough.cpp | awaiting approval |
 | Full suite page: `At the end, you can insert a commercial disk for the alignment test.`, after the intro | DriveSuitePage.cpp | awaiting approval |
 
@@ -335,14 +335,14 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `{n} disk[s] failed in this drive and passed in another drive.` | DiskDiagnosisText.cpp | awaiting approval |
 | `{disk} passed since the last failure. Run the full suite on a different disk. If it passes too, the drive is good again.` | DiskDiagnosisText.cpp | awaiting approval |
 | `Find the cause`, `Repair steps` for a bad drive, `Steps`, `Start`, `Check {drive or disk}` | CauseChecklist | awaiting approval |
-| `Is this drive bad?`, `This drive is likely bad`, `This drive is bad`, `This drive is probably fine`, `This drive is fine` | CauseChecklist | awaiting approval |
-| `Is this disk bad?`, `This disk is likely bad`, `This disk is bad`, `This disk is fine` | CauseChecklist | awaiting approval |
+| `Is this drive bad?`, `This drive is probably bad`, `This drive is bad`, `This drive is probably fine`, `This drive is fine` | CauseChecklist | approved |
+| `Is this disk bad?`, `This disk is probably bad`, `This disk is bad`, `This disk is fine` | CauseChecklist | approved |
 | `{disk} failed in {drive}`, `{disk} passed in {drive}` | CauseChecklist | awaiting approval |
 | `Test a different scratch disk in {drive}`, `Test {disk} in {drive}`, `Test {disk} in {drive} again`, or `Read` for a read test | CauseChecklist | awaiting approval |
 | `Clean the drive's head, then test a scratch disk in {drive}`, `Connect another drive, then test {disk} in it` | CauseChecklist | awaiting approval |
 | `Clean the drive's head, then test it with two disks. If both pass, the drive is good again.`, `{disk} passed since the last failure. If another disk passes too, the drive is good again.` | CauseChecklist | awaiting approval |
-| `{n} disks failed in it.`, `Another disk passed in it after {disk} failed.`, `The last test of each disk passed in this drive.` | CauseChecklist | awaiting approval |
-| `It failed in {drives}. Don't use it.`, `Save a copy of its data, then don't use it.`, `It failed in {drive} but passed in {drive}, so check {drive} next.`, `It failed in {drive}, but that drive is bad. It passed in {drive}.`, `It passed the last test in each drive.` | CauseChecklist | awaiting approval |
+| `{n} disks failed in this drive.`, `{disk} failed, but another disk passed.`, `The last test of each disk passed in this drive.` | CauseChecklist | approved |
+| `It failed in {drives}. Replace this disk.`, `Save a copy of its data, then replace this disk.`, `It failed in {drive} but passed in {drive}, so check {drive} next.`, `It failed in {drive}, but that drive is bad. It passed in {drive}.`, `It passed the last test in each drive.` | CauseChecklist | approved |
 | `Put {disk} in {drive}, then choose Start.`, `The read/write test erases the disk and takes about 20 minutes.`, `The read test doesn't write to the disk.`, `Clean the drive's head first.` | CauseChecklist | awaiting approval |
 | `Connect the drive's computer to start a test.`, `A test is running.` | CauseChecklist | awaiting approval |
 | `Read/write test`, `Runs the read/write test with two passes of every pattern. The test erases the disk, so use a scratch disk.`, `The read/write test couldn't be started.`, `The read/write test finished.`, `The read/write test's results couldn't be saved.`, `Read/write test result` | DriveSuitePage.cpp, DriveSuiteRun.cpp, DriveTestWindow.cpp, RunPageModel.cpp | awaiting approval |
