@@ -75,6 +75,9 @@ struct MachineRefs
     // The Z80 card, stepped in place of the 6502 while it has the bus.
     class ICoprocessor *          coprocessor      = nullptr;
 
+    // The same card when it is a SoftCard in a slot, not a Z-RAM's Z80.
+    class Z80Card *               softCard         = nullptr;
+
     // The Premium SoftCard IIe, stepped after each instruction for the time
     // the instruction took.
     class IParallelProcessor *    parallelProcessor = nullptr;

@@ -460,6 +460,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\SymbolDescriptionsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DevicePanelRowsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DiagnosticsProviderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Z80DiagnosticsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardLayoutTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardViewTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ViaTimerMeterTests.cpp" />

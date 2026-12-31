@@ -83,6 +83,8 @@ public:
     // change the bank.
     void  SetAuxBanks    (std::span<const Byte> banks);
     void  SelectAuxBank  (Byte bank);
+    Byte  GetAuxBank     () const          { return m_auxBank; }
+    bool  HasAuxBank     (Byte bank) const { return m_auxBanks.contains (bank); }
 
     // The board's banks and the selected one, in the board's section of a saved
     // state. The banks must be the ones the state was saved with.

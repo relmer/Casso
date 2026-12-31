@@ -1042,6 +1042,7 @@ void MachineBuilder::WireSoftCard (Z80Card & card)
     }
 
     m_host.GetRefs().coprocessor = &card;
+    m_host.GetRefs().softCard    = &card;
 }
 
 

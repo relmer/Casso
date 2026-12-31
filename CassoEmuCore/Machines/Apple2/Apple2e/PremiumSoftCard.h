@@ -6,6 +6,7 @@
 #include "Core/IParallelProcessor.h"
 #include "Core/IWatchSink.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "IZ80Bus.h"
 #include "Z80/CpuZ80.h"
 
@@ -50,7 +51,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class PremiumSoftCard : public IIoAccessObserver, public IParallelProcessor, public IZ80Bus, public IMachineState
+class PremiumSoftCard : public IIoAccessObserver, public IParallelProcessor, public IZ80Bus, public IMachineState, public IDiagnosticsProvider
 {
 public:
     static constexpr Word      kRegisterAddress = 0xC07E;
@@ -84,13 +85,19 @@ public:
 
     void                   PowerCycle           (Prng & prng);
 
-    // IMachineState: the register, the Z80, the time it hasn't run for yet, and
-    // its $0400-$07FF. The rest of its memory is in the MMU's section.
+    // IMachineState: the register, the Z80, the time it hasn't run for yet, the
+    // counts, and its $0400-$07FF. The rest of its memory is in the MMU's section.
     HRESULT                SaveState            (StateWriter & writer) const override;
     HRESULT                LoadState            (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'S', 'C', ' ');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
+
+    // IDiagnosticsProvider
+    std::string            GetDiagnosticsId     () const override { return "premium-softcard"; }
+    std::string            GetDiagnosticsTitle  () const override { return "Premium SoftCard IIe"; }
+    void                   GetDiagnostics       (DiagnosticsSnapshot & snapshot) const override;
+    void                   AddIoRegisters       (std::vector<DiagnosticsIoRegister> & registers) const override;
 
     Byte                   GetRegister          () const { return m_register; }
 
@@ -117,13 +124,14 @@ private:
     void                   ResetZ80             ();
     Byte                 * GetMemory            (Word address);
 
-    static constexpr Byte    kUndrivenByte  = 0xFF;
-    static constexpr Byte    kRequest       = 0x80;     // in I
-    static constexpr size_t  kMemorySize    = 0x10000;
-    static constexpr Word    kTextFirst     = 0x0400;
-    static constexpr Word    kTextSize      = 0x0400;
-    static constexpr Word    kHiResFirst    = 0x2000;
-    static constexpr Word    kHiResLast     = 0x5FFF;
+    static constexpr Byte      kUndrivenByte  = 0xFF;
+    static constexpr Byte      kRequest       = 0x80;   // in I
+    static constexpr size_t    kMemorySize    = 0x10000;
+    static constexpr uint16_t  kCountsVersion = 2;
+    static constexpr Word      kTextFirst     = 0x0400;
+    static constexpr Word      kTextSize      = 0x0400;
+    static constexpr Word      kHiResFirst    = 0x2000;
+    static constexpr Word      kHiResLast     = 0x5FFF;
 
     // More T-states than any instruction takes.
     static constexpr int64_t  kMostTStates  = 64;
@@ -138,6 +146,10 @@ private:
     Byte            m_register       = 0;
     Byte            m_interruptPage  = 0;               // I, as of the last instruction
     bool            m_isRunning      = false;
+
+    // Since power-on, for the panel.
+    uint64_t        m_startCount       = 0;
+    uint64_t        m_instructionCount = 0;
 
     // Time that the Z80 hasn't run for yet, in units of 1 / (kClockHz *
     // m_machineClockHz) of a second.

@@ -5,6 +5,7 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/Z80StateSection.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 
@@ -67,6 +68,10 @@ bool PremiumSoftCard::OnIoAccess (Word address, bool isWrite, Byte value, Byte &
 
 void PremiumSoftCard::SetRegister (Byte value)
 {
+    bool  wasRunning = m_isRunning;
+
+
+
     m_register = value;
 
     if ((value & kNotReset) == 0)
@@ -74,7 +79,8 @@ void PremiumSoftCard::SetRegister (Byte value)
         ResetZ80();
     }
 
-    m_isRunning = (value & kNotReset) != 0 && (value & kRun) != 0;
+    m_isRunning   = (value & kNotReset) != 0 && (value & kRun) != 0;
+    m_startCount += (m_isRunning && !wasRunning) ? 1 : 0;
 
     m_mmu.SetAuxProcessorState ((value & kInvertAddress) != 0, (value & kRun) != 0, m_interruptPage);
 }
@@ -124,6 +130,7 @@ void PremiumSoftCard::Step()
 
     m_credit        -= (int64_t) tStates * m_machineClockHz;
     m_interruptPage  = m_cpu.GetRegisters().i;
+    m_instructionCount++;
 
     if (m_interruptPage != before)
     {
@@ -169,6 +176,9 @@ void PremiumSoftCard::ResetZ80()
 void PremiumSoftCard::PowerCycle (Prng & prng)
 {
     SetRegister (0);
+
+    m_startCount       = 0;
+    m_instructionCount = 0;
 
     DramPowerOnPattern::Fill (m_underText.data(), m_underText.size(), prng);
 }
@@ -371,6 +381,8 @@ HRESULT PremiumSoftCard::SaveState (StateWriter & writer) const
     writer.WriteBool    (m_isRunning);
     writer.WriteUInt64  (static_cast<uint64_t> (m_credit));
     writer.WriteBytes   (m_underText.data(), m_underText.size());
+    writer.WriteUInt64  (m_startCount);
+    writer.WriteUInt64  (m_instructionCount);
 
     hr = Z80StateSection::Save (writer, m_cpu);
     CHR (hr);
@@ -413,6 +425,12 @@ HRESULT PremiumSoftCard::LoadState (StateReader & reader)
     reader.ReadUInt64 (credit);
     reader.ReadBytes  (m_underText.data(), m_underText.size());
 
+    if (version >= kCountsVersion)
+    {
+        reader.ReadUInt64 (m_startCount);
+        reader.ReadUInt64 (m_instructionCount);
+    }
+
     m_credit = static_cast<int64_t> (credit);
     isCredit = m_credit <= kMostCycles * kClockHz && m_credit > -kMostTStates * m_machineClockHz;
     CBREx (isCredit, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -429,4 +447,50 @@ HRESULT PremiumSoftCard::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::GetDiagnostics
+//
+//  A request is pending from when I gets bit 7 until the 6502 starts the Z80
+//  again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PremiumSoftCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    bool              isReset   = (m_register & kNotReset) == 0;
+    bool              isRequest = !isReset && !m_isRunning && (m_register & kRun) != 0;
+    DiagnosticsGroup  group     { "Z80", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("State",         isReset ? "in reset" : m_isRunning ? "running" : isRequest ? "waiting for the 6502" : "stopped"));
+    group.rows.push_back (MakeByteRow ("$C07E",         m_register, { nullptr, "Run", nullptr, nullptr, nullptr, "Invert A15", nullptr, "Not reset" }));
+    group.rows.push_back (MakeHexRow  ("I register",    m_interruptPage, kByteDigits));
+    group.rows.push_back (MakeFlagRow ("Halted",        m_cpu.GetRegisters().isHalted));
+    group.rows.push_back (MakeTextRow ("Starts",        std::format ("{}", m_startCount)));
+    group.rows.push_back (MakeTextRow ("Instructions",  std::format ("{}", m_instructionCount)));
+
+    snapshot.groups.push_back (std::move (group));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PremiumSoftCard::AddIoRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PremiumSoftCard::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    registers.push_back ({ kRegisterAddress, "Premium SoftCard IIe: control register" });
 }
