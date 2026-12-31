@@ -11,6 +11,7 @@
 #include "Ui/Debugger/LatestSnapshot.h"
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/PaneMenuRows.h"
 #include "Ui/Debugger/Panes/PascalLabelMenu.h"
 #include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/RunActions.h"
@@ -499,6 +500,9 @@ PascalPosition PCodePane::GetPosition (int row) const
 //
 //  PCodePane::FindBreakpoint
 //
+//  A breakpoint on a variable has the position of its procedure, which isn't
+//  where it stops.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 const DebuggerViewSnapshot::BreakpointLine * PCodePane::FindBreakpoint (const DebuggerViewSnapshot & snapshot, int row) const
@@ -520,7 +524,7 @@ const DebuggerViewSnapshot::BreakpointLine * PCodePane::FindBreakpoint (const De
 
 
 
-        if (!bp.info.pascalSpec.has_value() || !bp.info.pascalSpec->hasPosition)
+        if (!bp.info.pascalSpec.has_value() || !bp.info.pascalSpec->hasPosition || bp.info.kind == BreakpointKind::PascalChange)
         {
             continue;
         }
@@ -589,6 +593,7 @@ bool PCodePane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
 {
     const DebuggerViewSnapshot                  * snapshot = m_latest.Get();
     const DebuggerViewSnapshot::BreakpointLine  * found    = nullptr;
+    std::optional<DebugAddress>                   address;
     std::optional<bool>                           enabled;
     int                                           id       = 0;
 
@@ -606,9 +611,16 @@ bool PCodePane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
         return true;
     }
 
+    address = PascalSourcePlaces::FindAddress (*snapshot, GetPosition (row));
+
     if (PascalSourcePlaces::FindLine (*snapshot, GetPosition (row)).has_value())
     {
         items.push_back ({ L"Go to Pascal source", [this, row] { GoToSource (row); } });
+    }
+
+    if (address.has_value())
+    {
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, address->GetAddress(), items, address->GetWord());
     }
 
     PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, PascalLabelChoices::FindProcedure (*snapshot, m_position));
@@ -632,6 +644,30 @@ bool PCodePane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & item
                                  [this, row] { ToggleBreakpoint (row); });
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PCodePane::GetFocusAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugAddress> PCodePane::GetFocusAddress (const IDxuiControl * focused) const
+{
+    int  row = m_list->GetSelectedRow();
+
+
+
+    if (focused != m_list || m_latest.Get() == nullptr || row < 0 || row >= (int) m_lines.size() || m_lines[(size_t) row].isCase)
+    {
+        return std::nullopt;
+    }
+
+    return PascalSourcePlaces::FindAddress (*m_latest.Get(), GetPosition (row));
 }
 
 

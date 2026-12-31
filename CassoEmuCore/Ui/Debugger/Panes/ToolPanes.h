@@ -203,6 +203,10 @@ public:
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks,
                                                                     const DebuggerViewSnapshot::SymbolsState      * symbols);
 
+    //  Opens the Pascal source at the line with a bookmark in its p-code, and
+    //  moves the disassembly to any other bookmark.
+    static void  GoTo (const DebuggerViewSnapshot * snapshot, IPaneNavigator & navigator, const DebuggerViewSnapshot::WatchLine & bookmark);
+
     //  The bookmark after `from`, or before it with `isBackward`, round
     //  from the last to the first; none when there are none.
     static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward);

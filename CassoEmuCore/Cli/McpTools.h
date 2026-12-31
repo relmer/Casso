@@ -163,6 +163,7 @@ private:
     void  WriteMemory        (const JsonValue & arguments, McpToolResult & result);
     void  Disassemble        (const JsonValue & arguments, McpToolResult & result);
     void  Trace              (const JsonValue & arguments, McpToolResult & result);
+    void  Pascal             (const JsonValue & arguments, McpToolResult & result);
     void  SetBreakpoint      (const JsonValue & arguments, McpToolResult & result);
     void  ClearBreakpoint    (const JsonValue & arguments, McpToolResult & result);
     void  ListBreakpoints    (const JsonValue & arguments, McpToolResult & result);

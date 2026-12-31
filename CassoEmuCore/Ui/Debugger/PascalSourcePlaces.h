@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/Pascal/PascalPosition.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 
@@ -37,6 +38,14 @@ public:
     //  The line with the same p-code in the program's other text: the decompiled
     //  Pascal from a listing, and a listing from the decompiled Pascal.
     static std::optional<Line>            FindOtherView (const DebuggerViewSnapshot & snapshot, int file, int line);
+
+    //  Where the first p-code of a line, or an instruction, is in memory. None for
+    //  a segment that isn't loaded.
+    static std::optional<DebugAddress>    FindAddress   (const DebuggerViewSnapshot & snapshot, int file, int line);
+    static std::optional<DebugAddress>    FindAddress   (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);
+
+    //  The lines with the p-code at an address, that of a listing first.
+    static std::vector<Line>              FindLinesAt   (const DebuggerViewSnapshot & snapshot, const DebugAddress & address);
 
     //  The identifier a document has for the procedure of an instruction.
     static std::optional<std::string>     FindProcedure (const DebuggerViewSnapshot & snapshot, const PascalPosition & position);

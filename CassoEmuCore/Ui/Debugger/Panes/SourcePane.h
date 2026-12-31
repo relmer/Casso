@@ -283,6 +283,7 @@ private:
     std::set<int>                                                  m_rowsBreakpoints;
     std::set<int>                                                  m_rowsBookmarks;
     std::set<Word>                                                 m_bookmarkAddresses;
+    std::set<std::pair<int, int>>                                  m_pascalBookmarks;       // each file and line
     std::shared_ptr<const DxuiIconImage>                           m_bookmarkMark;
     std::set<int>                                                  m_rowsDisabled;
     std::shared_ptr<const DebuggerViewSnapshot::LineOperands>      m_rowsLineOperands;

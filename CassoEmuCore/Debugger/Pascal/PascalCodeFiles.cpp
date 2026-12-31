@@ -16,7 +16,7 @@
 
 void PascalCodeFiles::SetDisks (const std::vector<DebugMountedDisk> & disks)
 {
-    static constexpr Byte  kKinds[] = { PascalVolume::kKindCode };
+    static constexpr Byte  kKinds[] = { PascalVolume::kKindCode, PascalVolume::kKindData };
 
 
 
@@ -28,15 +28,33 @@ void PascalCodeFiles::SetDisks (const std::vector<DebugMountedDisk> & disks)
         {
             PascalCodeImage  image;
             std::string      error;
-            HRESULT          hr    = PascalCodeImage::Read (file.bytes, image, error);
+            HRESULT          hr    = IsCodeFile (file) ? PascalCodeImage::Read (file.bytes, image, error) : S_FALSE;
 
-            if (SUCCEEDED (hr))
+            if (hr == S_OK)
             {
                 image.SetSource (volume.name, file.name, file.date);
                 m_files.push_back (std::move (image));
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalCodeFiles::IsCodeFile
+//
+//  Apple's disks for the Apple /// have the operating system and a library as
+//  data files.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalCodeFiles::IsCodeFile (const PascalDiskFile & file)
+{
+    return file.kind == PascalVolume::kKindCode || file.name == "SYSTEM.PASCAL" || file.name == "SYSTEM.LIBRARY";
 }
 
 

@@ -1106,12 +1106,12 @@ void BreakpointDialog::ShowFieldsForType()
 
     case Type::PascalPlace:
         m_addressLabel.SetText   (L"Procedure or line");
-        m_address.SetPlaceholder (L"DEMO.3, DEMO.3+14 or DEMO.TEXT:12");
+        m_address.SetPlaceholder (L"DEMO.3, DEMO.3+14, or DEMO.TEXT:12");
         break;
 
     case Type::PascalChange:
         m_addressLabel.SetText   (L"Variable");
-        m_address.SetPlaceholder (L"COUNT, REC.NAME or A[3]");
+        m_address.SetPlaceholder (L"COUNT, REC.NAME, or A[3]");
         break;
 
     case Type::PascalError:

@@ -434,6 +434,7 @@ void SourceDocumentPane::AddPascalMenuItems (POINT clientPx, PaneMenuItems & ite
 {
     const DebuggerViewSnapshot               * snapshot = m_latest.Get();
     std::optional<int>                         line     = m_model->GetLineAt (clientPx);
+    std::optional<DebugAddress>                address;
     std::optional<PascalPosition>              position;
     std::optional<PascalSourcePlaces::Line>    other;
 
@@ -444,6 +445,7 @@ void SourceDocumentPane::AddPascalMenuItems (POINT clientPx, PaneMenuItems & ite
         return;
     }
 
+    address  = PascalSourcePlaces::FindAddress   (*snapshot, m_model->GetFileId(), *line);
     position = PascalSourcePlaces::FindCode      (*snapshot, m_model->GetFileId(), *line);
     other    = PascalSourcePlaces::FindOtherView (*snapshot, m_model->GetFileId(), *line);
 
@@ -455,6 +457,11 @@ void SourceDocumentPane::AddPascalMenuItems (POINT clientPx, PaneMenuItems & ite
     if (other.has_value())
     {
         items.push_back ({ other->isDecompiled ? L"Show decompiled Pascal" : L"Show listing", [this, at = *other] { m_paneNavigator.OpenSource (at.file, at.line); } });
+    }
+
+    if (address.has_value())
+    {
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, address->GetAddress(), items, address->GetWord());
     }
 
     PascalLabelMenu::AddItem (items, m_paneDialogs, m_paneCommands, m_latest, PascalLabelChoices::FindInLine (*snapshot, m_model->GetFileId(), *line, m_model->GetColumnAt (clientPx)));

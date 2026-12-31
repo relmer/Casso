@@ -119,6 +119,8 @@ namespace DebuggerTests
 
             write ("SUB/LOOPS.CODE", PascalVolume::kKindCode, PascalImageBuilder::MakeCodeFile ({ &segment, 1 }));
             write ("SUB/LOOPS.TEXT", PascalVolume::kKindText, listing);
+            write ("SYSTEM.PASCAL",  PascalVolume::kKindData, PascalImageBuilder::MakeCodeFile ({ &segment, 1 }));
+            write ("DATA",           PascalVolume::kKindData, PascalImageBuilder::MakeCodeFile ({ &segment, 1 }));
             write ("PLAIN",          kText,                   std::vector<Byte> (plain.begin(), plain.end()));
             write ("NOTES",          kText,                   { 'N', 'O', '\r' });
 
@@ -129,8 +131,9 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("WORK:PLAIN"),          finder.GetFound()[0].path);
             Assert::AreEqual (std::string ("WORK:SUB/LOOPS.TEXT"), finder.GetFound()[1].path);
             Assert::IsTrue   (finder.HasVolume ("WORK"));
-            Assert::AreEqual ((size_t) 1, files.GetFiles().size());
-            Assert::AreEqual (std::string ("SUB/LOOPS.CODE"), files.GetFiles()[0].GetId().file);
+            Assert::AreEqual ((size_t) 2, files.GetFiles().size());
+            Assert::AreEqual (std::string ("SYSTEM.PASCAL"),  files.GetFiles()[0].GetId().file);
+            Assert::AreEqual (std::string ("SUB/LOOPS.CODE"), files.GetFiles()[1].GetId().file);
         }
 
         TEST_METHOD (The_listings_are_found_among_the_text_files)

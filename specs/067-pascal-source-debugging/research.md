@@ -557,7 +557,8 @@ hashed while it is loaded: `SETUP`'s memory has `REPORT`'s code after it ends.
 
 **Settled for the Apple ///** (2026-12-30): the bytes are equal there too. Its disks
 are SOS disks, which have the ProDOS volume format, with code files of type $02 and
-text files of type $03. The files in every folder are read.
+text files of type $03. `SYSTEM.PASCAL`, and some disks' `SYSTEM.LIBRARY`, are code
+files of type $05. The files in every folder are read.
 
 A segment that doesn't match a file on a mounted volume, such as one whose disk was
 removed, is identified by its hash alone and debugs as decompiled Pascal from

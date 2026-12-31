@@ -308,7 +308,8 @@ image opens like any other.
 Integer BASIC are listed with syntax coloring. Hi-res, double hi-res and super
 hi-res pictures appear on a color, green, amber or white monitor, with Casso's
 CRT effects. AppleWorks documents, VisiCalc sheets and Merlin source are
-formatted, and programs are disassembled with labels. Saved games from
+formatted, and programs are disassembled with labels. Apple Pascal code files
+are listed as p-code, or as Pascal that Casso makes from it. Saved games from
 Ultima, Wizardry and Infocom open as maps, rosters and stats.
 
 <table align="center" width="100%">
@@ -1151,6 +1152,7 @@ Casso's ca65 assembler and linker follow the file formats of another project:
 Casso's design also owes a debt to other emulators:
 
 - **[AppleEm](https://retrotech71.co.uk/applem.html)** by Mike Daley: its disk inspector inspired Casso Explorer's disk and block inspectors.
+- **[Retrocore](https://github.com/JeremyKuhne/Retrocore)** by Jeremy Kuhne: its notes on Apple Pascal were a reference for the debugger's Pascal support.
 
 ## Contributing
 

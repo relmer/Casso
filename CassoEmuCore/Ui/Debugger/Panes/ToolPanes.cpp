@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/ToolPanes.h"
 #include "Ui/Debugger/GoToAddressText.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/ProjectLevelText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -778,7 +779,7 @@ void BookmarksPane::Configure()
 
         if (bookmark.has_value())
         {
-            m_paneNavigator.GoToCode (bookmark->address);
+            GoTo (m_latest.Get(), m_paneNavigator, *bookmark);
         }
     });
 }
@@ -925,7 +926,7 @@ bool BookmarksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & 
 
     if (bookmark.has_value())
     {
-        items.push_back ({ L"Go to",  [this, at = bookmark->address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = *bookmark] { GoTo (m_latest.Get(), m_paneNavigator, at); } });
         items.push_back ({ L"Delete", [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
 
         for (int each : GetActedRows (row))
@@ -1030,6 +1031,36 @@ std::vector<std::vector<DxuiListView::Cell>> BookmarksPane::GetCells (const std:
     }
 
     return cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BookmarksPane::GoTo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BookmarksPane::GoTo (const DebuggerViewSnapshot * snapshot, IPaneNavigator & navigator, const DebuggerViewSnapshot::WatchLine & bookmark)
+{
+    std::vector<PascalSourcePlaces::Line>  lines;
+
+
+
+    if (snapshot != nullptr)
+    {
+        lines = PascalSourcePlaces::FindLinesAt (*snapshot, DebugAddress::MakeInSpace (bookmark.space, bookmark.address));
+    }
+
+    if (!lines.empty())
+    {
+        navigator.OpenSource (lines.front().file, lines.front().line);
+        return;
+    }
+
+    navigator.GoToCode (bookmark.address);
 }
 
 

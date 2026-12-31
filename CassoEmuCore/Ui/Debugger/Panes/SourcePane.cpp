@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/SourcePane.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/SourceBannerText.h"
 #include "Ui/Debugger/SourceLineLookup.h"
 #include "Ui/Debugger/SourceLineText.h"
@@ -209,10 +210,16 @@ void SourcePane::Apply (const DebuggerViewSnapshot & snapshot)
     m_heatLevels = snapshot.heatColumns;
 
     m_bookmarkAddresses.clear();
+    m_pascalBookmarks.clear();
 
     for (const DebuggerViewSnapshot::WatchLine & bookmark : snapshot.bookmarks)
     {
         m_bookmarkAddresses.insert (bookmark.address);
+
+        for (const PascalSourcePlaces::Line & line : PascalSourcePlaces::FindLinesAt (snapshot, DebugAddress::MakeInSpace (bookmark.space, bookmark.address)))
+        {
+            m_pascalBookmarks.insert ({ line.file, line.line });
+        }
     }
 
     //  A loose file keeps its text whatever debug file comes and goes.
@@ -500,6 +507,14 @@ void SourcePane::Rebuild()
             {
                 bookmarks.insert (each->first.second);
             }
+        }
+    }
+
+    for (const auto & [file, line] : m_pascalBookmarks)
+    {
+        if (file == m_fileId && !m_isLoose && m_bookmarkMark != nullptr)
+        {
+            bookmarks.insert (line);
         }
     }
 

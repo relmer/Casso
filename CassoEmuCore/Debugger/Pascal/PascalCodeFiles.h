@@ -5,6 +5,7 @@
 #include "Debugger/Pascal/PascalCodeImage.h"
 
 struct DebugMountedDisk;
+struct PascalDiskFile;
 
 
 
@@ -36,5 +37,7 @@ public:
     const PascalCodeImage                 * FindFile     (std::span<const std::pair<int, std::string>> segments) const;
 
 private:
+    static bool  IsCodeFile (const PascalDiskFile & file);
+
     std::vector<PascalCodeImage>  m_files;
 };

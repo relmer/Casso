@@ -88,14 +88,23 @@ do is documented here, with links there for the syntax.
     - [C over MCP](#c-over-mcp)
     - [cc65 programs](#cc65-programs)
     - [C debugging limits](#c-debugging-limits)
-11. [Profiling and trace](#profiling-and-trace)
+11. [Pascal programs](#pascal-programs)
+    - [Listings and decompiled Pascal](#listings-and-decompiled-pascal)
+    - [Labels](#labels)
+    - [Pascal steps and breakpoints](#pascal-steps-and-breakpoints)
+    - [Pascal panes](#pascal-panes)
+    - [Pascal expressions](#pascal-expressions)
+    - [Pascal commands](#pascal-commands)
+    - [The profiler in a Pascal program](#the-profiler-in-a-pascal-program)
+    - [Pascal debugging limits](#pascal-debugging-limits)
+12. [Profiling and trace](#profiling-and-trace)
     - [The profiler](#the-profiler)
     - [The Profiler pane](#the-profiler-pane)
     - [The flame graph and timeline](#the-flame-graph-and-timeline)
     - [The stopwatch](#the-stopwatch)
     - [The instruction trace](#the-instruction-trace)
-12. [Projects](#projects)
-13. [Command modes and scripting](#command-modes-and-scripting)
+13. [Projects](#projects)
+14. [Command modes and scripting](#command-modes-and-scripting)
     - [Command modes](#command-modes)
     - [GSSquared mode](#gssquared-mode)
     - [WinDbg mode](#windbg-mode)
@@ -105,7 +114,7 @@ do is documented here, with links there for the syntax.
     - [Casso commands](#casso-commands)
     - [The debug channel](#the-debug-channel)
     - [MCP](#mcp)
-14. [Colors and keys](#colors-and-keys)
+15. [Colors and keys](#colors-and-keys)
     - [Themes](#themes)
     - [Color keys](#color-keys)
     - [Key schemes](#key-schemes)
@@ -308,11 +317,12 @@ and the machine is paused. **Don't show again** closes it for good.
 A short walkthrough opens the first time you go back in time, load a debug file
 with source, open the heat map, a log or a device panel, the BASIC program, or
 the profiler. A debug file with C debug info opens debugging C, and any other
-opens debugging assembly. Clicking in one of those panes that is already open
+opens debugging assembly. The first stop in a Pascal program opens debugging
+Pascal. Clicking in one of those panes that is already open
 counts too, but only while the machine is paused. The tour of
 the window includes the cards of going back in time, the heat map, and the logs
 and device panels, so those walkthroughs don't open after it. Debugging
-assembly, C, and BASIC, and the profiler, are tours of their panes. **Help >
+assembly, C, Pascal, and BASIC, and the profiler, are tours of their panes. **Help >
 Walkthroughs** opens any walkthrough at any time, pausing the machine first if
 it's running. **Intro to the debugger** there is the tour of the window. **Tools > Options... >
 General** turns off the walkthroughs that open by themselves, and **Reset
@@ -2802,6 +2812,170 @@ shown for before.
   unwind info.
 - Code with no line in the ELF, such as the SDK's runtime or an interrupt
   handler, has no source line; the call stack lists it by address.
+
+## Pascal programs
+
+Programs for Apple Pascal 1.0, 1.1, 1.2, and 1.3 on the Apple II, and for
+Apple /// Pascal 1.0, 1.1, and 1.2, are compiled to p-code, which an
+interpreter runs. While one of those interpreters is in memory, the debugger
+works at three levels: lines of Pascal, p-code instructions, and the
+interpreter's 6502 instructions. The run-time versions that Apple licensed
+for selling programs work too, as in Wizardry, and so does an interpreter
+Casso doesn't have in its table when its p-code loop can be found. Otherwise
+the Pascal panes aren't in the View menu, and the `PASCAL` commands fail with
+the reason.
+
+### Listings and decompiled Pascal
+
+A program's source comes from the listing its compiler wrote, or from its
+p-code.
+
+**A listing** is the text file the compiler writes with `(*$L+*)` or
+`(*$L <file>*)` in the program. It has each line with the code's position, so
+it's the source as it was written, with its identifiers and types. There are
+three ways to load one:
+
+- Put its disk in a drive. The listing loads when the program stops, and an
+  infobar has its file name.
+- Drop the file on the debugger, or use **File > Open symbol or debug file...**.
+- `PASCAL LISTING <path>`.
+
+A program can have a listing for each unit it was compiled from. Each listing
+is compared with the program's code, line by line. One that is from another
+version of the program isn't used, and an infobar has the reason.
+
+**Decompiled Pascal** is what Casso makes from the p-code when no listing has
+the procedure. It has the program's loops, branches, `CASE` statements, and
+expressions, with made-up identifiers: `PROC2` is procedure 2, and `L3` is the
+word 3 of its variables. Its lines have breakpoints, steps, and variables as
+a listing's have. With a listing loaded, **Show decompiled Pascal** on a line's
+menu opens this text, and **Show listing** goes back.
+
+A procedure is listed as p-code, with the reason, when:
+
+- its p-code was changed after it was compiled;
+- its p-code is damaged or encrypted;
+- another compiler wrote it, such as Apple FORTRAN's or Apple Pilot's;
+- it has an instruction pattern Casso doesn't recognize.
+
+An assembly procedure is listed as 6502 instructions.
+
+`PASCAL DECOMPILE` prints the running procedure's Pascal, and `PASCAL DECOMPILE
+<file>` a code file's. Casso Explorer has the same text in the preview of a
+code file and in **Copy to folder with options**.
+
+### Labels
+
+Change the identifier and type of a decompiled procedure, variable, or record
+field. **Label <identifier>...** is on the menus of the source, the P-code pane,
+Locals, and the call stack, and Ctrl+K, L opens it from the keyboard. The new
+identifier replaces the old one in the text, the panes, and the commands. A
+type is written as Pascal writes it, such as `ARRAY[1..3] OF INTEGER`.
+
+```text
+PASCAL LABEL PROC2 ADDSCORE
+PASCAL LABEL PROC2.L3 BONUS : INTEGER
+PASCAL LABEL
+PASCAL UNLABEL PROC2.L3
+```
+
+Labels are saved in the debug project. While a listing is loaded, its
+identifiers are used instead.
+
+### Pascal steps and breakpoints
+
+The step unit is a 6502 instruction, a p-code instruction, or a line. A click
+in the source, the P-code pane, or the disassembly sets it, and so does
+**Step by** on the status bar or `PASCAL STEP 6502|PCODE|LINE`. Step into, over,
+out, and back go by that unit. A step over a line runs the procedures it calls
+to their ends. A step by line into a procedure stops at its first line, and
+into an assembly procedure at its first 6502 instruction.
+
+| Command | Stops |
+|---|---|
+| `BP PASCAL <file>:<line>` | before the line's first instruction, or the next line's that has code |
+| `BP PASCAL <segment>.<procedure>+<offset>` | before that p-code instruction |
+| `BP PASCAL CHANGE <expression>` | at the line after one that changes the variable, with its old and new values |
+| `BP PASCAL ERROR [<number>]` | at the instruction with an execution error, before the system restarts |
+
+F9 sets a breakpoint on the selected line or p-code instruction, and the
+breakpoint dialog has all four kinds. A breakpoint is for one version of one
+program, and works wherever the segment loads. One in a segment that isn't in
+memory starts to work when it loads. ` IF <condition>` after the first two
+takes a Pascal expression:
+
+```text
+BP PASCAL LOOPS.LST:21 IF (I > 3) AND (PLAYERS[I].NAME = 'ADA')
+```
+
+### Pascal panes
+
+**P-code** lists the instructions of the procedure selected on the call stack,
+with the next one marked. Ctrl+K, G goes from a Pascal line to its p-code, and
+from an instruction to its line. **Pascal registers** has the p-machine's registers and
+position, and **Pascal stack** its evaluation stack. Double-click a value to
+change it. The three open when a Pascal program is in memory, and are in the
+View menu then. A pane you close stays closed until the next program.
+
+The call stack lists the Pascal procedures in progress, each with its line, or
+its segment, number, and offset when it has no line. **Locals** lists the
+selected procedure's parameters and variables. Expand a record, an array, a set,
+or a pointer for its parts. A `VAR` parameter has the value of the variable that
+was passed. A pointer that is `NIL` or outside the heap has that
+in place of a value.
+
+A bookmark added on a Pascal line or a p-code instruction is at the address of
+its code. Going to it opens the source at the line while the segment is there.
+
+### Pascal expressions
+
+A watch and the condition of a breakpoint can be a Pascal expression, by the
+rules of the program's types: variables and their parts, constants, sets, the
+arithmetic, Boolean, and relational operators, `IN`, and the functions `ABS`,
+`CHR`, `EOF`, `EOLN`, `LENGTH`, `ODD`, `ORD`, `PRED`, `ROUND`, `SQR`, `SUCC`,
+and `TRUNC`. A variable is the one that the selected procedure would use.
+
+```text
+WA EXPR PLAYERS[I].SCORE DIV 10
+PASCAL SET PLAYERS[1].NAME := 'BLAISE'
+```
+
+An expression with no value has the reason in its place. A condition with no
+value stops the machine once, with the reason.
+
+### Pascal commands
+
+| Command | Does |
+|---|---|
+| `PASCAL` | prints the interpreter's version, and the current segment, procedure, offset, and line |
+| `PASCAL LISTING <path>` | loads a listing |
+| `PASCAL SEGMENTS` | lists the segments in memory, each with its code file |
+| `PASCAL REGISTERS`, `PASCAL STACK` | print the p-machine's registers and its evaluation stack |
+| `PASCAL VARIABLES [<frame>]` | lists the variables of a procedure on the call stack, 0 for the innermost |
+| `PASCAL SET <variable> <value>` | changes a variable, a register, or with `PASCAL STACK <index> <value>` a stack word |
+| `PASCAL STEP 6502\|PCODE\|LINE` | sets the step unit |
+| `PASCAL PROFILE PROCEDURES\|6502` | sets what the profiler lists |
+| `PASCAL PCODE [<segment> <procedure>]` | lists p-code |
+| `PASCAL DECOMPILE [<segment> <procedure>]`, `PASCAL DECOMPILE <file>` | prints decompiled Pascal |
+| `PASCAL LABEL <target> <identifier> [: <type>]`, `PASCAL UNLABEL <target>` | add, change, and remove labels |
+
+Over MCP, the `pascal` tool returns these lists, `step` has a `unit`, and
+`command` runs the rest. A stop in a Pascal program has a `pascal` section with
+the segment, procedure, offset, file, and line.
+
+### The profiler in a Pascal program
+
+The Profiler lists the Pascal procedures, and its flame graph and call tree go
+by the procedure that made each call. A procedure's cycles include those the
+interpreter, the ROM, and the disk drivers took to run its p-code. Choose
+**6502 routines** in the pane's bar to list the interpreter's routines instead.
+
+### Pascal debugging limits
+
+- A line with several statements is one line to a step or a breakpoint.
+- A variable has the value in memory, so before its first assignment it has
+  whatever was there.
+- Apple FORTRAN and Apple Pilot programs debug by p-code instruction.
 
 ## Profiling and trace
 

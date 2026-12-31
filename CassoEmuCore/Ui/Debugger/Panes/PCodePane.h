@@ -73,6 +73,9 @@ public:
     void                             Apply            (const DebuggerViewSnapshot & snapshot) override;
     bool                             AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                             OnMappedAction   (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
+
+    //  The selected instruction, while the pane's list has the focus.
+    std::optional<DebugAddress>      GetFocusAddress  (const IDxuiControl * focused) const;
     bool                             RouteEarlyMouse  (const DxuiMouseEvent & ev) override;
 
 private:

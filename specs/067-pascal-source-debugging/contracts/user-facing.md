@@ -77,6 +77,32 @@ does. The dialog has "Label" (what on the line to label), "Identifier", and
 "Type", which a procedure doesn't have. Its buttons are "OK", "Remove label",
 and "Cancel". A program with a listing has nothing to label.
 
+## Menus
+
+| Where | Items |
+|-------|-------|
+| A line of a listing or of decompiled Pascal | "Go to p-code", "Show decompiled Pascal" (a listing), "Add bookmark" or "Remove bookmark", "Label <identifier>..." (decompiled), and the breakpoint items |
+| A p-code instruction | "Copy", "Go to Pascal source", "Add bookmark" or "Remove bookmark", "Label <identifier>...", and the breakpoint items |
+| Debug > Step by | "6502 instruction", "P-code instruction", "Source line" |
+| Breakpoints > New > Pascal | "Procedure or line...", "Variable change...", "Execution errors..." |
+
+A bookmark in Pascal is at a p-code instruction, so it goes to its line in the
+listing or in the decompiled text, whichever the program has.
+
+## Breakpoint dialog
+
+The title is "New Pascal breakpoint: <kind>". The first field and its hint are
+"Procedure or line" with `DEMO.3, DEMO.3+14, or DEMO.TEXT:12`, "Variable" with
+`COUNT, REC.NAME, or A[3]`, or "Error number" with `Any error`.
+
+## MCP
+
+The `pascal` tool has `show`: `where` (the default), `segments`, `registers`,
+`stack`, `variables`, `pcode`, `decompile`, or `labels`. `frame` is for
+`variables`; `segment` and `procedure` are for `pcode` and `decompile`. The
+`step` tool's `unit` is `6502`, `pcode`, or `line`. `set_breakpoint` takes
+`PASCAL <file>:<line>` and `PASCAL <segment>.<procedure>+<offset>`.
+
 ## Messages
 
 | When | Proposed text |

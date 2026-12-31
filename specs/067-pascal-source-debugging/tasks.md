@@ -234,16 +234,16 @@ written and mark it unapproved where it is added. T126 gets the approval.
 
 ## Phase 14: Polish and cross-cutting
 
-- [ ] T116 [P] MCP: add the Pascal commands and a `pascal` section to the stop reply in `CassoEmuCore/Cli/McpTools.cpp` beside 035's, with a unit test per tool (FR-080)
-- [ ] T117 [P] Saved states: unit test that a state saved at a stop in a Pascal program restores with the marker, call stack, and breakpoints as they were, with nothing added to the state file (FR-081, edge cases)
-- [ ] T118 [P] Bookmarks and history: unit tests that a bookmark at a Pascal position goes to its line, and that every Pascal pane reads a past point in history (FR-081)
-- [ ] T119 Unit test that with no recognized interpreter every pane, command, and menu item of this feature is disabled or empty, and 035's existing tests pass (FR-002)
-- [ ] T120 Apple FORTRAN and Apple Pilot: unit test that a code file in another compiler's dialect debugs at the p-code level, with `another compiler wrote it` as each procedure's reason (edge cases)
-- [ ] T121 Tab through every new pane and dialog with each combination of options that changes which controls are visible, and fix what the keyboard cannot get to (FR-082, SC-008)
-- [ ] T122 [P] Add a Pascal chapter to `docs/Debugger-Reference.md`: the three levels, listings, decompiled text and its limits, labels, the commands, and the versions (FR-083)
-- [ ] T123 [P] Add `scripts/BuildPascalFixtures.ps1` and the Pascal disks to `docs/testing.md` and to the fetch rules in `.github/copilot-instructions.md`
-- [ ] T124 Run quickstart.md from start to finish, on the Apple II and the Apple ///, and correct it where it differs from what was built. On screen, also compile a program with a listing inside the emulator and check that its source appears with no step outside the emulator (SC-003), and run the Pascal tour both ways, checking each card's anchor and text (US10)
-- [ ] T125 Run `/speckit-converge`, then update `CHANGELOG.md` and `README.md` last
+- [x] T116 [P] MCP: add the Pascal commands and a `pascal` section to the stop reply in `CassoEmuCore/Cli/McpTools.cpp` beside 035's, with a unit test per tool (FR-080)
+- [x] T117 [P] Saved states: unit test that a state saved at a stop in a Pascal program restores with the marker, call stack, and breakpoints as they were, with nothing added to the state file (FR-081, edge cases)
+- [x] T118 [P] Bookmarks and history: unit tests that a bookmark at a Pascal position goes to its line, and that every Pascal pane reads a past point in history (FR-081)
+- [x] T119 Unit test that with no recognized interpreter every pane, command, and menu item of this feature is disabled or empty, and 035's existing tests pass (FR-002)
+- [x] T120 Apple FORTRAN and Apple Pilot: unit test that a code file in another compiler's dialect debugs at the p-code level, with `another compiler wrote it` as each procedure's reason (edge cases)
+- [x] T121 Tab through every new pane and dialog with each combination of options that changes which controls are visible, and fix what the keyboard cannot get to (FR-082, SC-008)
+- [x] T122 [P] Add a Pascal chapter to `docs/Debugger-Reference.md`: the three levels, listings, decompiled text and its limits, labels, the commands, and the versions (FR-083)
+- [x] T123 [P] Add `scripts/BuildPascalFixtures.ps1` and the Pascal disks to `docs/testing.md` and to the fetch rules in `.github/copilot-instructions.md`
+- [x] T124 Run quickstart.md from start to finish, on the Apple II and the Apple ///, and correct it where it differs from what was built. On screen, also compile a program with a listing inside the emulator and check that its source appears with no step outside the emulator (SC-003), and run the Pascal tour both ways, checking each card's anchor and text (US10)
+- [x] T125 Run `/speckit-converge`, then update `CHANGELOG.md` and `README.md` last
 - [ ] T126 Get the owner's approval of every string in contracts/user-facing.md and every walkthrough card, and remove the unapproved marks
 - [ ] T127 Run `scripts/CheckStyle.ps1 -Mode Tree`, then `scripts\RunJob.ps1 gate`, before the merge. Before it, build this branch's base in Release and compare `MachineRunCostTests` with it (SC-005, within 1%; R-002 has why phase 3 could not)
 

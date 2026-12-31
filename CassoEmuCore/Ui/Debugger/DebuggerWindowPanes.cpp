@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/PascalSourcePlaces.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
@@ -1186,6 +1187,39 @@ Word DebuggerWindow::GetCursorAddress() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GetPascalCursor
+//
+//  The p-code of the Pascal line that has the keyboard, or of the P-code pane's
+//  selected instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugAddress> DebuggerWindow::GetPascalCursor()
+{
+    if (m_latest.Get() == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        const SourceDocumentPane  & document = m_sources->GetDocument (slot);
+
+        if (document.GetView() != nullptr && GetFocused() == document.GetView())
+        {
+            return PascalSourcePlaces::FindAddress (*m_latest.Get(), document.GetModel().GetFileId(), document.GetModel().GetFocusLine());
+        }
+    }
+
+    return static_cast<PCodePane *> (FindPane (DebuggerLayout::kPCode))->GetFocusAddress (GetFocused());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::ToggleBookmarkAtCursor
 //
 //  Ctrl+K, K (FR-189): a bookmark on the selected line is removed, and one
@@ -1195,13 +1229,16 @@ Word DebuggerWindow::GetCursorAddress() const
 
 void DebuggerWindow::ToggleBookmarkAtCursor()
 {
-    Word  at       = GetCursorAddress();
-    auto  bookmark = std::ranges::find_if (m_latest.Get()->bookmarks, [at] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at; });
+    std::optional<DebugAddress>  pascalAt = GetPascalCursor();
+    std::string                  space    = pascalAt.has_value() ? pascalAt->GetWord() : std::string();
+    Word                         at       = pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress();
+    auto                         isHere   = [at, &space] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at && (space.empty() || each.space.GetWord() == space); };
+    auto                         bookmark = std::ranges::find_if (m_latest.Get()->bookmarks, isHere);
 
 
 
     RunAction (bookmark != m_latest.Get()->bookmarks.end() ? WatchActions::GetClearBookmark (bookmark->id, GetMode())
-                                                       : WatchActions::GetAddBookmark (at, GetMode()));
+                                                       : DebuggerActions::InSpace (WatchActions::GetAddBookmark (at, GetMode()), space, GetMode()));
 }
 
 
@@ -1219,13 +1256,14 @@ void DebuggerWindow::ToggleBookmarkAtCursor()
 
 void DebuggerWindow::GoToBookmark (bool isBackward)
 {
-    std::optional<Word>  next = BookmarksPane::GetNext (m_latest.Get()->bookmarks, GetCursorAddress(), isBackward);
+    std::optional<DebugAddress>  pascalAt = GetPascalCursor();
+    std::optional<Word>          next     = BookmarksPane::GetNext (m_latest.Get()->bookmarks, pascalAt.has_value() ? pascalAt->GetAddress() : GetCursorAddress(), isBackward);
 
 
 
     if (next.has_value())
     {
-        ShowCode (*next);
+        BookmarksPane::GoTo (m_latest.Get(), *this, *std::ranges::find (m_latest.Get()->bookmarks, *next, &DebuggerViewSnapshot::WatchLine::address));
     }
 }
 

@@ -425,6 +425,19 @@ The disks are fetched on demand by `scripts/FetchStockDisks.ps1`, which
 `-Scenario` runs first, so the whole cost is one command and about nine
 seconds in Release.
 
+The Pascal cases (`Pascal*Tests.cpp`) boot Apple Pascal 1.0, 1.1, 1.2, and 1.3,
+and Apple /// Pascal 1.0, 1.1, and 1.2, and run the programs in
+`UnitTest/Fixtures/Debugger/Pascal/`. Each program there is checked in as its
+source, and as the listing, the code file, and the expected decompiled text for
+each version, so no test runs a compiler. `FetchStockDisks.ps1` downloads the
+system disks, and the Wizardry disks that the decompiler is checked with. After
+a change to a program's source, rebuild the fixtures with
+`scripts/BuildPascalFixtures.ps1`, which compiles them with each version in a
+headless Casso. After a change to the decompiler's text, run it with
+`-RoundTrip`. It compiles the decompiled text with the version that compiled the
+original, compares the p-code, and writes the text that passes to
+`<program>.expected.pas`.
+
 The Uthernet II cases (`UthernetSoftwareTests.cpp`) boot third-party network
 software, IP65's disk and Contiki's third disk, which
 `scripts/FetchNetworkDisks.ps1` fetches from the projects' GitHub releases into

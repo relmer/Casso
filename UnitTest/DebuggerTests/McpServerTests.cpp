@@ -547,6 +547,44 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (PascalToolsBuildTheirCommandLines)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines    = rig.directory.instances[100].lines;
+            std::vector<std::string>     expected = { "PASCAL", "PASCAL SEGMENTS", "PASCAL REGISTERS", "PASCAL STACK", "PASCAL VARIABLES", "PASCAL VARIABLES 2", "PASCAL PCODE",
+                                                      "PASCAL PCODE 1 3", "PASCAL DECOMPILE 0 2", "PASCAL LABEL", "PASCAL STEP line", "P 1", "T 2",
+                                                      "BP PASCAL LOOPS.LST:14 IF TOTAL > 3" };
+
+
+
+            (void) rig.Call ("pascal",         "{}");
+            (void) rig.Call ("pascal",         R"({"show":"segments"})");
+            (void) rig.Call ("pascal",         R"({"show":"registers"})");
+            (void) rig.Call ("pascal",         R"({"show":"stack"})");
+            (void) rig.Call ("pascal",         R"({"show":"variables"})");
+            (void) rig.Call ("pascal",         R"({"show":"variables","frame":2})");
+            (void) rig.Call ("pascal",         R"({"show":"pcode"})");
+            (void) rig.Call ("pascal",         R"({"show":"pcode","segment":1,"procedure":3})");
+            (void) rig.Call ("pascal",         R"({"show":"decompile","segment":0,"procedure":2})");
+            (void) rig.Call ("pascal",         R"({"show":"labels"})");
+            (void) rig.Call ("step",           R"({"kind":"over","unit":"line"})");
+            (void) rig.Call ("step",           R"({"count":2})");
+            (void) rig.Call ("set_breakpoint", R"({"location":"PASCAL LOOPS.LST:14","condition":"TOTAL > 3"})");
+
+            Assert::AreEqual (expected.size(), lines.size());
+
+            for (size_t i = 0; i < expected.size(); i++)
+            {
+                Assert::AreEqual (expected[i], lines[i]);
+            }
+
+            Assert::IsTrue   (IsError (rig.Call ("pascal", R"({"show":"source"})")));
+            Assert::IsTrue   (IsError (rig.Call ("pascal", R"({"show":"pcode","segment":1})")));
+            Assert::IsTrue   (IsError (rig.Call ("step",   R"({"unit":"statement"})")));
+            Assert::AreEqual (expected.size(), lines.size(), L"a wrong argument doesn't run a line");
+        }
+
+
         //  A count of 10 is 0A, which a parser cannot read as the A register,
         //  and a breakpoint's id is decimal, as BPC reads it.
         TEST_METHOD (ACountOrAnIdIsNeverABareLetter)

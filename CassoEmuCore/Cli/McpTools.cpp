@@ -53,8 +53,8 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "pause", "Pause the machine.",
       R"({"type":"object","properties":{}})", &McpTools::Pause },
 
-    { "step", "Step into, over or out of instructions.",
-      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"}}})", &McpTools::Step },
+    { "step", "Step into, over or out of instructions, or in an Apple Pascal program, of p-code instructions or lines.",
+      R"({"type":"object","properties":{"kind":{"type":"string","enum":["into","over","out"]},"count":{"type":"integer"},"unit":{"type":"string","enum":["6502","pcode","line"],"description":"What a step is in an Apple Pascal program: a 6502 instruction, a p-code instruction, or a line of Pascal. It stays set for later steps, in the debugger's window too. The default is the unit that is set."}}})", &McpTools::Step },
 
     { "registers", "Show the CPU registers and flags, and on the Apple /// the environment (E), bank (B) and zero page (Z) registers.",
       R"({"type":"object","properties":{}})", &McpTools::Registers },
@@ -74,8 +74,11 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "trace", "Read entries of the instruction trace as fields: each instruction's cycle count, address, bytes, text, registers before it, memory access and interrupt. With neither first nor from_cycle, the newest entries. The structured result has them as data.entries, oldest first, with data.first, data.total and data.next, the index to pass as first for the entries after them, or null at the newest. The command tool turns the trace on with HISTORY ON.",
       R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
 
+    { "pascal", "Show the Apple Pascal program the machine is stopped in. where: the interpreter's version and the current segment, procedure, offset, and line. segments: the segments in memory. registers and stack: the p-machine's. variables: those of a procedure on the call stack. pcode and decompile: a procedure's p-code, or the Pascal that Casso makes from it. labels: the identifiers given to decompiled procedures and variables. The command tool runs the other PASCAL commands; HELP PASCAL lists them.",
+      R"({"type":"object","properties":{"show":{"type":"string","enum":["where","segments","registers","stack","variables","pcode","decompile","labels"],"description":"where by default"},"frame":{"type":"integer","minimum":0,"description":"For variables: which procedure on the call stack, 0 for the innermost, which is the default"},"segment":{"type":"integer","minimum":0,"description":"For pcode and decompile, with procedure; the running procedure by default"},"procedure":{"type":"integer","minimum":1}}})", &McpTools::Pascal },
+
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
-      R"({"type":"object","properties":{"location":{"type":"string","description":"An address, a symbol or file:line; on the Apple ///, BANK2:3000, SYSTEM:A000 or ROM:F000 stops in that bank only"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
+      R"({"type":"object","properties":{"location":{"type":"string","description":"An address, a symbol or file:line; on the Apple ///, BANK2:3000, SYSTEM:A000 or ROM:F000 stops in that bank only; in an Apple Pascal program, PASCAL file:line or PASCAL segment.procedure+offset"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
     { "breakpoint_messages", "List the last messages logging breakpoints (BPLOG) wrote at their hits, oldest first. The structured result has them as data.messages.",
       R"({"type":"object","properties":{"count":{"type":"integer","description":"Messages; 20 by default, at most 1000"}}})", &McpTools::BreakpointMessages },
@@ -1031,6 +1034,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
 {
     std::string  kind  = GetString (arguments, "kind", "into");
     int          count = std::max (1, GetInt (arguments, "count", 1));
+    std::string  unit  = GetString (arguments, "unit");
     std::string  verb  = (kind == "over") ? "P" : (kind == "out") ? "RTS" : (kind == "into") ? "T" : "";
 
 
@@ -1039,6 +1043,24 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
     {
         result.Fail ("step's kind is into, over or out.");
         return;
+    }
+
+    if (!unit.empty() && unit != "6502" && unit != "pcode" && unit != "line")
+    {
+        result.Fail ("step's unit is 6502, pcode or line.");
+        return;
+    }
+
+    if (!unit.empty())
+    {
+        RunLine ("PASCAL STEP " + unit, result);
+
+        if (result.isError)
+        {
+            return;
+        }
+
+        result = McpToolResult();
     }
 
     RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
@@ -1362,6 +1384,60 @@ std::string McpTools::GetTraceSummary (const std::optional<JsonValue> & data)
 
     return std::format ("Entries {} to {} of {}. {}", first, first + entries->GetArraySize() - 1, total,
                         TryGetCount (*data, "next", next) ? std::format ("For the ones after them, pass first {}.", next) : std::string ("The last one is the newest."));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::Pascal
+//
+//  The PASCAL command for a part of a stopped Pascal program.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::Pascal (const JsonValue & arguments, McpToolResult & result)
+{
+    static constexpr std::pair<const char *, const char *>  kCommands[] =
+    {
+        { "where",     "PASCAL"           }, { "segments",  "PASCAL SEGMENTS"  }, { "registers", "PASCAL REGISTERS" }, { "stack",  "PASCAL STACK" },
+        { "variables", "PASCAL VARIABLES" }, { "pcode",     "PASCAL PCODE"     }, { "decompile", "PASCAL DECOMPILE" }, { "labels", "PASCAL LABEL" },
+    };
+    std::string  show      = GetString (arguments, "show", "where");
+    int          frame     = GetInt    (arguments, "frame",     0);
+    int          segment   = GetInt    (arguments, "segment",   -1);
+    int          procedure = GetInt    (arguments, "procedure", 0);
+    auto         found     = std::ranges::find_if (kCommands, [&show] (const auto & each) { return show == each.first; });
+    std::string  line;
+
+
+
+    if (found == std::end (kCommands))
+    {
+        result.Fail ("pascal shows where, segments, registers, stack, variables, pcode, decompile, or labels.");
+        return;
+    }
+
+    if ((segment >= 0) != (procedure > 0))
+    {
+        result.Fail ("pascal takes a segment and a procedure together.");
+        return;
+    }
+
+    line = found->second;
+
+    if (show == "variables" && frame > 0)
+    {
+        line += std::format (" {}", frame);
+    }
+    else if ((show == "pcode" || show == "decompile") && procedure > 0)
+    {
+        line += std::format (" {} {}", segment, procedure);
+    }
+
+    RunLine (line, result);
 }
 
 

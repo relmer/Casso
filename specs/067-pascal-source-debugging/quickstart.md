@@ -43,16 +43,27 @@ fails with the fetch script in its message.
 
 ## On screen
 
-1. Boot Apple Pascal 1.3, run the sample program, and open the debugger.
-2. Load the sample's listing. Set a breakpoint on a line in a loop and run:
-   the Source pane stops there, Locals shows the loop variable.
+1. Boot Apple Pascal 1.3 with the debugger open. Compile the sample program in
+   the emulator, with `(*$S+,L+*)` as its first line, set
+   `BP PASCAL TOUR.3+0` in the console, and run it. The listing opens with no
+   step outside the emulator, and an infobar has its name.
+2. Click in the margin of a line in a loop and run: the source pane stops there,
+   and Locals has the procedure's variables.
 3. Step by source line, by p-code instruction, and by 6502 instruction.
-4. Remove the listing: the Source pane shows decompiled Pascal at the same
-   place. Label a procedure and a variable; the text updates.
+4. Choose "Show decompiled Pascal" on a line's menu: the decompiled program opens
+   at the same place. A program with a listing has nothing to label, so remove
+   the listing's disk, or use the program of step 5, to label a procedure and a
+   variable. The text, the call stack, and the replies have the label.
 5. Boot a commercial Pascal program, pause, and read its decompiled text.
-   The Pascal tour opens at the first stop.
-6. Repeat steps 1 to 4 on the Apple ///.
-7. Tab through every new pane and dialog.
+6. Open Help > Walkthroughs > Debugging Pascal with a Pascal program stopped,
+   then with a DOS 3.3 disk in the drive. Each card is at its pane, first with the
+   program's values and then with the sample's. The walkthrough opens by itself
+   at the first stop in a Pascal program, unless the user or the computer's
+   policy has walkthroughs turned off.
+7. Choose View > Profiler, then "Pascal procedures".
+8. Repeat steps 1 to 4 on the Apple ///, with a SOS disk for the program.
+9. Tab through every new pane and dialog, and through a code file's preview and
+   "Copy to folder with options" in Casso Explorer.
 
 See [contracts/user-facing.md](contracts/user-facing.md) for the text and
 commands, and [data-model.md](data-model.md) for the entities.

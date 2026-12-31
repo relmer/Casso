@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/PascalSourcePlaces.h"
 
+#include "Debugger/Pascal/PascalAddress.h"
 #include "Debugger/Pascal/PascalSources.h"
 
 
@@ -126,6 +127,115 @@ std::optional<PascalSourcePlaces::Line> PascalSourcePlaces::FindOtherView (const
     }
 
     return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSourcePlaces::FindAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugAddress> PascalSourcePlaces::FindAddress (const DebuggerViewSnapshot & snapshot, int file, int line)
+{
+    std::optional<PascalPosition>  position = FindCode (snapshot, file, line);
+
+
+
+    return position.has_value() ? FindAddress (snapshot, *position) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSourcePlaces::FindAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugAddress> PascalSourcePlaces::FindAddress (const DebuggerViewSnapshot & snapshot, const PascalPosition & position)
+{
+    const PascalSegmentView    * segment   = (snapshot.pascalView != nullptr) ? snapshot.pascalView->FindSegment (position.segment) : nullptr;
+    const PascalCodeProcedure  * procedure = nullptr;
+
+
+
+    if (segment == nullptr || segment->code->hash != position.segmentHash)
+    {
+        return std::nullopt;
+    }
+
+    procedure = segment->code->FindProcedure (position.procedure);
+
+    if (procedure == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    return PascalAddress::GetDebugAddress ((PCodeAddress) (segment->first + procedure->enter + (size_t) position.offset));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalSourcePlaces::FindLinesAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<PascalSourcePlaces::Line> PascalSourcePlaces::FindLinesAt (const DebuggerViewSnapshot & snapshot, const DebugAddress & address)
+{
+    static constexpr int             kFirst = DebuggerViewSnapshot::SourceState::kFirstPascalFileId;
+    uint32_t                         place  = PascalAddress::GetPlace (address);
+    std::optional<PascalPosition>    position;
+    std::vector<Line>                lines;
+
+
+
+    if (snapshot.pascalView == nullptr || !snapshot.source.has_value() || snapshot.source->pascalSources == nullptr)
+    {
+        return lines;
+    }
+
+    for (const PascalSegmentView & segment : snapshot.pascalView->segments)
+    {
+        uint32_t  first = PascalAddress::GetPlace (segment.first);
+
+
+
+        for (const PascalCodeProcedure & procedure : segment.code->procedures)
+        {
+            if (!procedure.isAssembly && place >= first + procedure.enter && place < first + procedure.end)
+            {
+                position = PascalPosition { segment.code->hash, segment.number, procedure.number, (int) (place - first - procedure.enter) };
+            }
+        }
+    }
+
+    if (!position.has_value())
+    {
+        return lines;
+    }
+
+    for (const std::shared_ptr<const PascalSource> & source : *snapshot.source->pascalSources)
+    {
+        const PascalLineRange  * range = source->map.Find (*position);
+
+        if (range != nullptr)
+        {
+            lines.push_back ({ kFirst + source->id, range->line, source->IsDecompiled() });
+        }
+    }
+
+    std::ranges::stable_sort (lines, {}, &Line::isDecompiled);
+    return lines;
 }
 
 

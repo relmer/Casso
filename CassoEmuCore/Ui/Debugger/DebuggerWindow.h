@@ -992,9 +992,10 @@ private:
     void                  ToggleSourceLineNumbers () override;
     bool                  RunKeyAction            (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
-    Word                 GetCursorAddress       () const;
-    void                 ToggleBookmarkAtCursor ();
-    void                 GoToBookmark           (bool isBackward);
+    Word                         GetCursorAddress       () const;
+    void                         ToggleBookmarkAtCursor ();
+    std::optional<DebugAddress>  GetPascalCursor        ();
+    void                         GoToBookmark           (bool isBackward);
 
     void                 ShowBasicLine          (Word line) override;
     void                 ShowProfile            (uint64_t first, uint64_t last) override;

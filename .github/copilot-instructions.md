@@ -923,8 +923,10 @@ the pre-merge gate.
 - **The disks it needs are fetched for you.** `-Scenario` runs
   `scripts/FetchStockDisks.ps1` first, which downloads the DOS 3.3 System
   Master and ProDOS Users Disk only when this machine has neither a copy under
-  `Disks/Apple/` nor one in the emulator's cache, and the Kermit-65 disk into
-  `Disks/ThirdParty/` when it is not there. All are gitignored. A fetch
+  `Disks/Apple/` nor one in the emulator's cache, the Kermit-65 disk into
+  `Disks/ThirdParty/` when it is not there, and the disks of every Apple Pascal
+  and Apple /// Pascal version, and the Wizardry disks, into
+  `Downloads\Casso\TestDisks`. None is ever committed. A fetch
   that cannot supply a missing disk stops the run rather than letting it
   proceed half-armed.
 - **If a required suite could not run, state that in the summary rather than
@@ -1134,6 +1136,12 @@ in conversation.
   SHA-256 before extracting, and installs it under `%LOCALAPPDATA%\Programs`,
   outside the tree. The SDK is a compiler that rebuilds the C debugging
   fixtures from their checked-in sources. It is never committed.
+
+- **`scripts/BuildPascalFixtures.ps1` downloads nothing.** It runs Apple's
+  compilers from the disks that `FetchStockDisks.ps1` downloaded, inside a
+  headless Casso, so no host executable is involved. The listings and code files
+  it writes are compiled from sources in this repository and are checked in.
+  Apple's disks are not.
 
 ## Tone & Personality
 

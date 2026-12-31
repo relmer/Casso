@@ -33,6 +33,7 @@ public:
         std::vector<DebugMountedDisk>     disks;
         std::vector<PascalLoadedSegment>  segments;
         int                               known = 0;
+        int                               os    = 0;
 
 
 
@@ -52,10 +53,11 @@ public:
             Logger::WriteMessage (std::format ("{} segment {} at {:04X} from {}\n", system.GetText(), segment.code.number, segment.last,
                                                (file != nullptr) ? file->GetId().file : "?").c_str());
             known += (file != nullptr && file->GetId().file == "SYSTEM.STARTUP") ? 1 : 0;
+            os    += (file != nullptr && file->GetId().file == "SYSTEM.PASCAL")  ? 1 : 0;
         }
 
         Assert::AreEqual (1, known, L"the program's segment is matched to its file");
-        Assert::IsTrue   (segments.size() > 1, L"the operating system's segments are loaded too");
+        Assert::IsTrue   (os > 0, L"the operating system's segments are matched to its file");
     }
 
     TEST_METHOD (TheRunningProgramIsFoundOnPascal10)     { CheckProgramIsFound (s_kPascalSystems[0]); }

@@ -121,6 +121,29 @@ namespace DebuggerTests
             Assert::IsTrue (window.MakeSnapshot (rig.session)->breakpoints.empty(), L"the second one clears it");
         }
 
+        TEST_METHOD (A_breakpoint_on_a_variable_is_not_on_an_instruction)
+        {
+            PascalSessionRig  rig;
+            PascalPaneWindow  window;
+            auto              snapshot = window.MakeSnapshot (rig.session);
+
+
+
+            window.OnCreate();
+            window.Show (snapshot);
+            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
+            (void) window.RunActions (rig.session);
+            snapshot = window.MakeSnapshot (rig.session);
+
+            snapshot->breakpoints[0].info.kind             = BreakpointKind::PascalChange;
+            snapshot->breakpoints[0].info.pascalSpec->kind = PascalBreakSpec::Kind::Change;
+            window.Show (snapshot);
+            window.GetPCode()->ToggleBreakpoint (window.GetPCode()->GetMarkedRow());
+
+            (void) window.RunActions (rig.session);
+            Assert::IsFalse (window.MakeSnapshot (rig.session)->breakpoints.empty(), L"the instruction has no breakpoint to clear");
+        }
+
         TEST_METHOD (The_registers_and_the_stack_have_the_views_values)
         {
             PascalSessionRig                   rig;
