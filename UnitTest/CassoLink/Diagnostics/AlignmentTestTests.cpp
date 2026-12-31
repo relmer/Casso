@@ -114,7 +114,7 @@ public:
         Assert::AreEqual (0.0, GetFinding (result, AlignFindingKind::Centering).quarterSteps, kTolerance, L"the estimate");
         Assert::IsTrue (AlignmentTest::GetWorstLevel (result) == AlignLevel::Green, L"all green");
         Assert::AreEqual (std::string ("Head is centered"), AlignmentTest::GetFindingText (GetFinding (result, AlignFindingKind::Centering)));
-        Assert::AreEqual (std::string ("Alignment is good"), AlignmentTest::GetSummaryText (result));
+        Assert::AreEqual (std::string ("Alignment is good. Head stops 0.00 quarter tracks apart moving inward and outward (limit 0.5)"), AlignmentTest::GetSummaryText (result));
     }
 
 

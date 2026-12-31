@@ -154,15 +154,13 @@ HRESULT DriveCheckReasons::GetVerify (const DiagnosticReport & report, DriveChec
     HRESULT                    hr      = S_OK;
     std::vector<VerifySector>  sectors;
     VerifyTotals               totals;
-    std::set<int>              failed;
-    std::set<int>              retried;
+    std::set<int>              tracks;
     int                        failing = 0;
-    int                        earlier = 0;
     std::wstring               where;
 
 
 
-    hr = TrackVerifyTest::DecodeSectors (report.results, sectors);
+    hr = TrackVerifyTest::DecodeLatest (report.results, sectors);
     CHR (hr);
 
     TrackVerifyTest::ComputeTotals (sectors, totals);
@@ -173,19 +171,13 @@ HRESULT DriveCheckReasons::GetVerify (const DiagnosticReport & report, DriveChec
 
     for (const VerifySector & sector : sectors)
     {
-        if (sector.result != VerifyResult::Pass && sector.result != VerifyResult::NotTested)
+        if (TrackVerifyTest::HasFailure (sector))
         {
-            failed.insert (sector.track);
-        }
-
-        if (sector.failures > 0)
-        {
-            retried.insert (sector.track);
-            earlier++;
+            tracks.insert (sector.track);
         }
     }
 
-    where = ReadTestVerdict::GetTracksText (failing > 0 ? std::vector<int> (failed.begin(), failed.end()) : std::vector<int> (retried.begin(), retried.end()));
+    where = ReadTestVerdict::GetTracksText (std::vector<int> (tracks.begin(), tracks.end()));
 
     if (!where.empty())
     {
@@ -194,12 +186,12 @@ HRESULT DriveCheckReasons::GetVerify (const DiagnosticReport & report, DriveChec
 
     if (failing > 0)
     {
-        outReason.summary  = std::format (L"{} of {} sectors failed, on {}.", failing, totals.sectorsTested, where);
+        outReason.summary  = std::format (L"{} of {} sectors failed, on {}.", totals.sectorsFailed, totals.sectorsTested, where);
         outReason.nextStep = kOtherDisk;
     }
-    else if (earlier > 0)
+    else if (totals.sectorsFailed > 0)
     {
-        outReason.summary  = std::format (L"{} {} on one pass and passed on a later one, on {}.", earlier, earlier == 1 ? L"sector failed" : L"sectors failed", where);
+        outReason.summary  = std::format (L"{} {} on one pass and passed on a later one, on {}.", totals.sectorsFailed, totals.sectorsFailed == 1 ? L"sector failed" : L"sectors failed", where);
         outReason.nextStep = kOtherDisk;
     }
     else
@@ -279,7 +271,11 @@ std::wstring DriveCheckReasons::GetOtherAlignmentText (const AlignmentResult & r
 
     for (const AlignFinding & finding : result.findings)
     {
-        if (finding.kind != AlignFindingKind::Centering && finding.level != AlignLevel::Green)
+        bool  isShown = finding.level != AlignLevel::Green || (finding.kind == AlignFindingKind::Repeatability && finding.isMeasured);
+
+
+
+        if (finding.kind != AlignFindingKind::Centering && isShown)
         {
             lines.push_back (GetFindingText (finding));
         }
@@ -297,7 +293,7 @@ std::wstring DriveCheckReasons::GetOtherAlignmentText (const AlignmentResult & r
 //  DriveCheckReasons::GetFindingText
 //
 //
-//  A finding that isn't good, with the limit it passed.
+//  A finding with its limit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -314,7 +310,7 @@ std::wstring DriveCheckReasons::GetFindingText (const AlignFinding & finding)
     }
     else if (finding.isMeasured && finding.kind == AlignFindingKind::Repeatability)
     {
-        text = std::format (L"The head stops in a different place when it moves inward than when it moves outward, about {:.1f} quarter tracks apart. The limit is {:.1f}.", offset, AlignmentTest::kRepeatLimit);
+        text = std::format (L"The head stops {:.2f} quarter tracks apart when it moves inward and when it moves outward. The limit is {:.1f}.", offset, AlignmentTest::kRepeatLimit);
     }
 
     return text;

@@ -658,7 +658,8 @@ std::vector<DriveSuiteRun::StepView> DriveSuiteRun::GetSteps() const
 //  DriveSuiteRun::GetDetailText
 //
 //  A step's result in a few words: the mean speed, the stepper test's
-//  findings once it ends, or the failing sectors of a pattern. A step with no
+//  findings once it ends, the sectors of a pattern that failed on any pass, or
+//  the alignment test's difference between the two directions. A step with no
 //  data yet, the disk check, and the leave step have none.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -670,7 +671,7 @@ std::wstring DriveSuiteRun::GetDetailText (size_t step) const
     VerifyTotals                totals;
     std::vector<StepFinding>    findings;
     std::wstring                text;
-    int                         failing = 0;
+    double                      apart   = 0.0;
 
 
 
@@ -699,8 +700,15 @@ std::wstring DriveSuiteRun::GetDetailText (size_t step) const
 
             if (totals.sectorsTested > 0)
             {
-                failing = totals.sectorsTested - totals.sectorsPassed;
-                text    = std::format (L"{} {} failed", failing, failing == 1 ? L"sector" : L"sectors");
+                text = std::format (L"{} {} failed", totals.sectorsFailed, totals.sectorsFailed == 1 ? L"sector" : L"sectors");
+            }
+
+            break;
+
+        case DriveSuiteStepKind::Alignment:
+            if (!model.IsActive() && AlignmentTest::IsUsable (model.GetAlignmentRun()) && AlignmentTest::TryGetRepeatability (model.GetAlignmentRun(), apart))
+            {
+                text = std::format (L"head stops {:.2f} quarter tracks apart", apart);
             }
 
             break;

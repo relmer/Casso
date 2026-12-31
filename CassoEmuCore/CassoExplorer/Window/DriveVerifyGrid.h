@@ -99,6 +99,7 @@ private:
     DxuiDpiScaler                                            m_scaler;
     std::array<VerifyResult, TrackVerifyTest::kSectorCount>  m_results     {};
     std::array<int, TrackVerifyTest::kSectorCount>           m_failures    {};
+    std::array<VerifyResult, TrackVerifyTest::kSectorCount>  m_failed      {};
     DriveCellTips                                            m_tips        { *this };
     int                                                      m_activeTrack = -1;
     bool                                                     m_isWriting   = false;

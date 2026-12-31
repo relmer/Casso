@@ -162,7 +162,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `{} {sector or sectors} failed on one pass and passed on a later one, on {tracks}.` | DriveCheckReason.cpp | awaiting approval |
 | `All {} sectors passed.` | DriveCheckReason.cpp | awaiting approval |
 | `The head is about {:.1f} quarter tracks too far {inward or outward}. The limit is {:.1f}.` | DriveCheckReason.cpp | awaiting approval |
-| `The head stops in a different place when it moves inward than when it moves outward, about {:.1f} quarter tracks apart. The limit is {:.1f}.` | DriveCheckReason.cpp | approved 2026-12-30 |
+| `The head stops {:.2f} quarter tracks apart when it moves inward and when it moves outward. The limit is {:.1f}.` | DriveCheckReason.cpp | awaiting approval |
 | ` 1 more problem was found.`, ` {} more problems were found.` | DriveCheckReason.cpp | approved 2026-12-30 |
 | `Run this test on another disk, to see whether the disk is the cause.` | DriveCheckReason.h | awaiting approval |
 | `Run this test on the same disk in another drive, to see whether the disk is the cause.` | DriveCheckReason.h | awaiting approval |
@@ -284,3 +284,15 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | Full suite help: `Last, you can insert a commercial disk for the alignment test, or skip that step.` and `The alignment test at the end needs a commercial disk without copy protection, and only reads it.` | DriveTestHelp.cpp | awaiting approval |
 | Tour: `At the end, insert a commercial disk for the alignment test, which verifies the drive.` | DriveTestWalkthrough.cpp | awaiting approval |
 | Full suite page: `At the end, you can insert a commercial disk for the alignment test.`, after the intro | DriveSuitePage.cpp | awaiting approval |
+
+## Failures after the next track is written, and the head's play
+
+| String | File | Status |
+|---|---|---|
+| `damaged by the next track's write ({failed read})`, `misread once after the next track was written ({failed read})`, and `failed after the next track was written` for an older run | DriveTestPageModel.cpp | awaiting approval |
+| `, on an earlier pass`, after a failure in the list of failed sectors | DriveTestPageModel.cpp | awaiting approval |
+| `Failed after the next track was written`, `Misread once after the next track was written`, rows of the exported report | HealthReport.cpp | awaiting approval |
+| `Head stops {:.2f} quarter tracks apart moving inward and outward (limit {:.1f})`, also after `Alignment is good. ` | AlignmentTest.cpp | awaiting approval |
+| `head stops {:.2f} quarter tracks apart`, the alignment step's result in a full suite | DriveSuiteRun.cpp | awaiting approval |
+| Read/write help: `The neighbor-track check also writes the next track and reads the first one again, to find a head that damages the track next to it. A sector that fails this check is read up to 2 more times. If one of those reads is correct, the result is a misread and not damage, but the sector is counted as bad.` | DriveTestHelp.cpp | awaiting approval |
+| Alignment help: `The two results are different when the head stops in a slightly different place from each direction.` and `The same limits apply to the distance between where the head stops moving inward and moving outward.` | DriveTestHelp.cpp | awaiting approval |

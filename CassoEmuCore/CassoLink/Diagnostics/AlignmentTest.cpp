@@ -715,7 +715,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
                 return "Stepper repeatability can't be measured on this disk";
             }
 
-            return (finding.level == AlignLevel::Green) ? std::string ("Stepper lands the same from both directions") : std::format ("Stepper lands about {:.1f} quarter tracks differently moving inward than moving outward", finding.quarterSteps);
+            return std::format ("Head stops {:.2f} quarter tracks apart moving inward and outward (limit {:.1f})", finding.quarterSteps, kRepeatLimit);
 
         case AlignFindingKind::TrackZero:
             switch (finding.level)
@@ -754,14 +754,16 @@ std::string AlignmentTest::GetUnusableText()
 //
 //  AlignmentTest::GetSummaryText
 //
-//  "Alignment is good" when every finding is green, the unusable text for a
-//  disk that couldn't be used, and otherwise each finding that isn't green.
+//  "Alignment is good" and the difference between the two directions when
+//  every finding is green, the unusable text for a disk that couldn't be used,
+//  and otherwise each finding that isn't green.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AlignmentTest::GetSummaryText (const AlignmentResult & result)
 {
-    std::string  summary;
+    const AlignFinding  & repeat  = result.findings[(size_t) AlignFindingKind::Repeatability];
+    std::string           summary;
 
 
 
@@ -778,7 +780,12 @@ std::string AlignmentTest::GetSummaryText (const AlignmentResult & result)
         }
     }
 
-    return summary.empty() ? std::string ("Alignment is good") : summary;
+    if (summary.empty())
+    {
+        summary = "Alignment is good" + (repeat.isMeasured ? ". " + GetFindingText (repeat) : std::string());
+    }
+
+    return summary;
 }
 
 

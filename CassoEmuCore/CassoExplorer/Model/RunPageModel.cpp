@@ -326,6 +326,7 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
 
     HRESULT                    hr          = S_OK;
     std::vector<std::wstring>  patterns    = DriveTestPageModel::GetPatternLabels();
+    std::vector<VerifySector>  latest;
     VerifyFindings             findings;
     size_t                     pattern     = 0;
     bool                       hasNeighbor = false;
@@ -347,8 +348,11 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
     hasNeighbor = (report.results[kOffsetPattern] & TrackVerifyTest::kNeighborCheckBit) != 0;
 
     section.optionsText  = L"Pattern: " + patterns[pattern] + (hasNeighbor ? L", neighboring tracks checked" : L"");
-    section.summaryText  = DriveTestPageModel::FormatVerifySummary (section.sectors);
-    section.failuresText = DriveTestPageModel::FormatFailureList (section.sectors);
+    hr = TrackVerifyTest::DecodeLatest (report.results, latest);
+    CHR (hr);
+
+    section.summaryText  = DriveTestPageModel::FormatVerifySummary (latest);
+    section.failuresText = DriveTestPageModel::FormatFailureList (latest);
 
     hr = TrackVerifyTest::DecodeSecondHalf (report.results, section.secondHalf, section.hasSecondHalf);
     CHR (hr);
@@ -357,6 +361,7 @@ void RunPageModel::FillVerify (const DiagnosticReport & report, RunSection & sec
 
     if (section.hasSecondHalf)
     {
+        TrackVerifyTest::SplitFailures (section.sectors, section.secondHalf);
         section.summaryText = DriveTestPageModel::JoinLines (section.summaryText, DriveTestPageModel::FormatHalvesSummary (section.sectors, section.secondHalf));
     }
 

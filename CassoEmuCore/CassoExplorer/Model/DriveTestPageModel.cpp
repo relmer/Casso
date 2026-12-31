@@ -1513,7 +1513,8 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
 
         if (TrackVerifyTest::IsFailure (sector->result))
         {
-            sector->failures = (std::min) (sector->failures + 1, TrackVerifyTest::kMaxFailureCount);
+            sector->failures     = (std::min) (sector->failures + 1, TrackVerifyTest::kMaxFailureCount);
+            sector->failedResult = sector->result;
         }
     }
 
@@ -1560,10 +1561,11 @@ void DriveTestPageModel::AddTrackReread (int pass, int track, const std::array<V
             continue;
         }
 
-        result                 = results[index];
-        m_halves[half][at]     = results[index];
-        m_sectors[at].result   = results[index];
-        m_sectors[at].failures = (std::min) (m_sectors[at].failures + 1, TrackVerifyTest::kMaxFailureCount);
+        result                     = results[index];
+        m_halves[half][at]         = results[index];
+        m_sectors[at].result       = results[index];
+        m_sectors[at].failures     = (std::min) (m_sectors[at].failures + 1, TrackVerifyTest::kMaxFailureCount);
+        m_sectors[at].failedResult = results[index];
     }
 }
 
@@ -1665,27 +1667,63 @@ int DriveTestPageModel::GetActiveTrack() const
 //
 //  DriveTestPageModel::GetResultText
 //
+//  A failure after the neighboring track was written has the kind of the
+//  failed read in parentheses. A run saved before the retries were added
+//  doesn't have it, so it can't be called damage.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
 {
+    VerifyResult  readError    = TrackVerifyTest::GetReadError (result);
+    bool          hasReadError = readError != VerifyResult::Pass;
     std::wstring  text;
 
 
 
-    switch (result)
+    switch (TrackVerifyTest::GetKind (result))
     {
-        case VerifyResult::Pass:               text = L"passed";                           break;
-        case VerifyResult::Missing:            text = L"missing";                          break;
-        case VerifyResult::BadAddressChecksum: text = L"bad address checksum";             break;
-        case VerifyResult::BadDataChecksum:    text = L"bad data checksum";                break;
-        case VerifyResult::NoDataField:        text = L"no data field";                    break;
-        case VerifyResult::DataMismatch:       text = L"data mismatch";                    break;
-        case VerifyResult::NeighborDamage:     text = L"damaged by the neighboring track"; break;
-        case VerifyResult::NotTested:          text = L"not tested";                       break;
+        case VerifyResult::Pass:               text = L"passed";                                                                                     break;
+        case VerifyResult::Missing:            text = L"missing";                                                                                    break;
+        case VerifyResult::BadAddressChecksum: text = L"bad address checksum";                                                                       break;
+        case VerifyResult::BadDataChecksum:    text = L"bad data checksum";                                                                          break;
+        case VerifyResult::NoDataField:        text = L"no data field";                                                                              break;
+        case VerifyResult::DataMismatch:       text = L"data mismatch";                                                                              break;
+        case VerifyResult::NeighborDamage:     text = hasReadError ? L"damaged by the next track's write" : L"failed after the next track was written"; break;
+        case VerifyResult::NeighborMisread:    text = L"misread once after the next track was written";                                              break;
+        case VerifyResult::NotTested:          text = L"not tested";                                                                                 break;
+    }
+
+    if (hasReadError)
+    {
+        text += L" (" + GetResultText (readError) + L")";
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::FormatFailure
+//
+//  A failed sector's line. One that passed on a later pass has the failure
+//  and that it was on an earlier pass.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatFailure (const VerifySector & sector)
+{
+    bool          isFailing = TrackVerifyTest::IsFailure (sector.result);
+    bool          isKnown   = isFailing || TrackVerifyTest::IsFailure (sector.failedResult);
+    std::wstring  text      = isKnown ? GetResultText (isFailing ? sector.result : sector.failedResult) : std::wstring (L"failed");
+
+
+
+    return std::format (L"Track {}, sector {}: {}{}", sector.track, sector.sector, text, isFailing ? L"" : L", on an earlier pass");
 }
 
 
@@ -1793,7 +1831,8 @@ std::wstring DriveTestPageModel::JoinLines (const std::wstring & first, const st
 //
 //  DriveTestPageModel::FormatVerifySummary
 //
-//  Empty until a sector is tested.
+//  A sector that failed on any pass isn't counted as passed. Empty until a
+//  sector is tested.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1810,7 +1849,7 @@ std::wstring DriveTestPageModel::FormatVerifySummary (const std::vector<VerifySe
         return std::wstring();
     }
 
-    return std::format (L"{} of {} sectors passed. {} {} across all passes.", totals.sectorsPassed, totals.sectorsTested, totals.totalFailures, totals.totalFailures == 1 ? L"failure" : L"failures");
+    return std::format (L"{} of {} sectors passed. {} {} across all passes.", totals.sectorsTested - totals.sectorsFailed, totals.sectorsTested, totals.totalFailures, totals.totalFailures == 1 ? L"failure" : L"failures");
 }
 
 
@@ -1821,7 +1860,7 @@ std::wstring DriveTestPageModel::FormatVerifySummary (const std::vector<VerifySe
 //
 //  DriveTestPageModel::GetFailureListText
 //
-//  A line for each sector whose latest result failed, by track then sector.
+//  A line for each sector that failed on any pass, by track then sector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1838,7 +1877,7 @@ std::wstring DriveTestPageModel::GetFailureListText() const
 //
 //  DriveTestPageModel::FormatFailureList
 //
-//  A line for each sector whose latest result failed, by track then sector.
+//  A line for each sector that failed on any pass, by track then sector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1852,7 +1891,7 @@ std::wstring DriveTestPageModel::FormatFailureList (const std::vector<VerifySect
 
     for (const VerifySector & sector : sectors)
     {
-        if (!TrackVerifyTest::IsFailure (sector.result))
+        if (!TrackVerifyTest::HasFailure (sector))
         {
             continue;
         }
@@ -1868,7 +1907,7 @@ std::wstring DriveTestPageModel::FormatFailureList (const std::vector<VerifySect
             text += L"\n";
         }
 
-        text += std::format (L"Track {}, sector {}: {}", sector.track, sector.sector, GetResultText (sector.result));
+        text += FormatFailure (sector);
         listed++;
     }
 
@@ -2852,7 +2891,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
 
     if (kept == &m_verifyArea)
     {
-        hr = TrackVerifyTest::DecodeSectors (area, sectors);
+        hr = TrackVerifyTest::DecodeLatest (area, sectors);
         CHR (hr);
 
         m_sectors = std::move (sectors);

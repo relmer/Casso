@@ -889,7 +889,7 @@ public:
 
         AssertHas (html, "<h2>Alignment test</h2>");
         AssertHas (html, "<tr><th>Centering</th><td><span class=\"badge good\">Good</span> Head is centered</td></tr>");
-        AssertHas (html, "<tr><th>Repeatability</th><td><span class=\"badge good\">Good</span> Stepper lands the same from both directions</td></tr>");
+        AssertHas (html, "<tr><th>Repeatability</th><td><span class=\"badge good\">Good</span> Head stops 0.00 quarter tracks apart moving inward and outward (limit 0.5)</td></tr>");
         AssertHas (html, "<tr><th>Track 0</th><td><span class=\"badge good\">Good</span> Track 0 reads the same every time</td></tr>");
         Assert::AreEqual<size_t> (1, Count (html, "aria-label=\"Head position error by track\""));
 

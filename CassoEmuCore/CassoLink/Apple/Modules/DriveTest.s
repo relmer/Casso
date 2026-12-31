@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 7    ; drive test, version 7
+        .byte 'C', 'M', 6, 8    ; drive test, version 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -88,6 +88,8 @@ VPHWRITE   = 0                  ; CMDDTPHASE's phases: a track's write starts
 VPHREAD    = 1                  ; its read
 VPHNBR     = 2                  ; the neighbor-track check's reread
 VPHDATA    = 3                  ; and a VFDATA pass's request for a sector
+VNTRIES    = 2                  ; the neighbor-track check's retries
+VNPASSED   = $80                ; vnerr's bit for a sector that a retry read
 
         .include "DiagCommon.s"
 
@@ -423,7 +425,8 @@ dsndone: rts
 ; (vread), and each sector's result stored (vclass, vstore): 0 pass, 1 no
 ; address field, 2 a bad address checksum, 3 a bad data checksum, 4 data
 ; that differs from the pattern, 5 neighbor damage, 6 no data field after the
-; address field. Each failure adds 1 to the sector's count, up to 255. For a request whose pass
+; address field, 7 misread after the neighbor's write. 5 and 7 have the kind
+; of read failure in bits 4 to 6 (vnbrchk). Each failure adds 1 to the sector's count, up to 255. For a request whose pass
 ; is 2 or more, after a verify, the results area's data is copied across
 ; dtbegin, so the counts are added to and the other half's results remain.
 ; CMDDTTRACK goes out after each track: the track, its 16 results, then the
@@ -451,7 +454,8 @@ dsndone: rts
 ;
 ; The pattern byte's bit 7 turns on the neighbor-track check: after track N
 ; is read, N + 1 is written, and N is read again. A sector that passed the
-; first read and fails the second is result 5. A VFDATA pass has no
+; first read and fails the second is read again, and is result 5 or 7
+; (vnbrchk). A VFDATA pass has no
 ; neighbor-track check. Its bit 6 is read only: no write protection check,
 ; no write, and no comparison with the pattern, so the sectors on the disk
 ; are classified as missing, bad address checksum, bad data checksum, no
@@ -589,36 +593,7 @@ dvread: lda #VPHREAD
         lda vtrack
         cmp vlast
         bcs dvstore
-        ldx #15
-dvsave: lda vres,x
-        sta vfirst,x
-        dex
-        bpl dvsave
-        lda #VPHWRITE
-        ldx vtrack
-        inx
-        jsr vphase
-        lda vtrack
-        clc
-        adc #1
-        jsr vwrtrk
-        lda #VPHNBR
-        ldx vtrack
-        jsr vphase
-        lda vtrack
-        jsr vstep
-        lda vtrack
-        jsr vread
-        jsr vclass
-        ldx #15
-dvmerge: lda vfirst,x
-        bne dvfirst             ; the first read's failure is the result
-        lda vres,x
-        beq dvmnext
-        lda #5                  ; failed only after the neighbor's write
-dvfirst: sta vres,x
-dvmnext: dex
-        bpl dvmerge
+        jsr vnbrchk
 dvstore: jsr vstore
         jsr dtpoll
         bcs dvcancel
@@ -628,6 +603,89 @@ dvdone: lda #DTOK
         jmp dtend
 dvcancel: lda #DTCANCELED
         jmp dtend
+
+; vnbrchk: the neighbor-track check of track vtrack, after its first read:
+; the next track written, then vtrack read again. A sector that passed the
+; first read and fails this one is read up to VNTRIES more times with the arm
+; where it is, so one bad read isn't taken for damage. Its result in vres is
+; 5 when every read fails, or 7 when a retry reads it, with the result of the
+; read after the neighbor's write in bits 4 to 6. A sector that failed the
+; first read has the result of that read.
+vnbrchk: ldx #15
+vnsave: lda vres,x
+        sta vfirst,x
+        dex
+        bpl vnsave
+        lda #VPHWRITE
+        ldx vtrack
+        inx
+        jsr vphase
+        lda vtrack
+        clc
+        adc #1
+        jsr vwrtrk
+        lda vtrack
+        jsr vstep
+        jsr vnread
+        ldx #15
+vnnew:  lda #0
+        ldy vfirst,x
+        bne vnnew1
+        lda vres,x
+vnnew1: sta vnerr,x
+        dex
+        bpl vnnew
+        lda #VNTRIES
+        sta vntry
+vnretry: ldx #15
+vnfind: lda vnerr,x
+        beq vnfnext
+        bpl vnagain             ; no read has passed
+vnfnext: dex
+        bpl vnfind
+        bmi vnmerge             ; always
+vnagain: lda vntry
+        beq vnmerge
+        dec vntry
+        jsr vnread
+        ldx #15
+vnmark: lda vnerr,x
+        beq vnmnext
+        lda vres,x
+        bne vnmnext
+        lda vnerr,x
+        ora #VNPASSED
+        sta vnerr,x
+vnmnext: dex
+        bpl vnmark
+        bmi vnretry             ; always
+vnmerge: ldx #15
+vnm1:   lda vfirst,x
+        bne vnmset              ; the first read's failure is the result
+        lda vnerr,x
+        beq vnmset
+        tay
+        asl a
+        asl a
+        asl a
+        asl a
+        ora #5
+        cpy #VNPASSED
+        bcc vnmset
+        ora #2                  ; 7
+vnmset: sta vres,x
+        dex
+        bpl vnm1
+        rts
+
+; vnread: track vtrack read under the head as it is, for the neighbor-track
+; check, and its sectors' results in vres.
+vnread: lda #VPHNBR
+        ldx vtrack
+        jsr vphase
+        lda vtrack
+        jsr vread
+        jmp vclass
 
 ; ckgo: the disk check's go-ahead, with its command in A: format and
 ; verify runs, and any other command ends the check with status 2.
@@ -1590,6 +1648,8 @@ vlfsr:   .word 0                ; and the random pattern's LFSR
 vmis:    .byte 0                ; vclass: 1 when a value differs from the pattern
 vres:    .ds 16                 ; vclass: each sector's result
 vfirst:  .ds 16                 ; the results of a track's first read, for the neighbor check
+vnerr:   .ds 16                 ; vnbrchk: each sector's failure after the neighbor's write, 0 for none
+vntry:   .byte 0                ; and the retries left
 
 ; The results area, at a page's start, so each page packet is one page.
          .align 256

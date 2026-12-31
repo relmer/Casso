@@ -168,7 +168,7 @@ public:
 
     //  The drive test module's id and version in its header (DriveTest.s).
     static constexpr Byte    kDriveTestModuleId      = 6;
-    static constexpr Byte    kDriveTestModuleVersion = 7;
+    static constexpr Byte    kDriveTestModuleVersion = 8;
 
     //  The step test and disk scan modules' ids and versions in their headers
     //  (StepTest.s and DiskScan.s). Each has the drive test module's results

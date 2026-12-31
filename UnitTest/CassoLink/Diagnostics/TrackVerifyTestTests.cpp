@@ -108,7 +108,8 @@ public:
         Assert::IsTrue (results[4]  == VerifyResult::DataMismatch);
         Assert::IsTrue (results[5]  == VerifyResult::NeighborDamage);
         Assert::IsTrue (results[6]  == VerifyResult::NoDataField);
-        Assert::IsTrue (results[7]  == VerifyResult::Pass);
+        Assert::IsTrue (results[7]  == VerifyResult::NeighborMisread);
+        Assert::IsTrue (results[8]  == VerifyResult::Pass);
         Assert::IsTrue (results[15] == VerifyResult::NotTested);
         Assert::AreEqual (3, TrackVerifyTest::GetOtherTrackFields (payload));
     }
@@ -426,6 +427,102 @@ public:
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (badPattern,   report));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (badResult,    report));
         Assert::AreEqual<int> (0, report.testId, L"a malformed area doesn't change the report");
+    }
+
+
+    TEST_METHOD (NeighborResults_HaveTheirKindAndTheFailedRead)
+    {
+        static constexpr Byte  kDamaged   = 0x35;
+        static constexpr Byte  kMisread   = 0x67;
+        static constexpr Byte  kInvalid[] = { 0x55, 0x77, 0x31, 0x95 };
+
+        VerifyResult  damaged = (VerifyResult) kDamaged;
+        VerifyResult  misread = (VerifyResult) kMisread;
+
+
+
+        Assert::IsTrue (TrackVerifyTest::IsResultValid (kDamaged));
+        Assert::IsTrue (TrackVerifyTest::IsResultValid (kMisread));
+
+        for (Byte value : kInvalid)
+        {
+            Assert::IsFalse (TrackVerifyTest::IsResultValid (value), std::format (L"{:02X}", value).c_str());
+        }
+
+        Assert::IsTrue (TrackVerifyTest::GetKind      (damaged) == VerifyResult::NeighborDamage);
+        Assert::IsTrue (TrackVerifyTest::GetReadError (damaged) == VerifyResult::BadDataChecksum);
+        Assert::IsTrue (TrackVerifyTest::GetKind      (misread) == VerifyResult::NeighborMisread);
+        Assert::IsTrue (TrackVerifyTest::GetReadError (misread) == VerifyResult::NoDataField);
+        Assert::IsTrue (TrackVerifyTest::IsFailure    (misread), L"a misread is a failure");
+        Assert::IsTrue (TrackVerifyTest::GetKind      (VerifyResult::NotTested) == VerifyResult::NotTested);
+        Assert::IsTrue (TrackVerifyTest::GetReadError (VerifyResult::NotTested) == VerifyResult::Pass);
+    }
+
+
+    //  The same failure in either half counts the same.
+    TEST_METHOD (DecodeLatest_CountsAFailureInEitherHalf)
+    {
+        static constexpr size_t  kFailedAt = 22;
+
+        for (int half = 0; half < 2; half++)
+        {
+            std::vector<VerifySector>  first;
+            std::vector<VerifySector>  second;
+            std::vector<VerifySector>  latest;
+            std::vector<Byte>          area;
+            VerifyTotals               totals;
+
+
+
+            AssertSucceeded (TrackVerifyTest::DecodeSectors (MakeArea (0), first));
+
+            first[kFailedAt].failures = 1;
+            second                    = first;
+
+            (half == 0 ? first : second)[kFailedAt].result = (VerifyResult) 0x35;
+
+            TrackVerifyTest::BuildSavedResults (first, second, true, VerifyFindings {}, 1, 6, 1, 3, area);
+            AssertSucceeded (TrackVerifyTest::DecodeLatest (area, latest));
+            TrackVerifyTest::ComputeTotals (latest, totals);
+
+            Assert::AreEqual (1, totals.sectorsFailed);
+            Assert::AreEqual (1, totals.neighborDamage);
+            Assert::AreEqual (1, totals.totalFailures);
+            Assert::AreEqual (half == 0 ? 560 : 559, totals.sectorsPassed, L"the latest pass");
+            Assert::IsTrue   (latest[kFailedAt].failedResult == (VerifyResult) 0x35);
+        }
+    }
+
+
+    TEST_METHOD (SplitFailures_PutsAFailureInTheHalfThatHadIt)
+    {
+        std::vector<VerifySector>  first;
+        std::vector<VerifySector>  second;
+
+
+
+        AssertSucceeded (TrackVerifyTest::DecodeSectors (MakeArea (0), first));
+
+        first[0].failures = 1;
+        first[1].failures = 1;
+        first[2].failures = 2;
+        first[3].failures = 2;
+        second            = first;
+        first[0].result   = VerifyResult::BadDataChecksum;
+        second[1].result  = VerifyResult::BadDataChecksum;
+        first[2].result   = VerifyResult::BadDataChecksum;
+        second[2].result  = VerifyResult::BadDataChecksum;
+        first[3].result   = VerifyResult::BadDataChecksum;
+
+        TrackVerifyTest::SplitFailures (first, second);
+
+        Assert::AreEqual (1, first[0].failures);
+        Assert::AreEqual (0, second[0].failures);
+        Assert::AreEqual (0, first[1].failures);
+        Assert::AreEqual (1, second[1].failures);
+        Assert::AreEqual (1, first[2].failures);
+        Assert::AreEqual (1, second[2].failures);
+        Assert::AreEqual (2, second[3].failures, L"a failure that neither half's result accounts for stays in both");
     }
 
 

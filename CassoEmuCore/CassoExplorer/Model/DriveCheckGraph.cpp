@@ -178,7 +178,7 @@ HRESULT DriveCheckGraphs::GetReadWrite (const DiagnosticReport & report, DriveCh
 
 
 
-    hr = TrackVerifyTest::DecodeSectors (report.results, sectors);
+    hr = TrackVerifyTest::DecodeLatest (report.results, sectors);
     CHR (hr);
 
     TrackVerifyTest::ComputeTotals (sectors, totals);
@@ -211,7 +211,8 @@ Error:
 //
 //  DriveCheckGraphs::GetAlignment
 //
-//  The bar is the centering. The text has the other findings that aren't good.
+//  The bar is the centering. The text has the difference between the two
+//  directions, and track 0 when it isn't good.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

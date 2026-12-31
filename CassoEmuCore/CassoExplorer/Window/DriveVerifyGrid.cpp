@@ -37,6 +37,7 @@ void DriveVerifyGrid::SetSectors (const std::vector<VerifySector> & sectors)
 
     m_results.fill (VerifyResult::NotTested);
     m_failures.fill (0);
+    m_failed.fill (VerifyResult::Pass);
 
     for (const VerifySector & sector : sectors)
     {
@@ -46,6 +47,7 @@ void DriveVerifyGrid::SetSectors (const std::vector<VerifySector> & sectors)
         {
             m_results[(size_t) index]  = sector.result;
             m_failures[(size_t) index] = sector.failures;
+            m_failed[(size_t) index]   = sector.failedResult;
         }
     }
 
@@ -217,25 +219,28 @@ bool DriveVerifyGrid::IsEarlierPass (int track) const
 //  DriveVerifyGrid::GetFill
 //
 //  The color of a cell, as DriveVerifyGrid's comment lists them, or false
-//  for an empty cell. A sector that failed in any pass is drawn in the error
-//  color after it passes again.
+//  for an empty cell. A sector that failed in any pass is drawn in the color
+//  of that failure after it passes again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DriveVerifyGrid::GetFill (int track, int sector, const IDxuiTheme & theme, uint32_t & outFill) const
 {
-    VerifyResult  result   = GetResult (track, sector);
-    int           failures = m_failures[(size_t) (track * TrackVerifyTest::kSectorsPerTrack + sector)];
+    size_t        index      = (size_t) (track * TrackVerifyTest::kSectorsPerTrack + sector);
+    VerifyResult  result     = GetResult (track, sector);
+    VerifyResult  kind       = TrackVerifyTest::GetKind (TrackVerifyTest::IsFailure (result) ? result : m_failed[index]);
+    int           failures   = m_failures[index];
+    bool          isNeighbor = kind == VerifyResult::NeighborDamage || kind == VerifyResult::NeighborMisread;
 
 
 
-    if (TrackVerifyTest::IsFailure (result) || failures > 0)
-    {
-        outFill = theme.ErrorForeground();
-    }
-    else if (result == VerifyResult::NeighborDamage)
+    if (isNeighbor)
     {
         outFill = theme.WarningAccent();
+    }
+    else if (TrackVerifyTest::IsFailure (result) || failures > 0)
+    {
+        outFill = theme.ErrorForeground();
     }
     else if (track == m_activeTrack)
     {

@@ -816,8 +816,8 @@ public:
         first = model.GetSectors()[5 * TrackVerifyTest::kSectorsPerTrack];
         Assert::IsTrue   (first.result == VerifyResult::Pass, L"the latest pass passed");
         Assert::AreEqual (1, first.failures, L"the first pass's failure is counted");
-        Assert::AreEqual (std::wstring (L"16 of 16 sectors passed. 1 failure across all passes."), model.GetVerifySummaryText());
-        Assert::IsTrue   (model.GetFailureListText().empty(), L"no sector fails on its latest pass");
+        Assert::AreEqual (std::wstring (L"15 of 16 sectors passed. 1 failure across all passes."), model.GetVerifySummaryText());
+        Assert::AreEqual (std::wstring (L"Track 5, sector 0: bad data checksum, on an earlier pass"), model.GetFailureListText());
     }
 
 
@@ -863,6 +863,19 @@ public:
         text = model.GetFailureListText();
         Assert::AreEqual ((size_t) DriveTestPageModel::kMaxFailureLines, (size_t) std::count (text.begin(), text.end(), L'\n'), L"the limit's lines, then the rest's count");
         Assert::IsTrue (text.ends_with (L"and 3 more"));
+    }
+
+
+    TEST_METHOD (ResultText_OfANeighborFailure_HasTheKindOfTheFailedRead)
+    {
+        static constexpr int  kDamaged   = 0x35;      // a bad data checksum on every read
+        static constexpr int  kMisread   = 0x47;      // a data mismatch, then a correct read
+
+
+
+        Assert::AreEqual (std::wstring (L"damaged by the next track's write (bad data checksum)"),              DriveTestPageModel::GetResultText ((VerifyResult) kDamaged));
+        Assert::AreEqual (std::wstring (L"misread once after the next track was written (data mismatch)"),      DriveTestPageModel::GetResultText ((VerifyResult) kMisread));
+        Assert::AreEqual (std::wstring (L"failed after the next track was written"),                            DriveTestPageModel::GetResultText (VerifyResult::NeighborDamage), L"a run saved before the retries");
     }
 
 
@@ -1677,7 +1690,7 @@ public:
         }
 
         Assert::AreEqual (std::wstring (L"Head is centered"), lines[0].text);
-        Assert::AreEqual (std::wstring (L"Stepper lands the same from both directions"), lines[1].text);
+        Assert::AreEqual (std::wstring (L"Head stops 0.00 quarter tracks apart moving inward and outward (limit 0.5)"), lines[1].text);
         Assert::AreEqual (std::wstring (L"Track 0 reads the same every time"), lines[2].text);
     }
 

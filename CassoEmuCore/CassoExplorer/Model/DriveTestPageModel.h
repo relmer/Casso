@@ -305,6 +305,7 @@ public:
     //  tested, and a line for each failing sector.
     static std::wstring  FormatVerifySummary (const std::vector<VerifySector> & sectors);
     static std::wstring  FormatFailureList   (const std::vector<VerifySector> & sectors);
+    static std::wstring  FormatFailure       (const VerifySector & sector);
 
     //  StartScan clears every position; each group of positions moves
     //  Loading module to Running and sets them, with position 140 the

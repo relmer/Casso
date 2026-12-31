@@ -279,6 +279,16 @@ public:
     }
 
 
+    //  A data field changed on the disk just before the read after the
+    //  neighbor's write. One put back before the first retry is a misread, and
+    //  one that stays is damage.
+    TEST_METHOD (Verify_NeighborCheck_RetriesAFailedRead)
+    {
+        AssertNeighborResult (true,  VerifyResult::NeighborMisread);
+        AssertNeighborResult (false, VerifyResult::NeighborDamage);
+    }
+
+
     //  Passes after the first rewrite each data field in place, so every
     //  address field stays at its bit offset and every data field within a
     //  few bits of it.

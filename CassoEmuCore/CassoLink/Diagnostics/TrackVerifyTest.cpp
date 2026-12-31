@@ -16,13 +16,51 @@
 //
 //  TrackVerifyTest::IsResultValid
 //
-//  0 through 6, or NotTested.
+//  0 through 7, or NotTested. NeighborDamage and NeighborMisread can also have
+//  the kind of the failed read, which is any other failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool TrackVerifyTest::IsResultValid (Byte value)
 {
-    return value <= kMaxResult || value == (Byte) VerifyResult::NotTested;
+    Byte  kind       = value & kKindMask;
+    Byte  readError  = value >> kReadErrorShift;
+    bool  isNeighbor = kind == (Byte) VerifyResult::NeighborDamage || kind == (Byte) VerifyResult::NeighborMisread;
+    bool  isReadKind = readError < (Byte) VerifyResult::NeighborDamage || readError == (Byte) VerifyResult::NoDataField;
+
+
+
+    return value <= kMaxResult || value == (Byte) VerifyResult::NotTested || (isNeighbor && isReadKind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyTest::GetKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VerifyResult TrackVerifyTest::GetKind (VerifyResult result)
+{
+    return result == VerifyResult::NotTested ? result : (VerifyResult) ((Byte) result & kKindMask);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyTest::GetReadError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VerifyResult TrackVerifyTest::GetReadError (VerifyResult result)
+{
+    return result == VerifyResult::NotTested ? VerifyResult::Pass : (VerifyResult) ((Byte) result >> kReadErrorShift);
 }
 
 
@@ -40,6 +78,21 @@ bool TrackVerifyTest::IsResultValid (Byte value)
 bool TrackVerifyTest::IsFailure (VerifyResult result)
 {
     return result != VerifyResult::Pass && result != VerifyResult::NotTested;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyTest::HasFailure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TrackVerifyTest::HasFailure (const VerifySector & sector)
+{
+    return sector.failures > 0 || IsFailure (sector.result);
 }
 
 
@@ -149,10 +202,61 @@ HRESULT TrackVerifyTest::DecodeSectors (std::span<const Byte> results, std::vect
         sector.result   = (VerifyResult) results[kOffsetResults + (size_t) at];
         sector.failures = results[kOffsetFailures + (size_t) at];
 
+        if (IsFailure (sector.result))
+        {
+            sector.failedResult = sector.result;
+        }
+
         outSectors.push_back (sector);
     }
 
 Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackVerifyTest::DecodeLatest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TrackVerifyTest::DecodeLatest (std::span<const Byte> results, std::vector<VerifySector> & outSectors)
+{
+    HRESULT                    hr      = S_OK;
+    std::vector<VerifySector>  second;
+    bool                       hasHalf = false;
+
+
+
+    hr = DecodeSectors (results, outSectors);
+    CHR (hr);
+
+    hr = DecodeSecondHalf (results, second, hasHalf);
+    CHR (hr);
+
+    for (size_t at = 0; at < second.size(); at++)
+    {
+        if (second[at].result != VerifyResult::NotTested)
+        {
+            outSectors[at].result = second[at].result;
+        }
+
+        if (IsFailure (second[at].result))
+        {
+            outSectors[at].failedResult = second[at].result;
+        }
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        outSectors.clear();
+    }
+
     return hr;
 }
 
@@ -204,9 +308,9 @@ void TrackVerifyTest::BuildResults (const std::vector<VerifySector> & sectors, B
 //
 //  TrackVerifyTest::ComputeTotals
 //
-//  Each sector counts once by its latest result. The failure counts of all
-//  sectors are added, whatever the latest result is, and are capped
-//  individually at kMaxFailureCount.
+//  Each sector counts once. A sector that failed counts by the kind of its
+//  latest failure, whatever its latest result is. The failure counts of all
+//  sectors are added, and are capped individually at kMaxFailureCount.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -216,18 +320,21 @@ void TrackVerifyTest::ComputeTotals (const std::vector<VerifySector> & sectors, 
 
     for (const VerifySector & sector : sectors)
     {
-        outTotals.totalFailures += std::min (sector.failures, kMaxFailureCount);
+        outTotals.totalFailures    += std::min (sector.failures, kMaxFailureCount);
+        outTotals.sectorsPassed    += sector.result == VerifyResult::Pass      ? 1 : 0;
+        outTotals.sectorsNotTested += sector.result == VerifyResult::NotTested ? 1 : 0;
+        outTotals.sectorsFailed    += HasFailure (sector)                      ? 1 : 0;
 
-        switch (sector.result)
+        switch (GetKind (IsFailure (sector.result) ? sector.result : sector.failedResult))
         {
-            case VerifyResult::Pass:               outTotals.sectorsPassed++;      break;
             case VerifyResult::Missing:            outTotals.missing++;            break;
             case VerifyResult::BadAddressChecksum: outTotals.badAddressChecksum++; break;
             case VerifyResult::BadDataChecksum:    outTotals.badDataChecksum++;    break;
             case VerifyResult::DataMismatch:       outTotals.dataMismatch++;       break;
             case VerifyResult::NeighborDamage:     outTotals.neighborDamage++;     break;
+            case VerifyResult::NeighborMisread:    outTotals.neighborMisread++;    break;
             case VerifyResult::NoDataField:        outTotals.noDataField++;        break;
-            default:                               outTotals.sectorsNotTested++;   break;
+            default:                                                               break;
         }
     }
 
@@ -243,7 +350,7 @@ void TrackVerifyTest::ComputeTotals (const std::vector<VerifySector> & sectors, 
 //  TrackVerifyTest::Decode
 //
 //  The header and both arrays, validated by DecodeSectors. The summary is
-//  the count of passed sectors out of the tested ones. The slot and drive are
+//  the count of sectors that passed every pass out of the tested ones. The slot and drive are
 //  copied when they are in range.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -258,7 +365,7 @@ HRESULT TrackVerifyTest::Decode (std::span<const Byte> results, DiagnosticReport
 
 
 
-    hr = DecodeSectors (results, sectors);
+    hr = DecodeLatest (results, sectors);
     CHR (hr);
 
     ComputeTotals (sectors, totals);
@@ -268,7 +375,7 @@ HRESULT TrackVerifyTest::Decode (std::span<const Byte> results, DiagnosticReport
 
     outReport.testId  = kTestId;
     outReport.status  = (DiagnosticStatus) results[kOffsetStatus];
-    outReport.summary = std::format ("{} of {} sectors passed", totals.sectorsPassed, totals.sectorsTested);
+    outReport.summary = std::format ("{} of {} sectors passed", totals.sectorsTested - totals.sectorsFailed, totals.sectorsTested);
     outReport.results.assign (results.begin(), results.end());
 
     if (slotValid)
@@ -404,6 +511,37 @@ bool TrackVerifyTest::TryReadDiskId (std::span<const Byte> sector, DiskId & outD
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackVerifyTest::SplitFailures
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackVerifyTest::SplitFailures (std::vector<VerifySector> & firstHalf, std::vector<VerifySector> & secondHalf)
+{
+    size_t  count = std::min (firstHalf.size(), secondHalf.size());
+    int     first = 0;
+    int     later = 0;
+
+
+
+    for (size_t at = 0; at < count; at++)
+    {
+        first = IsFailure (firstHalf[at].result)  ? 1 : 0;
+        later = IsFailure (secondHalf[at].result) ? 1 : 0;
+
+        if (firstHalf[at].failures == first + later)
+        {
+            firstHalf[at].failures  = first;
+            secondHalf[at].failures = later;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackVerifyTest::DecodeSecondHalf
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -434,7 +572,8 @@ HRESULT TrackVerifyTest::DecodeSecondHalf (std::span<const Byte> results, std::v
 
     for (size_t at = 0; at < (size_t) kSectorCount; at++)
     {
-        outSectors[at].result = (VerifyResult) results[kOffsetSecondHalf + at];
+        outSectors[at].result       = (VerifyResult) results[kOffsetSecondHalf + at];
+        outSectors[at].failedResult = IsFailure (outSectors[at].result) ? outSectors[at].result : VerifyResult::Pass;
     }
 
 Error:

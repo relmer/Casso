@@ -177,7 +177,7 @@ public:
         Assert::IsTrue (inward.kind == DriveGraphKind::Bar);
         Assert::IsTrue (inward.value > 0.0);
         Assert::IsTrue (inward.valueText.ends_with (L" quarter tracks inward"), inward.valueText.c_str());
-        Assert::IsTrue (inward.text.empty(), L"the centering is on the bar");
+        Assert::AreEqual (std::wstring (L"The head stops 0.00 quarter tracks apart when it moves inward and when it moves outward. The limit is 0.5."), inward.text, L"the centering is on the bar");
         Assert::IsTrue (outward.value < 0.0);
         Assert::IsTrue (outward.valueText.ends_with (L" quarter tracks outward"), outward.valueText.c_str());
         Assert::AreEqual (std::wstring (L"Centered"), GetAlignmentGraph (0.0, 0.0).valueText);
@@ -190,7 +190,7 @@ public:
 
 
 
-        Assert::IsTrue (graph.text.starts_with (L"The head stops in a different place when it moves inward than when it moves outward, about "), graph.text.c_str());
+        Assert::IsTrue (graph.text.starts_with (L"The head stops ") && graph.text.find (L" quarter tracks apart when it moves inward and when it moves outward. The limit is 0.5.") != std::wstring::npos, graph.text.c_str());
     }
 
 
@@ -299,7 +299,7 @@ public:
         graph = DriveCheckGraphs::Get (report);
 
         Assert::IsTrue (graph.kind == DriveGraphKind::Tracks);
-        Assert::AreEqual (std::wstring (L"2 of 560 sectors failed, on tracks 5 to 6."), graph.text);
+        Assert::AreEqual (std::wstring (L"3 of 560 sectors failed, on tracks 5 to 6 and 9."), graph.text, L"a failure on any pass");
         Assert::IsTrue (graph.tracks[5] == DriveHealth::Bad);
         Assert::IsTrue (graph.tracks[6] == DriveHealth::Bad);
         Assert::IsTrue (graph.tracks[9] == DriveHealth::Warning, L"failed on an earlier pass");

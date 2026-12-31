@@ -176,6 +176,7 @@ struct DriveTestRunRig
         double                                                                     elapsedMs   = 0.0;
         int                                                                        otherFields = 0;
         CassoLinkStatus                                                            status;
+        std::function<void (int track, int phase)>                                 onPhase;
     };
 
 
@@ -258,6 +259,11 @@ struct DriveTestRunRig
 
             if (packet.command == CassoLinkCodec::kDriveTestPhase)
             {
+                if (outRun.onPhase && packet.payload.size() == TrackVerifyTest::kPhasePayloadSize)
+                {
+                    outRun.onPhase (packet.payload[0], packet.payload[1]);
+                }
+
                 return;
             }
 
@@ -285,6 +291,70 @@ struct DriveTestRunRig
                                            isDirect ? " direct" : "", (uint32_t) hr, outRun.tracks.size(), outRun.elapsedMs, outRun.status.error).c_str());
 
         AssertSucceeded (hr);
+    }
+
+
+    //  A neighbor-track check of one track, with a bit of one sector's data
+    //  field prologue changed at the check's first read. The bit is put back
+    //  at the first retry when isRestored is set.
+    static void  AssertNeighborResult (bool isRestored, VerifyResult expected)
+    {
+        static constexpr int     kDamagedSector = 4;
+        static constexpr int     kPrologueBit   = 2;      // $D5 becomes $F5
+        static constexpr size_t  kBitsPerByte   = 8;
+        static constexpr int     kRetries       = 2;
+
+        ProgramRig   rig (std::vector<Byte> {});
+        VerifyRun    run;
+        FieldCells   address;
+        FieldCells   data;
+        int          reads = 0;
+        size_t       bit   = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+
+        run.onPhase = [&] (int track, int phase)
+        {
+            bool  isChanged = false;
+
+
+
+            if (track != kIdTrack || phase != TrackVerifyTest::kPhaseNeighbor)
+            {
+                return;
+            }
+
+            reads++;
+
+            if (reads == 1)
+            {
+                ReadFieldCells (rig, kIdTrack, address, data);
+                bit       = (size_t) data[kDamagedSector] + kPrologueBit;
+                isChanged = data[kDamagedSector] >= 0;
+                Assert::IsTrue (isChanged, L"the data field is found");
+            }
+
+            if (reads == 1 || (reads == 2 && isRestored))
+            {
+                rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitsForWrite (kIdTrack)[bit / kBitsPerByte] ^= (Byte) (0x80 >> (bit % kBitsPerByte));
+            }
+        };
+
+        RunVerify (rig, kIdTrack, kIdTrack + 1, kPatternRandom | kNeighborCheck, run);
+
+        Assert::AreEqual (isRestored ? 2 : 1 + kRetries, reads, L"the read after the neighbor's write, and the retries");
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            VerifyResult  result = run.tracks.at (kIdTrack)[(size_t) sector];
+
+
+
+            Assert::AreEqual<int> ((int) (sector == kDamagedSector ? expected : VerifyResult::Pass), (int) TrackVerifyTest::GetKind (result), std::format (L"sector {}", sector).c_str());
+            Assert::AreEqual<int> ((int) (sector == kDamagedSector ? VerifyResult::NoDataField : VerifyResult::Pass), (int) TrackVerifyTest::GetReadError (result), std::format (L"sector {}: the failed read", sector).c_str());
+        }
     }
 
 

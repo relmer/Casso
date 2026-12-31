@@ -495,6 +495,7 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     HRESULT                    hr          = S_OK;
     std::vector<VerifySector>  sectors;
     std::vector<VerifySector>  secondHalf;
+    std::vector<VerifySector>  latestResults;
     VerifyTotals               totals;
     VerifyTotals               halfTotals;
     VerifyFindings             findings;
@@ -519,7 +520,10 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     hr = TrackVerifyTest::DecodeSectors (latest.report->results, sectors);
     CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
 
-    TrackVerifyTest::ComputeTotals (sectors, totals);
+    hr = TrackVerifyTest::DecodeLatest (latest.report->results, latestResults);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    TrackVerifyTest::ComputeTotals (latestResults, totals);
 
     hr = TrackVerifyTest::DecodeSecondHalf (latest.report->results, secondHalf, hasHalf);
     CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
@@ -534,7 +538,7 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
     out += "<table>\n";
     out += Row ("Pattern",                      isKnown ? Utf8Of (patterns[pattern]) : std::string ("Unknown"));
     out += Row ("Neighboring tracks checked",   hasNeighbor ? "Yes" : "No");
-    out += Row ("Sectors passed",               std::format ("{} of {}", totals.sectorsPassed, totals.sectorsTested));
+    out += Row ("Sectors passed",               std::format ("{} of {}", totals.sectorsTested - totals.sectorsFailed, totals.sectorsTested));
     out += Row ("Failures across all passes",   std::format ("{}", totals.totalFailures));
 
     if (hasHalf)
@@ -568,7 +572,7 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
         AppendVerifyGrid (out, secondHalf, "Tracks and sectors, second half, with each sector half a sector later");
     }
 
-    AppendFailures (out, sectors);
+    AppendFailures (out, latestResults);
 
 Error:
     return;
@@ -621,7 +625,7 @@ std::string HealthReport::FormatLeave (const VerifyFindings & findings)
 //
 //  HealthReport::AppendVerifyCounts
 //
-//  The sectors that failed on the latest pass, by kind.
+//  The sectors that failed on any pass, by the kind of the latest failure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -633,7 +637,8 @@ void HealthReport::AppendVerifyCounts (std::string & out, const VerifyTotals & t
     out += Row ("Bad data checksum",    std::format ("{}", totals.badDataChecksum));
     out += Row ("No data field",        std::format ("{}", totals.noDataField));
     out += Row ("Data mismatch",        std::format ("{}", totals.dataMismatch));
-    out += Row ("Damaged by the neighboring track", std::format ("{}", totals.neighborDamage));
+    out += Row ("Failed after the next track was written",       std::format ("{}", totals.neighborDamage));
+    out += Row ("Misread once after the next track was written", std::format ("{}", totals.neighborMisread));
     out += "</table>\n";
 }
 
@@ -709,7 +714,7 @@ void HealthReport::AppendVerifyGrid (std::string & out, const std::vector<Verify
 //
 //  HealthReport::AppendFailures
 //
-//  A line for each sector whose latest result failed, up to kMaxFailureLines
+//  A line for each sector that failed on any pass, up to kMaxFailureLines
 //  and a count of the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -723,7 +728,7 @@ void HealthReport::AppendFailures (std::string & out, const std::vector<VerifySe
 
     for (const VerifySector & sector : sectors)
     {
-        if (!TrackVerifyTest::IsFailure (sector.result))
+        if (!TrackVerifyTest::HasFailure (sector))
         {
             continue;
         }
@@ -739,7 +744,7 @@ void HealthReport::AppendFailures (std::string & out, const std::vector<VerifySe
             continue;
         }
 
-        out += std::format ("<li>Track {}, sector {}: {}</li>\n", sector.track, sector.sector, Utf8Of (DriveTestPageModel::GetResultText (sector.result)));
+        out += std::format ("<li>{}</li>\n", EscapeHtml (Utf8Of (DriveTestPageModel::FormatFailure (sector))));
         listed++;
     }
 

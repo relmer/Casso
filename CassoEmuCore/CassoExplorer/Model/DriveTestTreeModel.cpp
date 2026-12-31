@@ -903,23 +903,22 @@ DriveHealth DriveTestTreeModel::GetSpeedHealth (double rpm)
 //
 //  DriveTestTreeModel::GetVerifyHealth
 //
+//  By the sectors that failed on any pass.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveHealth DriveTestTreeModel::GetVerifyHealth (const std::vector<VerifySector> & sectors)
 {
     VerifyTotals  totals;
-    DriveHealth   health  = DriveHealth::Untested;
-    int           failing = 0;
+    DriveHealth   health = DriveHealth::Untested;
 
 
 
     TrackVerifyTest::ComputeTotals (sectors, totals);
 
-    failing = totals.sectorsTested - totals.sectorsPassed;
-
     if (totals.sectorsTested != 0)
     {
-        health = (failing == 0 && totals.totalFailures == 0) ? DriveHealth::Good : (failing <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
+        health = (totals.sectorsFailed == 0) ? DriveHealth::Good : (totals.sectorsFailed <= TrackVerifyTest::kSectorsPerTrack) ? DriveHealth::Warning : DriveHealth::Bad;
     }
 
     return health;
@@ -967,7 +966,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     }
     else if (report.testId == TrackVerifyTest::kTestId)
     {
-        hr = TrackVerifyTest::DecodeSectors (report.results, sectors);
+        hr = TrackVerifyTest::DecodeLatest (report.results, sectors);
         CHR (hr);
 
         health = GetVerifyHealth (sectors);

@@ -372,7 +372,7 @@ public:
 
         Assert::IsTrue (result.isUsable);
         Assert::AreEqual (AlignmentTest::GetSummaryText (result), run.reports[0].summary);
-        Assert::AreEqual (std::string ("Alignment is good"), run.reports[0].summary);
+        Assert::AreEqual (std::string ("Alignment is good. Head stops 0.00 quarter tracks apart moving inward and outward (limit 0.5)"), run.reports[0].summary);
     }
 
 

@@ -17,6 +17,13 @@
 //  for a sector the Apple has not tested yet. A run saved before NoDataField
 //  was added has BadDataChecksum for a sector with no data field.
 //
+//  NeighborDamage and NeighborMisread are a sector that read correctly, then
+//  failed when it was read again after the next track was written. Damage is
+//  one that failed every retry, and a misread is one that a retry read. Both
+//  have the kind of the failed read in bits 4 to 6, so compare them through
+//  TrackVerifyTest::GetKind. A run saved before the retries were added has
+//  NeighborDamage for either, with no kind of read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class VerifyResult : Byte
@@ -28,6 +35,7 @@ enum class VerifyResult : Byte
     DataMismatch       = 4,
     NeighborDamage     = 5,
     NoDataField        = 6,
+    NeighborMisread    = 7,
     NotTested          = 0xFF
 };
 
@@ -40,16 +48,19 @@ enum class VerifyResult : Byte
 //  VerifySector
 //
 //  One sector of the grid: its track and physical sector, the result of the
-//  latest pass, and the failures counted across passes, capped at 255.
+//  latest pass, the failures counted across passes, capped at 255, and the
+//  result of the latest pass that failed. failedResult is Pass for a sector
+//  with no failure, and for one whose failed pass the saved run doesn't have.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct VerifySector
 {
-    int           track    = 0;
-    int           sector   = 0;
-    VerifyResult  result   = VerifyResult::NotTested;
-    int           failures = 0;
+    int           track        = 0;
+    int           sector       = 0;
+    VerifyResult  result       = VerifyResult::NotTested;
+    int           failures     = 0;
+    VerifyResult  failedResult = VerifyResult::Pass;
 };
 
 
@@ -60,15 +71,18 @@ struct VerifySector
 //
 //  VerifyTotals
 //
-//  The sectors of the latest results by kind, and the failures counted across
-//  all passes. A sector that failed on an earlier pass and passes on the
-//  latest is in sectorsPassed and is in totalFailures.
+//  sectorsPassed is the sectors that passed on the latest pass, and
+//  sectorsFailed the ones that failed on any pass, so a sector that failed and
+//  then passed is in both. The failed sectors are also counted by kind, except
+//  one whose failed pass the saved run doesn't have. totalFailures is the
+//  failures counted across all passes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct VerifyTotals
 {
     int  sectorsPassed      = 0;
+    int  sectorsFailed      = 0;
     int  sectorsTested      = 0;
     int  sectorsNotTested   = 0;
     int  missing            = 0;
@@ -76,6 +90,7 @@ struct VerifyTotals
     int  badDataChecksum    = 0;
     int  dataMismatch       = 0;
     int  neighborDamage     = 0;
+    int  neighborMisread    = 0;
     int  noDataField        = 0;
     int  totalFailures      = 0;
 };
@@ -221,7 +236,7 @@ public:
     static constexpr Byte    kPatternMask       = 0x07;
     static constexpr Byte    kNeighborCheckBit  = 0x80;
     static constexpr Byte    kReadOnlyBit       = 0x40;
-    static constexpr Byte    kMaxResult         = 6;
+    static constexpr Byte    kMaxResult         = 7;
     static constexpr int     kMaxFailureCount   = 255;
 
     //  The patterns.
@@ -294,6 +309,16 @@ public:
     static int      GetOtherTrackFields (std::span<const Byte> payload) { return payload[kTrackPayloadSize - 1]; }
 
     static HRESULT  DecodeSectors (std::span<const Byte> results, std::vector<VerifySector> & outSectors);
+
+    //  Each sector's latest result: the second half's for a sector it tested,
+    //  and the first half's for the rest. DecodeSectors has the first half's.
+    static HRESULT  DecodeLatest  (std::span<const Byte> results, std::vector<VerifySector> & outSectors);
+
+    //  The saved failure counts are of both halves. Sets a sector's count to 0
+    //  in a half that passed, when the results of the two halves account for
+    //  every failure of that sector.
+    static void     SplitFailures (std::vector<VerifySector> & firstHalf, std::vector<VerifySector> & secondHalf);
+
     static void     ComputeTotals (const std::vector<VerifySector> & sectors, VerifyTotals & outTotals);
 
     //  A results area as the Apple lays it out, from sectors the PC has: the
@@ -304,6 +329,14 @@ public:
 
     static bool     IsResultValid (Byte value);
     static bool     IsFailure     (VerifyResult result);
+
+    //  Whether a sector failed on any pass.
+    static bool     HasFailure    (const VerifySector & sector);
+
+    //  A result without the kind of its failed read, and that kind, or Pass
+    //  for a result without one.
+    static VerifyResult  GetKind      (VerifyResult result);
+    static VerifyResult  GetReadError (VerifyResult result);
 
     //  CMDDTVERIFY's request, kRequestSize bytes.
     static void     BuildRequest  (Byte drive, int firstTrack, int lastTrack, int pass, Byte pattern, Byte flags, const DiskId & diskId, std::vector<Byte> & outRequest);
@@ -356,6 +389,8 @@ private:
     static constexpr size_t  kOffsetDrive    = 3;
     static constexpr size_t  kOffsetPattern  = 5;
     static constexpr size_t  kSecondHalf     = 2;
+    static constexpr Byte    kKindMask       = 0x0F;
+    static constexpr int     kReadErrorShift = 4;
     static constexpr size_t  kOffsetResults  = kResultsHeaderSize;
     static constexpr size_t  kOffsetFailures = kResultsHeaderSize + kSectorCount;
 };
