@@ -6,6 +6,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Z80RegisterText.h"
 
 
 
@@ -84,6 +85,16 @@ std::string WinDbgFormatter::FormatRegisters (const Cpu6502Registers & registers
 
 void WinDbgFormatter::FormatRegisterData (const RegistersData & data, Lines & lines)
 {
+    if (data.z80.has_value())
+    {
+        for (const std::string & line : Z80RegisterText::GetLines (*data.z80, data.only))
+        {
+            lines.push_back (line);
+        }
+
+        return;
+    }
+
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
         lines.push_back (data.only.empty() ? FormatRegisters (data.registers) : FormatRegister (data.registers, data.only));
@@ -254,7 +265,7 @@ void WinDbgFormatter::FormatBytes (const MemoryData & data, Lines & lines)
         }
 
         hex.resize (kHexWidth, ' ');
-        lines.push_back (std::format ("{:04x}  {}  {}", (Word) (address + line), hex, ascii));
+        lines.push_back (std::format ("{}{:04x}  {}  {}", DebugProcessorText::GetPrefix (data.processor), (Word) (address + line), hex, ascii));
     }
 }
 
@@ -281,7 +292,7 @@ void WinDbgFormatter::FormatUnits (const MemoryData & data, size_t unit, Lines &
 
     for (size_t line = 0; line + unit <= bytes.size(); line += kBytesPerLine)
     {
-        std::string  text = std::format ("{:04x} ", (Word) (address + line));
+        std::string  text = std::format ("{}{:04x} ", DebugProcessorText::GetPrefix (data.processor), (Word) (address + line));
 
 
 
@@ -343,7 +354,7 @@ void WinDbgFormatter::FormatString (const MemoryData & data, Lines & lines)
         text += (ch >= kFirstPrint && ch <= kLastPrint) ? (char) ch : '.';
     }
 
-    lines.push_back (std::format ("{:04x}  \"{}\"", address, text));
+    lines.push_back (std::format ("{}{:04x}  \"{}\"", DebugProcessorText::GetPrefix (data.processor), address, text));
 }
 
 
@@ -415,7 +426,7 @@ void WinDbgFormatter::FormatDisassembly (const DisassemblyData & data, Lines & l
             }
         }
 
-        text = std::format ("{:04x} {:<{}}  {} {}", line.instruction.address, bytes, bytesWidth, mnemonic, operand);
+        text = std::format ("{}{:04x} {:<{}}  {} {}", DebugProcessorText::GetPrefix (data.processor), line.instruction.address, bytes, bytesWidth, mnemonic, operand);
 
         while (!text.empty() && text.back() == ' ')
         {

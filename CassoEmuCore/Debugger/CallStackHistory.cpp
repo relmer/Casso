@@ -170,6 +170,7 @@ void CallStackHistory::OnMoved (bool isInterim)
     m_moveMark.reset();
 
     m_restoresSeen = GetRestoreCount();
+    m_session.UpdateProcessor();
     m_session.ResolveDiskCalls();
     m_session.TakeBasicValues();
 
@@ -840,6 +841,7 @@ void CallStackHistory::CheckLoads()
 
     m_restoresSeen = restores;
 
+    m_session.UpdateProcessor();
     m_session.ResolveDiskCalls();
     m_session.TakeBasicValues();
     m_session.GetCallRecords().Restart();

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class IZ80DebugInfo;
+
 
 
 
@@ -31,4 +33,7 @@ public:
 
     // One instruction.
     virtual void   Step    () = 0;
+
+    // The processor's registers, for the debugger.
+    virtual IZ80DebugInfo & GetZ80 () = 0;
 };

@@ -51,10 +51,15 @@ public:
 private:
     using Members = std::vector<std::pair<std::string, JsonValue>>;
 
+    //  The value of a reply's cpu key, which only a reply for the Z80 has.
+    static constexpr const char  * kpszZ80Cpu = "z80";
+
     static std::string  WriteLine           (Members && members);
     static JsonValue    MakeNumber          (int64_t value);
     static JsonValue    MakeString          (const std::string & value);
     static JsonValue    MakeRegisters       (const Cpu6502Registers & registers);
+    static JsonValue    MakeZ80Registers    (const Z80Registers & registers);
+    static JsonValue    AddProcessor        (JsonValue data, DebugProcessor processor);
     static void         AddSoftRegisters    (const CSoftRegisters::Bytes & bytes, Members & members);
     static JsonValue    MakeStopFrames      (const std::vector<StopFrame> & frames);
     static JsonValue    MakeData            (const ReplyData & data);

@@ -50,6 +50,10 @@ public:
     virtual bool          TryResolveSymbol (const std::string & name, Word & address) const  = 0;
     virtual NumberSyntax  GetNumberSyntax  () const                                          { return NumberSyntax::AppleWin; }
 
+    //  Whether TryGetRegister has the Z80's registers (Z80RegisterNames) in
+    //  place of the 6502's.
+    virtual bool          IsZ80            () const                                          { return false; }
+
     //  A number that changes whenever the symbols the name could resolve to
     //  change, so an expression can skip looking up a name already found not
     //  to be a symbol. Zero, the default, is for a name whose value is worked

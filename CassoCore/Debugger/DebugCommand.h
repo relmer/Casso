@@ -245,6 +245,8 @@ enum class DebugVerb
     // Casso engine
     SetMode,
     ShowMode,
+    SetProcessor,
+    ShowProcessor,
     ShowSource,
     SetSourceStepping,
     SetSourceBreakpoint,

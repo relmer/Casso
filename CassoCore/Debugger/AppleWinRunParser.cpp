@@ -13,6 +13,7 @@
 #include "Debugger/IDebugExpressionContext.h"
 #include "Debugger/AppleWinCommandTable.h"
 #include "Debugger/TraceSaveParser.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -127,6 +128,8 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
     size_t       split  = 0;
     std::string  name;
     std::string  value;
+    std::string  registers = "A, X, Y, P, S, and PC";
+    bool         isKnown   = false;
     CRegister    soft;
 
 
@@ -136,6 +139,11 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
         return true;
     }
 
+    if (args.context->IsZ80())
+    {
+        registers = Z80RegisterNames::kpszList;
+    }
+
     std::replace (joined.begin(), joined.end(), '=', ' ');
     split = joined.find_first_of (" \t");
     name  = AppleWinText::ToUpper (joined.substr (0, split));
@@ -143,13 +151,16 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
 
     if (name.empty())
     {
-        error = "R takes a register and a value. The registers are A, X, Y, P, S, and PC.";
+        error = std::format ("R takes a register and a value. The registers are {}.", registers);
         return false;
     }
 
-    if (std::find (std::begin (kRegisters), std::end (kRegisters), name) == std::end (kRegisters) && !CRegisterMap::TryParseName (name, soft))
+    isKnown = args.context->IsZ80() ? Z80RegisterNames::GetMost (name) != 0
+                                    : std::ranges::find (kRegisters, name) != std::end (kRegisters) || CRegisterMap::TryParseName (name, soft);
+
+    if (!isKnown)
     {
-        error = std::format ("{} is not a register. The registers are A, X, Y, P, S, and PC.", name);
+        error = std::format ("{} is not a register. The registers are {}.", name, registers);
         return false;
     }
 
@@ -175,7 +186,9 @@ bool AppleWinRunParser::TryParseRegisterArguments (const AppleWinArguments & arg
 bool AppleWinRunParser::TryParseFlagArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
     static constexpr std::string_view  kFlagLetters = "CZIDBRVN";
-    std::string  name = AppleWinText::ToUpper (command.sourceName);
+    std::string  name  = AppleWinText::ToUpper (command.sourceName);
+    bool         isZ80 = args.context->IsZ80();
+    Byte         bit   = 0;
 
 
 
@@ -183,7 +196,13 @@ bool AppleWinRunParser::TryParseFlagArguments (const AppleWinArguments & args, D
                  ? (args.tokens.empty() ? std::string() : AppleWinText::ToUpper (args.tokens[0]))
                  : name.substr (name.size() - 1);
 
-    if (command.text.size() != 1 || kFlagLetters.find (command.text[0]) == std::string_view::npos)
+    if (isZ80 && (command.text.size() != 1 || !Z80RegisterNames::TryGetFlag (command.text[0], bit)))
+    {
+        error = "A Z80 flag is one of S, Z, Y, H, X, P, V, N, or C.";
+        return false;
+    }
+
+    if (!isZ80 && (command.text.size() != 1 || kFlagLetters.find (command.text[0]) == std::string_view::npos))
     {
         error = "A flag is one of C, Z, I, D, B, R, V, or N.";
         return false;
@@ -280,6 +299,21 @@ bool AppleWinRunParser::TryParseEngineArguments (const AppleWinArguments & args,
         }
 
         command.verb = DebugVerb::SetMode;
+        return true;
+    }
+
+    if (command.verb == DebugVerb::ShowProcessor && !args.tokens.empty())
+    {
+        mode = AppleWinText::ToUpper (args.tokens[0]);
+
+        if (args.tokens.size() > 1 || (mode != "Z80" && mode != "6502" && mode != "65C02"))
+        {
+            error = "Use CPU 6502 or CPU Z80 to choose the processor the commands are for, or CPU alone for the current one.";
+            return false;
+        }
+
+        command.verb = DebugVerb::SetProcessor;
+        command.text = mode;
         return true;
     }
 

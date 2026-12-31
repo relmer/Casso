@@ -20,6 +20,7 @@
 #include "Debugger/LineTable.h"
 #include "Debugger/MonitorRun.h"
 #include "Debugger/MonitorState.h"
+#include "Debugger/ProcessorContext.h"
 #include "Debugger/ProjectItemLevels.h"
 #include "Debugger/StepFilter.h"
 #include "Debugger/SymbolTable.h"
@@ -159,6 +160,21 @@ public:
     void   SetAttached           (bool isAttached);
     bool   IsAttached            () const { return m_isAttached; }
 
+    //  The current processor: the one a command, a register, and an address
+    //  with no prefix are for. It is always the 6502 on a machine with no
+    //  Z80. At a stop it becomes the one that has control, when only one of
+    //  the two runs at a time. When both run, only the CPU command changes it.
+    //  During a line with a Z80: or an Apple bank prefix, it is the prefix's.
+    DebugProcessor  GetProcessor      () const;
+    void            SetProcessor      (DebugProcessor processor) { m_processor = processor; }
+    void            UpdateProcessor   ();
+    DebugCpuKind    GetCurrentCpuKind () const { return GetProcessor() == DebugProcessor::Z80 ? DebugCpuKind::Z80 : m_target.GetCpuKind(); }
+
+    //  The processor for one line, from its prefix, or empty for the current
+    //  one. Returns what it was, for the caller to put back after the line.
+    std::optional<DebugProcessor>         SetLineProcessor   (std::optional<DebugProcessor> processor);
+    static std::optional<DebugProcessor>  FindSpaceProcessor (const std::string & space);
+
     // What each mode prints before a command line: `>`, the Monitor's `*`,
     // and WinDbg's `0:000>`.
     static const char *     GetPrompt      (CommandMode mode);
@@ -281,11 +297,13 @@ public:
     void                  SetMachineControl    (IMachineControl * control)        { m_machineControl = control; }
     IMachineControl     * GetMachineControl    () const                           { return m_machineControl; }
 
-    // The last S or SH results, reachable as @1, @2 and so on.
-    const std::vector<Word>          & GetSearchResults () const  { return m_searchResults; }
-    const std::vector<MemoryRegion>  & GetSearchRegions () const  { return m_searchRegions; }
+    // The last S or SH results, reachable as @1, @2 and so on, and the
+    // processor whose addresses they are.
+    DebugProcessor                     GetSearchProcessor () const { return m_searchProcessor; }
+    const std::vector<Word>          & GetSearchResults   () const  { return m_searchResults; }
+    const std::vector<MemoryRegion>  & GetSearchRegions   () const  { return m_searchRegions; }
     void                               SetSearchResults (std::vector<Word> results, std::vector<MemoryRegion> regions = {})
-                                                                  { m_searchResults = std::move (results); m_searchRegions = std::move (regions); m_searchSerial++; }
+                                                                  { m_searchResults = std::move (results); m_searchRegions = std::move (regions); m_searchProcessor = GetProcessor(); m_searchSerial++; }
     uint64_t                           GetSearchSerial  () const  { return m_searchSerial; }
 
     //  The last MC's differences, numbered as the searches are, for a Memory
@@ -458,14 +476,27 @@ public:
     uint64_t      GetSymbolRevision (const std::string & name) const override;
     bool          IsCExpression     (const std::string & text) const override;
     HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
+    bool          IsZ80             () const override { return GetProcessor() == DebugProcessor::Z80; }
+
+    //  The same for a processor that may not be the current one.
+    bool          TryGetRegister    (DebugProcessor processor, const std::string & name, Word & value) const;
+    bool          TryPeek           (DebugProcessor processor, Word address, Byte & value) const;
+    bool          TryPeekIo         (DebugProcessor processor, Word address, Byte & value) const;
+    bool          TryResolveSymbol  (DebugProcessor processor, const std::string & name, Word & address) const;
 
 private:
+    Reply    ExecuteForProcessor     (const DebugCommand & command, Reply & reply);
+    Reply    ExecuteInView           (const DebugCommand & command, Reply & reply);
+    void     ExecuteProcessor        (const DebugCommand & command, Reply & reply);
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
     Reply    ExecuteInSpace          (const DebugCommand & command, Reply & reply);
 
-    static bool         IsMemoryVerb  (DebugVerb verb);
-    static bool         IsInSpace     (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
-    static std::string  DescribeSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
+    static bool         IsMemoryVerb     (DebugVerb verb);
+    static bool         IsRegisterVerb   (DebugVerb verb);
+    static bool         Is6502Verb       (DebugVerb verb);
+    static void         SetDataProcessor (Reply & reply, DebugProcessor processor);
+    static bool         IsInSpace        (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address);
+    static std::string  DescribeSpace    (const std::vector<DebugMemorySpace> & spaces, const std::string & word);
 
     void     ExecuteRun              (const DebugCommand & command, Reply & reply);
     bool     TryPrepareRun           (const DebugCommand & command, RunRequest & request, bool & outIsStep, Reply & reply);
@@ -498,7 +529,8 @@ private:
         WatchpointTable            watchpoints  { nextId };
         DiskBreakpointMonitor      diskMonitor  { breakpoints, target };
         BasicStopMonitor           basicMonitor { breakpoints };
-        DebugStopMonitor           stops        { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor };
+        ProcessorContext           context6502  { session, DebugProcessor::M6502 };
+        DebugStopMonitor           stops        { target, context6502, breakpoints, watchpoints, diskMonitor, basicMonitor };
         WatchTable                 watches;
         WatchTable                 zeroPage;
         WatchTable                 bookmarks;
@@ -530,14 +562,17 @@ private:
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
 
-    uint64_t                              m_cycleMarker   = 0;
-    std::vector<Word>                     m_searchResults;
-    std::vector<MemoryRegion>             m_searchRegions;
-    uint64_t                              m_searchSerial  = 0;
-    std::vector<CompareDifference>        m_compareResults;
-    uint64_t                              m_compareSerial = 0;
+    uint64_t                        m_cycleMarker     = 0;
+    std::vector<Word>               m_searchResults;
+    std::vector<MemoryRegion>       m_searchRegions;
+    DebugProcessor                  m_searchProcessor = DebugProcessor::M6502;
+    uint64_t                        m_searchSerial    = 0;
+    std::vector<CompareDifference>  m_compareResults;
+    uint64_t                        m_compareSerial   = 0;
 
     RunState                              m_state         = RunState::Paused;
+    DebugProcessor                        m_processor     = DebugProcessor::M6502;
+    std::optional<DebugProcessor>         m_lineProcessor;
     CommandMode                           m_mode          = CommandMode::AppleWin;
     OutputFormat                          m_outputFormat  = OutputFormat::AppleWin;
     LogLevel                              m_logLevel      = LogLevel::Info;

@@ -6,9 +6,11 @@
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CWatchRow.h"
 #include "Debugger/DebugCommand.h"
+#include "Debugger/DebugProcessor.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
 #include "Debugger/RoutineProfile.h"
 #include "Disassembler.h"
+#include "Z80/Z80Registers.h"
 
 class LineTable;
 class StepFilter;
@@ -126,6 +128,9 @@ struct RegistersData
     //  RC0-RC31 as the zero page has them, while llvm-mos debug info is
     //  loaded.
     std::optional<CSoftRegisters::Bytes>  softRegisters;
+
+    //  The Z80's. With a value here, the reply is for the Z80.
+    std::optional<Z80Registers>           z80;
 };
 
 struct MemoryRow
@@ -138,6 +143,7 @@ struct MemoryRow
 struct MemoryData
 {
     std::vector<MemoryRow>  rows;
+    DebugProcessor          processor = DebugProcessor::M6502;    // whose addresses the rows have
 };
 
 //  `label` is the name at the line's own address (or the name of the data
@@ -173,6 +179,7 @@ struct DisassemblyLine
 struct DisassemblyData
 {
     std::vector<DisassemblyLine>  lines;
+    DebugProcessor                processor = DebugProcessor::M6502;
 };
 
 struct BreakpointInfo
@@ -263,18 +270,21 @@ struct SearchHitsData
 {
     std::vector<Word>          addresses;
     std::vector<MemoryRegion>  regions;
+    DebugProcessor             processor = DebugProcessor::M6502;
 };
 
 struct StackEntry
 {
     Word  address = 0;
-    Byte  value   = 0;
+    Word  value   = 0;
 };
 
+//  The 6502's bytes, from $01FF down, or the Z80's words, from SP up.
 struct StackData
 {
-    Byte                     sp = 0;
+    Word                     sp        = 0;
     std::vector<StackEntry>  entries;
+    DebugProcessor           processor = DebugProcessor::M6502;
 };
 
 struct SoftSwitch
@@ -312,6 +322,12 @@ struct ModeData
     CommandMode  mode = CommandMode::AppleWin;
 };
 
+//  CPU: the current processor, as "6502", "65C02" or "Z80".
+struct ProcessorData
+{
+    std::string  name;
+};
+
 // The span of addresses a save read from one memory region.
 struct RegionSpan
 {
@@ -335,6 +351,7 @@ struct FileIoData
     bool                     isLoad      = false;
     bool                     mismatch    = false;
     std::vector<RegionSpan>  regions;    // BSAVE: the memory each part of the range was read from
+    DebugProcessor           processor   = DebugProcessor::M6502;
 };
 
 // MC: each byte that differs between the source range and the destination.
@@ -348,8 +365,9 @@ struct CompareDifference
 
 struct CompareData
 {
-    uint32_t                        compared = 0;
+    uint32_t                        compared    = 0;
     std::vector<CompareDifference>  differences;
+    DebugProcessor                  processor   = DebugProcessor::M6502;
 };
 
 enum class DataBlockKind
@@ -793,6 +811,7 @@ using ReplyData = std::variant<MessageData,
                                SymbolData,
                                CyclesData,
                                ModeData,
+                               ProcessorData,
                                FileIoData,
                                CompareData,
                                DataBlockListData,

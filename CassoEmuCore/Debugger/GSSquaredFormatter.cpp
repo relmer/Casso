@@ -60,7 +60,7 @@ bool GSSquaredFormatter::TryFormatData (const Reply & reply, Lines & lines)
             count += row.bytes.size();
         }
 
-        lines.push_back (std::format ("Wrote {} byte{} at {}", count, count == 1 ? "" : "s", FormatAddress (v->rows.empty() ? (Word) 0 : v->rows.front().address)));
+        lines.push_back (std::format ("Wrote {} byte{} at {}", count, count == 1 ? "" : "s", FormatAddress (v->rows.empty() ? (Word) 0 : v->rows.front().address, v->processor)));
         return true;
     }
 
@@ -123,13 +123,13 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
     if (bytes.size() == 1 && isExamine)
     {
-        lines.push_back (FormatAddress (first) + (bytes[0].has_value() ? std::format (": {:02X}", *bytes[0]) : std::string (": ??")));
+        lines.push_back (FormatAddress (first, data.processor) + (bytes[0].has_value() ? std::format (": {:02X}", *bytes[0]) : std::string (": ??")));
         return;
     }
 
     for (size_t start = 0; start < bytes.size(); start += kBytesPerLine)
     {
-        std::string  hex  = FormatAddress ((Word) (first + start)) + ": ";
+        std::string  hex  = FormatAddress ((Word) (first + start), data.processor) + ": ";
         std::string  text;
         Byte         low  = 0;
 
@@ -172,11 +172,15 @@ void GSSquaredFormatter::FormatMemory (const MemoryData & data, bool isExamine, 
 
 void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
-    lines.push_back ("M=8 X=8");
+    if (data.processor == DebugProcessor::M6502)
+    {
+        lines.push_back ("M=8 X=8");
+    }
 
     for (const DisassemblyLine & line : data.lines)
     {
-        std::string  text = std::format ("{:04X}: ", line.instruction.address);
+        std::string  prefix = DebugProcessorText::GetPrefix (data.processor, '/');
+        std::string  text   = std::format ("{}{:04X}: ", prefix, line.instruction.address);
 
 
 
@@ -185,9 +189,9 @@ void GSSquaredFormatter::FormatDisassembly (const DisassemblyData & data, Lines 
             text += std::format ("{:02X} ", value);
         }
 
-        text.resize (std::max (text.size(), kMnemonicColumn), ' ');
+        text.resize (std::max (text.size(), kMnemonicColumn + prefix.size()), ' ');
         text += line.instruction.mnemonic;
-        text.resize (std::max (text.size(), kOperandColumn), ' ');
+        text.resize (std::max (text.size(), kOperandColumn + prefix.size()), ' ');
         text += line.instruction.operand;
 
         lines.push_back (text);
@@ -380,9 +384,10 @@ void GSSquaredFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string GSSquaredFormatter::FormatAddress (Word address)
+std::string GSSquaredFormatter::FormatAddress (Word address, DebugProcessor processor)
 {
-    return std::format ("00/{:04X}", address);
+    return (processor == DebugProcessor::Z80) ? std::format ("{}{:04X}", DebugProcessorText::GetPrefix (processor, '/'), address)
+                                              : std::format ("00/{:04X}", address);
 }
 
 

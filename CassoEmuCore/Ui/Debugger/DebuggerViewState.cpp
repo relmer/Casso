@@ -212,7 +212,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     for (const StackEntry & entry : stack.entries)
     {
-        snapshot.stack.push_back ({ entry.address, entry.value });
+        snapshot.stack.push_back ({ entry.address, (Byte) entry.value });
     }
 
     snapshot.instructionSet   = session.GetTarget().GetInstructionSet();

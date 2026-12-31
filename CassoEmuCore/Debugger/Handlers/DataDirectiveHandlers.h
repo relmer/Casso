@@ -38,6 +38,9 @@ public:
     static Word  Disassemble (DebugSession & session, Word first, std::optional<Word> last, int count, DisassemblyData & data, std::optional<Word> pc = std::nullopt,
                               std::optional<Word> start = std::nullopt);
 
+    // The same for Z80 code at Z80 addresses, with no data blocks or labels.
+    static Word  DisassembleZ80 (IDebugTarget & target, Word first, std::optional<Word> last, int count, DisassemblyData & data);
+
     // The symbol put in a line's operand: for an I/O address, the one for the
     // direction the opcode accesses it in.
     static void  ChooseOperandSymbol (DebugSession & session, DisassemblyLine & line);
@@ -77,5 +80,6 @@ private:
     static double       DecodeFloat  (std::span<const Byte> bytes);
     static Byte         Peek         (IDebugTarget & target, Word address);
 
-    Word  m_nextList = 0;
+    Word  m_nextList    = 0;
+    Word  m_nextZ80List = 0;
 };

@@ -178,6 +178,9 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 - A new memory space with the word `Z80`, for `$0000-$FFFF`, in `GetMemorySpaces`. It is the existing bank prefix mechanism, so `D Z80:0100`, `S Z80:0100:7FFF C3`, and the MCP tools' `bank` argument work with no new syntax.
 - On a SoftCard or a Z-RAM, `TryPeek`, `TryPoke`, and `TryPatch` in that space use `Z80AddressMap::ToApple` and then the current view, so the bytes are the ones the Z80 reads. On a Premium SoftCard IIe they use the card's 64 KB.
 - An address in a Z80 view is a Z80 address (FR-060). A command with no prefix uses the current processor's addresses, so `U 0100` while the Z80 is current disassembles Z80 address `$0100`. `MAIN:` and the other prefixes select Apple memory.
+- `M6502:` is the prefix for the 6502's current view of memory. A `][` or a `][+` has no `MAIN:`, so without it a command can't use a 6502 address while the Z80 is current. The word can't be `6502:`, because `6502:6600` is an address range.
+- `Z80:` or `M6502:` before a whole command selects the processor for that line, as in `Z80:R` and `Z80:U 0100`. The MCP tools' `cpu` argument uses it. In Monitor and GSSquared modes the separator is `/`, as for the other prefixes.
+- `CPU` displays the current processor, and `CPU 6502` and `CPU Z80` change it. A command that writes 6502 code or uses its stack (`A`, `JSR`, `NOP`, `POP`, `PUSH`) is an error while the Z80 is current.
 - `DebugViewCapture` gets a second `DebugMemoryImage` for the Z80 space, taken only when `HasZ80` is true.
 
 #### Disassembler

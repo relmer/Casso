@@ -305,6 +305,7 @@
     <ClCompile Include="Z80\CpuZ80Main.cpp" />
     <ClCompile Include="Z80\Z80Alu.cpp" />
     <ClCompile Include="Z80\Z80Disassembler.cpp" />
+    <ClCompile Include="Z80\Z80RegisterNames.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="As65ExitStatus.h" />
@@ -333,6 +334,7 @@
     <ClInclude Include="Z80\CpuZ80.h" />
     <ClInclude Include="Z80\Z80Alu.h" />
     <ClInclude Include="Z80\Z80Disassembler.h" />
+    <ClInclude Include="Z80\Z80RegisterNames.h" />
     <ClInclude Include="Z80\Z80Registers.h" />
     <ClInclude Include="Z80\Z80State.h" />
     <ClInclude Include="CpuOperations.h" />
@@ -473,6 +475,7 @@
     <ClInclude Include="Debugger\DebugCommand.h" />
     <ClInclude Include="Debugger\ProjectLevel.h" />
     <ClInclude Include="Debugger\BreakpointDefinition.h" />
+    <ClInclude Include="Debugger\DebugProcessor.h" />
     <ClInclude Include="Debugger\DiskBreakSpec.h" />
     <ClInclude Include="Debugger\DiskBreakSpecText.h" />
     <ClInclude Include="Debugger\AppleWinCommandTable.h" />

@@ -2,12 +2,15 @@
 
 #include "Debugger/DebugMemoryView.h"
 
+#include "Debugger/DebugZ80.h"
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Machines/Apple2/Apple2e/PremiumSoftCard.h"
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
 #include "Shell/MachineHost.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/IDebugTarget.h"
@@ -36,6 +39,76 @@ DebugMemoryView::DebugMemoryView (MachineHost & host) :
 //
 //  DebugMemoryView::TryPeek
 //
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPeek (Word address, Byte & value) const
+{
+    return m_isZ80Space ? TryPeekZ80 (address, value) : TryPeekApple (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPeekZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPeekZ80 (Word address, Byte & value) const
+{
+    PremiumSoftCard  * card = DebugZ80::Find (m_host).premiumCard;
+
+
+
+    if (card != nullptr)
+    {
+        value = card->ReadMemory (address);
+        return true;
+    }
+
+    return TryPeekApple (Z80AddressMap::ToApple (address), value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetSpaceCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PremiumSoftCard * DebugMemoryView::GetSpaceCard() const
+{
+    return m_isZ80Space ? DebugZ80::Find (m_host).premiumCard : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::ToApple
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DebugMemoryView::ToApple (Word address) const
+{
+    return m_isZ80Space ? Z80AddressMap::ToApple (address) : address;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPeekApple
+//
 //  $0000-$BFFF and $D000-$FFFF come from the bus's shadow read pages, which
 //  hold what the MMU and language card mapped even while a page is watched.
 //  $C100-$CFFF comes from the Cxxx ROM router's own peek on machines that have
@@ -44,7 +117,7 @@ DebugMemoryView::DebugMemoryView (MachineHost & host) :
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugMemoryView::TryPeek (Word address, Byte & value) const
+bool DebugMemoryView::TryPeekApple (Word address, Byte & value) const
 {
     Byte        * page = nullptr;
     Apple2eMmu  * mmu  = m_host.GetMmu();
@@ -154,7 +227,17 @@ void DebugMemoryView::CopyAll (DebugMemoryImage & image) const
 
 bool DebugMemoryView::TryPeekIo (Word address, Byte & value) const
 {
-    return m_host.GetMemoryBus().TryPeekIo (address, value);
+    PremiumSoftCard  * card = GetSpaceCard();
+
+
+
+    if (card != nullptr)
+    {
+        value = card->ReadMemory (address);
+        return true;
+    }
+
+    return m_host.GetMemoryBus().TryPeekIo (ToApple (address), value);
 }
 
 
@@ -165,16 +248,41 @@ bool DebugMemoryView::TryPeekIo (Word address, Byte & value) const
 //
 //  DebugMemoryView::TryPoke
 //
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPoke (Word address, Byte value)
+{
+    PremiumSoftCard  * card = GetSpaceCard();
+
+
+
+    if (card != nullptr)
+    {
+        card->WriteMemory (address, value);
+        return true;
+    }
+
+    return TryPokeApple (ToApple (address), value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPokeApple
+//
 //  Below $C000 a poke lands where a CPU write would. In $D000-$FFFF it lands
 //  in language-card RAM while that RAM is the read source, so the new byte is
 //  the one the CPU and the debugger then see. ROM and I/O are not writable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugMemoryView::TryPoke (Word address, Byte value)
+bool DebugMemoryView::TryPokeApple (Word address, Byte value)
 {
     MemoryBus     & bus    = m_host.GetMemoryBus();
-    MemoryRegion    region = GetRegion (address);
+    MemoryRegion    region = GetAppleRegion (address);
     Byte          * page   = nullptr;
 
 
@@ -213,15 +321,40 @@ bool DebugMemoryView::TryPoke (Word address, Byte value)
 //
 //  DebugMemoryView::TryPatch
 //
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryPatch (Word address, Byte value)
+{
+    PremiumSoftCard  * card = GetSpaceCard();
+
+
+
+    if (card != nullptr)
+    {
+        card->WriteMemory (address, value);
+        return true;
+    }
+
+    return TryPatchApple (ToApple (address), value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryPatchApple
+//
 //  What a memory window's edit does: RAM and language-card RAM take it in
 //  the bank the window shows, ROM takes it into the image the CPU reads from, and an I/O
 //  address is not written, since writing one is a side effect only OUT may cause.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugMemoryView::TryPatch (Word address, Byte value)
+bool DebugMemoryView::TryPatchApple (Word address, Byte value)
 {
-    MemoryRegion  region  = GetRegion (address);
+    MemoryRegion  region  = GetAppleRegion (address);
     bool          patched = false;
 
 
@@ -420,9 +553,26 @@ uint16_t DebugMemoryView::GetSourceKey (Word address) const
 //
 //  DebugMemoryView::GetRegion
 //
+//  The Premium SoftCard IIe's memory is the machine's auxiliary memory.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 MemoryRegion DebugMemoryView::GetRegion (Word address) const
+{
+    return (GetSpaceCard() != nullptr) ? MemoryRegion::AuxRam : GetAppleRegion (ToApple (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetAppleRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemoryRegion DebugMemoryView::GetAppleRegion (Word address) const
 {
     Apple2eMmu    * mmu = m_host.GetMmu();
     LanguageCard  * lc  = m_host.GetRefs().languageCard;
@@ -480,6 +630,13 @@ bool DebugMemoryView::TryPeekRom (Word address, Byte & value) const
 
 
     value = 0;
+
+    if (GetSpaceCard() != nullptr)
+    {
+        return false;
+    }
+
+    address = ToApple (address);
 
     if (lc != nullptr && address >= kLcFirst)
     {
@@ -582,7 +739,8 @@ bool DebugMemoryView::IsAuxPage (const Byte * page) const
 //
 //  MAIN and AUX cover $0000-$BFFF on a machine with an MMU. LC1 and LC2
 //  cover $D000-$FFFF on a machine with a language card, and AUXLC1 and
-//  AUXLC2 do too when it has an MMU.
+//  AUXLC2 do too when it has an MMU. On a machine with a Z80, Z80 covers the
+//  Z80's addresses and M6502 the current view of the 6502's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -611,6 +769,12 @@ void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
             spaces.push_back (DebugMemorySpace { "AUXLC2", kLcFirst, kLcLast });
         }
     }
+
+    if (DebugZ80::Find (m_host).cpu != nullptr)
+    {
+        spaces.push_back (DebugMemorySpace { DebugMemorySpace::kpszZ80,   0x0000, kLcLast });
+        spaces.push_back (DebugMemorySpace { DebugMemorySpace::kpszM6502, 0x0000, kLcLast });
+    }
 }
 
 
@@ -631,13 +795,19 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
     Apple2eMmu  * mmu     = m_host.GetMmu();
     RamDevice   * mainRam = m_host.GetRefs().mainRamDev;
     bool          isKnown = word.empty();
+    bool          hasZ80  = DebugZ80::Find (m_host).cpu != nullptr;
 
 
 
-    m_spaceBase = nullptr;
-    m_spaceHigh = nullptr;
+    m_spaceBase  = nullptr;
+    m_spaceHigh  = nullptr;
+    m_isZ80Space = hasZ80 && word == DebugMemorySpace::kpszZ80;
 
-    if (TrySelectLcSpace (word))
+    if (hasZ80 && (m_isZ80Space || word == DebugMemorySpace::kpszM6502))
+    {
+        isKnown = true;
+    }
+    else if (TrySelectLcSpace (word))
     {
         isKnown = true;
     }

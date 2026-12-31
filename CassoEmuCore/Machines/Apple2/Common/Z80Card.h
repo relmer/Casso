@@ -66,6 +66,7 @@ public:
     // ICoprocessor
     bool                   IsActive             () const override { return m_isActive; }
     uint32_t               Step                 () override;
+    IZ80DebugInfo        & GetZ80               () override { return m_cpu; }
 
     // IZ80Bus
     Byte                   ReadMemory           (Word address) override;

@@ -96,5 +96,6 @@ private:
     static void  PokeWord       (IDebugTarget & target, Word address, Word value);
 
     //  Where a bare L continues: the address after the last listing.
-    Word  m_nextList = 0;
+    Word  m_nextList    = 0;
+    Word  m_nextZ80List = 0;
 };

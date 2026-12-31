@@ -7,6 +7,7 @@
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Disassembler.h"
+#include "Z80/Z80Disassembler.h"
 
 
 
@@ -120,6 +121,51 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
         address += (uint32_t) line.instruction.bytes.size();
         data.lines.push_back (line);
+    }
+
+    return (Word) address;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataDirectiveHandlers::DisassembleZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DataDirectiveHandlers::DisassembleZ80 (IDebugTarget & target, Word first, std::optional<Word> last, int count, DisassemblyData & data)
+{
+    static constexpr uint32_t  kLastAddress = 0xFFFF;
+    uint32_t                   address      = first;
+    bool                       isComplete   = false;
+
+
+
+    data.processor = DebugProcessor::Z80;
+
+    while ((int) data.lines.size() < count && address <= last.value_or (kLastAddress))
+    {
+        std::array<Byte, Z80Disassembler::kMaxInstructionBytes>  bytes = {};
+        Z80Instruction                                           decoded;
+        DisassemblyLine                                          line;
+
+
+
+        for (size_t i = 0; i < bytes.size(); i++)
+        {
+            target.TryPeekZ80 ((Word) (address + i), bytes[i]);
+        }
+
+        //  Four bytes are enough for any instruction.
+        isComplete = Z80Disassembler::TryDecode ((Word) address, bytes, decoded);
+        IGNORE_RETURN_VALUE (isComplete, true);
+
+        line.instruction = decoded.line;
+        address         += (uint32_t) line.instruction.bytes.size();
+        data.lines.push_back (std::move (line));
     }
 
     return (Word) address;
@@ -337,10 +383,12 @@ void DataDirectiveHandlers::ListBlocks (DebugSession & session, Reply & reply)
 
 void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    DisassemblyData      data;
-    Word                 first = command.hasA1 ? command.a1 : m_nextList;
+    bool                 isZ80 = session.GetProcessor() == DebugProcessor::Z80;
+    Word               & next  = isZ80 ? m_nextZ80List : m_nextList;
+    Word                 first = command.hasA1 ? command.a1 : next;
+    int                  count = command.hasA2 ? kMaxLines : kDefaultLines;
     std::optional<Word>  last;
-    Word                 next  = 0;
+    DisassemblyData      data;
 
 
 
@@ -349,8 +397,8 @@ void DataDirectiveHandlers::List (DebugSession & session, const DebugCommand & c
         last = command.a2;
     }
 
-    next       = Disassemble (session, first, last, last.has_value() ? kMaxLines : kDefaultLines, data);
-    m_nextList = next;
+    next = isZ80 ? DisassembleZ80 (session.GetTarget(), first, last, count, data)
+                 : Disassemble    (session, first, last, count, data);
 
     reply.data = data;
 }

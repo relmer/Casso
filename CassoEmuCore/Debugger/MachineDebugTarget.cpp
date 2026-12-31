@@ -5,8 +5,10 @@
 #include "Core/Cpu65C02.h"
 #include "Core/DeviceDisplayNames.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DebugZ80.h"
 #include "Debugger/IRunDriver.h"
 #include "Devices/RamDevice.h"
+#include "IZ80DebugInfo.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -394,6 +396,93 @@ void MachineDebugTarget::SetRegisters (const Cpu6502Registers & registers)
 {
     m_host.GetCpu()->GetCpu6502()->SetRegisters (registers);
     m_host.NoteDebuggerEdit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::HasZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::HasZ80() const
+{
+    return DebugZ80::Find (m_host).cpu != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::IsZ80Exclusive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::IsZ80Exclusive() const
+{
+    return DebugZ80::Find (m_host).isExclusive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetNextProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor MachineDebugTarget::GetNextProcessor() const
+{
+    return DebugZ80::Find (m_host).isNext ? DebugProcessor::Z80 : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::GetZ80Registers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Z80Registers MachineDebugTarget::GetZ80Registers() const
+{
+    const IZ80DebugInfo  * cpu = DebugZ80::Find (m_host).cpu;
+
+
+
+    return (cpu != nullptr) ? cpu->GetRegisters() : Z80Registers();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::SetZ80Registers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::SetZ80Registers (const Z80Registers & registers)
+{
+    IZ80DebugInfo  * cpu = DebugZ80::Find (m_host).cpu;
+
+
+
+    if (cpu != nullptr)
+    {
+        cpu->SetRegisters (registers);
+        m_host.NoteDebuggerEdit();
+    }
 }
 
 

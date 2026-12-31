@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Debugger/DebugMemoryImage.h"
+#include "Debugger/DebugProcessor.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatTypes.h"
 #include "Debugger/ITraceHistory.h"
 #include "Debugger/Reply.h"
+#include "Z80/Z80Registers.h"
 
 class AccessHeatMap;
 class Disk2NibbleRecord;
@@ -35,6 +37,7 @@ enum class DebugCpuKind
 {
     M6502,
     M65C02,
+    Z80,
 };
 
 //  One range a bank prefix's word selects. A machine lists a row for each
@@ -42,6 +45,10 @@ enum class DebugCpuKind
 //  bank does, has two rows with the same word.
 struct DebugMemorySpace
 {
+    //  The words for each processor's addresses, on a machine with a Z80.
+    static constexpr const char  * kpszZ80   = "Z80";
+    static constexpr const char  * kpszM6502 = "M6502";
+
     std::string  word;
     Word         first = 0;
     Word         last  = 0;
@@ -127,6 +134,20 @@ public:
 
     virtual Cpu6502Registers    GetRegisters      () const = 0;
     virtual void                SetRegisters      (const Cpu6502Registers & registers) = 0;
+
+    //  The Z80 of a SoftCard or an Applied Engineering board. Nothing else
+    //  here applies on a machine without one. It is exclusive when it runs
+    //  only while the 6502 is stopped. The next processor is the one whose
+    //  instruction the machine's next step runs.
+    virtual bool                HasZ80            () const { return false; }
+    virtual bool                IsZ80Exclusive    () const { return false; }
+    virtual DebugProcessor      GetNextProcessor  () const { return DebugProcessor::M6502; }
+    virtual Z80Registers        GetZ80Registers   () const { return {}; }
+    virtual void                SetZ80Registers   (const Z80Registers & registers) { (void) registers; }
+
+    //  The byte the Z80 reads at one of its addresses, whatever space is
+    //  selected; false where that is I/O or nothing.
+    virtual bool                TryPeekZ80        (Word address, Byte & value) const { (void) address; value = 0; return false; }
 
     virtual bool                TryPeek           (Word address, Byte & value) const = 0;
 

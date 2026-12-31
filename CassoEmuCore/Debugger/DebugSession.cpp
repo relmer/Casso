@@ -21,6 +21,7 @@
 #include "Debugger/RomSymbols.h"
 #include "Debugger/RunStopHook.h"
 #include "Debugger/WinDbgFormatter.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -58,7 +59,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_target.SetStopConditions               (this);
     m_target.SetRunObserver                  (this);
     m_target.SetWatchSink                    (&m_parts->watchpoints);
-    m_parts->watchpoints.SetContext          (this);
+    m_parts->watchpoints.SetContext          (&m_parts->context6502);
     m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
     m_parts->watchpoints.SetTarget           (&m_target);
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
@@ -66,6 +67,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
     RefreshHookFilter();
     LoadRomSymbols();
+    UpdateProcessor();
 }
 
 
@@ -219,8 +221,7 @@ DebugSession::~DebugSession()
 
 Reply DebugSession::Execute (const DebugCommand & command)
 {
-    Reply     reply;
-    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
+    Reply  reply;
 
 
 
@@ -234,10 +235,92 @@ Reply DebugSession::Execute (const DebugCommand & command)
         return reply;
     }
 
-    if (!command.space.empty())
+    return ExecuteForProcessor (command, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteForProcessor
+//
+//  A command with a bank prefix is for the prefix's processor, and any other
+//  for the current one. While that is the Z80, a memory command with no prefix
+//  uses the Z80's addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::ExecuteForProcessor (const DebugCommand & command, Reply & reply)
+{
+    std::optional<DebugProcessor>  prefix     = FindSpaceProcessor (command.space);
+    DebugProcessor                 processor  = prefix.value_or (GetProcessor());
+    bool                           isZ80      = processor == DebugProcessor::Z80;
+    bool                           isMemory   = IsMemoryVerb (command.verb);
+    bool                           isPlain    = command.space.empty() || command.space == DebugMemorySpace::kpszZ80 || command.space == DebugMemorySpace::kpszM6502;
+    std::optional<DebugProcessor>  outer;
+    DebugCommand                   inner      = command;
+
+
+
+    if (isZ80 && !m_target.HasZ80())
     {
-        return ExecuteInSpace (command, reply);
+        SetError (reply, CommandStatus::Error, "no Z80", "This machine doesn't have a Z80 card.");
+        return reply;
     }
+
+    if (isZ80 && Is6502Verb (command.verb))
+    {
+        SetError (reply, CommandStatus::Error, "6502 only",
+                  std::format ("{} works only with the 6502. Use {} 6502 to change the current processor.",
+                               command.sourceName, CommandModeHelp::GetTypedName (GetLineMode(), "CPU")));
+        return reply;
+    }
+
+    outer = m_lineProcessor;
+
+    if (prefix.has_value())
+    {
+        SetLineProcessor (prefix);
+    }
+
+    if (isMemory && (isZ80 || !command.space.empty()))
+    {
+        inner.space = isZ80 ? DebugMemorySpace::kpszZ80 : command.space;
+        reply       = ExecuteInSpace (inner, reply);
+        SetDataProcessor (reply, processor);
+    }
+    else if (command.space.empty() || (isPlain && IsRegisterVerb (command.verb)))
+    {
+        reply = ExecuteInView (command, reply);
+    }
+    else
+    {
+        SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
+    }
+
+    SetLineProcessor (outer);
+    return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteInView
+//
+//  The command, with the memory the target has selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::ExecuteInView (const DebugCommand & command, Reply & reply)
+{
+    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
+
+
 
     //  A step moves a stopped machine from where it stands, so a running one
     //  has nothing to step from. During a debugger run the run's own refusal
@@ -638,6 +721,9 @@ void DebugSession::OnMachineChanged (const std::string & machineName, bool isPau
         OnStopConditionsChanged();
     }
 
+    m_processor = DebugProcessor::M6502;
+    UpdateProcessor();
+
     m_sink.OnMachineChanged (machineName);
 }
 
@@ -659,6 +745,7 @@ void DebugSession::OnReset (bool isPowerCycle)
     m_parts->stops.OnReset();
     UpdateHookInstalled();
     m_parts->callRecords.OnReset (isPowerCycle);
+    UpdateProcessor();
     m_sink.OnReset (isPowerCycle);
 }
 
@@ -691,6 +778,7 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
+    UpdateProcessor();
     UpdateHookInstalled();
     m_parts->callRecords.Settle();
 
@@ -857,6 +945,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
     m_parts->stops.OnStopped();
     m_state = RunState::Paused;
+    UpdateProcessor();
 
     m_parts->callRecords.OnStopped();
     m_parts->stops.ClearTemporary (event);
@@ -1037,11 +1126,31 @@ void DebugSession::ResolveDiskCalls()
 
 bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 {
+    return TryGetRegister (GetProcessor(), name, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryGetRegister (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryGetRegister (DebugProcessor processor, const std::string & name, Word & value) const
+{
     Cpu6502Registers                   registers = m_target.GetRegisters();
     std::shared_ptr<const CDebugInfo>  info      = m_parts->files.GetCDebugInfo();
     bool                               isKnown   = true;
 
 
+
+    if (processor == DebugProcessor::Z80)
+    {
+        return Z80RegisterNames::TryGet (m_target.GetZ80Registers(), name, value);
+    }
 
     if      (name == "A")  { value = registers.a;  }
     else if (name == "X")  { value = registers.x;  }
@@ -1066,7 +1175,22 @@ bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 
 bool DebugSession::TryPeek (Word address, Byte & value) const
 {
-    return m_target.TryPeek (address, value);
+    return TryPeek (GetProcessor(), address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeek (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeek (DebugProcessor processor, Word address, Byte & value) const
+{
+    return (processor == DebugProcessor::Z80) ? m_target.TryPeekZ80 (address, value) : m_target.TryPeek (address, value);
 }
 
 
@@ -1081,7 +1205,22 @@ bool DebugSession::TryPeek (Word address, Byte & value) const
 
 bool DebugSession::TryPeekIo (Word address, Byte & value) const
 {
-    return m_target.TryPeekIo (address, value);
+    return TryPeekIo (GetProcessor(), address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeekIo (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeekIo (DebugProcessor processor, Word address, Byte & value) const
+{
+    return processor == DebugProcessor::M6502 && m_target.TryPeekIo (address, value);
 }
 
 
@@ -1120,6 +1259,21 @@ NumberSyntax DebugSession::GetNumberSyntax() const
 
 bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) const
 {
+    return TryResolveSymbol (GetProcessor(), name, address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryResolveSymbol (processor)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryResolveSymbol (DebugProcessor processor, const std::string & name, Word & address) const
+{
     size_t         index = 0;
     SymbolTableId  table = SymbolTableId::Main;
     Byte           mask  = 0;
@@ -1134,7 +1288,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (TryGetFlagMask (name, mask))
     {
-        if (!TryGetRegister ("P", p))
+        if (!TryGetRegister (processor, "P", p))
         {
             return false;
         }
@@ -1310,6 +1464,11 @@ bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply 
 
     case DebugVerb::ShowMode:
         reply.data = ModeData { m_mode };
+        return true;
+
+    case DebugVerb::ShowProcessor:
+    case DebugVerb::SetProcessor:
+        ExecuteProcessor (command, reply);
         return true;
 
     case DebugVerb::SetBudget:
@@ -2046,8 +2205,8 @@ void DebugSession::SetError (
 //
 //  A memory command with a bank prefix runs with the target reading and
 //  writing that space, then the target returns to the current view. The
-//  prefix is an illegal address on a command that doesn't read or write
-//  memory, on a machine without the space, and outside the space's ranges.
+//  prefix is an illegal address on a machine without the space, and outside
+//  the space's ranges.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2062,11 +2221,7 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     m_target.GetMemorySpaces (spaces);
     isKnown = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
 
-    if (!IsMemoryVerb (command.verb))
-    {
-        SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
-    }
-    else if (!isKnown)
+    if (!isKnown)
     {
         SetError (reply, CommandStatus::Error, "illegal address", std::format ("This machine doesn't have {} memory.", command.space));
     }
@@ -2078,7 +2233,7 @@ Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
     {
         inner.space = std::string();
         (void) m_target.TrySelectMemorySpace (command.space);
-        reply = Execute (inner);
+        reply = ExecuteInView (inner, reply);
         (void) m_target.TrySelectMemorySpace (std::string());
     }
 
@@ -2117,10 +2272,212 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::Verify:
     case DebugVerb::ReadFile:
     case DebugVerb::WriteFile:
+    case DebugVerb::Disassemble:
+    case DebugVerb::List:
         return true;
 
     default:
         return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsRegisterVerb
+//
+//  The other commands that are for one processor: they read or write its
+//  registers, or evaluate an expression that can have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsRegisterVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::ShowRegisters:
+    case DebugVerb::ShowRegistersForEdit:
+    case DebugVerb::SetRegister:
+    case DebugVerb::SetFlag:
+    case DebugVerb::ClearFlag:
+    case DebugVerb::SetProgramCounter:
+    case DebugVerb::ShowStack:
+    case DebugVerb::Calculate:
+    case DebugVerb::Print:
+    case DebugVerb::PrintFormatted:
+        return true;
+
+    default:
+        return Is6502Verb (verb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::Is6502Verb
+//
+//  The commands that write 6502 code, or use the 6502's stack or registers in
+//  a way that the Z80 has no equal of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::Is6502Verb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::EnterAssembler:
+    case DebugVerb::CallSubroutine:
+    case DebugVerb::WriteNop:
+    case DebugVerb::PopStack:
+    case DebugVerb::PopStackWord:
+    case DebugVerb::PushStack:
+    case DebugVerb::EditRegisters:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetDataProcessor
+//
+//  The processor whose addresses a memory command's reply has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetDataProcessor (Reply & reply, DebugProcessor processor)
+{
+    std::visit ([processor] (auto & data)
+    {
+        if constexpr (requires { data.processor = processor; })
+        {
+            data.processor = processor;
+        }
+    }, reply.data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor DebugSession::GetProcessor() const
+{
+    return m_target.HasZ80() ? m_lineProcessor.value_or (m_processor) : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::UpdateProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::UpdateProcessor()
+{
+    if (!m_target.HasZ80())
+    {
+        m_processor = DebugProcessor::M6502;
+    }
+    else if (m_target.IsZ80Exclusive())
+    {
+        m_processor = m_target.GetNextProcessor();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetLineProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProcessor> DebugSession::SetLineProcessor (std::optional<DebugProcessor> processor)
+{
+    return std::exchange (m_lineProcessor, processor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FindSpaceProcessor
+//
+//  Every bank but the Z80's is addressed as the 6502 addresses it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<DebugProcessor> DebugSession::FindSpaceProcessor (const std::string & space)
+{
+    if (space.empty())
+    {
+        return std::nullopt;
+    }
+
+    return (space == DebugMemorySpace::kpszZ80) ? DebugProcessor::Z80 : DebugProcessor::M6502;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteProcessor
+//
+//  CPU alone returns the current processor, and CPU 6502 and CPU Z80 change it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ExecuteProcessor (const DebugCommand & command, Reply & reply)
+{
+    bool  isZ80 = command.text == "Z80";
+
+
+
+    if (isZ80 && !m_target.HasZ80())
+    {
+        SetError (reply, CommandStatus::Error, "no Z80", "This machine doesn't have a Z80 card.");
+        return;
+    }
+
+    if (command.verb == DebugVerb::SetProcessor)
+    {
+        m_processor     = isZ80 ? DebugProcessor::Z80 : DebugProcessor::M6502;
+        m_lineProcessor = m_processor;
+    }
+
+    switch (GetCurrentCpuKind())
+    {
+    case DebugCpuKind::Z80:     reply.data = ProcessorData { "Z80" };   break;
+    case DebugCpuKind::M65C02:  reply.data = ProcessorData { "65C02" }; break;
+    default:                    reply.data = ProcessorData { "6502" };  break;
     }
 }
 

@@ -178,6 +178,13 @@ void MonitorHandlers::List (DebugSession & session, const DebugCommand & command
 
 
 
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        m_nextZ80List = DataDirectiveHandlers::DisassembleZ80 (session.GetTarget(), command.hasA1 ? command.a1 : m_nextZ80List, std::nullopt, kListLines, data);
+        reply.data    = std::move (data);
+        return;
+    }
+
     for (i = 0; i < kListLines; i++)
     {
         one.lines.clear();

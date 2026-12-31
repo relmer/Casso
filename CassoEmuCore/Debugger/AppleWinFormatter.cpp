@@ -7,6 +7,7 @@
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/Z80RegisterText.h"
 #include "Debugger/TraceInterruptMarks.h"
 #include "Utils.h"
 
@@ -453,6 +454,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
     }
     else if (auto * v = std::get_if<CyclesData>         (&data)) { lines.push_back (std::format ("Cycles: {}", v->count)); }
     else if (auto * v = std::get_if<ModeData>           (&data)) { lines.push_back ("Mode: " + CommandModeNames::GetUpperName (v->mode)); }
+    else if (auto * v = std::get_if<ProcessorData>      (&data)) { lines.push_back ("CPU: " + v->name); }
     else if (auto * v = std::get_if<VideoInfoData>      (&data)) { lines.push_back (std::format ("Scanline ${:X}, cycle ${:X}", v->scanline, v->cycleInLine)); }
     else if (auto * v = std::get_if<BranchRecordData>   (&data)) { lines.push_back (v->address.has_value() ? std::format ("Last branch at ${:04X}", *v->address) : std::string ("No branch recorded.")); }
 }
@@ -472,6 +474,16 @@ void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lin
     const Cpu6502Registers & r = data.registers;
 
 
+
+    if (data.z80.has_value())
+    {
+        for (const std::string & line : Z80RegisterText::GetLines (*data.z80, data.only))
+        {
+            lines.push_back (line);
+        }
+
+        return;
+    }
 
     if (!SoftRegisterText::IsRegisterName (data.only))
     {
@@ -511,7 +523,7 @@ void AppleWinFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 
     for (const MemoryRow & row : data.rows)
     {
-        std::string  hex   = std::format ("{:04X}:", row.address);
+        std::string  hex   = std::format ("{}{:04X}:", DebugProcessorText::GetPrefix (data.processor), row.address);
         std::string  ascii;
 
 
@@ -543,8 +555,10 @@ void AppleWinFormatter::FormatMemory (const MemoryData & data, Lines & lines)
 
 void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines & lines)
 {
-    static constexpr size_t  kBytesColumn = 9;
-    size_t                   labelWidth   = 0;
+    static constexpr size_t  kBytesColumn    = 9;
+    static constexpr size_t  kZ80BytesColumn = 12;
+    size_t                   bytesColumn     = (data.processor == DebugProcessor::Z80) ? kZ80BytesColumn : kBytesColumn;
+    size_t                   labelWidth      = 0;
 
 
 
@@ -566,14 +580,14 @@ void AppleWinFormatter::FormatDisassembly (const DisassemblyData & data, Lines &
             bytes += std::format ("{:02X} ", b);
         }
 
-        bytes.resize (std::max (bytes.size(), kBytesColumn), ' ');
+        bytes.resize (std::max (bytes.size(), bytesColumn), ' ');
 
         if (labelWidth > 0)
         {
             label = std::format ("{:<{}} ", line.label, labelWidth);
         }
 
-        text = std::format ("{:04X}: {}{}{:<4} {}", line.instruction.address, bytes, label,
+        text = std::format ("{}{:04X}: {}{}{:<4} {}", DebugProcessorText::GetPrefix (data.processor), line.instruction.address, bytes, label,
                             line.instruction.mnemonic, line.GetShownOperand());
 
         while (!text.empty() && text.back() == ' ')
@@ -741,13 +755,13 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separator)
+std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separator, DebugProcessor processor)
 {
-    std::string  prefix;
+    std::string  prefix = DebugProcessorText::GetPrefix (processor, separator);
 
 
 
-    if (region == MemoryRegion::AuxRam)
+    if (prefix.empty() && region == MemoryRegion::AuxRam)
     {
         prefix = std::format ("AUX{}", separator);
     }
@@ -783,7 +797,7 @@ void AppleWinFormatter::FormatSearchHits (const SearchHitsData & data, Lines & l
 
 
 
-        text += std::format (" {}${:04X}", GetBankPrefix (region, ':'), data.addresses[i]);
+        text += std::format (" {}${:04X}", GetBankPrefix (region, ':', data.processor), data.addresses[i]);
     }
 
     lines.push_back (text);
@@ -801,6 +815,18 @@ void AppleWinFormatter::FormatSearchHits (const SearchHitsData & data, Lines & l
 
 void AppleWinFormatter::FormatStack (const StackData & data, Lines & lines)
 {
+    if (data.processor == DebugProcessor::Z80)
+    {
+        lines.push_back (std::format ("SP:{:04X}", data.sp));
+
+        for (const StackEntry & entry : data.entries)
+        {
+            lines.push_back (std::format ("{}{:04X}: {:04X}", DebugProcessorText::GetPrefix (data.processor), entry.address, entry.value));
+        }
+
+        return;
+    }
+
     lines.push_back (std::format ("S:{:02X}", data.sp));
 
     for (const StackEntry & entry : data.entries)
@@ -866,9 +892,10 @@ void AppleWinFormatter::FormatSymbols (const SymbolData & data, Lines & lines)
 
 void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 {
-    std::string  text = data.isLoad
-                            ? std::format ("Loaded {} bytes at ${:04X}{}", data.transferred, data.address, data.echo)
-                            : std::format ("Saved {} bytes from ${:04X}{}", data.transferred, data.address, data.echo);
+    std::string  prefix = DebugProcessorText::GetPrefix (data.processor);
+    std::string  text   = data.isLoad
+                            ? std::format ("Loaded {} bytes at {}${:04X}{}", data.transferred, prefix, data.address, data.echo)
+                            : std::format ("Saved {} bytes from {}${:04X}{}", data.transferred, prefix, data.address, data.echo);
 
 
 
@@ -896,7 +923,7 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 
     //  Only a save that read aux RAM lists its regions; an all-main save
     //  matches what a typed address reads.
-    if (std::ranges::any_of (data.regions, [] (const RegionSpan & span) { return span.region == MemoryRegion::AuxRam; }))
+    if (data.processor == DebugProcessor::M6502 && std::ranges::any_of (data.regions, [] (const RegionSpan & span) { return span.region == MemoryRegion::AuxRam; }))
     {
         for (const RegionSpan & span : data.regions)
         {
@@ -917,11 +944,15 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 
 void AppleWinFormatter::FormatCompare (const CompareData & data, Lines & lines)
 {
+    std::string  prefix = DebugProcessorText::GetPrefix (data.processor);
+
+
+
     lines.push_back (std::format ("Compared {} byte{}, {} differ.", data.compared, data.compared == 1 ? "" : "s", data.differences.size()));
 
     for (const CompareDifference & difference : data.differences)
     {
-        lines.push_back (std::format ("{:04X}: {:02X}  {:04X}: {:02X}", difference.address, difference.value, difference.other, difference.otherValue));
+        lines.push_back (std::format ("{}{:04X}: {:02X}  {}{:04X}: {:02X}", prefix, difference.address, difference.value, prefix, difference.other, difference.otherValue));
     }
 }
 

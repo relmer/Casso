@@ -251,6 +251,9 @@
     <ClCompile Include="Core\MemoryBus.cpp" />
     <ClCompile Include="Debugger\CapturedDebugTarget.cpp" />
     <ClCompile Include="Debugger\DebugMemoryView.cpp" />
+    <ClCompile Include="Debugger\DebugZ80.cpp" />
+    <ClCompile Include="Debugger\ProcessorContext.cpp" />
+    <ClCompile Include="Debugger\Z80RegisterText.cpp" />
     <ClCompile Include="Debugger\DebugViewCapture.cpp" />
     <ClCompile Include="Debugger\RunStopHook.cpp" />
     <ClCompile Include="Debugger\StepFilter.cpp" />
@@ -2465,6 +2468,9 @@
     <ClInclude Include="Debugger\CapturedDebugTarget.h" />
     <ClInclude Include="Debugger\DebugMemoryImage.h" />
     <ClInclude Include="Debugger\DebugMemoryView.h" />
+    <ClInclude Include="Debugger\DebugZ80.h" />
+    <ClInclude Include="Debugger\ProcessorContext.h" />
+    <ClInclude Include="Debugger\Z80RegisterText.h" />
     <ClInclude Include="Debugger\DebugSessionView.h" />
     <ClInclude Include="Debugger\DebugViewCapture.h" />
     <ClInclude Include="Debugger\RunStopHook.h" />

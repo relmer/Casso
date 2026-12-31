@@ -5,6 +5,7 @@
 #include "Debugger/CDebug/CRegisterMap.h"
 
 #include "Debugger/IDebugExpressionContext.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -491,9 +492,18 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return isNumber;
     }
 
+    //  AF' is the Z80's alternate AF.
+    if (pos < text.size() && text[pos] == '\'' && Z80RegisterNames::IsName (upper + "'"))
+    {
+        word  += '\'';
+        upper += '\'';
+        ++pos;
+    }
+
     token.kind           = ExpressionToken::Kind::Name;
     token.name           = word;
     token.isRegisterName = IsRegisterName (upper);
+    token.isZ80Name      = Z80RegisterNames::IsName (upper);
     token.isHexNumber    = TryParseNumber (word, 16, token.value);
 
     //  WinDbg reads a bare word as a number before a register, so a is $0A.
@@ -1031,7 +1041,7 @@ bool DebugExpressionEvaluator::TryResolveName (
 
     std::ranges::transform (upper, upper.begin(), [] (char ch) { return (char) toupper ((unsigned char) ch); });
 
-    if (token.isRegisterName && context.TryGetRegister (upper, resolved))
+    if ((context.IsZ80() ? token.isZ80Name : token.isRegisterName) && context.TryGetRegister (upper, resolved))
     {
         value = resolved;
         return true;

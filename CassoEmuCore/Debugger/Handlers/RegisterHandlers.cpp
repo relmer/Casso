@@ -5,6 +5,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -22,6 +23,11 @@ bool RegisterHandlers::TryExecute (DebugSession & session, const DebugCommand & 
 
 
 
+    if (session.GetProcessor() == DebugProcessor::Z80)
+    {
+        return TryExecuteZ80 (target, command, reply);
+    }
+
     switch (command.verb)
     {
     case DebugVerb::ShowRegisters: ShowRegisters (session, command.text, reply);  return true;
@@ -34,6 +40,179 @@ bool RegisterHandlers::TryExecute (DebugSession & session, const DebugCommand & 
     case DebugVerb::ShowStack:     reply.data = MakeStackData (target);           return true;
     default:                                                                      return false;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::TryExecuteZ80
+//
+//  The commands while the Z80 is the current processor. = is here as well, as
+//  a set of PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RegisterHandlers::TryExecuteZ80 (IDebugTarget & target, const DebugCommand & command, Reply & reply)
+{
+    DebugCommand  setPc = command;
+
+
+
+    switch (command.verb)
+    {
+    case DebugVerb::ShowRegistersForEdit:
+    case DebugVerb::ShowRegisters:     ShowZ80Registers (target, command.text, reply);   return true;
+    case DebugVerb::SetRegister:       SetZ80Register   (target, command, reply);        return true;
+    case DebugVerb::SetFlag:           ChangeZ80Flag    (target, command, true,  reply); return true;
+    case DebugVerb::ClearFlag:         ChangeZ80Flag    (target, command, false, reply); return true;
+    case DebugVerb::ShowStack:         reply.data = MakeZ80StackData (target);           return true;
+    case DebugVerb::SetProgramCounter: break;
+    default:                                                                             return false;
+    }
+
+    if (!command.hasA1)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "= takes the new program counter.");
+        return true;
+    }
+
+    setPc.text = "PC";
+    SetZ80Register (target, setPc, reply);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::ShowZ80Registers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::ShowZ80Registers (IDebugTarget & target, const std::string & only, Reply & reply)
+{
+    RegistersData  data;
+
+
+
+    data.registers = target.GetRegisters();
+    data.only      = only;
+    data.z80       = target.GetZ80Registers();
+    reply.data     = std::move (data);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::SetZ80Register
+//
+//  A new PC ends a HALT, since the Z80 would run HALT again without it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::SetZ80Register (IDebugTarget & target, const DebugCommand & command, Reply & reply)
+{
+    Z80Registers  registers = target.GetZ80Registers();
+    Word          most      = Z80RegisterNames::GetMost (command.text);
+
+
+
+    if (most == 0)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        std::format ("{} is not a register. The registers are {}.", command.text, Z80RegisterNames::kpszList));
+        return;
+    }
+
+    if (!Z80RegisterNames::TrySet (registers, command.text, command.a1))
+    {
+        reply.SetError (CommandStatus::Error, "value out of range",
+                        most == kMaxByte ? std::format ("{} takes a byte, $00-$FF.", command.text) : std::format ("{} is from 0 to {}.", command.text, most));
+        return;
+    }
+
+    if (command.text == "PC")
+    {
+        registers.isHalted = false;
+    }
+
+    target.SetZ80Registers (registers);
+    ShowZ80Registers (target, std::string(), reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::ChangeZ80Flag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RegisterHandlers::ChangeZ80Flag (IDebugTarget & target, const DebugCommand & command, bool isSet, Reply & reply)
+{
+    Z80Registers  registers = target.GetZ80Registers();
+    Byte          bit       = 0;
+
+
+
+    if (command.text.size() != 1 || !Z80RegisterNames::TryGetFlag (command.text[0], bit))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "A Z80 flag is one of S, Z, Y, H, X, P, V, N, or C.");
+        return;
+    }
+
+    registers.af = isSet ? (Word) (registers.af | bit) : (Word) (registers.af & ~bit);
+    target.SetZ80Registers (registers);
+    ShowZ80Registers (target, std::string(), reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterHandlers::MakeZ80StackData
+//
+//  The words from SP up, the last one pushed first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+StackData RegisterHandlers::MakeZ80StackData (IDebugTarget & target)
+{
+    static constexpr int       kByteBits    = 8;
+    static constexpr size_t    kWordBytes   = 2;
+    static constexpr uint32_t  kLastAddress = 0xFFFF;
+    StackData                  data;
+    Byte                       low          = 0;
+    Byte                       high         = 0;
+
+
+
+    data.processor = DebugProcessor::Z80;
+    data.sp        = target.GetZ80Registers().sp;
+
+    for (uint32_t address = data.sp; address < kLastAddress && data.entries.size() < kZ80StackWords; address += kWordBytes)
+    {
+        if (!target.TryPeekZ80 ((Word) address, low) || !target.TryPeekZ80 ((Word) (address + 1), high))
+        {
+            break;
+        }
+
+        data.entries.push_back ({ (Word) address, (Word) (low | (high << kByteBits)) });
+    }
+
+    return data;
 }
 
 

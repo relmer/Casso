@@ -67,6 +67,7 @@ public:
     void                   Advance              (uint32_t machineCycles) override;
     bool                   IsDue                () const override { return m_isRunning && m_credit > 0; }
     void                   Step                 () override;
+    IZ80DebugInfo        & GetZ80               () override { return m_cpu; }
 
     // IZ80Bus
     Byte                   ReadMemory           (Word address) override;
@@ -91,7 +92,6 @@ public:
     // next write to the register.
     bool                   IsRunning            () const { return m_isRunning; }
 
-    IZ80DebugInfo        & GetZ80               ()       { return m_cpu; }
     const IZ80DebugInfo  & GetZ80               () const { return m_cpu; }
 
 private:

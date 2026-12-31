@@ -6,6 +6,7 @@
 #include "Debugger/CallStack.h"
 #include "Debugger/CommandModeNames.h"
 #include "Core/JsonValue.h"
+#include "Z80/Z80RegisterNames.h"
 
 
 
@@ -562,6 +563,69 @@ JsonValue ReplyJson::MakeRegisters (const Cpu6502Registers & r)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::AddProcessor
+//
+//  A reply's data with cpu after its kind, for the Z80. A reply for the 6502 has
+//  no such key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::AddProcessor (JsonValue data, DebugProcessor processor)
+{
+    Members  members;
+
+
+
+    if (processor == DebugProcessor::M6502)
+    {
+        return data;
+    }
+
+    members = data.GetObjectEntries();
+    members.insert (members.begin() + 1, { "cpu", MakeString (kpszZ80Cpu) });
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeZ80Registers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeZ80Registers (const Z80Registers & r)
+{
+    return JsonValue (Members { { "kind",  MakeString ("registers") },
+                                { "cpu",   MakeString (kpszZ80Cpu) },
+                                { "af",    MakeNumber (r.af) },
+                                { "bc",    MakeNumber (r.bc) },
+                                { "de",    MakeNumber (r.de) },
+                                { "hl",    MakeNumber (r.hl) },
+                                { "af'",   MakeNumber (r.afAlt) },
+                                { "bc'",   MakeNumber (r.bcAlt) },
+                                { "de'",   MakeNumber (r.deAlt) },
+                                { "hl'",   MakeNumber (r.hlAlt) },
+                                { "ix",    MakeNumber (r.ix) },
+                                { "iy",    MakeNumber (r.iy) },
+                                { "sp",    MakeNumber (r.sp) },
+                                { "pc",    MakeNumber (r.pc) },
+                                { "i",     MakeNumber (r.i) },
+                                { "r",     MakeNumber (r.r) },
+                                { "im",    MakeNumber (r.interruptMode) },
+                                { "iff1",  JsonValue (r.iff1) },
+                                { "iff2",  JsonValue (r.iff2) },
+                                { "flags", MakeString (Z80RegisterNames::FormatFlags ((Byte) r.af)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::AddSoftRegisters
 //
 //  rc has each RC register by its name, and rs each RS register, the word
@@ -644,6 +708,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
 
 
+        if (v->z80.has_value())
+        {
+            return MakeZ80Registers (*v->z80);
+        }
+
         members = MakeRegisters (v->registers).GetObjectEntries();
 
         for (int i = 0; i < 8; ++i)
@@ -662,10 +731,10 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (std::move (members));
     }
 
-    if (auto * v = std::get_if<MemoryData>         (&data)) { return MakeMemory      (*v); }
-    if (auto * v = std::get_if<DisassemblyData>    (&data)) { return MakeDisassembly (*v); }
+    if (auto * v = std::get_if<MemoryData>         (&data)) { return AddProcessor (MakeMemory      (*v), v->processor); }
+    if (auto * v = std::get_if<DisassemblyData>    (&data)) { return AddProcessor (MakeDisassembly (*v), v->processor); }
     if (auto * v = std::get_if<WatchListData>      (&data)) { return MakeWatchList   (*v); }
-    if (auto * v = std::get_if<StackData>          (&data)) { return MakeStack       (*v); }
+    if (auto * v = std::get_if<StackData>          (&data)) { return AddProcessor (MakeStack       (*v), v->processor); }
     if (auto * v = std::get_if<SoftSwitchData>     (&data)) { return MakeSoftSwitches(*v); }
     if (auto * v = std::get_if<SymbolData>         (&data)) { return MakeSymbols     (*v); }
 
@@ -725,9 +794,9 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
             regions.push_back (MakeString (GetRegionName (region)));
         }
 
-        return JsonValue (Members { { "kind",      MakeString ("searchHits") },
-                                    { "addresses", JsonValue (std::move (addresses)) },
-                                    { "regions",   JsonValue (std::move (regions)) } });
+        return AddProcessor (JsonValue (Members { { "kind",      MakeString ("searchHits") },
+                                                  { "addresses", JsonValue (std::move (addresses)) },
+                                                  { "regions",   JsonValue (std::move (regions)) } }), v->processor);
     }
 
     if (auto * v = std::get_if<CyclesData> (&data))
@@ -738,6 +807,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
     if (auto * v = std::get_if<ModeData> (&data))
     {
         return JsonValue (Members { { "kind", MakeString ("mode") }, { "mode", MakeString (GetModeName (v->mode)) } });
+    }
+
+    if (auto * v = std::get_if<ProcessorData> (&data))
+    {
+        return JsonValue (Members { { "kind", MakeString ("cpu") }, { "cpu", MakeString (v->name) } });
     }
 
     if (auto * v = std::get_if<FileIoData> (&data))
@@ -770,7 +844,7 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (std::move (members));
     }
 
-    if (auto * v = std::get_if<CompareData>       (&data)) { return MakeCompare    (*v); }
+    if (auto * v = std::get_if<CompareData>       (&data)) { return AddProcessor (MakeCompare (*v), v->processor); }
     if (auto * v = std::get_if<DataBlockListData> (&data)) { return MakeDataBlocks (*v); }
     if (auto * v = std::get_if<StepFilterData>    (&data)) { return MakeStepFilter (*v); }
     if (auto * v = std::get_if<CallStackData>     (&data)) { return MakeCallStack  (*v); }

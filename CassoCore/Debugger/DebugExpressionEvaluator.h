@@ -52,7 +52,8 @@ enum class ExpressionOperator
 //  ExpressionToken
 //
 //  A Name is a bare word, read when the expression is evaluated as a symbol
-//  first, then as a register when isRegisterName is set, then as the hex
+//  first, then as a register when isRegisterName is set, or isZ80Name in a
+//  context with the Z80's registers, then as the hex
 //  number in value when isHexNumber is set. isNumberFirst puts the number
 //  ahead of the register. notSymbolRevision is the context's symbol revision
 //  when the name was last found not to be a symbol.
@@ -75,6 +76,7 @@ struct ExpressionToken
     std::string         name;
     ExpressionOperator  op                = ExpressionOperator::Add;
     bool                isRegisterName    = false;
+    bool                isZ80Name         = false;
     bool                isHexNumber       = false;
     bool                isNumberFirst     = false;
     mutable uint64_t    notSymbolRevision = 0;
