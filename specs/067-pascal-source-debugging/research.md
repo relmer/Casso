@@ -133,6 +133,17 @@ the segment moves or is swapped out.
   not a check of SC-005's 1%. That needs a build of this branch's base, in
   phase 14.
 
+**SC-005, measured** (2026-12-30, Release, one pinned core): `MachineRunCostTests`
+of this branch and of `d594fddd0`, the last commit before the feature was merged with
+the Apple ///, run in turn. The numbers are the fastest of the runs, in nanoseconds
+of host time per emulated cycle.
+
+| Machine | Base | This branch | Difference |
+|---|---|---|---|
+| //e | 15.07 | 15.18 | +0.73% |
+| //c | 17.00 | 16.21 | -4.65% |
+| Enhanced //e with every storage card | 16.83 | 16.74 | -0.53% |
+
 ## R-003 Reading a listing
 
 **Decision**: `PascalListingReader` reads the text of a listing into source
