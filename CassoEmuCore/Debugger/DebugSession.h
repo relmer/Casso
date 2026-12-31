@@ -478,6 +478,7 @@ private:
     void     UpdateHookInstalled     ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
+    bool     IsInDebuggerRun         () const { return m_state == RunState::DebugRun || m_state == RunState::Stepping; }
     void     PauseForNextStep        () override;
     bool     StartStep               (const DebugCommand & step) override;
     void     DeliverStop             (const StopEvent & stop) override;

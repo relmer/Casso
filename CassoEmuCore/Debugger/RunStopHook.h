@@ -58,9 +58,10 @@ class MachineHost;
 //  An interrupt breakpoint stops before the first instruction of the handler
 //  of an interrupt the CPU took in place of the last instruction asked about.
 //
-//  A run in progress asks about every instruction. Between runs the hook asks
-//  about the instructions its conditions hook asks about, and none without
-//  one.
+//  A run in progress uses a filter that marks every instruction. A Go with
+//  no range to skip can end only at a breakpoint or a watchpoint, so after
+//  its first instruction, and between runs, the filter is the conditions
+//  hook's. Without a conditions hook the filter is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,6 +97,7 @@ private:
     static constexpr DebugHookFilter  s_kNoInstruction = [] { DebugHookFilter none; none.everyInstruction = false; none.pages = {}; return none; }();
 
     void        UseIdleFilter    ();
+    bool        IsOpenRun        () const { return m_request.kind == RunKind::Go && !m_request.hasSkip; }
 
     bool         IsRunComplete          (Word pc, Byte sp) const;
     bool         IsSourceStepComplete   (Word pc, Byte sp) const;

@@ -37,7 +37,7 @@ void RunStopHook::SetConditions (DebugHook * conditions)
 {
     m_conditions = conditions;
 
-    if (!m_active)
+    if (!m_active || (IsOpenRun() && m_instructions > 0))
     {
         UseIdleFilter();
     }
@@ -247,6 +247,12 @@ bool RunStopHook::ShouldStopBefore (Word pc)
             if (!m_callSp.has_value())
             {
                 ++m_instructions;
+            }
+
+            //  Past the first instruction, only a condition can end the run.
+            if (IsOpenRun())
+            {
+                UseIdleFilter();
             }
         }
 

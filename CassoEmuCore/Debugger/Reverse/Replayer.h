@@ -135,6 +135,14 @@ public:
     HRESULT   RunTo             (const ReplayTarget & target, uint64_t endPosition, IReverseStopTest * stopTest, ReplayReport & report, std::vector<ReplayStep> * steps = nullptr, std::vector<Byte> * stackPointers = nullptr);
     HRESULT   PrepareStepHere   (ReplayReport & report, bool includeObserved);
 
+    //  After PrepareStepHere: the positions from the machine's up to the next
+    //  recorded input, the next keyframe or end, whichever is first, are quiet.
+    //  Nothing is due at a quiet position, so the machine runs through it with
+    //  no PrepareStepHere. A state load or a replay ends the quiet positions.
+    void      MarkQuiet         (uint64_t end);
+    void      ClearQuiet        ()                        { m_quietFrom = 0; m_quietUntil = 0; }
+    bool      IsQuietAt         (uint64_t position) const { return position >= m_quietFrom && position < m_quietUntil; }
+
     //  A state from outside the store, at position, its inputs from
     //  journalIndex on; for a second machine whose disks were mounted from
     //  files rather than kept, loaded over what is mounted.
@@ -145,7 +153,7 @@ public:
     uint64_t  GetReplayedCount  () const          { return m_replayedCount; }
     size_t    GetRestoreCount   () const          { return m_restoreCount; }
     size_t    GetJournalCursor  () const          { return m_journalCursor; }
-    void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; }
+    void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; ClearQuiet(); }
 
 private:
     void      SetReplaying        (bool isReplaying);
@@ -172,6 +180,8 @@ private:
     size_t                         m_journalCursor = 0;
     size_t                         m_nextKeyframe  = 0;
     uint64_t                       m_nextAfter     = 0;                // the position m_nextKeyframe's keyframe follows, to find it again when the indices move
+    uint64_t                       m_quietFrom     = 0;                // the first quiet position (MarkQuiet)
+    uint64_t                       m_quietUntil    = 0;                // the first position after it that isn't quiet
     uint64_t                       m_replayedCount = 0;                // instructions every replay has run, for tests and to find whether a command replayed any
     size_t                         m_restoreCount  = 0;                // keyframes loaded, likewise
     bool                           m_isReplaying   = false;

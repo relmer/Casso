@@ -24,6 +24,10 @@ class DebugSession;
 //  place of the instruction at the PC, which then runs only after the return.
 //  OnFreeRunSlice is told after each slice a machine running freely executes.
 //
+//  While IsInstructionNeeded is false, a Go calls OnInstruction only for the
+//  instructions its stop conditions' filter marks, so it runs at the speed of
+//  a machine running freely.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class IInstructionObserver
@@ -31,10 +35,11 @@ class IInstructionObserver
 public:
     virtual ~IInstructionObserver() = default;
 
-    virtual void  OnInstruction    (DebugSession & session, Word pc) = 0;
-    virtual void  OnInterrupt      (DebugSession &, Word) {}
-    virtual void  OnFreeRunSlice   (DebugSession &) {}
-    virtual void  OnRunStopped     (DebugSession &, const StopEvent &) {}
-    virtual void  OnMachineChanged (DebugSession &) {}
-    virtual bool  IsProfiling      () const { return false; }
+    virtual void  OnInstruction       (DebugSession & session, Word pc) = 0;
+    virtual void  OnInterrupt         (DebugSession &, Word) {}
+    virtual void  OnFreeRunSlice      (DebugSession &) {}
+    virtual void  OnRunStopped        (DebugSession &, const StopEvent &) {}
+    virtual void  OnMachineChanged    (DebugSession &) {}
+    virtual bool  IsProfiling         () const { return false; }
+    virtual bool  IsInstructionNeeded () const { return true; }
 };

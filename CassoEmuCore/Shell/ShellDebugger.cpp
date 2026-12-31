@@ -1833,21 +1833,23 @@ void ShellDebugger::DestroyWindow()
 //  ServiceEventLogs
 //
 //  CPU thread, each pass: the stretches rebuilt come in, and each open
-//  pane's delta goes to the UI thread when it has anything in it.
+//  pane's delta goes to the UI thread when it has anything in it. What comes
+//  in is in the next snapshot. A running machine has one every frame, so
+//  only a stopped one is marked dirty for it: a dirty view is built at once,
+//  with the whole heat map read again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDebugger::ServiceEventLogs()
 {
     DebugLogDeltas  deltas;
+    bool            isPaused  = m_cpuManager.IsPaused();
+    bool            isChanged = false;
 
 
 
     //  A stretch of the trace rebuilt in the background is in the next snapshot.
-    if (m_eventLogs.Pump())
-    {
-        m_viewModel.MarkDirty();
-    }
+    isChanged = m_eventLogs.Pump();
 
     //  A profile built from history takes the place of the profile; while one
     //  builds, each snapshot has how far it is.
@@ -1857,25 +1859,27 @@ void ShellDebugger::ServiceEventLogs()
         if (m_eventLogs.GetProfileHistory().Pump (counts) && m_debugController != nullptr)
         {
             m_debugController->GetHandlers().GetExecution().InstallProfile (*counts);
-            m_viewModel.MarkDirty();
+            isChanged = true;
         }
 
-        if (!m_viewModel.IsDirty() && m_eventLogs.GetProfileHistory().GetProgress().has_value())
-        {
-            m_viewModel.MarkDirty();
-        }
+        isChanged = isChanged || m_eventLogs.GetProfileHistory().GetProgress().has_value();
     }
 
     //  A find in the trace pane over history; each change of where it is
     //  goes out in the next snapshot.
-    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), isPaused))
     {
-        m_viewModel.MarkDirty();
+        isChanged = true;
     }
 
     //  The trace pane's rows without the skipped routines, once they are all
     //  found.
-    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), isPaused))
+    {
+        isChanged = true;
+    }
+
+    if (isChanged && isPaused)
     {
         m_viewModel.MarkDirty();
     }
