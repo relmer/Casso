@@ -1008,6 +1008,17 @@ Connect a Super Serial Card or either //c port to:
 Pick the connection on the **Slots** or **Ports** tab in Machine configuration.
 See [docs/Serial.md](docs/Serial.md).
 
+<table>
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/serial-1-36-ports.png" alt="The Ports tab of Machine configuration for an Apple //c. Port 1 has an ImageWriter II, and port 2 has a modem. The modem's options are a switch for incoming calls, the IP address and port for them, and Telnet." width="100%" /><br /><sub>A //c with a printer on port 1 and a modem on port 2</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/serial-1-36-devices.png" alt="The same page with the Device list open: None, ImageWriter II, Loopback plug, Write output to file, Read input from file, COM port, TCP port 6502 on this PC, TCP connection, and Modem." width="100%" /><br /><sub>The devices you can connect to a serial port</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="Assets/serial-1-36-bbs.png" alt="An 80-column terminal on an emulated Apple //e. ATDT dials a host, the modem replies CONNECT 9600, and the menu of a demo BBS follows." width="660" /><br /><sub>Dialing a demo BBS from an Apple //e</sub></p>
+
+<p align="center"><img src="Assets/serial-1-36-log.png" alt="The debugger's serial log during an XMODEM download. The graph has a lane for each signal of the port, zoomed in to a third of a second. The list has each XMODEM block and the ACK for it, and the hex view of block 6 has labels on the header, data, and checksum." width="660" /><br /><sub>The debugger's serial log, zoomed in on an XMODEM download</sub></p>
+
 ### Memory expansion
 
 A **memory expansion card** is a RAM disk for ProDOS, called `/RAM4` when it is

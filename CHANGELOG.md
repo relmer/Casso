@@ -53,12 +53,15 @@ Entries before versioning was introduced use dates only.
   machine uses, and can go back to the defaults.
 - Choose the PC keys for Open Apple, Closed Apple, and the joystick buttons on
   the same tab.
-- Connect a Super Serial Card or a //c serial port to a Hayes-compatible modem
-  that dials over the internet, a TCP connection, or a COM port on the PC. See
-  [docs/Serial.md](docs/Serial.md).
+- Connect a Super Serial Card or a //c serial port to a COM port on the PC, a
+  TCP connection, or a Hayes-compatible modem, for outgoing and incoming calls
+  over the internet. See [docs/Serial.md](docs/Serial.md).
 - Connect the ImageWriter II to either serial port on the //c and //c Plus. It is
   on port 1 by default.
-- Add a Reboot button to the toolbar.
+- Add a Reboot button to the toolbar, and the Ctrl+Alt+R shortcut.
+- Point at a DIP switch of the Super Serial Card on the Slots tab to see what it
+  sets.
+- Copy a dialog's text with Ctrl+C.
 - Load an Applesoft BASIC program by dropping its file on the Casso window.
 
 #### Casso Explorer
@@ -108,7 +111,11 @@ Entries before versioning was introduced use dates only.
   windows can be open at the same time.
 - Show the selected machine's settings on every tab of Machine configuration
   before switching to it. OK saves the changes to every machine you edited.
+- Mark the running machine and each machine with unsaved changes in the machine
+  list.
 - Move the //c's disk port settings to a new Ports tab, with its serial ports.
+- Attach the ImageWriter II on the Slots or Ports tab. The Printing tab lists
+  where it is attached, and each line is a link to that tab.
 - Move the keyboard map (F1) from a dialog to the Keyboard tab in Settings.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
@@ -141,6 +148,8 @@ Entries before versioning was introduced use dates only.
 - Add the missing tooltips for the lock and the info icon in the drive bar.
 - Make the picture visible through the window while you drag a CRT effects
   slider with the 3D monitor on.
+- Return the byte the video hardware is reading from an unused address on the
+  ][, ][+, and //e, so programs that time their drawing by it match the screen.
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
 - Remove the 400 Hz pitch limit on the Mockingboard's speech chip.
@@ -304,13 +313,6 @@ Entries before versioning was introduced use dates only.
   `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
   `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
   constant varies from chip to chip.
-- Choose what is on the //c's and //c Plus's serial ports and disk port on
-  the new Ports tab in Settings.
-- Connect an ImageWriter II, a modem, a COM port on the PC, or a TCP connection
-  to a Super Serial Card or either //c serial port. Dial out and take
-  incoming calls over the Internet with the modem's Hayes `AT` commands.
-- Choose whether a parallel card has the ImageWriter II attached, on the
-  Slots tab.
 
 #### Casso Explorer
 
@@ -397,15 +399,6 @@ Entries before versioning was introduced use dates only.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
-- List each connector the ImageWriter II is attached to on the Printing tab.
-  Each line is a link to that connector's tab.
-- Remove the Disk port tab. Its drives are on the Ports tab.
-- Selecting a new machine on the Machine tab immediately shows that machine's
-  settings on the other tabs. Before, the other tabs continued to work against
-  the previously selected machine.
-- Mark the running machine and each machine that has unsaved changes in the
-  machine list.
-- Show the picked machine in the Settings title, and whether it is running.
 
 #### Casso Explorer
 
