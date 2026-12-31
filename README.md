@@ -894,6 +894,9 @@ Z-RAM doesn't fit the //c Plus.
 The Z80 passes Tom Harte's SingleStepTests for the Z80 and the ZEXDOC and
 ZEXALL exercisers.
 
+The debugger works on Z80 code as well as 6502 code. See
+[Z80 code](docs/Debugger-Reference.md#z80-code) in the debugger reference.
+
 ### Clocks
 
 ProDOS dates your files from the PC's clock, through either of two devices:

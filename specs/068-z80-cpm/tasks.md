@@ -216,8 +216,8 @@
 - [X] T090 [US8] Add `ShadowZ80`, the Z80's instruction effects, and its operand tips, with tests
 - [X] T091 [US8] Add Z80 opcode breakpoints to `BreakpointTable`, the console, and the Breakpoint dialog, with tests
 - [X] T092 [US8] Count the Z80's fetches in the heat map and add the `Z80` bank to it, with tests on each card
-- [ ] T086 [US8] Measure the debugger's speed with no Z80 card before and after (FR-069)
-- [ ] T087 [US8] Update the debugger reference, `CHANGELOG.md`, and `README.md`
+- [X] T086 [US8] Measure the debugger's speed with no Z80 card before and after (FR-069). Measured 2026-12-31 against `5e766946c` with Release builds, a program of loads, stores, and calls, and seven function paddings of each build, because one build's code layout alone moves a result by up to 14%. The median change is +3.4% with a breakpoint, +2.2% with history on, +1.5% with the trace on, and -0.9% with the heat map on. With no debugger it is +0.7%
+- [X] T087 [US8] Update the debugger reference, `CHANGELOG.md`, and `README.md`
 
 **Checkpoint**: Commit after each task that changes code.
 

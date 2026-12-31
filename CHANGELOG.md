@@ -59,6 +59,12 @@ Entries before versioning was introduced use dates only.
   pane for its stack frames.
 - Load cc65 debug files for C source lines, breakpoints, and stepping. When
   one loads, an infobar lists the C features cc65 debug files don't have.
+- Debug Z80 code on a machine with a SoftCard, a Premium SoftCard IIe, or a
+  Z-RAM. The panes switch between the 6502 and the Z80, with Z80 disassembly,
+  registers, breakpoints, steps, and call stack. The trace, history, and heat
+  map include both processors.
+- Load the `.SYM` files of CP/M linkers for Z80 symbols.
+- Add device panels for the Z80 cards.
 
 #### CassoCli
 
