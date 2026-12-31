@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CliOutput.h"
+#include "MessageColorizer.h"
+#include "MessageColorScope.h"
 
 
 
@@ -56,4 +58,26 @@ bool CliOutput::TryWrite (std::FILE * stream, std::string_view text)
 
 Error:
     return isWritten;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CliOutput::PrintMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CliOutput::PrintMessage (std::string_view text)
+{
+    if (MessageColorScope::IsColorOn())
+    {
+        std::cerr << MessageColorizer::Colorize (text);
+    }
+    else
+    {
+        std::cerr << text;
+    }
 }

@@ -67,14 +67,19 @@ public:
     virtual InspectorDriveMotion  GetMotion        (int drive)        { (void) drive; return {}; }
     virtual InspectorSaveResult   SaveDrive        (int drive)        { (void) drive; return { E_NOTIMPL, {}, false, L"This program cannot save the disk" }; }
     virtual void                  SetMachinePaused (bool isPaused)    { (void) isPaused; }
+
+    //  Called after an edit, an undo, a redo or a format stamp is saved, so
+    //  that it is put in the machine's history.
+    virtual void                  OnDiskEdited     ()                 {}
+
     virtual vector<std::string>   GetMountedPaths  ()                 { return {}; }
 
     //  The reason a drive's file could not be opened, for a drive with no
     //  image; empty for an empty drive (FR-054).
     virtual std::wstring          GetOpenError     (int drive)        { (void) drive; return {}; }
 
-    //  The bytes for "as inserted" when they are not the image's source
-    //  bytes; nullptr for the image's source bytes.
+    //  The bytes for "as inserted" when they are not the image's inserted
+    //  bytes; nullptr for the image's inserted bytes.
     virtual std::shared_ptr<const vector<Byte>>  GetAsInsertedBytes (int drive)  { (void) drive; return nullptr; }
 };
 
@@ -265,6 +270,9 @@ private:
     static InspectorReply  Answer         (uint64_t id, const InspectorRequest & request, IInspectorDiskSource & source);
     static void            AnswerSaveCopy (const InspectorRequest & request, IInspectorDiskSource & source, InspectorReply & inOutReply);
     static void            AnswerStamp    (const InspectorRequest & request, IInspectorDiskSource & source, InspectorReply & inOutReply);
+
+    //  The disk with `mediaId`, or null when it is out of the drive.
+    static DiskImage     * FindImageForEdit (IInspectorDiskSource & source, int drive, uint64_t mediaId);
 
     //  Makes an apply at a safe point; false while it waits for one.
     bool  TryApply    (uint64_t id, const InspectorRequest & request, IInspectorDiskSource & source, bool & inOutIsRunForced, InspectorReply & outReply);

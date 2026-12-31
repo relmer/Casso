@@ -77,7 +77,7 @@ public:
 
         Poke (kHeadAddress,     { 0xD5, 0xAA, 0xAD });
         Poke (kTailAddress,     { 0xDE, 0xAA, 0xEB, 0xFF });
-        Poke (kHalfTrackOfHead, { static_cast<Byte> (controller->GetQuarterTrack() / 2) });
+        Poke (kHalfTrackOfHead, { static_cast<Byte> (controller->GetLines().GetQuarterTrack() / 2) });
 
         host.GetCpu()->EnableTrace (0);
     }
@@ -540,8 +540,8 @@ private:
                     lda DRV1,x
                     lda MOTON,x
 
-                    ; the boot ROM ends with phase 0 on, which would pull
-                    ; the head back from every track
+                    ; the boot ROM ends with phase 0 on, and a step is the pull
+                    ; of one phase alone
                     lda PHOFF,x
                     lda PHOFF+2,x
                     lda PHOFF+4,x

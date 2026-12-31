@@ -44,10 +44,8 @@ public:
         keyboard->HoldAppleKeysThroughReset (false, true);
         machine.SoftReset();
 
-        GuestRun::RunUntil (machine, [&machine, keyboard] ()
+        GuestRun::RunUntil (machine, [&machine] ()
         {
-            keyboard->TickResetHold (kTick);
-
             return GuestSession::IsAtBarePrompt (machine);
         }, kStartCap, L"BASIC's prompt after the reset", kTick);
     }

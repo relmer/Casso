@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoLinkActivityDialog.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 
 
@@ -15,6 +16,7 @@
 void CassoLinkActivityList::Init (DxuiListView * list)
 {
     m_list = list;
+    m_list->SetGdiTextMetrics (true);
 
     Adopt (*list);
 }

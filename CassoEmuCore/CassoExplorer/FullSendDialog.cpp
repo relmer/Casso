@@ -861,7 +861,8 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
 //
 //  FullSendPanel::DescribeBlocks
 //
-//  A 3.5-inch disk's size, the blocks read, and the unreadable ones.
+//  A 3.5-inch disk's size, the blocks read of those that will be, and the
+//  unreadable ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -873,7 +874,7 @@ std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
 
     if (drive.state == FullSendDiskState::Sending)
     {
-        line += std::format (L", {} of {} blocks {}", drive.blocksRead, drive.blocks, drive.writing ? L"written" : L"read");
+        line += std::format (L", {} of {} {} {}", drive.blocksRead, drive.GetBlocksToRead(), drive.skipped > 0 ? L"used blocks" : L"blocks", drive.writing ? L"written" : L"read");
     }
 
     if (drive.badBlocks == 1)
@@ -1190,7 +1191,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
     //  A window made shorter than the drives and the activity cuts them off
     //  at its edge instead of drawing them over the controls below.
-    painter.PushClipRect (left, top, width, (float) (bounds.bottom - bounds.top));
+    painter.PushClip (left, top, width, (float) (bounds.bottom - bounds.top));
 
     UpdateCover (gain);
 
@@ -1287,7 +1288,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         PaintDisks (painter, text, theme, top);
     }
 
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 

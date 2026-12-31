@@ -372,7 +372,7 @@ bool DxuiListItemLayout::MeasureItemTextLines (IDxuiTextRenderer & text, const s
         }
 
         lines = m_list.m_wrapCache.WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace, (float) (label.right - label.left),
-                                                (m_list.m_view == DxuiListViewTypes::View::Tiles) ? 2 : DxuiListView::s_kItemNameMaxLines, true, true).size();
+                                                (m_list.m_view == DxuiListViewTypes::View::Tiles) ? 2 : DxuiListView::s_kItemNameMaxLines, true, m_list.m_gdiTextMetrics).size();
         lines = std::clamp (lines, (size_t) 1, (size_t) DxuiListView::s_kItemNameMaxLines);
 
         //  A tile keeps its name's lines in the low bits and the details shown
@@ -558,8 +558,11 @@ void DxuiListItemLayout::MeasureItemNames (IDxuiTextRenderer & text) const
             name = cells.empty() ? std::wstring() : cells[0].text;
         }
 
-        //  By GDI's advances, as Explorer sizes its columns and draws its names.
-        hr = name.empty() ? S_OK : text.MeasureStringGdi (name.c_str(), fontPx, DxuiTheme::kBodyFace, w);
+        //  By GDI's advances in a list that draws by them, as Explorer does for
+        //  its columns and item text.
+        hr = name.empty()            ? S_OK
+           : m_list.m_gdiTextMetrics ? text.MeasureStringGdi (name.c_str(), fontPx, DxuiTheme::kBodyFace, w)
+                                     : text.MeasureString    (name.c_str(), fontPx, DxuiTheme::kBodyFace, w, h);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         m_itemNameWPx[(size_t) row] = (int) std::ceil (w);

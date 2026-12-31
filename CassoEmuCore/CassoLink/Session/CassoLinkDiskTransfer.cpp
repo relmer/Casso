@@ -407,6 +407,9 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
         m_session.Report (operation, track * 100 / NibbleFormat::kTrackCount);
         m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
 
+        hr = m_session.CheckCanceled();
+        CHR (hr);
+
         if (IsMeasured (format))
         {
             hr = MeasureTrack (operation.drive, track, measures);
@@ -426,6 +429,9 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
 
         NoteTrack (operation, track, operation.unreadable.size() - before, operation.marks.size() - marked);
     }
+
+    hr = m_session.CheckCanceled();
+    CHR (hr);
 
     if (operation.status != nullptr)
     {
@@ -1735,6 +1741,9 @@ HRESULT CassoLinkDiskTransfer::WriteWholeDisk (LinkOperation & operation)
         //  A verified write rewrites a track that doesn't read back, up to twice.
         for (int attempt = 0; attempt <= (operation.verifyWrites ? kWriteRetries : 0); attempt++)
         {
+            hr = m_session.CheckCanceled();
+            CHR (hr);
+
             hr = m_session.m_host->WriteTrack ((Byte) operation.drive, (Byte) track, volume, data, status, gap);
             CHR (hr);
 
@@ -1908,6 +1917,9 @@ HRESULT CassoLinkDiskTransfer::CompareWrittenDisk (LinkOperation & operation, co
         m_session.Report (operation, track * 100 / NibbleFormat::kTrackCount);
         m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
 
+        hr = m_session.CheckCanceled();
+        CHR (hr);
+
         hr = m_session.m_host->ReadCrcs ((Byte) operation.drive, (Byte) track, physicals, crcs, read, status);
         CHR (hr);
 
@@ -1956,8 +1968,7 @@ Error:
 //  timed on a track this drive formatted. A read times the disk as it is,
 //  so its revolution is the turn of whichever drive wrote track 0.
 //
-//  Only a real Apple's drive is timed (IsTimed). An emulated drive turns at
-//  300 rpm.
+//  Only a drive that can be a real Apple's is timed (IsTimed).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2102,6 +2113,9 @@ HRESULT CassoLinkDiskTransfer::MeasureTrack (int drive, int track, std::vector<C
 
 
 
+    hr = m_session.CheckCanceled();
+    CHR (hr);
+
     hr = m_session.m_host->MeasureTrack ((Byte) drive, (Byte) track, measure, status);
     CHR (hr);
 
@@ -2119,14 +2133,20 @@ Error:
 //
 //  CassoLinkDiskTransfer::IsTimed
 //
-//  Only a real Apple's drive is timed. An emulated drive's turn is its disk
-//  image's, so it is left at the default.
+//  Only a drive that can be a real Apple's is timed: on a serial port, a
+//  modem, or a network. The time is counted in the Apple's cycles, so the
+//  line's speed isn't in it. An emulated Apple's drive on the other
+//  connections is left at the default.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkDiskTransfer::IsTimed() const
 {
-    return m_session.m_settings.transport == LinkTransport::Serial || m_session.m_settings.transport == LinkTransport::WifiModem;
+    static constexpr LinkTransport  kTimed[] = { LinkTransport::Serial, LinkTransport::WifiModem, LinkTransport::Uthernet, LinkTransport::Udp };
+
+
+
+    return std::ranges::find (kTimed, m_session.m_settings.transport) != std::end (kTimed);
 }
 
 

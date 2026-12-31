@@ -47,6 +47,10 @@ public:
 
     void  SetText      (const std::wstring & text) { m_text = text; }
 
+    //  The tip's text appears, unpinned, while the tip has the keyboard focus,
+    //  as on hover. Off by default.
+    void  SetShowsOnFocus (bool showsOnFocus) { m_showsOnFocus = showsOnFocus; }
+
     //  How serious the tip is, with the same levels as an info banner. Info
     //  is the gray "i"; a warning is the warning triangle in the warning
     //  color, and an error the error mark in the error color.
@@ -56,7 +60,8 @@ public:
     bool  IsFocused    () const { return m_isFocused; }
     void  SetRect      (const RECT & rect)         { SetBounds (rect); }
     void  SetPopupHost (DxuiHwndSource * host)     { m_tooltip.SetPopupHost (host); }
-    void  SetTable     (const std::vector<std::vector<std::wstring>> & rows) { m_tooltip.SetTable (rows); }
+    //  A grid under the text, one row of cells per row, its columns lined up.
+    void  SetTable     (const std::vector<std::vector<std::wstring>> & rows) { m_tableRows = rows; }
 
     const std::wstring  & GetText    () const { return m_text; }
     const DxuiTooltip   & GetTooltip () const { return m_tooltip; }
@@ -80,16 +85,19 @@ public:
 private:
     static int64_t  GetNowMs ();
 
-    void  Open  ();
-    void  Close ();
+    void          Open        ();
+    void          Close       ();
+    std::wstring  GetTipText  () const;
 
     static inline DxuiInfoTip * s_open = nullptr;
 
-    std::wstring   m_text;
-    DxuiTooltip    m_tooltip;
-    DxuiDpiScaler  m_scaler;
-    bool           m_isHovered = false;
-    bool           m_isFocused = false;
+    std::wstring                            m_text;
+    std::vector<std::vector<std::wstring>>  m_tableRows;
+    DxuiTooltip                             m_tooltip;
+    DxuiDpiScaler                           m_scaler;
+    bool                                    m_isHovered    = false;
+    bool                                    m_isFocused    = false;
+    bool                                    m_showsOnFocus = false;
 
     DxuiInfoBar::Severity  m_severity = DxuiInfoBar::Severity::Info;
 };

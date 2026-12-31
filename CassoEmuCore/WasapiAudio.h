@@ -2,12 +2,11 @@
 
 #include "Pch.h"
 
-#include "Audio/AudioEndpointNotifier.h"
 #include "Audio/AudioGenerator.h"
 #include "Audio/SpeakerFilter.h"
 
-
 class DriveAudioMixer;
+class AudioEndpointNotifier;
 
 
 

@@ -196,12 +196,6 @@ static constexpr LPARAM  s_kAltContextLParamBit      = 0x20000000;
 static constexpr Byte    s_kPaddleAxisMin            = 0;
 static constexpr Byte    s_kPaddleAxisMax            = 255;
 
-// Host letter keys that double as the emulated joystick fire buttons in
-// "Map arrows to joystick" mode: X -> button 0 ($C061 / Open-Apple),
-// Z -> button 1 ($C062 / Closed-Apple).
-static constexpr WPARAM  s_kJoystickButton0Vk        = 'X';
-static constexpr WPARAM  s_kJoystickButton1Vk        = 'Z';
-
 // Paddle-mode mouse capture tuning. Relative motion over s_kPaddleSweepInches
 // of physical mouse travel (DPI-scaled) sweeps the paddle across its full
 // s_kPaddleRange; the value is held (no spring return) the way a real
@@ -217,6 +211,18 @@ static constexpr Byte    s_kPaddleCenterByte         = 127;
 // selected phosphor. The Color monitor's text color is user-selectable and
 // lives in m_colorMonitorTextArgb instead.
 static constexpr uint32_t s_kMonoSourceTextBgra       = 0xFF00FF00;   // green
+
+// The debugger's beam mark over the picture. The picture has no theme, so
+// the mark takes a red no Apple II color or phosphor comes near.
+static constexpr uint32_t s_kBeamOverlayArgb          = 0xFFFF2050;
+
+// The title of a salvage's error, and its first line in the exit report.
+static constexpr const wchar_t  * s_kpszSalvageFailed = L"Could not write the salvaged copy";
+
+// Why a debugger client's EXIT left Casso open.
+static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is still open.";
+static constexpr const char  * s_kpszDisksNotSaved  = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live and its disks weren't saved. Casso is still open.";
+static constexpr const char  * s_kpszLiveNotReached = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live to save its disks. The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again.";
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
 // -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help. The

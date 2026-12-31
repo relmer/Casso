@@ -18,7 +18,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DeskModelResourceTests
 //
 //  The models of the drives other than the Disk II pair, and of the printer,
-//  as they are in Casso.exe: each drive loads as the desk loads it, with a
+//  as Casso.exe embeds them: each drive loads as the desk loads it, with a
 //  lamp, and each 3.5-inch drive with a slot. The colors and part names of
 //  each model are checked too.
 //

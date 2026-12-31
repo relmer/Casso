@@ -114,6 +114,24 @@ struct DxuiFontHandle
 
 
 
+//
+//  A theme's typography: the body face's font bytes and size scale, the
+//  text glow, and whether glyphs are drawn in the text color. The defaults
+//  are the system face with no glow. The bytes are owned by the theme and
+//  stay valid for the process lifetime.
+//
+struct DxuiTypographySpec
+{
+    const void  * bodyFaceBytes     = nullptr;
+    size_t        bodyFaceByteCount = 0;
+    float         bodyFaceScale     = 1.0f;
+    uint8_t       glowAlpha         = 0;
+    float         glowRadiusEm      = 0.0f;
+    bool          monochromeGlyphs  = false;
+};
+
+
+
 class IDxuiTheme
 {
 public:
@@ -164,9 +182,10 @@ public:
     // focus. Zero, the default, draws none.
     virtual uint32_t  ContentSelectionEdge () const { return 0; }
 
-    // A selected row while its pane does not have focus, and a selected row
-    // other than the one the keyboard is on in a multiple selection, with the
-    // outline that one takes. See DxuiRowLook.
+    // A selected row while its pane does not have focus, a selected row
+    // other than the one the keyboard is on in a multiple selection, and the
+    // outline of the row the keyboard is on in one. See DxuiRowLook and
+    // DxuiListRows.
     virtual uint32_t  ContentSelectionInactive  () const { return ContentSelection(); }
     virtual uint32_t  ContentSelectionMulti     () const { return ContentSelection(); }
     virtual uint32_t  ContentSelectionMultiEdge () const { return Accent(); }
@@ -240,6 +259,121 @@ public:
     virtual uint32_t  Border              () const = 0;
     virtual uint32_t  Divider             () const = 0;
 
+    //  The background between docked panes and around them. On a dark theme
+    //  it is the darker of the panel and content fills, darkened: Visual
+    //  Studio's dark theme puts #1C1C1C between panes of #282828, 0.70 of it.
+    //  On a light theme it is the content fill alone, darkened, since a
+    //  darker panel would pull it below Visual Studio's light #EEEEEE between
+    //  panes of #F9F9F9, 0.956 of it.
+    virtual uint32_t  DockGap             () const
+    {
+        constexpr float  kLightLuminance = 0.5f;
+        constexpr float  kLightScale     = 0.956f;
+        constexpr float  kDarkScale      = 0.70f;
+
+        uint32_t  background = Background();
+        uint32_t  content    = ContentBackground();
+        bool      isLight    = DxuiColor::ComputeRelativeLuminance (content) > kLightLuminance;
+        uint32_t  darker     = (DxuiColor::ComputeRelativeLuminance (background) < DxuiColor::ComputeRelativeLuminance (content)) ? background : content;
+
+        return isLight ? DxuiColor::Darken (content, kLightScale) : DxuiColor::Darken (darker, kDarkScale);
+    }
+
+    //  The band behind a pane's tabs, across the pane's full width: a step
+    //  below the content fill, as Visual Studio's #262626 is below #282828 in
+    //  its dark theme and #F7F7F7 below #F9F9F9 in its light one.
+    virtual uint32_t  PaneBand            () const
+    {
+        constexpr float  kLightLuminance = 0.5f;
+        constexpr float  kLightScale     = 0.992f;
+        constexpr float  kDarkScale      = 0.95f;
+
+        uint32_t  content = ContentBackground();
+        bool      isLight = DxuiColor::ComputeRelativeLuminance (content) > kLightLuminance;
+
+        return DxuiColor::Darken (content, isLight ? kLightScale : kDarkScale);
+    }
+
+    //  A drop target's cross while a pane is dragged: its border ring, and
+    //  its translucent fill.
+    virtual uint32_t  DockGuideBorder     () const
+    {
+        constexpr float  kBorderMix = 0.38f;
+
+        return DxuiColor::Mix (ContentBackground(), Border(), kBorderMix);
+    }
+
+    virtual uint32_t  DockGuideFill       () const
+    {
+        constexpr float     kFillScale = 0.80f;
+        constexpr uint32_t  kAlpha     = 0x99000000u;
+
+        return (DxuiColor::Darken (ContentBackground(), kFillScale) & 0x00FFFFFFu) | kAlpha;
+    }
+
+    //  A drop target's button as the one under the pointer shows it, opaque:
+    //  its border and its fill. Every other button is drawn at 70% over the
+    //  cross. Through Mix's and Darken's truncation these give Visual
+    //  Studio's #3D3D3D and #1F1F1F from its #282828 and #454545.
+    virtual uint32_t  DockGuideButtonBorder () const
+    {
+        constexpr float  kBorderMix = 0.74f;
+
+        return DxuiColor::Mix (ContentBackground(), Border(), kBorderMix);
+    }
+
+    virtual uint32_t  DockGuideButtonFill () const
+    {
+        constexpr float  kFillScale = 0.78f;
+
+        return DxuiColor::Darken (ContentBackground(), kFillScale);
+    }
+
+    //  The picture on a drop target's button, of where the pane would go,
+    //  and the arrow toward it, on the button under the pointer.
+    virtual uint32_t  DockGuideGlyph      () const { return Foreground(); }
+    virtual uint32_t  DockGuideArrow      () const { return DockGuideGlyph(); }
+
+    //  The shade over where a dragged pane would go while a drop target is
+    //  under the pointer: the accent, faint, as Visual Studio shades it.
+    virtual uint32_t  DockPreview         () const
+    {
+        constexpr uint32_t  kAlpha = 0x1E000000u;
+
+        return (Accent() & 0x00FFFFFFu) | kAlpha;
+    }
+
+    //  The color of the shadow under a surface lifted off its place, such as
+    //  a toolbar carried by its handle; the shadow brings its own alpha.
+    virtual uint32_t  LiftShadow          () const { return 0xFF000000u; }
+
+    //  The thin frame around the picture under the pointer in a strip of
+    //  pictures, drawn over the picture's edge, and the line just outside it.
+    //  The frame is near white, so it reads against the pictures whatever the
+    //  theme; the outer line is dark on a light background, where a near-white
+    //  edge would run into the panel beside it, and absent on a dark one.
+    virtual uint32_t  PictureHoverFrame     () const { return 0xFFF0F0F0u; }
+    virtual uint32_t  PictureHoverFrameEdge () const
+    {
+        constexpr float     kLightLuminance = 0.5f;
+        constexpr uint32_t  kDarkEdge       = 0xFF5D5D5Du;
+
+        return (DxuiColor::ComputeRelativeLuminance (Background()) > kLightLuminance) ? kDarkEdge : 0u;
+    }
+
+    //  The line at the point under the pointer in a strip of pictures with a
+    //  playhead: a gray, light on a dark background and darker on a light one,
+    //  so it reads as the playhead line's lighter form and not as a second
+    //  playhead in the accent.
+    virtual uint32_t  PlayheadHoverLine     () const
+    {
+        constexpr float     kLightLuminance = 0.5f;
+        constexpr uint32_t  kOnDark         = 0xFFA0A0A0u;
+        constexpr uint32_t  kOnLight        = 0xFF707070u;
+
+        return (DxuiColor::ComputeRelativeLuminance (Background()) > kLightLuminance) ? kOnLight : kOnDark;
+    }
+
     // Button palette. Default-styled buttons read these directly rather
     // than remapping from Background/Hover/Pressed because button
     // surfaces are typically tinted distinctly from generic panels.
@@ -261,8 +395,7 @@ public:
     virtual uint32_t  SystemCloseHover    () const = 0;
     virtual uint32_t  SystemClosePressed  () const = 0;
 
-    // Tooltip surface (popup bubble: distinct from the elevated surface so
-    // it reads above whatever it overlays). Border + text complete it.
+    // Tooltip surface: the fill, the border around it and the text on it.
     virtual uint32_t  TooltipBackground   () const = 0;
     virtual uint32_t  TooltipBorder       () const = 0;
     virtual uint32_t  TooltipForeground   () const = 0;
@@ -342,6 +475,9 @@ public:
     virtual DxuiFontHandle  CaptionFont   () const = 0;
     virtual DxuiFontHandle  HeadingFont   () const = 0;
     virtual DxuiFontHandle  MonospaceFont () const = 0;
+
+    // The body face and glow every window drawn in this theme uses.
+    virtual DxuiTypographySpec  GetTypography () const { return {}; }
 
     // Metrics (device-independent pixels). `BodyLineHeightDip` feeds the
     // focus-manager row-epsilon heuristic in Phase 6.

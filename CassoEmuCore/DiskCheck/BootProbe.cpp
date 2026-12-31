@@ -21,11 +21,13 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
+#include "Video/VideoFrameComposer.h"
 
 
 
@@ -130,7 +132,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         CBREx (!isStopped, E_ABORT);
 
-        host.RunCycles (limits.sliceCycles);
+        host.GetRunner().RunCycles (limits.sliceCycles);
 
         isJammed = host.GetCpu()->IsJammed();
 
@@ -155,8 +157,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         }
         else
         {
-            sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
-            sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+            sample.quarterTrack = drive != nullptr ? drive->GetLines().GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->GetLines().IsMotorOn();
         }
 
         trace.samples.push_back (sample);
@@ -506,7 +508,7 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
 
     for (int i = 0; i < kEndPcs; i++)
     {
-        host.RunCycles (kEndCycles);
+        host.GetRunner().RunCycles (kEndCycles);
         ioTrace.endPcs.push_back (cpu->GetPC());
     }
 
@@ -582,7 +584,7 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
     for (int step = 0; step < kLoopSteps; step++)
     {
         pcs.push_back (host.GetCpu()->GetPC());
-        host.RunCycles (1);
+        host.GetRunner().RunCycles (1);
     }
 
     firstHalf.insert (pcs.begin(), pcs.begin() + kLoopSteps / 2);
@@ -719,7 +721,7 @@ bool BootProbe::DoesRespondToKey (MachineHost & host, MachineBuilder & builder, 
     before = HashFrame (frame);
 
     keyboard->PressKey (kSpace);
-    host.RunCycles (kKeyCycles);
+    host.GetRunner().RunCycles (kKeyCycles);
 
     isRead = keyboard->IsStrobeClear();
     pc     = host.GetCpu()->GetPC();
@@ -1131,19 +1133,14 @@ const char * BootProbe::GetVerdictName (BootVerdict verdict)
 //
 //  BootProbe::RenderFrame
 //
-//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame: the
-//  active mode, then the four text rows of a mixed screen. The flash state
-//  is fixed, so two frames of one screen have one hash.
+//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame. The
+//  flash state is fixed, so two frames of one screen have one hash.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::vector<uint32_t> & outFrame, int & outWidth, int & outHeight)
 {
-    static constexpr int      kMixedFirstRow = 20;
-    static constexpr int      kMixedLastRow  = 24;
-    MachineRefs             & refs           = host.GetRefs();
-    const SoftSwitchMirror  & mirror         = host.GetSoftSwitchMirror();
-    bool                      is80           = refs.iieSoftSwitches != nullptr && refs.iieSoftSwitches->Is80ColMode();
+    MachineRefs  & refs = host.GetRefs();
 
 
 
@@ -1178,23 +1175,7 @@ void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::
         refs.doubleHiRes->SetMonochrome (false);
     }
 
-    builder.SelectVideoMode();
-
-    if (refs.activeVideoMode != nullptr)
-    {
-        refs.activeVideoMode->Render (nullptr, outFrame.data(), outWidth, outHeight);
-    }
-
-    if (mirror.mixedMode && mirror.graphicsMode && is80 && refs.text80 != nullptr)
-    {
-        refs.text80->SetPage2 (false);
-        refs.text80->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
-    }
-    else if (mirror.mixedMode && mirror.graphicsMode)
-    {
-        refs.text40->SetPage2 (mirror.page2);
-        refs.text40->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
-    }
+    VideoFrameComposer::Compose (host, builder, outFrame.data(), outWidth, outHeight);
 }
 
 

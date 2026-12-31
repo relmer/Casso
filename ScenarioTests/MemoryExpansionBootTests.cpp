@@ -127,15 +127,14 @@ public:
         bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
         StockDisk800K::ToDosOrder (bytes, dosOrder);
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "prodos.dsk", DiskFormat::Dsk, dosOrder));
         GuestSession::StartFromPowerOn (machine);
 
         while (!isBooted && spent < MemoryExpansionGuest::kBootCycles)
         {
-            spent += machine.RunCycles (kSlice);
+            spent += machine.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (machine, rows);

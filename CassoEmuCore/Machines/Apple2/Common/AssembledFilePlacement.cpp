@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "AssemblerTypes.h"
 
 
 
@@ -189,7 +190,7 @@ HRESULT AssembledFilePlacement::ResolveSourceType (VolumeKind    kind,
     {
         outError = std::format ("file type ${:02X} is not one this tool recognizes: it takes "
                                 "$00, $06, $F0 through $F7 and $FF as Merlin does, "
-                                "and $04 text and $FC Applesoft besides",
+                                "and $04 text and $FC Applesoft BASIC besides",
                                 proDosType);
     }
 

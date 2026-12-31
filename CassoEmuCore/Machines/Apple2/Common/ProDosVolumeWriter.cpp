@@ -312,11 +312,13 @@ void ProDosVolumeWriter::WriteIndexPointer (
 //  The first record in the volume directory chain whose storage-type nibble is
 //  zero. That nibble is ProDOS's own statement of occupancy, so unlike the
 //  DOS 3.3 catalog -- where an entry claiming no sectors is still an entry --
-//  there is nothing here to infer from what the record points at.
+//  there is nothing here to infer from what the record points at. A chain
+//  that breaks, at a block out of range or one already visited, sets
+//  outIsBroken: the directory is damaged, not full.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ProDosVolumeWriter::TryFindFreeDirectorySlot (int dirKeyBlock, int & outBlock, size_t & outOffset) const
+bool ProDosVolumeWriter::TryFindFreeDirectorySlot (int dirKeyBlock, int & outBlock, size_t & outOffset, bool & outIsBroken) const
 {
     ChainWalkGuard  guard ((uint32_t) m_volume.GetBlockCount());
     int             dirBlock = dirKeyBlock;
@@ -330,6 +332,8 @@ bool ProDosVolumeWriter::TryFindFreeDirectorySlot (int dirKeyBlock, int & outBlo
         bool  inRange = dirBlock > 0 && dirBlock < m_volume.GetBlockCount();
         bool  stepOk  = inRange && guard.TryVisit ((uint32_t) dirBlock);
         int   first   = (dirBlock == dirKeyBlock) ? 1 : 0;
+
+        outIsBroken = !stepOk;
 
         if (!stepOk)
         {
@@ -800,6 +804,7 @@ HRESULT ProDosVolumeWriter::CreateDirectory (const FilePath & path, BlockBuffer 
     bool                            nameOk      = false;
     bool                            exists      = false;
     bool                            slotOk      = false;
+    bool                            isBroken    = false;
     bool                            rooted      = false;
     bool                            allocated   = false;
     bool                            fullyParsed = true;
@@ -832,7 +837,8 @@ HRESULT ProDosVolumeWriter::CreateDirectory (const FilePath & path, BlockBuffer 
     exists = ProDosVolume::TryFindEntry (entries, name, holder);
     CBREx (!exists, HRESULT_FROM_WIN32 (ERROR_FILE_EXISTS));
 
-    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset);
+    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset, isBroken);
+    CBREx (!isBroken, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
 
     //  The volume directory is its four blocks: ProDOS 8 returns error $49
     //  for one more entry there, where it adds a block to a subdirectory.
@@ -972,6 +978,7 @@ HRESULT ProDosVolumeWriter::AddFileWithCase (
     HRESULT                hr           = S_OK;
     size_t                 payloadSize  = bytes.size();
     bool                   slotOk       = false;
+    bool                   isBroken     = false;
     bool                   rooted       = false;
     bool                   allocated    = false;
     bool                   haveKeyBlock = false;
@@ -986,7 +993,8 @@ HRESULT ProDosVolumeWriter::AddFileWithCase (
 
 
 
-    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset);
+    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset, isBroken);
+    CBREx (!isBroken, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
 
     //  As in CreateDirectory: the volume directory does not grow.
     rooted = dirKeyBlock == ProDosSkeleton::kDirKeyBlock;
@@ -1097,6 +1105,7 @@ HRESULT ProDosVolumeWriter::AddExtendedFile (
     bool                   slotOk     = false;
     bool                   rooted     = false;
     bool                   allocated  = false;
+    bool                   isBroken   = false;
     int                    slotBlock  = 0;
     uint32_t               growBlock  = 0;
     uint32_t               keyBlock   = 0;
@@ -1115,7 +1124,9 @@ HRESULT ProDosVolumeWriter::AddExtendedFile (
 
 
 
-    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset);
+    slotOk = TryFindFreeDirectorySlot (dirKeyBlock, slotBlock, slotOffset, isBroken);
+    CBREx (!isBroken, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
+
     rooted = dirKeyBlock == ProDosSkeleton::kDirKeyBlock;
     CBREx (slotOk || !rooted, HRESULT_FROM_WIN32 (ERROR_CANNOT_MAKE));
 

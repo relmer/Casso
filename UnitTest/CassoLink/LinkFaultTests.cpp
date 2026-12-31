@@ -335,6 +335,7 @@ public:
         CassoLinkHost  host (hostEnd, folder, [] () { return std::array<Byte, 4> {}; });
 
         host.SetOperationTimeout (kWaitMs);
+        host.SetStreamRulesVersion (LinkProgram::kProgramVersion + 1);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), host.ArmFault (ParseOne ("apple:flip@5#1")), L"the program has no Fault command");
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), host.ArmFault (ParseOne ("cassette:flip@5")), L"not a link's");
 
@@ -391,6 +392,7 @@ public:
         CassoLinkHost  host (hostEnd, folder, [] () { return std::array<Byte, 4> {}; });
 
         host.SetOperationTimeout (kWaitMs);
+        host.SetStreamRulesVersion (LinkProgram::kProgramVersion + 1);
         Assert::AreEqual (S_OK, host.ArmFault (ParseOne ("pc:flip@4")));
         Assert::AreEqual (S_OK, CassoLinkCodec::Encode (CassoLinkCodec::kLabel, std::vector<Byte> ({ 'A', 'B', 'C' }), expected));
 

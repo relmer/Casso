@@ -149,6 +149,14 @@ string MountDiagnosis::Describe() const
             text = "is not in a disk image format Casso can read";
             break;
 
+        case MountFailure::UnsavedWrites:
+            text = "was not inserted, because the disk has changes that could not be saved";
+            break;
+
+        case MountFailure::BehindLive:
+            text = "was not inserted, because the Wayback Machine was rewound to the past when the insert ran";
+            break;
+
         case MountFailure::Not525:
             text = kpsz35In525;
             break;
@@ -172,6 +180,21 @@ string MountDiagnosis::Describe() const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountDiagnosis::ShouldReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountDiagnosis::ShouldReport() const
+{
+    return !(failure == MountFailure::UnsavedWrites && (isInInfobar || (isSameFile && wasReported)));
 }
 
 

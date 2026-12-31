@@ -1,6 +1,14 @@
 #include "Pch.h"
+#include "Shell/Components/ShellChrome.h"
+#include "Shell/Components/ShellInput.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
+#include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Ui/Chrome/EmulatorCommands.h"
+#include "Ui/Chrome/PrinterStatusLed.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -188,6 +196,89 @@ public:
     }
 
 
+    //  A key set as a joystick button doesn't type in joystick mode, and X
+    //  types again once it isn't one. Ctrl with the key is a control character.
+    TEST_METHOD (AJoystickButtonsKeyDoesNotType)
+    {
+        std::unique_ptr<TestShell>  shell      = std::make_unique<TestShell>();
+        IDxuiHostClient *           host       = shell.get();
+        bool                        isCtrlDown = false;
+        StubViewport                viewport;
+        AppleKeyboard               keyboard;
+        AppleGamePort               gamePort;
+        MachineKeys                 keys;
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+        shell->GetMachine().GetRefs().gamePort = &gamePort;
+        shell->GetInput().SetStandIns (true, InputMappingMode::Off);
+
+        (void) host->OnKeyDown ('X', 0);
+        Assert::IsTrue  (shell->IsSwallowArmed(), L"X is button 0");
+
+        Assert::IsTrue (keys.TrySetJoystickButton (0, 'C'));
+        shell->GetInput().SetMachineKeys (keys);
+
+        (void) host->OnKeyDown ('X', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"X isn't a button now");
+
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsTrue  (shell->IsSwallowArmed(), L"C is button 0");
+
+        isCtrlDown = true;
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"Ctrl+C is for the guest");
+        isCtrlDown = false;
+
+        shell->GetInput().SetStandIns (false, InputMappingMode::Off);
+        (void) host->OnKeyDown ('C', 0);
+        Assert::IsFalse (shell->IsSwallowArmed(), L"not in joystick mode");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  The keys a reset and the joystick buttons read.
+    TEST_METHOD (TheShellReadsTheChosenMachineKeys)
+    {
+        std::unique_ptr<TestShell>  shell = std::make_unique<TestShell>();
+        ShellInput                & input = shell->GetInput();
+        int                         down  = VK_APPS;
+        MachineKeys                 keys;
+
+
+
+        DxuiInputState::SetKeyReader      ([&down] (int vk) { return (SHORT) (vk == down ? 0x8000 : 0); });
+        DxuiInputState::SetAsyncKeyReader ([&down] (int vk) { return (SHORT) (vk == down ? 0x8000 : 0); });
+
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Closed));
+
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        Assert::IsTrue   (keys.TrySetJoystickButton (1, VK_F7));
+        input.SetMachineKeys (keys);
+
+        Assert::IsTrue  (input.IsAppleKeyDown (AppleKeyId::Closed), L"Menu");
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Open));
+
+        down = VK_RMENU;
+        Assert::IsFalse (input.IsAppleKeyDown (AppleKeyId::Closed), L"Right Alt");
+
+        down = VK_F7;
+        Assert::IsTrue  (input.IsJoystickButtonDown (1), L"F7");
+        Assert::IsFalse (input.IsJoystickButtonDown (0));
+
+        down = 'Z';
+        Assert::IsFalse (input.IsJoystickButtonDown (1), L"Z");
+
+        DxuiInputState::SetKeyReader      (nullptr);
+        DxuiInputState::SetAsyncKeyReader (nullptr);
+    }
+
+
     //  With the guest at the keyboard, the Menu key goes to the guest and F10
     //  moves the keyboard to the menu bar, so neither opens a context menu.
     TEST_METHOD (MenuKeyReachesTheGuest_F10MovesToTheMenuBar)
@@ -234,5 +325,134 @@ public:
         (void) host->OnKeyDown ('A', 0);
 
         Assert::AreEqual (1, viewport.keys, L"and a guest keydown goes through");
+    }
+
+
+    //  F10 starts the ring at the first menu title. Tab stops on a visible
+    //  infobar's button, Enter presses it, and the guest has the keyboard once
+    //  the infobar is hidden.
+    TEST_METHOD (TabFromTheMenuReachesAnInfobarsButtonAndEnterPressesIt)
+    {
+        constexpr int                kMaxTabs = 40;
+        std::unique_ptr<TestShell>   shell    = std::make_unique<TestShell>();
+        IDxuiHostClient            * host     = shell.get();
+        DxuiInfoBar                & bar      = shell->GetNetworkCard().GetBanner();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        int                          presses  = 0;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return SHORT (0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        bar.SetText     (L"A port is blocked.");
+        bar.SetActions  ({ L"Allow" });
+        bar.SetVisible  (true);
+        bar.SetOnAction ([&] (size_t) { presses++; bar.SetVisible (false); });
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (int i = 0; i < kMaxTabs && bar.GetFocusStop() < 0; i++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::AreEqual (0, bar.GetFocusStop(), L"Tab stops on the button");
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        Assert::AreEqual (1, presses);
+        Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
+
+        (void) host->OnKeyDown ('A', 0);
+        Assert::AreEqual (1, viewport.keys, L"the keyboard is the guest's again");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  Tab from the menu stops on the toolbar's power button. Pressing Ctrl
+    //  doesn't move the focus, and the button's command runs only with it down.
+    TEST_METHOD (TheFocusedPowerButtonNeedsCtrl)
+    {
+        constexpr int                kMaxTabs   = 40;
+        bool                         isCtrlDown = false;
+        int                          commands   = 0;
+        PrinterStatusLed             led;
+        std::unique_ptr<TestShell>   shell      = std::make_unique<TestShell>();
+        IDxuiHostClient            * host       = shell.get();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        DxuiToolbar                & toolbar    = shell->GetChrome().GetToolbar();
+        EmulatorCommands           & chrome     = shell->GetChrome().GetMainMenu().GetCommands();
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        chrome.BuildToolbar (toolbar, led);
+        chrome.SetDispatch  ([&commands] (WORD id) { commands += (id == IDM_MACHINE_POWERCYCLE) ? 1 : 0; });
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (int i = 0; i < kMaxTabs && toolbar.GetFocusIndex() < 0; i++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, toolbar.GetEntryCommandId (toolbar.GetFocusIndex()));
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::AreEqual (0, commands);
+
+        isCtrlDown = true;
+        (void) host->OnKeyDown (VK_CONTROL, 0);
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        Assert::AreEqual (1, commands, L"Ctrl+Enter");
+
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::AreEqual (2, commands, L"Ctrl+Space");
+        Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerAcceleratorTests
+//
+//  The emulator's accelerators leave alone every key sent to the debugger
+//  window or to one of its floating panes, which are owned by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DebuggerAcceleratorTests)
+{
+public:
+
+    TEST_METHOD (TheDebuggerAndItsFloatsKeepTheirKeys)
+    {
+        HWND  emulator = reinterpret_cast<HWND> (0x100);
+        HWND  debugger = reinterpret_cast<HWND> (0x200);
+        HWND  floating = reinterpret_cast<HWND> (0x300);
+
+
+
+        Assert::IsTrue  (ShellDebugger::IsDebuggerMessageRoot (debugger, emulator, debugger), L"the debugger window");
+        Assert::IsTrue  (ShellDebugger::IsDebuggerMessageRoot (floating, debugger, debugger), L"a floating pane");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (emulator, nullptr,  debugger), L"the emulator window");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (emulator, nullptr,  nullptr),  L"no debugger open");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (nullptr,  nullptr,  nullptr),  L"no window at all");
     }
 };

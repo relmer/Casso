@@ -75,6 +75,11 @@ public:
     float  CornerRadiusDip   () const override { return s_kCornerRadiusDip;   }
     float  FocusRingWidthDip () const override { return s_kFocusRingWidthDip; }
 
+    DxuiTypographySpec  GetTypography () const override { return typography; }
+
+    //  The spec GetTypography returns, set by a test.
+    DxuiTypographySpec  typography;
+
 
     // Canned values exposed publicly so tests can assert them.
     static constexpr uint32_t  s_kBackground           = 0xFF101010;
@@ -104,8 +109,8 @@ public:
     static constexpr uint32_t  s_kSystemButtonPressed  = 0xFF505050;
     static constexpr uint32_t  s_kSystemCloseHover     = 0xFFC42B1C;
     static constexpr uint32_t  s_kSystemClosePressed   = 0xFFB02014;
-    static constexpr uint32_t  s_kTooltipBackground    = 0xFF2E3035;
-    static constexpr uint32_t  s_kTooltipBorder        = 0xFF55595F;
+    static constexpr uint32_t  s_kTooltipBackground    = 0xFF101010;
+    static constexpr uint32_t  s_kTooltipBorder        = 0xFF080808;
     static constexpr uint32_t  s_kTooltipForeground    = 0xFFF0F0F0;
     static constexpr uint32_t  s_kErrorForeground      = 0xFFFF6B6B;
 

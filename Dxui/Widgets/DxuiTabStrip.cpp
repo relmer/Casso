@@ -9,6 +9,7 @@
 #include "Core/DxuiTextElide.h"
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Render/DxuiTextRenderer.h"
+#include "Widgets/DxuiPaneFrame.h"
 
 
 
@@ -128,6 +129,7 @@ void DxuiTabStrip::SetMouseHover (int x, int y)
     m_hoverArrow  = GetArrowAt (x, y);
     m_hoverNewTab = IsOverNewTab (x, y);
     m_hoverClose  = GetCloseAt (x, y);
+    m_hoverPin    = GetPinAt (x, y);
 
     if (m_pressed >= 0 && m_pressed != m_hover)
     {
@@ -150,6 +152,7 @@ bool DxuiTabStrip::OnLButtonDown (int x, int y)
     int   arrow   = GetArrowAt (x, y);
     int   hit     = HitTest (x, y);
     int   close   = GetCloseAt (x, y);
+    int   pin     = GetPinAt (x, y);
     bool  overNew = IsOverNewTab (x, y);
     bool  wasHit  = (arrow != 0 || hit >= 0 || overNew);
 
@@ -167,13 +170,20 @@ bool DxuiTabStrip::OnLButtonDown (int x, int y)
     {
         m_pressedClose = close;
     }
+    else if (pin >= 0)
+    {
+        m_pressedPin = pin;
+    }
     else if (hit >= 0)
     {
+        RECT  tab = GetTabScreenRect (hit);
+
         m_pressed  = hit;
         m_pressX   = x;
         m_pressY   = y;
         m_dragging = false;
         m_tornOff  = false;
+        m_grab     = POINT { x - tab.left, y - tab.top };
     }
 
     return wasHit;
@@ -195,6 +205,7 @@ bool DxuiTabStrip::OnLButtonUp (int x, int y)
     int   pressed  = m_pressed;
     int   arrow    = m_pressedArrow;
     int   closing  = m_pressedClose;
+    int   pinning  = m_pressedPin;
     bool  newTab   = m_pressedNewTab;
     bool  consumed = (pressed >= 0) && (m_dragging || hit == pressed);
 
@@ -212,6 +223,7 @@ bool DxuiTabStrip::OnLButtonUp (int x, int y)
     m_pressedArrow  = 0;
     m_pressedNewTab = false;
     m_pressedClose  = -1;
+    m_pressedPin    = -1;
 
     if (arrow != 0)
     {
@@ -238,6 +250,15 @@ bool DxuiTabStrip::OnLButtonUp (int x, int y)
         if (GetCloseAt (x, y) == closing)
         {
             m_close (closing);
+        }
+    }
+    else if (pinning >= 0)
+    {
+        consumed = true;
+
+        if (GetPinAt (x, y) == pinning)
+        {
+            m_pin (pinning);
         }
     }
     else if (consumed)
@@ -321,6 +342,10 @@ bool DxuiTabStrip::OnKey (WPARAM vk)
 //  handler the strip's order would no longer match the host's, so a held
 //  press stays hover, which cancels it once the pointer leaves its tab.
 //
+//  With a drag-out handler, a tab dragged off the tabs, past the strip's top
+//  or bottom or past either end of the row of tabs, goes to the host
+//  instead; with no move handler as well, any drag does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiTabStrip::OnMouseMove (int x, int y)
@@ -329,8 +354,20 @@ bool DxuiTabStrip::OnMouseMove (int x, int y)
     int   step      = m_scaler.ToPx (s_kDragScrollDip);
     bool  handled   = false;
     bool  started   = false;
+    bool  moved     = std::abs (x - m_pressX) > threshold || std::abs (y - m_pressY) > threshold;
+    int   carried   = m_pressed;
 
 
+
+    if (m_pressed >= 0 && m_dragOut && moved && (IsOffTheTabs (x, y, threshold) || !m_move))
+    {
+        m_pressed  = -1;
+        m_dragging = false;
+        m_tornOff  = false;
+        m_dragSlides.UpdateDragGap();
+        m_dragOut (carried, POINT { x, y });
+        return true;
+    }
 
     if (m_pressed < 0 || !m_move)
     {
@@ -922,6 +959,11 @@ RECT DxuiTabStrip::GetTabScreenRect (int index) const
 
 
 
+    if (m_gapIndex >= 0 && index >= m_gapIndex)
+    {
+        shift += m_gapPx;
+    }
+
     return RECT { left + shift, r.top, left + (r.right - r.left) + shift, r.bottom };
 }
 
@@ -946,6 +988,11 @@ RECT DxuiTabStrip::GetCloseRect (int index) const
     int   top    = tab.top + ((tab.bottom - tab.top) - box) / 2;
 
 
+
+    if (IsCompact())
+    {
+        return GetTabButtonRect (index, TabButton::Close);
+    }
 
     return RECT { center - box / 2, top, center - box / 2 + box, top + box };
 }
@@ -978,7 +1025,7 @@ int DxuiTabStrip::GetCloseAt (int x, int y) const
         {
             RECT  rc = GetCloseRect (i);
 
-            if (x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom)
+            if (IsCloseShown (i) && x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom)
             {
                 hit = i;
             }
@@ -1036,10 +1083,26 @@ void DxuiTabStrip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) cons
     constexpr uint32_t  kExplorerSelected = 0xFF2C2C2C;
     constexpr uint32_t  kExplorerDivider  = 0xFF323232;
     constexpr uint32_t  kExplorerText     = 0xFFFFFFFF;
+    DxuiTabStripPalette pal;
 
 
 
-    if (m_style == DxuiTabStripStyle::Explorer)
+    pal.hover        = kExplorerHover;
+    pal.fill         = kExplorerSelected;
+    pal.text         = kExplorerText;
+    pal.tabHover     = 0x0FFFFFFF;
+    pal.label        = kExplorerText;
+    pal.labelFocused = kExplorerText;
+    pal.labelHovered = kExplorerText;
+    pal.glyph        = kExplorerText;
+    pal.glyphFocused = kExplorerText;
+    pal.glyphHovered = kExplorerText;
+
+    if (IsCompact())
+    {
+        m_painter.PaintCompact (painter, text, pal);
+    }
+    else if (m_style == DxuiTabStripStyle::Explorer)
     {
         m_painter.PaintExplorer (painter, text, kExplorerStrip, kExplorerHover, kExplorerSelected, kExplorerDivider, kExplorerText, kFocusRing);
     }
@@ -1097,7 +1160,11 @@ void DxuiTabStrip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
 void DxuiTabStrip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    if (m_style == DxuiTabStripStyle::Explorer)
+    if (IsCompact())
+    {
+        m_painter.PaintCompactThemed (painter, text, theme);
+    }
+    else if (m_style == DxuiTabStripStyle::Explorer)
     {
         m_painter.PaintExplorerThemed (painter, text, theme);
     }
@@ -1141,6 +1208,7 @@ bool DxuiTabStrip::OnMouse (const DxuiMouseEvent & ev)
     int   prevPressed = m_pressed;
     int   prevArrow   = m_hoverArrow;
     int   prevClose   = m_hoverClose;
+    int   prevPin     = m_hoverPin;
     bool  prevNewTab  = m_hoverNewTab;
     bool  handled     = false;
 
@@ -1151,7 +1219,7 @@ bool DxuiTabStrip::OnMouse (const DxuiMouseEvent & ev)
     case DxuiMouseEventKind::Move:
         handled = OnMouseMove (ev.positionDip.x, ev.positionDip.y);
         handled = handled || m_hover != prevHover || m_pressed != prevPressed ||
-                  m_hoverArrow != prevArrow || m_hoverClose != prevClose || m_hoverNewTab != prevNewTab;
+                  m_hoverArrow != prevArrow || m_hoverClose != prevClose || m_hoverPin != prevPin || m_hoverNewTab != prevNewTab;
         break;
     case DxuiMouseEventKind::Wheel:
         //  A horizontal wheel's positive notch is rightward, a vertical one's
@@ -1166,10 +1234,11 @@ bool DxuiTabStrip::OnMouse (const DxuiMouseEvent & ev)
             m_hover       = -1;
             m_hoverArrow  = 0;
             m_hoverClose  = -1;
+            m_hoverPin    = -1;
             m_hoverNewTab = false;
         }
 
-        handled = m_hover != prevHover || m_hoverArrow != prevArrow || m_hoverClose != prevClose || m_hoverNewTab != prevNewTab;
+        handled = m_hover != prevHover || m_hoverArrow != prevArrow || m_hoverClose != prevClose || m_hoverPin != prevPin || m_hoverNewTab != prevNewTab;
         break;
     case DxuiMouseEventKind::Down:
         if (ev.button == DxuiMouseButton::Left)
@@ -1243,4 +1312,525 @@ std::wstring DxuiTabStrip::GetAccessibleName() const
     }
 
     return name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOffTheTabs
+//
+//  Past the strip's top or bottom, or past the row of tabs at either end:
+//  the first tab's left edge or the last tab's right edge, as far as they
+//  lie within the strip, by more than the threshold. While the tabs
+//  overflow, the row's ends are the strip's, so a drag over the arrows scrolls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTabStrip::IsOffTheTabs (int x, int y, int threshold) const
+{
+    long  left  = m_boundsDip.left;
+    long  right = m_boundsDip.right;
+
+
+
+    if (!m_tabs.empty())
+    {
+        left  = (std::max) (left,  GetTabScreenRect (0).left);
+        right = (std::min) (right, GetTabScreenRect ((int) m_tabs.size() - 1).right);
+    }
+
+    return HasBounds() && (y < m_boundsDip.top - threshold || y >= m_boundsDip.bottom + threshold ||
+                           x < left - threshold || x >= right + threshold);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetInsertGapRect
+//
+//  The room opened ahead of the gap's tab, or past the last tab; empty while
+//  no gap is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTabStrip::GetInsertGapRect() const
+{
+    long  left  = 0;
+    int   shift = GetArrowWidthPx() - m_scrollPx;
+
+
+
+    if (m_gapIndex < 0)
+    {
+        return RECT {};
+    }
+
+    if (m_gapIndex < (int) m_tabs.size())
+    {
+        left = m_tabs[(size_t) m_gapIndex].rect.left + shift;
+    }
+    else
+    {
+        left = (m_tabs.empty() ? m_boundsDip.left : m_tabs.back().rect.right + shift);
+    }
+
+    return RECT { left, m_boundsDip.top, left + m_gapPx, m_boundsDip.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetInsertIndexAt
+//
+//  Ahead of the tab whose left half has `x`, or after it for its right half;
+//  past the last tab, the tab count. The tabs are taken where they are drawn,
+//  so a pointer inside an open gap keeps that gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabStrip::GetInsertIndexAt (int x) const
+{
+    int   index = 0;
+    RECT  tab   = {};
+
+
+
+    while (index < (int) m_tabs.size())
+    {
+        tab = GetTabScreenRect (index);
+
+        if (x < (tab.left + tab.right) / 2)
+        {
+            break;
+        }
+
+        index++;
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSelectedSpan
+//
+//  The selected tab where it is drawn, cut to the part of the strip between
+//  the scroll arrows. A strip with no bounds has no arrows, and the tab
+//  shows whole.
+//
+//  The strip's ends are the pane's sides. A tab that is not cut off and
+//  ends nearer an end than DxuiPaneFrame::GetFlushReachPx is drawn reaching
+//  it, as the pane's frame draws it flush with that side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTabStrip::GetSelectedSpan (long & left, long & right, bool & openLeft, bool & openRight) const
+{
+    RECT  r         = {};
+    long  viewLeft  = 0;
+    long  viewRight = 0;
+    long  reach     = DxuiPaneFrame::GetFlushReachPx (GetCornerPx(), DxuiPaneMetrics::GetLinePx (m_scaler));
+
+
+
+    if (!IsCompact() || m_selected < 0 || m_selected >= (int) m_tabs.size())
+    {
+        return false;
+    }
+
+    r         = GetTabScreenRect (m_selected);
+    viewLeft  = HasBounds() ? (long) GetViewLeft()  : r.left;
+    viewRight = HasBounds() ? (long) GetViewRight() : r.right;
+
+    if (r.right <= viewLeft || r.left >= viewRight)
+    {
+        return false;
+    }
+
+    openLeft  = r.left  < viewLeft;
+    openRight = r.right > viewRight;
+    left      = (std::max) (r.left,  viewLeft);
+    right     = (std::min) (r.right, viewRight);
+    left      = (HasBounds() && !openLeft  && left - m_boundsDip.left   < reach) ? m_boundsDip.left  : left;
+    right     = (HasBounds() && !openRight && m_boundsDip.right - right < reach) ? m_boundsDip.right : right;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHoverInsetPx
+//
+//  The wash under the pointer on an arrow or the + stands in from the
+//  strip's edges by the compact inset, and never less than the outer corner
+//  radius less a line, so it clears the rows where the selected tab's joins
+//  curve into the line along the band: 4, 5 and 5 px at 100%, 125% and
+//  150%.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabStrip::GetHoverInsetPx (const DxuiDpiScaler & scaler)
+{
+    return (std::max) (scaler.ToPx (s_kCompactInsetDip), DxuiPaneMetrics::GetCornerPx (scaler) - DxuiPaneMetrics::GetLinePx (scaler));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTabButtonRect
+//
+//  Visual Studio's squares on a document tab, ToPx (24) across: the close
+//  button ending one line in from the tab's right end and the pin just left
+//  of it, each spanning the tab between its outline and the line along the
+//  band. At 150% the close glyph's ink then ends 12 px in from the tab's
+//  end, and the two glyphs are 36 px apart. A tool window's tabs have none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTabStrip::GetTabButtonRect (int index, TabButton button) const
+{
+    RECT  tab   = {};
+    long  line  = DxuiPaneMetrics::GetLinePx (m_scaler);
+    long  size  = m_scaler.ToPx (kTabButtonDip);
+    long  right = 0;
+
+
+
+    if (m_style != Style::Document || index < 0 || index >= (int) m_tabs.size() || button == TabButton::None)
+    {
+        return RECT {};
+    }
+
+    tab   = GetTabScreenRect (index);
+    right = tab.right - line - ((button == TabButton::Pin) ? size : 0);
+
+    return RECT { right - size, tab.top + line, right, tab.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTabButtonAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTabStrip::TabButton DxuiTabStrip::GetTabButtonAt (int x, int y, int & index, RECT & button) const
+{
+    int        pin   = GetPinAt (x, y);
+    int        close = GetCloseAt (x, y);
+    TabButton  which = (pin >= 0) ? TabButton::Pin : (close >= 0) ? TabButton::Close : TabButton::None;
+
+
+
+    index  = (pin >= 0) ? pin : close;
+    button = (which == TabButton::Pin) ? GetTabButtonRect (index, TabButton::Pin) : (which == TabButton::Close) ? GetCloseRect (index) : RECT {};
+
+    return which;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsCloseShown
+//
+//  The standard and Explorer styles show every tab's close button. Visual
+//  Studio's document tabs show it on the selected tab and the one under the
+//  pointer, and its tool windows' tabs show none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTabStrip::IsCloseShown (int index) const
+{
+    bool  isLit = index == m_selected || index == m_hover;
+    bool  shown = !IsCompact() || (m_style == Style::Document && isLit);
+
+
+
+    return m_close && shown && m_tabs[(size_t) index].closable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPinShown
+//
+//  A document tab's pin, on the selected tab and the one under the pointer,
+//  as its close button is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTabStrip::IsPinShown (int index) const
+{
+    return m_pin && m_style == Style::Document && (index == m_selected || index == m_hover);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPinAt
+//
+//  The tab whose pin is under the point, or -1, from the part of the strip
+//  between the arrows, as GetCloseAt finds a close button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabStrip::GetPinAt (int x, int y) const
+{
+    int   hit    = -1;
+    bool  inView = !IsOverflowing() || (x >= GetViewLeft() && x < GetViewRight());
+
+
+
+    if (m_pin && m_enabled && inView)
+    {
+        for (int i = 0; i < (int) m_tabs.size() && hit < 0; i++)
+        {
+            RECT  rc = GetTabButtonRect (i, TabButton::Pin);
+
+            if (IsPinShown (i) && x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom)
+            {
+                hit = i;
+            }
+        }
+    }
+
+    return hit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCornerPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabStrip::GetCornerPx() const
+{
+    return (m_cornerPx >= 0) ? m_cornerPx : DxuiPaneMetrics::GetCornerPx (m_scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLabelInk
+//
+//  Visual Studio's dark theme draws the selected tab of the pane in use in
+//  #FFFFFF, its foreground, and every other label in #D7D7D7: 0.68 of the
+//  way from that foreground to #C5C5C5, the system dark theme's muted
+//  foreground. A theme whose two inks lie closer to the band is held to
+//  WCAG's 4.5:1 on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiTabStrip::GetLabelInk (const IDxuiTheme & theme, bool focusedSelected)
+{
+    constexpr float  kMutedMix    = 0.68f;
+    constexpr float  kMinContrast = 4.5f;
+    uint32_t         ink          = DxuiColor::Mix (theme.Foreground(), theme.ForegroundMuted(), kMutedMix);
+
+
+
+    return focusedSelected ? theme.Foreground() : DxuiColor::ComputeInkForContrast (ink, theme.PaneBand(), kMinContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetGlyphInk
+//
+//  The pin and close glyphs: the full foreground on the selected tab of the
+//  pane in use, and otherwise a shade under the label, Visual Studio's
+//  #D1D1D1 beside #D7D7D7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiTabStrip::GetGlyphInk (const IDxuiTheme & theme, bool focusedSelected)
+{
+    return focusedSelected ? theme.Foreground() : DxuiColor::Scale (GetLabelInk (theme, false), kGlyphScale);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHoveredLabelInk
+//
+//  The label of the tab under the pointer, unless it is the selected tab of
+//  the pane in use: a step from another label's ink toward the full
+//  foreground, Visual Studio's #D9D9D9 beside #D7D7D7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiTabStrip::GetHoveredLabelInk (const IDxuiTheme & theme)
+{
+    constexpr float  kHoverMix = 0.05f;
+
+
+
+    return DxuiColor::Mix (GetLabelInk (theme, false), theme.Foreground(), kHoverMix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHoveredGlyphInk
+//
+//  The pin and close glyphs on the tab under the pointer: a shade under its
+//  label, as every other tab's are, Visual Studio's #D3D3D3 beside #D9D9D9.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiTabStrip::GetHoveredGlyphInk (const IDxuiTheme & theme)
+{
+    return DxuiColor::Scale (GetHoveredLabelInk (theme), kGlyphScale);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTabHoverFill
+//
+//  The foreground at alpha 0x0F: laid over the band, white turns Visual
+//  Studio's #262626 into its #333333.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiTabStrip::GetTabHoverFill (const IDxuiTheme & theme)
+{
+    constexpr uint32_t  kHoverAlpha = 0x0F000000u;
+
+
+
+    return (theme.Foreground() & 0x00FFFFFFu) | kHoverAlpha;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStrip::GetTipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiTabStrip::GetTipAt (int x, int y, RECT & tabRect) const
+{
+    int  hit = HitTest (x, y);
+
+
+
+    if (hit < 0)
+    {
+        return std::wstring();
+    }
+
+    tabRect = GetTabScreenRect (hit);
+    return m_tabs[(size_t) hit].tip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStrip::MeasureTabPx
+//
+//  The label's width, measured when a renderer can, plus the style's padding,
+//  the icon, the mark and the close button, so the label is never cut short
+//  in a tab the host sized with this.
+//
+//  A compact tab is Visual Studio's: the pane's text inset ahead of the
+//  label, the label's width rounded, 6.5 DIP more, and a line at its end. A
+//  document tab adds the pin's and the close button's squares ahead of that
+//  line, whether or not either button shows, so neither hover nor selection
+//  changes its width; a tool window's tabs have neither button. Every part
+//  is in the whole pixels the painter places them by.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabStrip::MeasureTabPx (IDxuiTextRenderer * text, const Tab & tab, Style style, bool hasClose, const DxuiDpiScaler & scaler)
+{
+    static constexpr float  kExplorerPadDip  = 8.0f;
+    static constexpr float  kLabelGapDip     = 6.5f;   // from a label's end to its tab's pin, or its end
+    bool                    compact          = style == Style::Document || style == Style::ToolWindow;
+    float                   fontPx           = scaler.ToPxf (compact ? (float) s_kCompactFontDip
+                                                                     : (style == Style::Explorer) ? kExplorerLabelFontDip : kLabelFontDip);
+    float                   labelW           = scaler.ToPxf ((float) s_kCharEstimateDip) * (float) tab.label.size();
+    float                   height           = 0.0f;
+    float                   width            = 0.0f;
+    long                    inset            = DxuiPaneMetrics::GetTextInsetPx (scaler);
+    long                    line             = DxuiPaneMetrics::GetLinePx (scaler);
+    long                    buttons          = (style == Style::Document) ? 2L * scaler.ToPx (kTabButtonDip) : 0L;
+    HRESULT                 hr               = E_FAIL;
+
+
+
+    if (text != nullptr)
+    {
+        hr = text->MeasureString (tab.label.c_str(), fontPx, GetLabelFace(), labelW, height);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (compact)
+    {
+        width  = (float) (inset + std::lround (labelW) + std::lround (scaler.ToPxf (kLabelGapDip)) + buttons + line);
+        width += tab.mark.empty() ? 0.0f : (float) scaler.ToPx (s_kCompactMarkDip);
+    }
+    else
+    {
+        width = (tab.icon ? scaler.ToPxf ((float) s_kLabelInsetDip) : scaler.ToPxf (kLabelPadXDip)) + labelW + scaler.ToPxf (kExplorerPadDip);
+        width += (hasClose && tab.closable) ? scaler.ToPxf ((float) s_kCloseCenterDip + s_kCloseBoxDip / 2) : 0.0f;
+    }
+
+    return (int) std::ceil (width);
 }

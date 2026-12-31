@@ -16,11 +16,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disassembler65816::Disassemble (
-    std::span<const Byte>           bytes,
-    Word                            origin,
-    bool                            longRegisters,
-    bool                            followFlags,
-    std::vector<DisassembledLine> & outLines)
+    std::span<const Byte>                  bytes,
+    Word                                   origin,
+    bool                                   longRegisters,
+    bool                                   followFlags,
+    std::vector<DisassembledInstruction> & outLines)
 {
     size_t  at    = 0;
     bool    wideM = longRegisters;
@@ -32,13 +32,13 @@ void Disassembler65816::Disassemble (
 
     while (at < bytes.size())
     {
-        DisassembledLine  line;
+        DisassembledInstruction  line;
 
         if (!TryDecodeOne (bytes, at, origin, followFlags, wideM, wideX, line))
         {
             for (; at < bytes.size(); at++)
             {
-                DisassembledLine  data;
+                DisassembledInstruction  data;
 
                 data.address  = (Word) (origin + at);
                 data.mnemonic = Disassembler::kByteDirective;
@@ -69,13 +69,13 @@ void Disassembler65816::Disassemble (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Disassembler65816::TryDecodeOne (
-    std::span<const Byte>  bytes,
-    size_t                 at,
-    Word                   origin,
-    bool                   followFlags,
-    bool                 & ioWideM,
-    bool                 & ioWideX,
-    DisassembledLine     & outLine)
+    std::span<const Byte>     bytes,
+    size_t                    at,
+    Word                      origin,
+    bool                      followFlags,
+    bool                    & ioWideM,
+    bool                    & ioWideX,
+    DisassembledInstruction & outLine)
 {
     Byte    opcode = (at < bytes.size()) ? bytes[at] : 0;
     char    mode   = s_kModes[opcode];
@@ -88,7 +88,7 @@ bool Disassembler65816::TryDecodeOne (
         return false;
     }
 
-    outLine           = DisassembledLine();
+    outLine           = DisassembledInstruction();
     outLine.address   = (Word) (origin + at);
     outLine.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + size));
     outLine.mnemonic  = std::string (s_kMnemonics + opcode * 3, 3);
@@ -114,7 +114,7 @@ bool Disassembler65816::TryDecodeOne (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledLine & line)
+std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledInstruction & line)
 {
     Byte    opcode = line.bytes.empty() ? 0 : line.bytes[0];
     char    mode   = s_kModes[opcode];
@@ -146,7 +146,7 @@ std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledLine &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<SymbolOperand> Disassembler65816::GetSymbolOperand (const DisassembledLine & line)
+std::optional<SymbolOperand> Disassembler65816::GetSymbolOperand (const DisassembledInstruction & line)
 {
     Byte           opcode = line.bytes.empty() ? 0 : line.bytes[0];
     char           mode   = s_kModes[opcode];

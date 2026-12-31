@@ -65,8 +65,7 @@ private:
     enum class VarPart { Name, Value, Row };
 
     //  One row of a VAR file's list: a simple variable, an array, or one of
-    //  its elements, with the text each column has, without the indent or
-    //  the expand mark.
+    //  its elements, with the text each column has.
     struct VarLine
     {
         int           array  = -1;      // the array the row is or is in; -1 for a simple variable
@@ -82,7 +81,7 @@ private:
     //  a new file.
     void  FillVariables        (const PreviewContent & preview, bool reset);
     void  SortVariables        (int column);
-    bool  ToggleArray          (int row, bool open, bool toParent);
+    bool  ToggleArray          (int row, bool open);
     bool  IsArrayOpen          (int row) const;
     bool  HandleVariablesMouse (const DxuiMouseEvent & ev);
     bool  HandleListMouse      (const DxuiMouseEvent & ev);
@@ -90,18 +89,11 @@ private:
     void  ShowVariablesMenu    (int x, int y);
     void  CopyVariables        (VarPart part);
     void  UpdateValueTip       (int row);
-    int   GetCharWidthPx       () const;
 
-    //  The Value column; the indents before a simple variable's name and an
-    //  element's; the room around the text of a whole value over its row; and the
-    //  text measured for the width of one character, with the width used
-    //  when it cannot be measured.
-    static constexpr size_t           s_kValueColumn      = 3;
-    static constexpr const wchar_t *  s_kpszVarIndent     = L"  ";
-    static constexpr const wchar_t *  s_kpszElementIndent = L"    ";
-    static constexpr int              s_kValueTipPadDip   = 4;
-    static constexpr const wchar_t *  s_kpszWidthSample   = L"0123456789";
-    static constexpr int              s_kFallbackCharDip  = 8;
+    //  The Value column, and the room around the text of a whole value over
+    //  its row.
+    static constexpr size_t  s_kValueColumn    = 3;
+    static constexpr int     s_kValueTipPadDip = 4;
 
     DxuiListView        * m_list        = nullptr;
     PreviewArchiveView    m_archive     { *this, m_context };

@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Core/DxuiSystemSettings.h"
 #include "Theme/DxuiTheme.h"
 #include "Theme/DxuiRowLook.h"
 
@@ -11,6 +12,10 @@
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Core/DxuiTextElide.h"
 #include "Widgets/ListView/DxuiListIcons.h"
+#include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiEvents.h"
+#include "Core/DxuiIconImage.h"
 
 
 
@@ -469,7 +474,7 @@ bool DxuiTreeView::OnLButtonUp (int x, int y, bool ctrl, bool shift)
             ULONGLONG             nowMs = GetTickCount64();
             const DxuiTreeNode *  n     = GetNodeAt (row);
             bool                  twice = row == m_lastClickRow
-                                          && (nowMs - m_lastClickMs) <= (ULONGLONG) GetDoubleClickTime();
+                                          && (nowMs - m_lastClickMs) <= (ULONGLONG) DxuiSystemSettings::Instance().GetDoubleClickMs();
 
             //  A second click on the same row within the double-click time
             //  expands or collapses it, as in File Explorer.
@@ -1278,6 +1283,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     float    twistyPad    = m_scaler.ToPxf (4.0f);
     float    dividerInset = m_scaler.ToPxf (8.0f);
     float    dividerThick = (std::max) (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
+    float    labelW       = 0.0f;
+    float    labelH       = 0.0f;
     float    painterAlpha = painter.GetGlobalAlpha();
     float    textAlpha    = text.GetGlobalAlpha();
     int      copyRow      = -1;
@@ -1372,7 +1379,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
     //  The chevrons and check boxes are painted, so the painter is clipped as
     //  well: a row half below the pane drew its chevron under the tree.
-    painter.PushClipRect ((float) m_boundsDip.left, (float) m_boundsDip.top, (float) GetContentWidthPx(), (float) GetContentHeightPx());
+    painter.PushClip ((float) m_boundsDip.left, (float) m_boundsDip.top, (float) GetContentWidthPx(), (float) GetContentHeightPx());
 
     //  One row, at its place; a shifted row is drawn with the painters'
     //  origin moved.
@@ -1665,7 +1672,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    painter.PopClipRect();
+    painter.PopClip();
 
     if (IsScrollbarVisible())
     {

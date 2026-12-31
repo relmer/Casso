@@ -89,6 +89,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 //
@@ -96,7 +97,7 @@
 //  These precede Ehm.h deliberately: Ehm picks its platform from whether
 //  _WINDOWS_ is already defined, so including it first gets the wrong one.
 //
-#include <d3d11.h>
+#include <d3d11_4.h>
 #include <d3dcompiler.h>
 #include <dxgi.h>
 #include <dxgidebug.h>
@@ -142,6 +143,7 @@
 #include <printpreview.h>
 #include <DispatcherQueue.h>
 #include <bcrypt.h>
+#include <compressapi.h>
 
 //
 //  Self-update: Authenticode verification, package identity, and the
@@ -181,3 +183,10 @@ namespace fs = std::filesystem;
 typedef unsigned char   Byte;
 typedef signed   char   SByte;
 typedef unsigned short  Word;
+
+//  Last, since they use the headers above. The headers after the first are
+//  included by hundreds of files, are slow to compile, and rarely change.
+#include "PrecompiledTemplates.h"
+#include "FetchBuffer.h"
+#include "Debugger/RoutineProfile.h"
+#include "Machines/Apple2/Common/WozMetadata.h"

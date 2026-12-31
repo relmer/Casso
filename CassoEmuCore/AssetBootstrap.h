@@ -4,6 +4,7 @@
 
 #include "Machines/Apple2/Common/StockBootDisks.h"
 #include "Shell/DiskMru.h"
+#include "Ui/Chrome/CassoTheme.h"
 
 class JsonValue;
 struct MachineConfig;
@@ -50,7 +51,7 @@ class AssetBootstrap
 {
 public:
 
-    static HRESULT  EnsureMachineConfigs  (HINSTANCE hInstance);
+    static HRESULT  EnsureMachineConfigs  (HINSTANCE hInstance, const std::string & requestedMachine = {});
 
     // Overhaul : extract the three built-in
     // themes into `<assetBase>/Themes/<Name>/` on first launch
@@ -88,10 +89,10 @@ public:
     // key rather than showing a missing-glyph box that says nothing.
     static HRESULT  RegisterSymbolFont    (HINSTANCE hInstance);
 
-    // Apply a theme's body face and text glow to every text renderer in the
-    // process. Best-effort: when the face's font is missing from the module
-    // image, the system face is used.
-    static HRESULT  ApplyThemeTypography  (HINSTANCE hInstance, const CassoTheme & theme);
+    // A theme body face's font, read from the exe module image. Empty for
+    // the system face, and when the module has no such resource, as in the
+    // unit-test host.
+    static span<const Byte>  GetBodyFaceBytes (CassoTheme::BodyFace face);
 
     // Returns the install root that contains (or should contain) the
     // per-machine `Machines/` and per-device `Devices/` subtrees. The
@@ -101,7 +102,8 @@ public:
     // controller ROMs.
     static fs::path GetAssetBaseDirectory();
 
-    static fs::path GetDiskDirectory();
+    static fs::path  GetDiskDirectory  ();
+    static fs::path  GetStateDirectory ();
 
     // The Apple2/Demos folder, or empty where neither layout has one.
     static const std::optional<fs::path> &  GetDemosDirectory ();
@@ -153,6 +155,10 @@ public:
 
     // Whether this build has an embedded config for the machine.
     static bool                   HasEmbeddedConfig  (const wstring & machineName);
+
+    //  Whether a list of machines has this one: it has an embedded config,
+    //  and is experimental only when `showExperimental` is true.
+    static bool                   IsMachineListed    (const wstring & machineName, bool showExperimental);
 
     // The machine's name from its embedded config, such as "Apple //e";
     // the id when the config can't be read.

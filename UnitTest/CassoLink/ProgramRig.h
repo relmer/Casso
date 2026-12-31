@@ -80,7 +80,7 @@ struct ProgramRig
     void  Reconnect()
     {
         InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine.AttachSerialStream (port, machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (port, machineEnd));
 
         stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
         host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -92,8 +92,6 @@ struct ProgramRig
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
 
         if (!drive1.empty())

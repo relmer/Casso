@@ -190,7 +190,7 @@ void CassoLinkDriveManager::ReadDiskToImage (const Location & drive, bool forceV
         //  The job window's tab for the read offers what to do next.
         woz.replace_extension (L".woz");
 
-        m_context.linkJobs.SetOffer (link, [this, link, drive, woz]() { CaptureToImage (TextEncoding::NarrowToWide (link), drive, woz); }, [this, link, drive, picked, forceVerify, automatic]()
+        m_context.linkJobs.SetOffer (link, operation, [this, link, drive, woz]() { CaptureToImage (TextEncoding::NarrowToWide (link), drive, woz); }, [this, link, drive, picked, forceVerify, automatic]()
         {
             CassoExplorerActions::Outcome  again = m_context.actions.GetDriveImages().ReadDiskToImage (link, drive, picked.wstring(), true, forceVerify, nullptr, nullptr, automatic);
 
@@ -201,6 +201,9 @@ void CassoLinkDriveManager::ReadDiskToImage (const Location & drive, bool forceV
 
             m_context.cassoLinkManager.HandleConnectionChanged();
         });
+
+        m_context.linkJobs.Update();
+        m_context.linkJobs.Show (link, true);
     }, isAuto ? std::function<void()>() : [this, target, picked] () { OfferRawCapture (target, picked); }, automatic);
 
     if (!outcome.Succeeded())

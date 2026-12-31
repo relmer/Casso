@@ -7,6 +7,34 @@
 #include "Assembler.h"
 #include "DiagnosticFormatter.h"
 #include "DialectRegistry.h"
+#include "DialectReporting.h"
+#include "CommandLineOptions.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceAssembler::AddObjectFileFacts
+//
+//  The linker compares a file's size and time between modules to find which
+//  modules have the same file. A file that cannot be read has zeros, and the
+//  assembler reports it when it opens it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceAssembler::AddObjectFileFacts (const std::string & inputFile, Ca65Settings & settings)
+{
+    using namespace std::chrono;
+
+
+
+    settings.sourceName   = inputFile;
+    settings.assemblyTime = (uint32_t) duration_cast<seconds> (system_clock::now().time_since_epoch()).count();
+
+    DefaultFileReader::ReadFileFacts (inputFile, settings.sourceSize, settings.sourceTime);
+}
 
 
 
@@ -50,6 +78,26 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
     asmOptions.quiet              = options.quiet;
     asmOptions.disableOpt         = options.disableOpt;
     asmOptions.predefinedSymbols  = options.predefinedSymbols;
+
+    asmOptions.ca65               = options.ca65;
+
+    //  The as65 and merlin dialects read files relative to the source, and these
+    //  folders are relative to the current folder. ca65 reads files relative to
+    //  the current folder, and the paths in the object file are as given.
+    for (const std::string & folder : options.includeFolders)
+    {
+        asmOptions.includeFolders.push_back (options.dialect == DialectId::Ca65 ? folder : std::filesystem::absolute (folder).generic_string());
+    }
+
+    if (options.dialect == DialectId::Ca65)
+    {
+        AddObjectFileFacts (options.inputFile, asmOptions.ca65);
+    }
+
+    if (options.hasLoadAddress)
+    {
+        asmOptions.startAddress = options.loadAddress;
+    }
 
     // Carried so an assembler diagnostic naming a flag names it the way this
     // invocation used for its flags. The assembler never sees a command line.
@@ -112,7 +160,7 @@ SourceAssembler::Result SourceAssembler::Assemble (const std::string & inputFile
 
     if (!gotIt)
     {
-        std::cerr << "Error: cannot read input file: " << inputFile << "\n";
+        CliOutput::PrintMessage ("Error: cannot read input file: " + inputFile + "\n");
         ar.ok = false;
     }
     else
@@ -139,17 +187,23 @@ SourceAssembler::Result SourceAssembler::Assemble (const std::string & inputFile
 
 void SourceAssembler::ReportDiagnostics (const SourceAssembler::Result & ar)
 {
+    //  Text from ca65's .out.
+    for (const std::string & message : ar.result.messages)
+    {
+        CliOutput::PrintLine (stdout, "{}", message);
+    }
+
     // The input path is the FALLBACK, not the answer. A diagnostic that carries
     // its own file names that file -- which is how an error inside an included
     // file stops being attributed to the top-level source.
     for (const auto & w : ar.result.warnings)
     {
-        CliOutput::PrintLine (stderr, "{}", DiagnosticFormatter::Format (w, ar.inputFile, DiagnosticSeverity::Warning));
+        CliOutput::PrintMessage (DiagnosticFormatter::Format (w, ar.inputFile, DiagnosticSeverity::Warning) + "\n");
     }
 
     for (const auto & e : ar.result.errors)
     {
-        CliOutput::PrintLine (stderr, "{}", DiagnosticFormatter::Format (e, ar.inputFile, DiagnosticSeverity::Error));
+        CliOutput::PrintMessage (DiagnosticFormatter::Format (e, ar.inputFile, DiagnosticSeverity::Error) + "\n");
     }
 
     //  A COUNT ONLY WHEN THERE IS SOMETHING TO COUNT. `CassoCli as65 joij`

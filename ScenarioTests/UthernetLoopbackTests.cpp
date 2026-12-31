@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "HResultAssert.h"
+
 #include "Devices/Network/PacketCodec.h"
 #include "Devices/Network/VirtualSubnet.h"
 #include "Machines/Apple2/Common/UthernetCard.h"

@@ -10,6 +10,7 @@
 #include "Core/DxuiTextElide.h"
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Render/DxuiTextRenderer.h"
+#include "Core/DxuiPaneMetrics.h"
 
 
 
@@ -574,9 +575,9 @@ void DxuiTabStripPainter::PaintExplorer (
 
         //  The rounded top is clipped short of the square bottom, so a
         //  translucent fill is laid down once everywhere.
-        painter.PushClipRect    (left, top, width, height - corner);
+        painter.PushClip    (left, top, width, height - corner);
         painter.FillRoundedRect (left, top, width, height, corner, fillArgb);
-        painter.PopClipRect();
+        painter.PopClip();
         painter.FillRect        (left, bottom - corner, width, corner, fillArgb);
     }
 
@@ -717,4 +718,457 @@ void DxuiTabStripPainter::PaintExplorerThemed (IDxuiPainter & painter, IDxuiText
             painter.FillRect (left, bottom, right - left, line, theme.TabStripEdge());
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintCompactThemed
+//
+//  The selected tab takes the color of the pane it opens into, which the
+//  host sets; without one it takes the content color. A hovered tab is a
+//  faint wash of the text color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintCompactThemed (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const
+{
+    DxuiTabStripPalette  pal;
+
+
+
+    //  The strip's own fill, when the host gives one, goes down first.
+    if (m_stripFill != 0 && m_strip.HasBounds())
+    {
+        painter.FillRect ((float) m_strip.m_boundsDip.left, (float) m_strip.m_boundsDip.top,
+                          (float) (m_strip.m_boundsDip.right - m_strip.m_boundsDip.left), (float) (m_strip.m_boundsDip.bottom - m_strip.m_boundsDip.top), m_stripFill);
+    }
+
+    pal.hover        = (theme.Foreground() & 0x00FFFFFFu) | 0x14000000u;
+    pal.fill         = (m_selectedFill != 0) ? m_selectedFill : theme.ContentBackground();
+    pal.text         = theme.Foreground();
+    pal.tabHover     = DxuiTabStrip::GetTabHoverFill (theme);
+    pal.label        = DxuiTabStrip::GetLabelInk (theme, false);
+    pal.labelFocused = DxuiTabStrip::GetLabelInk (theme, true);
+    pal.labelHovered = DxuiTabStrip::GetHoveredLabelInk (theme);
+    pal.glyph        = DxuiTabStrip::GetGlyphInk (theme, false);
+    pal.glyphFocused = DxuiTabStrip::GetGlyphInk (theme, true);
+    pal.glyphHovered = DxuiTabStrip::GetHoveredGlyphInk (theme);
+
+    PaintCompact (painter, text, pal);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintCompact
+//
+//  The tabs' fills are clipped to the part of the strip between the arrows,
+//  extended one line past the strip's edge along the pane, below a
+//  document's tabs and above a tool window's, so the selected tab can fill
+//  the line it opens into. The selected tab's body and label are painted
+//  last, over its neighbors' washes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintCompact (IDxuiPainter & painter, IDxuiTextRenderer & text, const DxuiTabStripPalette & pal) const
+{
+    HRESULT  hr        = S_OK;
+    int      n         = (int) m_strip.m_tabs.size();
+    int      selected  = m_strip.GetPaintedSelection();
+    long     line      = DxuiPaneMetrics::GetLinePx (m_strip.m_scaler);
+    long     lineAbove = (m_strip.m_style == DxuiTabStripStyle::ToolWindow) ? line : 0;
+    bool     bounded   = m_strip.HasBounds();
+    float    viewLeft  = (float) m_strip.GetViewLeft();
+    float    viewWidth = (float) (m_strip.GetViewRight() - m_strip.GetViewLeft());
+    float    top       = (float) m_strip.m_boundsDip.top;
+    float    height    = (float) (m_strip.m_boundsDip.bottom - m_strip.m_boundsDip.top);
+
+
+
+    if (bounded)
+    {
+        hr = text.PushClipRect (viewLeft, top, viewWidth, height);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        painter.PushClip (viewLeft, top - (float) lineAbove, viewWidth, height + (float) line);
+    }
+
+    for (int i = 0; i < n; i++)
+    {
+        if (i != selected && m_strip.IsPainted (i))
+        {
+            PaintCompactTab (painter, text, i, pal);
+        }
+    }
+
+    if (selected >= 0 && selected < n)
+    {
+        PaintCompactTab (painter, text, selected, pal);
+    }
+
+    if (bounded)
+    {
+        painter.PopClip();
+
+        hr = text.PopClipRect();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (m_strip.GetArrowWidthPx() > 0)
+    {
+        PaintCompactArrow (painter, text, -1, pal.tabHover, pal.text);
+        PaintCompactArrow (painter, text,  1, pal.tabHover, pal.text);
+    }
+
+    if (m_strip.GetNewTabWidthPx() > 0)
+    {
+        PaintCompactNewTab (painter, text, pal.tabHover, pal.text);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintCompactTab
+//
+//  Visual Studio's tabs. The selected tab is filled with its pane's color,
+//  rounded at its far corners and open into the pane; the pane's frame draws
+//  its outline. The one under the pointer is a faint box the band's depth,
+//  its label a step brighter. The rest are plain text on the band.
+//
+//  Each label starts where a pane's title does, at the pane's text inset
+//  from the tab's left edge in whole pixels, so the first tab's label lines
+//  up with a title to the pixel. A document tab's label runs to the pin's
+//  square, which every document tab keeps whether or not its pin shows, and
+//  a tool window tab's to the line at its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintCompactTab (IDxuiPainter & painter, IDxuiTextRenderer & text, int index, const DxuiTabStripPalette & pal) const
+{
+    const DxuiTabStrip::Tab  & tab     = m_strip.m_tabs[(size_t) index];
+    const DxuiDpiScaler      & scaler  = m_strip.m_scaler;
+    RECT                       r       = m_strip.GetTabScreenRect (index);
+    RECT                       pin     = m_strip.GetTabButtonRect (index, DxuiTabStrip::TabButton::Pin);
+    bool                       isDoc   = m_strip.m_style == DxuiTabStripStyle::Document;
+    long                       labelR  = isDoc ? pin.left : r.right - DxuiPaneMetrics::GetLinePx (scaler);
+    float                      top     = (float) r.top;
+    float                      height  = (float) (r.bottom - r.top);
+    float                      fontPx  = scaler.ToPxf ((float) DxuiTabStrip::s_kCompactFontDip);
+    float                      markPx  = (float) scaler.ToPx (DxuiTabStrip::s_kCompactMarkDip);
+    float                      labelX  = (float) (r.left + DxuiPaneMetrics::GetTextInsetPx (scaler));
+    float                      room    = 0.0f;
+    bool                       isSel   = index == m_strip.m_selected;
+    bool                       isHover = index == m_strip.m_hover;
+    bool                       isArmed = index == m_strip.m_pressed && index == m_strip.m_hover;
+    uint32_t                   ink     = (isSel && m_strip.m_focusedLook) ? pal.labelFocused : isHover ? pal.labelHovered : pal.label;
+    std::wstring               shown;
+    HRESULT                    hr      = S_OK;
+
+
+
+    if (isSel)
+    {
+        PaintSelectedBody (painter, r, pal.fill);
+    }
+    else if (isHover)
+    {
+        PaintHoverBox (painter, r, isArmed ? DxuiColor::Darken (pal.tabHover, DxuiTabStrip::kPressedScale) : pal.tabHover);
+    }
+
+    //  A mark with no face given is drawn in the system face, which no theme
+    //  replaces: a theme's body face may have no glyph for it, and the
+    //  fallback face's glyph is placed off the label's line.
+    if (!tab.mark.empty() && tab.markArgb != 0)
+    {
+        hr = text.DrawString (tab.mark.c_str(), labelX, top, markPx, height,
+                              tab.markArgb, fontPx, tab.markFace.empty() ? DxuiTheme::kSystemFace : tab.markFace.c_str(),
+                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (!tab.mark.empty())
+    {
+        labelX += markPx;
+    }
+
+    if (m_strip.IsPinShown (index))
+    {
+        PaintTabButton (painter, text, index, true, pal);
+    }
+
+    if (m_strip.IsCloseShown (index))
+    {
+        PaintTabButton (painter, text, index, false, pal);
+    }
+
+    room  = (std::max) ((float) labelR - labelX, 0.0f);
+    shown = DxuiTextElide::ToWidth (text, tab.label, fontPx, DxuiTabStrip::GetLabelFace(), room, DxuiElide::Tail);
+
+    hr = text.DrawString (shown.c_str(), labelX, top, room, height,
+                          ink, fontPx, DxuiTabStrip::GetLabelFace(),
+                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintTabButton
+//
+//  A tab's pin or close button: its glyph centered in its square, in the
+//  full foreground on the selected tab of the pane in use and a shade under
+//  the tab's label otherwise, washed in a rounded square 3 DIP in from the
+//  square's edges while the pointer is on it, as a title bar's button is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintTabButton (IDxuiPainter & painter, IDxuiTextRenderer & text, int index, bool isPin, const DxuiTabStripPalette & pal) const
+{
+    static constexpr int  kWashInsetDip = 3;
+    RECT                  r             = m_strip.GetTabButtonRect (index, isPin ? DxuiTabStrip::TabButton::Pin : DxuiTabStrip::TabButton::Close);
+    bool                  hovered       = isPin ? m_strip.m_hoverPin   == index : m_strip.m_hoverClose   == index;
+    bool                  pressed       = isPin ? m_strip.m_pressedPin == index : m_strip.m_pressedClose == index;
+    bool                  isFocused     = index == m_strip.m_selected && m_strip.m_focusedLook;
+    float                 inset         = (float) m_strip.m_scaler.ToPx (kWashInsetDip);
+    float                 corner        = (float) m_strip.m_scaler.ToPx (DxuiTabStrip::s_kCompactCornerDip);
+    float                 width         = (float) (r.right - r.left);
+    float                 height        = (float) (r.bottom - r.top);
+    uint32_t              ink           = isFocused ? pal.glyphFocused : (index == m_strip.m_hover) ? pal.glyphHovered : pal.glyph;
+    HRESULT               hr            = S_OK;
+
+
+
+    if (hovered)
+    {
+        painter.FillRoundedRect ((float) r.left + inset, (float) r.top + inset, width - 2.0f * inset, height - 2.0f * inset, corner,
+                                 pressed ? DxuiColor::Darken (pal.hover, DxuiTabStrip::kPressedScale) : pal.hover);
+    }
+
+    hr = text.DrawString (isPin ? s_kpszMdl2Pinned : s_kpszMdl2Cancel, (float) r.left, (float) r.top, width, height,
+                          ink, m_strip.m_scaler.ToPxf (isPin ? DxuiTabStrip::kPinGlyphDip : DxuiTabStrip::kCloseGlyphDip), m_iconFace,
+                          DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintSelectedBody
+//
+//  The selected tab's fill, in the color of the pane it opens into, across
+//  the span GetSelectedSpan gives: rounded at the pane's outer radius at its
+//  two far corners, square along the edge it shares with the pane, and
+//  extended one line past that edge so it fills the line it opens into.
+//  Nothing is drawn outside that span and that line; the pane's frame draws
+//  the outline and the joins. In a pane too small to round, it is square.
+//
+//  A side a scroll arrow cuts off is square to the arrow, as the frame's
+//  outline runs straight on to it there: the fill reaches a radius past the
+//  cut, so its rounded corner falls outside what shows.
+//
+//  A document's tabs sit above their pane, a tool window's below it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintSelectedBody (IDxuiPainter & painter, const RECT & tab, uint32_t fillArgb) const
+{
+    long   t         = DxuiPaneMetrics::GetLinePx (m_strip.m_scaler);
+    long   ro        = m_strip.GetCornerPx();
+    bool   below     = m_strip.m_style == DxuiTabStripStyle::ToolWindow;
+    long   left      = tab.left;
+    long   right     = tab.right;
+    bool   openLeft  = false;
+    bool   openRight = false;
+    bool   shown     = m_strip.GetSelectedSpan (left, right, openLeft, openRight);
+    long   fillLeft  = 0;
+    long   fillRight = 0;
+    RECT   clip      = {};
+    float  depth     = (float) (tab.bottom - tab.top + t + ro);
+    float  top       = below ? (float) (tab.top - t - ro) : (float) tab.top;
+
+
+
+    if (!shown)
+    {
+        return;
+    }
+
+    fillLeft  = openLeft  ? left  - ro : left;
+    fillRight = openRight ? right + ro : right;
+    clip      = below ? RECT { left, tab.top - t, right, tab.bottom } : RECT { left, tab.top, right, tab.bottom + t };
+
+    painter.PushClip ((float) clip.left, (float) clip.top, (float) (clip.right - clip.left), (float) (clip.bottom - clip.top));
+
+    if (ro <= 0 || fillRight - fillLeft < 2 * ro)
+    {
+        painter.FillRect ((float) clip.left, (float) clip.top, (float) (clip.right - clip.left), (float) (clip.bottom - clip.top), fillArgb);
+    }
+    else
+    {
+        painter.FillRoundedRect ((float) fillLeft, top, (float) (fillRight - fillLeft), depth, (float) ro, fillArgb);
+    }
+
+    painter.PopClip();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintHoverBox
+//
+//  The tab under the pointer, as Visual Studio draws it: a translucent box
+//  as wide as the tab and the band's full depth, rounded at the pane's outer
+//  radius at its two far corners and square along the line, with no
+//  outline. In a pane too small to round, it is square.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintHoverBox (IDxuiPainter & painter, const RECT & tab, uint32_t argb) const
+{
+    long   ro     = m_strip.GetCornerPx();
+    float  left   = (float) tab.left;
+    float  width  = (float) (tab.right - tab.left);
+    float  height = (float) (tab.bottom - tab.top);
+    float  top    = (m_strip.m_style == DxuiTabStripStyle::ToolWindow) ? (float) (tab.top - ro) : (float) tab.top;
+
+
+
+    painter.PushClip (left, (float) tab.top, width, height);
+
+    if (ro <= 0 || tab.right - tab.left < 2 * ro)
+    {
+        painter.FillRect (left, (float) tab.top, width, height, argb);
+    }
+    else
+    {
+        painter.FillRoundedRect (left, top, width, height + (float) ro, (float) ro, argb);
+    }
+
+    painter.PopClip();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintHoverPill
+//
+//  The wash under the pointer on a scroll arrow or the + in the compact
+//  styles: as wide as what it washes, standing in from the strip's edges by
+//  the hover inset, with rounded corners.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintHoverPill (IDxuiPainter & painter, const RECT & rect, uint32_t argb) const
+{
+    float  inset  = (float) DxuiTabStrip::GetHoverInsetPx (m_strip.m_scaler);
+    float  corner = (float) m_strip.m_scaler.ToPx (DxuiTabStrip::s_kCompactCornerDip);
+    float  height = (float) (rect.bottom - rect.top) - 2.0f * inset;
+
+
+
+    painter.FillRoundedRect ((float) rect.left, (float) rect.top + inset, (float) (rect.right - rect.left), (std::max) (0.0f, height), corner, argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintCompactArrow
+//
+//  As PaintArrow, with the wash a pill standing in from the strip's edges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintCompactArrow (IDxuiPainter & painter, IDxuiTextRenderer & text, int direction, uint32_t washArgb, uint32_t textArgb) const
+{
+    constexpr float  kArrowFontDip   = 9.0f;
+    constexpr float  kArrowIdleScale = 0.35f;
+    HRESULT          hr              = S_OK;
+    int              arrow           = m_strip.GetArrowWidthPx();
+    long             left            = (direction < 0) ? m_strip.m_boundsDip.left : (long) m_strip.GetViewRight();
+    bool             enabled         = m_strip.CanScroll (direction);
+    uint32_t         color           = enabled ? textArgb : DxuiColor::Scale (textArgb, kArrowIdleScale);
+    uint32_t         wash            = (m_strip.m_pressedArrow == direction) ? DxuiColor::Darken (washArgb, DxuiTabStrip::kPressedScale) : washArgb;
+    RECT             area            = { left, m_strip.m_boundsDip.top, left + arrow, m_strip.m_boundsDip.bottom };
+
+
+
+    if (enabled && m_strip.m_hoverArrow == direction)
+    {
+        PaintHoverPill (painter, area, wash);
+    }
+
+    hr = text.DrawString ((direction < 0) ? s_kpszTriangleLeft : s_kpszTriangleRight,
+                          (float) area.left, (float) area.top, (float) arrow, (float) (area.bottom - area.top),
+                          color,
+                          m_strip.m_scaler.ToPxf (kArrowFontDip),
+                          DxuiTheme::GetUiFace(),
+                          DxuiTextHAlign::Center,
+                          DxuiTextVAlign::Center,
+                          DxuiFontWeight::Normal,
+                          false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabStripPainter::PaintCompactNewTab
+//
+//  The + set in the tabs' font and size, so it sits on their centerline
+//  rather than a larger glyph's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabStripPainter::PaintCompactNewTab (IDxuiPainter & painter, IDxuiTextRenderer & text, uint32_t washArgb, uint32_t textArgb) const
+{
+    HRESULT   hr   = S_OK;
+    RECT      rc   = m_strip.GetNewTabRect();
+    uint32_t  wash = m_strip.m_pressedNewTab ? DxuiColor::Darken (washArgb, DxuiTabStrip::kPressedScale) : washArgb;
+
+
+
+    if (m_strip.m_hoverNewTab)
+    {
+        PaintHoverPill (painter, rc, wash);
+    }
+
+    hr = text.DrawString (L"+",
+                          (float) rc.left, (float) rc.top, (float) (rc.right - rc.left), (float) (rc.bottom - rc.top),
+                          textArgb,
+                          m_strip.m_scaler.ToPxf ((float) DxuiTabStrip::s_kCompactFontDip),
+                          DxuiTabStrip::GetLabelFace(),
+                          DxuiTextHAlign::Center,
+                          DxuiTextVAlign::Center,
+                          DxuiFontWeight::Normal,
+                          false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }

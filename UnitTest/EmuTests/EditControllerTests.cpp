@@ -6,6 +6,8 @@
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Ui/DiskInspector/Components/EditingPart.h"
+#include "Ui/DiskInspector/Components/InspectorSession.h"
 #include "Ui/DiskInspector/EditController.h"
 #include "InspectorTrackBuilder.h"
 
@@ -86,6 +88,29 @@ public:
         Assert::IsTrue (index >= 0);
 
         return index;
+    }
+
+
+
+    //  The text in the "Unsaved changes" dialog, and the reason Windows
+    //  displays when the edits block a sign-out.
+    TEST_METHOD (TheUnsavedTextIsEmptyWithNoEdits)
+    {
+        InspectorSession  session;
+        std::wstring      reason;
+        int               edit = -1;
+
+
+
+        AnalyzePlanted (session.analysis);
+        Assert::IsTrue (EditingPart::GetUnsavedText (session).empty());
+
+        edit = session.edits.Begin (GetTrack (session.analysis), 20, GetSectorIndex (GetTrack (session.analysis), 2), reason);
+        Assert::IsTrue (edit >= 0, reason.c_str());
+        Assert::IsTrue (EditingPart::GetUnsavedText (session).empty(), L"a sector being edited has no change yet");
+
+        Assert::IsTrue   (session.edits.TypeHexDigit (edit, 1, true, L'a'));
+        Assert::AreEqual (std::wstring (L"There are unsaved changes to 1 sector in planted.dsk."), EditingPart::GetUnsavedText (session));
     }
 
 

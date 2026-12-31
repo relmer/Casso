@@ -56,7 +56,7 @@ enum class CalibrationStep
 //  ControllersPageState
 //
 //  What the Controllers page edits, with no window and no device behind it.
-//  The page shows it and forwards clicks to it; the Settings sheet's apply
+//  The page shows it and forwards clicks to it; Machine configuration's apply
 //  pipeline reads the result on OK and discards it on Cancel.
 //
 //  EVERY EDIT IS PENDING. The model and calibration maps are copies taken

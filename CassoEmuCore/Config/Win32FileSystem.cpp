@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Core/LongPath.h"
 
 #include "Config/Win32FileSystem.h"
 
@@ -249,6 +250,52 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32FileSystem::AppendAllText
+//
+//  The bytes are written at the end of the file in place, so an append
+//  writes only `content`, not the whole file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32FileSystem::AppendAllText (
+    const std::wstring  & path,
+    const std::string   & content)
+{
+    HRESULT  hr           = S_OK;
+    HANDLE   file         = INVALID_HANDLE_VALUE;
+    DWORD    bytesWritten = 0;
+    BOOL     fWrote       = FALSE;
+    bool     isWhole      = false;
+
+
+
+    file = CreateFileW (path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CWR (file != INVALID_HANDLE_VALUE);
+
+    if (!content.empty())
+    {
+        fWrote = WriteFile (file, content.data(), static_cast<DWORD> (content.size()), &bytesWritten, nullptr);
+        CWR (fWrote);
+
+        isWhole = bytesWritten == content.size();
+        CBR (isWhole);
+    }
+
+Error:
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle (file);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetLockName
 //
 //  A path is longer than a mutex name can be, and has backslashes, which a
@@ -337,7 +384,7 @@ Error:
 
 bool Win32FileSystem::Exists (const std::wstring & path)
 {
-    DWORD  attrs = GetFileAttributesW (path.c_str());
+    DWORD  attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
 
 
 
@@ -451,7 +498,9 @@ HRESULT Win32FileSystem::EnumerateFiles (
 
     outFilenames.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -519,7 +568,9 @@ HRESULT Win32FileSystem::EnumerateDirectories (
 
     outDirNames.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -633,7 +684,9 @@ HRESULT Win32FileSystem::ListEntries (
 
     outEntries.clear();
 
-    pattern = directory + L"\\*";
+    // An empty directory is the current one, as a relative path read from it
+    // is; "\*" alone would list the root of the current drive.
+    pattern = directory.empty() ? std::wstring (L"*") : directory + L"\\*";
 
     hFind = FindFirstFileW (pattern.c_str(), &findData);
 
@@ -719,7 +772,7 @@ HRESULT Win32FileSystem::GetReadOnlyAttribute (
 
     outReadOnly = false;
 
-    attrs = GetFileAttributesW (path.c_str());
+    attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
     CWR (attrs != INVALID_FILE_ATTRIBUTES);
 
     outReadOnly = (attrs & FILE_ATTRIBUTE_READONLY) != 0;
@@ -752,7 +805,7 @@ HRESULT Win32FileSystem::SetReadOnlyAttribute (
 
 
 
-    attrs = GetFileAttributesW (path.c_str());
+    attrs = GetFileAttributesW (LongPath::ToWin32 (path).c_str());
     CWR (attrs != INVALID_FILE_ATTRIBUTES);
 
     newAttrs = readOnly ? (attrs | FILE_ATTRIBUTE_READONLY)
@@ -760,7 +813,7 @@ HRESULT Win32FileSystem::SetReadOnlyAttribute (
 
     if (newAttrs != attrs)
     {
-        fSet = SetFileAttributesW (path.c_str(), newAttrs);
+        fSet = SetFileAttributesW (LongPath::ToWin32 (path).c_str(), newAttrs);
         CWR (fSet);
     }
 

@@ -4,10 +4,12 @@
 
 #include "AppleTextCodec.h"
 
-#include "Devices/Disk/DiskImage.h"
-#include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
-#include "Machines/Apple2/Common/SectorDecodeReport.h"
+
+class DiskImage;
+class MountDiagnosis;
+class SectorDecodeReport;
 #include "Devices/Disk/SectorWrite.h"
 
 class ISectorReadObserver;

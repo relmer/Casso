@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SscSwitchesView.h"
-#include "Ui/Settings/SscSettingsModel.h"
 
 
 
@@ -58,6 +57,217 @@ void SscSwitchesView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 {
     m_scaler = scaler;
     SetBounds (boundsPx);
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSwitches
+//
+//  A flip changes what a group of switches selects, so the tip that is up
+//  is requested again with its new text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::SetSwitches (const SscSwitches & switches)
+{
+    bool  isChanged = !(switches == m_switches);
+
+
+
+    m_switches = switches;
+
+    if (isChanged && m_tipIndex >= 0)
+    {
+        RequestTip (m_tipIndex, m_isTipAtPointer);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTipIndexAt
+//
+//  The switch whose tip opens at a point, or -1. Each switch's column runs to
+//  the next one and down over its number, so the pointer crosses a bank with
+//  no gap for the tip to close in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SscSwitchesView::GetTipIndexAt (const SscSwitchArt & art, float x, float y) const
+{
+    int  found = -1;
+
+
+
+    for (const SscSwitchArtSwitch & sw : art.switches)
+    {
+        SscSwitchArtRect  column = { sw.label.x, sw.slot.y, sw.label.w, sw.label.y + sw.label.h - sw.slot.y };
+
+        if (column.Contains (x, y))
+        {
+            found = GetIndex (sw.bank, sw.number);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTipAnchor
+//
+//  A switch's slot and number, or those of its whole group in its bank, so
+//  the tip stays in place while the pointer crosses the group.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT SscSwitchesView::GetTipAnchor (const SscSwitchArt & art, int index, bool isGroup) const
+{
+    const SscSwitchArtSwitch &  anchor = art.switches[static_cast<size_t> (index)];
+    RECT                        rect   = {};
+
+
+
+    for (const SscSwitchArtSwitch & sw : art.switches)
+    {
+        bool  isSame  = sw.bank == anchor.bank && sw.number == anchor.number;
+        bool  isInSet = isSame || (isGroup && sw.bank == anchor.bank &&
+                                   SscSettingsModel::IsSameGroup (m_switches, sw.bank, sw.number, anchor.bank, anchor.number));
+        RECT  part    = { (int) sw.label.x,
+                          (int) sw.slot.y,
+                          (int) std::ceil (sw.label.x + sw.label.w),
+                          (int) std::ceil (sw.label.y + sw.label.h) };
+
+        if (isInSet)
+        {
+            UnionRect (&rect, &rect, &part);
+        }
+    }
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RequestTip
+//
+//  A tip opened by the keyboard closes by itself, since no pointer move
+//  dismisses it. The current choice's line is in the accent color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::RequestTip (int index, bool isAtPointer)
+{
+    SscSwitchArt                 art    = BuildArt();
+    const SscSwitchArtSwitch   & sw     = art.switches[static_cast<size_t> (index)];
+    SscSettingsModel::SwitchTip  tip    = SscSettingsModel::GetSwitchTip (m_switches, sw.bank, sw.number);
+    std::vector<uint32_t>        colors (static_cast<size_t> (tip.currentLine) + 1);
+
+
+
+    colors.back()    = m_accentArgb;
+    m_tipIndex       = index;
+    m_isTipAtPointer = isAtPointer;
+
+    m_tooltip.SetLineColors  (std::move (colors));
+    m_tooltip.SetHasLifetime (!isAtPointer);
+    m_tooltip.RequestShow    (GetTipAnchor (art, index, isAtPointer), tip.text, m_nowMs, isAtPointer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HideTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::HideTip()
+{
+    if (m_tipIndex >= 0)
+    {
+        m_tipIndex = -1;
+        m_tooltip.RequestHide (m_nowMs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSwitchFocused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::OnSwitchFocused (SscBank bank, int number, bool focused)
+{
+    int  index = GetIndex (bank, number);
+
+
+
+    if (focused)
+    {
+        RequestTip (index, false);
+    }
+    else if (index == m_tipIndex && !m_isTipAtPointer)
+    {
+        HideTip();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Tick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::Tick (int64_t nowMs)
+{
+    m_nowMs = nowMs;
+    m_tooltip.Tick (nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnVisibilityChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchesView::OnVisibilityChanged()
+{
+    if (!IsVisible())
+    {
+        m_tipIndex = -1;
+        m_tooltip.HideImmediate();
+    }
 }
 
 
@@ -195,6 +405,9 @@ void SscSwitchesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
 
 
+    m_accentArgb = theme.Accent();
+    m_tooltip.SetTheme (theme);
+
     if (!IsVisible())
     {
         return;
@@ -248,7 +461,7 @@ void SscSwitchesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 //  OnMouse
 //
 //  A press on a switch flips it through the page; moving over one lights its
-//  slider.
+//  slider and opens its tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -258,15 +471,28 @@ bool SscSwitchesView::OnMouse (const DxuiMouseEvent & ev)
     SscBank       bank     = SscBank::Sw1;
     int           number   = 0;
     bool          isOver   = HitTest (art, (float) ev.positionDip.x, (float) ev.positionDip.y, bank, number);
-    int           hover    = isOver ? (bank == SscBank::Sw1 ? 0 : s_kSwitchesPerBank) + number - 1 : -1;
+    int           hover    = isOver ? GetIndex (bank, number) : -1;
+    int           tipIndex = GetTipIndexAt (art, (float) ev.positionDip.x, (float) ev.positionDip.y);
     bool          handled  = false;
 
 
 
     if (ev.kind == DxuiMouseEventKind::Leave)
     {
-        hover = -1;
+        hover    = -1;
+        tipIndex = -1;
     }
+
+    if (tipIndex >= 0 && tipIndex != m_tipHover)
+    {
+        RequestTip (tipIndex, true);
+    }
+    else if (tipIndex < 0 && m_tipHover >= 0)
+    {
+        HideTip();
+    }
+
+    m_tipHover = tipIndex;
 
     handled = hover != m_hover;
     m_hover = hover;
@@ -334,6 +560,29 @@ void SscSwitchStop::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SscSwitchStop::OnFocusChanged
+//
+//  A click on a switch moves the focus to it with no focus rectangle, and
+//  the pointer's tip is the one displayed then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchStop::OnFocusChanged (bool focused)
+{
+    m_focused = focused;
+
+    if (m_view != nullptr && (!focused || IsFocusCueVisible()))
+    {
+        m_view->OnSwitchFocused (m_bank, m_number, focused);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SscSwitchStop::OnKey
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -364,9 +613,10 @@ bool SscSwitchStop::OnKey (const DxuiKeyEvent & ev)
 
 std::wstring SscSwitchStop::GetAccessibleName() const
 {
-    bool  isOn = m_view != nullptr && m_view->IsOn (m_bank, m_number);
+    bool          isOn  = m_view != nullptr && m_view->IsOn (m_bank, m_number);
+    std::wstring  label = (m_view != nullptr) ? m_view->GetSwitchLabel (m_bank, m_number) : std::wstring();
 
 
 
-    return std::format (L"{} switch {}, {}", (m_bank == SscBank::Sw1) ? L"SW1" : L"SW2", m_number, isOn ? L"on" : L"off");
+    return std::format (L"{} switch {}, {}, {}", (m_bank == SscBank::Sw1) ? L"SW1" : L"SW2", m_number, label, isOn ? L"on" : L"off");
 }

@@ -14,6 +14,7 @@
 #include "Devices/Printer/PrinterPreviewModel.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "Print/PrinterWorker.h"
+#include "Ui/PrinterPaperView.h"
 #include "Ui/Scene/SceneOrbit.h"
 
 
@@ -190,6 +191,7 @@ std::span<const uint8_t> PrinterPanel::LoadBinaryResource (int resourceId)
 PrinterPanel::PrinterPanel()
     : m_panZoom (GetPanZoomConfig())
 {
+    m_tooltip.ApplyVisualStudioLook();
 }
 
 PrinterPanel::~PrinterPanel() = default;
@@ -308,7 +310,7 @@ HRESULT PrinterPanel::Create (
     params.createNoActivate = true;
 
     // Beside the emulator, right side first -- the opposite side from the
-    // Settings sheet and the disk picker, so a user with both open reads
+    // settings sheets and the disk picker, so a user with both open reads
     // one on each flank of the machine instead of one on top of the other.
     // Measured against the anchor rather than the owner: this window is
     // deliberately UNOWNED (see the no-activate note above and the z-order
@@ -370,6 +372,9 @@ HRESULT PrinterPanel::Create (
                     m_scene->Render (m_paperRectPx);
                 }
             });
+
+            GetPopupHost()->SetDeviceHooks ([this] () { m_scene->ReleaseDevice(); },
+                                            [this] () { RestoreScene();           });
 
             ApplyPresentation();
             PushBackdropColor();
@@ -461,12 +466,20 @@ void PrinterPanel::OnCreate()
 //
 //  PrinterPanel::SetTheme
 //
+//  The tip keeps the colors it is given, so it takes the new ones here.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrinterPanel::SetTheme (const CassoTheme * theme)
 {
     m_theme = theme;
     DxuiWindow::SetTheme (theme);   // implicit upcast CassoTheme -> DxuiTheme -> IDxuiTheme
+
+    if (theme != nullptr)
+    {
+        m_tooltip.SetTheme (*theme);
+    }
+
     PushBackdropColor();
 }
 
@@ -512,7 +525,7 @@ HRESULT PrinterPanel::RenderFrame()
 
     BAIL_OUT_IF (!isCreated, S_OK);
 
-    m_tooltip.Tick (GetNowMs());
+    m_tips.Tick (GetNowMs());
     m_statusBand.Tick (GetHwnd(), GetNowMs());
     m_compass->Tick (GetNowMs());
     m_focus->Refresh();
@@ -548,19 +561,21 @@ Error:
 
 void PrinterPanel::UpdateTooltip (int x, int y)
 {
-    int64_t       now    = GetNowMs();
-    RECT          anchor = {};
-    std::wstring  tip    = m_toolbar.GetTip (POINT { x, y }, anchor);
+    int64_t  now   = GetNowMs();
+    POINT    point = { x, y };
+    DxuiTip  tip;
 
 
 
-    if (tip.empty())
+    tip.text = m_toolbar.GetTip (point, tip.anchor);
+
+    if (tip.text.empty())
     {
-        m_tooltip.RequestHide (now);
+        m_tips.Hide (now);
     }
     else
     {
-        m_tooltip.RequestShow (anchor, tip, now);
+        m_tips.Show (tip, point, now);
     }
 }
 
@@ -1494,6 +1509,37 @@ void PrinterPanel::ComposeCanvas (const RgbaImage * content, int contentFirstAbs
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrinterPanel::RestoreScene
+//
+//  Sets up the 3D scene on the window's new Direct3D device, or switches to
+//  the flat paper view if that fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterPanel::RestoreScene()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_scene->Initialize (GetPopupHost()->GetDevice(), GetPopupHost()->GetContext());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (!m_scene->IsInitialized())
+    {
+        m_show3D = false;
+        ApplyPresentation();
+    }
+
+    PushCanvas();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PrinterPanel::PushCanvas
 //
 //  Passes the composed canvas to the current view: the 3D sheet's texture,
@@ -1582,7 +1628,7 @@ bool PrinterPanel::OnMouse (const DxuiMouseEvent & ev)
         }
         else if (isDown)
         {
-            m_tooltip.RequestHide (GetNowMs());
+            m_tips.OnPress();
             m_focus->Clear();
         }
 
@@ -1722,7 +1768,7 @@ bool PrinterPanel::OnPaperGesture (const DxuiMouseEvent & ev)
 
     if (in.isDown)
     {
-        m_tooltip.RequestHide (GetNowMs());
+        m_tips.OnPress();
     }
 
     switch (PrinterGestureMap::GetGesture (in))

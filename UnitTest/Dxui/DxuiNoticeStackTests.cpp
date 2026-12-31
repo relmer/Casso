@@ -349,6 +349,21 @@ namespace DxuiNoticeStackTests
             Assert::AreEqual (bounds.bottom, second.bottom, L"the measured height covers the whole stack");
         }
 
+        TEST_METHOD (HasText_IsTrueOnlyWhileTheNoticeIsUp)
+        {
+            DxuiNoticeStack  stack;
+
+
+
+            stack.Push (L"First", 0);
+            Assert::IsTrue  (stack.HasText (L"First"));
+            Assert::IsFalse (stack.HasText (L"Second"));
+
+            stack.Clear();
+            Assert::IsFalse (stack.HasText (L"First"));
+        }
+
+
     private:
 
         //  Measures at 96 DPI with the recording renderer, and returns the

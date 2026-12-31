@@ -383,10 +383,11 @@ public:
     //  own This PC in the shell's place and the Recycle Bin last.
     TEST_METHOD (NavigationPane_FollowsExplorersSectionsAndOrder)
     {
-        Host                        host;
-        FakeRecycleBin              shell;
-        std::vector<DxuiTreeNode>   roots;
-        std::vector<std::wstring>   labels;
+        std::unique_ptr<Host>        hostOwner = std::make_unique<Host>();   // heap: more than a function's stack allows (C6262)
+        Host                       & host      = *hostOwner;
+        FakeRecycleBin               shell;
+        std::vector<DxuiTreeNode>    roots;
+        std::vector<std::wstring>    labels;
 
         IShellItemVerbs::ShellFolderItem  home     { L"::{HOME}", L"Home" };
         IShellItemVerbs::ShellFolderItem  oneDrive { L"C:\\OneDrive", L"OneDrive", L"C:\\OneDrive" };
@@ -452,11 +453,12 @@ public:
     //  the roots the pane's options hide hidden there too.
     TEST_METHOD (NavigationPane_AllFoldersHasTheDesktopRoot)
     {
-        Host                        host;
-        FakeRecycleBin              shell;
-        std::vector<DxuiTreeNode>   roots;
-        std::vector<DxuiTreeNode>   children;
-        std::vector<std::wstring>   labels;
+        std::unique_ptr<Host>        hostOwner = std::make_unique<Host>();   // heap: more than a function's stack allows (C6262)
+        Host                       & host      = *hostOwner;
+        FakeRecycleBin               shell;
+        std::vector<DxuiTreeNode>    roots;
+        std::vector<DxuiTreeNode>    children;
+        std::vector<std::wstring>    labels;
 
         IShellItemVerbs::ShellFolderItem  home     { L"::{HOME}", L"Home" };
         IShellItemVerbs::ShellFolderItem  docs     { L"C:\\Docs", L"Documents", L"C:\\Docs" };

@@ -73,6 +73,7 @@ public:
         InMemoryCassoLinkFolder                folder;
         std::vector<Byte>                      dos;
         std::shared_ptr<FakeSocketState>       connection;
+        std::shared_ptr<SocketStream>          stream;
         std::unique_ptr<CassoLinkHost>         host;
         std::vector<std::string>               sent;        // the host's packets, as text
 
@@ -116,7 +117,7 @@ public:
             GuestSession::Mount (machine, boot);
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, dos));
             machine.GetMemoryBus().WriteByte (kSaltAt, salt);
-            machine.RunCycles (kBootCycles);
+            machine.GetRunner().RunCycles (kBootCycles);
         }
 
         //  The card's listener on `port`, once it is listening.
@@ -131,7 +132,7 @@ public:
                  !(listener && listener->listening && !listener->destroyed) && spent < kWaitCycles;
                  listener = network.FindBound (HostSocketKind::Tcp, port))
             {
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -139,14 +140,17 @@ public:
             return listener;
         }
 
-        //  A connection from the PC to the card's listener, and a host on it.
+        //  A connection from the PC to the card's listener, and a host on it. The
+        //  Hello is sent as a session's connector sends it.
         void  Connect (uint16_t port = kPort)
         {
             static constexpr uint16_t  kPcPort = 50000;
 
             connection = network.OfferConnection (AwaitListener (port), HostEndpoint { FakeHostNetwork::kLoopback, kPcPort });
-            host       = std::make_unique<CassoLinkHost> (std::make_shared<SocketStream> (machine, connection), folder, [] () { return std::array<Byte, 4> {}; });
+            stream     = std::make_shared<SocketStream> (machine, connection);
+            host       = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
             host->SetTraceSink ([this] (bool isSent, const std::string & text) { if (isSent) { sent.push_back (text); } });
+            AssertSucceeded (host->PromptReady());
         }
 
         //  The PC's end closed, and the machine run until the card's socket
@@ -161,7 +165,7 @@ public:
 
             while (!(connection->destroyed || connection->shutdownSent) && spent < kWaitCycles)
             {
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -287,7 +291,7 @@ public:
 
             while (!done() && spent < kWaitCycles)
             {
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -372,10 +376,41 @@ public:
         AssertSucceeded (rig.host->ReadSectors (2, 20, sector, data, status));
         Assert::IsTrue (data == pattern, L"the sector written reads back");
 
-        rig.machine.RunCycles (kWaitCycles / 40);
+        rig.machine.GetRunner().RunCycles (kWaitCycles / 40);
         Assert::AreEqual (std::string ("CassoLink: Connected"),         rig.Row (kRowStatus));
         Assert::AreEqual (std::string ("Uthernet II, slot 3"),          rig.Row (kRowCard));
         Assert::AreEqual (std::format ("127.0.0.1:{}", kPort),          rig.Row (kRowAddress), L"the address and port under the connection");
+    }
+
+
+
+    //  A track of bytes sent as escapes, each sector's starting one byte later,
+    //  so some escapes are the last byte of a run the Apple reads, with the
+    //  byte they escape in the next.
+    TEST_METHOD (ATrackOfEscapedBytes_IsWrittenAndReadBack)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr Byte    kVolume    = 254;
+        static constexpr Byte    kReserved  = CassoLinkCodec::kStreamCancel - CassoLinkCodec::kStreamEscape + 1;
+
+        Rig                rig (LinkDisk());
+        std::vector<Byte>  track (kSectors * 256);
+        CassoLinkStatus    status;
+
+
+
+        for (size_t i = 0; i < track.size(); i++)
+        {
+            size_t  at = i % 256;
+
+            track[i] = at < i / 256 ? (Byte) at : (Byte) (CassoLinkCodec::kStreamEscape + at % kReserved);
+        }
+
+        rig.Connect();
+
+        AssertSucceeded (rig.host->WriteTrack (2, 20, kVolume, track, status));
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
+        Assert::IsTrue (rig.ReadTrack (2, 20) == track, L"the track written reads back");
     }
 
 
@@ -397,6 +432,39 @@ public:
 
         Assert::IsTrue (rig.ReadTrack (2, kTrack) == rig.ImageTrack (kTrack));
         Assert::IsFalse (AnyLoad (rig.sent), L"the program served the connection as it is");
+    }
+
+
+
+    //  In a long pause for a key, Key with 0 comes often enough that the PC
+    //  doesn't send a resync, which would end the pause.
+    TEST_METHOD (ALongPause_IsEndedByItsKeyAlone)
+    {
+        static constexpr uint64_t  kPressAt = 6'000'000;
+        Rig                        rig (LinkDisk());
+        Byte                       key      = 0;
+        bool                       pressed  = false;
+
+
+
+        rig.Connect();
+        rig.ReadTrack (2, kTrack);
+        rig.sent.clear();
+
+        rig.stream->SetStepHook ([&rig, &pressed, at = rig.stream->GetCycles() + kPressAt] ()
+        {
+            if (!pressed && rig.stream->GetCycles() >= at)
+            {
+                pressed = true;
+                rig.machine.GetRefs().iieKeyboard->PressKey (' ');
+            }
+        });
+
+        AssertSucceeded (rig.host->WaitForKey ({ "PRESS SPACE" }, key));
+
+        Assert::IsTrue (pressed, L"the pause lasts until the key");
+        Assert::AreEqual<int> (CassoLinkCodec::kKeySpace, key);
+        Assert::IsFalse (std::any_of (rig.sent.begin(), rig.sent.end(), [] (const std::string & text) { return text == "Resync"; }), L"no resync");
     }
 
 
@@ -459,7 +527,7 @@ public:
 
         rig.Connect();
         AssertSucceeded (rig.host->SetColumns (true));
-        rig.machine.RunCycles (kWaitCycles / 40);
+        rig.machine.GetRunner().RunCycles (kWaitCycles / 40);
 
         Assert::IsTrue   (rig.Row80 (kRowStatus).ends_with ("Uthernet II, slot 3"), TextEncoding::NarrowToWide (rig.Row80 (kRowStatus)).c_str());
         Assert::AreEqual (std::string (80 - address.size(), ' ') + address, rig.Row80 (kRowCard), L"the address right-justified under the connection");

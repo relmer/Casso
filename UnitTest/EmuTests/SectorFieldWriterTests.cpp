@@ -5,6 +5,8 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "InspectorTrackBuilder.h"
 #include "FluxTestImages.h"
+#include "Devices/Disk/SectorWrite.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

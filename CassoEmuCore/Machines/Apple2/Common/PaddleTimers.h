@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
+
 
 
 
@@ -35,8 +37,19 @@ public:
     bool  IsRunning (int axis, uint64_t cycle) const;
     void  Reset     ();
 
-private:
-    static constexpr uint64_t  s_knMaxCycles = 255 * s_knCyclesPerUnit;
+    // The position a timer was last started at, and the cycles since then. A
+    // cycle count from before the start is as long as a count can be, so the
+    // timer has run out.
+    Byte      GetPosition (int axis) const                  { return m_position[axis]; }
+    uint64_t  GetElapsed  (int axis, uint64_t cycle) const  { return cycle >= m_startCycle[axis] ? cycle - m_startCycle[axis] : UINT64_MAX; }
 
-    uint64_t  m_endCycle[s_knAxisCount] = {};
+    // The timers' part of a device's saved state.
+    void  Save (StateWriter & writer) const;
+    void  Load (StateReader & reader);
+
+    bool  operator== (const PaddleTimers &) const = default;
+
+private:
+    uint64_t  m_startCycle[s_knAxisCount] = {};
+    Byte      m_position[s_knAxisCount]   = {};
 };

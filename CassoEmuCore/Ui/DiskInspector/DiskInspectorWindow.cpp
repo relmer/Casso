@@ -575,6 +575,24 @@ bool DiskInspectorWindow::ConfirmDiscardEdits (const std::wstring & action, std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskInspectorWindow::GetSessionBlockReason
+//
+//  A closed window is hidden until its host releases it, and its edits were
+//  discarded or saved already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskInspectorWindow::GetSessionBlockReason() const
+{
+    return IsWindowVisible (GetHwnd()) ? EditingPart::GetUnsavedText (m_session) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskInspectorWindow::RenderFrame
 //
 //  Once per host frame: replies from the host, then analysis results, then
@@ -793,6 +811,26 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.sectors->SetOnFocus     ([this] () { m_session.keyTarget = KeyTarget::SectorData; });
     m_copySector->SetOnClick ([this] () { m_selection->CopySector(); });
     m_session.views.stripB->SetSide (ComparisonSession::kSideB);
+
+    //  The infobars are drawn by the parts that have them, outside the tree
+    //  of controls.
+    GetFocusManager().SetExtraStopsFn ([this] (std::vector<IDxuiControl *> & stops)
+    {
+        DxuiInfoBar  & issues = m_session.views.issues->GetBanner();
+        DxuiInfoBar  & note   = m_comparisonPart->GetSectorsNote();
+
+
+
+        if (m_session.views.issues->IsVisible() && issues.IsVisible() && issues.IsFocusable())
+        {
+            stops.push_back (&issues);
+        }
+
+        if (note.IsVisible() && note.IsFocusable())
+        {
+            stops.push_back (&note);
+        }
+    });
 
     m_corners     = std::make_unique<PlatterCorners> (m_session, GetHost(), *m_session.views.platter);
     m_corners->Create();
@@ -1632,6 +1670,10 @@ bool DiskInspectorWindow::OnKey (const DxuiKeyEvent & ev)
     {
         isHandled = true;
     }
+    else if (TryInfobarKey (ev))
+    {
+        isHandled = true;
+    }
     else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && !ev.ctrl && !ev.alt && !ev.shift && m_session.views.sectors->IsEditing())
     {
         //  Escape stops editing, wherever the focus is.
@@ -1674,6 +1716,34 @@ bool DiskInspectorWindow::OnKey (const DxuiKeyEvent & ev)
     if (!isHandled)
     {
         isHandled = DxuiWindow::OnKey (ev);
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::TryInfobarKey
+//
+//  The keys go back to the views when the infobar is hidden, by the key or since
+//  the last one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskInspectorWindow::TryInfobarKey (const DxuiKeyEvent & ev)
+{
+    DxuiInfoBar  * bar       = dynamic_cast<DxuiInfoBar *> (GetFocusManager().GetFocusedControl());
+    bool           isHandled = bar != nullptr && bar->OnKey (ev);
+
+
+
+    if (bar != nullptr && bar->GetFocusStop() < 0 && GetFocusManager().GetFocusedControl() == bar)
+    {
+        GetFocusManager().SetFocused (nullptr);
     }
 
     return isHandled;

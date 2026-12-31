@@ -100,16 +100,17 @@ public:
     //  clock the test sets and with the files in `missing` gone.
     struct Rig
     {
-        FakeImageWatcher                                  watcher;
-        DiskInspectorPrefs                                prefs;
-        vector<std::unique_ptr<FakeInspectorWindowLog>>   logs;
-        vector<std::unique_ptr<FakeInspectorWindowLog>>   blockLogs;
-        vector<std::wstring>                              blockPaths;
-        ULONGLONG                                         nowMs = 1000;
-        std::set<std::wstring>                            missing;
-        FakeDiskFileIo                                    fileIo;
-        std::unique_ptr<InspectorWindowSet>               set;
-        DxuiDarkTheme                                     dark;
+        FakeImageWatcher                                 watcher;
+        DiskInspectorPrefs                               prefs;
+        vector<std::unique_ptr<FakeInspectorWindowLog>>  logs;
+        vector<std::unique_ptr<FakeInspectorWindowLog>>  blockLogs;
+        vector<std::wstring>                             blockPaths;
+        ULONGLONG                                        nowMs      = 1000;
+        std::set<std::wstring>                           missing;
+        bool                                             isOptedOut = false;
+        FakeDiskFileIo                                   fileIo;
+        std::unique_ptr<InspectorWindowSet>              set;
+        DxuiDarkTheme                                    dark;
 
         Rig()
         {
@@ -129,6 +130,8 @@ public:
             seams.fileExists = [this] (const std::wstring & path) { return missing.count (path) == 0; };
             seams.nowMs      = [this] () { return nowMs; };
             seams.fileIo     = &fileIo;
+
+            seams.areWalkthroughsOff = [this] () { return isOptedOut; };
 
             set = std::make_unique<InspectorWindowSet> (watcher, prefs, std::move (seams));
         }
@@ -552,6 +555,25 @@ public:
         Assert::AreEqual (1, rig.logs[0]->walkthroughs);
         Assert::AreEqual (0, rig.logs[1]->walkthroughs);
         Assert::IsTrue (rig.prefs.isWalkthroughSeen);
+    }
+
+
+
+    //  The walkthrough isn't seen, so it opens after the value is deleted.
+    TEST_METHOD (TheWalkthroughDoesNotOpenWithTheOptOutSet)
+    {
+        Rig  rig;
+
+
+
+        rig.isOptedOut = true;
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        Assert::AreEqual (0, rig.logs[0]->walkthroughs);
+        Assert::IsFalse  (rig.prefs.isWalkthroughSeen);
+
+        rig.isOptedOut = false;
+        Assert::AreEqual (S_OK, rig.Open (kGame));
+        Assert::AreEqual (1, rig.logs[1]->walkthroughs);
     }
 
 

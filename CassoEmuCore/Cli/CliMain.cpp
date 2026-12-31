@@ -4,11 +4,20 @@
 #include "CommandLineParser.h"
 #include "CommandLineHelp.h"
 #include "As65Mode.h"
+#include "DebugMode.h"
 #include "BasicCommand.h"
+#include "Ca65Mode.h"
+#include "Cl65Mode.h"
+#include "Ar65Mode.h"
+#include "Od65Mode.h"
+#include "Ld65Mode.h"
 #include "DisasmCommand.h"
 #include "DiskCommand.h"
+#include "Cli/McpMode.h"
 #include "MerlinMode.h"
+#include "MessageColorScope.h"
 #include "RunMode.h"
+#include "Win32ErrorConsole.h"
 #include "CliMain.h"
 
 
@@ -48,9 +57,11 @@
 
 int CliMain (int argc, char * argv[])
 {
-    CommandLineOptions  options  = CommandLine::Parse (argc, argv);
-    HRESULT             hr       = S_OK;
-    int                 exitCode = 0;
+    CommandLineOptions                options  = CommandLine::Parse (argc, argv);
+    HRESULT                           hr       = S_OK;
+    int                               exitCode = 0;
+    Win32ErrorConsole                 errorConsole;
+    std::optional<MessageColorScope>  messageColor;
 
 
 
@@ -133,9 +144,14 @@ int CliMain (int argc, char * argv[])
 
         exitCode = CommandLineParser::GetExitCodeForRefusal (options.subcommand);
     }
-    else if (options.inputFile.empty()
+    else if (options.inputFile.empty() && options.cl65.query == CommandLineOptions::Cl65Options::Query::None
              && (options.subcommand == CommandLineOptions::Subcommand::As65
               || options.subcommand == CommandLineOptions::Subcommand::Merlin
+              || options.subcommand == CommandLineOptions::Subcommand::Ca65
+              || options.subcommand == CommandLineOptions::Subcommand::Ld65
+              || options.subcommand == CommandLineOptions::Subcommand::Cl65
+              || options.subcommand == CommandLineOptions::Subcommand::Ar65
+              || options.subcommand == CommandLineOptions::Subcommand::Od65
               || options.subcommand == CommandLineOptions::Subcommand::Run))
     {
         // THE MODE'S PAGE, AND THEN WHAT IT DID NOT GET.
@@ -229,6 +245,44 @@ int CliMain (int argc, char * argv[])
         MerlinMode  mode;
 
         hr = mode.Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Ca65)
+    {
+        Ca65Mode  mode;
+
+        messageColor.emplace (options.messageColor, errorConsole);
+
+        hr = mode.Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Ld65)
+    {
+        messageColor.emplace (options.messageColor, errorConsole);
+
+        hr = Ld65Mode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Cl65)
+    {
+        messageColor.emplace (options.messageColor, errorConsole);
+
+        hr = Cl65Mode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Ar65)
+    {
+        hr = Ar65Mode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Od65)
+    {
+        hr = Od65Mode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Debug)
+    {
+        hr = DebugMode::Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Mcp)
+    {
+        //  Standard output is the protocol's, so the blank line below, and
+        //  anything else, is never written to it.
+        return McpMode::Run (options);
     }
     else
     {

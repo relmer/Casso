@@ -113,6 +113,9 @@ std::string CassoLinkPacketText::Describe (Byte command, std::span<const Byte> p
         case CassoLinkCodec::kExit:
             return "Exit";
 
+        case CassoLinkCodec::kHello:
+            return "Hello";
+
         case CassoLinkCodec::kLabel:
             return "Label: " + GetText (payload);
 

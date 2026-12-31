@@ -282,7 +282,7 @@ namespace CommandLineTests
         //  table the parser walks, so adding a row cannot leave the help behind.
         TEST_METHOD (EveryFlagInATablesDialect_IsDescribedOnThatDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -302,7 +302,7 @@ namespace CommandLineTests
         //  rather than in a section of its own.
         TEST_METHOD (EveryOutputFormat_IsDescribedOnItsDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "run", "disk" })
+            for (const char * mode : { "as65", "merlin", "ca65", "ld65", "cl65", "ar65", "od65", "run", "disk", "debug", "mcp", "basic", "disasm" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -372,8 +372,47 @@ namespace CommandLineTests
 
             Assert::IsTrue (page.find ("as65 --help")   != std::string::npos, L"route to the assembler's page");
             Assert::IsTrue (page.find ("merlin --help") != std::string::npos, L"route to Merlin's page");
+            Assert::IsTrue (page.find ("ca65 --help")   != std::string::npos, L"route to ca65's page");
+            Assert::IsTrue (page.find ("ld65 --help")   != std::string::npos, L"route to ld65's page");
+            Assert::IsTrue (page.find ("cl65 --help")   != std::string::npos, L"route to cl65's page");
+            Assert::IsTrue (page.find ("ar65 --help")   != std::string::npos, L"route to ar65's page");
+            Assert::IsTrue (page.find ("od65 --help")   != std::string::npos, L"route to od65's page");
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
+            Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
+            Assert::IsTrue (page.find ("mcp --help")    != std::string::npos, L"route to the mcp page");
+        }
+
+        //  Every description in the Usage block starts in one column, and so
+        //  does every one in the Help block, with either prefix.
+        TEST_METHOD (TheGeneralPage_AlignsTheDescriptionsOfEachBlock)
+        {
+            for (char prefix : { '-', '/' })
+            {
+                std::istringstream  page   (CommandLineHelp::BuildGeneralHelp ("banner\n", prefix));
+                std::string         line;
+                size_t              column = 0;
+                size_t              rows   = 0;
+
+
+
+                while (std::getline (page, line) && line != CommandLineHelp::kExampleHeading)
+                {
+                    if (!line.starts_with ("  CassoCli "))
+                    {
+                        column = 0;
+                        continue;
+                    }
+
+                    column = (column == 0) ? UsageText::GetContinuationIndent (line) : column;
+                    rows++;
+
+                    Assert::AreEqual (column, UsageText::GetContinuationIndent (line), Widen (line).c_str());
+                }
+
+                //  The Help block has a line for --version as well.
+                Assert::AreEqual (CommandLineParser::GetAllSubcommands().size() * 2 + 1, rows, L"a line per mode in each block");
+            }
         }
 
         //  IT CARRIES NO FLAGS OF ITS OWN, which is what keeps it one screen. The
@@ -528,6 +567,112 @@ namespace CommandLineTests
                 Assert::IsTrue (opts.showHelp, Widen (form).c_str());
                 Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Merlin,
                                 Widen (form + " must open Merlin's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ca65HelpRequest_OpensTheCa65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ca65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ca65,
+                                Widen (form + " must open ca65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ld65HelpRequest_OpensTheLd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ld65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ld65,
+                                Widen (form + " must open ld65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Cl65HelpRequest_OpensTheCl65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "cl65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Cl65,
+                                Widen (form + " must open cl65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ar65HelpRequest_OpensTheAr65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ar65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ar65,
+                                Widen (form + " must open ar65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Od65HelpRequest_OpensTheOd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "od65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Od65,
+                                Widen (form + " must open od65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (EveryCl65Option_IsOnItsPageOrAnError)
+        {
+            const std::vector<std::string>  expected =
+            {
+                "-O", "--static-locals", "-E", "-S", "--add-source", "-W", "--cc-args", "--signed-chars", "--register-vars", "--all-cdecl",
+                "--bss-name", "--check-stack", "--code-name", "--codesize", "--data-name", "--register-space", "--rodata-name", "--standard",
+                "--zeropage-name", "--module",
+            };
+
+            std::string               page = DialectHelp::ComposeCl65OptionLines ('-');
+            std::vector<std::string>  errors;
+
+
+
+            for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
+            {
+                bool                isError = each.use == CommandLineParser::Cl65Use::Compiler || each.use == CommandLineParser::Cl65Use::Missing;
+                std::string         word    = each.option.name[0] != '\0' ? std::string ("--") + each.option.name : std::string ("-") + each.option.flag;
+                CommandLineOptions  opts    = ParseTyped ({ "CassoCli", "cl65", "p.s", word.c_str(), "1" });
+
+                if (isError)
+                {
+                    Assert::IsTrue (opts.refusalMessage.starts_with ("Error: " + word + " is not supported\n"), Widen (word).c_str());
+                    errors.push_back (word);
+                }
+                else
+                {
+                    Assert::IsTrue (page.find (each.option.description) != std::string::npos, Widen (word).c_str());
+                    Assert::IsTrue (page.find (word) != std::string::npos,                    Widen (word).c_str());
+                }
+            }
+
+            Assert::IsTrue (errors == expected, L"The options that are errors");
+        }
+
+        TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)
+        {
+            std::string  page = DialectHelp::ComposeLd65OptionLines ('-');
+
+            for (const CommandLineParser::Ld65Option & option : CommandLineParser::GetLd65Options())
+            {
+                Assert::IsTrue (page.find (option.description) != std::string::npos, Widen (option.description).c_str());
+                Assert::IsTrue (page.find (option.name) != std::string::npos,        Widen (option.name).c_str());
             }
         }
 
@@ -739,7 +884,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 30;
+            const size_t  kMaxLines   = 42;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)
@@ -747,7 +892,7 @@ namespace CommandLineTests
                 std::string  page  = CommandLineHelp::BuildGeneralHelp (kBanner, prefix);
                 size_t       lines = (size_t) std::count (page.begin(), page.end(), '\n');
 
-                Assert::IsTrue (lines < kScreenful,
+                Assert::IsTrue (lines <= kMaxLines,
                     (L"the general page has grown to " + std::to_wstring (lines) +
                      L" lines").c_str());
             }
@@ -1535,8 +1680,8 @@ namespace CommandLineTests
         TEST_METHOD (TheReason_QuotesTheArgumentItIsAbout)
         {
             Assert::IsTrue (Parse ({ "CassoCli", "as65", "prog.a65", "extra.a65" })
-                                .refusalMessage.find ("extra.a65") != std::string::npos,
-                            L"the surplus argument is quoted");
+                                .refusalMessage.find ("unexpected argument: extra.a65") != std::string::npos,
+                            L"the unexpected argument is quoted");
             Assert::IsTrue (Parse ({ "CassoCli", "disk", "list", "img.dsk", "--bogus" })
                                 .refusalMessage.find ("--bogus") != std::string::npos,
                             L"and so is the option nobody has");
@@ -1779,7 +1924,7 @@ namespace CommandLineTests
         //  name and a parameter name may not contain a `.`, so it cuts
         //  `-oprog.bin` into `-oprog` and `.bin` before this program starts.
         //  Both halves reach the parser, the second has nowhere to go, and
-        //  "surplus argument: .bin" describes nothing the reader typed.
+        //  ".bin" is not something the reader typed.
         //
         //  EVERY CASE BELOW WAS MEASURED by handing the argument to a native
         //  executable that prints its argv, under PowerShell 7.6.5 and Windows
@@ -3073,7 +3218,7 @@ namespace CommandLineTests
             Assert::IsTrue (opts.parseVerdict == CommandLineOptions::ParseVerdict::Refused,
                 L"giving both numberings is a contradiction, not a preference");
 
-            Assert::IsTrue (opts.refusalMessage.find ("one choice") != std::string::npos,
+            Assert::IsTrue (opts.refusalMessage.find ("cannot be used together") != std::string::npos,
                 L"and the refusal states that rather than reporting an unknown flag");
         }
 
@@ -3159,7 +3304,7 @@ namespace CommandLineTests
 
         TEST_METHOD (Emulator_LaunchWithADriveSwitch_IsAnError)
         {
-            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--disk2", "b.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
+            const char *  kpszDriveSwitches[][2] = { { "--disk1", "a.dsk" }, { "--hd", "7=c.hdv" }, { "--smartport", "1=d.2mg" } };
 
 
 
@@ -3170,9 +3315,28 @@ namespace CommandLineTests
 
                 Assert::IsTrue (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
                 Assert::AreEqual (std::string ("Error: --launch chooses the drive, so it can't be combined with "
-                                               "--disk1, --disk2, --hd or --smartport."),
+                                               "--disk1, --hd or --smartport."),
                                   parsed.refusalMessage);
             }
+        }
+
+        TEST_METHOD (Emulator_LaunchTakesASecondImageForDrive2)
+        {
+            ArgVector                            launch = { "--launch", "a.dsk", "--disk2", "b.dsk", "--no-downloads" };
+            ArgVector                            open   = { "--open", "a.dsk", "--disk2", "b.dsk" };
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (launch.Count(), launch.Data());
+            CommandLineOptions::EmulatorOptions  opened = CommandLineParser::ParseEmulator (open.Count(),   open.Data());
+
+
+
+            Assert::IsTrue   (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+            Assert::AreEqual (std::string ("a.dsk"), parsed.launch);
+            Assert::AreEqual (std::string ("b.dsk"), parsed.disk2);
+            Assert::IsTrue   (parsed.noDownloads);
+
+            Assert::AreEqual (std::string ("Error: --open chooses the drive, so it can't be combined with "
+                                           "--disk1, --disk2, --hd or --smartport."),
+                              opened.refusalMessage, L"only --launch takes a second image");
         }
 
         TEST_METHOD (Emulator_OpenAndChoose_TakeAnImage)
@@ -3354,6 +3518,59 @@ namespace CommandLineTests
 
             Assert::IsTrue (without.titlePrefix.empty(),
                 L"an invocation that names no label carries none");
+        }
+
+        //  `--saved-state` takes keep, replace or ask, in any case, and
+        //  defaults to ask. Any other value refuses the command line.
+        TEST_METHOD (Emulator_SavedStateTakesKeepReplaceOrAsk)
+        {
+            ArgVector  keep    = { "--saved-state", "keep", "--machine", "Apple2e" };
+            ArgVector  replace = { "/saved-state", "REPLACE" };
+            ArgVector  ask     = { "--saved-state", "Ask" };
+            ArgVector  absent  = { "--machine", "Apple2e" };
+            ArgVector  bad     = { "--saved-state", "maybe" };
+            ArgVector  missing = { "--saved-state" };
+
+            CommandLineOptions::EmulatorOptions  withKeep    = CommandLineParser::ParseEmulator (keep.Count(),    keep.Data());
+            CommandLineOptions::EmulatorOptions  withReplace = CommandLineParser::ParseEmulator (replace.Count(), replace.Data());
+            CommandLineOptions::EmulatorOptions  withAsk     = CommandLineParser::ParseEmulator (ask.Count(),     ask.Data());
+            CommandLineOptions::EmulatorOptions  without     = CommandLineParser::ParseEmulator (absent.Count(),  absent.Data());
+            CommandLineOptions::EmulatorOptions  withBad     = CommandLineParser::ParseEmulator (bad.Count(),     bad.Data());
+            CommandLineOptions::EmulatorOptions  withNone    = CommandLineParser::ParseEmulator (missing.Count(), missing.Data());
+
+            Assert::IsTrue (withKeep.savedState    == SavedStateChoice::Keep);
+            Assert::AreEqual (std::string ("Apple2e"), withKeep.machine, L"the flags after it still land");
+            Assert::IsTrue (withReplace.savedState == SavedStateChoice::Replace, L"the slash form, in any case");
+            Assert::IsTrue (withAsk.savedState     == SavedStateChoice::Ask);
+            Assert::IsTrue (without.savedState     == SavedStateChoice::Ask, L"the default");
+
+            Assert::IsTrue   (withBad.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
+            Assert::AreEqual (std::string ("Error: invalid saved state choice maybe\n"
+                                           "       Use keep, replace, or ask."), withBad.refusalMessage);
+            Assert::AreEqual (std::string ("Error: missing value for --saved-state"), withNone.refusalMessage);
+        }
+
+        //  `--debugger` opens the channel at start. It takes no value, so the
+        //  flag after it is still a flag rather than a name it swallowed.
+        TEST_METHOD (Emulator_DebuggerOpensTheChannelAtStart)
+        {
+            ArgVector  dashed  = { "--debugger", "--machine", "Apple2e" };
+            ArgVector  slashed = { "/debugger" };
+            ArgVector  absent  = { "--machine", "Apple2e" };
+
+            CommandLineOptions::EmulatorOptions  withFlag =
+                CommandLineParser::ParseEmulator (dashed.Count(), dashed.Data());
+            CommandLineOptions::EmulatorOptions  withSlash =
+                CommandLineParser::ParseEmulator (slashed.Count(), slashed.Data());
+            CommandLineOptions::EmulatorOptions  without =
+                CommandLineParser::ParseEmulator (absent.Count(), absent.Data());
+
+            Assert::IsTrue   (withFlag.openDebugger);
+            Assert::AreEqual (std::string ("Apple2e"), withFlag.machine, L"the flag after it still lands");
+            Assert::IsTrue   (withFlag.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+
+            Assert::IsTrue   (withSlash.openDebugger, L"the slash form canonicalizes through the same table");
+            Assert::IsFalse  (without.openDebugger,   L"absent, the channel stays closed");
         }
 
         //  The serial capture file is undocumented, and parsed through the
@@ -3794,6 +4011,9 @@ namespace CommandLineTests
 
             Assert::IsTrue (parsed.erase ("explore") == 1,
                 L"the package's Open in Casso Explorer command is parsed and deliberately left out of the help");
+
+            Assert::IsTrue (parsed.erase ("no-downloads") == 1,
+                L"the MCP server's switch is parsed and deliberately left out of the help");
 
             Assert::IsTrue (documented == parsed,
                 L"the emulator's help and its grammar have come apart");

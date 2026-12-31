@@ -2,6 +2,10 @@
 
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/SiderCard.h"
 
@@ -98,7 +102,12 @@ void SiderCard::AddSecondDrive()
 
     m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, k20MbHeads);
     m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
-    m_drives[1]->SetBlockDeviceEventSink (m_sink);
+
+    for (ObserverSlot slot : { ObserverSlot::Panel, ObserverSlot::History, ObserverSlot::Breakpoints, ObserverSlot::Audio })
+    {
+        m_drives[1]->SetBlockDeviceEventSink (m_sinks.Get (slot), slot);
+    }
+
     m_controllers[1] = m_drives[1].get();
 }
 
@@ -112,15 +121,15 @@ void SiderCard::AddSecondDrive()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot)
 {
-    m_sink = sink;
+    m_sinks.Set (slot, sink);
 
     for (std::unique_ptr<XebecS1410> & drive : m_drives)
     {
         if (drive != nullptr)
         {
-            drive->SetBlockDeviceEventSink (sink);
+            drive->SetBlockDeviceEventSink (sink, slot);
         }
     }
 }
@@ -396,22 +405,36 @@ void SiderCard::SoftReset()
 
 Byte SiderCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 {
-    constexpr Word  kPageMask = 0xFF;
-    Byte            offset    = (Byte) (address & kPageMask);
-
-
-
     (void) isWrite;
     (void) value;
 
-    if (m_rom.empty())
+    if (!m_rom.empty())
     {
-        return m_bus.GetFloatingBusValue();
+        m_selected = true;
     }
 
-    m_selected = true;
+    return PeekSlotPage (address);
+}
 
-    return m_rom[kRomPageAt + offset];
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+//  The ROM's last page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::PeekSlotPage (Word address) const
+{
+    constexpr Word  kPageMask = 0xFF;
+
+
+
+    return m_rom.empty() ? m_bus.GetFloatingBusValue() : m_rom[kRomPageAt + (address & kPageMask)];
 }
 
 
@@ -427,6 +450,21 @@ Byte SiderCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte SiderCard::ReadExpansionRom (Word address)
+{
+    return PeekExpansionRom (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekExpansionRom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte SiderCard::PeekExpansionRom (Word address) const
 {
     Word  offset = (Word) (address - kExpansionAt);
 
@@ -459,4 +497,136 @@ HRESULT SiderCard::SetFirmware (std::vector<Byte> firmware)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+//  Which ports have a drive is part of the state: a state with a second
+//  drive doesn't load into a card without one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SiderCard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte (m_dataOut);
+    writer.WriteByte (m_control);
+    writer.WriteBool (m_selected);
+
+    for (const std::unique_ptr<XebecS1410> & drive : m_drives)
+    {
+        writer.WriteBool (drive != nullptr);
+
+        if (drive != nullptr)
+        {
+            hr = drive->SaveState (writer);
+            CHR (hr);
+        }
+    }
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SiderCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr       = S_OK;
+    uint16_t  version  = 0;
+    bool      hasDrive = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte (m_dataOut);
+    reader.ReadByte (m_control);
+    reader.ReadBool (m_selected);
+
+    for (std::unique_ptr<XebecS1410> & drive : m_drives)
+    {
+        reader.ReadBool (hasDrive);
+
+        hr = reader.GetResult();
+        CHR (hr);
+        CBREx (hasDrive == (drive != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        if (drive != nullptr)
+        {
+            hr = drive->LoadState (reader);
+            CHR (hr);
+        }
+    }
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetReplayMedia
+//
+//  Each port's drive, first port first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    for (std::unique_ptr<XebecS1410> & drive : m_drives)
+    {
+        if (drive != nullptr)
+        {
+            outDrives.push_back (&drive->GetMedia());
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderCard::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row = IDiagnosticsProvider;
+
+
+
+    group.rows.push_back (Row::MakeByteRow ("Status",     GetStatus(), { "REQ", "C/D", "I/O#", "MSG", "BSY", "", "", "" }));
+    group.rows.push_back (Row::MakeByteRow ("Control",    m_control,   { "SEL", "BSY", "RST", "", "", "", "", "" }));
+    group.rows.push_back (Row::MakeHexRow  ("Data latch", m_dataOut,   IDiagnosticsProvider::kByteDigits));
 }

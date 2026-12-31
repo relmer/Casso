@@ -84,6 +84,50 @@ public:
     TEST_METHOD (ASectorOfTheLastTrack_IsWritten_OnAnApple2e)          { WriteASector ("Apple2e", 34); }
 
 
+    //  Every byte the PC sends is in a plain packet: with no heartbeat,
+    //  resync, or Cancel byte between packets, and none of a packet's bytes
+    //  escaped. The data has every value, and the link is quiet after the
+    //  write for the time of several heartbeats. No Hello is sent, as each
+    //  prompt is a burst of sound.
+    TEST_METHOD (ThePcsBursts_HavePlainPacketsAlone)
+    {
+        static constexpr Byte   kTrack   = 3;
+        static constexpr DWORD  kQuietMs = 10 * CassoLinkHost::kHeartbeatMs;
+
+        const Byte         sectors[] = { kDataSector };
+        CassetteLinkRig    rig ("Apple2e", CassetteLinkRig::MakeDisk());
+        std::vector<Byte>  data      = MakePattern (1);
+        CassoLinkPacket    packet;
+        std::vector<Byte>  left;
+        size_t             consumed  = 0;
+        size_t             nibbles   = 0;
+        bool               complete  = true;
+
+
+
+        AssertSucceeded (rig.host->PromptReady());
+        rig.WriteSectors (kTrack, sectors, data);
+        AssertSucceeded (rig.host->ServeOne (kQuietMs));
+
+        Assert::IsFalse (rig.host->HasStreamRules());
+
+        left = rig.stream->written;
+
+        while (complete && !left.empty())
+        {
+            Assert::AreEqual<int> (CassoLinkCodec::kStart, left[0], L"a packet starts where the last one ends");
+            AssertSucceeded (CassoLinkCodec::Decode (left, consumed, packet, complete));
+            Assert::IsTrue (complete, L"each packet is whole");
+            Assert::AreNotEqual<int> (CassoLinkCodec::kHello, packet.command);
+
+            nibbles += (packet.command == CassoLinkCodec::kSectorNibbles) ? 1 : 0;
+            left.erase (left.begin(), left.begin() + (ptrdiff_t) consumed);
+        }
+
+        Assert::IsTrue (nibbles >= std::size (sectors), L"the sector is sent");
+    }
+
+
     //  The audio both ways inverted, the PC's input at 48 kHz, weak, through
     //  a low-pass, with hiss and an offset.
     TEST_METHOD (ASector_IsRead_OverAPoorAudioPath)

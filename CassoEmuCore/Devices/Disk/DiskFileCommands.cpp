@@ -244,7 +244,7 @@ void DiskFileCommands::RunRmdir (const CommandLineOptions & options, DiskCommand
     }
 
     confirmed = options.disk.yes;
-    declined  = "was not removed: nobody was there to answer, and --yes answers in advance";
+    declined  = "was not removed because it could not be confirmed. Use --yes to confirm in advance";
 
     if (!confirmed && m_context.CanConfirm())
     {

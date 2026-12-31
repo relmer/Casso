@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -178,7 +179,7 @@ public:
         // zeros the controller hands back during spin-up. Tests
         // written before #67 expected immediate readiness; the
         // controller now models the ~70 ms physical spin-up.
-        machine.GetRefs().diskController->Tick (Disk2Controller::kMotorSpinupCycles);
+        machine.GetRefs().diskController->Tick (Disk2CardSequencer::kMotorSpinupCycles);
 
         return external;
     }
@@ -191,11 +192,11 @@ public:
     // previous" sequence.
     void SeekToTrack (MachineHost & machine, int targetTrack)
     {
-        int currentTrack = machine.GetRefs().diskController->GetCurrentTrack();
+        int currentTrack = machine.GetRefs().diskController->GetLines().GetCurrentTrack();
 
         while (currentTrack != targetTrack)
         {
-            int currentQt   = machine.GetRefs().diskController->GetQuarterTrack();
+            int currentQt   = machine.GetRefs().diskController->GetLines().GetQuarterTrack();
             int targetQt    = targetTrack * 4;
             int direction   = (targetQt > currentQt) ? +1 : -1;
 
@@ -211,7 +212,7 @@ public:
             // the next pulse.
             machine.GetRefs().diskController->Tick (16);
 
-            currentTrack = machine.GetRefs().diskController->GetCurrentTrack();
+            currentTrack = machine.GetRefs().diskController->GetLines().GetCurrentTrack();
 
             // Safety: don't loop forever.
             if (currentTrack == targetTrack) break;
@@ -434,62 +435,6 @@ public:
         return hr;
     }
 
-    ////////////////////////////////////////////////////////////////////////////
-    //
-    //  Read every (track, sector) from a sentinel disk and verify each
-    //  decoded sector matches what the nibblizer wrote. This exercises
-    //  the whole disk subsystem -- nibblization, controller phase-step,
-    //  engine bit-streaming, LSS latch -- in the same access pattern
-    //  RWTS uses to read the catalog. No CPU, no boot ROM.
-    //
-    //  If the boot ROM tests pass but this fails, the bug is in the
-    //  runtime engine path (track stepping, latch state across track
-    //  changes, motor cycling). If both fail, it's the on-disk format.
-    //
-    ////////////////////////////////////////////////////////////////////////////
-
-    TEST_METHOD (DumpFirstNibblesOnTrack0)
-    {
-        TestMachine    machine ("Apple2e");
-        vector<Byte>    raw            = BuildSentinelDisk();
-        DWORD           pl             = 0;
-        FILE          * fp             = nullptr;
-        uint64_t        spent          = 0;
-        int             validCount     = 0;
-        char            path[MAX_PATH] = {};
-        wchar_t         msg[128]       = {};
-
-        MountAndSpinUp (machine, raw);
-
-        // Dump the first 64 nibbles to %TEMP%\readback-trace.log so we
-        // can see what the engine actually presents to the bus.
-        pl = GetTempPathA (MAX_PATH, path);
-        if (pl > 0 && pl < MAX_PATH - 32)
-        {
-            strcat_s (path, "readback-trace.log");
-            (void) fopen_s (&fp, path, "w");
-        }
-
-        for (int i = 0; i < 64; i++)
-        {
-            Byte n = ReadNextNibble (machine, spent);
-            if (fp != nullptr)
-            {
-                fprintf (fp, "[%2d] %02X (after %llu ticks)\n",
-                         i, n, (unsigned long long) spent);
-            }
-
-            if (n != 0) validCount++;
-        }
-
-        if (fp != nullptr) fclose (fp);
-
-        swprintf_s (msg, L"Got %d/64 valid nibbles (see readback-trace.log)",
-                    validCount);
-        Assert::IsTrue (validCount > 32, msg);
-    }
-
-
     TEST_METHOD (ReadAllSectorsOnTrack0_FromSentinelDsk)
     {
         TestMachine  machine ("Apple2e");
@@ -631,7 +576,7 @@ public:
 
             SeekToTrack (machine, trk);
 
-            actualTrack = machine.GetRefs().diskController->GetCurrentTrack();
+            actualTrack = machine.GetRefs().diskController->GetLines().GetCurrentTrack();
             if (actualTrack != trk)
             {
                 wchar_t  msg[128] = {};
@@ -747,7 +692,7 @@ public:
         // the controller's anchor still holds the large value.
         cpuCycle = 0;
 
-        bitBefore = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitBefore = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         // A handful of post-rewind accesses, each a few bit-cells apart.
         for (int i = 0; i < 8; i++)
@@ -756,7 +701,7 @@ public:
             machine.GetMemoryBus().ReadByte (kReadLatch);
         }
 
-        bitAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         Assert::IsTrue (bitAfter != bitBefore,
                         L"Bit cursor frozen after cycle-counter rewind "

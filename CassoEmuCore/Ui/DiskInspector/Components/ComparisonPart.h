@@ -45,6 +45,9 @@ public:
     //  The height of the comparison's infobar and the margin above it, or 0
     //  while it is hidden.
     int   GetNoticeHeightPx  (int widthPx, const DxuiDpiScaler & scaler) const;
+
+    DxuiInfoBar & GetSectorsNote () { return m_sectorsNote; }
+
     void  TakeComparison     ();
     void  SyncSideB          ();
     void  OpenCompare        ();

@@ -59,6 +59,12 @@ public:
 
     DxuiInfoBar & GetCardBar () { return *m_cardBar; }
 
+    //  The bars top to bottom, and the one the keyboard is on, or -1.
+    static constexpr int  kBarCount = 2;
+
+    DxuiInfoBar & GetBar      (int index) const { return (index == 0) ? *m_searchBar : *m_cardBar; }
+    void          SetBarFocus (int index);
+
 private:
     enum class CardAction { Drives, Repair, WritePo, SetDrive };
 

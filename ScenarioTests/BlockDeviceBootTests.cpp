@@ -49,7 +49,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent += host.RunCycles (kSlice);
+            spent += host.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (host, rows);
@@ -130,7 +130,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 7, kpszAppleScsiCardDevice, ports, true } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
 
         Boot (machine);
 
@@ -152,7 +152,7 @@ public:
         for (int i = 0; i < devices + 1; i++)
         {
             AssertSucceeded (KeystrokeInjector::InjectKey (machine, kTab, kVolumeCycles));
-            machine.RunCycles (kVolumeCycles);
+            machine.GetRunner().RunCycles (kVolumeCycles);
 
             rows.clear();
             GuestSession::CollectRows (machine, rows);

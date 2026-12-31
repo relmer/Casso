@@ -26,7 +26,7 @@ public:
 
 
 
-        OmfListing::List (image, 0, code, DisassemblyOptions(), lines);
+        OmfListing::List (image, 0, code, DisassemblyContext(), lines);
         return lines;
     }
 
@@ -274,13 +274,13 @@ public:
     //  then the subroutine at $2007, LDA $200B and RTS, and a data byte.
     TEST_METHOD (ListFixed_FollowsCallsAndLabelsTargets)
     {
-        std::vector<Byte>              bytes = { 0x20, 0x07, 0x20, 0x60, 0x20, 0x00, 0x10, 0xAD, 0x0B, 0x20, 0x60, 0x99 };
-        std::vector<DisassembledLine>  lines;
-        std::map<Word, std::string>    labels;
+        std::vector<Byte>                     bytes  = { 0x20, 0x07, 0x20, 0x60, 0x20, 0x00, 0x10, 0xAD, 0x0B, 0x20, 0x60, 0x99 };
+        std::vector<DisassembledInstruction>  lines;
+        std::map<Word, std::string>           labels;
 
 
 
-        OmfListing::ListFixed (bytes, 0x2000, false, true, DisassemblyOptions(), lines, labels);
+        OmfListing::ListFixed (bytes, 0x2000, false, true, DisassemblyContext(), lines, labels);
 
         Assert::AreEqual ((size_t) 6, lines.size());
         Assert::AreEqual (std::string ("L2007"), lines[0].operand,  L"the JSR goes to its label");
@@ -295,10 +295,10 @@ public:
     //  At $2000: JSR $FDED, STA $C029, JSL $E10000, RTS.
     TEST_METHOD (ListFixed_NamesAbsoluteAndLongOperands)
     {
-        std::vector<Byte>                bytes = { 0x20, 0xED, 0xFD, 0x8D, 0x29, 0xC0, 0x22, 0x00, 0x00, 0xE1, 0x60 };
-        std::vector<DisassembledLine>    lines;
-        std::map<Word, std::string>      labels;
-        DisassemblyOptions               options;
+        std::vector<Byte>                     bytes   = { 0x20, 0xED, 0xFD, 0x8D, 0x29, 0xC0, 0x22, 0x00, 0x00, 0xE1, 0x60 };
+        std::vector<DisassembledInstruction>  lines;
+        std::map<Word, std::string>           labels;
+        DisassemblyContext                    options;
         std::map<Word, std::string>      names = { { 0xFDED, "COUT" }, { 0xC029, "NEWVIDEO" } };
         std::map<uint32_t, std::string>  longs = { { 0xE10000, "TOOLS" } };
 
@@ -321,7 +321,7 @@ public:
     TEST_METHOD (Segment_NamesLongOperandsOnly)
     {
         OmfSegmentImage                  image;
-        DisassemblyOptions               options;
+        DisassemblyContext               options;
         std::map<Word, std::string>      names = { { 0xC029, "NEWVIDEO" } };
         std::vector<std::wstring>        lines;
 
@@ -342,7 +342,7 @@ public:
     TEST_METHOD (Segment_ARelocatedFieldTakesNoName)
     {
         OmfSegmentImage                  image;
-        DisassemblyOptions               options;
+        DisassemblyContext               options;
         std::map<Word, std::string>      names = { { 0xC029, "NEWVIDEO" } };
         std::vector<std::wstring>        lines;
 

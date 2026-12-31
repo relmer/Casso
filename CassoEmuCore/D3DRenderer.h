@@ -4,7 +4,7 @@
 
 #include "CrtPostProcess.h"
 
-#include "Capture/CapturedImage.h"
+struct CapturedImage;
 
 
 
@@ -106,7 +106,7 @@ public:
     // Live-wire path for CRT params (brightness, scanlines, bloom,
     // color-bleed). EmulatorShell pushes a fresh `CrtParams` once per UI
     // frame (right before UploadAndComposite) so slider edits from the
-    // Settings panel land on the next-rendered frame without ever
+    // Machine configuration land on the next-rendered frame without ever
     // pausing the emulator (FR-041). Outside the live emulator path
     // (e.g., tests, headless boot) the field stays at its in-struct
     // defaults so the renderer behaves like a passthrough.
@@ -275,7 +275,6 @@ private:
     int     m_texWidth         = 0;
     int     m_texHeight        = 0;
     bool    m_fullscreen       = false;
-    bool    m_deviceRemoved    = false;
 
     // Windowed state captured on fullscreen entry. Full WINDOWPLACEMENT (not
     // just a rect) so a maximized window round-trips back to maximized with

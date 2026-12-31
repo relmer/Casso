@@ -133,7 +133,7 @@ public:
         controller->Write (kMotorOn, 0);
         Assert::IsTrue (controller->ConsumeActivity(), L"the motor switch");
 
-        controller->Tick (Disk2Controller::kMotorSpindownCycles);
+        controller->Tick (Disk2CardSequencer::kMotorSpindownCycles);
 
         Assert::IsFalse (controller->ConsumeActivity(), L"a program playing music with the drive running");
     }
@@ -211,6 +211,22 @@ public:
         (void) controller->Read (kQ6Low);
 
         Assert::IsTrue (controller->ConsumeActivity(), L"the //c's 5.25-inch drive");
+    }
+
+    TEST_METHOD (IwmReadDuringTheMotorOffDelayDoesNotCount)
+    {
+        Rig     rig        = MakeRig();
+        auto &  controller = rig.controller;
+
+
+
+        controller->SetIwmMode (true);
+        controller->Write (kMotorOn, 0);
+        controller->Write (kMotorOff, 0);
+        (void) controller->ConsumeActivity();
+        (void) controller->Read (kQ6Low);
+
+        Assert::IsFalse (controller->ConsumeActivity(), L"the drive spins for a second after the motor switch goes off");
     }
 
 

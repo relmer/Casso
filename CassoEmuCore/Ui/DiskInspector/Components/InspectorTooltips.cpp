@@ -87,6 +87,13 @@ void InspectorTooltips::Update (POINT pointPx)
     if ((isOnStrip || isOnDisc) && m_session.comparison.IsComparing())
     {
         BuildComparedTip (pointPx, isOnDisc, tip, swatches, table);
+
+        //  The table's rows go under the shared lines, a tab between the
+        //  images' cells, so the tip lays them out in columns.
+        for (const vector<std::wstring> & row : table)
+        {
+            tip = (tip == L" " ? std::wstring() : tip + L"\n") + row[0] + L"\t" + row[1];
+        }
     }
 
     //  The File map grid's tip appears at once, as the platter's does.
@@ -113,7 +120,6 @@ void InspectorTooltips::Update (POINT pointPx)
     {
         m_tooltip.SetSwatches   (swatches);
         m_tooltip.SetLineColors (lineColors);
-        m_tooltip.SetTable      (table, true);
 
         //  A strip's tip sits to the right of the pointer, so the cursor
         //  line under it stays in sight.

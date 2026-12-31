@@ -43,10 +43,11 @@ them, and ProDOS uses both.
 A module (`Modules/*.s`) is loaded at `MODBASE` by the PC. One module is
 loaded at a time. The area is also the disk buffers, so a floppy read or
 write clears `modok`, and the PC loads the module again before its next
-request. A module's buffers follow its code in the area.
+request. A module's buffers follow its code in the area. Measure track is a
+module, so the program has room for the link's waits.
 
 The modules and their ids: 1 capture, 2 block, 3 13-sector, 4 raw write,
-5 Sider, 6 drive test, 7 step test, 8 disk scan.
+5 Sider, 6 drive test, 7 step test, 8 disk scan, 9 measure.
 
 The diagnostics modules, drive test, step test and disk scan, each have a
 results area, `dtarea`, the five pages after the module's code, starting on

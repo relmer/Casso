@@ -13,9 +13,9 @@
 //  ChromeFocusOrder
 //
 //  The stops of the main window's keyboard focus ring, in Tab order: the menu
-//  titles, the toolbar's entries, the two Disk II drives, the drive bar's
-//  drives, the cassette recorder and the status bar's entries. The two bars'
-//  parts are as long as the bars, so every entry has a stop.
+//  titles, the toolbar's entries, the infobars, the two Disk II drives, the
+//  drive bar's drives, the cassette recorder and the status bar's entries. The
+//  two bars' parts are as long as the bars, so every entry has a stop.
 //
 //  Only flat widgets take focus. A drive drawn in 3D is skipped
 //  (CanFocusDrive).
@@ -29,9 +29,10 @@
 class ChromeFocusOrder
 {
 public:
-    static constexpr int  kNone       = -1;   // the guest has the keyboard
-    static constexpr int  kMenuCount  = 7;    // File..Help
-    static constexpr int  kDriveCount = 2;
+    static constexpr int  kNone         = -1;   // the guest has the keyboard
+    static constexpr int  kMenuCount    = 7;    // File..Help
+    static constexpr int  kInfobarCount = 3;    // the disks', the serial card's and the network card's, top to bottom
+    static constexpr int  kDriveCount   = 2;
 
     ChromeFocusOrder (int toolbarCount, int statusCount, const std::vector<int> & driveBarCounts = {});
 
@@ -43,14 +44,16 @@ public:
     }
 
     int  GetToolbarStop (int entry) const { return kMenuCount + entry; }
-    int  GetDriveStop   (int drive) const { return GetToolbarStop (m_toolbarCount) + drive; }
+    int  GetInfobarStop (int bar) const   { return GetToolbarStop (m_toolbarCount) + bar; }
+    int  GetDriveStop   (int drive) const { return GetInfobarStop (kInfobarCount) + drive; }
     int  GetTapeStop    () const          { return GetBarStart() + (int) m_driveBarStops.size(); }
     int  GetStatusStop  (int entry) const { return GetTapeStop() + 1 + entry; }
     int  GetCount       () const          { return GetStatusStop (m_statusCount); }
 
-    // The menu title, bar entry or drive at a stop, or -1 for any other stop.
+    // The menu title, bar entry, infobar or drive at a stop, or -1 for any other stop.
     int  GetMenu         (int stop) const { return GetIndex (stop, 0,                  kMenuCount); }
     int  GetToolbarEntry (int stop) const { return GetIndex (stop, GetToolbarStop (0), m_toolbarCount); }
+    int  GetInfobar      (int stop) const { return GetIndex (stop, GetInfobarStop (0), kInfobarCount); }
     int  GetDrive        (int stop) const { return GetIndex (stop, GetDriveStop (0),   kDriveCount); }
     int  GetStatusEntry  (int stop) const { return GetIndex (stop, GetStatusStop (0),  m_statusCount); }
     bool IsTape          (int stop) const { return stop == GetTapeStop(); }

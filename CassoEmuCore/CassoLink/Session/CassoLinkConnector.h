@@ -5,6 +5,7 @@
 #include "CassoLink/Session/CassoLinkSessionTypes.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/LinkBootstrap.h"
+#include "CassoLink/LinkProgram.h"
 #include "Seams/ByteStreamSettings.h"
 #include "Seams/IHostNetwork.h"
 
@@ -59,6 +60,7 @@ public:
                                                           "    S=S*16-19320\r",
                                                           "    IF ABS(S+16184)<49 THEN POKE S,165\r" };
     static constexpr DWORD         kPromptProbeWaitMs = 1500;
+    static constexpr int           kFastTries         = 2;      // of 230,400 baud, when the reply to the first is lost
     static constexpr DWORD         kSpeedSliceMs      = 2000;   // each speed's turn while a line waits for a Ready at two
     HRESULT  StartWithBootstrap   (const CassoLinkSettings & settings, std::shared_ptr<LinkOperation> & outOperation);
     HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0, DWORD tapeMs = 0);
@@ -86,7 +88,13 @@ public:
     bool                IsLineOpen          () const;
     HRESULT             LogOnApple          (const std::string & text);
     HRESULT             AwaitProgram        (std::stop_token stop, DWORD timeoutMs, bool & outReady);
+    HRESULT             OpenAtLinkSpeed     (std::stop_token stop, bool hasRules, bool isLost, DWORD opened, DWORD & ioLinkBaud);
+    HRESULT             TryFastSpeed        (std::stop_token stop, DWORD & ioLinkBaud, bool & outIsSettled);
+    void                NoteOperation       (bool isLineLost, bool isTransfer);
     bool                IsPeerGone          ();
+
+    //  The speed the program was set to, or 0 for a link with no baud rate.
+    DWORD               GetLineBaud         () const;
 
 private:
     friend class CassoLinkSession;
@@ -95,22 +103,26 @@ private:
 
     std::wstring                                m_port;
     std::shared_ptr<IByteStream>                m_stream;
-    std::atomic<LinkState>                      m_state            { LinkState::Closed };
-    std::atomic<uint32_t>                       m_connections      { 0 };
-    std::atomic<Byte>                           m_driveMap         { 0 };
-    std::atomic<bool>                           m_adtPro           { false };
+    std::atomic<LinkState>                      m_state              { LinkState::Closed };
+    std::atomic<uint32_t>                       m_connections        { 0 };
+    std::atomic<Byte>                           m_driveMap           { 0 };
+    std::atomic<bool>                           m_adtPro             { false };
     mutable std::mutex                          m_lock;
     std::condition_variable_any                 m_wake;
     std::deque<std::shared_ptr<LinkOperation>>  m_queue;
-    uint64_t                                    m_nextId           = 1;
-    DWORD                                       m_connectTimeoutMs = CassoLinkSessionTypes::kConnectTimeoutMs;
-    DWORD                                       m_bootstrapPauseMs = LinkBootstrap::kLinePauseMs;
-    DWORD                                       m_charPauseUs      = LinkBootstrap::kCharPauseUs;
-    DWORD                                       m_retryMs          = CassoLinkSessionTypes::kRetryMs;
-    bool                                        m_peerSeen         = false;
-    uint64_t                                    m_peerOffSinceMs   = 0;
-    DWORD                                       m_openBaud         = 0;
-    bool                                        m_prompted         = false;
+    uint64_t                                    m_nextId             = 1;
+    DWORD                                       m_connectTimeoutMs   = CassoLinkSessionTypes::kConnectTimeoutMs;
+    DWORD                                       m_bootstrapPauseMs   = LinkBootstrap::kLinePauseMs;
+    DWORD                                       m_charPauseUs        = LinkBootstrap::kCharPauseUs;
+    DWORD                                       m_retryMs            = CassoLinkSessionTypes::kRetryMs;
+    bool                                        m_peerSeen           = false;
+    uint64_t                                    m_peerOffSinceMs     = 0;
+    DWORD                                       m_openBaud           = 0;
+    DWORD                                       m_linkBaud           = 0;
+    bool                                        m_isFastSpeedOff     = false;   // 230,400 baud failed in this session
+    bool                                        m_isFastSpeedProven  = false;   // and a transfer at it has worked
+    bool                                        m_prompted           = false;
+    Word                                        m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
 
     //  Why the line was dropped, for the activity text; the session's thread
     //  sets it just before Disconnect.

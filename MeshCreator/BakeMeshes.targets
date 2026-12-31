@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  BakeMeshes: OBJ text in Resources/Models, baked blobs in $(IntDir)Models.
+
+  Casso and UnitTest both import this file. A project that imports it lists
+  its models as BakedMesh items, sets BakedMeshResFile to the compiled output
+  of the .rc file that embeds the blobs, and adds $(IntDir)Models to the
+  resource compiler's include folders. Each project bakes into a folder under
+  its IntDir, so neither project has to be built before the other.
+
+  The app must not parse a modeling tool's text export at launch. The
+  Monitor II alone is 1.3 million lines of it, and re-reading them was most
+  of Casso's startup time.
+
+  MeshCreator is built as x64 whatever the importing project's platform is,
+  because it runs on the build machine rather than on the target. An x64 host
+  can't run an ARM64 tool.
+
+  Inputs and Outputs make the bake incremental: a model that didn't change
+  isn't baked again. When one does change, BakedMeshResFile is deleted,
+  because the resource compiler tracks the .rc file and not its RCDATA
+  payloads. Without that the build would embed the previous blob. Touching
+  the .rc file would also work, but it changes a tracked file's timestamp,
+  which the test runner's tree guard reports when a build runs beside a test
+  run.
+
+  MeshCreator.exe is one of the inputs, so a change to it bakes every blob
+  again. It is built in a separate target ahead of this one, because a
+  target's inputs are compared when the target starts. On a from-scratch
+  build the exe doesn't exist at that point, and a missing input makes a
+  target out of date, so the bake runs.
+
+  CleanBakedMeshes is needed because the C++ Clean deletes files by pattern
+  and no pattern matches .dmesh.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MeshCreatorExe>$(SolutionDir)x64\$(Configuration)$(CassoBuildFlavor)\MeshCreator.exe</MeshCreatorExe>
+    <ModelSourceDir>$(MSBuildThisFileDirectory)..\Resources\Models\</ModelSourceDir>
+  </PropertyGroup>
+  <Target Name="BuildMeshCreator" BeforeTargets="BakeMeshes">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)MeshCreator.vcxproj"
+             Properties="Configuration=$(Configuration);Platform=x64" />
+  </Target>
+  <Target Name="BakeMeshes"
+          BeforeTargets="ResourceCompile"
+          Inputs="@(BakedMesh->'$(ModelSourceDir)%(Identity)\%(Identity).mesh');@(BakedMesh->'$(ModelSourceDir)%(Identity)\%(Identity).mtl');$(MeshCreatorExe)"
+          Outputs="@(BakedMesh->'$(IntDir)Models\%(Identity).dmesh')">
+    <MakeDir Directories="$(IntDir)Models" />
+    <Exec Command="&quot;$(MeshCreatorExe)&quot; &quot;$(ModelSourceDir)%(BakedMesh.Identity)\%(BakedMesh.Identity).mesh&quot; &quot;$(ModelSourceDir)%(BakedMesh.Identity)\%(BakedMesh.Identity).mtl&quot; &quot;$(IntDir)Models\%(BakedMesh.Identity).dmesh&quot;" />
+    <Delete Files="$(IntDir)$(BakedMeshResFile)" />
+  </Target>
+  <Target Name="CleanBakedMeshes" AfterTargets="Clean">
+    <Delete Files="@(BakedMesh->'$(IntDir)Models\%(Identity).dmesh')" />
+    <RemoveDir Directories="$(IntDir)Models" Condition="Exists('$(IntDir)Models')" />
+  </Target>
+</Project>

@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "../EhmTestHelper.h"
 
 #include "Core/Prng.h"
 #include "Devices/Disk/DiskImage.h"
@@ -7,6 +8,8 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
+#include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -223,7 +226,7 @@ public:
 
         machine.SetPrng (std::make_unique<Prng> (kFormerlyHangingSeed));
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         rows = TextScreenScraper::Scrape (machine);
 
@@ -298,8 +301,8 @@ public:
 
         machine.PowerCycle();
 
-        Assert::IsTrue (controller->GetDisk (0) == store.GetImage (6, 0), L"drive 1 reads the store's disk");
-        Assert::IsTrue (controller->GetDisk (1) == store.GetImage (6, 1), L"drive 2 reads the store's disk");
+        Assert::IsTrue (controller->GetDrive (0).GetDisk() == store.GetImage (6, 0), L"drive 1 reads the store's disk");
+        Assert::IsTrue (controller->GetDrive (1).GetDisk() == store.GetImage (6, 1), L"drive 2 reads the store's disk");
     }
 
 
@@ -315,14 +318,14 @@ public:
         pc = host.GetCpu()->GetPC();
         Assert::AreEqual<Word> (s_kEntryPoint, pc);
 
-        cycles = host.StepOne();
+        cycles = host.GetRunner().StepOne();
 
         Assert::AreEqual<Word> (static_cast<Word> (s_kEntryPoint + 1), host.GetCpu()->GetPC(),
             L"NOP is one byte, so the program counter advances by one");
         Assert::AreEqual<Byte> (2, cycles,
             L"and costs two cycles");
 
-        cycles = host.StepOne();
+        cycles = host.GetRunner().StepOne();
 
         Assert::AreEqual<Word> (static_cast<Word> (s_kEntryPoint + 2), host.GetCpu()->GetPC(),
             L"INX is also one byte");
@@ -340,7 +343,7 @@ public:
 
         before = host.GetCpu()->GetTotalCycles();
 
-        host.StepOne();
+        host.GetRunner().StepOne();
 
         //  The clock is what the //e video timing and the //c mouse measure
         //  themselves against. A step that ticked the disk controller but
@@ -359,7 +362,7 @@ public:
         Build (host);
         host.SoftReset();
 
-        spent = host.RunCycles (100);
+        spent = host.GetRunner().RunCycles (100);
 
         //  The machine cannot stop mid-opcode, so the budget is a floor and
         //  the overshoot is bounded by the longest instruction. Callers
@@ -379,8 +382,8 @@ public:
 
         //  Nothing built. Every lifecycle entry point is reachable from the
         //  menu before a machine finishes coming up, so each has to answer.
-        Assert::AreEqual<Byte> (0, host.StepOne());
-        Assert::AreEqual<uint64_t> (0, host.RunCycles (100));
+        Assert::AreEqual<Byte> (0, host.GetRunner().StepOne());
+        Assert::AreEqual<uint64_t> (0, host.GetRunner().RunCycles (100));
 
         host.SoftReset();
         host.PowerCycle();
@@ -389,9 +392,10 @@ public:
 
     TEST_METHOD (AnUnmappedReadAfterABusResetReturnsTheVideoByte)
     {
-        AppleSoftSwitchBank  switches;
-        MachineHost          host;
-        Word                 address = 0;
+        AppleSoftSwitchBank   switches;
+        MachineHost           host;
+        MachineBuildServices  services;
+        Word                  address = 0;
 
         //  A machine switch empties the bus. ProDOS on the //c Plus then
         //  writes $00 to an empty slot and polls it for a nonzero byte, which
@@ -399,6 +403,9 @@ public:
         host.ResetMemoryBus();
         Build (host);
         host.GetRefs().softSwitches = &switches;
+
+        //  The build runs this last, once the switches and the timing are in.
+        MachineBuilder (host, services).WireFloatingBus();
 
         for (address = s_kTextStart; address <= s_kTextEnd; address++)
         {
@@ -409,6 +416,26 @@ public:
 
         Assert::AreEqual<Byte> (s_kSpace, host.GetMemoryBus().ReadByte (s_kEmptySlotRead),
             L"an unmapped I/O read after a bus reset must return the byte the video scanner reads");
+    }
+
+
+    //  The parts of a built machine have pointers to its timing.
+    TEST_METHOD (ABuiltMachinesVideoTimingIsNotReplaced)
+    {
+        MachineHost    host;
+        VideoTiming  * timing = nullptr;
+
+        host.SetVideoTiming (std::make_unique<VideoTiming>());
+        Build (host);
+        timing = host.GetVideoTiming();
+
+        {
+            UnitTestHelpers::ExpectedEhmAssert  expected;
+
+            host.SetVideoTiming (std::make_unique<VideoTiming>());
+        }
+
+        Assert::IsTrue (timing == host.GetVideoTiming());
     }
 
 

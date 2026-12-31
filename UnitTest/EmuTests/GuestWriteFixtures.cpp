@@ -13,8 +13,44 @@
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackBitReader.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "FluxTestImages.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::MakeFluxAndHalfTrackWoz
+//
+//  Every byte of each track is `fill`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<Byte> GuestWriteFixtures::MakeFluxAndHalfTrackWoz (Byte fill)
+{
+    constexpr size_t           kTrackBits = 5120;
+    constexpr int              kBitQts[]  = { kWozHalfQt - 2, kWozHalfQt, kWozHalfQt + 2 };
+    const vector<Byte>         cells (kTrackBits / 8, fill);
+    vector<WozSyntheticTrack>  tracks;
+    vector<Byte>               woz;
+
+
+
+    tracks.push_back ({ FluxTestImages::BitsToNominalFlux (cells, kTrackBits), 0, true, { kWozFluxQt } });
+
+    for (int quarterTrack : kBitQts)
+    {
+        tracks.push_back ({ cells, kTrackBits, false, { quarterTrack } });
+    }
+
+    AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, woz));
+
+    return woz;
+}
 
 
 
@@ -541,6 +577,102 @@ void GuestWriteFixtures::LatchGuestSector (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GuestWriteFixtures::LatchRestOfSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::LatchRestOfSector (
+    Disk2NibbleEngine      &  drive,
+    const GuestWrite       &  write,
+    std::span<const Byte>     bytes,
+    size_t                    firstNibble)
+{
+    vector<Byte>  field = MakeDataField (write.kind, bytes);
+    size_t        i     = 0;
+
+
+
+    for (i = firstNibble; i < field.size(); i++)
+    {
+        LatchGuestNibble (drive, field[i], LatchFramer::kNibbleCells);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::StartWrite
+//
+//  Part of a write. The drive is in write mode afterward.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::StartWrite (Disk2NibbleEngine & drive, DiskImage & img, int quarterTrack)
+{
+    constexpr Byte      kNibble = 0xD5;
+    constexpr uint32_t  kCycles = 400;
+
+
+
+    drive.SetDiskImage    (&img);
+    drive.SetCurrentTrack (quarterTrack);
+    drive.SetMotorOn      (true);
+    drive.SetWriteMode    (true);
+    drive.WriteLatch      (kNibble);
+    drive.Tick            (kCycles);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::AssertSameTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::AssertSameTracks (const DiskImage & expected, const DiskImage & actual)
+{
+    int  slot = 0;
+
+
+
+    Assert::AreEqual (expected.GetTrackCount(), actual.GetTrackCount());
+
+    for (slot = 0; slot < expected.GetTrackCount(); slot++)
+    {
+        Assert::IsTrue (expected.GetTrackBits (slot) == actual.GetTrackBits (slot), std::format (L"the cells in slot {}", slot).c_str());
+        Assert::IsTrue (expected.GetFluxTrack (slot).GetBytes() == actual.GetFluxTrack (slot).GetBytes(), std::format (L"the flux in slot {}", slot).c_str());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::GetWriteLength
+//
+//  The cells LatchGuestSector writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t GuestWriteFixtures::GetWriteLength (const GuestWrite & write, std::span<const Byte> bytes)
+{
+    return (size_t) write.syncCount * write.syncCells + MakeDataField (write.kind, bytes).size() * NibbleImageCodec::kBitsPerNibble;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GuestWriteFixtures::ReadFromDrive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -797,4 +929,396 @@ void GuestWriteFixtures::CheckNextSectorAfterGuestWrite (
 
         Assert::IsTrue (ReadTrackSectors (reloaded, slot) == expected, std::format (L"offset {}: every sector must read after a save", offset).c_str());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::GetFieldBytes
+//
+//  A field's bytes. The field can start at any cell, and can cross the end of
+//  the track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<Byte> GuestWriteFixtures::GetFieldBytes (const DiskImage & img, int track, const LocatedField & field)
+{
+    size_t        trackBits = img.GetTrackBitCount (track);
+    size_t        length    = (field.endCell + trackBits - field.startCell) % trackBits / NibbleImageCodec::kBitsPerNibble;
+    size_t        i         = 0;
+    vector<Byte>  bytes (length, 0);
+
+
+
+    for (i = 0; i < length * NibbleImageCodec::kBitsPerNibble; i++)
+    {
+        Byte &  value = bytes[i / NibbleImageCodec::kBitsPerNibble];
+
+        value = static_cast<Byte> ((value << 1) | img.ReadBit (track, field.startCell + i));
+    }
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::IsFieldInStretch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GuestWriteFixtures::IsFieldInStretch (const LocatedField & field, size_t first, size_t count, size_t trackBits)
+{
+    size_t  length = (field.endCell + trackBits - field.startCell) % trackBits;
+    size_t  after  = (field.startCell + trackBits - first % trackBits) % trackBits;
+
+
+
+    return after < count || after + length > trackBits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::GetSectorsOutside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<Byte, vector<Byte>> GuestWriteFixtures::GetSectorsOutside (
+    const std::map<Byte, vector<Byte>>  &  sectors,
+    const vector<LocatedField>          &  fields,
+    size_t                                 first,
+    size_t                                 count,
+    size_t                                 trackBits)
+{
+    std::map<Byte, vector<Byte>>  outside = sectors;
+
+
+
+    for (const LocatedField & address : fields)
+    {
+        if (address.role == FieldRole::Address && address.pairedField >= 0 &&
+            (IsFieldInStretch (address, first, count, trackBits) || IsFieldInStretch (fields[address.pairedField], first, count, trackBits)))
+        {
+            outside.erase (address.sector);
+        }
+    }
+
+    return outside;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::ReadSectorsInDrive
+//
+//  The drive reads for a little more than a turn, so a sector that crosses
+//  the first cell read is read whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<Byte, vector<Byte>> GuestWriteFixtures::ReadSectorsInDrive (
+    DiskImage                           &  img,
+    int                                    quarterTrack,
+    const DiskImage                     &  before,
+    int                                    track,
+    const vector<LocatedField>          &  fields,
+    const std::map<Byte, vector<Byte>>  &  expected)
+{
+    static constexpr size_t  kPastTurnCells = 4000;
+
+
+
+    Disk2NibbleEngine             drive;
+    std::map<Byte, vector<Byte>>  sectors;
+    vector<Byte>                  nibbles;
+
+
+
+    InsertAt (drive, img, quarterTrack);
+
+    nibbles = ReadFromDrive (drive, before.GetTrackBitCount (track) + kPastTurnCells);
+
+    for (const auto & [sector, bytes] : expected)
+    {
+        const LocatedField &  address = FindAddress (fields, fields.front().kind, sector);
+
+        if (HasSequence (nibbles, GetFieldBytes (before, track, address)) &&
+            HasSequence (nibbles, GetFieldBytes (before, track, fields[address.pairedField])))
+        {
+            sectors[sector] = bytes;
+        }
+    }
+
+    return sectors;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::AssertLosesOnlyWhatIsErased
+//
+//  Reads the track at a quarter track in the drive, in the image and in the
+//  reloaded file. Only the sectors with a cell in the erased stretch may be
+//  lost. `before` has the track as it was before the erase. Returns the number
+//  of sectors outside the stretch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t GuestWriteFixtures::AssertLosesOnlyWhatIsErased (
+    const DiskImage     &  before,
+    DiskImage           &  mounted,
+    const DiskImage     *  reloaded,
+    int                    quarterTrack,
+    size_t                 first,
+    size_t                 count,
+    const std::wstring  &  label)
+{
+    int                           beforeSlot = before.ResolveQuarterTrack (quarterTrack);
+    int                           slot       = mounted.ResolveQuarterTrack (quarterTrack);
+    vector<LocatedField>          fields     = LocateFields (before, beforeSlot);
+    std::map<Byte, vector<Byte>>  expected   = GetSectorsOutside (ReadTrackSectors (before, beforeSlot), fields, first, count, before.GetTrackBitCount (beforeSlot));
+    std::map<Byte, vector<Byte>>  inDrive;
+    std::map<Byte, vector<Byte>>  onDisk;
+    std::map<Byte, vector<Byte>>  inFile;
+
+
+
+    Assert::AreEqual (before.GetTrackBitCount (beforeSlot), mounted.GetTrackBitCount (slot), L"the track must be the same length after the write");
+    Assert::IsFalse  (expected.empty(), L"there must be sectors to look for");
+
+    inDrive = ReadSectorsInDrive (mounted, quarterTrack, before, beforeSlot, fields, expected);
+    onDisk  = ReadTrackSectors   (mounted, slot);
+    inFile  = (reloaded != nullptr) ? ReadTrackSectors (*reloaded, reloaded->ResolveQuarterTrack (quarterTrack)) : expected;
+
+    Assert::IsTrue (inDrive == expected && onDisk == expected && inFile == expected,
+        std::format (L"{}, quarter track {}: {} of {} sectors read in the drive, {} on the track, {} after a save",
+                     label, quarterTrack, inDrive.size(), expected.size(), onDisk.size(), inFile.size()).c_str());
+
+    return expected.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::CheckTracksBesideHalfTrack
+//
+//  Writes a sector's data field half a track past the drive track, and reads
+//  the whole tracks on either side, in the drive and after a save. The write
+//  erases the same stretch from each of them, and only the sectors with a
+//  cell in that stretch may be lost.
+//
+//  Each write ends at a different distance from an address field on the whole
+//  tracks: in the gap before it, in the address field, and in its data field.
+//  None ends in the last sync bytes of the gap. No sync is left there for the
+//  drive to read the address field by, and a real drive loses it as well.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::CheckTracksBesideHalfTrack (
+    const TrackCodec    &  codec,
+    const vector<Byte>  &  file,
+    const GuestWrite    &  write,
+    size_t                 sectorsPerTrack,
+    int                    slotsPerTrack)
+{
+    static constexpr int   kEndsFromAddress[] = { -61, -42, -20, 30, 1003 };
+    static constexpr int   kReach             = DiskImage::kQuarterTracksPerWholeTrack / 2;
+    static constexpr int   kSides             = 2;
+    DiskImage              before;
+    vector<LocatedField>   fields;
+    vector<Byte>           sector (DiskFieldFormat::kSectorBytes, 0x3C);
+    vector<Byte>           saved;
+    size_t                 length             = GetWriteLength (write, sector);
+    size_t                 trackBits          = 0;
+    size_t                 address            = 0;
+    size_t                 start              = 0;
+    size_t                 outside            = 0;
+    int                    slots[kSides]      = { kDriveTrack * slotsPerTrack, (kDriveTrack + 1) * slotsPerTrack };
+    int                    quarters[kSides]   = { kHalfTrack - kReach, kHalfTrack + kReach };
+    int                    side               = 0;
+
+
+
+    AssertSucceeded (codec.load (file, before));
+
+    for (side = 0; side < kSides; side++)
+    {
+        Assert::AreEqual (before.GetTrackBitCount (slots[0]), before.GetTrackBitCount (slots[side]), L"the tracks must be the same length");
+        Assert::AreEqual (sectorsPerTrack, ReadTrackSectors (before, slots[side]).size(), L"every sector must read before the write");
+    }
+
+    fields    = LocateFields (before, slots[0]);
+    trackBits = before.GetTrackBitCount (slots[0]);
+    address   = fields[(size_t) FindAddress (fields, write.kind, kDriveSector).pairedField + 1].startCell;
+
+    for (int fromAddress : kEndsFromAddress)
+    {
+        DiskImage          mounted;
+        DiskImage          reloaded;
+        Disk2NibbleEngine  drive;
+
+        AssertSucceeded (codec.load (file, mounted));
+
+        start = (address + trackBits + fromAddress - length) % trackBits;
+
+        InsertAt (drive, mounted, kHalfTrack);
+        LatchGuestSector      (drive, start, write, sector);
+
+        Assert::AreEqual ((start + length) % trackBits, drive.GetBitPosition(), L"the cell the write ends at");
+        drive.SetWriteMode (false);
+
+        AssertSucceeded (codec.serialize (mounted, file, saved));
+        AssertSucceeded (codec.load (saved, reloaded));
+        AssertEveryByteIsANibble (reloaded);
+
+        for (side = 0; side < kSides; side++)
+        {
+            Assert::AreEqual (slots[side], mounted.ResolveQuarterTrack (quarters[side]), L"the slot of the whole track");
+
+            outside = AssertLosesOnlyWhatIsErased (before, mounted, &reloaded, quarters[side], start, length,
+                                                   std::format (L"write end {} cells from the address field", fromAddress));
+
+            Assert::AreEqual (sectorsPerTrack - (fromAddress > 0 ? 2 : 1), outside, L"the write must erase part of one sector, or of two");
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::CheckHalfTrackBesideWholeTrack
+//
+//  Writes a sector's data field half a track past the drive track, and then
+//  one on the whole track to either side of it. The second write erases the
+//  same stretch from the half track, and only the half track's sectors with a
+//  cell in that stretch may be lost. The whole track on the other side loses
+//  only what the first write erased.
+//
+//  The second write ends near the address field after the sector written at
+//  the half track, or near one far from it, and then that sector must read.
+//
+//  The half track is checked after a save only when the file has half tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::CheckHalfTrackBesideWholeTrack (
+    const TrackCodec    &  codec,
+    const vector<Byte>  &  file,
+    const GuestWrite    &  write,
+    int                    slotsPerTrack)
+{
+    static constexpr int     kEndsFromAddress[] = { -20, 30 };
+    static constexpr Byte    kFarSector         = 7;
+    static constexpr Byte    kNearSectors[]     = { kDriveSector, kFarSector };
+    static constexpr int     kReach             = DiskImage::kQuarterTracksPerWholeTrack / 2;
+    static constexpr int     kSides[]           = { -kReach, kReach };
+    static constexpr size_t  kStartOffset       = 3;
+    bool                     hasHalfTracks      = slotsPerTrack > 1;
+    DiskImage                before;
+    DiskImage                between;
+    vector<LocatedField>     fields;
+    vector<Byte>             halfSector  (DiskFieldFormat::kSectorBytes, 0x3C);
+    vector<Byte>             wholeSector (DiskFieldFormat::kSectorBytes, 0xA5);
+    vector<Byte>             saved;
+    size_t                   length             = GetWriteLength (write, halfSector);
+    size_t                   trackBits          = 0;
+    size_t                   halfStart          = 0;
+    size_t                   address            = 0;
+    size_t                   start              = 0;
+
+
+
+    AssertSucceeded (codec.load (file, before));
+
+    fields    = LocateFields  (before, kDriveTrack * slotsPerTrack);
+    halfStart = GetWriteStart (before, kDriveTrack * slotsPerTrack, fields, write.kind, kDriveSector) + kStartOffset;
+    trackBits = before.GetTrackBitCount (kDriveTrack * slotsPerTrack);
+
+    AssertSucceeded (codec.load (file, between));
+    WriteAtQuarterTrack (between, kHalfTrack, halfStart, write, halfSector);
+
+    Assert::IsTrue (ReadTrackSectors (between, between.ResolveQuarterTrack (kHalfTrack))[kDriveSector] == halfSector, L"the half track must have the sector written to it");
+
+    for (int side : kSides)
+    {
+        for (Byte nearSector : kNearSectors)
+        {
+            address = fields[(size_t) FindAddress (fields, write.kind, nearSector).pairedField + 1].startCell;
+
+            for (int fromAddress : kEndsFromAddress)
+            {
+                DiskImage     mounted;
+                DiskImage     reloaded;
+                std::wstring  label = std::format (L"write at quarter track {} that ends {} cells from the address field after sector {}", kHalfTrack + side, fromAddress, nearSector);
+
+                AssertSucceeded (codec.load (file, mounted));
+
+                start = (address + trackBits + fromAddress - length) % trackBits;
+
+                WriteAtQuarterTrack (mounted, kHalfTrack,        halfStart, write, halfSector);
+                WriteAtQuarterTrack (mounted, kHalfTrack + side, start,     write, wholeSector);
+
+                AssertSucceeded (codec.serialize (mounted, file, saved));
+                AssertSucceeded (codec.load (saved, reloaded));
+                AssertEveryByteIsANibble (reloaded);
+
+                (void) AssertLosesOnlyWhatIsErased (between, mounted, hasHalfTracks ? &reloaded : nullptr, kHalfTrack, start, length, label);
+                (void) AssertLosesOnlyWhatIsErased (before, mounted, &reloaded, kHalfTrack - side, halfStart, length, label);
+
+                Assert::AreEqual (nearSector == kFarSector, ReadTrackSectors (mounted, mounted.ResolveQuarterTrack (kHalfTrack))[kDriveSector] == halfSector,
+                    std::format (L"{}: whether the sector written at the half track reads", label).c_str());
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestWriteFixtures::WriteAtQuarterTrack
+//
+//  One write in a drive with the head at a quarter track, from a cell of the
+//  track to the end of a sector's data field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GuestWriteFixtures::WriteAtQuarterTrack (
+    DiskImage              &  img,
+    int                       quarterTrack,
+    size_t                    startCell,
+    const GuestWrite       &  write,
+    std::span<const Byte>     bytes)
+{
+    Disk2NibbleEngine  drive;
+
+
+
+    InsertAt (drive, img, quarterTrack);
+    LatchGuestSector      (drive, startCell, write, bytes);
+    drive.SetWriteMode    (false);
 }

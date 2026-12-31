@@ -382,7 +382,7 @@ void DxuiStripChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme & them
         painter.FillRect (left, bandTop, width, bandH, m_bandFade.GetColor (index, band.colorFn (theme)));
     }
 
-    painter.PushClipRect (left, top, width, height);
+    painter.PushClip (left, top, width, height);
 
     for (size_t index = 0; index < m_bands.size(); index++)
     {
@@ -400,7 +400,7 @@ void DxuiStripChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme & them
         }
     }
 
-    painter.PopClipRect();
+    painter.PopClip();
 
     m_isInvalidated = m_bandFade.IsActive();
     m_isInvalidated = m_glowFade.IsActive() || m_isInvalidated;

@@ -68,7 +68,11 @@ void ChooseDetailsModel::Build (const std::vector<Column>                       
 
 void ChooseDetailsModel::Toggle (size_t entry)
 {
-    if (entry < m_entries.size() && !m_entries[entry].fixed)
+    bool  isOnly = entry < m_entries.size() && m_entries[entry].checked && std::ranges::count (m_entries, true, &Entry::checked) == 1;
+
+
+
+    if (entry < m_entries.size() && !m_entries[entry].fixed && !isOnly)
     {
         m_entries[entry].checked = !m_entries[entry].checked;
     }

@@ -61,6 +61,7 @@ public:
     static void RotateLeft           (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void RotateRight          (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void SetFlag              (Cpu & cpu, Instruction instruction);
+    static void SetIrqMask           (Cpu & cpu, bool isDisabled);
     static void ShiftLeft            (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void ShiftRight           (Cpu & cpu, Byte * registerAffected, Word effectiveAddress);
     static void Store                (Cpu & cpu, Byte & registerAffected, Word effectiveAddress);
@@ -92,6 +93,9 @@ public:
     static void StoreYAndHighByte    (Cpu & cpu, Word effectiveAddress);
     static void SetSpAndStore        (Cpu & cpu, Word effectiveAddress);
 
+    // Where those stores write, and the byte they write there.
+    static Word GetHighByteStore     (Byte value, Word effectiveAddress, Byte index, Byte & stored);
+
     // 65C02 (CMOS) operations.
     static void StoreZero             (Cpu & cpu, Word effectiveAddress);
     static void TestAndSetBits        (Cpu & cpu, Word effectiveAddress);
@@ -102,8 +106,8 @@ public:
     static void BitBranchSet          (Cpu & cpu, Instruction instruction, Byte value, Word target);
     static void BranchAlways          (Cpu & cpu, Word target);
     static void BitTestImmediate      (Cpu & cpu, Byte operand);
-    static void AddWithCarryCmos      (Cpu & cpu, Byte operand);
-    static void SubtractWithCarryCmos (Cpu & cpu, Byte operand);
+    static void AddWithCarryCmos      (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress);
+    static void SubtractWithCarryCmos (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress);
     static void BreakCmos             (Cpu & cpu);
 
 
@@ -118,4 +122,5 @@ private:
 
     // Bills the extra cycles a TAKEN branch costs. Call before moving PC.
     static void ChargeBranchCycles    (Cpu & cpu, Word target);
+    static void ChargeDecimalCycle    (Cpu & cpu, const Microcode & microcode, Word effectiveAddress);
 };

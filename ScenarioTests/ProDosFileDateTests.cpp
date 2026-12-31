@@ -207,8 +207,6 @@ public:
             clock->SetTimeSource ([time] () { return time; });
         }
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "prodos.dsk", DiskFormat::Dsk, image));
 
@@ -409,7 +407,7 @@ public:
             time = HostClock::FromSeconds (seconds, 0);
 
             machine.GetCpu()->SetPC (kProgram);
-            machine.RunCycles (kCallCycles);
+            machine.GetRunner().RunCycles (kCallCycles);
 
             stamp    = GuestSession::GuestBytesAt (machine, kDateTime, 4);
             expected = ((time.year % 100) << 9) | (time.month << 5) | time.day;

@@ -134,7 +134,7 @@ static constexpr const char * s_kpszIieSymbols =
 ////////////////////////////////////////////////////////////////////////////////
 
 static constexpr const char * s_kpszApplesoftSymbols =
-    "; Applesoft: zero page\n"
+    "; Applesoft BASIC: zero page\n"
     "LINNUM=$0050\n"  "TXTTAB=$0067\n"  "VARTAB=$0069\n"  "ARYTAB=$006B\n"
     "STREND=$006D\n"  "FRETOP=$006F\n"  "MEMSIZ=$0073\n"  "CURLIN=$0075\n"
     "OLDLIN=$0077\n"  "OLDTEXT=$0079\n" "DATLIN=$007B\n"  "DATPTR=$007D\n"
@@ -143,7 +143,7 @@ static constexpr const char * s_kpszApplesoftSymbols =
     "CHRGOT=$00B7\n"  "TXTPTR=$00B8\n"  "RNDSEED=$00C9\n" "HGRX=$00E0\n"
     "HGRY=$00E2\n"    "HGRCOLOR=$00E4\n" "HPAG=$00E6\n"   "SCALE=$00E7\n"
     "SHAPETBL=$00E8\n" "ROT=$00F9\n"
-    "; Applesoft: entry points\n"
+    "; Applesoft BASIC: entry points\n"
     "COLDSTART=$E000\n" "RESTART=$E003\n" "ERROR=$D412\n" "NEWSTT=$D7D2\n"
     "FRMNUM=$DD67\n"  "FRMEVL=$DD7B\n"  "CHKCOM=$DEBE\n"  "SYNCHR=$DEC0\n"
     "PTRGET=$DFE3\n"  "GETBYT=$E6F8\n"  "GTBYTC=$E6F5\n"  "COMBYTE=$E74C\n"
@@ -164,9 +164,10 @@ static constexpr const char * s_kpszApplesoftSymbols =
 //
 //  s_kpszDos33Symbols
 //
-//  DOS 3.3's page-3 vectors and the entries the DOS manual documents for
-//  programs. Source: The DOS Manual (Apple Computer, 1980), chapter 6 and
-//  appendix B.
+//  DOS 3.3's page-3 vectors and where DOS loads. The DOS Manual (Apple
+//  Computer, 1980) describes the jumps at $3D0, $3D9 and $3EA but gives no
+//  symbolic labels, so these labels are Casso's, chosen for what each vector
+//  does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -185,15 +186,16 @@ static constexpr const char * s_kpszDos33Symbols =
 //
 //  The ProDOS Machine Language Interface and its global page. Source: ProDOS
 //  8 Technical Reference Manual (Apple Computer, 1985), chapters 4 and 5.
+//  DATELO and TIMELO are two-byte fields, as the manual lays them out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static constexpr const char * s_kpszProDosSymbols =
     "; ProDOS 8: MLI and global page\n"
     "MLI=$BF00\n"     "JSPARE=$BF03\n"  "DATETIME=$BF06\n" "SYSERR=$BF09\n"
-    "SYSDEATH=$BF0C\n" "SERR=$BF0F\n"   "DEVADR=$BF10\n"  "DEVNUM=$BF30\n"
-    "DEVCNT=$BF31\n"  "DEVLST=$BF32\n"  "BITMAP=$BF58\n"  "BUFTBL=$BF70\n"
-    "DATELO=$BF90\n"  "DATEHI=$BF91\n"  "TIMELO=$BF92\n"  "TIMEHI=$BF93\n"
+    "SYSDEATH=$BF0C\n" "SERR=$BF0F\n"   "DEVADR01=$BF10\n" "DEVNUM=$BF30\n"
+    "DEVCNT=$BF31\n"  "DEVLST=$BF32\n"  "BITMAP=$BF58\n"  "GL.BUFF=$BF70\n"
+    "DATELO=$BF90\n"  "TIMELO=$BF92\n"
     "LEVEL=$BF94\n"   "BUBIT=$BF95\n"   "SPARE1=$BF96\n"  "MACHID=$BF98\n"
     "SLTBYT=$BF99\n"  "PFIXPTR=$BF9A\n" "MLIACTV=$BF9B\n" "CMDADR=$BF9C\n"
     "SAVEX=$BF9E\n"   "SAVEY=$BF9F\n"   "IBAKVER=$BFFC\n" "IVERSION=$BFFD\n"

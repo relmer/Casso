@@ -46,6 +46,7 @@ public:
 
     size_t                  GetCount        () const { return m_notices.size(); }
     const std::wstring &    GetText         (size_t index) const;
+    bool                    HasText         (const std::wstring & text) const;
     float                   GetOffsetPx     (size_t index, int64_t nowMs) const;
 
     //  Applies to notices pushed from now on.

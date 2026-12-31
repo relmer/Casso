@@ -7,7 +7,9 @@
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/ImageIdentity.h"
 
+class ClientWorkQueue;
 class IDiskFileIo;
+class IDiskIoQueue;
 class IImageWatcher;
 
 
@@ -32,6 +34,13 @@ struct DiskStoreHooks
     using AskSink        = std::function<bool (int slot, int drive, const ChangePrompt &)>;
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
+    using DiskLoadSink   = std::function<void (int slot, int drive, bool isLoaded, const string & path)>;
+    using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
+    using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz)>;
+    using QuestionOver   = std::function<void (int slot, int drive)>;
+    using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
+    using DriveWriting   = std::function<bool (int slot, int drive)>;
+    using FileChangeSink = std::function<void (int slot, int drive, const string & path, uint64_t modified, ChangeAction action)>;
     using DecisionSink   = std::function<void (const string & path, ChangeAction action,
                                                bool guestCopyPreserved, const string & preservedPath)>;
 
@@ -61,6 +70,23 @@ struct DiskStoreHooks
     //  without it a pick-up cannot be deferred for a third-party writer, and
     //  the quiet period is the only debounce.
     IDiskFileIo              * fileIo  = nullptr;
+
+    //  Where a disk goes when it needs a new file and the folder its file is in
+    //  can't be written. An empty folder turns this off.
+    std::string                copyFolder;
+
+    //  Where the store's file I/O runs. The store points it at its inline
+    //  queue until a host sets another, which must outlive the store's use
+    //  of it.
+    IDiskIoQueue             * ioQueue = nullptr;
+
+    //  The same queue, with whether the work in progress is for a debugger
+    //  client. Null when no work is.
+    ClientWorkQueue          * clientWork = nullptr;
+
+    //  False for a store whose disks have no file to save to, such as a
+    //  scratch machine's: its saves write nothing and clear the dirty bits.
+    bool                       isFileBacked = true;
 
     //  Restarting the machine.
     //
@@ -103,6 +129,20 @@ struct DiskStoreHooks
     //  pending rather than resolving itself by default.
     AskSink                    askSink;
 
+    //  Each change found in a mounted disk's file, with the file's modified
+    //  time as a FILETIME, or 0 without a file, and the action. It is Ask while
+    //  the question is on screen, and another one after the answer.
+    FileChangeSink             fileChangeSink;
+
+    //  An infobar about the drive is over with no answer to it: the disk was
+    //  saved or is out of the drive.
+    QuestionOver               questionOverSink;
+
+    //  Inserts a disk after the user discarded the changes that its insert was
+    //  declined for, with the reports of any insert. The store mounts it when
+    //  this is null.
+    InsertSink                 insertSink;
+
     //  Asking where to put a disk, and not returning until it is answered.
     //
     //  THE ONE ROUTE LEFT AT SHUTDOWN, and the reason it is separate from
@@ -130,6 +170,25 @@ struct DiskStoreHooks
     //  work there, exactly as the mount path did before this was central.
     BayChangeSink              bayChangeSink;
 
+    //  A disk came out of a bay or went into it, with its file's path, ahead of
+    //  the BayChange. One for a disk that replaced another is after the one
+    //  for the disk it replaced.
+    DiskLoadSink               diskLoadSink;
+
+    //  A bay moved onto another file, such as a copy of its disk. The disk is
+    //  the same and it stays in the drive, so this is not a BayChange.
+    BayMovedSink               bayMovedSink;
+
+    //  A disk's writes from after the point the machine went on from are in no
+    //  file, and no file could be written for them.
+    LostWriteSink              lostWriteSink;
+
+    //  Whether the guest is partway through a write to the drive's disk, on the
+    //  thread with the store's token. Null means that it never is.
+    DriveWriting               isDriveWriting;
+
+    bool  IsDriveWriting (int slot, int drive) const { return isDriveWriting && isDriveWriting (slot, drive); }
+
     //  What a settled change to a mounted image was decided to be, reported
     //  once per decision so a tool that stated the intent can be told.
     //
@@ -144,6 +203,9 @@ struct DiskStoreHooks
     //  Where "now" comes from, in milliseconds, so the quiet period can be
     //  swept in a test without waiting for one.
     std::function<int64_t ()>  clock;
+
+    //  The machine's instruction count, or null with no machine.
+    const uint64_t           * position = nullptr;
 
     //  Where the wall-clock time in a preserved copy's NAME comes from.
     //

@@ -735,6 +735,88 @@ public:
 
 
 
+    //  A name longer than the text box's usual limit goes in whole.
+    TEST_METHOD (PickerSaveForm_TakesALongName)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        DxuiKeyEvent   key;
+        std::wstring   name = std::wstring (100, L'x') + L".dsk";
+
+
+
+        request.form    = PickerForm::ModalSave;
+        request.filters = { { L"Disk images", L"*.dsk" } };
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+
+        key.kind = DxuiKeyEventKind::Char;
+
+        for (wchar_t ch : name)
+        {
+            key.vk = (WPARAM) ch;
+            rig.parts->pickerBar.HandleNameKey (key);
+        }
+
+        Assert::AreEqual (name, rig.parts->pickerBar.GetNameText());
+
+        rig.parts->pickerMode.Confirm();
+        Assert::AreEqual (L"C:\\Disks\\" + name, outcome.path);
+    }
+
+
+
+    //  From the Casso node, whose list is no folder: a folder's path opens the
+    //  folder, a file in a missing folder is reported, and a file's full path
+    //  is returned.
+    TEST_METHOD (PickerSaveForm_TakesATypedPath)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        request.form    = PickerForm::ModalSave;
+        request.filters = { { L"Disk images", L"*.dsk" } };
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kCassoRootId));
+
+        rig.parts->pickerBar.SetNameText (L"C:\\Missing\\a.dsk");
+        rig.parts->pickerMode.Confirm();
+        Assert::AreEqual ((size_t) 1, rig.window.messages.size(), L"the missing folder is reported");
+        Assert::IsFalse  (rig.window.closed);
+
+        rig.parts->pickerBar.SetNameText (L"C:\\Missing\\");
+        rig.parts->pickerMode.Confirm();
+        Assert::AreEqual ((size_t) 2, rig.window.messages.size(), L"so is a missing folder with no file");
+
+        rig.parts->pickerBar.SetNameText (L"C:\\Disks\\");
+        Assert::IsTrue   (rig.parts->pickerMode.CanConfirm(), L"a folder can be opened");
+        rig.parts->pickerMode.Confirm();
+        Assert::IsFalse  (rig.window.closed);
+        Assert::IsTrue   (rig.browser.GetLocation() == Location::MakeHostFolder (L"C:\\Disks"), L"the folder is open");
+        Assert::AreEqual (std::wstring(), rig.parts->pickerBar.GetNameText());
+
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kCassoRootId));
+        rig.parts->pickerBar.SetNameText (L"C:\\Disks\\new.dsk");
+        Assert::IsTrue   (rig.parts->pickerMode.CanConfirm());
+        rig.parts->pickerMode.Confirm();
+        Assert::IsTrue   (rig.window.closed);
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\new.dsk"), outcome.path);
+    }
+
+
+
     //  A name ending in .woz selects the .woz type, not Automatic, whose masks
     //  include it. A name with no extension doesn't change the type.
     TEST_METHOD (PickerSaveForm_NameWithAnExtension_SelectsTheTypeWithFewestExtensions)

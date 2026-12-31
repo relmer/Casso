@@ -95,7 +95,7 @@ bool ComponentRegistry::IsRegistered (const string & typeName) const
 
 vector<string> ComponentRegistry::GetRegisteredTypes() const
 {
-    vector<string> types;
+    vector<string>  types;
 
 
 

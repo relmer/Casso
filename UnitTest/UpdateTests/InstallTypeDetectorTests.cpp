@@ -3,6 +3,7 @@
 #include "Update/InstallTypeDetector.h"
 #include "FakeInstallEnvironment.h"
 #include "FakeSignatureVerifier.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

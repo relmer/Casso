@@ -36,6 +36,7 @@ public:
     bool     TryGetPeerReady  (bool & outReady) override;
     HRESULT  ResetLine        (std::string & outErrors) override;
     void     Close            () override;
+    bool     HasRealClock     () const override { return true; }
 
 private:
     HRESULT  SetReadTimeout (DWORD timeoutMs);

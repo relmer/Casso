@@ -5,6 +5,7 @@
 #include "Core/ComponentRegistry.h"
 #include "Core/MemoryBus.h"
 #include "Core/MachineConfig.h"
+#include "Core/Prng.h"
 #include "ICpu.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -47,10 +48,96 @@ namespace MockingboardCardTestNs
             }
         }
 
+        void        AssertInterruptLineAt (CpuInterruptKind kind, uint64_t cycle) override
+        {
+            if (!m_irqAsserted || cycle < m_irqCycle)
+            {
+                m_irqCycle = cycle;
+            }
+
+            SetInterruptLine (kind, true);
+        }
+
+        void        ReleaseInterruptLineAt (CpuInterruptKind kind, uint64_t cycle) override
+        {
+            m_releaseCycle = cycle;
+
+            SetInterruptLine (kind, false);
+        }
+
         bool        IrqAsserted() const { return m_irqAsserted; }
 
+        // The cycle of the last timed release, or 0 before the first.
+        uint64_t    GetReleaseCycle() const { return m_releaseCycle; }
+
+        // The earliest cycle of the last timed assertion, or 0 before the first.
+        uint64_t    GetIrqCycle() const { return m_irqCycle; }
+
     private:
-        bool    m_irqAsserted = false;
+        bool        m_irqAsserted  = false;
+        uint64_t    m_irqCycle     = 0;
+        uint64_t    m_releaseCycle = 0;
+    };
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  FakeCpuClock
+    //
+    //  The CPU's cycle counters, advanced one instruction at a time in the
+    //  order MachineHost::StepOne uses: the bus access, the total, the tick.
+    //  An access is on the last cycle of its instruction.
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    class FakeCpuClock
+    {
+    public:
+        FakeCpuClock (MockingboardCard & card, uint64_t start) : m_card (card), m_busCycle (start), m_totalCycles (start)
+        {
+            m_card.SetCpuCycleSource (&m_busCycle, &m_totalCycles);
+        }
+
+        void    Run   (uint32_t cycles)
+        {
+            m_totalCycles += cycles;
+            m_card.Tick (cycles);
+        }
+
+        Byte    Read  (Word address, uint32_t cycles)
+        {
+            Byte  value = 0;
+
+
+
+            m_busCycle = m_totalCycles + cycles - 1;
+            value      = m_card.Read (address);
+            Run (cycles);
+
+            return value;
+        }
+
+        void    Write (Word address, Byte value, uint32_t cycles)
+        {
+            m_busCycle = m_totalCycles + cycles - 1;
+            m_card.Write (address, value);
+            Run (cycles);
+        }
+
+        uint64_t  GetTotal() const { return m_totalCycles; }
+
+        void    Zero  ()
+        {
+            m_busCycle    = 0;
+            m_totalCycles = 0;
+        }
+
+    private:
+        MockingboardCard  & m_card;
+        uint64_t            m_busCycle    = 0;
+        uint64_t            m_totalCycles = 0;
     };
 
 
@@ -438,6 +525,72 @@ namespace MockingboardCardTestNs
         //  that lets the speech variant exist without touching anyone who did
         //  not choose it.
         //
+        TEST_METHOD (SpeechChipIsSelectedByAddressBit6Alone)
+        {
+            static constexpr Word  kRegisterStep = 0x10;
+            static constexpr Word  kChipSelect   = 0x40;
+            Word                   offset        = 0;
+
+
+
+            for (offset = 0; offset < MockingboardCard::kPageSize; offset += kRegisterStep)
+            {
+                MockingboardCard    card (4, MockingboardVariant::SoundSpeech);
+
+
+
+                card.Write (static_cast<Word> (0xC400 + offset + Ssi263::kRegInflection), 0x66);
+
+                Assert::AreEqual ((offset & kChipSelect) != 0, card.GetSpeech()->GetInflectionValue() != 0);
+            }
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  PsgDrivesPortAOnlyDuringARead
+        //
+        //  With port A as an input, its pins have the register's value while
+        //  the PSG's read function is selected, and read as 1 otherwise.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (PsgDrivesPortAOnlyDuringARead)
+        {
+            static constexpr Byte  kInactive = MockingboardCard::kAyResetLow;
+            static constexpr Byte  kRead     = MockingboardCard::kAyResetLow | MockingboardCard::kAyBc1;
+            MockingboardCard       card (4);
+
+
+
+            InitAy  (card, kVia1Base);
+            WriteAy (card, kVia1Base, Ay8910::kRegToneAFine, 0x55);
+            card.Write (kVia1Base + Via6522::kRegDdra, 0x00);
+            Assert::AreEqual<Byte> (0xFF, card.Read (kVia1Base + Via6522::kRegOra));
+
+            card.Write (kVia1Base + Via6522::kRegOrb, kRead);
+            Assert::AreEqual<Byte> (0x55, card.Read (kVia1Base + Via6522::kRegOra));
+
+            card.Write (kVia1Base + Via6522::kRegOrb, kInactive);
+            Assert::AreEqual<Byte> (0xFF, card.Read (kVia1Base + Via6522::kRegOra));
+        }
+
+
+        TEST_METHOD (UndrivenPortsReadAsOnesAfterReset)
+        {
+            MockingboardCard    card (4);
+
+
+
+            card.Write (kVia1Base + Via6522::kRegDdra, 0xFF);
+            card.Write (kVia1Base + Via6522::kRegDdrb, 0xFF);
+            card.SoftReset();
+
+            Assert::AreEqual<Byte> (0xFF, card.Read (kVia1Base + Via6522::kRegOra));
+            Assert::AreEqual<Byte> (0xFF, card.Read (kVia1Base + Via6522::kRegOrb));
+        }
+
+
         ////////////////////////////////////////////////////////////////////////
 
         TEST_METHOD (SoundOnlyVariantMatchesBaselineEverywhere)
@@ -508,20 +661,14 @@ namespace MockingboardCardTestNs
             SetupQuietState (a);
             SetupQuietState (c);
 
-            // Socket 0's range ($20-$2F) is empty on the C, and the excluded
-            // offsets ($30, $50, $70) never decode to speech at all. All must
-            // read identically to the A.
+            // Socket 0's range ($20-$3F) is empty on the C, so it must read
+            // identically to the A.
             for (offset = 0x20; offset <= 0x3F; offset++)
             {
                 Assert::AreEqual<Byte> (a.Read (static_cast<Word> (0xC400 + offset)),
                                         c.Read (static_cast<Word> (0xC400 + offset)),
                                         L"An empty socket must leave its range untouched");
             }
-
-            Assert::AreEqual<Byte> (a.Read (0xC450), c.Read (0xC450),
-                                    L"$50 has A4 set and must never decode to speech");
-            Assert::AreEqual<Byte> (a.Read (0xC470), c.Read (0xC470),
-                                    L"$70 has A4 set and must never decode to speech");
         }
 
 
@@ -859,7 +1006,509 @@ namespace MockingboardCardTestNs
         }
 
 
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Timer1ReadCountsCyclesFromTheWrite
+        //
+        //  STY T1C-H (4), JSR (6), LDY zp (3), DEY (2), LDA T1C-L,Y (4). The
+        //  read's access cycle is 15 cycles after the write's, so 14 have been
+        //  counted.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (Timer1ReadCountsCyclesFromTheWrite)
+        {
+            for (Word base : { kVia1Base, kVia2Base })
+            {
+                MockingboardCard    card  (4);
+                FakeCpuClock        clock (card, 1000);
+
+
+
+                clock.Write (base + Via6522::kRegT1CL, 0xFF, 4);
+                clock.Write (base + Via6522::kRegT1CH, 0x00, 4);
+                clock.Run (6);
+                clock.Run (3);
+                clock.Run (2);
+
+                Assert::AreEqual<Byte> (0xF1, clock.Read (base + Via6522::kRegT1CL, 4));
+            }
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Timer1IrqIsAssertedDuringTheStoreAfterCli
+        //
+        //  STA T1C-H (6), LDA # (2), LDX # (2), CLI (2), STA zp (3), with a
+        //  one-shot count of 6. The underflow is on the first cycle of the STA.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (Timer1IrqIsAssertedDuringTheStoreAfterCli)
+        {
+            MbTestCpu             cpu;
+            HRESULT               hr    = S_OK;
+            InterruptController   ic    (&cpu);
+            MockingboardCard      card  (4);
+            FakeCpuClock          clock (card, 1000);
+
+
+
+            hr = card.AttachInterruptController (&ic);
+            Assert::AreEqual (S_OK, hr);
+
+            clock.Write (kVia1Base + Via6522::kRegIer,
+                         static_cast<Byte> (Via6522::kIerSetClear | Via6522::kIrqTimer1), 6);
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x06, 6);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x00, 6);
+            clock.Run (2);
+            clock.Run (2);
+            clock.Run (2);
+
+            Assert::AreEqual<uint16_t> (0, card.GetVia (0).GetTimer1());
+            Assert::IsFalse (cpu.IrqAsserted(), L"The line must be idle before the STA");
+
+            clock.Run (3);
+            Assert::IsTrue (cpu.IrqAsserted(), L"The line must be asserted after the STA");
+        }
+
+
+        TEST_METHOD (Timer1FlagReadIncludesCyclesInTheSameInstruction)
+        {
+            MockingboardCard    card  (4);
+            FakeCpuClock        clock (card, 1000);
+            Byte                early = 0;
+            Byte                late  = 0;
+
+
+
+            // The read's access cycle is 4 cycles after the write's, so 3 have
+            // been counted: a count of 2 has underflowed, and a count of 3 has
+            // not.
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x03, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x00, 4);
+            early = clock.Read (kVia1Base + Via6522::kRegIfr, 4);
+
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x02, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x00, 4);
+            late = clock.Read (kVia1Base + Via6522::kRegIfr, 4);
+
+            Assert::AreEqual<Byte> (0, static_cast<Byte> (early & Via6522::kIrqTimer1));
+            Assert::AreEqual<Byte> (Via6522::kIrqTimer1, static_cast<Byte> (late & Via6522::kIrqTimer1));
+        }
+
+
+        TEST_METHOD (AccessesDoNotCountCyclesTwice)
+        {
+            MockingboardCard    card  (4);
+            FakeCpuClock        clock (card, 1000);
+            int                 i     = 0;
+
+
+
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x00, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x10, 4);
+
+            for (i = 0; i < 100; i++)
+            {
+                clock.Read (kVia1Base + Via6522::kRegOrb, 4);
+                clock.Write (kVia1Base + Via6522::kRegOrb, kOrbInactive, 4);
+                clock.Run (2);
+            }
+
+            Assert::AreEqual<uint16_t> (0x1000 - 1000, card.GetVia (0).GetTimer1());
+        }
+
+
+        TEST_METHOD (ZeroedCycleCounterDoesNotStopTheTimers)
+        {
+            MockingboardCard    card  (4);
+            FakeCpuClock        clock (card, 5000000);
+            uint16_t            count = 0;
+
+
+
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x00, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x10, 4);
+            clock.Zero();
+
+            // The first instruction after the counters are zeroed restarts the
+            // synced count.
+            clock.Run (4);
+            count = card.GetVia (0).GetTimer1();
+
+            Assert::AreEqual<uint16_t> (0x1000, count, L"The jump back must not count as elapsed time");
+
+            clock.Run (100);
+            Assert::AreEqual<uint16_t> (static_cast<uint16_t> (count - 100), card.GetVia (0).GetTimer1());
+        }
+
+
+        TEST_METHOD (PowerCycleZeroesTheTimersAndResumesCounting)
+        {
+            MockingboardCard    card  (4);
+            FakeCpuClock        clock (card, 5000000);
+            Prng                prng  (1);
+
+
+
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0x00, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x10, 4);
+
+            card.PowerCycle (prng);
+            Assert::AreEqual<uint16_t> (0, card.GetVia (0).GetTimer1());
+            Assert::AreEqual<Byte> (0, card.GetVia (0).ReadRegister (Via6522::kRegT1LH));
+
+            clock.Zero();
+            clock.Run (4);
+
+            clock.Write (kVia1Base + Via6522::kRegT1CL, 0xFF, 4);
+            clock.Write (kVia1Base + Via6522::kRegT1CH, 0x00, 4);
+            clock.Run (11);
+            Assert::AreEqual<Byte> (0xF1, clock.Read (kVia1Base + Via6522::kRegT1CL, 4));
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Cycle of the IRQ assertion
+        //
+        //  A timer loaded with N at the end of a store underflows N+1 cycles
+        //  after it.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (TimerIrqCycleIsTheUnderflowInsideAnInstruction)
+        {
+            for (Byte flag : { Via6522::kIrqTimer1, Via6522::kIrqTimer2 })
+            {
+                for (Word base : { kVia1Base, kVia2Base })
+                {
+                    IrqRig    rig  (5000);
+                    uint64_t  load = 0;
+
+
+
+                    rig.StartTimer (base, flag, 3);
+                    load = rig.clock.GetTotal();
+
+                    rig.clock.Run (2);
+                    Assert::IsFalse (rig.cpu.IrqAsserted());
+
+                    rig.clock.Run (7);
+                    Assert::IsTrue (rig.cpu.IrqAsserted());
+                    Assert::AreEqual (load + 4, rig.cpu.GetIrqCycle());
+                }
+            }
+        }
+
+
+        TEST_METHOD (TimerIrqCycleIsTheUnderflowBeforeARegisterRead)
+        {
+            for (Byte flag : { Via6522::kIrqTimer1, Via6522::kIrqTimer2 })
+            {
+                IrqRig    rig  (5000);
+                uint64_t  load = 0;
+
+
+
+                // The read applies the cycles before its access, and the
+                // underflow is one of them.
+                rig.StartTimer (kVia1Base, flag, 1);
+                load = rig.clock.GetTotal();
+
+                rig.clock.Read (kVia1Base + Via6522::kRegIfr, 6);
+                Assert::AreEqual (load + 2, rig.cpu.GetIrqCycle());
+            }
+        }
+
+
+        // Timer 2 underflows a cycle before Timer 1, in one instruction.
+        TEST_METHOD (IrqCycleIsThatOfTheEarliestEnabledTimer)
+        {
+            for (bool isTimer2Enabled : { false, true })
+            {
+                IrqRig    rig  (5000);
+                uint64_t  load = 0;
+
+
+
+                rig.StartTimer (kVia1Base, Via6522::kIrqTimer2, 0x20);
+
+                if (!isTimer2Enabled)
+                {
+                    rig.clock.Write (kVia1Base + Via6522::kRegIer, Via6522::kIrqTimer2, 6);
+                }
+
+                rig.StartTimer (kVia1Base, Via6522::kIrqTimer1, 0x20);
+                load = rig.clock.GetTotal();
+
+                rig.card.GetVia (0).WriteRegister (Via6522::kRegT1CL, 3);
+                rig.card.GetVia (0).WriteRegister (Via6522::kRegT1CH, 0);
+                rig.card.GetVia (0).WriteRegister (Via6522::kRegT2CL, 2);
+                rig.card.GetVia (0).WriteRegister (Via6522::kRegT2CH, 0);
+                Assert::IsFalse (rig.cpu.IrqAsserted());
+
+                rig.clock.Run (7);
+                Assert::AreEqual (load + (isTimer2Enabled ? 3 : 4), rig.cpu.GetIrqCycle());
+            }
+        }
+
+
+        TEST_METHOD (EnablingASetFlagAssertsIrqAtTheEndOfTheStore)
+        {
+            IrqRig  rig (5000);
+
+
+
+            rig.clock.Write (kVia1Base + Via6522::kRegT1CL, 0x01, 4);
+            rig.clock.Write (kVia1Base + Via6522::kRegT1CH, 0x00, 4);
+            rig.clock.Run (10);
+            Assert::IsFalse (rig.cpu.IrqAsserted(), L"The flag is set but not enabled");
+
+            rig.clock.Write (kVia1Base + Via6522::kRegIer,
+                             static_cast<Byte> (Via6522::kIerSetClear | Via6522::kIrqTimer1), 6);
+
+            Assert::IsTrue (rig.cpu.IrqAsserted());
+            Assert::AreEqual (rig.clock.GetTotal(), rig.cpu.GetIrqCycle());
+        }
+
+
+        // The access is on its instruction's last cycle, and the line goes high
+        // at the end of it.
+        TEST_METHOD (AccessThatClearsTheFlagReleasesIrqAtItsEnd)
+        {
+            struct Access
+            {
+                Byte  reg;
+                Byte  value;
+                bool  isRead;
+            };
+
+            for (Access access : { Access { Via6522::kRegT1CL, 0,                   true  },
+                                   Access { Via6522::kRegT1LH, 0x12,                false },
+                                   Access { Via6522::kRegIfr,  Via6522::kIrqTimer1, false },
+                                   Access { Via6522::kRegIer,  Via6522::kIrqTimer1, false } })
+            {
+                IrqRig  rig (5000);
+                Word    address = static_cast<Word> (kVia1Base + access.reg);
+
+
+
+                rig.StartTimer (kVia1Base, Via6522::kIrqTimer1, 3);
+                rig.clock.Run (10);
+                Assert::IsTrue (rig.cpu.IrqAsserted());
+
+                if (access.isRead)
+                {
+                    rig.clock.Read (address, 4);
+                }
+                else
+                {
+                    rig.clock.Write (address, access.value, 4);
+                }
+
+                Assert::IsFalse (rig.cpu.IrqAsserted());
+                Assert::AreEqual (rig.clock.GetTotal(), rig.cpu.GetReleaseCycle());
+            }
+        }
+
+
+        TEST_METHOD (CardWithNoCycleSourceReleasesIrqWithNoCycle)
+        {
+            MbTestCpu             cpu;
+            InterruptController   ic   (&cpu);
+            MockingboardCard      card (4);
+
+
+
+            Assert::AreEqual (S_OK, card.AttachInterruptController (&ic));
+
+            card.Write (kVia1Base + Via6522::kRegIer,
+                        static_cast<Byte> (Via6522::kIerSetClear | Via6522::kIrqTimer1));
+            card.Write (kVia1Base + Via6522::kRegT1CL, 0x03);
+            card.Write (kVia1Base + Via6522::kRegT1CH, 0x00);
+            card.Tick (9);
+            Assert::IsTrue (cpu.IrqAsserted());
+
+            card.Read (kVia1Base + Via6522::kRegT1CL);
+            Assert::IsFalse (cpu.IrqAsserted());
+            Assert::AreEqual<uint64_t> (0, cpu.GetReleaseCycle());
+        }
+
+
+        TEST_METHOD (BothPsgsAreAy8913s)
+        {
+            MockingboardCard    sound  (4);
+            MockingboardCard    speech (4, MockingboardVariant::SoundSpeech);
+
+
+
+            for (MockingboardCard * card : { &sound, &speech })
+            {
+                Assert::IsTrue (card->GetPsg (0).GetVariant() == AyVariant::Ay8913);
+                Assert::IsTrue (card->GetPsg (1).GetVariant() == AyVariant::Ay8913);
+            }
+        }
+
+
+        TEST_METHOD (TimerIrqCycleFollowsAZeroedCycleCounter)
+        {
+            IrqRig    rig  (5000000);
+            Prng      prng (1);
+            uint64_t  load = 0;
+
+
+
+            rig.card.PowerCycle (prng);
+            rig.clock.Zero();
+
+            rig.StartTimer (kVia1Base, Via6522::kIrqTimer1, 3);
+            load = rig.clock.GetTotal();
+            Assert::IsTrue (load < 100, L"The count restarts from zero");
+
+            rig.clock.Run (9);
+            Assert::AreEqual (load + 4, rig.cpu.GetIrqCycle());
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  WriteClearsOnlyFlagsSetByItsCycle
+        //
+        //  A write clears the flags that are set at the start of its cycle. A
+        //  timer that underflows at the end of that cycle sets its flag, and
+        //  asserts IRQ, whatever the write clears.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (WriteClearsOnlyFlagsSetByItsCycle)
+        {
+            static constexpr Byte  kBoth = Via6522::kIrqTimer1 | Via6522::kIrqTimer2;
+
+
+
+            CheckWriteAtUnderflow (Via6522::kIrqTimer1, Via6522::kRegIfr,  kBoth);
+            CheckWriteAtUnderflow (Via6522::kIrqTimer2, Via6522::kRegIfr,  kBoth);
+            CheckWriteAtUnderflow (Via6522::kIrqTimer1, Via6522::kRegT1LH, 0x12);
+        }
+
+
+        TEST_METHOD (CounterLoadedByAWriteStartsOnTheNextCycle)
+        {
+            MockingboardCard    card (4);
+            FakeCpuClock        clock (card, 1000);
+
+
+
+            clock.Write (kVia1Base + Via6522::kRegT2CL, 0x34, 4);
+            clock.Write (kVia1Base + Via6522::kRegT2CH, 0x12, 4);
+
+            Assert::AreEqual<uint16_t> (0x1234, card.GetVia (0).GetTimer2());
+
+            clock.Run (1);
+            Assert::AreEqual<uint16_t> (0x1233, card.GetVia (0).GetTimer2());
+        }
+
+
+        TEST_METHOD (CardWithNoCycleSourceAssertsIrqWithNoCycle)
+        {
+            MbTestCpu             cpu;
+            InterruptController   ic   (&cpu);
+            MockingboardCard      card (4);
+
+
+
+            Assert::AreEqual (S_OK, card.AttachInterruptController (&ic));
+
+            card.Write (kVia1Base + Via6522::kRegIer,
+                        static_cast<Byte> (Via6522::kIerSetClear | Via6522::kIrqTimer1));
+            card.Write (kVia1Base + Via6522::kRegT1CL, 0x03);
+            card.Write (kVia1Base + Via6522::kRegT1CH, 0x00);
+            card.Tick (9);
+
+            Assert::IsTrue (cpu.IrqAsserted());
+            Assert::AreEqual<uint64_t> (0, cpu.GetIrqCycle());
+        }
+
+
+        TEST_METHOD (SoftResetPreservesTheTimers)
+        {
+            MockingboardCard    card (4);
+
+
+
+            card.Write (kVia2Base + Via6522::kRegT1CL, 0x34);
+            card.Write (kVia2Base + Via6522::kRegT1CH, 0x12);
+            card.Write (kVia2Base + Via6522::kRegDdra, 0xFF);
+
+            card.SoftReset();
+
+            Assert::AreEqual<uint16_t> (0x1234, card.GetVia (1).GetTimer1());
+            Assert::AreEqual<Byte> (0x12, card.Read (kVia2Base + Via6522::kRegT1LH));
+            Assert::AreEqual<Byte> (0x00, card.GetVia (1).GetDdra());
+        }
+
+
     private:
+        // A card with a cycle source, on an interrupt controller.
+        struct IrqRig
+        {
+            explicit IrqRig (uint64_t start) : ic (&cpu), card (4), clock (card, start)
+            {
+                Assert::AreEqual (S_OK, card.AttachInterruptController (&ic));
+            }
+
+            // Enables the timer's interrupt, then loads it. The store that
+            // loads it ends at the clock's total.
+            void    StartTimer (Word base, Byte flag, Byte count)
+            {
+                bool  isTimer1 = (flag == Via6522::kIrqTimer1);
+                Byte  low      = isTimer1 ? Via6522::kRegT1CL : Via6522::kRegT2CL;
+                Byte  high     = isTimer1 ? Via6522::kRegT1CH : Via6522::kRegT2CH;
+
+
+
+                clock.Write (base + Via6522::kRegIer, static_cast<Byte> (Via6522::kIerSetClear | flag), 6);
+                clock.Write (base + low,  count, 6);
+                clock.Write (base + high, 0,     6);
+            }
+
+            MbTestCpu             cpu;
+            InterruptController   ic;
+            MockingboardCard      card;
+            FakeCpuClock          clock;
+        };
+
+        // Writes `reg` on the cycle the timer's flag is first set, and then on
+        // the cycle before that.
+        static void CheckWriteAtUnderflow (Byte flag, Byte reg, Byte value)
+        {
+            static constexpr uint32_t  kStoreCycles = 4;
+            static constexpr Byte      kSetCount    = 2;   // the flag is set by the store's last cycle
+            static constexpr Byte      kLateCount   = 3;   // and here at the end of it
+            IrqRig                     set          (5000);
+            IrqRig                     late         (5000);
+            uint64_t                   load         = 0;
+
+
+
+            set.StartTimer (kVia1Base, flag, kSetCount);
+            set.clock.Write (static_cast<Word> (kVia1Base + reg), value, kStoreCycles);
+            Assert::AreEqual<Byte> (0, set.card.GetVia (0).GetIfr(), L"A set flag must be cleared");
+            Assert::IsFalse (set.cpu.IrqAsserted());
+
+            late.StartTimer (kVia1Base, flag, kLateCount);
+            load = late.clock.GetTotal();
+            late.clock.Write (static_cast<Word> (kVia1Base + reg), value, kStoreCycles);
+            Assert::AreEqual<Byte> (static_cast<Byte> (Via6522::kIrqAny | flag), late.card.GetVia (0).GetIfr(),
+                                    L"A flag set at the end of the write must survive");
+            Assert::IsTrue (late.cpu.IrqAsserted());
+            Assert::AreEqual (load + kStoreCycles, late.cpu.GetIrqCycle());
+        }
+
+
         // Bring the voice chip out of Power Down and start a phoneme whose D7
         // is clear, using the rate byte $8A the speech demo itself writes --
         // rate 8 to the chip, and to VIA #1 a DDRB that leaves PB7 an output.

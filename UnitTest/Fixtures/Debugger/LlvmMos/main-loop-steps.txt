@@ -1,0 +1,10 @@
+$2254 bounce.c:24 put* < draw* < main
+$2280 bounce.c:26 put* < draw* < main
+$2282 bounce.c:57 pause* < main
+$20CD bounce.c:26 put* < draw* < main
+$2187 bounce.c:69 showCount* < main
+$21CE bounce.c:71 showCount* < main
+$2200 bounce.c:26 put* < showCount* < main
+$220B bounce.c:73 showCount* < main
+$223E bounce.c:51 step* < main
+$224C bounce.c:52 step* < main

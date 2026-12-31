@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "HardwarePage.h"
+#include "SettingsInfoTip.h"
 
 #include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
@@ -26,7 +27,7 @@ static constexpr int     s_kInfoLabelWidthDp = 140;
 static constexpr int     s_kInfoRowHeightDp  = 28;
 static constexpr int     s_kInfoValueGapDp   = 8;
 static constexpr int     s_kBigSectionGapDp  = 14;
-static constexpr int     s_kDropdownWidthDp  = 200;
+static constexpr int     s_kDropdownWidthDp  = 300;
 static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
@@ -141,10 +142,32 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_tree);
 
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
+    // Set once, not in Rebuild: a pick rebuilds this page from inside the
+    // callback, and replacing the callback there would destroy it while it
+    // runs.
+    m_machineDropdown.SetSelect ([this] (int idx)
     {
-        Adopt (m_serialLabels[i]);
-        Adopt (m_serialDropdowns[i]);
+        if (idx >= 0 && idx < (int) m_machines.size())
+        {
+            m_activeMachineIndex = idx;
+            if (m_onMachineSelected)
+            {
+                m_onMachineSelected (m_machines[(size_t) idx]);
+            }
+        }
+    });
+
+    m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
+    Adopt (m_runningNotice);
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        Adopt (row);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        Adopt (tip);
     }
 
     Adopt (m_memoryLabel);
@@ -178,8 +201,124 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
         }
     }
 
-    m_machineDropdown.SetItems    (displayNames);
+    m_machineDisplayNames = displayNames;
+    m_editedMachines.clear();
+
+    RefreshMachineItems();
     m_machineDropdown.SetSelected (m_activeMachineIndex);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SelectMachine
+//
+//  Select a machine in the dropdown without calling the machine-selected
+//  callback, for a pick that is taken back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SelectMachine (const std::string & machineId)
+{
+    auto  found = std::find (m_machines.begin(), m_machines.end(), machineId);
+
+
+
+    if (found != m_machines.end())
+    {
+        m_activeMachineIndex = (int) (found - m_machines.begin());
+        m_machineDropdown.SetSelected (m_activeMachineIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetEditedMachines
+//
+//  Called on every dialog tick, so the items are set only when the set of
+//  edited machines changes. The selected item doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
+{
+    if (machineIds != m_editedMachines)
+    {
+        m_editedMachines = machineIds;
+        RefreshMachineItems();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RefreshMachineItems
+//
+//  Sets the dropdown's text for every machine. The selection doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RefreshMachineItems()
+{
+    std::vector<std::wstring>  labels;
+    int                        selected  = m_machineDropdown.GetSelectedIndex();
+    size_t                     i         = 0;
+    bool                       isRunning = false;
+    bool                       isEdited  = false;
+
+
+
+    for (i = 0; i < m_machines.size(); ++i)
+    {
+        isRunning = m_machines[i] == m_runningMachineId;
+        isEdited  = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isRunning, isEdited));
+    }
+
+    m_machineDropdown.SetItems    (labels);
+    m_machineDropdown.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeMachineListLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited)
+{
+    std::wstring  label = displayName;
+
+
+
+    if (isRunning && isEdited)
+    {
+        label += L" (running, unsaved)";
+    }
+    else if (isRunning)
+    {
+        label += L" (running)";
+    }
+    else if (isEdited)
+    {
+        label += L" (unsaved)";
+    }
+
+    return label;
 }
 
 
@@ -250,6 +389,9 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_sectionGap = sectionGap;
     m_scaler     = scaler;
 
+    // The running cards' infobar is above everything else on the page.
+    y = LayoutRunningNotice (x, y, rect.right);
+
     // Machine + CPU-speed selectors above the read-only spec block.
     m_machineLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_machineLabel.SetText (L"Machine:");
@@ -280,23 +422,6 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_acceleratorLabel.Layout (m_acceleratorLabel.GetBounds(), scaler);
     m_accelerator.Layout      (m_accelerator.GetBounds(), scaler);
 
-    // A //c's two serial ports, below that, on a machine that has them.
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
-    {
-        m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
-        m_serialLabels[i].SetVisible (m_showSerial);
-        m_serialDropdowns[i].SetVisible (m_showSerial);
-        m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
-        m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
-
-        if (m_showSerial)
-        {
-            m_serialLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-            m_serialDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
-            y += rowHeight + sectionGap;
-        }
-    }
-
     // A //c's memory expansion.
     m_memoryLabel.SetText       (L"Memory expansion:");
     m_memoryLabel.SetVisible    (m_showMemory);
@@ -314,7 +439,11 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
 
-    m_infoLabels[s_kCpuRow].SetText    (L"CPU:");
+    // CPU is a heading over the clock speed and memory rows. It has no value.
+    m_infoLabels[s_kCpuRow].SetText     (L"CPU");
+    m_infoLabels[s_kCpuRow].SetTextRole (DxuiTextRole::Heading);
+    m_infoValues[s_kCpuRow].SetVisible  (false);
+
     m_infoLabels[s_kClockRow].SetText  (L"Clock speed:");
     m_infoLabels[s_kMemoryRow].SetText (L"Memory:");
 
@@ -359,6 +488,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     {
         y += (int) m_memoryRowsInUse * rowHeight;
     }
+
+    y = LayoutRunningCards (x, y, rect.right - pad);
 
     treeRect.left = x;
     treeRect.top  = y + sectionGap;
@@ -407,12 +538,14 @@ void HardwarePage::SetState (SettingsPanelState * state)
 
 void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 {
+    m_popupHost = host;
+
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
 
-    for (DxuiComboBox & dropdown : m_serialDropdowns)
+    for (DxuiInfoTip & tip : m_runningTips)
     {
-        dropdown.SetPopupHost (host);
+        tip.SetPopupHost (host);
     }
 
     m_memoryDropdown.SetPopupHost (host);
@@ -525,26 +658,14 @@ void HardwarePage::Rebuild()
 
     if (state != nullptr)
     {
-        std::wstring  cpuDisplay;
-        size_t        rowsInUse  = 0;
-        size_t        i          = 0;
+        size_t  rowsInUse = 0;
+        size_t  i         = 0;
 
         // Machine + CPU-speed selectors.
         m_speed.SetItems              (MakeSpeedChoices (GetCpuClockHz()));
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
         m_machineDropdown.SetSelected (m_activeMachineIndex);
 
-        m_machineDropdown.SetSelect ([this] (int idx)
-        {
-            if (idx >= 0 && idx < (int) m_machines.size())
-            {
-                m_activeMachineIndex = idx;
-                if (m_onMachineSelected)
-                {
-                    m_onMachineSelected (m_machines[(size_t) idx]);
-                }
-            }
-        });
         m_speed.SetSelect ([state] (int idx) { state->SetSpeedMode ((SettingsSpeedMode) idx); });
 
         info    = &state->GetMachineInfo();
@@ -563,16 +684,9 @@ void HardwarePage::Rebuild()
             SetRect (m_baseRect, m_scaler);
         }
 
-        RebuildSerialPorts (*state);
+        RebuildRunningCards();
         RebuildMemory      (*state);
 
-        cpuDisplay = Widen (info->cpu);
-        if (! info->cpuManufacturer.empty())
-        {
-            cpuDisplay = Widen (info->cpuManufacturer) + L" " + cpuDisplay;
-        }
-
-        m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
         ShowClockSpeeds();
         m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
 
@@ -672,15 +786,9 @@ void HardwarePage::Rebuild()
 
             if (candidate == label)
             {
-                HRESULT       hr     = state->SetHardwareEnabled (i, checked);
-                std::wstring  notice = state->TakeNotice();
+                HRESULT  hr = state->SetHardwareEnabled (i, checked);
 
                 IGNORE_RETURN_VALUE (hr, S_OK);
-
-                if (!notice.empty() && m_onNotice)
-                {
-                    m_onNotice (notice);
-                }
 
                 return;
             }
@@ -962,51 +1070,6 @@ std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::RebuildSerialPorts
-//
-//  A change in whether the machine has serial ports moves every row below
-//  them, so the page is laid out again.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
-{
-    bool  show = state.HasSerialPorts();
-
-
-
-    for (int port = 1; port <= kSerialPortCount; port++)
-    {
-        std::vector<std::wstring>  labels;
-        int                        selected = 0;
-        size_t                     index    = (size_t) (port - 1);
-
-        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected);
-
-        m_serialDropdowns[index].SetItems    (labels);
-        m_serialDropdowns[index].SetSelected (selected);
-        m_serialDropdowns[index].SetSelect ([this, statePtr = &state, port, index] (int choice)
-        {
-            if (choice >= 0 && choice < (int) m_serialDevices[index].size())
-            {
-                statePtr->SetSerialPortDevice (port, m_serialDevices[index][(size_t) choice]);
-            }
-        });
-    }
-
-    if (show != m_showSerial)
-    {
-        m_showSerial = show;
-        SetRect (m_baseRect, m_scaler);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::RebuildMemory
 //
 //  The //c's memory expansion sizes, after None. A change in whether the
@@ -1053,48 +1116,22 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::BuildSerialChoices
+//  HardwarePage::SetRunningCardChanges
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected)
+void HardwarePage::SetRunningCardChanges (
+    const std::string                     & machineId,
+    const std::wstring                    & machineDisplayName,
+    const std::vector<MachineCardChange>  & changes)
 {
-    SerialPortDevice  tcp;
+    m_runningMachineId   = machineId;
+    m_runningNoticeText  = MakeRunningCardsNotice (machineDisplayName);
+    m_runningMachineName = machineDisplayName;
+    m_runningChanges     = changes;
 
-
-
-    outLabels.clear();
-    outDevices.clear();
-
-    tcp.kind    = SerialPortDevice::Kind::Tcp;
-    tcp.tcpPort = (uint16_t) (kSerialTcpBasePort + port);
-
-    //  The ImageWriter II is connected on the Printing tab, so it is listed
-    //  below, with any other device not offered, only while the port has it.
-    outDevices.push_back (std::string());
-    outDevices.push_back (SerialPortDevice::Format (tcp));
-
-    for (const std::wstring & comPort : comPorts)
-    {
-        SerialPortDevice  com;
-
-        com.kind    = SerialPortDevice::Kind::Com;
-        com.comPort = comPort;
-        outDevices.push_back (SerialPortDevice::Format (com));
-    }
-
-    if (std::find (outDevices.begin(), outDevices.end(), current) == outDevices.end())
-    {
-        outDevices.push_back (current);
-    }
-
-    for (const std::string & device : outDevices)
-    {
-        outLabels.push_back (DescribeSerialDevice (device));
-    }
-
-    outSelected = (int) (std::find (outDevices.begin(), outDevices.end(), current) - outDevices.begin());
+    RefreshMachineItems();
+    Rebuild();
 }
 
 
@@ -1103,40 +1140,232 @@ void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring>
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::DescribeSerialDevice
+//  HardwarePage::RebuildRunningCards
 //
-//  A device that does not parse is displayed verbatim.
+//  The infobar and rows are visible only while the page has the running
+//  machine. A machine with a Slots tab has its slots' running cards there,
+//  so only its ports have rows here. Past the last row, the rest of the
+//  changes aren't listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
+void HardwarePage::RebuildRunningCards()
 {
-    SerialPortDevice  parsed;
-    HRESULT           hr    = SerialPortDevice::Parse (device, parsed);
-    std::wstring      label = Widen (device);
+    constexpr const char *          kpszSlotPlace    = "Slot ";
+    bool                            isRunningMachine = m_state != nullptr && m_state->GetMachineName() == m_runningMachineId;
+    bool                            hasSlotsTab      = m_state != nullptr && !m_state->GetMachineInfo().supportsExternalDrive;
+    bool                            isNoticeShown    = isRunningMachine && !m_runningChanges.empty();
+    std::vector<MachineCardChange>  rows;
+    size_t                          rowsInUse        = 0;
+    size_t                          i                = 0;
 
 
 
-    if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Loopback)
+    for (const MachineCardChange & change : m_runningChanges)
     {
-        label = L"Not connected";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Printer)
-    {
-        label = L"ImageWriter II";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Tcp)
-    {
-        label = std::format (L"TCP port {} on this PC", parsed.tcpPort);
-    }
-    else if (SUCCEEDED (hr) && parsed.baud != SerialPortDevice::kDefaultBaud)
-    {
-        label = std::format (L"{} at {} baud", parsed.comPort, parsed.baud);
-    }
-    else if (SUCCEEDED (hr))
-    {
-        label = parsed.comPort;
+        if (isRunningMachine && !(hasSlotsTab && change.place.starts_with (kpszSlotPlace)))
+        {
+            rows.push_back (change);
+        }
     }
 
-    return label;
+    rowsInUse = std::min (rows.size(), kMaxRunningCardRows);
+
+    m_runningNotice.SetText    (m_runningNoticeText);
+    m_runningNotice.SetVisible (isNoticeShown);
+
+    for (i = 0; i < kMaxRunningCardRows; ++i)
+    {
+        m_runningRows[i].SetText    ((i < rowsInUse) ? MakeRunningCardLabel (rows[i]) : std::wstring());
+        m_runningRows[i].SetVisible (i < rowsInUse);
+        m_runningTips[i].SetText    ((i < rowsInUse) ? MakeRunningCardTip (rows[i], m_runningMachineName) : std::wstring());
+        m_runningTips[i].SetVisible (i < rowsInUse);
+    }
+
+    if (rowsInUse != m_runningRowsInUse || isNoticeShown != m_isRunningNoticeShown)
+    {
+        m_runningRowsInUse     = rowsInUse;
+        m_isRunningNoticeShown = isNoticeShown;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningNotice
+//
+//  The infobar is as tall as its wrapped text, with a section gap below it.
+//  Returns the y below the gap, or y when the infobar is hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningNotice (int x, int y, int right)
+{
+    int  noticeH = 0;
+
+
+
+    if (m_isRunningNoticeShown)
+    {
+        noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) (right - x), m_scaler));
+        m_runningNotice.SetRect (MakeRect (x, y, right - x, noticeH));
+        y += noticeH + m_sectionGap;
+    }
+
+    m_runningNotice.Layout (m_runningNotice.GetBounds(), m_scaler);
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::LayoutRunningCards
+//
+//  A row for each listed change, with an info tip just past the end of each
+//  row's text. Returns the y below them, or y when there are none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::LayoutRunningCards (int x, int y, int right)
+{
+    size_t  i = 0;
+
+
+
+    if (m_runningRowsInUse > 0)
+    {
+        y += m_sectionGap;
+    }
+
+    for (i = 0; i < m_runningRowsInUse; ++i)
+    {
+        m_runningRows[i].SetRect (MakeRect (x, y, right - x, m_rowHeight));
+        m_runningTips[i].SetRect (SettingsInfoTip::GetRect (m_runningRows[i], m_scaler, GetMeasuringRenderer()));
+        y += m_rowHeight;
+    }
+
+    for (DxuiLabel & row : m_runningRows)
+    {
+        row.Layout (row.GetBounds(), m_scaler);
+    }
+
+    for (DxuiInfoTip & tip : m_runningTips)
+    {
+        tip.Layout (tip.GetBounds(), m_scaler);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardsNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardsNotice (const std::wstring & machineDisplayName)
+{
+    return std::format (L"The {} is running with the slot configuration from its history. Changes take effect when it's power-cycled.",
+                        machineDisplayName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardLabel
+//
+//  The slot or port and its running card. A change lists the running card as
+//  saved and the one in settings as current.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardLabel (const MachineCardChange & change)
+{
+    return std::format (L"{}: {}", Widen (change.place), Widen (change.saved));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeRunningCardTip
+//
+//  The card in the saved history, then the one in settings that the next
+//  power cycle builds. A slot contains a card; a port has a device attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeRunningCardTip (
+    const MachineCardChange  & change,
+    const std::wstring       & machineDisplayName)
+{
+    constexpr const char *  kpszEmpty     = "Empty";
+    constexpr const char *  kpszPortPlace = "Port ";
+
+
+
+    bool          isPort        = change.place.starts_with (kpszPortPlace);
+    bool          isSavedEmpty  = change.saved == kpszEmpty;
+    bool          isFutureEmpty = change.current == kpszEmpty;
+    std::wstring  saved         = Widen (change.saved);
+    std::wstring  current       = Widen (change.current);
+    std::wstring  now;
+    std::wstring  next;
+
+
+
+    if (isPort)
+    {
+        now  = isSavedEmpty  ? std::wstring (L"Nothing is attached to this port")
+                             : std::format (L"{} is attached to this port", saved);
+        next = isFutureEmpty ? std::wstring (L"nothing will be attached to this port")
+                             : std::format (L"{} will be attached to this port", current);
+    }
+    else
+    {
+        now  = isSavedEmpty  ? std::wstring (L"This slot is empty")
+                             : std::format (L"This slot contains {}", saved);
+        next = isFutureEmpty ? std::wstring (L"this slot will be empty")
+                             : std::format (L"this slot will contain {}", current);
+    }
+
+    return std::format (L"{} in the history that loaded with this machine. When the {} is power-cycled, {}.",
+                        now,
+                        machineDisplayName,
+                        next);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetMeasuringRenderer
+//
+//  The popup host's renderer, which Layout measures a row's text with to
+//  place its info tip. Null before the host has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiTextRenderer * HardwarePage::GetMeasuringRenderer() const
+{
+    return (m_popupHost != nullptr) ? m_popupHost->GetTextRenderer() : nullptr;
 }

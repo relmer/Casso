@@ -24,6 +24,7 @@
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Devices/Disk/SectorFieldWriter.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"

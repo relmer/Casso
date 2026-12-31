@@ -48,6 +48,15 @@ public:
     static constexpr int         kDriveTrack    = 17;
     static constexpr Byte        kDriveSector   = 0;
 
+    //  The quarter track half a track past the drive track.
+    static constexpr int         kHalfTrack     = kDriveTrack * DiskImage::kQuarterTracksPerWholeTrack + DiskImage::kQuarterTracksPerWholeTrack / 2;
+
+    //  The quarter tracks of MakeFluxAndHalfTrackWoz: a flux track, and a half
+    //  track with cells on it and on the whole tracks beside it.
+    static constexpr int         kWozFluxQt     = 4;
+    static constexpr int         kWozHalfQt     = 18;
+
+    static vector<Byte>          MakeFluxAndHalfTrackWoz        (Byte fill);
     static vector<Byte>          MakeThirteenSectorBytes        ();
     static vector<Byte>          MakeSixteenSectorBytes         ();
     static void                  AssertThirteenSectorDiskReads  (const DiskImage & img, const vector<Byte> & expected);
@@ -92,6 +101,13 @@ public:
                                                                  std::span<const Byte>          bytes,
                                                                  size_t                         nibbleCount = SIZE_MAX);
 
+    //  The rest of a sector whose first `firstNibble` nibbles are written.
+    static void                  LatchRestOfSector              (Disk2NibbleEngine           &  drive,
+                                                                 const GuestWrite            &  write,
+                                                                 std::span<const Byte>          bytes,
+                                                                 size_t                         firstNibble);
+    static void                  StartWrite                     (Disk2NibbleEngine & drive, DiskImage & img, int quarterTrack);
+    static void                  AssertSameTracks               (const DiskImage & expected, const DiskImage & actual);
     static bool                  HasSequence                    (const vector<Byte> & nibbles, std::span<const Byte> sequence);
     static void                  CheckNextSectorAfterGuestWrite (const TrackCodec            &  codec,
                                                                  const vector<Byte>          &  file,
@@ -99,6 +115,28 @@ public:
                                                                  size_t                         sectorsPerTrack,
                                                                  bool                           isOneMount,
                                                                  int                            slotsPerTrack = 1);
+    static void                  CheckTracksBesideHalfTrack     (const TrackCodec            &  codec,
+                                                                 const vector<Byte>          &  file,
+                                                                 const GuestWrite            &  write,
+                                                                 size_t                         sectorsPerTrack,
+                                                                 int                            slotsPerTrack = 1);
+    static void                  CheckHalfTrackBesideWholeTrack (const TrackCodec            &  codec,
+                                                                 const vector<Byte>          &  file,
+                                                                 const GuestWrite            &  write,
+                                                                 int                            slotsPerTrack = 1);
+    static void                  WriteAtQuarterTrack            (DiskImage                   &  img,
+                                                                 int                            quarterTrack,
+                                                                 size_t                         startCell,
+                                                                 const GuestWrite            &  write,
+                                                                 std::span<const Byte>          bytes);
+    static size_t                GetWriteLength                 (const GuestWrite & write, std::span<const Byte> bytes);
+    static size_t                AssertLosesOnlyWhatIsErased    (const DiskImage             &  before,
+                                                                 DiskImage                   &  mounted,
+                                                                 const DiskImage             *  reloaded,
+                                                                 int                            quarterTrack,
+                                                                 size_t                         first,
+                                                                 size_t                         count,
+                                                                 const std::wstring          &  label);
     static std::map<Byte, vector<Byte>>  ReadTrackSectors       (const DiskImage & img, int track);
 
 private:
@@ -107,4 +145,24 @@ private:
     static vector<Byte>                  MakeDataField      (DiskFieldKind kind, std::span<const Byte> bytes);
     static void                          WriteGuestNibble   (DiskImage & img, int track, size_t & bitPos, Byte nibble, int cells);
     static vector<Byte>                  ReadFromDrive      (Disk2NibbleEngine & drive, size_t cells);
+    static vector<Byte>                  GetFieldBytes      (const DiskImage & img, int track, const LocatedField & field);
+
+    //  Whether a field has a cell in the `count` cells from `first`.
+    static bool                          IsFieldInStretch   (const LocatedField & field, size_t first, size_t count, size_t trackBits);
+
+    //  The sectors with no cell in that stretch.
+    static std::map<Byte, vector<Byte>>  GetSectorsOutside  (const std::map<Byte, vector<Byte>>  &  sectors,
+                                                             const vector<LocatedField>          &  fields,
+                                                             size_t                                 first,
+                                                             size_t                                 count,
+                                                             size_t                                 trackBits);
+
+    //  Reads a turn at a quarter track in a drive, and returns the given sectors
+    //  that are in it. The bytes to find are those in `before`.
+    static std::map<Byte, vector<Byte>>  ReadSectorsInDrive (DiskImage                           &  img,
+                                                             int                                    quarterTrack,
+                                                             const DiskImage                     &  before,
+                                                             int                                    track,
+                                                             const vector<LocatedField>          &  fields,
+                                                             const std::map<Byte, vector<Byte>>  &  expected);
 };

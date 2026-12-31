@@ -2,6 +2,7 @@
 #include "GuestSession.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -90,7 +91,7 @@ public:
     }
 
 
-    Byte PatternComplement (size_t index)
+    static Byte PatternComplement (size_t index)
     {
         return static_cast<Byte> (~static_cast<Byte> (index & 0xFF));
     }
@@ -140,18 +141,11 @@ public:
     // checksums and the ROM is still spinning).
     HRESULT RunUntilBootLoaderRuns (MachineHost & machine)
     {
-        char              path[MAX_PATH]  = {};
-        DWORD             pl              = GetTempPathA (MAX_PATH, path);
-        FILE            * fp              = nullptr;
-        const uint64_t    kBudget         = kSectorReadCycles;
-        uint64_t          cyc             = 0;
-        bool              ranBootLoader   = false;
-        uint64_t          pcVisits[0x100] = {};
-        if (pl > 0 && pl < MAX_PATH - 32)
-        {
-            strcat_s (path, "bootrom-trace.log");
-            (void) fopen_s (&fp, path, "w");
-        }
+        const uint64_t  kBudget       = kSectorReadCycles;
+        uint64_t        cyc           = 0;
+        bool            ranBootLoader = false;
+
+
 
         // Single-step the CPU and Disk II in lockstep so we can trap
         // PC the very first instruction it lands in $0800-$BFFF (the
@@ -161,19 +155,10 @@ public:
         // boot ROM JMPs into the bootstrap only when every checksum
         // gate passes -- that PC transition IS our success signal.
 
-        // Count visits to each instruction in the slot-6 boot ROM so a
-        // failing test can show which checkpoint(s) the firmware spent
-        // its time in. Indexed by (pc - 0xC600); array of 256 zeros.
-
         while (cyc < kBudget)
         {
             Word      pc     = machine.GetCpu()->GetPC();
             uint32_t  cycles = 0;
-
-            if (pc >= 0xC600 && pc < 0xC700)
-            {
-                pcVisits[pc - 0xC600]++;
-            }
 
             if (pc >= 0x0800 && pc < 0xC000)
             {
@@ -190,57 +175,6 @@ public:
             }
 
             cyc += cycles;
-
-            if (fp != nullptr && (cyc & 0x7FFF) < cycles)
-            {
-                fprintf (fp,
-                    "cyc=%llu PC=$%04X X=$%02X A=$%02X bp=%zu trk=%d latch=$%02X\n",
-                    (unsigned long long) cyc, pc,
-                    machine.GetCpu()->GetX(), machine.GetCpu()->GetA(),
-                    machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition(),
-                    machine.GetRefs().diskController->GetCurrentTrack(),
-                    machine.GetRefs().diskController->GetEngine (kDrive1).PeekReadLatch());
-            }
-        }
-
-        if (fp != nullptr)
-        {
-            // After the run, dump the top-10 hottest boot-ROM PCs so
-            // the test failure tells us *where* the firmware was
-            // spinning. The address-field prologue search lives at
-            // $C65A..$C679; the V/T/S decode at $C679..$C681; the
-            // data-field prologue search at $C681..$C6BC; the
-            // data-field decode at $C6BC..$C6F8.
-            int    idxs[10] = {};
-            for (int slot = 0; slot < 10; slot++)
-            {
-                int      bestIdx = -1;
-                uint64_t bestCnt = 0;
-                for (int j = 0; j < 0x100; j++)
-                {
-                    bool taken = false;
-                    for (int k = 0; k < slot; k++)
-                    {
-                        if (idxs[k] == j) { taken = true; break; }
-                    }
-
-                    if (!taken && pcVisits[j] > bestCnt)
-                    {
-                        bestCnt = pcVisits[j];
-                        bestIdx = j;
-                    }
-                }
-
-                idxs[slot] = bestIdx;
-                if (bestIdx >= 0)
-                {
-                    fprintf (fp, "PC $%04X visited %llu times\n",
-                             0xC600 + bestIdx,
-                             (unsigned long long) pcVisits[bestIdx]);
-                }
-            }
-
-            fclose (fp);
         }
 
         return ranBootLoader ? S_OK : E_FAIL;
@@ -267,8 +201,8 @@ public:
                 L"field, V/T/S, and data-field checksums all matched -- so "
                 L"this means Casso's nibblized output is failing the spec-"
                 L"conformance check the real Apple Disk2.rom firmware "
-                L"applies. See %%TEMP%%\\bootrom-trace.log for PC trace.",
-                patternName, (unsigned long long) kSectorReadCycles);
+                L"applies. PC=$%04X.",
+                patternName, (unsigned long long) kSectorReadCycles, machine.GetCpu()->GetPC());
             Assert::Fail (msg);
         }
     }
@@ -298,21 +232,20 @@ public:
         AssertBootRomReadsSector0 (PatternIdentity, L"identity (i)");
     }
 
+    //  KNOWN ISSUE, so the test is ignored and reports as skipped: the
+    //  synthetic ~i pattern exposes a polling-cadence sensitivity in the boot
+    //  ROM's data-field decode loop that does not surface on real disks.
+    //  DiskReadbackTests::ReadComplementPatternSector_FromCustomDsk round-trips
+    //  this pattern through direct bus reads, and Identity and Mixed both boot.
+    //  Remove the attribute once the engine matches the Disk II's data-window
+    //  timing closely enough for ~i to boot as well.
+    BEGIN_TEST_METHOD_ATTRIBUTE (BootRom_LoadsSector0_ComplementPattern)
+        TEST_IGNORE()
+    END_TEST_METHOD_ATTRIBUTE()
+
     TEST_METHOD (BootRom_LoadsSector0_ComplementPattern)
     {
-        // KNOWN ISSUE: this synthetic ~i pattern exposes a polling-
-        // cadence sensitivity in the boot ROM's data-field decode loop
-        // that doesn't surface on real disks. The pipeline correctness
-        // is verified independently by
-        // DiskReadbackTests::ReadComplementPatternSector_FromCustomDsk,
-        // which round-trips this exact pattern via direct bus reads.
-        // Identity and Mixed patterns both pass through the boot ROM,
-        // so this is not a blocker for booting real images. Re-enable
-        // once the engine matches the real Disk II's data-window timing
-        // closely enough for ~i to also boot.
-        Logger::WriteMessage ("SKIPPED: complement pattern -- known boot-ROM "
-                              "polling-cadence sensitivity, pipeline "
-                              "correctness covered by DiskReadbackTests.\n");
+        AssertBootRomReadsSector0 (PatternComplement, L"complement (~i)");
     }
 
     TEST_METHOD (BootRom_LoadsSector0_MixedPattern)

@@ -82,7 +82,7 @@ static const Step  s_kGeneralSteps[] =
 static const Step  s_kDiskImageSteps[] =
 {
     { ExplorerArea::None, L"Inside a disk image",
-      L"The list has the disk's files with their Apple types, sizes, and load addresses. A folder on a ProDOS disk opens like any "
+      L"The list shows the disk's files with their Apple types, sizes, and load addresses. A folder on a ProDOS disk opens like any "
       L"folder.\n\n"
       L"Click Back, or a part of the address bar, to go back out of the disk." },
 

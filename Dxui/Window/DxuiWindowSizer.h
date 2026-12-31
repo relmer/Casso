@@ -26,6 +26,7 @@ public:
     virtual DxuiHwndSource *  GetSizerSource       () const                      = 0;
     virtual bool              GetMaxClientSizePx   (SIZE & outSizePx) const      = 0;
     virtual bool              GetMaxTrackSizePx    (SIZE & outSizePx) const      = 0;
+    virtual void              NotifyWindowPlaced   ()                            = 0;
 
     //  The smallest client size at which nothing is clipped, beyond the fixed
     //  minimum; false when the fixed minimum is enough.
@@ -40,7 +41,9 @@ public:
 //
 //  DxuiWindowSizer
 //
-//  The window's size limits and its fit to its content.
+//  The window's size limits, its fit to its content, and when a change of
+//  its position or size is a placement: a change outside the OS drag loop
+//  is one, and inside it only the end of the loop is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,13 +65,19 @@ public:
     void  SetMinSizeDip   (const SIZE & sizeDip) { m_minSizeDip = sizeDip; }
 
     void  ResizeToMaxSize (MaxSizeMode mode);
+    SIZE  AddFrameSizePx  (const SIZE & clientPx) const;
     bool  GetMinMax       (MINMAXINFO & info) const;
 
     //  Widens or heightens the window to the content's minimum client size
     //  when it is smaller, within its monitor's work area.
     void  GrowToMinSize   ();
 
+    void  BeginSizeMove   ()       { m_inSizeMove = true; }
+    void  EndSizeMove     ()       { m_inSizeMove = false; m_host.NotifyWindowPlaced(); }
+    void  NoteGeometry    () const { if (!m_inSizeMove) { m_host.NotifyWindowPlaced(); } }
+
 private:
     IDxuiWindowSizerHost  & m_host;
     SIZE                    m_minSizeDip = { 0, 0 };
+    bool                    m_inSizeMove = false;   // between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE
 };

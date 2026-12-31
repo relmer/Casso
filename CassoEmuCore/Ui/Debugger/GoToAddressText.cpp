@@ -1,0 +1,100 @@
+#include "Pch.h"
+
+#include "Ui/Debugger/GoToAddressText.h"
+#include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "Core/TextEncoding.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GoToAddressText::TryParseGoTo
+//
+//  PC, a symbol in any case, or a hex address with or without a $. FADD is
+//  the symbol while a table that is on has it, and $FADD is the number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GoToAddressText::TryParseGoTo (const std::wstring & text, const DebuggerViewSnapshot * snapshot, Word & outAddress)
+{
+    std::string             typed    = TextEncoding::WideToNarrow (text);
+    std::string             digits;
+    uint32_t                value    = 0;
+    std::from_chars_result  parsed;
+    std::optional<Word>     symbol;
+    bool                    isMarked = false;
+    bool                    isHex    = false;
+
+
+
+    typed.erase (0, typed.find_first_not_of (" \t"));
+    typed.erase (typed.find_last_not_of (" \t") + 1);
+    isMarked = typed.starts_with ('$');
+    digits   = isMarked ? typed.substr (1) : typed;
+
+    if (!digits.empty() && digits.size() <= 4)
+    {
+        parsed = std::from_chars (digits.data(), digits.data() + digits.size(), value, 16);
+        isHex  = parsed.ec == std::errc() && parsed.ptr == digits.data() + digits.size();
+    }
+
+    if (snapshot != nullptr && _stricmp (typed.c_str(), "PC") == 0)
+    {
+        outAddress = snapshot->pc;
+        return true;
+    }
+
+    symbol = isMarked ? std::nullopt : FindSymbol (typed, snapshot);
+
+    if (!symbol.has_value() && !isHex)
+    {
+        return false;
+    }
+
+    outAddress = symbol.value_or ((Word) value);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GoToAddressText::FindSymbol
+//
+//  A symbol's address, ignoring case. A word that is also a hex number is a
+//  symbol only while its table is on, as in the console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> GoToAddressText::FindSymbol (const std::string & name, const DebuggerViewSnapshot * snapshot)
+{
+    bool  isHex = !name.empty() && name.size() <= 4 && name.find_first_not_of ("0123456789ABCDEFabcdef") == std::string::npos;
+
+
+
+    if (snapshot == nullptr || snapshot->symbols == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    for (const SymbolInfo & symbol : snapshot->symbols->symbols)
+    {
+        bool  isOff = std::ranges::any_of (snapshot->symbols->tables, [&symbol] (const DebuggerViewSnapshot::SymbolTableRow & table)
+        {
+            return table.id == symbol.table && !table.enabled;
+        });
+
+
+
+        if (_stricmp (symbol.name.c_str(), name.c_str()) == 0 && !(isHex && isOff))
+        {
+            return symbol.address;
+        }
+    }
+
+    return std::nullopt;
+}

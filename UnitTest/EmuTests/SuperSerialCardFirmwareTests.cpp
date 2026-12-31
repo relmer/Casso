@@ -226,7 +226,7 @@ private:
 
         while (recorder.text.find (line) == std::string::npos && spent < SscMachine::kMostCycles)
         {
-            spent += rig.machine.RunCycles (SscMachine::kStepCycles);
+            spent += rig.machine.GetRunner().RunCycles (SscMachine::kStepCycles);
         }
 
         Assert::IsTrue (recorder.text.find (line) != std::string::npos, rig.Widen ("the listing is sent: " + recorder.text + " | " + rig.Screen()).c_str());

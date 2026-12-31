@@ -521,20 +521,3 @@ void ExplorerPickerHost::CloseWindow (CassoExplorerWindow & window)
         End();
     }
 }
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerPickerHost::ExitAll
-//
-//  Windows is signing out: the picker ends with nothing confirmed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExplorerPickerHost::ExitAll()
-{
-    End();
-}

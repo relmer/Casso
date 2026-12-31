@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Update/ReleaseInfo.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

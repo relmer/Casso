@@ -35,6 +35,9 @@ struct TableRow
     int                   severity     = -1;     // a finding's FindingSeverity
     bool                  isDifferent  = false;  // while comparing, the two images' values differ
     uint32_t              badCells     = 0;      // a bit for each cell drawn in the error color
+    int                   treeDepth    = -1;     // a tree's row: its depth, and its first cell's chevron
+    bool                  isExpandable = false;
+    bool                  isExpanded   = false;
 };
 
 

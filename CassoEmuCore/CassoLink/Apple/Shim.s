@@ -601,19 +601,27 @@ pdtab:  .byte 1, 10, 100
 
 
 ; getenv: an envelope, skipping bytes until a start byte. A is the command,
-; and the carry is set when the envelope's check fails.
+; and the carry is set when the envelope's check fails. A 6551 drops a byte that
+; comes before the last one is read. After a packet sent while the shim draws,
+; the first byte read is that packet's start byte, and the next is the start of
+; a new packet. No packet for the shim is $C1 bytes long, so a second start byte
+; is always the start of a packet.
 
 getenv: jsr getb
         cmp #$C1
         bne getenv
-        ldx #3
-genext: sta envchk
-        jsr getb                ; length low, length high, command
-        sta envcmd
-        eor envchk
-        dex
-        bne genext
         sta envchk
+gestart: jsr getb               ; length low
+        cmp #$C1
+        beq gestart
+        ldx #2
+        bne gehave              ; always
+genext: jsr getb                ; length high, command
+gehave: sta envcmd
+        eor envchk
+        sta envchk
+        dex
+        bpl genext
         jsr getb                ; check
         cmp envchk
         clc

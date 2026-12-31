@@ -134,7 +134,7 @@ private:
         //  program in reply. A frame with no byte after it is its end.
         for (int step = 0; step < kMaxSteps && (total == 0 || got > 0); step++)
         {
-            machine.RunCycles (SteppedByteStream::kStepCycles);
+            machine.GetRunner().RunCycles (SteppedByteStream::kStepCycles);
             AssertSucceeded (pcEnd->Read (ready, sizeof (ready), 0, got));
             total += got;
         }

@@ -12,6 +12,7 @@
 
 #include "Devices/Disk/PreservedCopy.h"
 #include "Core/TextEncoding.h"
+#include "Config/GlobalUserPrefs.h"
 
 
 
@@ -841,6 +842,34 @@ int UserConfigStore::FindSlotByNumber (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UserConfigStore::IsSlotCard
+//
+//  Whether a slot entry has a card: a device, a ROM, or both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UserConfigStore::IsSlotCard (const JsonValue & entry)
+{
+    std::string  device;
+    std::string  rom;
+
+
+
+    if (entry.GetType() != JsonType::Object)
+    {
+        return false;
+    }
+
+    return (TryGetStringField (entry, "device", device) && !device.empty()) ||
+           (TryGetStringField (entry, "rom",    rom)    && !rom.empty());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UserConfigStore::IsSameCard
 //
 //  Whether the shipped entry at `defIdx` is for the same card as `entry`:
@@ -1036,9 +1065,17 @@ JsonValue UserConfigStore::MergeHardwareArray (
                                                                userSwitches,
                                                                userNetwork));
             }
-            else if (slotArray)
+            else if (slotArray && IsSlotCard (userEntry))
             {
                 merged.emplace_back (userEntry);
+            }
+            else if (slotArray)
+            {
+                //  Settings for the shipped card that specify no card,
+                //  such as a list of ports added in a text editor.
+                enabled = true;
+                (void) TryGetBoolField (defEntry, "enabled", enabled);
+                merged.emplace_back (BuildObjectWithOverrides (defEntry, enabled, userPorts, userSwitches, userNetwork));
             }
             else
             {
@@ -1065,24 +1102,17 @@ JsonValue UserConfigStore::MergeHardwareArray (
     //  cannot be added to it by editing a file, which is exactly how a //c
     //  came to have an original keyboard.
     //
+    //  A slot entry with no card of its own, such as an enablement for a card
+    //  the shipped config no longer has, is dropped: it has no device or ROM,
+    //  and the machine would fail to load.
+    //
     if (slotArray)
     {
         for (size_t i = 0; i < userArr.GetArraySize(); ++i)
         {
-            const JsonValue &  entry  = userArr.GetArrayElement (i);
-            std::string        device;
-            std::string        rom;
-
-            // An entry without a device or ROM was saved as changes to a
-            // shipped card that the machine no longer ships, such as the //e's
-            // old slot 7 SCSI card. Without the card it fails to load.
-            bool               isCard = entry.GetType() == JsonType::Object &&
-                                        (TryGetStringField (entry, "device", device) ||
-                                         TryGetStringField (entry, "rom", rom));
-
-            if (!userMatched[i] && isCard)
+            if (!userMatched[i] && IsSlotCard (userArr.GetArrayElement (i)))
             {
-                merged.emplace_back (entry);
+                merged.emplace_back (userArr.GetArrayElement (i));
             }
         }
     }
@@ -1423,17 +1453,44 @@ HRESULT UserConfigStore::LoadAll (
     IFileSystem      & fs,
     LoadReport       & outReport)
 {
-    HRESULT          hr         = S_OK;
-    HRESULT          hrPreserve = S_OK;
-    std::wstring     path       = GetUserPrefsFilePath();
-    std::string      text;
-    JsonValue        root;
-    JsonParseError   err;
-    bool             hasText    = false;
+    std::lock_guard<std::mutex>  guard (m_lock);
 
 
 
-    m_prefs = &prefs;
+    return LoadAllLocked (prefs, fs, outReport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::LoadAllLocked
+//
+//  LoadAll's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::LoadAllLocked (
+    GlobalUserPrefs  & prefs,
+    IFileSystem      & fs,
+    LoadReport       & outReport)
+{
+    HRESULT         hr         = S_OK;
+    HRESULT         hrPreserve = S_OK;
+    std::wstring    path       = GetUserPrefsFilePath();
+    std::string     text;
+    JsonValue       root;
+    JsonParseError  err;
+    bool            hasText    = false;
+
+
+
+    //  Only this thread reads the prefs. A save from another thread writes
+    //  the global section on disk back verbatim (GetPrefsForCaller).
+    m_prefs      = &prefs;
+    m_prefsOwner = std::this_thread::get_id();
     m_machinePrefs.clear();
     m_savedMachines.clear();
     m_hasReadFile = false;
@@ -1524,6 +1581,11 @@ Error:
     {
         m_savedGlobal = GlobalUserPrefs {}.ToJson();
         m_savedMachines.clear();
+    }
+
+    if (m_isTemporary && !m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Start (prefs);
     }
 
     return hr;
@@ -1654,7 +1716,12 @@ HRESULT UserConfigStore::SaveAll (
     const GlobalUserPrefs & prefs,
     IFileSystem           & fs) const
 {
-    return SaveCombinedJson (&prefs, fs, nullptr);
+    std::lock_guard<std::mutex>  guard  (m_lock);
+    GlobalUserPrefs              merged = GetPrefsToWrite (prefs);
+
+
+
+    return SaveCombinedJson (&merged, fs, nullptr);
 }
 
 
@@ -1669,12 +1736,19 @@ HRESULT UserConfigStore::SaveAll (
 //  global section can write here. With no file yet, the load runs any legacy
 //  migration first, since the file written here would otherwise prevent it.
 //
+//  m_lock is locked before the file, as in every other save. In the opposite
+//  order, two threads could each wait for the other's lock.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT UserConfigStore::SaveUpdateFields (
     const GlobalUserPrefs & prefs,
     IFileSystem           & fs)
 {
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
     return fs.RunLocked (GetUserPrefsFilePath(), [&] ()
     {
         HRESULT          hr      = S_OK;
@@ -1690,13 +1764,13 @@ HRESULT UserConfigStore::SaveUpdateFields (
         }
         else
         {
-            hr      = LoadAll (stored, fs, report);
+            hr      = LoadAllLocked (stored, fs, report);
             m_prefs = nullptr;
         }
 
         CHR (hr);
 
-        stored.CopyUpdateFieldsFrom (prefs);
+        stored.CopyUpdateFieldsFrom (GetPrefsToWrite (prefs));
 
         hr = SaveCombinedJson (&stored, fs, nullptr, GlobalWrite::Whole);
         CHR (hr);
@@ -1750,22 +1824,139 @@ HRESULT UserConfigStore::Load (
     IFileSystem        & fs,
     JsonValue          & outMerged) const
 {
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return LoadLocked (machineName, defaultJson, fs, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::LoadLocked
+//
+//  Load's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::LoadLocked (
+    const std::string  & machineName,
+    const JsonValue    & defaultJson,
+    IFileSystem        & fs,
+    JsonValue          & outMerged) const
+{
+    return LoadMerged (machineName, defaultJson, fs, nullptr, false, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::ResolveCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::ResolveCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const std::vector<bool>  & takeStock,
+    IFileSystem              & fs,
+    JsonValue                & outMerged) const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return LoadMerged (machineName, defaultJson, fs, &takeStock, true, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::PreviewCards
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::PreviewCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const std::vector<bool>  & takeStock,
+    IFileSystem              & fs,
+    JsonValue                & outMerged) const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return LoadMerged (machineName, defaultJson, fs, &takeStock, false, outMerged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetCardConflicts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<MachineCardConflict> UserConfigStore::GetCardConflicts (const std::string & machineName) const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+    auto                         found = m_cardConflicts.find (machineName);
+
+
+
+    return found != m_cardConflicts.end() ? found->second : std::vector<MachineCardConflict>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::LoadMerged
+//
+//  Load, and ResolveCards or PreviewCards when takeStock isn't null, for a
+//  caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::LoadMerged (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    IFileSystem              & fs,
+    const std::vector<bool>  * takeStock,
+    bool                       isSaving,
+    JsonValue                & outMerged) const
+{
     HRESULT              hr            = S_OK;
     std::string          userContent;
-    std::string          migrated;
     JsonValue            userJson;
-    JsonValue            canonicalJson;
+    JsonValue            baseCards;
+    const JsonValue    * savedBase     = nullptr;
     JsonParseError       parseErr;
-    JsonWriter::Options  opts;
     int                  defaultVer    = 0;
     int                  userVer       = 0;
     bool                 fNeedMigrate  = false;
-    bool                 fRewritten    = false;
     bool                 fHasLegacyKey = false;
     bool                 hasUserPrefs  = false;
     auto                 found         = m_machinePrefs.find (machineName);
 
 
+
+    m_cardConflicts.erase (machineName);
 
     if (found == m_machinePrefs.end() && !m_hasReadFile && fs.Exists (GetUserPrefsFilePath()))
     {
@@ -1821,51 +2012,102 @@ HRESULT UserConfigStore::Load (
 
     if (fNeedMigrate)
     {
-        opts.fPretty = true;
-        hr = JsonWriter::Write (userJson, opts, userContent);
+        hr = MigrateMachinePrefs (machineName, defaultJson, fs, userJson);
         CHR (hr);
+    }
 
-        migrated = userContent;
+    savedBase = FindObjectValue (userJson, kpszStockCardsKey);
 
-        // The default's port list is the template the external-drive fold
-        // materializes: a user array replaces the default's wholesale, so a
-        // delta naming one port would leave the machine with one connector.
-        {
-            const JsonValue *  defaultPorts = nullptr;
-
-            if (!defaultJson.HasArray ("ports", defaultPorts))
-            {
-                defaultPorts = nullptr;
-            }
-
-            // Whether anything actually moved does not change what happens
-            // next -- the canonicalize/save below is idempotent either way.
-            hr = MachineConfigUpgrade::MigrateUserConfig (
-                     userContent, defaultPorts, migrated, fRewritten);
-        }
-
-        if (FAILED (hr))
-        {
-            migrated = userContent;
-            hr = S_OK;
-        }
-
-        hr = JsonParser::Parse (migrated, userJson, parseErr);
-        CHR (hr);
-
-        canonicalJson = CanonicalizeVersionStamp (userJson, defaultVer);
-        m_machinePrefs[machineName] = canonicalJson;
-        userJson = canonicalJson;
-
-        // Non-fatal, as the banner above says: the canonicalize-and-save is
-        // idempotent, so a write that could not land settles on the next run.
-        // Failing here instead would turn an unreadable prefs file into a
-        // failed machine load, which EmulatorShell answers with an assert.
-        hr = SaveCombinedJson (m_prefs, fs, nullptr);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+    if (savedBase != nullptr)
+    {
+        baseCards = *savedBase;
+        userJson  = RemoveKey (userJson, kpszStockCardsKey);
     }
 
     outMerged = MergeJson (defaultJson, userJson);
+
+    if (baseCards.GetType() == JsonType::Object)
+    {
+        hr = MergeStockCards (machineName, defaultJson, userJson, baseCards, fs, takeStock, isSaving, outMerged);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::MigrateMachinePrefs
+//
+//  Upgrades a machine's out-of-date delta to the shipped schema, caches it
+//  with the default's version stamp and saves, for a caller that has m_lock.
+//  inOutUserJson is the delta, and becomes the migrated one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::MigrateMachinePrefs (
+    const std::string  & machineName,
+    const JsonValue    & defaultJson,
+    IFileSystem        & fs,
+    JsonValue          & inOutUserJson) const
+{
+    HRESULT              hr         = S_OK;
+    std::string          userContent;
+    std::string          migrated;
+    JsonValue            canonicalJson;
+    JsonParseError       parseErr;
+    JsonWriter::Options  opts;
+    bool                 fRewritten = false;
+
+
+
+    opts.fPretty = true;
+    hr = JsonWriter::Write (inOutUserJson, opts, userContent);
+    CHR (hr);
+
+    migrated = userContent;
+
+    // The default's port list is the template the external-drive fold
+    // materializes: a user array replaces the default's wholesale, so a
+    // delta naming one port would leave the machine with one connector.
+    {
+        const JsonValue *  defaultPorts = nullptr;
+
+        if (!defaultJson.HasArray ("ports", defaultPorts))
+        {
+            defaultPorts = nullptr;
+        }
+
+        // Whether anything actually moved does not change what happens
+        // next -- the canonicalize/save below is idempotent either way.
+        hr = MachineConfigUpgrade::MigrateUserConfig (
+                 userContent, defaultPorts, migrated, fRewritten);
+    }
+
+    if (FAILED (hr))
+    {
+        migrated = userContent;
+        hr = S_OK;
+    }
+
+    hr = JsonParser::Parse (migrated, inOutUserJson, parseErr);
+    CHR (hr);
+
+    canonicalJson = CanonicalizeVersionStamp (inOutUserJson, ExtractVersion (defaultJson));
+    m_machinePrefs[machineName] = canonicalJson;
+    inOutUserJson = canonicalJson;
+
+    // Non-fatal, per Load's banner: the canonicalize-and-save is
+    // idempotent, so a write that could not land settles on the next run.
+    // Failing here instead would turn an unreadable prefs file into a
+    // failed machine load, which EmulatorShell answers with an assert.
+    hr = SaveWithGlobalPrefs (fs, nullptr);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return hr;
@@ -1887,6 +2129,31 @@ HRESULT UserConfigStore::SaveDelta (
     const JsonValue    & defaultJson,
     IFileSystem        & fs) const
 {
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return SaveDeltaLocked (machineName, currentJson, defaultJson, fs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SaveDeltaLocked
+//
+//  SaveDelta's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::SaveDeltaLocked (
+    const std::string  & machineName,
+    const JsonValue    & currentJson,
+    const JsonValue    & defaultJson,
+    IFileSystem        & fs) const
+{
     HRESULT      hr       = S_OK;
     JsonValue    delta;
     JsonValue    saved;
@@ -1902,10 +2169,12 @@ HRESULT UserConfigStore::SaveDelta (
         saved = found->second;
     }
 
-    delta = DiffJson (currentJson, defaultJson);
+    KeepBeforeTemporary (machineName);
+
+    delta = AddStockCards (DiffJson (currentJson, defaultJson), defaultJson);
     m_machinePrefs[machineName] = delta;
 
-    hr = SaveCombinedJson (m_prefs, fs, nullptr);
+    hr = SaveWithGlobalPrefs (fs, nullptr);
     CHR (hr);
 
 Error:
@@ -1926,6 +2195,178 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::MergeStockCards
+//
+//  When the stock cards differ from the ones the user's changes were made
+//  from, ioMerged gets the cards MachineCards::Merge returns. Without
+//  takeStock they are saved when there are no conflicts; otherwise
+//  GetCardConflicts returns the conflicts and the settings stay as they were.
+//  With takeStock, which has the user's picks, they are saved when isSaving
+//  is true.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::MergeStockCards (
+    const std::string        & machineName,
+    const JsonValue          & defaultJson,
+    const JsonValue          & userJson,
+    const JsonValue          & baseCards,
+    IFileSystem              & fs,
+    const std::vector<bool>  * takeStock,
+    bool                       isSaving,
+    JsonValue                & ioMerged) const
+{
+    HRESULT                           hr         = S_OK;
+    HRESULT                           hrSave     = S_OK;
+    std::string                       baseText   = JsonWriter::Write (baseCards);
+    std::string                       stockText  = JsonWriter::Write (GetCards (defaultJson));
+    JsonValue                         baseRoot   = defaultJson;
+    std::string                       merged;
+    std::vector<MachineCardConflict>  conflicts;
+    bool                              hasPicks   = takeStock != nullptr;
+
+
+
+    BAIL_OUT_IF (baseText == stockText, S_OK);
+
+    hr = MachineCards::Splice (baseText, baseRoot);
+    CHR (hr);
+
+    hr = MachineCards::Merge (baseText,
+                              stockText,
+                              JsonWriter::Write (GetCards (MergeJson (baseRoot, userJson))),
+                              takeStock != nullptr ? *takeStock : std::vector<bool>(),
+                              merged,
+                              conflicts);
+    CHR (hr);
+
+    hr = MachineCards::Splice (merged, ioMerged);
+    CHR (hr);
+
+    if (!hasPicks)
+    {
+        isSaving = conflicts.empty();
+    }
+
+    if (!hasPicks && !isSaving)
+    {
+        m_cardConflicts[machineName] = conflicts;
+    }
+
+    BAIL_OUT_IF (!isSaving, S_OK);
+
+    m_machinePrefs[machineName] = AddStockCards (DiffJson (ioMerged, defaultJson), defaultJson);
+
+    // As with a migration, a write that didn't land is made again by the next
+    // load.
+    hrSave = SaveWithGlobalPrefs (fs, nullptr);
+    IGNORE_RETURN_VALUE (hrSave, S_OK);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetCards
+//
+//  The languageCard, slots and ports keys of a machine config, those it has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::GetCards (const JsonValue & root)
+{
+    std::vector<std::pair<std::string, JsonValue>>  cards;
+
+
+
+    if (root.GetType() == JsonType::Object)
+    {
+        for (const auto & [key, value] : root.GetObjectEntries())
+        {
+            if (key == kpszLanguageCardKey || key == MachineCards::kpszSlotsKey || key == MachineCards::kpszPortsKey)
+            {
+                cards.emplace_back (key, value);
+            }
+        }
+    }
+
+    return JsonValue (std::move (cards));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::AddStockCards
+//
+//  A delta that changes the machine's cards gets the stock cards it was made
+//  from; any other delta is returned as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::AddStockCards (const JsonValue & delta, const JsonValue & defaultJson)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+    bool                                            isCardDelta = false;
+
+
+
+    if (delta.GetType() == JsonType::Object)
+    {
+        isCardDelta = !GetCards (delta).GetObjectEntries().empty();
+    }
+
+    if (!isCardDelta)
+    {
+        return delta;
+    }
+
+    entries = delta.GetObjectEntries();
+    entries.emplace_back (kpszStockCardsKey, GetCards (defaultJson));
+
+    return JsonValue (std::move (entries));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::RemoveKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue UserConfigStore::RemoveKey (const JsonValue & root, const std::string & key)
+{
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+
+
+
+    for (const auto & [entryKey, value] : root.GetObjectEntries())
+    {
+        if (entryKey != key)
+        {
+            entries.emplace_back (entryKey, value);
+        }
+    }
+
+    return JsonValue (std::move (entries));
 }
 
 
@@ -1967,13 +2408,16 @@ HRESULT UserConfigStore::Reset (
     const std::string  & machineName,
     IFileSystem        & fs) const
 {
-    HRESULT      hr       = S_OK;
-    JsonValue    saved;
-    auto         found    = m_machinePrefs.find (machineName);
-    bool         hasEntry = false;
-    bool         hasFile  = false;
+    std::lock_guard<std::mutex>  guard    (m_lock);
+    HRESULT                      hr       = S_OK;
+    JsonValue                    saved;
+    auto                         found    = m_machinePrefs.find (machineName);
+    bool                         hasEntry = false;
+    bool                         hasFile  = false;
 
 
+
+    KeepBeforeTemporary (machineName);
 
     hasEntry = (found != m_machinePrefs.end());
 
@@ -1991,7 +2435,7 @@ HRESULT UserConfigStore::Reset (
     hasFile = fs.Exists (GetUserPrefsFilePath());
     BAIL_OUT_IF (!hasFile, S_OK);
 
-    hr = SaveCombinedJson (m_prefs, fs, &machineName);
+    hr = SaveWithGlobalPrefs (fs, &machineName);
     CHR (hr);
 
 Error:
@@ -2005,6 +2449,68 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::UpdateUiPrefs
+//
+//  Loads a machine's config, splices `values` into its uiPrefs and saves the
+//  delta under one lock, so a save from another thread cannot land between
+//  the read and the write and be overwritten by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::UpdateUiPrefs (
+    const std::string                                     & machineName,
+    const JsonValue                                       & defaultJson,
+    const std::vector<std::pair<std::string, JsonValue>>  & values,
+    IFileSystem                                           & fs) const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+    HRESULT                      hr    = S_OK;
+    JsonValue                    mergedJson;
+    JsonValue                    updatedJson;
+
+
+
+    hr = LoadLocked (machineName, defaultJson, fs, mergedJson);
+    CHR (hr);
+
+    BAIL_OUT_IF (mergedJson.GetType() != JsonType::Object, S_OK);
+
+    updatedJson = SpliceUiPrefs (mergedJson, values);
+
+    hr = SaveDeltaLocked (machineName, updatedJson, defaultJson, fs);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetPrefsForCaller
+//
+//  Returns the prefs LoadAll bound when the caller is the thread that ran
+//  LoadAll, and null otherwise. With null prefs, BuildCombinedJson writes
+//  the global section on disk back verbatim, so a save from another thread
+//  writes its machine delta without reading prefs that the LoadAll thread
+//  may be changing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const GlobalUserPrefs * UserConfigStore::GetPrefsForCaller() const
+{
+    return (std::this_thread::get_id() == m_prefsOwner) ? m_prefs : nullptr;
 }
 
 
@@ -2213,6 +2719,11 @@ void UserConfigStore::BuildGlobal (
         mine.CopyUpdateFieldsFrom (stored);
     }
 
+    WindowTrace::Log ("prefs.store", "prefs",
+                      "saving with " + std::to_string (mine.window.debuggerPlacements.size()) +
+                      " debugger and " + std::to_string (mine.window.placements.size()) +
+                      " main placement(s)");
+
     outDocument.global = mine.ToJson();
     outGlobal          = outDocument.global;
 
@@ -2370,7 +2881,234 @@ Error:
 
 void UserConfigStore::SetRunningMachine (const MachineConfig & config)
 {
-    m_isTemporary = config.isTemporary;
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    m_hasTemporaryEnded = (m_isTemporary || m_hasTemporaryEnded) && !config.isTemporary;
+    m_isTemporary       = config.isTemporary;
+
+    SyncTemporaryPrefsLocked();
+
+    if (m_isTemporary)
+    {
+        return;
+    }
+
+    for (const auto & [name, settings] : m_beforeTemporary)
+    {
+        if (name != config.machineId && settings.has_value())
+        {
+            m_machinePrefs[name] = *settings;
+        }
+        else if (name != config.machineId)
+        {
+            m_machinePrefs.erase (name);
+        }
+    }
+
+    m_beforeTemporary.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SyncTemporaryPrefs
+//
+//  Starts or stops m_temporaryPrefs to match the running machine. A machine
+//  switch calls SetRunningMachine on the CPU thread, where the prefs can't be
+//  read. The shell then posts a message, and the thread that called LoadAll
+//  calls this before it handles any later input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SyncTemporaryPrefs() const
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    SyncTemporaryPrefsLocked();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SyncTemporaryPrefsLocked
+//
+//  SyncTemporaryPrefs's body, for a caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SyncTemporaryPrefsLocked() const
+{
+    const GlobalUserPrefs  * prefs = GetPrefsForCaller();
+
+
+
+    if (prefs != nullptr && m_isTemporary && !m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Start (*prefs);
+    }
+    else if (prefs != nullptr && !m_isTemporary && m_temporaryPrefs.IsStarted())
+    {
+        m_temporaryPrefs.Stop (*prefs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::GetPrefsToWrite
+//
+//  The preferences to write for `prefs`: without the ones changed only while a
+//  temporary machine ran, and without an open window's unsaved edits. For a
+//  caller that has m_lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+GlobalUserPrefs UserConfigStore::GetPrefsToWrite (const GlobalUserPrefs & prefs) const
+{
+    GlobalUserPrefs  written;
+
+
+
+    SyncTemporaryPrefsLocked();
+
+    written = m_temporaryPrefs.Remove (prefs);
+
+    for (PrefsWindow window : GlobalUserPrefs::kWindows)
+    {
+        const std::unique_ptr<GlobalUserPrefs> & baseline = m_unsavedBaselines[(size_t) window];
+
+        if (baseline != nullptr)
+        {
+            written.CopyEditsFrom (window, *baseline);
+        }
+    }
+
+    return written;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SetUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SetUnsavedEdits (
+    PrefsWindow             window,
+    const GlobalUserPrefs & baseline)
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    m_unsavedBaselines[(size_t) window] = std::make_unique<GlobalUserPrefs> (baseline);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::ClearUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::ClearUnsavedEdits (PrefsWindow window)
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    m_unsavedBaselines[(size_t) window].reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::TakeTemporaryEnd
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UserConfigStore::TakeTemporaryEnd()
+{
+    std::lock_guard<std::mutex>  guard (m_lock);
+
+
+
+    return std::exchange (m_hasTemporaryEnded, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::KeepBeforeTemporary
+//
+//  Copies a machine's settings ahead of the first change made while the
+//  running machine is temporary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::KeepBeforeTemporary (const std::string & machineName) const
+{
+    auto  found = m_machinePrefs.find (machineName);
+
+
+
+    if (m_isTemporary)
+    {
+        m_beforeTemporary.try_emplace (machineName, found != m_machinePrefs.end() ? std::optional<JsonValue> (found->second) : std::nullopt);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SaveWithGlobalPrefs
+//
+//  Saves with the preferences LoadAll loaded, or with the file's global
+//  section when it wasn't called or was called on another thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::SaveWithGlobalPrefs (IFileSystem & fs, const std::string * omitMachine) const
+{
+    const GlobalUserPrefs           * loaded = GetPrefsForCaller();
+    std::optional<GlobalUserPrefs>    prefs;
+
+
+
+    if (loaded != nullptr && !m_isTemporary)
+    {
+        prefs = GetPrefsToWrite (*loaded);
+    }
+
+    return SaveCombinedJson (prefs.has_value() ? &*prefs : nullptr, fs, omitMachine);
 }
 
 

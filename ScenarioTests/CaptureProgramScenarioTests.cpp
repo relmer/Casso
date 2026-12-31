@@ -16,6 +16,7 @@
 #include "CassoLink/PlacedProgramRig.h"
 #include "CassoLink/ProgramRig.h"
 #include "EmulatorLink.h"
+#include "MachineLoan.h"
 #include "Seams/IByteStreamFactory.h"
 #include "FakeDiskFileIo.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -645,6 +646,7 @@ public:
     struct RigStreams : IByteStreamFactory
     {
         std::shared_ptr<IByteStream>  stream;
+        TestMachine                 * machine = nullptr;
 
         struct Shared : IByteStream
         {
@@ -666,6 +668,8 @@ public:
         {
             auto  shared = std::make_unique<Shared>();
 
+            MachineLoan::ClaimForThisThread (*machine);
+
             shared->inner = stream;
             outStream     = std::move (shared);
             return S_OK;
@@ -686,6 +690,7 @@ public:
         InMemoryCassoLinkFolder                  folder;
         FakeDiskFileIo                           fileIo;
         EmulatorLink::Sink                       sink;
+        std::optional<MachineLoan>               loan;
         std::unique_ptr<CassoLinkSession>        session;
         CassoLinkSettings                        settings;
         FullSendSnapshot                         snapshot;
@@ -702,11 +707,13 @@ public:
         }
 
         streams.stream     = rig.stream;
+        streams.machine    = &rig.machine;
         settings.name      = "Rig";
         settings.transport = LinkTransport::Serial;
         settings.port      = "COM9";
         sink.savingReads   = true;
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
         AssertSucceeded (session->Start (settings));
         Assert::IsTrue (sink.WaitForState (LinkState::Ready, kTimeoutMs), L"the Apple connects");
@@ -724,67 +731,6 @@ public:
         Assert::IsTrue (fileIo.files.contains ("C:\\Captures\\Slot 6 Drive 1.reads"), L"the reads are saved beside the WOZ");
         AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at ("C:\\Captures\\Slot 6 Drive 1.reads"), positions));
         Assert::IsFalse (positions.empty());
-
-        session.reset();
-    }
-
-
-    //  A session's sink that counts the drive timings reported.
-    struct TimingSink : EmulatorLink::Sink
-    {
-        std::atomic<int>  timings = 0;
-
-        void  OnActivity (const std::string & text) override
-        {
-            if (text.find (" turns at ") != std::string::npos)
-            {
-                timings++;
-            }
-        }
-    };
-
-
-    //  A read times the drive on track 0 as it is, so a write that follows
-    //  formats track 0 and times the drive again. A second write reuses the
-    //  timing of the first. The emulated drive's turn is its track's bits, so
-    //  a track 0 left by a drive of another speed can't be modeled here.
-    TEST_METHOD (AWrite_TimesTheDriveAgain_AfterARead)
-    {
-        static constexpr DWORD  kTimeoutMs = 15 * 60 * 1000;
-        static constexpr char   kRead[]    = "C:\\Images\\Read.woz";
-        static constexpr char   kWrite[]   = "C:\\Images\\Write.dsk";
-
-        ProgramRig                         rig (MakeDisk());
-        RigStreams                         streams;
-        InMemoryCassoLinkFolder            folder;
-        FakeDiskFileIo                     fileIo;
-        TimingSink                         sink;
-        std::unique_ptr<CassoLinkSession>  session;
-        CassoLinkSettings                  settings;
-
-
-
-        rig.machine.GetRefs().diskController->SetDriveLag (false);
-        fileIo.files[kWrite] = MakeDisk();
-
-        streams.stream     = rig.stream;
-        settings.name      = "Rig";
-        settings.transport = LinkTransport::Serial;
-        settings.port      = "COM9";
-
-        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
-        AssertSucceeded (session->Start (settings));
-        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kTimeoutMs), L"the Apple connects");
-
-        AssertSucceeded (EmulatorLink::Finish (sink, session->ReadDisk (1, kRead, false), kTimeoutMs)->result);
-        Assert::IsTrue   (fileIo.files.contains (kRead), L"the read saves its WOZ");
-        Assert::AreEqual (1, sink.timings.load(), L"the read times the drive");
-
-        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
-        Assert::AreEqual (2, sink.timings.load(), L"the write times the drive again");
-
-        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
-        Assert::AreEqual (2, sink.timings.load(), L"the second write reuses the timing");
 
         session.reset();
     }

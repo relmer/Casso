@@ -46,7 +46,7 @@ public:
     static constexpr Byte    kPacketMark = 0xC1;
     static constexpr size_t  kPayload    = 1 + kPage + 2;
     static constexpr size_t  kRunRoom    = 0x5B00 - 0x5590;
-    static constexpr size_t  kCardRoom   = 0x5C00 - 0x56E0;
+    static constexpr size_t  kCardRoom   = 0x5C00 - 0x5710;
 
     //  search: the read's bytes it finds in the stored turn, from kFindAt on,
     //  up to the place kSearchEnd, and the bytes that confirm the place.

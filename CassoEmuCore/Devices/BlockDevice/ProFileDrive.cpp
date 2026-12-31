@@ -1,5 +1,9 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 
 
@@ -55,10 +59,10 @@ void ProFileDrive::StartHandshake()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProFileDrive::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now)
+void ProFileDrive::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now)
 {
     m_lastActivity.store (now == 0 ? 1 : now, std::memory_order_relaxed);
-    Emit (op, block, result);
+    Emit (op, block, result, data);
 }
 
 
@@ -171,6 +175,7 @@ void ProFileDrive::EndHandshake()
     {
         case kStateCommand:
             m_phase = Phase::Command;
+            m_index = 0;
             m_buffer.clear();
             break;
 
@@ -181,6 +186,7 @@ void ProFileDrive::EndHandshake()
 
         case kStateWrite:
             m_phase = Phase::WriteData;
+            m_index = 0;
             m_buffer.clear();
             break;
 
@@ -191,6 +197,36 @@ void ProFileDrive::EndHandshake()
         default:
             break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekData
+//
+//  ReadData's byte, with the transfer left where it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ProFileDrive::PeekData() const
+{
+    Byte  value = 0;
+
+
+
+    if (m_presenting)
+    {
+        value = m_state;
+    }
+    else if (IsSendingByte())
+    {
+        value = m_buffer[m_index];
+    }
+
+    return value;
 }
 
 
@@ -245,33 +281,65 @@ void ProFileDrive::WriteData (Byte value)
 //  ReadData
 //
 //  The state byte during a handshake; otherwise the next byte of the status
-//  and block the drive is sending.
+//  and block the drive is sending, which the read takes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte ProFileDrive::ReadData()
 {
-    Byte  value = 0;
+    Byte  value = PeekData();
 
 
 
-    if (m_presenting)
-    {
-        return m_state;
-    }
-
-    if (m_phase == Phase::Sending && m_index < m_buffer.size())
-    {
-        value = m_buffer[m_index++];
-
-        if (m_index == m_buffer.size())
-        {
-            m_phase = Phase::Idle;
-            m_state = kStateCommand;
-        }
-    }
-
+    TakeData();
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TakeData
+//
+//  Moves the transfer past the byte PeekData returns, when the drive is
+//  sending one; after the last byte the drive waits for a command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProFileDrive::TakeData()
+{
+    if (!IsSendingByte())
+    {
+        return;
+    }
+
+    m_index++;
+
+    if (m_index == m_buffer.size())
+    {
+        m_phase = Phase::Idle;
+        m_state = kStateCommand;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSendingByte
+//
+//  True when a read of the data latch returns a byte of the status and
+//  block: no handshake, and a byte left to send.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProFileDrive::IsSendingByte() const
+{
+    return !m_presenting && m_phase == Phase::Sending && m_index < m_buffer.size();
 }
 
 
@@ -296,6 +364,7 @@ void ProFileDrive::Reset()
     m_state      = kStateCommand;
     m_presenting = false;
     m_busy       = false;
+    m_index      = 0;
     m_buffer.clear();
 }
 
@@ -358,7 +427,7 @@ void ProFileDrive::RunCommand()
     m_buffer.insert (m_buffer.end(), kTagBytes, (Byte) 0);
     m_state = kStateRead;
 
-    Emit (BlockDeviceOp::Read, m_block, m_buffer[0]);
+    Emit (BlockDeviceOp::Read, m_block, m_buffer[0], SUCCEEDED (hr) ? std::span<const Byte> (block) : std::span<const Byte>());
 }
 
 
@@ -375,9 +444,15 @@ void ProFileDrive::RunCommand()
 
 void ProFileDrive::FinishWrite()
 {
-    HRESULT  hr = m_media.WriteBlock (m_block, std::span<const Byte> (m_buffer).first (kBlockBytes));
+    std::vector<Byte>  written (m_buffer.begin(), m_buffer.begin() + kBlockBytes);
+    HRESULT            hr = m_media.WriteBlock (m_block, written);
 
 
+
+    if (FAILED (hr))
+    {
+        written.clear();
+    }
 
     m_buffer.assign (kStatusBytes, 0);
     m_buffer[0] = FAILED (hr) ? s_kStatusFailed : (Byte) 0;
@@ -387,7 +462,7 @@ void ProFileDrive::FinishWrite()
     hr = m_media.Flush();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    Emit (BlockDeviceOp::Write, m_block, m_buffer[0]);
+    Emit (BlockDeviceOp::Write, m_block, m_buffer[0], written);
 }
 
 
@@ -438,13 +513,15 @@ void ProFileDrive::BuildIdBlock (std::vector<Byte> & outBlock) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
+void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
 
 
-    if (m_sink == nullptr)
+    m_activity.Record (op, block, 1, result, kBlockBytes);
+
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -456,6 +533,123 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
     event.firstBlock = block;
     event.blockCount = 1;
     event.result     = result;
+    event.data       = data;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileDrive::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProFileDrive::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte   (static_cast<Byte> (m_phase));
+    writer.WriteByte   (m_state);
+    writer.WriteBool   (m_presenting);
+    writer.WriteBool   (m_busy);
+    writer.WriteByte   (m_hostByte);
+    writer.WriteUInt32 (m_block);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_buffer.size()));
+    writer.WriteBytes  (m_buffer.data(), m_buffer.size());
+    writer.WriteUInt64 (static_cast<uint64_t> (m_index));
+    writer.WriteUInt64 (m_readyCycle);
+
+    m_media.SaveState (writer);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileDrive::LoadState
+//
+//  A phase or a place in the transfer the drive doesn't have is bad data.
+//  The place matters only during a send. In any other phase, a state from an
+//  earlier version can have one past the end of the buffer, which loads as 0.
+//  A finished write without its whole block is bad data too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProFileDrive::LoadState (StateReader & reader)
+{
+    HRESULT   hr          = S_OK;
+    bool      isInBuffer  = false;
+    bool      isWhole     = false;
+    Byte      phase       = 0;
+    uint32_t  bufferBytes = 0;
+    uint64_t  index       = 0;
+
+
+
+    reader.ReadByte   (phase);
+    reader.ReadByte   (m_state);
+    reader.ReadBool   (m_presenting);
+    reader.ReadBool   (m_busy);
+    reader.ReadByte   (m_hostByte);
+    reader.ReadUInt32 (m_block);
+    reader.ReadUInt32 (bufferBytes);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (phase <= static_cast<Byte> (Phase::WriteData) && bufferBytes <= kStatusBytes + kBusBlockBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_phase = static_cast<Phase> (phase);
+    m_buffer.assign (bufferBytes, 0);
+    reader.ReadBytes  (m_buffer.data(), m_buffer.size());
+    reader.ReadUInt64 (index);
+    reader.ReadUInt64 (m_readyCycle);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    isInBuffer = index <= m_buffer.size();
+    CBREx (isInBuffer || m_phase != Phase::Sending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    m_index = isInBuffer ? static_cast<size_t> (index) : 0;
+
+    isWhole = m_phase != Phase::Idle || m_state != kStateWritten || m_buffer.size() >= kBlockBytes;
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = m_media.LoadState (reader);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileDrive::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProFileDrive::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr const char *  kPhases[] = { "idle", "command", "sending", "receiving" };
+    using                          Row       = IDiagnosticsProvider;
+    size_t                         position  = (m_phase == Phase::Sending) ? m_index : m_buffer.size();
+
+
+
+    group.rows.push_back (Row::MakeTextRow ("Phase",     kPhases[static_cast<Byte> (m_phase)]));
+    group.rows.push_back (Row::MakeHexRow  ("State",     m_state,    IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeFlagRow ("Handshake", m_presenting));
+    group.rows.push_back (Row::MakeFlagRow ("BSY",       IsBusy()));
+    group.rows.push_back (Row::MakeHexRow  ("Data",      PeekData(), IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeTextRow ("Block",     std::to_string (m_block)));
+    group.rows.push_back (Row::MakeTextRow ("Position",  std::to_string (position)));
 }

@@ -6,6 +6,7 @@
 #include "Render/SceneCamera.h"
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneLayout.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

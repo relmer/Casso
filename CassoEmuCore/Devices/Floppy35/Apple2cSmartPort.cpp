@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 
 
@@ -293,4 +295,204 @@ void Apple2cSmartPort::PortDrive::SetEnabled (bool isEnabled)
 {
     m_smartPort.m_iwmEnabled[(size_t) m_drive] = isEnabled;
     m_smartPort.SyncEnables();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cSmartPort::GetReplayMedia
+//
+//  Each UniDisk 3.5 on the chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    size_t  i = 0;
+
+
+
+    for (i = 0; i < m_port.GetDriveCount(); i++)
+    {
+        outDrives.push_back (&m_port.GetDrive (i).GetMechanism());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cSmartPort::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cSmartPort::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    hr = m_port.SaveState (writer);
+    CHR (hr);
+
+    for (const PortDrive & drive : m_drives)
+    {
+        writer.WriteByte (drive.GetDrivenId());
+    }
+
+    for (bool phase : m_phases)
+    {
+        writer.WriteBool (phase);
+    }
+
+    for (bool enabled : m_iwmEnabled)
+    {
+        writer.WriteBool (enabled);
+    }
+
+    for (const FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool ignored : gate.GetIgnored())
+        {
+            writer.WriteBool (ignored);
+        }
+    }
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cSmartPort::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cSmartPort::LoadState (StateReader & reader)
+{
+    HRESULT                  hr       = S_OK;
+    uint16_t                 version  = 0;
+    Byte                     drivenId = 0;
+    FloppyPhaseGate::Phases  ignored  = {};
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = m_port.LoadState (reader);
+    CHR (hr);
+
+    for (PortDrive & drive : m_drives)
+    {
+        reader.ReadByte (drivenId);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        hr = drive.SetDrivenId (drivenId);
+        CHR (hr);
+    }
+
+    for (bool & phase : m_phases)
+    {
+        reader.ReadBool (phase);
+    }
+
+    for (bool & enabled : m_iwmEnabled)
+    {
+        reader.ReadBool (enabled);
+    }
+
+    for (FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool & phase : ignored)
+        {
+            reader.ReadBool (phase);
+        }
+
+        gate.Connect (ignored);
+    }
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetDrivenId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2cSmartPort::PortDrive::GetDrivenId() const
+{
+    Byte  id = kDrivenBus;
+
+
+
+    if (m_driven == nullptr)
+    {
+        id = kDrivenNone;
+    }
+    else if (m_smartPort.IsFloppy (m_drive, *m_driven))
+    {
+        id = kDrivenFloppy;
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetDrivenId
+//
+//  An ID that isn't one GetDrivenId returns is bad data, and so is a
+//  5.25-inch drive on a port with none attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cSmartPort::PortDrive::SetDrivenId (Byte id)
+{
+    HRESULT          hr     = S_OK;
+    IDiskDriveBus  * floppy = m_smartPort.m_floppies[(size_t) m_drive];
+
+
+
+    CBREx (id <= kDrivenFloppy,                      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (id != kDrivenFloppy || floppy != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    switch (id)
+    {
+        case kDrivenNone:   m_driven = nullptr;                        break;
+        case kDrivenFloppy: m_driven = floppy;                         break;
+        default:            m_driven = &m_smartPort.m_port.GetBus();   break;
+    }
+
+Error:
+    return hr;
 }

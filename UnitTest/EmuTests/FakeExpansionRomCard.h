@@ -34,6 +34,13 @@ public:
         return m_pageByte;
     }
 
+    Byte PeekSlotPage (Word address) const override
+    {
+        (void) address;
+
+        return m_pageByte;
+    }
+
     bool IsExpansionRomSelected() const override { return m_selected; }
 
     Byte ReadExpansionRom (Word address) override
@@ -43,11 +50,21 @@ public:
         return m_romByte;
     }
 
+    Byte PeekExpansionRom (Word address) const override
+    {
+        (void) address;
+
+        return m_romByte;
+    }
+
     void DeselectExpansionRom() override { m_selected = false; }
+
+    int  GetSlot() const override { return m_slot; }
 
     Byte  m_romByte         = 0;
     Byte  m_pageByte        = 0x99;
     bool  m_selected        = false;
     Word  m_lastPageAddress = 0;
     Word  m_lastRomAddress  = 0;
+    int   m_slot            = 1;
 };

@@ -41,6 +41,9 @@ public:
     //  in blocks.
     static bool  IsFound (const BlockImage & image, uint32_t & outBlocks);
 
+    //  The bitmap's first block, from the volume header.
+    static uint32_t  GetBitmapBlock (const BlockImage & image);
+
     static void  Walk     (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 

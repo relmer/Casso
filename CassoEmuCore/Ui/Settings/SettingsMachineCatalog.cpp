@@ -4,9 +4,7 @@
 #include "Seams/IByteStreamFactory.h"
 
 #include "HardwarePage.h"
-#include "ThemePage.h"
 
-#include "../ThemeManager.h"
 #include "Shell/EmulatorShell.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "../../AssetBootstrap.h"
@@ -64,19 +62,15 @@ void SettingsMachineCatalog::Bind (
     UserConfigStore    * ucs,
     GlobalUserPrefs    * prefs,
     IFileSystem        * fs,
-    ThemeManager       * themes,
     SettingsPanelState * state,
-    HardwarePage       * machinePage,
-    ThemePage          * themePage)
+    HardwarePage       * machinePage)
 {
     m_emuShell    = emuShell;
     m_ucs         = ucs;
     m_prefs       = prefs;
     m_fs          = fs;
-    m_themes      = themes;
     m_state       = state;
     m_machinePage = machinePage;
-    m_themePage   = themePage;
 }
 
 
@@ -85,76 +79,60 @@ void SettingsMachineCatalog::Bind (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LoadCurrentMachineIntoState
+//  LoadMachineSettings
 //
-//  Re-snapshot the active machine's default JSON + user JSON into
-//  the panel state so the panel always reflects whatever the shell
-//  is presently emulating. Failures fall back silently to the prior
-//  state (the panel still opens).
+//  Read a machine's shipped config and merge its saved settings over it. A
+//  config that can't be found, read, or parsed is a failure. When the saved
+//  settings can't be read, the merged document is the default one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsMachineCatalog::LoadCurrentMachineIntoState()
+HRESULT SettingsMachineCatalog::LoadMachineSettings (
+    const std::string  & machineId,
+    JsonValue          & outDefaultJson,
+    JsonValue          & outMergedJson)
 {
-    std::wstring                        machineNameW;
-    std::string                         machineName;
+    HRESULT                             hr           = S_OK;
+    std::wstring                        machineNameW = TextEncoding::NarrowToWide (machineId);
     std::vector<std::filesystem::path>  searchPaths;
     std::filesystem::path               rel;
     std::filesystem::path               configPath;
     std::string                         jsonText;
-    JsonValue                           defaultJson;
-    JsonValue                           mergedJson;
     JsonParseError                      parseErr;
-    HRESULT                             hr = S_OK;
+    bool                                hasId        = false;
+    bool                                isFound      = false;
+    HRESULT                             hrSaved      = S_OK;
 
 
 
-    // A load pipeline: each stage needs the one before it, and any stage that
-    // comes up empty leaves the panel showing the prior snapshot rather than
-    // half-updated state.
-    bool  ok = (m_emuShell != nullptr && m_ucs != nullptr && m_fs != nullptr && m_state != nullptr);
+    CBRA (m_ucs != nullptr && m_fs != nullptr);
+    hasId = !machineId.empty();
+    CBRAEx (hasId, E_INVALIDARG);
 
-    if (ok)
+    searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
+                                                  PathResolver::GetWorkingDirectory());
+    rel         = std::filesystem::path ("Machines") / machineId / (machineId + ".json");
+    configPath  = PathResolver::FindFile (searchPaths, rel);
+    isFound     = !configPath.empty();
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineNameW, configPath, jsonText);
+    CHR (hr);
+
+    hr = JsonParser::Parse (jsonText, outDefaultJson, parseErr);
+    CHR (hr);
+
+    // The user layer is optional: a machine with no saved overrides, or an
+    // unreadable file of them, gets its shipped defaults.
+    hrSaved = m_ucs->Load (machineId, outDefaultJson, *m_fs, outMergedJson);
+
+    if (FAILED (hrSaved))
     {
-        machineNameW = m_emuShell->GetCurrentMachineName();
-        machineName  = NarrowMachineName (machineNameW);
-        ok           = !machineName.empty();
+        outMergedJson = outDefaultJson;
     }
 
-    if (ok)
-    {
-        searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
-                                                      PathResolver::GetWorkingDirectory());
-        rel         = std::filesystem::path ("Machines") / machineName / (machineName + ".json");
-        configPath  = PathResolver::FindFile (searchPaths, rel);
-        ok          = !configPath.empty();
-    }
-
-    if (ok)
-    {
-        hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineNameW, configPath, jsonText);
-        ok = SUCCEEDED (hr);
-    }
-
-    if (ok)
-    {
-        hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
-        ok = SUCCEEDED (hr);
-    }
-
-    if (ok)
-    {
-        // The user layer is optional -- a machine with no saved overrides (or
-        // an unreadable ones file) still shows its shipped defaults.
-        hr = m_ucs->Load (machineName, defaultJson, *m_fs, mergedJson);
-        if (FAILED (hr))
-        {
-            mergedJson = defaultJson;
-        }
-
-        hr = m_state->LoadFromMachine (machineName, defaultJson, mergedJson);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+Error:
+    return hr;
 }
 
 
@@ -190,7 +168,6 @@ void SettingsMachineCatalog::PopulateMachineList()
 {
     std::vector<std::string>   machineIds;
     std::vector<std::wstring>  displayNames;
-    std::vector<std::wstring>  comPorts;
     int                        activeIndex = -1;
 
 
@@ -203,16 +180,6 @@ void SettingsMachineCatalog::PopulateMachineList()
     GetMachineList (machineIds, displayNames, activeIndex);
 
     m_machinePage->SetMachineList (std::move (machineIds), std::move (displayNames), activeIndex);
-
-    // The COM ports a //c serial port can connect to, as the PC has them now.
-    if (m_emuShell->GetStreamFactory() != nullptr)
-    {
-        HRESULT  hr = m_emuShell->GetStreamFactory()->ListComPorts (comPorts);
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    m_machinePage->SetComPorts (std::move (comPorts));
 }
 
 
@@ -256,7 +223,12 @@ void SettingsMachineCatalog::GetMachineList (
     machinesInfo = MachineScanner::Scan (searchPaths,
                                          MachineScanner::ListDirectory,
                                          MachineScanner::ReadFile,
-                                         AssetBootstrap::HasEmbeddedConfig);
+                                         [this, &activeMachine] (const std::wstring & name)
+    {
+        bool  isActive = NarrowMachineName (name) == activeMachine;
+
+        return AssetBootstrap::IsMachineListed (name, isActive || (m_prefs != nullptr && m_prefs->showExperimentalMachines));
+    });
 
     for (const MachineInfo & info : machinesInfo)
     {
@@ -279,59 +251,6 @@ void SettingsMachineCatalog::GetMachineList (
         outDisplayNames.push_back (TextEncoding::NarrowToWide (activeMachine));
         outActiveIndex = 0;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PopulateThemeList
-//
-//  Walks the ThemeManager's discovered themes, builds parallel id +
-//  display-name vectors, and hands them to the theme page so the user
-//  can pick from the live catalog rather than a hardcoded list.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsMachineCatalog::PopulateThemeList()
-{
-    std::vector<std::string>   themeIds;
-    std::vector<std::wstring>  displayNames;
-    std::string                activeName;
-    int                        activeIndex = -1;
-    int                        i           = 0;
-
-
-
-    if (m_themes == nullptr || m_themePage == nullptr)
-    {
-        return;
-    }
-
-    activeName = m_themes->GetActiveThemeName();
-
-    for (const LoadedTheme & t : m_themes->GetAvailableThemes())
-    {
-        if (t.name == activeName)
-        {
-            activeIndex = i;
-        }
-
-        themeIds.push_back (t.name);
-        displayNames.emplace_back (t.name.begin(), t.name.end());
-        i++;
-    }
-
-    if (themeIds.empty() && !activeName.empty())
-    {
-        themeIds.push_back (activeName);
-        displayNames.emplace_back (activeName.begin(), activeName.end());
-        activeIndex = 0;
-    }
-
-    m_themePage->SetThemes (std::move (themeIds), std::move (displayNames), activeIndex);
 }
 
 
@@ -431,6 +350,8 @@ void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName)
         // teardown/recreate happens between CPU frames with no UI/CPU
         // race. Caller is expected to hide the panel before any subsequent
         // re-open.
-        m_emuShell->PostCommand (IDM_FILE_OPEN, std::string (machineName));
+        m_emuShell->ReconcileCards (TextEncoding::NarrowToWide (std::string (machineName)));
+        m_emuShell->PromptToReplaceAutoState();
+        m_emuShell->RequestSwitchMachine (machineName);
     }
 }

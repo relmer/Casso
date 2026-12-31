@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/CharacterRomData.h"
 #include "FixtureProvider.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 namespace fs = std::filesystem;
@@ -107,7 +108,7 @@ public:
         AssertSucceeded (hr);
 
         machine.PowerCycle();
-        machine.RunCycles (kColdBootCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
 
         size_t  consumed = KeystrokeInjector::InjectLine (machine, "PR#3", kAfterCommand);
         Assert::AreEqual (size_t (5), consumed);
@@ -172,7 +173,7 @@ public:
         AssertSucceeded (hr);
 
         machine.PowerCycle();
-        machine.RunCycles (kColdBootCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
 
         size_t  consumed = KeystrokeInjector::InjectLine (machine, "PR#3", kAfterCommand);
         Assert::AreEqual (size_t (5), consumed);

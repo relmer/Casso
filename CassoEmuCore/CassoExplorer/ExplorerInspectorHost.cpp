@@ -3,6 +3,7 @@
 #include "CassoExplorer/ExplorerInspectorHost.h"
 #include "CassoExplorer/Model/FilesystemChoices.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
@@ -12,6 +13,7 @@
 #include "Seams/IIntentChannel.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Shell/DiskManager.h"
+#include "Devices/Disk/DiskCommandResult.h"
 
 
 
@@ -452,7 +454,7 @@ void ExplorerInspectorHost::Load()
 
     m_isChanged = m_isChanged || *m_firstBytes != bytes;
 
-    DiskManager::ProbeFileWritability (RepairCopy::GetHostPath (m_utf8Path), readOnly, noPermission);
+    DiskFileOps::ProbeWritability (RepairCopy::GetHostPath (m_utf8Path), readOnly, noPermission);
     m_identity.fileSize   = bytes.size();
     m_identity.isReadOnly = readOnly;
 

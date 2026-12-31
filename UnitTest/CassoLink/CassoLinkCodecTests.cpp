@@ -592,4 +592,87 @@ public:
         Assert::AreEqual<uint32_t> (9, block);
         Assert::IsTrue (data == bytes, L"the block's bytes");
     }
+
+
+
+    //  The bytes a program with the stream rules puts in its packet buffer
+    //  from `wire`, which has no reserved byte but the escape.
+    static std::vector<Byte>  Unescape (const std::vector<Byte> & wire)
+    {
+        std::vector<Byte>  bytes;
+        bool               escaped = false;
+
+
+
+        for (Byte b : wire)
+        {
+            Assert::IsTrue (b < CassoLinkCodec::kStreamHeartbeat || b > CassoLinkCodec::kStreamCancel, L"no reserved byte in a packet");
+
+            if (b == CassoLinkCodec::kStreamEscape)
+            {
+                Assert::IsFalse (escaped, L"no escape after an escape");
+                escaped = true;
+                continue;
+            }
+
+            bytes.push_back (escaped ? (Byte) (b ^ CassoLinkCodec::kEscapeFlip) : b);
+            escaped = false;
+        }
+
+        Assert::IsFalse (escaped, L"a byte after every escape");
+        return bytes;
+    }
+
+
+
+    TEST_METHOD (EscapeStream_ReplacesEachReservedByte)
+    {
+        std::vector<Byte>  wire;
+
+
+
+        CassoLinkCodec::EscapeStream (Bytes ({ 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE0 }), wire);
+
+        Assert::IsTrue (wire == Bytes ({ 0xDB, 0xDC, 0xFC, 0xDC, 0xFD, 0xDC, 0xFE, 0xDC, 0xFF, 0xE0 }));
+    }
+
+
+
+    //  Each reserved value as the command, as either length byte, as each
+    //  byte of a payload, and as both EOR bytes.
+    TEST_METHOD (EscapeStream_InEveryPacketPosition_DecodesToThePacket)
+    {
+        static constexpr Byte    kReserved[] = { 0xDC, 0xDD, 0xDE, 0xDF };
+        static constexpr size_t  kLongLength = 0xDC00;
+
+        for (Byte value : kReserved)
+        {
+            std::vector<std::pair<Byte, std::vector<Byte>>>  packets;
+
+            packets.push_back ({ value, {} });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, std::vector<Byte> (value, (Byte) 1) });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, std::vector<Byte> (kLongLength + value, (Byte) 1) });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, { value, 1, 2, 3 } });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, { 1, value, value, 3 } });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, { 1, 2, 3, value } });
+            packets.push_back ({ CassoLinkCodec::kReadSectors, { 0, value } });
+            packets.push_back ({ (Byte) (CassoLinkCodec::kStart ^ value), {} });
+
+            for (const auto & [command, payload] : packets)
+            {
+                std::vector<Byte>  plain;
+                std::vector<Byte>  wire;
+                CassoLinkPacket    packet;
+                size_t             consumed = 0;
+
+                AssertSucceeded (CassoLinkCodec::Encode (command, payload, plain));
+                CassoLinkCodec::EscapeStream (plain, wire);
+
+                Assert::IsTrue (wire.size() > plain.size(), L"a reserved byte in the packet");
+                AssertSucceeded (DecodeOne (Unescape (wire), consumed, packet));
+                Assert::AreEqual (command, packet.command);
+                Assert::IsTrue (packet.payload == payload);
+            }
+        }
+    }
 };

@@ -1,5 +1,9 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 
 
@@ -308,6 +312,46 @@ uint32_t XebecS1410::GetCommandSector() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetDataOutLength
+//
+//  The bytes the host sends for the command, or 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t XebecS1410::GetDataOutLength() const
+{
+    size_t  count = (m_command[4] == 0) ? s_kCountOf0 : m_command[4];
+
+
+
+    switch (m_command[0])
+    {
+        case kCmdWrite:
+            return count * kSectorBytes;
+
+        case kCmdWriteLong:
+            return kSectorBytes + kEccBytes;
+
+        case kCmdInitializeDrive:
+            return kParameterBytes;
+
+        case kCmdFormatAlternate:
+            return kAlternateBytes;
+
+        case kCmdWriteBuffer:
+            return kSectorBytes;
+
+        default:
+            return 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunCommand
 //
 //  A command that needs the drive fails as not ready on a unit other than
@@ -347,6 +391,11 @@ void XebecS1410::RunCommand()
 
     if (needsDrive && !isReady)
     {
+        if (isLunZero)
+        {
+            EmitNotReady (code, sector, count);
+        }
+
         Complete (kSenseNotReady, sector, false);
         return;
     }
@@ -394,7 +443,7 @@ void XebecS1410::RunCommand()
             break;
 
         case kCmdInitializeDrive:
-            StartDataOut (kParameterBytes);
+            StartDataOut();
             break;
 
         case kCmdReadEccBurst:
@@ -403,11 +452,11 @@ void XebecS1410::RunCommand()
             break;
 
         case kCmdFormatAlternate:
-            StartDataOut (kAlternateBytes);
+            StartDataOut();
             break;
 
         case kCmdWriteBuffer:
-            StartDataOut (kSectorBytes);
+            StartDataOut();
             break;
 
         case kCmdReadBuffer:
@@ -452,12 +501,12 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
 
     if (!isRead)
     {
-        StartDataOut ((size_t) count * stride);
+        StartDataOut();
         return;
     }
 
     sense = ReadSectors (sector, count, isLong ? kEccBytes : 0);
-    Emit (BlockDeviceOp::Read, sector, count, sense);
+    Emit (BlockDeviceOp::Read, sector, count, sense, GetData (sense, count));
     Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
 
     if (sense != kSenseNone)
@@ -467,6 +516,24 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
     }
 
     StartDataIn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetData
+//
+//  The sectors a command moved, in the buffer, for its event; none for a
+//  failure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const Byte> XebecS1410::GetData (Byte sense, uint32_t count) const
+{
+    return (sense == kSenseNone) ? std::span<const Byte> (m_buffer).first (std::min (m_buffer.size(), (size_t) count * kSectorBytes)) : std::span<const Byte>();
 }
 
 
@@ -559,13 +626,13 @@ void XebecS1410::FinishDataOut()
     {
         case kCmdWrite:
             sense = WriteSectors (sector, count, kSectorBytes);
-            Emit (BlockDeviceOp::Write, sector, count, sense);
+            Emit (BlockDeviceOp::Write, sector, count, sense, GetData (sense, count));
             Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
             break;
 
         case kCmdWriteLong:
             sense = WriteSectors (sector, 1, kSectorBytes + kEccBytes);
-            Emit (BlockDeviceOp::Write, sector, 1, sense);
+            Emit (BlockDeviceOp::Write, sector, 1, sense, GetData (sense, 1));
             Delay (m_timing.GetAccessCycles (GetNow(), sector, 1));
             break;
 
@@ -616,9 +683,9 @@ void XebecS1410::StartDataIn()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void XebecS1410::StartDataOut (size_t length)
+void XebecS1410::StartDataOut()
 {
-    m_buffer.assign (length, 0);
+    m_buffer.assign (GetDataOutLength(), 0);
     m_position = 0;
     m_phase    = SasiPhase::DataOut;
 }
@@ -804,7 +871,9 @@ Byte XebecS1410::WriteSectors (uint32_t sector, uint32_t count, size_t stride)
 
     hr = m_media.Flush();
 
-    if (FAILED (hr) && sense == kSenseNone)
+    //  When another program changed the file, the sectors are in memory, and
+    //  the user picks what to do with the disk.
+    if (FAILED (hr) && hr != HRESULT_FROM_WIN32 (ERROR_FILE_INVALID) && sense == kSenseNone)
     {
         sense = kSenseWriteFault;
     }
@@ -837,6 +906,57 @@ Byte XebecS1410::FillSectors (uint32_t sector, uint32_t count)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmitNotReady
+//
+//  The event for a command that failed because the drive has no image. As on
+//  a ready drive, only a read, a write, a seek and a format have one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::EmitNotReady (Byte code, uint32_t sector, uint32_t count)
+{
+    switch (code)
+    {
+        case kCmdRead:
+            Emit (BlockDeviceOp::Read, sector, count, kSenseNotReady);
+            break;
+
+        case kCmdReadLong:
+            Emit (BlockDeviceOp::Read, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdWrite:
+            Emit (BlockDeviceOp::Write, sector, count, kSenseNotReady);
+            break;
+
+        case kCmdWriteLong:
+            Emit (BlockDeviceOp::Write, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdFormatDrive:
+        case kCmdFormatTrack:
+            Emit (BlockDeviceOp::Format, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdRecalibrate:
+            Emit (BlockDeviceOp::Seek, 0, 0, kSenseNotReady);
+            break;
+
+        case kCmdSeek:
+            Emit (BlockDeviceOp::Seek, sector, 0, kSenseNotReady);
+            break;
+
+        default:
+            break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Emit
 //
 //  The event's blocks are the 512-byte blocks the sectors fall in. The
@@ -844,15 +964,19 @@ Byte XebecS1410::FillSectors (uint32_t sector, uint32_t count)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result)
+void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
 
 
-    m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
+    event.firstBlock = sector / 2;
+    event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
 
-    if (m_sink == nullptr)
+    m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
+    m_activity.Record    (op, event.firstBlock, event.blockCount, result, (uint64_t) count * kSectorBytes);
+
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -862,9 +986,194 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.slot       = (Byte) m_slot;
     event.unit       = m_unit;
     event.op         = op;
-    event.firstBlock = sector / 2;
-    event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
     event.result     = result;
+    event.data       = data;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte   (static_cast<Byte> (m_phase));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_command.size()));
+    writer.WriteBytes  (m_command.data(), m_command.size());
+    writer.WriteUInt32 (static_cast<uint32_t> (m_buffer.size()));
+    writer.WriteBytes  (m_buffer.data(), m_buffer.size());
+    writer.WriteUInt64 (static_cast<uint64_t> (m_position));
+    writer.WriteByte   (m_status);
+    writer.WriteBytes  (m_sense, kSenseBytes);
+    writer.WriteWord   (m_parameters.cylinders);
+    writer.WriteByte   (m_parameters.heads);
+    writer.WriteWord   (m_parameters.reducedWriteCurrent);
+    writer.WriteWord   (m_parameters.precompensation);
+    writer.WriteByte   (m_parameters.eccBurst);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_sectorBuffer.size()));
+    writer.WriteBytes  (m_sectorBuffer.data(), m_sectorBuffer.size());
+    writer.WriteUInt32 (m_timing.GetCylinder());
+    writer.WriteUInt64 (m_readyCycle);
+
+    m_media.SaveState (writer);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  A phase the controller doesn't have, or a place past the end of the
+//  transfer, is bad data. So is a transfer from the host of another length
+//  than its command's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::LoadState (StateReader & reader)
+{
+    constexpr uint32_t  kMaxBytes = 64 * 1024;
+    HRESULT             hr        = S_OK;
+    Byte                phase     = 0;
+    uint32_t            length    = 0;
+    uint64_t            position  = 0;
+    uint32_t            cylinder  = 0;
+    bool                isInRange = false;
+    bool                isMoving  = false;
+    bool                isWhole   = false;
+
+
+
+    reader.ReadByte   (phase);
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (phase <= static_cast<Byte> (SasiPhase::Message) && length <= kMaxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_phase = static_cast<SasiPhase> (phase);
+    m_command.assign (length, 0);
+    reader.ReadBytes  (m_command.data(), m_command.size());
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+    CBREx (length <= kMaxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_buffer.assign (length, 0);
+    reader.ReadBytes  (m_buffer.data(), m_buffer.size());
+    reader.ReadUInt64 (position);
+    reader.ReadByte   (m_status);
+    reader.ReadBytes  (m_sense, kSenseBytes);
+    reader.ReadWord   (m_parameters.cylinders);
+    reader.ReadByte   (m_parameters.heads);
+    reader.ReadWord   (m_parameters.reducedWriteCurrent);
+    reader.ReadWord   (m_parameters.precompensation);
+    reader.ReadByte   (m_parameters.eccBurst);
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+    isInRange = position <= m_buffer.size() && length <= kMaxBytes;
+    CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isMoving  = m_phase == SasiPhase::DataIn || m_phase == SasiPhase::DataOut;
+    isInRange = !isMoving || position < m_buffer.size();
+    CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isWhole = m_phase != SasiPhase::DataOut || (m_command.size() == kCommandBytes && m_buffer.size() == GetDataOutLength());
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_position = static_cast<size_t> (position);
+    m_sectorBuffer.assign (length, 0);
+    reader.ReadBytes  (m_sectorBuffer.data(), m_sectorBuffer.size());
+    reader.ReadUInt32 (cylinder);
+    reader.ReadUInt64 (m_readyCycle);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    //  The geometry the guest set with Initialize Drive, then the head.
+    ApplyMechanics();
+    m_timing.SetCylinder (cylinder);
+
+    hr = m_media.LoadState (reader);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XebecS1410::GetCommandName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * XebecS1410::GetCommandName (Byte command)
+{
+    switch (command)
+    {
+        case kCmdTestDriveReady:     return "test drive ready";
+        case kCmdRecalibrate:        return "recalibrate";
+        case kCmdRequestSense:       return "request sense";
+        case kCmdFormatDrive:        return "format drive";
+        case kCmdCheckTrackFormat:   return "check track format";
+        case kCmdFormatTrack:        return "format track";
+        case kCmdRead:               return "read";
+        case kCmdWrite:              return "write";
+        case kCmdSeek:               return "seek";
+        case kCmdInitializeDrive:    return "initialize drive";
+        case kCmdReadEccBurst:       return "read ECC burst";
+        case kCmdFormatAlternate:    return "format alternate track";
+        case kCmdWriteBuffer:        return "write buffer";
+        case kCmdReadBuffer:         return "read buffer";
+        case kCmdRamDiagnostic:      return "RAM diagnostic";
+        case kCmdDriveDiagnostic:    return "drive diagnostic";
+        case kCmdControllerDiagnose: return "controller diagnostic";
+        case kCmdReadLong:           return "read long";
+        case kCmdWriteLong:          return "write long";
+        default:                     return "unknown";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XebecS1410::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr const char *  kPhases[] = { "idle", "command", "data in", "data out", "status", "message" };
+    using                          Row       = IDiagnosticsProvider;
+    Byte                           command   = m_command.empty() ? static_cast<Byte> (0) : m_command[0];
+
+
+
+    group.rows.push_back (Row::MakeTextRow ("Phase",    kPhases[static_cast<Byte> (m_phase)]));
+    group.rows.push_back (Row::MakeFlagRow ("REQ",      IsRequesting()));
+    group.rows.push_back (Row::MakeTextRow ("Command",  m_command.empty() ? std::string ("none") : std::format ("${:02X} {}", command, GetCommandName (command))));
+    group.rows.push_back (Row::MakeTextRow ("Position", std::to_string (m_position)));
+    group.rows.push_back (Row::MakeHexRow  ("Status",   m_status,   IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Sense",    m_sense[0], IDiagnosticsProvider::kByteDigits));
 }

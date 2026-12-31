@@ -6,6 +6,7 @@
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Machines/Apple2/Common/IVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 

@@ -1,5 +1,7 @@
 #include "Pch.h"
 #include "Core/JsonParser.h"
+#include "HResultAssert.h"
+#include "Core/JsonValue.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -45,6 +47,17 @@ public:
         AssertSucceeded (hr);
         Assert::IsTrue (value.GetType() == JsonType::String);
         Assert::AreEqual (std::string ("hello"), value.GetString());
+    }
+
+    //  A \u escape is written as UTF-8, and a surrogate pair as its one
+    //  character; half a pair is dropped.
+    TEST_METHOD (Parse_String_UnicodeEscapesAreUtf8)
+    {
+        JsonValue       value;
+        JsonParseError  error;
+
+        AssertSucceeded (JsonParser::Parse ("\"donn\\u00e9es \\u20AC \\uD83D\\uDE00 \\uDE00x\\u0041\"", value, error));
+        Assert::AreEqual (std::string ("donn\xC3\xA9" "es \xE2\x82\xAC \xF0\x9F\x98\x80 xA"), value.GetString());
     }
 
     TEST_METHOD (Parse_Number_Integer)
@@ -188,5 +201,75 @@ public:
         HRESULT hr = JsonParser::Parse ("\"unterminated", value, error);
 
         AssertFailed (hr);
+    }
+
+    static std::string NestObjects (size_t depth)
+    {
+        std::string  json;
+
+
+
+        for (size_t i = 0; i < depth; i++)
+        {
+            json += "{\"a\":";
+        }
+
+        return json + "1" + std::string (depth, '}');
+    }
+
+    TEST_METHOD (Parse_NestingAtTheDepthLimit_Parses)
+    {
+        std::string     arrays  = std::string (JsonParser::kMaxDepth, '[') + std::string (JsonParser::kMaxDepth, ']');
+        JsonValue       value;
+        JsonParseError  error;
+        HRESULT         hr      = S_OK;
+
+
+
+        hr = JsonParser::Parse (arrays, value, error);
+        AssertSucceeded (hr);
+
+        hr = JsonParser::Parse (NestObjects (JsonParser::kMaxDepth), value, error);
+        AssertSucceeded (hr);
+    }
+
+    TEST_METHOD (Parse_NestingOneLevelPastTheLimit_ReportsError)
+    {
+        std::string     arrays  = std::string (JsonParser::kMaxDepth + 1, '[') + std::string (JsonParser::kMaxDepth + 1, ']');
+        JsonValue       value;
+        JsonParseError  error;
+        HRESULT         hr      = S_OK;
+
+
+
+        hr = JsonParser::Parse (arrays, value, error);
+        AssertFailed (hr);
+        Assert::IsTrue (error.message.find ("nested") != std::string::npos, L"the error reports the depth");
+
+        hr = JsonParser::Parse (NestObjects (JsonParser::kMaxDepth + 1), value, error);
+        AssertFailed (hr);
+        Assert::IsTrue (error.message.find ("nested") != std::string::npos);
+    }
+
+    //  Without the limit, each `[` is another level of recursion, and this
+    //  many overflows the stack and ends the test process.
+    TEST_METHOD (Parse_AMebibyteOfOpeners_FailsAtTheLimit)
+    {
+        constexpr size_t  kOneMebibyte = 1024 * 1024;
+
+        std::string     arrays  (kOneMebibyte, '[');
+        JsonValue       value;
+        JsonParseError  error;
+        HRESULT         hr      = S_OK;
+
+
+
+        hr = JsonParser::Parse (arrays, value, error);
+        AssertFailed (hr);
+        Assert::IsTrue (error.message.find ("nested") != std::string::npos);
+
+        hr = JsonParser::Parse (NestObjects (kOneMebibyte / (sizeof ("{\"a\":") - 1)), value, error);
+        AssertFailed (hr);
+        Assert::IsTrue (error.message.find ("nested") != std::string::npos);
     }
 };

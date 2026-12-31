@@ -61,17 +61,17 @@ public:
                               bool                    isPending,
                               Callbacks               callbacks);
 
-    void  ShowNotes          (const ReleaseNotes & notes);
-    void  ShowNotesMissing   ();
-    void  SetHeader          (const std::wstring & header);
-    void  ShowImage          (const std::string & src, std::shared_ptr<const NotesImage> image);
-    std::vector<std::string>  GetImageSources () const;
-    void  ShowProgress       (std::uint64_t bytesDone, std::uint64_t bytesTotal);
-    void  ShowInstalling     ();
-    void  ShowRestarting     ();
-    void  ShowFailure        (UpdateFailure failure);
-    void  ShowCanceled       ();
-    void  ShowPending        ();
+    void                      ShowNotes        (const ReleaseNotes & notes);
+    void                      ShowNotesMissing ();
+    void                      SetHeader        (const std::wstring & header);
+    void                      ShowImage        (const std::string & src, std::shared_ptr<const NotesImage> image);
+    std::vector<std::string>  GetImageSources  () const;
+    void                      ShowProgress     (std::uint64_t bytesDone, std::uint64_t bytesTotal);
+    void                      ShowInstalling   ();
+    void                      ShowClosing      (InstallType installType);
+    void                      ShowFailure      (UpdateFailure failure);
+    void                      ShowCanceled     ();
+    void                      ShowPending      ();
 
     bool  IsBusy             () const { return m_isBusy; }
     int   GetDefaultCommandId() const;
@@ -83,6 +83,8 @@ protected:
     void  OnDialogTick       () override;
 
 private:
+    using Clock = std::chrono::steady_clock;
+
     void  OnPrimaryClick     ();
     void  OnClosedClick      ();
     void  SetBusy            (bool isBusy, bool canCancel);
@@ -106,4 +108,5 @@ private:
     bool                                  m_isBusy       = false;
     bool                                  m_canCancel    = false;
     bool                                  m_isPending    = false;
+    std::optional<Clock::time_point>      m_installStart;                   // set for the first seconds of a package install
 };

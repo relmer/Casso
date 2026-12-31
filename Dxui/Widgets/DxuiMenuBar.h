@@ -4,6 +4,7 @@
 #include "Core/IDxuiControl.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -95,7 +96,7 @@ public:
 
     //  The rect an open menu is kept inside when it is painted in-window.
     //  Unbounded until a host supplies one; a hosted popup flips on its own.
-    void  SetHostClientRect (const RECT & clientRect) { m_hostClient = clientRect; }
+    void  SetHostClientRect (const RECT & clientRect) { m_hostClient  = clientRect; }
 
     //
     //  Install the text renderer used by the IDxuiControl::Layout
@@ -110,8 +111,20 @@ public:
     void  Layout            (int x, int y, int width, UINT dpi, IDxuiTextRenderer * pTextForMeasure = nullptr);
     void  Hide              ();
     void  Open              (int menuIndex, bool keyboardActivated);
+
+    //  Opens a menu for display only, as a walkthrough's demonstration
+    //  does: the pointer passes through it, and only Close closes it.
+    void  OpenForDisplay    (int menuIndex);
     void  Close             ();
     void  CloseAll          ();
+
+    //  Opens the cascade of the open menu's row labeled `label`, as Right on
+    //  that row does. Does nothing where the open menu has no such cascade.
+    void  OpenSubmenu       (const std::wstring & label);
+
+    //  Highlights the open menu's row labeled `label`, as Up and Down do.
+    //  Does nothing where the open menu has no such row.
+    void  HighlightRow      (const std::wstring & label);
 
     //  A press in `hwnd` at `pointPx` closes the open menu when `hwnd` is
     //  the window that owns the bar and the press is on neither a title nor
@@ -126,8 +139,10 @@ public:
     int                                   OpenIndex         () const { return m_isOpen ? m_openIndex    : -1;       }
     int                                   OpenMenuIndex     () const { return m_openIndex;                          }
     bool                                  IsOpen            () const { return m_isOpen;                             }
+    bool                                  IsOpenForDisplay  () const { return m_isOpen && m_dropdown.IsDisplayOnly(); }
     bool                                  IsOpenByKeyboard  () const { return m_isOpen && m_openedByKeyboard;       }
     int                                   GetHighlightIndex () const;
+    std::wstring                          GetHighlightLabel () const;
     int                                   GetHoverIndex     () const { return m_hoverIndex;                         }
     int                                   GetMenuCount      () const { return (int) m_items.size();                 }
     const std::vector<DxuiMenuBarItem>  & GetItems          () const { return m_items; }
@@ -137,6 +152,8 @@ public:
     int                                   GetFocusedMenu    () const { return m_focusedIndex;                       }
 
     bool  HandleAltKey      (wchar_t ch);
+    bool  TrackAltTap       (DxuiKeyEventKind kind, WPARAM vk);
+    bool  AreCuesToggled    () const { return m_cuesToggled;                        }
     bool  HandleKey         (WPARAM vk);
     bool  HandleMouseMove   (int x, int y);
     void  ClearHover        ();
@@ -162,6 +179,7 @@ public:
     // Layout. Tests do not need to drive a real text renderer.
     RECT  GetMenuRect     (int menuIndex) const;
     RECT  GetDropdownRect () const;
+    RECT  GetSubmenuRect  () const;
 
     // Minimum client width (physical px) that keeps every menu title on
     // the strip: the right edge of the last title after the most recent
@@ -185,6 +203,11 @@ public:
                                  int                & outIndex,
                                  wchar_t            & outLower);
 
+    // Where an access-key underline's top edge goes for a line of body text
+    // that starts at `lineTop` and is `lineHeight` tall: just under the
+    // baseline, where Windows draws it, not at the bottom of the line.
+    static float  GetMnemonicUnderlineTop (float lineTop, float lineHeight);
+
 private:
     static bool  IsPointInRect (const RECT & rect, int x, int y);
     static int   ScaleDpi      (int dipValue, UINT dpi);
@@ -201,7 +224,7 @@ private:
     int   HitTitleIndex     (int x, int y) const;
     int   ToRowIndex        (int itemIndex) const;
 
-    static bool  ShouldShowMnemonicCues (bool openedByKeyboard);
+    bool  ShouldShowMnemonicCues (bool openedByKeyboard) const;
 
     //  The em size of the system menu font at a DPI, cached because the
     //  strip asks for it on every layout and every paint. The titles wear
@@ -214,14 +237,15 @@ private:
 
     std::vector<DxuiMenuBarItem>  m_items;
     DxuiMenuMetrics               m_metrics;
-    UINT                          m_metricsDpi       = 0;
-    DxuiHwndSource              * m_popupHost        = nullptr;
+    UINT                          m_metricsDpi        = 0;
+    DxuiHwndSource              * m_popupHost         = nullptr;
     DxuiPopupMenu                 m_dropdown;
     DxuiNullTextRenderer          m_nullText;
-    RECT                          m_hostClient       = {};
-    bool                          m_haveLastMousePos = false;
-    int                           m_lastMouseX       = 0;
-    int                           m_lastMouseY       = 0;
+    RECT                          m_hostClient        = {};
+    bool                          m_haveLastMousePos  = false;
+    bool                          m_isNextDisplayOnly = false;
+    int                           m_lastMouseX        = 0;
+    int                           m_lastMouseY        = 0;
 
     RECT                          m_stripRect        = {};
     std::vector<RECT>             m_titleRects;
@@ -238,6 +262,8 @@ private:
     bool                          m_isOpen           = false;
     bool                          m_openedByKeyboard = false;
     bool                          m_hasFocus         = false;
+    bool                          m_altTapArmed      = false;
+    bool                          m_cuesToggled      = false;
     UINT                          m_dpi              = 96;
 
     bool                          m_stripColorsSet         = false;

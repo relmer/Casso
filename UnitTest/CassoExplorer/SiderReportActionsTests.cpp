@@ -72,6 +72,8 @@ public:
             link   = std::make_unique<SiderReportLink> (*host);
             output = memory.get();
             job    = std::make_unique<ActionsSiderReport> (io, std::move (memory), kFolder, info, [this] () { now += 0.5; return now; });
+
+            AssertSucceeded (host->PromptReady());
         }
 
         std::string  GetText()

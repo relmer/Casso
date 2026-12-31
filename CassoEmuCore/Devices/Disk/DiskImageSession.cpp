@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/DiskCommandResult.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/DurableCommit.h"

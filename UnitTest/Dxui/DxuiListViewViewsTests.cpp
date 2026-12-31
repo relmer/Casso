@@ -76,6 +76,52 @@ public:
 
 
 
+    //  An item's name that fits by DirectWrite's advances and not by GDI's is
+    //  drawn whole in a list that draws with DirectWrite, and is cut in one
+    //  that draws by GDI's.
+    TEST_METHOD (ANameIsCutInTheMetricsItIsDrawnIn)
+    {
+        constexpr float  kGdiGlyphPx = 70.0f;
+
+
+
+        for (View view : { View::LargeIcons, View::Tiles, View::Content, View::List })
+        {
+            for (bool isGdi : { false, true })
+            {
+                Fixture               f (view);
+                MockDxuiPainter       painter;
+                MockDxuiTextRenderer  text;
+                MockDxuiTheme         theme;
+                bool                  isWhole = false;
+                RECT                  item    = {};
+
+
+
+                text.SetGdiGlyphWidth    (kGdiGlyphPx);
+                f.list.SetGdiTextMetrics (isGdi);
+                static_cast<IDxuiControl &> (f.list).Paint (painter, text, theme);
+
+                for (const RecordedTextCall & call : text.Calls())
+                {
+                    isWhole = isWhole || (call.kind == RecordedTextKind::DrawString && call.text == L"item");
+                }
+
+                if (view == View::List)
+                {
+                    Assert::IsTrue   (f.list.GetItemRectPx (0, item));
+                    Assert::AreEqual (isGdi, item.right - item.left > (LONG) (4 * kGdiGlyphPx), L"a List column is as wide as its name");
+                }
+                else if (view != View::Content || !isGdi)
+                {
+                    Assert::AreEqual (!isGdi, isWhole, std::format (L"view {} GDI {}", (int) view, isGdi).c_str());
+                }
+            }
+        }
+    }
+
+
+
     //  Items to a row for a view that runs along rows.
     static int  PerRow (View view)
     {

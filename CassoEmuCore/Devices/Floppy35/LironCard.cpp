@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/Floppy35/LironCard.h"
@@ -84,6 +86,23 @@ Byte LironCard::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryPeekIo
+//
+//  The IWM's byte for the switch, with the drives left where they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LironCard::TryPeekIo (Word address, Byte & value)
+{
+    return m_port.GetIwm().TryPeekAccess (address & s_kSwitchMask, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Write
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -126,6 +145,23 @@ Byte LironCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 
     m_selected = true;
 
+    return PeekSlotPage (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+//  The slot's ROM page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte LironCard::PeekSlotPage (Word address) const
+{
     return m_rom.empty() ? (Byte) 0xFF : m_rom[(size_t) m_slot * 0x100 + (address & s_kPageMask)];
 }
 
@@ -140,6 +176,21 @@ Byte LironCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte LironCard::ReadExpansionRom (Word address)
+{
+    return PeekExpansionRom (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekExpansionRom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte LironCard::PeekExpansionRom (Word address) const
 {
     return m_rom.empty() ? (Byte) 0xFF : m_rom[address - kExpansion];
 }
@@ -165,6 +216,91 @@ HRESULT LironCard::SetFirmware (std::vector<Byte> firmware)
     CBREx (length == kRomSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
 
     m_rom = std::move (firmware);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LironCard::GetReplayMedia
+//
+//  Each UniDisk 3.5 on the card's chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LironCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    size_t  i = 0;
+
+
+
+    for (i = 0; i < m_port.GetDriveCount(); i++)
+    {
+        outDrives.push_back (&m_port.GetDrive (i).GetMechanism());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LironCard::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LironCard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteBool    (m_selected);
+
+    hr = m_port.SaveState (writer);
+    CHR (hr);
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LironCard::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LironCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadBool (m_selected);
+
+    hr = m_port.LoadState (reader);
+    CHR (hr);
+
+    hr = reader.EndSection();
 
 Error:
     return hr;

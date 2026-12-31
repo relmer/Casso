@@ -2,8 +2,8 @@
 
 #include "Pch.h"
 
-#include "Core/MemoryBus.h"
-#include "Ui/UiCommandTypes.h"
+#include "Core/ICpuClockScaler.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 
 
@@ -35,20 +35,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-//  The machine cycles since the last sample, those of them run at the
-//  machine's clock, and why the last of those were.
-struct AcceleratorSpeedSample
-{
-    uint64_t        cycles     = 0;
-    uint64_t        slowCycles = 0;
-    SlowdownReason  reason     = SlowdownReason::None;
-};
-
-
-
-
-
-class Apple2cPlusAccelerator : public IIoAccessObserver
+class Apple2cPlusAccelerator : public ICpuClockScaler, public IDiagnosticsProvider
 {
 public:
     static constexpr uint32_t  kFastHz = 4'000'000;
@@ -58,20 +45,32 @@ public:
     // IIoAccessObserver
     bool  OnIoAccess (Word address, bool isWrite, Byte value, Byte & outValue) override;
 
-    //  The machine cycles an instruction of `cpuCycles` takes.
-    Byte  Scale (Byte cpuCycles);
+    // ICpuClockScaler
+    Byte                    Scale             (Byte cpuCycles) override;
+    void                    Reset             () override;
+    AcceleratorSpeedSample  TakeSpeedSample   () override;
+    SlowdownReason          GetSlowdownReason () const override;
+    bool                    IsFast            () const override { return m_fast; }
 
-    void  Reset ();
-
-    //  The cycles Scale counted since the last call.
-    AcceleratorSpeedSample  TakeSpeedSample ();
-
-    SlowdownReason          GetSlowdownReason () const;
-
-    bool  IsFast      () const { return m_fast; }
     bool  IsUnlocked  () const { return m_unlocked; }
     bool  IsSlowedNow () const;
     Byte  GetMask     () const { return m_mask; }
+
+    const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return this; }
+
+    //  IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "accelerator"; }
+    std::string  GetDiagnosticsTitle () const override { return "Accelerator"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+    void         AddIoRegisters      (std::vector<DiagnosticsIoRegister> & registers) const override;
+
+    //  IMachineState: the speed, the lock, the slot mask and the slow-down
+    //  under way.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', 'C', 'C', 'L');
+    static constexpr uint16_t  kStateVersion = 1;
 
 private:
     static constexpr Byte      kUnlockValue   = 0x5A;
@@ -87,6 +86,7 @@ private:
     void  SlowFor       (uint32_t milliseconds, SlowdownReason reason);
 
     static SlowdownReason  GetSlotReason (int slot);
+    static const char *    GetReasonText (SlowdownReason reason);
 
     const uint64_t  * m_busCycles   = nullptr;
     uint32_t          m_busHz       = 0;

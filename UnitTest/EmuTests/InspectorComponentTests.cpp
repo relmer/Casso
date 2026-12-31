@@ -216,6 +216,26 @@ public:
 
 
 
+    TEST_METHOD (ASecondImageInADriveIsNotEdited)
+    {
+        struct OneDriveHost : public FakeDrivelessHost
+        {
+            int  FindDriveOf (const std::wstring & path) const override { return (path == L"C:\\Disks\\Mounted.dsk") ? 0 : -1; }
+        };
+
+        OneDriveHost      host;
+        DiskCopy          copy;
+        ComparisonSource  mounted { ComparisonSourceKind::ImageFile, 0, L"C:\\Disks\\Mounted.dsk" };
+        ComparisonSource  other   { ComparisonSourceKind::ImageFile, 0, L"C:\\Disks\\Other.dsk" };
+
+
+
+        Assert::IsTrue   (EditingPart::GetBEditBlock (other, &copy, host).empty());
+        Assert::AreEqual (std::wstring (L"The second image is in a drive; edit it in that drive's inspector"), EditingPart::GetBEditBlock (mounted, &copy, host));
+    }
+
+
+
     TEST_METHOD (ALongNoteHasRowsBelowTheEditControls)
     {
         EditBar        bar;

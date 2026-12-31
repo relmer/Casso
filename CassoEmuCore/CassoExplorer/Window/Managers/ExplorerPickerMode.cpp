@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
+#include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 
@@ -126,12 +127,14 @@ bool ExplorerPickerMode::TryGetSelectedFile (std::wstring & outPath) const
 bool ExplorerPickerMode::CanConfirm() const
 {
     std::wstring  path;
+    bool          isPath = false;
 
 
 
+    //  A folder's path can be confirmed too, which opens the folder.
     if (m_context.IsPicker() && m_context.app.picker->IsSave())
     {
-        return TryGetSavePath (path);
+        return TryGetSavePath (path) || (TryResolveTyped (m_context.browser.GetLocation(), m_context.pickerBar.GetNameText(), path, isPath) && isPath);
     }
 
     return TryGetSelectedFile (path);
@@ -161,30 +164,33 @@ bool ExplorerPickerMode::TryGetSavePath (std::wstring & outPath) const
 //
 //  ExplorerPickerMode::TryMakeSavePath
 //
-//  The path a save form returns: the name typed, in the folder listed. A
-//  name typed without an extension gets the request's default extension,
-//  or else the active filter entry's first one. False for an empty name, a
-//  name with a character a file name can't have, and a list that is no
-//  folder, such as the Casso node's.
+//  The path a save form returns: the name typed, in the folder listed, or
+//  the path typed. One typed without an extension gets the request's default
+//  extension, or else the active filter entry's first one. False for a path
+//  with no file name, and where TryResolveTyped returns false.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ExplorerPickerMode::TryMakeSavePath (const PickerRequest & request, size_t activeFilter, const Location & location, const std::wstring & typedName, std::wstring & outPath)
 {
-    static constexpr const wchar_t *  kInvalid = L"\\/:*?\"<>|";
-
-
-
-    size_t        first     = typedName.find_first_not_of (L" \t");
-    size_t        last      = typedName.find_last_not_of (L" \t.");
-    std::wstring  name      = (first == std::wstring::npos || last == std::wstring::npos) ? std::wstring() : typedName.substr (first, last - first + 1);
-    std::wstring  extension = request.defaultExtension;
+    std::wstring           extension = request.defaultExtension;
+    std::wstring           resolved;
+    std::filesystem::path  path;
+    bool                   isPath    = false;
 
 
 
     outPath.clear();
 
-    if (name.empty() || name.find_first_of (kInvalid) != std::wstring::npos || location.kind != Location::Kind::HostFolder || location.path.empty())
+    if (!TryResolveTyped (location, typedName, resolved, isPath))
+    {
+        return false;
+    }
+
+    path = resolved;
+
+    //  A share's root has no parent folder apart from the server.
+    if (!path.has_filename() || (path.root_name().wstring().starts_with (L"\\\\") && !path.relative_path().has_parent_path()))
     {
         return false;
     }
@@ -194,14 +200,101 @@ bool ExplorerPickerMode::TryMakeSavePath (const PickerRequest & request, size_t 
         extension = FileMaskSet (request.filters[activeFilter].pattern).GetFirstExtension();
     }
 
-    if (!extension.empty() && std::filesystem::path (name).extension().empty())
+    if (!extension.empty() && path.extension().empty())
     {
-        name += L"." + extension;
+        resolved += L"." + extension;
     }
 
-    outPath = BrowserRowPaths::JoinPath (location.path, name);
+    outPath = resolved;
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerMode::TryResolveTyped
+//
+//  A full path is used as typed, and any other is relative to the folder
+//  listed. Quotes around it are removed, and / separates folders as \ does.
+//  False for empty text, a character a path can't have, and a name or a
+//  relative path in a list that is no folder, such as the Casso node's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPickerMode::TryResolveTyped (const Location & location, const std::wstring & typed, std::wstring & outPath, bool & outIsPath)
+{
+    static constexpr const wchar_t *  kInvalid      = L":*?\"<>|";
+    static constexpr size_t           kDriveLength  = 2;
+
+
+
+    std::wstring  text     = StripQuotes (typed);
+    std::wstring  leaf;
+    size_t        last     = 0;
+    bool          isDrive  = false;
+    bool          isUnc    = false;
+    bool          isFolder = location.kind == Location::Kind::HostFolder && !location.path.empty();
+    bool          isParent = false;
+
+
+
+    outPath.clear();
+    std::replace (text.begin(), text.end(), L'/', L'\\');
+
+    //  Windows drops the dots and spaces that end a file name.
+    leaf     = text.substr (text.find_last_of (L'\\') + 1);
+    isParent = leaf == L"." || leaf == L"..";
+
+    if (!isParent)
+    {
+        last = text.find_last_not_of (L" \t.");
+        text.resize ((last == std::wstring::npos) ? 0 : last + 1);
+    }
+
+    isDrive   = text.size() > kDriveLength && iswalpha (text[0]) && text[1] == L':' && text[kDriveLength] == L'\\';
+    isUnc     = text.starts_with (L"\\\\");
+    outIsPath = isParent || text.find (L'\\') != std::wstring::npos;
+
+    if (text.empty() || text.find_first_of (kInvalid, isDrive ? kDriveLength : 0) != std::wstring::npos || (!isDrive && !isUnc && !isFolder))
+    {
+        return false;
+    }
+
+    outPath = ((isDrive || isUnc) ? std::filesystem::path (text) : std::filesystem::path (location.path) / text).lexically_normal().wstring();
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerMode::StripQuotes
+//
+//  The spaces around the text are removed too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerPickerMode::StripQuotes (const std::wstring & typed)
+{
+    size_t        first = typed.find_first_not_of (L" \t");
+    size_t        last  = typed.find_last_not_of (L" \t");
+    std::wstring  text  = (first == std::wstring::npos) ? std::wstring() : typed.substr (first, last - first + 1);
+
+
+
+    if (text.size() >= 2 && text.front() == L'"' && text.back() == L'"')
+    {
+        text = text.substr (1, text.size() - 2);
+    }
+
+    return text;
 }
 
 
@@ -221,17 +314,9 @@ void ExplorerPickerMode::Confirm()
 
 
 
-    //  A save form returns the path typed. With askToReplace, a file already
-    //  there is replaced only on a yes.
     if (m_context.IsPicker() && m_context.app.picker->IsSave())
     {
-        bool  isTaken = TryGetSavePath (path) && m_context.app.fs != nullptr && m_context.app.fs->Exists (path);
-
-        if (!path.empty() && (!isTaken || !m_context.app.picker->askToReplace || AskToReplace (path)))
-        {
-            ConfirmPath (path);
-        }
-
+        ConfirmSave();
         return;
     }
 
@@ -248,6 +333,67 @@ void ExplorerPickerMode::Confirm()
     }
 
     ConfirmPath (path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerMode::ConfirmSave
+//
+//  A save form returns the path typed. With askToReplace, a file already
+//  there is replaced only on a yes. The path of a folder opens the folder,
+//  and a file in a folder that doesn't exist is reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPickerMode::ConfirmSave()
+{
+    IFileSystem   * fs     = m_context.app.fs;
+    std::wstring    path;
+    std::wstring    typed;
+    std::wstring    parent;
+    bool            isPath = false;
+
+
+
+    if (TryResolveTyped (m_context.browser.GetLocation(), m_context.pickerBar.GetNameText(), typed, isPath) && isPath && fs != nullptr && fs->DirectoryExists (typed))
+    {
+        //  Without the last \, except in a drive's root.
+        if (!std::filesystem::path (typed).has_filename() && std::filesystem::path (typed).has_relative_path())
+        {
+            typed.pop_back();
+        }
+
+        m_context.addressBar.NavigateFromAddress (Location::MakeHostFolder (typed));
+        m_context.pickerBar.SetNameText (L"");
+        return;
+    }
+
+    if (!TryGetSavePath (path) && !isPath)
+    {
+        return;
+    }
+
+    parent = path.empty() ? typed : std::filesystem::path (path).parent_path().wstring();
+
+    if (path.empty() || (isPath && fs != nullptr && !fs->DirectoryExists (parent)))
+    {
+        if (parent.empty())
+        {
+            return;
+        }
+
+        m_context.window.ShowMessage (L"Casso Explorer can't find \"" + parent + L"\". Check the path and try again.", MB_ICONWARNING);
+        return;
+    }
+
+    if (fs == nullptr || !fs->Exists (path) || !m_context.app.picker->askToReplace || AskToReplace (path))
+    {
+        ConfirmPath (path);
+    }
 }
 
 
@@ -585,7 +731,7 @@ void ExplorerPickerMode::SetActiveFilter (size_t index)
             all.emplace_back (filter.pattern);
         }
 
-        m_context.pickerBar.SetNameText (FileMaskSet::ApplyToName (m_context.pickerBar.GetNameText(), all[index], all));
+        m_context.pickerBar.SetNameText (FileMaskSet::ApplyToName (StripQuotes (m_context.pickerBar.GetNameText()), all[index], all));
     }
 
     hr = m_context.browser.Refresh();

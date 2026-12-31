@@ -4,6 +4,7 @@
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/WozChunkWalker.h"
 #include "Devices/Disk/Stamp/FormatStampRefresher.h"
+#include "Devices/Disk/DiskImage.h"
 
 
 

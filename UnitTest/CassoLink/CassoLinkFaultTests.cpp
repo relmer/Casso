@@ -74,15 +74,13 @@ public:
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/prodos.po", bytes));
             prodos.assign (bytes.begin(), bytes.end());
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
             machine.PowerCycle();
 
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Dsk, dos));
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Po, prodos));
 
             InProcessByteStream::CreateVirtualPair (machineEnd, hostEnd);
-            Assert::AreEqual (S_OK, machine.AttachSerialStream (2, machineEnd));
+            Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (machine, hostEnd);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -190,7 +188,7 @@ public:
 
             for (int frame = 0; frame < 30; frame++)
             {
-                machine.RunCycles (kFrame);
+                machine.GetRunner().RunCycles (kFrame);
             }
 
             for (const std::string & row : TextScreenScraper::Scrape (machine))
@@ -524,9 +522,9 @@ public:
 
 
 
-    //  A byte of a raw track's stream left out: the Apple requests that
-    //  piece of the stream again, and the track is written.
-    TEST_METHOD (PcDrop_InARawTracksStream_ResendsThePiece)
+    //  A byte of a raw track's stream left out: the Apple waits for the rest
+    //  of that piece until the PC's resync, and the write is sent again.
+    TEST_METHOD (PcDrop_InARawTracksStream_SendsTheWriteAgain)
     {
         static constexpr size_t  kBytes    = 6000;
         static constexpr Byte    kPosition = 20;
@@ -560,7 +558,7 @@ public:
         Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->WriteRawTrack (1, kPosition, stream, CassoLinkHost::GetTrackPercents (kPosition / 4), status); }));
         Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
 
-        Assert::IsTrue (rig.HasActivity (": damaged on the computer"), L"the resend is in the log");
+        Assert::IsTrue (rig.HasActivity ("Resent a request"), L"the resend is in the log");
         rig.AssertApplied();
     }
 

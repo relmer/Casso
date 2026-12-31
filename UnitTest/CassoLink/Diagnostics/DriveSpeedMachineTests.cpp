@@ -199,7 +199,7 @@ public:
         spentMs = (double) spent / CassoLinkHost::kCpuCyclesPerMs;
 
         Logger::WriteMessage (std::format ("the motor was off {:.0f} ms after the drop\n", spentMs).c_str());
-        Assert::IsFalse (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor is off");
+        Assert::IsFalse (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor is off");
         Assert::IsTrue (spentMs <= kMotorOffMs, std::format (L"the motor was off {:.0f} ms after the drop", spentMs).c_str());
 
         rig.Reconnect();

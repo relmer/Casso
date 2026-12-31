@@ -13,6 +13,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -288,6 +289,57 @@ public:
     }
 
 
+    //  A read or a write between two half tracks ends with the arm on the
+    //  half track the program has it on, so the next step down starts from the
+    //  phase below it, not from the one opposite, which pulls neither way. The
+    //  arm was then two tracks from where the next writes were meant to be.
+    TEST_METHOD (AReadOrWriteOfAQuarterTrack_LeavesTheArmOnItsHalfTrack)
+    {
+        static constexpr size_t  kBytes   = 200;
+        static constexpr int     kQuarter = 81;
+        static constexpr int     kNext    = 40;
+
+        for (bool isWrite : { false, true })
+        {
+            PlacedProgramRig   rig;
+            std::vector<Byte>  module;
+            std::vector<Byte>  bytes;
+            RawWriteStream     stream;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+            std::wstring       label  = isWrite ? L"A write" : L"A read";
+            Disk2Controller  & drive  = *rig.machine.GetRefs().diskController;
+
+
+
+            stream.values.assign (kBytes, 0xFF);
+            stream.zeros.assign  (kBytes, (Byte) RawWriteStream::kSyncZeros);
+            rig.SetDriveRunning();
+
+            if (isWrite)
+            {
+                AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+                AssertSucceeded (rig.host->EnsureModule (module));
+                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) kQuarter, stream, CassoLinkHost::GetTrackPercents ((Byte) (kQuarter / 4)), status));
+            }
+            else
+            {
+                AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+                AssertSucceeded (rig.host->EnsureModule (module));
+                AssertSucceeded (rig.host->CaptureQuarterTrack (1, (Byte) kQuarter, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
+            }
+
+            Assert::AreEqual ((Byte) 0, status.error, label.c_str());
+            Assert::AreEqual (kQuarter - 1, drive.GetLines().GetQuarterTrack(), (label + L" ends on the half track").c_str());
+
+            AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+            AssertSucceeded (rig.host->EnsureModule (module));
+            AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) kNext, stream, CassoLinkHost::GetTrackPercents ((Byte) (kNext / 4)), status));
+            Assert::AreEqual (kNext, drive.GetLines().GetQuarterTrack(), (label + L", and the write after it is on its track").c_str());
+        }
+    }
+
+
     //  The last track's write ends with the Apple's bar at 100%.
     TEST_METHOD (TheLastRawTrack_EndsWithTheBarAt100Percent)
     {
@@ -311,7 +363,7 @@ public:
         rig.SetDriveRunning();
         AssertSucceeded (rig.host->WriteRawTrack (1, kLast * 4, stream, CassoLinkHost::GetTrackPercents (kLast), status));
         Assert::AreEqual ((Byte) 0, status.error);
-        rig.machine.RunCycles (100'000);
+        rig.machine.GetRunner().RunCycles (100'000);
 
         rows = TextScreenScraper::Scrape (rig.machine);
 
@@ -326,9 +378,11 @@ public:
 
     //  Two arcs at one position and two a half track above, written over the
     //  link in one pass: each is on the emulated disk at its position, as far
-    //  around the turn from the first as the pass has it, and the turn
-    //  between a position's arcs is what it was before. The arm is where the
-    //  program has it after, so the next track written is at its position.
+    //  around the turn from the first as the pass has it. The turn between the
+    //  lower position's arcs is what it was before, except beside an arc of
+    //  the upper one. That stretch is blank, because a write erases the edge
+    //  of the data a half track away. The arm is where the program has it
+    //  after, so the next track written is at its position.
     TEST_METHOD (ArcsAHalfTrackApart_AreWrittenInOnePass_OverTheLink)
     {
         static constexpr size_t  kArcBytes  = 800;
@@ -352,6 +406,7 @@ public:
         std::vector<ptrdiff_t>             found;
         size_t                             turn    = 0;
         size_t                             written = 0;
+        size_t                             uncut   = 0;
         uint32_t                           seed    = 7;
 
 
@@ -421,22 +476,30 @@ public:
         }
 
         //  The lower position is written only at its arcs, and the sync bytes
-        //  around each.
+        //  around each. Beside an upper arc and its sync bytes, its cells are
+        //  erased.
         for (size_t cell = 0; cell < turn; cell++)
         {
-            bool  inArc = false;
+            bool  inArc     = false;
+            bool  isBeside  = false;
+            bool  isTrimmed = false;
 
             for (size_t i = 0; i < pass.arcs.size(); i++)
             {
-                size_t  past = (cell + turn + kMargin - (size_t) found[i] % turn) % turn;
+                size_t  past     = (cell + turn + kMargin - (size_t) found[i] % turn) % turn;
+                bool    isInSpan = past < pass.arcs[i].cells + 2 * kMargin;
 
-                inArc = inArc || (pass.arcs[i].position == kLow && past < pass.arcs[i].cells + 2 * kMargin);
+                inArc     = inArc     || (pass.arcs[i].position == kLow  && isInSpan);
+                isBeside  = isBeside  || (pass.arcs[i].position == kHigh && isInSpan && after[0][cell] == 0);
+                isTrimmed = isTrimmed || (pass.arcs[i].position == kHigh && past >= kMargin && past < pass.arcs[i].cells + kMargin);
             }
 
-            written += (!inArc && after[0][cell] != before[0][cell]) ? 1 : 0;
+            written += (!inArc && !isBeside && after[0][cell] != before[0][cell]) ? 1 : 0;
+            uncut   += (isTrimmed && after[0][cell] != 0) ? 1 : 0;
         }
 
         Assert::AreEqual ((size_t) 0, written, L"Cells written at the lower position outside its arcs");
+        Assert::AreEqual ((size_t) 0, uncut,   L"Cells not erased at the lower position beside an upper arc");
 
         //  The next track is written at its position.
         plan.arcs[0].stream.ToBits (bits);

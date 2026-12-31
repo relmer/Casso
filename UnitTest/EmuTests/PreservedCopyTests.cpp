@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/PreservedCopy.h"
+#include "FakeDiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -142,5 +143,62 @@ public:
         //  having to parse it.
         Assert::AreEqual ((size_t) 15, earlier.size());
         Assert::AreEqual ('-', earlier[8]);
+    }
+
+
+
+    //  The copy folder is for a copy that can't be written beside the image.
+    TEST_METHOD (ACopyGoesToTheCopyFolderOnlyWhenItCannotGoBesideTheImage)
+    {
+        constexpr const char  * kFolder = "D:\\Casso\\Saved Disks";
+
+        struct Case
+        {
+            const char  * image;
+            const char  * unwritable;
+            const char  * copyFolder;
+            const char  * expected;     // the start of the new file's path, or empty for a failure
+        };
+
+        const Case  cases[] =
+        {
+            { "C:\\work\\Disk.hdv",               "",    kFolder, "C:\\work\\Disk"                },
+            { "C:\\work\\Disk.hdv",               "C:",  kFolder, "D:\\Casso\\Saved Disks\\Disk"  },
+            { "C:/work/Disk.hdv",                  "C:",  kFolder, "D:\\Casso\\Saved Disks\\Disk"  },
+            { "C:\\work\\Disks.zip|sub\\Disk.hdv", "C:",  kFolder, "D:\\Casso\\Saved Disks\\Disks" },
+            { "C:\\work\\Disk.hdv",               "C:",  "",      ""                              },
+            { "C:\\work\\Disk.hdv",               ":",   kFolder, ""                              },
+        };
+
+
+
+        for (const Case & test : cases)
+        {
+            FakeDiskFileIo  io;
+            std::string     path;
+            std::wstring    label (test.image, test.image + strlen (test.image));
+            HRESULT         hr    = S_OK;
+
+
+
+            io.failWritesContaining = test.unwritable;
+            io.nextWriteError       = E_ACCESSDENIED;
+
+            hr = PreservedCopy::WriteBeside (io, test.image, ".hdv", test.copyFolder, [&io] (const std::string & newPath) { return io.WriteAllBytes (newPath, { 1, 2, 3 }); }, path);
+
+            if (*test.expected == '\0')
+            {
+                Assert::AreEqual (E_ACCESSDENIED, hr, label.c_str());
+                Assert::IsTrue   (path.empty(), label.c_str());
+                Assert::IsTrue   (io.files.empty(), label.c_str());
+                continue;
+            }
+
+            AssertSucceeded  (hr, label.c_str());
+            Assert::IsTrue   (path.starts_with (test.expected), label.c_str());
+            Assert::AreEqual ((size_t) 1, io.files.size(), label.c_str());
+            Assert::AreEqual ((size_t) 1, io.files.count (path), label.c_str());
+            Assert::AreEqual ((*test.unwritable == '\0') ? (size_t) 0 : (size_t) 1, io.createdFolders.size(), label.c_str());
+        }
     }
 };
