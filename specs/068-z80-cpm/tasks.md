@@ -215,7 +215,7 @@
 - [X] T089 [US8] Add `Z80CallStackRecorder` and the Z80's frames to the Call Stack pane and to the history's rebuild, with tests
 - [X] T090 [US8] Add `ShadowZ80`, the Z80's instruction effects, and its operand tips, with tests
 - [X] T091 [US8] Add Z80 opcode breakpoints to `BreakpointTable`, the console, and the Breakpoint dialog, with tests
-- [ ] T092 [US8] Count the Z80's fetches in the heat map and add the `Z80` bank to it, with tests on each card
+- [X] T092 [US8] Count the Z80's fetches in the heat map and add the `Z80` bank to it, with tests on each card
 - [ ] T086 [US8] Measure the debugger's speed with no Z80 card before and after (FR-069)
 - [ ] T087 [US8] Update the debugger reference, `CHANGELOG.md`, and `README.md`
 

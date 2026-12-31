@@ -195,11 +195,7 @@ void PremiumSoftCard::PowerCycle (Prng & prng)
 
 Byte * PremiumSoftCard::GetMemory (Word address)
 {
-    bool  isUnderText = address >= kTextFirst && address < kTextFirst + kTextSize;
-
-
-
-    return isUnderText ? &m_underText[(size_t) (address - kTextFirst)] : m_mmu.GetAuxBuffer() + address;
+    return IsUnderText (address) ? &m_underText[(size_t) (address - kTextFirst)] : m_mmu.GetAuxBuffer() + address;
 }
 
 
@@ -267,7 +263,7 @@ void PremiumSoftCard::WriteMemory (Word address, Byte value)
 void PremiumSoftCard::PokeMemory (Word address, Byte value)
 {
     Byte  * cell        = GetMemory (address);
-    bool    isUnderText = address >= kTextFirst && address < kTextFirst + kTextSize;
+    bool    isUnderText = IsUnderText (address);
 
 
 

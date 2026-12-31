@@ -5,6 +5,7 @@
 #include "Ui/Debugger/CodeViews.h"
 #include "Ui/Debugger/ConsoleLinks.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/DevicePanelViews.h"
 #include "Ui/Debugger/MemoryGoTo.h"
 #include "Ui/Debugger/MemoryWindowViews.h"
@@ -1031,7 +1032,8 @@ void DebuggerViewCommands::GoToMemory (int window, Word address)
 void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, const std::string & text)
 {
     DebuggerViewSnapshot::GoTo  goTo;
-    Word                        address = 0;
+    Word                        address    = 0;
+    bool                        isResolved = false;
 
 
 
@@ -1039,7 +1041,17 @@ void DebuggerViewCommands::RequestGoTo (DebugSession & session, int window, cons
     goTo.text    = text;
     goTo.serial  = m_goTo.has_value() ? m_goTo->serial + 1 : 1;
 
-    if (MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error))
+    if (window == DebuggerViewState::kHeatMapZ80GoTo)
+    {
+        goTo.window = DebuggerViewState::kHeatMapGoTo;
+        isResolved  = AppleWinArgumentForms::TryEvaluate (text, session.GetContext (DebugProcessor::Z80), address, goTo.error);
+    }
+    else
+    {
+        isResolved = MemoryGoTo::TryResolveMemoryAddress (session, text, address, goTo.error);
+    }
+
+    if (isResolved)
     {
         goTo.address = address;
     }

@@ -160,7 +160,7 @@ namespace DebuggerTests
             rig.view.GetHeatMap().SetHeatMapShown (true);
             snapshot = rig.view.Build (rig.controller.GetSession());
 
-            Assert::AreEqual ((size_t) HeatMapOptions::kBankCount, snapshot.heatMap.banks.size(), L"a //e has every bank");
+            Assert::AreEqual (HeatMapOptions::kBankCount - 1, snapshot.heatMap.banks.size(), L"a //e has every bank but the Z80's");
             Assert::IsTrue   (snapshot.heatMap.hasAux);
             Assert::AreEqual ((int) HeatMapOptions::Bank::Cpu, (int) snapshot.heatMap.bank);
 

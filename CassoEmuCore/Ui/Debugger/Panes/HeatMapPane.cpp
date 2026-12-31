@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Machines/Apple2/Common/Z80AddressMap.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/HeatMapBarCommands.h"
@@ -175,19 +176,7 @@ void HeatMapPane::Configure()
 
     SetBarMenus();
 
-    //  A byte the CPU fetched an opcode from goes to the disassembly; any
-    //  other byte, to memory.
-    m_view->SetOnPickAddress ([this] (Word address)
-    {
-        if (IsFetched (address))
-        {
-            m_paneNavigator.GoToCode (address, DebugProcessor::M6502);
-        }
-        else
-        {
-            m_paneNavigator.ShowMemoryAddress (address);
-        }
-    });
+    m_view->SetOnPickAddress ([this] (Word address) { GoToByte (address); });
 
     m_view->SetOnPickAccess ([this] (Word address, HeatMapView::PickAction action)
     {
@@ -195,6 +184,52 @@ void HeatMapPane::Configure()
     });
 
     m_view->SetOnHoverChanged ([this] (std::optional<Word> address) { SendHover (address); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapPane::GoToByte
+//
+//  A byte its processor fetched an opcode from goes to the disassembly; any
+//  other byte, to memory. The memory panes don't have a Premium SoftCard IIe's
+//  memory, so all of its bytes go to the disassembly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapPane::GoToByte (Word address)
+{
+    bool  isZ80  = GetShownProcessor() == DebugProcessor::Z80;
+    bool  isCode = isZ80 ? m_view->IsInstruction (address) || m_isPremiumZ80 : IsFetched (address);
+
+
+
+    if (isCode)
+    {
+        m_paneNavigator.GoToCode (address, GetShownProcessor());
+    }
+    else
+    {
+        m_paneNavigator.ShowMemoryAddress (isZ80 ? Z80AddressMap::ToApple (address) : address);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapPane::GetShownProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugProcessor HeatMapPane::GetShownProcessor() const
+{
+    return m_view->GetShownBank() == HeatMapOptions::Bank::Z80 ? DebugProcessor::Z80 : DebugProcessor::M6502;
 }
 
 
@@ -762,7 +797,7 @@ bool HeatMapPane::IsBarEnabled (int id) const
 
     switch (id)
     {
-    case HeatMapBarCommands::kBank:        return GetBanks().size() > kBanksWithoutBanking;
+    case HeatMapBarCommands::kBank:        return GetBanks().size() > kBanksWithoutBanking || GetBanks().back() == HeatMapOptions::Bank::Z80;
     default:                               return true;
     }
 }
@@ -1110,7 +1145,7 @@ void HeatMapPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 
     if (byte.has_value())
     {
-        items.push_back ({ L"Show in disassembly", [this, address = *byte] { m_paneNavigator.GoToCode (address, DebugProcessor::M6502); } });
+        items.push_back ({ L"Show in disassembly", [this, address = *byte] { m_paneNavigator.GoToCode (address, GetShownProcessor()); } });
         AddAccessItems (*byte, m_view->GetShownBank(), items);
     }
 }
@@ -1307,11 +1342,16 @@ void HeatMapPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 
 
+    m_banks        = state.banks;
+    m_isPremiumZ80 = state.isPremiumZ80;
+
+    m_view->SetShownBank (state.bank, state.hasAux);
+
     ApplyGoTo (snapshot);
 
     for (const DebuggerViewSnapshot::BreakpointLine & line : snapshot.breakpoints)
     {
-        std::optional<HeatMapView::BreakKind>  kind = HeatMapCells::GetBreakKind (line.info);
+        std::optional<HeatMapView::BreakKind>  kind = HeatMapCells::GetBreakKind (line.info, GetShownProcessor());
 
 
 
@@ -1321,12 +1361,9 @@ void HeatMapPane::Apply (const DebuggerViewSnapshot & snapshot)
         }
     }
 
-    m_banks = state.banks;
-
     m_view->SetPalette      (m_look.GetHeatPalette());
     m_view->SetTop          (state.top);
-    m_view->SetShownBank    (state.bank, state.hasAux);
-    m_view->SetSymbols      (snapshot.heatMapSymbols);
+    m_view->SetSymbols      (GetShownProcessor() == DebugProcessor::Z80 ? snapshot.heatMapSymbolsZ80 : snapshot.heatMapSymbols);
     m_view->SetOpcodeForms  (state.opcodeForms);
     m_view->SetCpuMarks     (state.pc, state.stack);
     m_view->SetBreakpoints  (std::move (breakpoints));
@@ -1434,7 +1471,7 @@ bool HeatMapPane::SubmitTextBox (DxuiTextInput * box)
     }
     else if (m_windowHost != nullptr)
     {
-        m_windowHost->GoToDebuggerMemory (DebuggerViewState::kHeatMapGoTo, SourcePathList::WideToUtf8 (text));
+        m_windowHost->GoToDebuggerMemory (GetShownProcessor() == DebugProcessor::Z80 ? DebuggerViewState::kHeatMapZ80GoTo : DebuggerViewState::kHeatMapGoTo, SourcePathList::WideToUtf8 (text));
     }
 
     return true;

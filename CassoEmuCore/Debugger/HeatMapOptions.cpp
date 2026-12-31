@@ -14,6 +14,7 @@ static constexpr std::pair<HeatMapOptions::Bank, const char *>  s_kBankWords[] =
     { HeatMapOptions::Bank::LanguageCard,    "lc"    },
     { HeatMapOptions::Bank::AuxLanguageCard, "auxlc" },
     { HeatMapOptions::Bank::Rom,             "rom"   },
+    { HeatMapOptions::Bank::Z80,             "z80"   },
 };
 
 
@@ -188,9 +189,30 @@ HeatSpace HeatMapOptions::GetSpace (Bank bank)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapOptions::GetLocation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatLocation HeatMapOptions::GetLocation (Bank bank, Word address, bool isPremiumZ80)
+{
+    if (bank == Bank::Z80)
+    {
+        return HeatBankMap::GetZ80Location (address, isPremiumZ80);
+    }
+
+    return HeatLocation { GetSpace (bank), address };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapOptions::IsShown
 //
-//  A language card view shows the top 16 KB of its RAM's space alone.
+//  A language card view has the top 16 KB of its RAM's space alone, and ROM's
+//  view has the addresses that have ROM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -199,6 +221,11 @@ bool HeatMapOptions::IsShown (Bank bank, Word address)
     bool  isCardView = bank == Bank::LanguageCard || bank == Bank::AuxLanguageCard;
 
 
+
+    if (bank == Bank::Rom)
+    {
+        return address >= HeatBankMap::kRomFirst;
+    }
 
     return !isCardView || address >= kLanguageCardFirst;
 }
@@ -215,7 +242,7 @@ bool HeatMapOptions::IsShown (Bank bank, Word address)
 
 bool HeatMapOptions::HasCpuAddress (Bank bank, Word address)
 {
-    return IsShown (bank, address) && (bank != Bank::Rom || address >= HeatBankMap::kRomFirst);
+    return IsShown (bank, address);
 }
 
 
@@ -269,6 +296,11 @@ bool HeatMapOptions::IsAvailable (
 
 
 
+    if (bank == Bank::Z80)
+    {
+        return bankMap.HasZ80();
+    }
+
     if (!isBanked && bank != Bank::Cpu)
     {
         return false;
@@ -301,6 +333,7 @@ std::wstring HeatMapOptions::GetBankLabel (Bank bank)
     case Bank::LanguageCard:    return L"Language card";
     case Bank::AuxLanguageCard: return L"Aux language card";
     case Bank::Rom:             return L"ROM";
+    case Bank::Z80:             return L"Z80";
     default:                    return L"CPU";
     }
 }
@@ -334,6 +367,11 @@ std::wstring HeatMapOptions::DescribeLocation (
     std::wstring    high       = side.empty() ? std::wstring (L"High RAM")      : side + L"high RAM";
 
 
+
+    if (bank == Bank::Z80)
+    {
+        return std::format (L"Z80:${:04X}", address);
+    }
 
     if (space == HeatSpace::Cpu)
     {

@@ -4,6 +4,7 @@
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DebugZ80.h"
+#include "Debugger/HeatAccessJump.h"
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/ReverseStopTest.h"
 #include "Debugger/Reverse/Z80CallSearch.h"
@@ -973,6 +974,59 @@ namespace DebuggerTests
                 Assert::IsTrue   (session.GetProcessor() == s_kZ80, where.c_str());
                 Assert::IsTrue   (session.GetLastStopReason() == StopReason::Step, where.c_str());
                 Assert::AreEqual ((int) Z80ReverseProgram::kInnerCall, (int) DebugZ80::Find (machine).cpu->GetRegisters().pc, where.c_str());
+            }
+        }
+
+
+
+        //  A Ctrl+click on a cell that the Z80 wrote, and then on the address
+        //  that the 6502 writes. Going back to the Z80's write is for the Z80 also
+        //  while both processors run.
+        TEST_METHOD (AHeatMapAccessIsShownForTheProcessorThatMadeIt)
+        {
+            static constexpr int  kSteps = 2000;
+
+
+
+            for (Card card : s_kCards)
+            {
+                ShellRig            rig     (card);
+                DebugSession      & session = rig.debugger->GetSession();
+                MachineHost       & machine = rig.shell->GetMachine();
+                std::wstring        where   = std::format (L"card {}", (int) card);
+                HeatAccessRequest   request;
+
+
+
+                session.GetTarget().SetHeatMapOn (true);
+
+                for (int i = 0; i < kSteps; i++)
+                {
+                    (void) machine.GetRunner().StepOne();
+                }
+
+                request.isWrite = true;
+                request.bank    = HeatMapOptions::Bank::Z80;
+                request.address = Z80ReverseProgram::kCell;
+                session.ExecuteLine ("CPU 6502");
+                rig.Dispatch (IDM_DEBUG_VIEW, [request] (IDebugCommandTarget & debug) { debug.RunDebugHeatMapAccess (request); });
+
+                Assert::IsTrue (session.GetProcessor() == s_kZ80, where.c_str());
+
+                request.bank    = HeatMapOptions::Bank::Cpu;
+                request.address = (Word) (card == Card::ZRam ? 0xC700 : card == Card::SoftCard ? 0xC400 : 0x2300);
+                rig.Dispatch (IDM_DEBUG_VIEW, [request] (IDebugCommandTarget & debug) { debug.RunDebugHeatMapAccess (request); });
+
+                Assert::IsTrue (session.GetProcessor() == s_k6502, where.c_str());
+
+                request.isWrite  = true;
+                request.isRewind = true;
+                request.bank     = HeatMapOptions::Bank::Z80;
+                request.address  = Z80ReverseProgram::kCell;
+                rig.Dispatch (IDM_DEBUG_VIEW, [request] (IDebugCommandTarget & debug) { debug.RunDebugHeatMapAccess (request); });
+
+                Assert::IsTrue   (session.GetProcessor() == s_kZ80, where.c_str());
+                Assert::AreEqual ((int) Z80ReverseProgram::kAfterStore, (int) DebugZ80::Find (machine).cpu->GetRegisters().pc, where.c_str());
             }
         }
 

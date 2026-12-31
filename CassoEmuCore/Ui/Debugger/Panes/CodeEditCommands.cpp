@@ -242,7 +242,7 @@ void CodeEditCommands::Add6502Items (int view, const DebuggerViewSnapshot::CodeL
         items.push_back ({ PaneMenu::MakeInSubmenu (L"Mark as data", label), [this, data, directive] { m_paneCommands.RunAction (SymbolActions::GetMarkData (directive, data.first, data.second, m_latest.GetMode())); } });
     }
 
-    if (snapshot.heatColumns != nullptr && HeatStrip::TryGetDataRange (*snapshot.heatColumns, at, dataFirst, dataLast))
+    if (snapshot.GetCodeHeat() != nullptr && HeatStrip::TryGetDataRange (*snapshot.GetCodeHeat(), at, dataFirst, dataLast))
     {
         items.push_back ({ std::format (L"Mark ${:04X}-${:04X} as data (read or written, never run)", dataFirst, dataLast), [this, dataFirst, dataLast]
         {

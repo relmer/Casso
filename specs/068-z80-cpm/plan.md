@@ -284,8 +284,11 @@ Status: approved by the owner 2026-12-30. The decisions are at the end.
 
 #### Heat map
 
-- A fetch by the Z80 is counted as an execution at the address its memory is at: the translated Apple address on a SoftCard or a Z-RAM, and auxiliary memory on a Premium SoftCard IIe. The card reports each fetch to `IFetchSink`.
-- The heat map's bank list gets `Z80`, which lists the same counts in the order of Z80 addresses, with names from the Z80's symbols.
+- A fetch by the Z80 is counted as an execution at the address its memory is at: the translated Apple address on a SoftCard or a Z-RAM, and auxiliary memory on a Premium SoftCard IIe. Reads and writes are counted there too, and the last writer and reader of an address can be a Z80 instruction. `CpuZ80` reports each access to an `IZ80AccessSink`, which `AccessHeatMap` implements, so the counts are rebuilt from the history as the 6502's are.
+- The heat map's bank list gets `Z80`, which lists the same counts in the order of Z80 addresses, with names from the Z80's symbols. Its cells have the Z80's instructions, breakpoints, `PC`, and `SP`, and a click goes to the Z80's disassembly.
+- The Premium SoftCard IIe's `$0400-$07FF` is separate memory from the auxiliary text page, so its counts have a separate place.
+- The heat columns in the Disassembly pane are at the current processor's addresses.
+- `BRKUNINIT` stops for a 6502 read only. A Z80 read of memory that wasn't written is counted and doesn't stop.
 
 #### Not in this feature
 

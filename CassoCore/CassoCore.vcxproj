@@ -332,6 +332,7 @@
     <ClInclude Include="Cpu6502.h" />
     <ClInclude Include="ICpu.h" />
     <ClInclude Include="I6502DebugInfo.h" />
+    <ClInclude Include="IZ80AccessSink.h" />
     <ClInclude Include="IZ80Bus.h" />
     <ClInclude Include="IZ80DebugInfo.h" />
     <ClInclude Include="Z80\CpuZ80.h" />

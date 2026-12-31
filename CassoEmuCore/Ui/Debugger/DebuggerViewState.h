@@ -60,6 +60,7 @@ public:
 
     static constexpr int  kMaxMemoryWindows  = MemoryWindowViews::kMaxMemoryWindows;
     static constexpr int  kHeatMapGoTo       = 0;   // a Go to's window for the heat map's address box
+    static constexpr int  kHeatMapZ80GoTo    = -1;  // the same while the map has the Z80 bank, for an address of the Z80's
     static constexpr int  kMemoryWindowBytes = MemoryWindowViews::kMemoryWindowBytes;
     static constexpr int  kMemoryRowBytes    = MemoryWindowViews::kMemoryRowBytes;
     static constexpr int  kMaxCodeViews      = CodeViews::kMaxCodeViews;

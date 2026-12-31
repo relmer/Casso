@@ -9,10 +9,13 @@
 #include "Ui/Debugger/DebuggerKeySchemes.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Debugger/HeatMapSymbols.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/HeatMapBarCommands.h"
 #include "Ui/Debugger/Panes/BreakpointsPane.h"
 #include "Ui/Debugger/Panes/CodeEditCommands.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/HeatMapPane.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
 #include "Ui/Debugger/Panes/WatchesPane.h"
 #include "TestHelpers.h"
@@ -46,9 +49,9 @@ namespace Z80WindowTests
         void  SetDebuggerCodeTop      (Word, int)                                override {}
         void  SetDebuggerFollowView   (int)                                      override {}
         void  CloseDebuggerCodeView   (int)                                      override {}
-        void  SetDebuggerMemoryWindow (int, std::optional<Word>)                 override {}
+        void  SetDebuggerMemoryWindow (int, std::optional<Word> address)         override { memoryAddress = address; }
         void  SetDebuggerTraceTop     (std::optional<uint64_t>)                  override {}
-        void  GoToDebuggerMemory      (int, const std::string & text)            override { goTos.push_back (text); }
+        void  GoToDebuggerMemory      (int window, const std::string & text)     override { goTos.push_back (text); goToWindow = window; }
         void  ScrollDebuggerCode      (int lines, int)                           override { scrolls.push_back (lines); }
         void  OnDebuggerWindowClosed  ()                                         override {}
         void  SetDebuggerKeyScheme    (const std::string &)                      override {}
@@ -80,6 +83,8 @@ namespace Z80WindowTests
         std::vector<std::string>     commands;
         std::vector<DebuggerAction>  actions;
         std::optional<Word>          codeAddress;
+        std::optional<Word>          memoryAddress;
+        int                          goToWindow = 0;
         std::string                  openViews;
 
     private:
@@ -116,6 +121,10 @@ namespace Z80WindowTests
         using DebuggerWindow::GetBreakpointsPane;
         using DebuggerWindow::GetWatchesPane;
         using DebuggerWindow::GetCodeGroup;
+        using DebuggerWindow::GetHeatMapPane;
+        using DebuggerWindow::ShowPane;
+        using DebuggerWindow::OnMouse;
+        using DebuggerWindow::SyncHeatMapRecording;
         using DebuggerWindow::GetCodeList;
         using DebuggerWindow::GetDockSite;
         using DebuggerWindow::GetPanePartsForTest;
@@ -192,6 +201,7 @@ namespace Z80WindowTests
     {
     public:
 
+        using Bank   = HeatMapOptions::Bank;
         using Items  = std::vector<std::pair<std::wstring, std::function<void()>>>;
         using Column = BreakpointColumns::Column;
 
@@ -652,6 +662,61 @@ namespace Z80WindowTests
             (void) rig.window.GetWatchesPane().AddMenuItems (list, 0, items);
             Assert::IsTrue  (std::ranges::any_of (items, [] (const auto & item) { return item.first.find (L"$3004") != std::wstring::npos; }), L"the Apple's address of the byte");
             Assert::IsFalse (std::ranges::any_of (items, [] (const auto & item) { return item.first.find (L"$2004") != std::wstring::npos; }));
+        }
+
+
+
+        //  An instruction goes to the Z80's disassembly. Data goes to the memory
+        //  pane at the address the 6502 has it at, or, for a Premium SoftCard
+        //  IIe, whose memory that pane doesn't have, to the disassembly.
+        TEST_METHOD (AClickInTheZ80BankIsForTheZ80)
+        {
+            for (bool isPremium : { false, true })
+            {
+                WindowRig                              rig;
+                std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSnapshot (DebugProcessor::M6502);
+                std::shared_ptr<HeatMapSymbols>        symbols  = std::make_shared<HeatMapSymbols>();
+                HeatMapView                          * view     = nullptr;
+
+
+
+                symbols->Add ("BDOS", 0x0005);
+                rig.window.ShowPane (DebuggerLayout::kHeatMap);
+                rig.window.Layout (RECT { 0, 0, 1400, 900 }, rig.scaler);
+
+                for (DebuggerViewSnapshot::BreakpointLine & line : snapshot->breakpoints)
+                {
+                    line.info.address = (Word) (line.info.processor == DebugProcessor::Z80 ? 0x0200 : 0x0300);
+                }
+
+                snapshot->heatMap.bank         = Bank::Z80;
+                snapshot->heatMap.banks        = { Bank::Cpu, Bank::Z80 };
+                snapshot->heatMap.isPremiumZ80 = isPremium;
+                snapshot->heatMap.execute.assign      (0x10000, 0);
+                snapshot->heatMap.read.assign         (0x10000, 0);
+                snapshot->heatMap.write.assign        (0x10000, 0);
+                snapshot->heatMap.opcodes.assign      (0x10000, 0);
+                snapshot->heatMap.instructions.assign (0x10000, 0);
+                snapshot->heatMap.instructions[0x0100] = 1;
+                snapshot->heatMapSymbolsZ80            = symbols;
+
+                rig.window.TakeSnapshot (snapshot);
+                view = rig.window.GetHeatMapPane().GetView();
+
+                Assert::IsTrue   (view->GetTipText (0x0005).find (L"\nSymbol BDOS") != std::wstring::npos);
+                Assert::AreEqual ((size_t) 1, view->GetOutlineColors (0x0200).size(), L"the Z80's breakpoint");
+                Assert::IsTrue   (view->GetOutlineColors (0x0300).empty(), L"the 6502's breakpoint");
+                Assert::IsTrue   (rig.window.GetHeatMapPane().IsBarEnabled (HeatMapBarCommands::kBank), L"the CPU's addresses and the Z80's are a choice");
+
+                rig.window.GetHeatMapPane().GoToByte (0x0100);
+                Assert::AreEqual (0x0100, (int) rig.host.codeAddress.value_or (0));
+                Assert::IsFalse  (rig.host.memoryAddress.has_value());
+
+                rig.host.codeAddress.reset();
+                rig.window.GetHeatMapPane().GoToByte (0x2000);
+                Assert::AreEqual (isPremium ? 0x2000 : 0, (int) rig.host.codeAddress.value_or (0));
+                Assert::AreEqual (isPremium ? 0 : 0x3000, (int) rig.host.memoryAddress.value_or (0));
+            }
         }
     };
 }

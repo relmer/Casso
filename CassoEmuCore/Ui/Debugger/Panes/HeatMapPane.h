@@ -58,6 +58,7 @@ public:
     void          RenameIgnoreSet (const std::string & from, const std::string & to);
     void          RunBarEntry     (int id);
     bool          IsBarEnabled    (int id) const;
+    void          GoToByte        (Word address);
     bool          IsBarChecked    (int id) const;
     std::wstring  GetBarLabel     (int id) const;
 
@@ -132,6 +133,8 @@ private:
     void  ShowAddress    (Word address);
     bool  IsFetched      (Word address) const;
 
+    DebugProcessor  GetShownProcessor() const;
+
     IDebuggerWindowHost * const                & m_windowHost;
     const DxuiDpiScaler                        & m_paneScaler;
     DxuiWindow                                 & m_paneWindow;
@@ -157,6 +160,7 @@ private:
     std::vector<std::pair<Word, Word>>           m_ignoreSpans;
     bool                                         m_isIgnoreSent   = false;
     std::vector<HeatMapOptions::Bank>            m_banks;
+    bool                                         m_isPremiumZ80   = false;
     uint64_t                                     m_appliedSerial  = 0;
 
     //  The address box, its entry on the bar, and the last Go to it acted on.

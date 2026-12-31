@@ -60,6 +60,9 @@ public:
     static constexpr Byte      kRun             = 0x40;
     static constexpr uint32_t  kClockHz         = 6'000'000;
 
+    // True for the Z80's memory under the text page.
+    static bool            IsUnderText          (Word address) { return address >= kTextFirst && address < kTextFirst + kTextSize; }
+
     PremiumSoftCard (uint32_t machineClockHz, MemoryBus & bus, Apple2eMmu & mmu);
 
     // IIoAccessObserver

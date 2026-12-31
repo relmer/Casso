@@ -177,6 +177,7 @@
     <ClCompile Include="EmuTests\AciaHostLinkTests.cpp" />
     <ClCompile Include="SerialTests\SerialLineFormatTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
+    <ClCompile Include="Z80\Z80AccessSinkTests.cpp" />
     <ClCompile Include="Z80\Z80AluTests.cpp" />
     <ClCompile Include="Z80\Z80DisassemblerTests.cpp" />
     <ClCompile Include="Z80\Z80InstructionSemanticsTests.cpp" />

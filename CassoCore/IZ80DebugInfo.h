@@ -4,6 +4,8 @@
 
 #include "Z80/Z80Registers.h"
 
+class IZ80AccessSink;
+
 
 
 
@@ -22,9 +24,12 @@ class IZ80DebugInfo
 public:
     virtual                 ~IZ80DebugInfo() = default;
 
-    virtual Z80Registers     GetRegisters () const = 0;
-    virtual void             SetRegisters (const Z80Registers & registers) = 0;
+    virtual Z80Registers     GetRegisters  () const = 0;
+    virtual void             SetRegisters  (const Z80Registers & registers) = 0;
 
     //  The byte at the Z80's address, with no access to a device.
-    virtual Byte             PeekMemory   (Word address) = 0;
+    virtual Byte             PeekMemory    (Word address) = 0;
+
+    //  Where the instructions and the memory accesses are reported, or null.
+    virtual void             SetAccessSink (IZ80AccessSink * sink) = 0;
 };

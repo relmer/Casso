@@ -145,6 +145,7 @@ public:
     //  instruction the machine's next step runs.
     virtual bool                HasZ80            () const { return false; }
     virtual bool                IsZ80Exclusive    () const { return false; }
+    bool                        HasPremiumZ80     () const { return HasZ80() && !IsZ80Exclusive(); }
     virtual DebugProcessor      GetNextProcessor  () const { return DebugProcessor::M6502; }
     virtual Z80Registers        GetZ80Registers   () const { return {}; }
     virtual void                SetZ80Registers   (const Z80Registers & registers) { (void) registers; }

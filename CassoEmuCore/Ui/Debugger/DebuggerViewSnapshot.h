@@ -605,6 +605,7 @@ struct DebuggerViewSnapshot
         HeatMapOptions::Bank                    bank         = HeatMapOptions::Bank::Cpu;
         std::vector<HeatMapOptions::Bank>       banks;
         bool                                    hasAux       = false;
+        bool                                    isPremiumZ80 = false;
         std::shared_ptr<const HeatAccessHover>  hover;
 
         //  A new number each time the map is read, so the window knows a
@@ -644,9 +645,16 @@ struct DebuggerViewSnapshot
 
     std::shared_ptr<const HeatColumnLevels>  heatColumns;
 
+    //  The same at the Z80's addresses, while the Z80 is the current processor;
+    //  and the levels for the disassembly's lines.
+    std::shared_ptr<const HeatColumnLevels>  heatColumnsZ80;
+
+    const HeatColumnLevels  * GetCodeHeat () const { return (processor == DebugProcessor::Z80 ? heatColumnsZ80 : heatColumns).get(); }
+
     //  The symbols the heat map's ranges are read against. The same copy is
     //  shared from snapshot to snapshot until the symbols change.
     std::shared_ptr<const HeatMapSymbols> heatMapSymbols;
+    std::shared_ptr<const HeatMapSymbols> heatMapSymbolsZ80;
 
     //  The pane CODE, DATA or CONSOLE last asked to bring forward. The
     //  window acts on it once, when the serial changes.

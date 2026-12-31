@@ -6,6 +6,7 @@
 #include "Debugger/HeatMapSymbols.h"
 #include "Debugger/Reply.h"
 #include "Core/TextEncoding.h"
+#include "Z80/Z80Disassembler.h"
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/HeatStrip.h"
@@ -492,9 +493,9 @@ void HeatMapCells::MarkSymbols()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<HeatMapCells::BreakKind> HeatMapCells::GetBreakKind (const BreakpointInfo & info)
+std::optional<HeatMapCells::BreakKind> HeatMapCells::GetBreakKind (const BreakpointInfo & info, DebugProcessor processor)
 {
-    if (!info.enabled || info.processor != DebugProcessor::M6502)
+    if (!info.enabled || info.processor != processor)
     {
         return std::nullopt;
     }
@@ -953,7 +954,7 @@ bool HeatMapCells::IsMarked (Word address) const
 
 bool HeatMapCells::CanMerge() const
 {
-    return m_values.size() == (size_t) kAddressCount && m_opcodes.size() == (size_t) kAddressCount && m_opcodeForms != nullptr;
+    return m_values.size() == (size_t) kAddressCount && m_opcodes.size() == (size_t) kAddressCount && (m_opcodeForms != nullptr || m_shownBank == Bank::Z80);
 }
 
 
@@ -984,6 +985,170 @@ bool HeatMapCells::IsInstruction (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapCells::GetBytesFrom
+//
+//  Fewer than the count where a byte is not known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> HeatMapCells::GetBytesFrom (Word address, size_t count) const
+{
+    std::vector<Byte>  bytes;
+
+
+
+    for (size_t i = 0; i < count && m_values.size() == (size_t) kAddressCount && m_values[(Word) (address + i)] >= 0; i++)
+    {
+        bytes.push_back ((Byte) m_values[(Word) (address + i)]);
+    }
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapCells::TryDecodeZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapCells::TryDecodeZ80 (Word address, DisassembledInstruction & instruction) const
+{
+    Z80Instruction  decoded;
+    bool            isDecoded = IsInstruction (address) && Z80Disassembler::TryDecode (address, GetBytesFrom (address, Z80Disassembler::kMaxInstructionBytes), decoded);
+
+
+
+    instruction = std::move (decoded.line);
+
+    return isDecoded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapCells::GetInstructionLength
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HeatMapCells::GetInstructionLength (Word address) const
+{
+    std::string  form;
+    int          length = 0;
+
+
+
+    if (!IsInstruction (address))
+    {
+        return 0;
+    }
+
+    if (m_shownBank == Bank::Z80)
+    {
+        return (int) Z80Disassembler::GetLength (GetBytesFrom (address, Z80Disassembler::kMaxInstructionBytes));
+    }
+
+    form   = GetInstructionForm (address);
+    length = form.empty() ? 0 : HeatMapCellText::GetInstructionLength (form);
+
+    return GetBytesFrom (address, (size_t) length).size() == (size_t) length ? length : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapCells::GetInstructionForm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HeatMapCells::GetInstructionForm (Word address) const
+{
+    std::vector<Byte>        opcode    = GetBytesFrom (address, 1);
+    DisassembledInstruction  instruction;
+    bool                     isDecoded = false;
+
+
+
+    if (m_shownBank == Bank::Z80)
+    {
+        isDecoded = TryDecodeZ80 (address, instruction);
+
+        return isDecoded ? HeatMapCellText::MakeForm (instruction) : std::string();
+    }
+
+    if (opcode.empty() || !IsInstruction (address) || m_opcodeForms == nullptr || m_opcodeForms->size() <= (size_t) opcode[0])
+    {
+        return {};
+    }
+
+    return (*m_opcodeForms)[opcode[0]];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapCells::GetInstructionText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HeatMapCells::GetInstructionText (Word address) const
+{
+    int                      length = GetInstructionLength (address);
+    std::vector<Byte>        operands;
+    DisassembledInstruction  instruction;
+    std::string              digits;
+    std::string              name;
+    size_t                   at     = std::string::npos;
+
+
+
+    if (length == 0)
+    {
+        return {};
+    }
+
+    if (m_shownBank != Bank::Z80)
+    {
+        operands = GetBytesFrom ((Word) (address + 1), (size_t) (length - 1));
+
+        return HeatMapCellText::GetInstructionText (GetInstructionForm (address), HeatMapOptions::GetCpuAddress (m_shownBank, address), operands, m_symbols.get());
+    }
+
+    (void) TryDecodeZ80 (address, instruction);
+
+    if (instruction.hasTarget || instruction.hasOperandAddress)
+    {
+        digits = std::format ("${:04X}", instruction.hasTarget ? instruction.target : instruction.operandAddress);
+        at     = instruction.operand.find (digits);
+        name   = GetSymbolAt (instruction.hasTarget ? instruction.target : instruction.operandAddress);
+    }
+
+    if (at != std::string::npos && !name.empty())
+    {
+        instruction.operand.replace (at, digits.size(), name);
+    }
+
+    return TextEncoding::NarrowToWide (instruction.operand.empty() ? instruction.mnemonic : instruction.mnemonic + " " + instruction.operand);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapCells::GetMergeLength
 //
 //  The length of the instruction whose opcode is at an address, when it is
@@ -996,22 +1161,18 @@ bool HeatMapCells::IsInstruction (Word address) const
 
 int HeatMapCells::GetMergeLength (Word address) const
 {
-    int16_t  stored = m_values[address];
-    int      length = 0;
+    int  length = GetInstructionLength (address);
 
 
 
-    if (stored < 0 || !IsInstruction (address) || m_opcodeForms->size() <= (size_t) (Byte) stored ||
-        (*m_opcodeForms)[(Byte) stored].empty() || GetCellKind (address) != CellKind::Code)
+    if (length == 0 || GetCellKind (address) != CellKind::Code)
     {
         return 0;
     }
 
-    length = HeatMapCellText::GetInstructionLength ((*m_opcodeForms)[(Byte) stored]);
-
     for (int i = 1; i < length; i++)
     {
-        if (m_values[(Word) (address + i)] < 0 || IsInstruction ((Word) (address + i)))
+        if (IsInstruction ((Word) (address + i)))
         {
             return 0;
         }

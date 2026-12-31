@@ -22,7 +22,8 @@
 //  The banks: Cpu is the 64 KB the CPU addresses. Main and Aux are where
 //  accesses land, as the //e's DRAM holds them, the language card's banks in
 //  the top 16 KB (HeatSpace); LanguageCard and AuxLanguageCard show that top
-//  16 KB alone. Rom is the ROM reads reach.
+//  16 KB alone. Rom is the ROM that reads return. Z80 is the 64 KB that a Z80 card's
+//  processor addresses, with the counts of that memory.
 //
 //  Blend mixes the colors of an address touched more than one way, and gives
 //  one both run as code and written its own color, rather than showing the
@@ -49,9 +50,10 @@ public:
         LanguageCard,
         AuxLanguageCard,
         Rom,
+        Z80,
     };
 
-    static constexpr size_t  kBankCount = 6;
+    static constexpr size_t  kBankCount = 7;
 
     //  The fade times the pane offers, in seconds of machine time.
     static constexpr std::array<int, 6>  kFadeChoices        = { 2, 5, 10, 20, 30, 60 };
@@ -82,11 +84,16 @@ public:
     //  The space a bank's counts are in, and whether it shows an address of
     //  that space.
     static HeatSpace       GetSpace            (Bank bank);
+
+    //  Where the counts for an address of the bank are. The Z80's depend on
+    //  whether it is a Premium SoftCard IIe's.
+    static HeatLocation    GetLocation         (Bank bank, Word address, bool isPremiumZ80);
     static bool            IsShown             (Bank bank, Word address);
 
     //  The address the CPU reaches an address of the bank at, as the
     //  language card maps it in: bank 1 of a RAM space, held at $C000, is
-    //  reached at $D000. A breakpoint or a symbol is on that address.
+    //  reached at $D000. A breakpoint or a symbol is on that address. The Z80
+    //  bank's addresses are the Z80's.
     static Word            GetCpuAddress       (Bank bank, Word address);
 
     //  Whether the bank has memory at the address: ROM starts at $C100, so a

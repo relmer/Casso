@@ -4,6 +4,7 @@
 
 #include "Core/Cpu65C02.h"
 #include "Core/DeviceDisplayNames.h"
+#include "Core/ICoprocessor.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/DebugZ80.h"
 #include "Debugger/IRunDriver.h"
@@ -130,8 +131,10 @@ bool MachineDebugTarget::TryConnectHeatMap (
     MachineHost    & host,
     AccessHeatMap  * map)
 {
-    EmuCpu        * cpu    = host.GetCpu();
-    MemoryBusCpu  * busCpu = (cpu != nullptr) ? dynamic_cast<MemoryBusCpu *> (cpu->GetCpu()) : nullptr;
+    EmuCpu           * cpu     = host.GetCpu();
+    MemoryBusCpu     * busCpu  = (cpu != nullptr) ? dynamic_cast<MemoryBusCpu *> (cpu->GetCpu()) : nullptr;
+    ICoprocessor     * z80     = host.GetRefs().coprocessor;
+    PremiumSoftCard  * premium = host.GetPremiumSoftCard();
 
 
 
@@ -143,6 +146,16 @@ bool MachineDebugTarget::TryConnectHeatMap (
     host.GetMemoryBus().SetAllPagesWatched (map != nullptr);
     busCpu->SetAccessSink (map);
     busCpu->GetFetchObservers().SetFetchSink (map);
+
+    if (z80 != nullptr)
+    {
+        z80->GetZ80().SetAccessSink (map != nullptr ? map->GetZ80Sink (false) : nullptr);
+    }
+
+    if (premium != nullptr)
+    {
+        premium->GetZ80().SetAccessSink (map != nullptr ? map->GetZ80Sink (true) : nullptr);
+    }
 
     if (map != nullptr)
     {
@@ -185,7 +198,8 @@ void MachineDebugTarget::ConfigureBankMap (
 
 
     bankMap.Clear();
-    bankMap.SetBus (&host.GetMemoryBus());
+    bankMap.SetBus    (&host.GetMemoryBus());
+    bankMap.SetHasZ80 (host.GetRefs().coprocessor != nullptr || host.GetPremiumSoftCard() != nullptr);
 
     if (cpu != nullptr && mmu == nullptr)
     {

@@ -135,7 +135,12 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.slotCards       = machineInfo.slotCards;
     snapshot.machineId       = machineInfo.machineId;
     snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols (DebugProcessor::M6502));
+    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::M6502);
+
+    if (snapshot.hasZ80)
+    {
+        snapshot.heatMapSymbolsZ80 = m_heatMap.GetHeatMapSymbols (session, DebugProcessor::Z80);
+    }
 
     snapshot.pc        = session.GetProcessorPc();
     snapshot.cycles    = session.GetTarget().GetCycleCount();
