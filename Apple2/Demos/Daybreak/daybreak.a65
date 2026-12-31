@@ -1,12 +1,18 @@
 ; ============================================================================
-;  daybreak.a65 -- a day in half a minute, in hi-res
+;  daybreak.a65 -- a day in 40 seconds, in hi-res
 ;
 ;  The sun comes up behind the hills, crosses the sky and sets. Then the moon
 ;  does the same. A cassowary watches.
 ;
-;  Every line is put together in a buffer on zero page: the sky, a star, the
-;  sun or the moon, and then the hills. Only the finished line is copied to
-;  the screen, so nothing flickers.
+;  The sun moves one pixel at a time, about 17 times a second. Each step draws
+;  only the box around it, and every byte goes to the screen once: the sky, a
+;  star, the sun or the moon, and the hills, put together. So nothing
+;  flickers. The box has an empty edge, which erases the last step's picture.
+;
+;  When the sky changes color, each step also paints the next few lines of
+;  the new sky, so the sun never stops. Wait makes every step take the same
+;  time. It counts cycles, since not every Apple II can read the vertical
+;  blank.
 ;
 ;  It is a good program to try the debugger on. Everything moves, so each
 ;  picture on the Wayback Machine's timeline is different.
@@ -28,31 +34,46 @@ MOTOROFF = $C0E8
 
 ; -- The picture -------------------------------------------------------------
 WIDTH    = 40               ; bytes in a line
-LANDTOP  = 64               ; the first line with land in it
 LANDALL  = 152              ; from here down it is all land
-BELOW    = 3520             ; bytes of landPaint before that line
+BELOW    = 3560             ; bytes of landPaint before that line
 BODYH    = 56               ; the sun and the moon: lines,
 BODYW    = 9                ;   and bytes in each
-STEPS    = 49               ; steps across the sky
-PACE     = 2                ; frames for each step
+SHIFTS   = 7                ; pictures of each, a pixel apart
+STEPS    = 49               ; bytes across the sky
+SKYROWS  = 22               ; lines of a new sky painted in each step
+STAR     = $18              ; two dots, so it is white
+
+; -- Time, in units of Wait: about as long as one line of the sun ------------
+PAUSE    = 14               ; every step
+SKYTIME  = 56               ; what SKYROWS lines of new sky take
 
 ; -- Zero page ---------------------------------------------------------------
 ROW      = $06              ; the line being painted
-COL      = $07              ; the sun's column, less BODYW
-YPOS     = $08              ; its top line
-STEP     = $09              ; its place on the arc
+STEP     = $07              ; the byte after the sun's right edge
+SHIFT    = $08              ; pixels to the right of that, 0 to SHIFTS-1
+YPOS     = $09              ; the sun's top line
 MOON     = $0A              ; 0 by day, 1 by night
 PHASE    = $0B              ; the sky's color scheme
-FRAME    = $0C              ; frames left in this step
-TMP      = $0D
-SKYE     = $10              ; the sky's colors for each line, even columns
-SKYO     = $12              ;   and odd columns
-KEEP     = $14              ; what to keep of the sky
-PAINT    = $16              ;   and what to paint over it
-DST      = $18              ; the line's address on the screen
-BKEEP    = $1A              ; the same two for the sun and the moon
-BPAINT   = $1C
-LINE     = $80              ; the line, before it goes to the screen
+NEWSKY   = $0C              ; the next line of a new sky, LANDALL if none
+TIME     = $0D              ; how long to wait after this step
+FIRST    = $0E              ; the sun's first column on the screen
+END      = $0F              ; the column after its last one
+CLIP     = $10              ; bytes of it off the left edge
+STOP     = $11              ; the column after PaintSpan's last one
+COUNT    = $12
+ARC      = $14              ; the sun's place in arcY
+SKYE     = $16              ; the scheme's colors, even columns
+SKYO     = $18              ;   and odd columns
+DST      = $1A              ; the line's address on the screen
+KEEP     = $1C              ; what to keep of the sky
+PAINT    = $1E              ;   and what to paint over it
+BODY     = $20              ; the line of the sun or the moon
+SKY      = $80              ; the sky behind that line
+
+; -- The sky on the screen, for each line ------------------------------------
+nowEven  = $0900            ; its color in even columns,
+nowOdd   = $0998            ;   in odd columns,
+nowStar  = $0A30            ;   and the column of its star, or $FF
 
 
 start
@@ -63,42 +84,85 @@ start
     jsr FirstDay
 
 main_loop
-    jsr PaintFrame              ; the whole sky, top to bottom
+    jsr PaintFrame              ; the sun, and some of a new sky
     jsr StepClock               ; time passes
+    jsr Wait                    ;   at the same speed all day
     jmp main_loop
 
 
 ; ----------------------------------------------------------------------------
-;  StepClock -- move the sun, or the moon, along its arc
+;  StepClock -- move the sun, or the moon, a pixel along its arc
 ; ----------------------------------------------------------------------------
 StepClock
-    dec FRAME
-    bne sc_done
-    lda #PACE
-    sta FRAME
+    inc ARC
+    bne sc_shift
+    inc ARC+1
+sc_shift
+    inc SHIFT
+    lda SHIFT
+    cmp #SHIFTS
+    bcc PlaceBody
+    lda #0                      ; on to the next byte
+    sta SHIFT
     inc STEP
     lda STEP
     cmp #STEPS
-    bcc sc_place
-    lda #0                      ; it has set, so the other one rises
-    sta STEP
-    lda MOON
+    bcc sc_sky
+    lda MOON                    ; it has set, so the other one rises
     eor #1
     sta MOON
-sc_place
-    jsr PlaceBody
+    jsr StartArc
+sc_sky
     jsr PickSky
-sc_done
-    rts
+    ; and on into PlaceBody
 
 
 ; ----------------------------------------------------------------------------
-;  PlaceBody -- the column and the line for this step
+;  PlaceBody -- the line, the columns and the picture for this step
 ; ----------------------------------------------------------------------------
 PlaceBody
-    ldx STEP
-    stx COL
-    lda arcY,x
+    ldy #0
+    lda (ARC),y
+    sta YPOS
+    lda STEP
+    beq pb_hidden               ; all of it is off the left edge
+    ldx #WIDTH
+    cmp #WIDTH
+    bcs pb_end                  ; the right edge cuts it off
+    tax
+pb_end
+    stx END
+    ldx #0
+    sec
+    sbc #BODYW
+    bcs pb_first
+    eor #$FF                    ; the left edge cuts it off
+    adc #1
+    tax
+    lda #0
+pb_first
+    sta FIRST
+    stx CLIP
+    lda SHIFT
+    ldx MOON
+    beq pb_picture
+    clc
+    adc #SHIFTS                 ; the moon is after the sun
+pb_picture
+    tax
+    lda bodyLo,x                ; less STEP, so that the column on the
+    sec                         ;   screen is the index to the picture
+    sbc STEP
+    sta BODY
+    lda bodyHi,x
+    sbc #0
+    sta BODY+1
+    rts
+pb_hidden
+    sta FIRST
+    lda #BODYW
+    sta END
+    lda #LANDALL                ; too low to be seen
     sta YPOS
     rts
 
@@ -107,6 +171,17 @@ PlaceBody
 ;  PickSky -- the colors for this time of day
 ; ----------------------------------------------------------------------------
 PickSky
+    ldy #0                      ; the first scheme is the night
+    lda MOON
+    bne ps_compare
+    ldx STEP
+    ldy arcSky,x
+ps_compare
+    cpy PHASE
+    beq ps_done
+    sty PHASE
+    lda #0                      ; paint it from the top
+    sta NEWSKY
     lda #<skyEven
     sta SKYE
     lda #>skyEven
@@ -115,12 +190,8 @@ PickSky
     sta SKYO
     lda #>skyOdd
     sta SKYO+1
-    ldy #0                      ; the first scheme is the night
-    lda MOON
-    bne ps_store
-    ldx STEP
-    ldy arcSky,x
-    sty PHASE
+    tya
+    beq ps_done
 ps_next
     clc
     lda SKYE
@@ -138,188 +209,262 @@ ps_odd
 ps_count
     dey
     bne ps_next
-    rts
-ps_store
-    sty PHASE
+ps_done
     rts
 
 
 ; ----------------------------------------------------------------------------
-;  PaintFrame -- every line that has sky in it
+;  PaintFrame -- the lines that change in this step
 ; ----------------------------------------------------------------------------
 PaintFrame
-    lda #<landKeep
-    sta KEEP
-    lda #>landKeep
-    sta KEEP+1
-    lda #<landPaint
-    sta PAINT
-    lda #>landPaint
-    sta PAINT+1
-    lda #0
+    lda #PAUSE
+    sta TIME
+    jsr PaintBody
+    jmp PaintSky
+
+
+; ----------------------------------------------------------------------------
+;  PaintSky -- the next lines of a new sky. PaintBody has painted the ones
+;  that the sun is on.
+; ----------------------------------------------------------------------------
+PaintSky
+    lda NEWSKY
+    cmp #LANDALL
+    bcs pk_none
     sta ROW
-pf_row
-    jsr PaintRow
-    inc ROW
+    lda #SKYROWS
+    sta COUNT
+pk_row
     lda ROW
     cmp #LANDALL
-    bcc pf_row
+    bcs pk_done
+    sec
+    sbc YPOS
+    cmp #BODYH
+    bcc pk_next
+    jsr FindRow
+    jsr NewColors
+    ldy #0
+    lda #WIDTH
+    jsr PaintSpan
+    jsr DrawStar
+pk_next
+    inc ROW
+    dec COUNT
+    bne pk_row
+pk_done
+    lda ROW
+    sta NEWSKY
     rts
+pk_none
+    lda #SKYTIME                ; the sky is done, so wait instead
+    jmp AddTime
 
 
 ; ----------------------------------------------------------------------------
-;  PaintRow -- put one line together, then copy it to the screen
+;  PaintBody -- every line of the sun or the moon
 ; ----------------------------------------------------------------------------
-PaintRow
+PaintBody
+    lda #BODYH
+    sta COUNT
+    lda YPOS
+    sta ROW
+pd_row
+    lda ROW
+    cmp #LANDALL
+    bcs pd_done
+    jsr FindRow
+    lda ROW
+    sec
+    sbc NEWSKY
+    cmp #SKYROWS
+    bcs pd_body
+    jsr NewColors               ; a line of the new sky: paint both sides
+    ldy #0
+    lda FIRST
+    jsr PaintSpan
+    ldy END
+    lda #WIDTH
+    jsr PaintSpan
+    jsr DrawStar
+pd_body
+    jsr DrawBody
+    clc
+    lda BODY
+    adc #BODYW                  ; the next line of the picture
+    sta BODY
+    bcc pd_next
+    inc BODY+1
+pd_next
+    inc ROW
+    dec COUNT
+    bne pd_row
+pd_done
+    lda COUNT                   ; wait for any lines below the sky,
+    jsr AddTime
+    lda #BODYW                  ;   and for any columns off the screen
+    sec
+    sbc END
+    clc
+    adc FIRST
+    asl a                       ; four units each
+    asl a
+    jmp AddTime
+
+
+; ----------------------------------------------------------------------------
+;  FindRow -- the addresses for line ROW; returns it in X
+; ----------------------------------------------------------------------------
+FindRow
     ldx ROW
     lda rowLo,x
     sta DST
     lda rowHi,x
     sta DST+1
-    jsr FillSky
-    jsr DrawStar
-    jsr DrawBody
-    lda ROW
-    cmp #LANDTOP
-    bcs pr_land
-    jmp CopyLine
-pr_land
-    jmp BlendLand
-
-
-; ----------------------------------------------------------------------------
-;  FillSky -- the line's color, in every byte
-; ----------------------------------------------------------------------------
-FillSky
-    ldy ROW
-    lda (SKYO),y
-    sta TMP
-    lda (SKYE),y
-    ldy TMP
-    ldx #WIDTH-2
-fs_loop
-    sta LINE,x                  ; hi-res colors alternate from one byte
-    sty LINE+1,x                ;   to the next
-    dex
-    dex
-    bpl fs_loop
+    lda keepLo,x
+    sta KEEP
+    lda keepHi,x
+    sta KEEP+1
+    lda paintLo,x
+    sta PAINT
+    lda paintHi,x
+    sta PAINT+1
     rts
 
 
 ; ----------------------------------------------------------------------------
-;  DrawStar -- some lines have a star, at night
+;  NewColors -- line ROW gets its colors from the new sky
+; ----------------------------------------------------------------------------
+NewColors
+    ldx ROW
+    ldy ROW
+    lda (SKYE),y
+    sta nowEven,x
+    lda (SKYO),y
+    sta nowOdd,x
+    lda #$FF
+    ldy PHASE
+    bne nc_star                 ; the stars are out only at night
+    lda starCol,x
+nc_star
+    sta nowStar,x
+    rts
+
+
+; ----------------------------------------------------------------------------
+;  PaintSpan -- the sky and the land on line X, from column Y up to column A
+; ----------------------------------------------------------------------------
+PaintSpan
+    sta STOP
+    cpy STOP
+    beq pn_done
+    tya
+    lsr a
+    bcs pn_odd
+pn_even
+    lda nowEven,x
+    and (KEEP),y                ; the sky that shows,
+    ora (PAINT),y               ;   and the land in front of it
+    sta (DST),y
+    iny
+    cpy STOP
+    beq pn_done
+pn_odd
+    lda nowOdd,x                ; hi-res colors alternate from one byte
+    and (KEEP),y                ;   to the next
+    ora (PAINT),y
+    sta (DST),y
+    iny
+    cpy STOP
+    bne pn_even
+pn_done
+    rts
+
+
+; ----------------------------------------------------------------------------
+;  DrawStar -- the star on line X, if it has one
 ; ----------------------------------------------------------------------------
 DrawStar
-    lda PHASE
-    bne ds_done
-    ldx ROW
-    ldy starCol,x
+    ldy nowStar,x
     bmi ds_done
-    tya
-    tax
-    lda #$18                    ; two dots, so it is white
-    sta LINE,x
+    lda #STAR
+    and (KEEP),y
+    ora (PAINT),y
+    sta (DST),y
 ds_done
     rts
 
 
 ; ----------------------------------------------------------------------------
-;  DrawBody -- the sun or the moon, if it is on this line
+;  DrawBody -- one line of the sun or the moon, on line X
 ; ----------------------------------------------------------------------------
 DrawBody
-    lda ROW
+    lda STEP
+    lsr a
+    lda nowOdd,x
+    ldy nowEven,x
+    bcc db_sky                  ; the first byte is in an odd column
+    lda nowEven,x
+    ldy nowOdd,x
+db_sky
+    sta SKY
+    sty SKY+1
+    sta SKY+2
+    sty SKY+3
+    sta SKY+4
+    sty SKY+5
+    sta SKY+6
+    sty SKY+7
+    sta SKY+8
+    lda nowStar,x
+    bmi db_draw
+    clc
+    adc #BODYW
     sec
-    sbc YPOS
-    bcc db_done
-    cmp #BODYH
-    bcs db_done
-    jsr FindBody                ; BKEEP and BPAINT, for this line of it
-    ldx COL
-    ldy #0
+    sbc STEP
+    cmp #BODYW
+    bcs db_draw                 ; its star is not behind the moon
+    tax
+    lda #STAR
+    sta SKY,x
+db_draw
+    ldx CLIP
+    ldy FIRST
 db_loop
-    cpx #BODYW                  ; off the left edge?
-    bcc db_next
-    cpx #BODYW+WIDTH            ; or the right?
-    bcs db_done
-    lda LINE-BODYW,x
-    and (BKEEP),y
-    ora (BPAINT),y
-    sta LINE-BODYW,x
-db_next
+    lda SKY,x                   ; the sky,
+    ora (BODY),y                ;   the sun or the moon over it,
+    and (KEEP),y                ;   and the land over both
+    ora (PAINT),y
+    sta (DST),y
     inx
     iny
-    cpy #BODYW
+    cpy END
     bne db_loop
-db_done
     rts
 
 
 ; ----------------------------------------------------------------------------
-;  FindBody -- line A of the sun, or of the moon
+;  AddTime -- wait A units longer after this step
 ; ----------------------------------------------------------------------------
-FindBody
-    ldx MOON
-    beq fb_index
+AddTime
     clc
-    adc #BODYH                  ; the moon is after the sun
-fb_index
-    tax
-    lda bodyLo,x
-    clc
-    adc #<bodyKeep
-    sta BKEEP
-    lda bodyHi,x
-    adc #>bodyKeep
-    sta BKEEP+1
-    lda bodyLo,x
-    clc
-    adc #<bodyPaint
-    sta BPAINT
-    lda bodyHi,x
-    adc #>bodyPaint
-    sta BPAINT+1
+    adc TIME
+    sta TIME
     rts
 
 
 ; ----------------------------------------------------------------------------
-;  CopyLine -- a line with only sky goes straight to the screen
+;  Wait -- TIME units of 480 cycles
 ; ----------------------------------------------------------------------------
-CopyLine
-    ldy #WIDTH-1
-cl_loop
-    lda LINE,y
-    sta (DST),y
+Wait
+    ldx TIME
+wt_unit
+    ldy #95
+wt_loop
     dey
-    bpl cl_loop
-    rts
-
-
-; ----------------------------------------------------------------------------
-;  BlendLand -- the hills and the cassowary go over the sky
-; ----------------------------------------------------------------------------
-BlendLand
-    ldy #WIDTH-1
-bl_loop
-    lda LINE,y
-    and (KEEP),y                ; the sky that shows,
-    ora (PAINT),y               ;   and the land in front of it
-    sta (DST),y
-    dey
-    bpl bl_loop
-    clc
-    lda KEEP
-    adc #WIDTH                  ; the next line of land
-    sta KEEP
-    bcc bl_paint
-    inc KEEP+1
-    clc
-bl_paint
-    lda PAINT
-    adc #WIDTH
-    sta PAINT
-    bcc bl_done
-    inc PAINT+1
-bl_done
+    bne wt_loop
+    dex
+    bne wt_unit
     rts
 
 
@@ -329,11 +474,25 @@ bl_done
 FirstDay
     lda #0
     sta MOON
+    lda #$FF                    ; no sky yet, so PickSky starts one
+    sta PHASE
+    jsr StartArc
+    jsr PickSky
+    jmp PlaceBody
+
+
+; ----------------------------------------------------------------------------
+;  StartArc -- back to the left end of the arc
+; ----------------------------------------------------------------------------
+StartArc
+    lda #0
     sta STEP
-    lda #PACE
-    sta FRAME
-    jsr PlaceBody
-    jmp PickSky
+    sta SHIFT
+    lda #<arcY
+    sta ARC
+    lda #>arcY
+    sta ARC+1
+    rts
 
 
 ; ----------------------------------------------------------------------------
