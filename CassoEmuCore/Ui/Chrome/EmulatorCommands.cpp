@@ -485,8 +485,9 @@ void EmulatorCommands::BindStatusFaces()
 
     if (speed != nullptr)
     {
-        speed->tip       = speed->label;
-        speed->labelText = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel(); };
+        speed->tip              = speed->label;
+        speed->labelText        = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel (false); };
+        speed->compactLabelText = [this] () { return GetSpeedLabel (true); };
     }
 
     if (emulation != nullptr)
@@ -526,11 +527,12 @@ void EmulatorCommands::BindStatusFaces()
 //  another speed, the label is followed by that speed, with an icon for the
 //  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
 //  "1 MHz (disk Max)" during a fast load. The Apple ///'s 1 MHz mode is
-//  "2 MHz (1 MHz)", half the machine's clock. A checked Max is the whole label.
+//  "2 MHz (1 MHz software requested)", half the machine's clock, or
+//  "2 MHz (1 MHz sw req)" when compact. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorCommands::GetSpeedLabel() const
+std::wstring EmulatorCommands::GetSpeedLabel (bool isCompact) const
 {
     constexpr uint32_t  kSlowClockDivisor = 2;
     TurboReason         turbo             = m_turboReason ? m_turboReason() : TurboReason::None;
@@ -580,7 +582,7 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
 
         if (slowdown == SlowdownReason::SlowClock)
         {
-            return std::format (L"{} ({} software requested)", label, actual);
+            return std::format (L"{} ({} {})", label, actual, isCompact ? L"sw req" : L"software requested");
         }
 
         switch (slowdown)
@@ -789,7 +791,7 @@ std::wstring EmulatorCommands::GetEmulationLabel() const
         state = L"On";
     }
 
-    return std::format (L"Apple II: {}", state);
+    return std::format (L"Apple II emulation: {}", state);
 }
 
 

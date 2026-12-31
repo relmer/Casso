@@ -271,7 +271,7 @@ private:
     std::shared_ptr<DxuiCommand>  FindMutable          (int commandId);
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
-    std::wstring                  GetSpeedLabel        () const;
+    std::wstring                  GetSpeedLabel        (bool isCompact) const;
     std::wstring                  GetSpeedTip          () const;
     uint32_t                      GetCpuClockHz        () const;
     uint32_t                      GetSettingClockHz    () const;

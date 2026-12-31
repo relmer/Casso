@@ -403,9 +403,11 @@ public:
 
         checked = IDM_MACHINE_SPEED_2X;
         Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz sw req)"), cell->compactLabelText(), L"on a narrow bar");
 
         checked = IDM_MACHINE_SPEED_MAX;
         Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Max"), cell->compactLabelText());
 
         checked = IDM_MACHINE_SPEED_1X;
         reason  = SlowdownReason::None;
@@ -457,20 +459,20 @@ public:
         std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdEmulation);
 
         key = commands.GetStatusFaceKey();
-        Assert::AreEqual (std::wstring (L"Apple II: Off"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Apple II emulation: Off"), cell->GetShortText());
 
         isApple2 = true;
-        Assert::AreEqual    (std::wstring (L"Apple II: On"), cell->GetShortText());
+        Assert::AreEqual    (std::wstring (L"Apple II emulation: On"), cell->GetShortText());
         Assert::AreNotEqual (key, commands.GetStatusFaceKey(), L"the bar is laid out again for the new width");
 
         language = Apple2EmulationLanguage::Applesoft;
-        Assert::AreEqual (std::wstring (L"Apple II: Applesoft BASIC"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Apple II emulation: Applesoft BASIC"), cell->GetShortText());
 
         language = Apple2EmulationLanguage::IntegerBasic;
-        Assert::AreEqual (std::wstring (L"Apple II: Integer BASIC"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Apple II emulation: Integer BASIC"), cell->GetShortText());
 
         isApple2 = false;
-        Assert::AreEqual (std::wstring (L"Apple II: Off"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Apple II emulation: Off"), cell->GetShortText());
     }
 
 
