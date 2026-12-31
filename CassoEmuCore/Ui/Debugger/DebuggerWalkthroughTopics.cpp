@@ -46,13 +46,13 @@ static constexpr LPCWSTR  s_kpszSourceBody     =
 
 static constexpr LPCWSTR  s_kpszHeatMapTitle   = L"The heat map";
 static constexpr LPCWSTR  s_kpszHeatMapBody    =
-    L"Visualize the Apple's entire 64 KB address space, with bytes colored by read/write/execute frequency.\n\n"
+    L"Visualize the computer's entire 64 KB address space, with bytes colored by read/write/execute frequency.\n\n"
     L"The map moves through history with the machine, so step back and it steps back too.";
 
 static constexpr LPCWSTR  s_kpszSectionsTitle  = L"Memory regions";
 static constexpr LPCWSTR  s_kpszSectionsBody   =
     L"Each memory region is labeled, like the one outlined here: zero page, the stack, the text and hi-res pages, the I/O soft "
-    L"switches, each slot's ROM, and the Apple's ROM.";
+    L"switches, each slot's ROM, and the computer's ROM.";
 
 static constexpr LPCWSTR  s_kpszBanksTitle     = L"Banks of memory";
 static constexpr LPCWSTR  s_kpszBanksBody      =

@@ -280,7 +280,7 @@ namespace AciaComPortEndpointTestNs
 
             rig.Run (Acia6551::kIdlePollCycles * 2);
 
-            Assert::AreEqual (std::string ("COM3 is slower than the Apple's output, so some of the output was dropped."), rig.GetReport());
+            Assert::AreEqual (std::string ("COM3 is slower than the emulated computer's output, so some of the output was dropped."), rig.GetReport());
 
             rig.port->writeLimit = SIZE_MAX;
             rig.Run (Acia6551::kIdlePollCycles * 2);
@@ -539,7 +539,7 @@ namespace AciaComPortEndpointTestNs
             rig.acia.Write (kAddrCtrl, kCtrl300With5Bits);
             rig.Run (AciaComPortEndpoint::kReopenSeconds * kSecond * 2);
 
-            Assert::AreEqual (std::string ("COM3 does not support the Apple's serial settings: 300 baud, 5 data bits, no parity, 1 stop bit."), rig.GetReport());
+            Assert::AreEqual (std::string ("COM3 does not support the emulated computer's serial settings: 300 baud, 5 data bits, no parity, 1 stop bit."), rig.GetReport());
             Assert::IsTrue (rig.port->isOpen);
             Assert::AreEqual (1, rig.port->opens);
             Assert::IsTrue ((rig.acia.GetStatus() & Acia6551::kStatusDcd) == 0, L"the device's DCD");

@@ -654,7 +654,7 @@ HRESULT CassoLinkHost::TakeTurn()
 
     if (isLost)
     {
-        ReportActivity ("Resent a request: the Apple did not take it");
+        ReportActivity ("Resent a request: the computer did not take it");
 
         hr = SendPacket (pending->command, pending->payload);
         CHR (hr);
