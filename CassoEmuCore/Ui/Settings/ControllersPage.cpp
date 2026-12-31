@@ -422,8 +422,9 @@ IDxuiTextRenderer * ControllersPage::GetMeasuringRenderer() const
 //  What each player drives is the heading above the input picture, for the
 //  controller in Editing.
 //
-//  The page is two columns right of the labels, and both widen with the
-//  sheet. The first has the entries, Editing, the Profile drop-down, each
+//  The page is two columns right of the labels. The first, with the longer
+//  strings, widens with the sheet, and the second is a fixed width. The
+//  first has the entries, Editing, the Profile drop-down, each
 //  mapping drop-down with its "+", and the sliders. The second has the
 //  modes, the profile buttons, and the picture with the lights under it.
 //
@@ -452,7 +453,7 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int                  columnX     = x + labelWidth;
     int                  designEnd   = columnX + designRowW + gap + (designBtnW + gap) * 2 + designBtnW;
     int                  stretch     = std::max (0, (int) rect.right - pad - designEnd);
-    int                  rowWidth    = designRowW + stretch / 2;
+    int                  rowWidth    = designRowW + stretch;
     int                  tableWidth  = rowWidth - gap - addWidth;
     int                  columnEnd   = columnX + rowWidth;
     int                  labelW      = columnX - gap - rowsX;

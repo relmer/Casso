@@ -386,8 +386,8 @@ public:
 
     //  A player's entry is as wide as the Profile drop-down and its mode
     //  spans the profile buttons, from New... to Delete.... A wider page
-    //  widens both columns without raising the content width the sheet
-    //  needs. Each shortens a label too long for it in the middle, so its
+    //  widens the entries, and the modes are as wide as before, without
+    //  raising the content width the sheet needs. Each shortens a label too long for it in the middle, so its
     //  end stays visible.
     TEST_METHOD (PlayerRows_MatchTheProfileRowAndWidenWithTheSheet)
     {
@@ -433,7 +433,7 @@ public:
         Assert::AreEqual (kWideRightPx - kPagePadPx, (int) mode->GetBounds().right,         L"a wider page widens the row to its padding");
         Assert::AreEqual ((int) deleteButton->GetBounds().right, (int) mode->GetBounds().right, L"and the profile buttons with it");
         Assert::IsTrue   (entry->GetBounds().right - entry->GetBounds().left > narrowEntry, L"the entry is wider");
-        Assert::IsTrue   (mode->GetBounds().right - mode->GetBounds().left > narrowMode,    L"and so is the mode");
+        Assert::AreEqual (narrowMode, (int) (mode->GetBounds().right - mode->GetBounds().left), L"and the mode is as wide as before");
         Assert::AreEqual (narrow.GetContentWidthPx(), wide.GetContentWidthPx(),             L"and the content width is the same");
     }
 
