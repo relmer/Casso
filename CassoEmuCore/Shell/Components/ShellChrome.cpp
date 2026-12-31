@@ -1379,7 +1379,7 @@ Error:
 
 int ShellChrome::GetDeskSlideClearPx() const
 {
-    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelGapDp) + m_driveBarSlideHeightPx;
+    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelGapDp) + GetDriveBarClearPx();
 
 
 
@@ -1402,6 +1402,24 @@ int ShellChrome::GetDeskSlideClearPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::GetDriveBarClearPx
+//
+//  The room the drive bar takes under the sliding devices. The bar is laid out
+//  only while something is on it, so its last height is stale once it empties.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetDriveBarClearPx() const
+{
+    return m_shell.m_scene->AreDrivesOnBar() ? m_driveBarSlideHeightPx : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::GetDriveBarSlideForDesk
 //
 //  Reads the composition ComposeDeskSlide made for this progress, so call it
@@ -1413,8 +1431,8 @@ int ShellChrome::GetDeskSlideClearPx() const
 float ShellChrome::GetDriveBarSlideForDesk (float deskProgress) const
 {
     return DeskSceneLayout::GetBarShareUnderDevices (m_shell.m_scene->GetScene().Composition(), m_deskSlideBox.bottom,
-                                                     GetDeskSlideClearPx() - m_driveBarSlideHeightPx,
-                                                     m_driveBarSlideHeightPx, deskProgress);
+                                                     GetDeskSlideClearPx() - GetDriveBarClearPx(),
+                                                     GetDriveBarClearPx(), deskProgress);
 }
 
 

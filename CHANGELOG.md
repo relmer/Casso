@@ -38,6 +38,7 @@ Entries before versioning was introduced use dates only.
   overlaps the compass.
 - Fix the mouse wheel over the volume popup zooming the desk. It changes the
   volume instead.
+- Fix auto-hidden drives rising too far after the drive bar empties.
 - Fix auto-hidden floppy drives being drawn behind the drive bar as it rises.
 - GH #165: Fix settings being lost when several Cassos run at once. Saving one
   Casso's settings put old values back over changes made in another.

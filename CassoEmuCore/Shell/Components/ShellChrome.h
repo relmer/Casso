@@ -536,6 +536,7 @@ private:
 
     void    UpdateDeskSlideCover (const DeskSceneComposition & comp);
     int     GetDeskSlideClearPx  () const;
+    int     GetDriveBarClearPx   () const;
 
     // Whether the current WINDOW height was sized for a Disk ][ controller
     // being present. Written by OnSize (the authoritative layout, WM_SIZE-only)
