@@ -395,6 +395,7 @@
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceProcessorChoice.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceColumnsDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
@@ -2565,6 +2566,7 @@
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
+    <ClInclude Include="Ui\Debugger\TraceProcessorChoice.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceColumnsDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />

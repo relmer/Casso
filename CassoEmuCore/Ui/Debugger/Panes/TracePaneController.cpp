@@ -14,6 +14,7 @@
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/TraceFindView.h"
 #include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/ToolbarLabelEntry.h"
 #include "Ui/Debugger/TraceSaveDialog.h"
 #include "Debugger/AccessHeatMap.h"
 #include "Debugger/Source/SourcePathList.h"
@@ -25,7 +26,8 @@
 static constexpr float  s_kMarkRowMix = 0.3f;
 
 //  The saved setting with the trace's columns.
-static constexpr const char *  s_kColumnsState = "traceColumns";
+static constexpr const char *  s_kColumnsState   = "traceColumns";
+static constexpr const char *  s_kProcessorState = "traceProcessor";
 
 
 
@@ -197,7 +199,13 @@ void TracePaneController::Configure()
         }
     });
 
+    m_showLabel      = std::make_unique<ToolbarLabelEntry> (L"Show:");
+    m_showList       = std::make_shared<DxuiCommand>();
+    m_showList->id   = kProcessorEntry;
+    m_showList->tip  = L"Choose which processor's instructions to list";
+
     LoadColumns();
+    LoadProcessor();
 }
 
 
@@ -298,6 +306,7 @@ void TracePaneController::ChooseColumns()
 void TracePaneController::OnProjectSwitched()
 {
     LoadColumns();
+    LoadProcessor();
 }
 
 
@@ -413,7 +422,19 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
                                   return bp.enabled && DebuggerCommandLines::IsCodeBreakpointAt (bp, snapshot.trace.next.front().pc, snapshot.trace.next.front().processor);
                               }));
 
-    if (m_isSkipping != !snapshot.trace.skip.IsEmpty())
+    SetHasZ80 (snapshot.hasZ80);
+
+    //  The choice saved, or the one a machine with no Z80 has.
+    if (snapshot.trace.skip.processor == GetProcessor())
+    {
+        m_isProcessorSent = false;
+    }
+    else if (!m_isProcessorSent)
+    {
+        SetSkip (snapshot.trace.skip);
+    }
+
+    if (m_isSkipping != snapshot.trace.skip.HasRoutines())
     {
         m_isSkipping = !m_isSkipping;
         m_hint->SetPairs (TracePane::GetKeyPairs (m_isSkipping));
@@ -661,15 +682,16 @@ void TracePaneController::Save()
     //  The most entries, and the most frames, there are to save.
     marks.entryCount = snapshot->trace.entryCount;
     marks.paneSkip   = snapshot->trace.skip;
+    marks.name6502   = snapshot->name6502;
     marks.frameCount = snapshot->history.hasHistory ? (snapshot->history.cycle - snapshot->history.beginCycle) / AccessHeatMap::kCyclesPerFrame + 1
                                                    : TraceSaveDialog::kMaxNumber;
 
     //  HITS takes an address breakpoint.
     for (const DebuggerViewSnapshot::BreakpointLine & line : snapshot->breakpoints)
     {
-        if (line.info.kind == BreakpointKind::Address && line.info.processor == DebugProcessor::M6502)
+        if (line.info.kind == BreakpointKind::Address)
         {
-            marks.breakpoints.push_back ({ line.id, std::format (L"#{}  ${:04X}  {}", line.id, line.address, TextEncoding::NarrowToWide (line.label)) });
+            marks.breakpoints.push_back ({ line.id, std::format (L"#{}  {}${:04X}  {}", line.id, TextEncoding::NarrowToWide (DebugProcessorText::GetPrefix (line.info.processor)), line.address, TextEncoding::NarrowToWide (line.label)) });
         }
     }
 
@@ -770,7 +792,7 @@ bool TracePaneController::AddColumnMenuItems (DxuiListView * list, std::vector<s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TracePaneController::SetSkip (const TraceSkip & skip)
+void TracePaneController::SetSkip (TraceSkip skip)
 {
     IDebuggerWindowHost  * host = m_windowHost;
 
@@ -781,8 +803,139 @@ void TracePaneController::SetSkip (const TraceSkip & skip)
         return;
     }
 
+    skip.processor    = GetProcessor();
+    m_isProcessorSent = true;
+
     host->SetDebuggerTraceSkip (skip);
     m_model->GoToNewest();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::SetHasZ80
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::SetHasZ80 (bool hasZ80)
+{
+    DxuiToolbar::Entry  label;
+    DxuiToolbar::Entry  list;
+
+
+
+    if (hasZ80 == m_hasZ80)
+    {
+        return;
+    }
+
+    m_hasZ80          = hasZ80;
+    m_isProcessorSent = false;
+
+    if (!hasZ80)
+    {
+        m_modeBar.SetSecondList ({}, nullptr);
+        return;
+    }
+
+    label.command = m_showLabel->GetCommand();
+    label.custom  = m_showLabel.get();
+    label.pinned  = true;
+
+    list.command  = m_showList;
+    list.kind     = DxuiToolbar::Kind::DropDown;
+    list.pinned   = true;
+
+    m_modeBar.SetSecondList ({ label, list }, [this] { SetProcessorMenu(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::SetProcessorMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::SetProcessorMenu()
+{
+    const DebuggerViewSnapshot      * snapshot = m_latest.Get();
+    std::vector<std::wstring>         labels   = TraceProcessorChoice::GetLabels (snapshot != nullptr ? snapshot->name6502 : "6502");
+    std::vector<DxuiPopupMenuItem>    items;
+    size_t                            chosen   = TraceProcessorChoice::GetIndex (m_processor);
+
+
+
+    for (size_t i = 0; i < labels.size(); i++)
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (labels[i].c_str(), i == chosen, [this, i] { ChooseProcessor (TraceProcessorChoice::GetChoice (i)); })));
+    }
+
+    m_showList->label = labels[chosen];
+    m_modeBar.GetSlot().GetBar()->SetDropDownItems (kProcessorEntry, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::ChooseProcessor
+//
+//  The list is as wide as its text, so the bar is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::ChooseProcessor (TraceProcessorChoice::Choice choice)
+{
+    IDebuggerWindowHost         * host     = m_windowHost;
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+    m_processor = choice;
+
+    if (host != nullptr)
+    {
+        host->SetDebuggerWindowState (s_kProcessorState, TraceProcessorChoice::Format (choice));
+    }
+
+    SetSkip (snapshot != nullptr ? snapshot->trace.skip : TraceSkip());
+    SetProcessorMenu();
+    m_modeBar.GetSlot().Place();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::LoadProcessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::LoadProcessor()
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+
+
+
+    m_processor       = (host != nullptr) ? TraceProcessorChoice::Parse (host->GetDebuggerWindowState (s_kProcessorState)) : std::nullopt;
+    m_isProcessorSent = false;
+
+    if (m_hasZ80)
+    {
+        SetProcessorMenu();
+        m_modeBar.GetSlot().Place();
+    }
 }
 
 
@@ -804,7 +957,7 @@ void TracePaneController::ToggleSkip()
 
 
 
-    skip.areCallsSkipped = snapshot == nullptr || snapshot->trace.skip.IsEmpty();
+    skip.areCallsSkipped = snapshot == nullptr || !snapshot->trace.skip.HasRoutines();
     SetSkip (skip);
 }
 

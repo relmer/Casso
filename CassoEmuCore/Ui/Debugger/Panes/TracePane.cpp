@@ -531,6 +531,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     TraceRowText::Cells      cells;
     size_t                   first    = GetFirstColumn();
     size_t                   c        = 0;
+    bool                     isFirst  = false;
     bool                     isStart  = false;
     bool                     isEnd    = false;
     std::wstring             word;
@@ -612,9 +613,11 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     AddColors    (out, m_layout, m_colors);
     AddMarkColor (*record, out[m_markColumn]);
 
-    //  The rows HISTORY SAVE ... MARKS saves from and to.
-    isStart = m_markStart.has_value() && *m_markStart == record->cycles;
-    isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
+    //  The rows HISTORY SAVE ... MARKS saves from and to. With a Premium
+    //  SoftCard IIe, rows can have the same cycle, and the mark is at the first.
+    isFirst = index == m_first || m_entries[(size_t) (index - m_first - 1)].cycles != record->cycles;
+    isStart = isFirst && m_markStart.has_value() && *m_markStart == record->cycles;
+    isEnd   = isFirst && m_markEnd.has_value()   && *m_markEnd   == record->cycles;
 
     //  The word follows the cell's text, so the text of the mark rows lines
     //  up with every other row's.

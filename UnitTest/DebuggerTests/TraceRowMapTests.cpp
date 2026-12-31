@@ -123,6 +123,30 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (OneProcessorsRowsAreInTheMap)
+        {
+            TraceSkip            skip;
+            TraceRowMap::Window  window;
+
+
+
+            AddCalls (2);
+            target.trace[1].processor = DebugProcessor::Z80;
+            skip.processor            = DebugProcessor::Z80;
+            map.SetSkip (skip);
+            Assert::IsTrue   (map.IsOn());
+
+            window = map.Read (target, true, std::nullopt, 4);
+            Assert::AreEqual ((size_t) 1, window.total);
+            Assert::IsTrue   (window.entries[0].processor == DebugProcessor::Z80);
+
+            skip.processor.reset();
+            map.SetSkip (skip);
+            Assert::IsFalse  (map.IsOn());
+        }
+
+
+
         //  A trace of more than one chunk has the newest rows until the map is
         //  complete.
         TEST_METHOD (ALongTraceIsFilteredInParts)

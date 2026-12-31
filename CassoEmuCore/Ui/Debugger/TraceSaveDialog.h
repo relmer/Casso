@@ -56,7 +56,8 @@ public:
         uint64_t                                   endWallTime   = 0;
         std::vector<std::pair<int, std::wstring>>  breakpoints;
         uint64_t                                   entryCount    = 0;
-        TraceSkip                                  paneSkip;            // the routines the Trace pane skips
+        TraceSkip                                  paneSkip;            // what the Trace pane skips
+        std::string                                name6502      = "6502";
         uint64_t                                   frameCount    = 0;
         std::optional<uint64_t>                    runStart;
         SYSTEMTIME                                 runStartTime  = {};   // the local time the run began at
@@ -168,6 +169,8 @@ private:
     DxuiLabel                                  m_columnsLabel;
     DxuiLabel                                  m_columns;
     DxuiButton                                 m_columnsButton;
+    DxuiLabel                                  m_processorsLabel;
+    DxuiComboBox                               m_processors;
     DxuiLabel                                  m_callsLabel;
     DxuiComboBox                               m_calls;
     DxuiLabel                                  m_loopsLabel;

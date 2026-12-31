@@ -78,14 +78,23 @@ namespace DebuggerTests
             {
                 traceColumns = text;
             }
+
+            if (name == "traceProcessor")
+            {
+                traceProcessor = text;
+            }
         }
 
-        std::string  GetDebuggerWindowState (const std::string & name) override { return (name == "traceColumns") ? traceColumns : std::string(); }
+        std::string  GetDebuggerWindowState (const std::string & name) override
+        {
+            return (name == "traceColumns") ? traceColumns : (name == "traceProcessor") ? traceProcessor : std::string();
+        }
 
         FakeHostDialogs                       dialogs;
         std::vector<std::string>              lines;
         std::string                           savedColumns;
         std::string                           traceColumns;
+        std::string                           traceProcessor;
         std::vector<TraceSkip>                skips;
         std::vector<std::optional<uint64_t>>  traceTops;
     };
@@ -605,6 +614,144 @@ namespace DebuggerTests
 
 
 
+        //  A snapshot of a machine with a Z80, or without one.
+        static void  TakeZ80 (TraceKeysWindow & window, bool hasZ80, const TraceSkip & skip)
+        {
+            auto  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused    = true;
+            snapshot->hasZ80      = hasZ80;
+            snapshot->name6502    = "65C02";
+            snapshot->trace.isOn  = true;
+            snapshot->trace.total = 2;
+            snapshot->trace.skip  = skip;
+            snapshot->trace.entries.resize (2);
+
+            window.TakeSnapshot (snapshot);
+        }
+
+
+        //  Focuses the list of processors with Tab. False without one.
+        static bool  TabToProcessors (DxuiToolbar & bar)
+        {
+            static constexpr int  kProcessorEntry = 3;
+            DxuiKeyEvent          tab             = { DxuiKeyEventKind::Down, VK_TAB, false, false, false, false };
+
+
+
+            bar.OnFocusEntered (true);
+
+            while (bar.GetEntryCommandId (bar.GetFocusIndex()) != kProcessorEntry)
+            {
+                if (!bar.OnKey (tab))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+
+        static void  PressIn (DxuiToolbar & bar, WPARAM vk)
+        {
+            DxuiKeyEvent  ev = { DxuiKeyEventKind::Down, vk, false, false, false, false };
+
+
+
+            Assert::IsTrue (bar.OnKey (ev));
+        }
+
+
+
+        TEST_METHOD (ShowList_ChoosesTheProcessorFromTheKeyboard)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView          * trace = nullptr;
+            DxuiToolbar           * bar   = nullptr;
+            MockDxuiTextRenderer    text;
+            TraceSkip               skip;
+
+
+
+            Open (window, trace);
+            bar = window.GetTracePane().GetBars()[0];
+            Assert::IsFalse (TabToProcessors (*bar), L"no list without a Z80");
+
+            skip.areCallsSkipped = true;
+            TakeZ80 (window, true, skip);
+            Assert::IsTrue   (host.skips.empty(), L"both processors, as the rows have");
+            Assert::IsTrue   (TabToProcessors (*bar));
+
+            bar->SetTextRenderer (&text);
+            PressIn (*bar, VK_DOWN);
+            Assert::IsTrue   (bar->IsMenuOpen());
+            PressIn (*bar, VK_END);
+            PressIn (*bar, VK_RETURN);
+
+            Assert::AreEqual ((size_t) 1, host.skips.size());
+            Assert::IsTrue   (host.skips[0].processor == DebugProcessor::Z80);
+            Assert::IsTrue   (host.skips[0].areCallsSkipped, L"the calls are skipped too");
+            Assert::AreEqual (std::string ("Z80"), host.traceProcessor);
+
+            //  A snapshot from before the choice doesn't send it again.
+            TakeZ80 (window, true, skip);
+            Assert::AreEqual ((size_t) 1, host.skips.size());
+
+            skip.processor = DebugProcessor::Z80;
+            TakeZ80 (window, true, skip);
+            window.FocusControl (trace);
+            Assert::IsTrue   (window.Press ('K'));
+            Assert::IsTrue   (host.skips.back().processor == DebugProcessor::Z80, L"K changes only the calls");
+            Assert::IsFalse  (host.skips.back().HasRoutines());
+
+            TakeZ80 (window, true, host.skips.back());
+            Assert::IsTrue   (window.Press ('K'));
+            Assert::IsTrue   (host.skips.back().areCallsSkipped, L"no call was skipped, so K skips them");
+
+            Assert::IsTrue   (window.Press ('S'));
+            Assert::IsTrue   (host.lines.back().find (" CPU Z80") != std::string::npos, L"a save has the rows of the pane");
+        }
+
+
+
+        //  The choice saved is the one for any machine with a Z80. On another,
+        //  every row is in the pane.
+        TEST_METHOD (ShowList_TheSavedChoiceIsForAMachineWithAZ80)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            host.traceProcessor = "6502";
+            Open (window, trace);
+            Assert::IsTrue   (host.skips.empty());
+
+            TakeZ80 (window, true, skip);
+            Assert::AreEqual ((size_t) 1, host.skips.size());
+            Assert::IsTrue   (host.skips[0].processor == DebugProcessor::M6502);
+
+            skip.processor = DebugProcessor::M6502;
+            TakeZ80 (window, true, skip);
+            Assert::AreEqual (KeyHintLine::JoinPairs (TracePane::GetKeyPairs (false)), window.GetTraceLabelText(), L"no call is skipped");
+
+            TakeZ80 (window, false, skip);
+            Assert::AreEqual ((size_t) 2, host.skips.size());
+            Assert::IsFalse  (host.skips[1].processor.has_value());
+            Assert::AreEqual (std::string ("6502"), host.traceProcessor);
+            Assert::IsFalse  (TabToProcessors (*window.GetTracePane().GetBars()[0]));
+        }
+
+
+
         TEST_METHOD (Save_StartsWithThePanesColumnsAndCalls)
         {
             CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
@@ -1029,6 +1176,16 @@ namespace DebuggerTests
 
             pane.ProvideRow (2, cells);
             Assert::IsTrue   (cells[0].text.starts_with (L"110") && cells[0].text.ends_with (L"  End"), L"the count first, lined up with every other row");
+
+            //  The two processors of a Premium SoftCard IIe at the same cycle.
+            trace.entries[1].cycles    = 100;
+            trace.entries[1].processor = DebugProcessor::Z80;
+            pane.Apply (trace);
+
+            pane.ProvideRow (0, cells);
+            Assert::IsTrue   (cells[0].text.ends_with (L"  Start"));
+            pane.ProvideRow (1, cells);
+            Assert::IsFalse  (cells[0].text.ends_with (L"  Start"), L"only the first of them");
         }
 
 

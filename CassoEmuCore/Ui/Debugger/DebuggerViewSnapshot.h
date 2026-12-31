@@ -316,6 +316,7 @@ struct DebuggerViewSnapshot
     //  prefix has.
     DebugProcessor               processor     = DebugProcessor::M6502;
     bool                         hasZ80        = false;
+    std::string                  name6502      = "6502";    // or "65C02"
     //  Whether the line assembler takes the command box's lines, which read no
     //  command, so that Return on an empty box ends it rather than acting as a key.
     bool                         isAssembling  = false;

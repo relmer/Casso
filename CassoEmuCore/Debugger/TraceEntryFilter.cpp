@@ -69,7 +69,11 @@ void TraceEntryFilter::Filter (std::vector<TraceRecord> & entries)
 
 bool TraceEntryFilter::IsPassed (const TraceRecord & record)
 {
-    return !IsSkipped (record) && (m_condition == nullptr || (record.isAvailable && IsConditionMet (record)));
+    bool  isOther = record.isAvailable && m_skip.processor.has_value() && record.processor != *m_skip.processor;
+
+
+
+    return !isOther && !IsSkipped (record) && (m_condition == nullptr || (record.isAvailable && IsConditionMet (record)));
 }
 
 

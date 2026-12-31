@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/TraceColumnsDialog.h"
+#include "Ui/Debugger/TraceProcessorChoice.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/Source/SourcePathList.h"
@@ -305,7 +306,7 @@ std::vector<std::wstring> TraceSaveDialog::GetCallsItems (const TraceSkip & pane
 
 
 
-    if (!paneSkip.IsEmpty() && !paneSkip.areCallsSkipped)
+    if (paneSkip.HasRoutines() && !paneSkip.areCallsSkipped)
     {
         items.push_back (L"Skip the calls the Trace pane skips");
     }
@@ -350,7 +351,7 @@ TraceSaveDialog::Calls TraceSaveDialog::GetCallsFor (const TraceSkip & skip)
         return Calls::Skip;
     }
 
-    return skip.IsEmpty() ? Calls::Save : Calls::AsPane;
+    return skip.HasRoutines() ? Calls::AsPane : Calls::Save;
 }
 
 
@@ -361,8 +362,8 @@ TraceSaveDialog::Calls TraceSaveDialog::GetCallsFor (const TraceSkip & skip)
 //
 //  TraceSaveDialog::TryMakeSave
 //
-//  The options follow the file name: the span, then CYCLES, COLUMNS, SKIP,
-//  COLLAPSE and IF, which has to be last. The
+//  The options follow the file name: the span, then CYCLES, COLUMNS, CPU,
+//  SKIP, COLLAPSE and IF, which has to be last. The
 //  newest entries with a number are COUNT. The default columns have no
 //  COLUMNS, with the cycle column or without it.
 //
@@ -433,7 +434,8 @@ bool TraceSaveDialog::TryMakeSave (const std::string & path, const Fields & fiel
 
     line += (isOff && !isListed) ? " CYCLES OFF" : (fields.cycles == Cycles::FromFirstLine) ? " CYCLES FROM0" : "";
     line += isListed ? " COLUMNS " + columns.FormatShown() : "";
-    line += fields.skip.IsEmpty() ? "" : " SKIP " + fields.skip.FormatWord();
+    line += fields.skip.processor.has_value() ? std::format (" CPU {}", DebugProcessorText::GetWord (*fields.skip.processor)) : "";
+    line += fields.skip.HasRoutines() ? " SKIP " + fields.skip.FormatWord() : "";
     line += fields.isCollapsed ? " COLLAPSE" : "";
     line += expression.IsEmpty() ? std::string() : " IF " + condition;
 
@@ -469,7 +471,7 @@ void TraceSaveDialog::OnCreate()
 
 
 
-    for (DxuiLabel * label : { &m_fileLabel, &m_file, &m_rangeLabel, &m_newestAfter, &m_framesAfter, &m_cyclesLabel, &m_columnsLabel, &m_columns, &m_callsLabel, &m_loopsLabel,
+    for (DxuiLabel * label : { &m_fileLabel, &m_file, &m_rangeLabel, &m_newestAfter, &m_framesAfter, &m_cyclesLabel, &m_columnsLabel, &m_columns, &m_processorsLabel, &m_callsLabel, &m_loopsLabel,
                                &m_conditionLabel, &m_conditionNoteLabel, &m_conditionNote, &m_error })
     {
         label->SetTextRole  (DxuiTextRole::Body);
@@ -496,6 +498,7 @@ void TraceSaveDialog::OnCreate()
     m_rangeLabel.SetText     (L"Save");
     m_cyclesLabel.SetText    (L"Cycles");
     m_columnsLabel.SetText   (L"Columns");
+    m_processorsLabel.SetText (L"Processors");
     m_callsLabel.SetText     (L"Calls");
     m_loopsLabel.SetText     (L"Loops");
     m_conditionLabel.SetText (L"Filter");
@@ -522,6 +525,13 @@ void TraceSaveDialog::OnCreate()
     m_breakpoint.SetItems     (GetBreakpointItems (m_marks));
     m_breakpoint.SetSelected  (0);
     m_breakpoint.SetPopupHost (GetPopupHost());
+
+    m_processors.SetItems     (TraceProcessorChoice::GetLabels (m_marks.name6502));
+    m_processors.SetSelected  ((int) TraceProcessorChoice::GetIndex (m_fields.skip.processor));
+    m_processors.SetPopupHost (GetPopupHost());
+
+    m_processors.SetVisible      (m_fields.hasZ80);
+    m_processorsLabel.SetVisible (m_fields.hasZ80);
 
     m_calls.SetItems     (GetCallsItems (m_marks.paneSkip));
     m_calls.SetSelected  ((int) GetCallsFor (m_fields.skip));
@@ -642,6 +652,7 @@ void TraceSaveDialog::OnCreate()
     m_body->Add      (m_rangeLabel,         m_ranges, kRangeDip);
     m_body->Add      (m_cyclesLabel,        m_cycles);
     m_body->Add      (m_columnsLabel,       m_columns, m_columnsButton, kBrowseDip);
+    m_body->Add      (m_processorsLabel,    m_processors);
     m_body->Add      (m_callsLabel,         m_calls);
     m_body->Add      (m_loopsLabel,         m_collapse);
     m_body->Add      (m_conditionLabel,     m_condition);
@@ -678,6 +689,7 @@ void TraceSaveDialog::OnCreate()
         edited.columns     = m_fields.columns;
         edited.hasZ80      = m_fields.hasZ80;
         edited.skip        = GetSkipFor ((Calls) m_calls.GetSelectedIndex(), m_marks.paneSkip);
+        edited.skip.processor = TraceProcessorChoice::GetChoice ((size_t) m_processors.GetSelectedIndex());
         edited.isCollapsed = m_collapse.IsChecked();
         edited.condition   = m_condition.GetText();
 
@@ -739,7 +751,7 @@ std::optional<TraceSaveDialog::Fields> TraceSaveDialog::RunModal (HWND owner, co
     params.title                    = L"Save trace";
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { 760, 594 };
+    params.initialSizeDip           = { 760, 594 + (initial.hasZ80 ? FieldDialogPanel::kRowDip + FieldDialogPanel::kGapDip : 0) };
     params.minSizeDip               = params.initialSizeDip;
     params.resizable                = false;
     params.insetContentBelowCaption = true;

@@ -303,6 +303,7 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     bool                       isFrom0   = command.cycleColumn == TraceCycleColumn::FromFirstLine;
     TraceColumns               columns   = command.hasColumns ? command.columns : TraceColumns::GetDefault (target.HasZ80());
     TraceEntryFilter           filter (command.traceSkip, command.expression, session);
+    bool                       hasCpu    = target.HasZ80() || command.traceSkip.processor != DebugProcessor::Z80;
     std::vector<TraceRecord>   chunk;
     std::vector<TraceRecord>   held;
     std::string                text;
@@ -314,6 +315,8 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
 
     CBRF (files != nullptr, reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files."));
     CBRF (total != 0,       reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
+
+    CBRF (hasCpu, reply.SetError (CommandStatus::Error, "no Z80", "This machine doesn't have a Z80 card."));
 
     if (command.cycleColumn == TraceCycleColumn::Off)
     {

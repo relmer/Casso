@@ -304,9 +304,13 @@ bool AppleWinRunParser::TryParseEngineArguments (const AppleWinArguments & args,
 
     if (command.verb == DebugVerb::ShowProcessor && !args.tokens.empty())
     {
+        DebugProcessor  processor = DebugProcessor::M6502;
+
+
+
         mode = AppleWinText::ToUpper (args.tokens[0]);
 
-        if (args.tokens.size() > 1 || (mode != "Z80" && mode != "6502" && mode != "65C02"))
+        if (args.tokens.size() > 1 || !DebugProcessorText::TryParse (mode, processor))
         {
             error = "Use CPU 6502 or CPU Z80 to choose the processor the commands are for, or CPU alone for the current one.";
             return false;

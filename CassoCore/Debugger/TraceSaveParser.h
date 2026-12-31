@@ -16,7 +16,7 @@
 //  The text after HISTORY SAVE: a file name, in quotation marks when it has
 //  spaces, and then the options, in any order:
 //
-//    COLLAPSE, CYCLES OFF|FROM0, COLUMNS list, SKIP CALLS|list
+//    COLLAPSE, CYCLES OFF|FROM0, COLUMNS list, SKIP CALLS|list, CPU 6502|Z80
 //    LAST, from:to, HITS [breakpoint], FRAMES n, COUNT n, MARKS
 //    IF condition, which is the rest of the line
 //
@@ -42,6 +42,7 @@ private:
     bool         TryTakeCycles    (std::string & error);
     bool         TryTakeColumns   (std::string & error);
     bool         TryTakeSkip      (std::string & error);
+    bool         TryTakeProcessor (std::string & error);
     bool         TryTakeCondition (std::string & error);
     bool         TryChooseEntries (std::string & error);
 

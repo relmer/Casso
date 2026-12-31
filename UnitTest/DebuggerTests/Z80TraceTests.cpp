@@ -5,6 +5,7 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Debugger/TraceColumns.h"
+#include "Debugger/TraceEntryFilter.h"
 #include "Debugger/TraceLookahead.h"
 #include "Debugger/TraceRecordContext.h"
 #include "Debugger/TraceWrites.h"
@@ -469,6 +470,103 @@ namespace DebuggerTests
             Assert::IsTrue  (text.find ("0007", 11) == std::string::npos, L"up to the next one");
 
             rig.RunFails ("HISTORY SAVE trace.txt HITS 1", "too few hits");
+        }
+
+
+
+        TEST_METHOD (Save_HasOneProcessorsRows)
+        {
+            for (Card card : kCards)
+            {
+                Rig          rig (card);
+                std::string  both;
+                std::string  z80;
+                std::string  m6502;
+
+
+
+                (void) rig.Step (40);
+                rig.RunOk ("HISTORY SAVE both.txt COLUMNS CPU,PC");
+                rig.RunOk ("HISTORY SAVE z80.txt COLUMNS CPU,PC CPU Z80");
+                rig.RunOk ("HISTORY SAVE 6502.txt COLUMNS CPU,PC CPU 6502");
+
+                both  = rig.files.PeekContent (L"C:\\Work\\both.txt");
+                z80   = rig.files.PeekContent (L"C:\\Work\\z80.txt");
+                m6502 = rig.files.PeekContent (L"C:\\Work\\6502.txt");
+
+                Assert::IsTrue   (!z80.empty() && !m6502.empty(), On (card, "both have rows").c_str());
+                Assert::IsTrue   (z80.find ("65")    == std::string::npos, On (card, z80.c_str()).c_str());
+                Assert::IsTrue   (m6502.find ("Z80") == std::string::npos, On (card, m6502.c_str()).c_str());
+                Assert::AreEqual (both.size(), z80.size() + m6502.size(), On (card, "every row is in one of them").c_str());
+            }
+
+        }
+
+
+
+        TEST_METHOD (Save_WithNoZ80_ItsRowsAreAnError)
+        {
+            HandlerRig<TraceHandlers>  rig;
+
+
+
+            rig.target.trace.push_back (TraceRecord());
+            rig.RunFails ("HISTORY SAVE z80.txt CPU Z80", "no Z80");
+        }
+
+
+
+        TEST_METHOD (Filter_TheProcessorIsAppliedWithTheSkippedRoutines)
+        {
+            TraceSkip         skip;
+            TraceRecord       call;
+            TraceRecord       inside;
+            TraceRecord       z80;
+            TraceRecord       after;
+            TraceRecord       missing;
+
+
+
+            call.opcode         = 0x20;
+            call.pc             = 0x0300;
+            call.op2            = 0x04;
+            call.sp             = 0xF0;
+            inside.opcode       = 0xEA;
+            inside.pc           = 0x0400;
+            inside.sp           = 0xEE;
+            z80.processor       = DebugProcessor::Z80;
+            after.opcode        = 0xEA;
+            after.pc            = 0x0303;
+            after.sp            = 0xF0;
+            missing.isAvailable = false;
+
+            skip.areCallsSkipped = true;
+            skip.processor       = DebugProcessor::M6502;
+
+            {
+                TraceEntryFilter  filter (skip);
+
+
+
+                Assert::IsTrue  (filter.IsPassed (call));
+                Assert::IsFalse (filter.IsPassed (z80));
+                Assert::IsFalse (filter.IsPassed (inside));
+                Assert::IsTrue  (filter.IsPassed (after));
+                Assert::IsTrue  (filter.IsPassed (missing), L"unknown, so it isn't left out");
+            }
+
+            skip.processor = DebugProcessor::Z80;
+
+            {
+                TraceEntryFilter  filter (skip);
+
+
+
+                Assert::IsFalse (filter.IsPassed (call));
+                Assert::IsTrue  (filter.IsPassed (z80), L"a Z80 row inside a skipped routine");
+                Assert::IsFalse (filter.IsPassed (after));
+                Assert::IsTrue  (filter.IsPassed (missing));
+            }
         }
 
 

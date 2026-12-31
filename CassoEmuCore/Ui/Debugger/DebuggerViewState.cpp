@@ -123,6 +123,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.mode           = session.GetMode();
     snapshot.processor      = session.GetProcessor();
     snapshot.hasZ80         = session.GetTarget().HasZ80();
+    snapshot.name6502       = Disassembler::IsCmos (session.GetTarget().GetInstructionSet()) ? "65C02" : "6502";
     m_commands.AddRequests (snapshot);
 
     snapshot.machine         = machineInfo.name;

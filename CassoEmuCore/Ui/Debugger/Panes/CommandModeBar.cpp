@@ -71,6 +71,8 @@ void CommandModeBar::Configure()
     dialect.kind          = DxuiToolbar::Kind::DropDown;
     dialect.pinned        = true;
 
+    m_entries = { label, dialect };
+
     m_bar.Configure();
     m_bar.GetBar()->SetEntries ({ label, dialect, m_paneBars.GetFindEntry (m_pane) });
     m_bar.SetOnPress ([this] { SetMenus(); });
@@ -152,10 +154,41 @@ void CommandModeBar::SetMenus()
 
     m_bar.GetBar()->SetDropDownItems (kDialectEntry, std::move (modes));
 
+    if (m_setSecondMenus)
+    {
+        m_setSecondMenus();
+    }
+
     if (m_dialect->label != before)
     {
         m_bar.Place();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandModeBar::SetSecondList
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandModeBar::SetSecondList (std::vector<DxuiToolbar::Entry> entries, std::function<void()> setMenus)
+{
+    std::vector<DxuiToolbar::Entry>  all = m_entries;
+
+
+
+    all.insert    (all.end(), entries.begin(), entries.end());
+    all.push_back (m_paneBars.GetFindEntry (m_pane));
+
+    m_setSecondMenus = std::move (setMenus);
+
+    m_bar.GetBar()->SetEntries (std::move (all));
+    SetMenus();
+    m_bar.Place();
 }
 
 
