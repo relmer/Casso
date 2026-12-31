@@ -10,7 +10,7 @@
     other demo disk.
 
     daybreak.inc is written by gen-daybreak-data.py, and is generated again
-    when the generator is newer. That needs Python with Pillow.
+    when the generator is newer..
 
 .PARAMETER Force
     Rebuild even when the .dsk is newer than its sources.

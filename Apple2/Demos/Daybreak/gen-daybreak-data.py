@@ -17,7 +17,8 @@ LAND_TOP      = 64              # the first line with land in it
 LAND_ALL      = 152             # from here down it is all land
 BODY_LINES    = 56              # the sun and the moon
 BODY_BYTES    = 9
-STEPS         = 49              # steps across the sky
+STEPS         = 49              # bytes across the sky
+SHIFTS        = 7               # pictures of the sun and the moon, a pixel apart
 SCALE         = 4
 
 # Hi-res colors: (even column, odd column).
@@ -42,7 +43,7 @@ SKIES = [
     'kk kk kk kv kv kv vv vv',
 ]
 
-# The sky for each of the sun's steps.
+# The sky for each byte the sun crosses.
 DAY = [1, 1, 2, 2, 2, 3, 3, 3, 4, 4] + [5] * 27 + [4, 4, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8]
 
 # (line, column)
@@ -154,15 +155,16 @@ def land_tables ():
     return keep, paint
 
 
-def body_tables (moon):
-    keep, paint = [], []
+def body_picture (moon, shift):
+    """The sun or the moon, moved right by shift pixels."""
+    paint = []
 
     for y in range (BODY_LINES):
         for column in range (BODY_BYTES):
             p = 0
 
             for bit in range (7):
-                dx, dy = column * 7 + bit - 31.5, y - 27.5
+                dx, dy = column * 7 + bit - 31.5 - shift, y - 27.5
                 inside = dx * dx + dy * dy <= 27.5 ** 2
 
                 if moon and (dx - 13) ** 2 + (dy + 5) ** 2 <= 23 ** 2:
@@ -172,14 +174,14 @@ def body_tables (moon):
                     p |= 1 << bit
 
             #  The sun's bytes have bit 7 set, to match a blue sky.
-            if p and not moon:
-                keep.append (0x7F & ~p)
-                paint.append (p | 0x80)
-            else:
-                keep.append (0xFF & ~p)
-                paint.append (p)
+            paint.append (p | 0x80 if p and not moon else p)
 
-    return keep, paint
+    #  The empty edge erases the last step's picture.
+    lines = [paint[i:i + BODY_BYTES] for i in range (0, len (paint), BODY_BYTES)]
+    assert not any (lines[0]) and not any (lines[-1])
+    assert shift < SHIFTS // 2 or not any (line[0] for line in lines)
+
+    return paint
 
 
 def main ():
@@ -189,6 +191,17 @@ def main ():
         lines.append (label)
         for i in range (0, len (values), 16):
             lines.append ('    .byte ' + ','.join (f'${v:02X}' for v in values[i:i + 16]))
+
+    def addresses (label, targets):
+        """Two tables, with the low and the high bytes of some addresses."""
+        for suffix, half in ('Lo', '<'), ('Hi', '>'):
+            lines.append (label + suffix)
+            for i in range (0, len (targets), 4):
+                lines.append ('    .byte ' + ','.join (f'{half}({t})' for t in targets[i:i + 4]))
+
+    def land_lines (label):
+        """The address of each line's land. The first line of a table is empty, for the sky above the land."""
+        return [f'{label}+{max (0, r - LAND_TOP + 1) * COLUMNS}' for r in range (LAND_ALL)]
 
     rows  = [0x2000 + (r & 7) * 0x400 + ((r >> 3) & 7) * 0x80 + (r >> 6) * 0x28 for r in range (HEIGHT)]
     stars = [0xFF] * LAND_ALL
@@ -205,26 +218,28 @@ def main ():
             even.append (color[0])
             odd.append (color[1])
 
-    sun_keep, sun_paint   = body_tables (False)
-    moon_keep, moon_paint = body_tables (True)
+    #  The middle one of the seven is not moved.
+    bodies                = [body_picture (moon, shift - SHIFTS // 2) for moon in (False, True) for shift in range (SHIFTS)]
     land_keep, land_paint = land_tables ()
-    offsets               = [i * BODY_BYTES for i in range (2 * BODY_LINES)]
+    points                = STEPS * SHIFTS
+    arc                   = [int (112 - 98 * math.sin (math.pi * (p + .5) / points)) for p in range (points)]
 
     assert len (DAY) == STEPS
+    assert max (abs (a - b) for a, b in zip (arc, arc[1:])) <= 1
 
     table ('rowLo',     [r & 255 for r in rows])
     table ('rowHi',     [r >> 8 for r in rows])
-    table ('arcY',      [int (112 - 98 * math.sin (math.pi * (s + .5) / STEPS)) for s in range (STEPS)])
+    table ('arcY',      arc)
     table ('arcSky',    DAY)
     table ('starCol',   stars)
-    table ('bodyKeep',  sun_keep + moon_keep)
-    table ('bodyPaint', sun_paint + moon_paint)
-    table ('bodyLo',    [o & 255 for o in offsets])
-    table ('bodyHi',    [o >> 8 for o in offsets])
+    addresses ('body',  [f'bodies+{i * BODY_LINES * BODY_BYTES + BODY_BYTES}' for i in range (2 * SHIFTS)])
+    table ('bodies',    [value for body in bodies for value in body])
     table ('skyEven',   even)
     table ('skyOdd',    odd)
-    table ('landKeep',  land_keep)
-    table ('landPaint', land_paint)
+    addresses ('keep',  land_lines ('landKeep'))
+    addresses ('paint', land_lines ('landPaint'))
+    table ('landKeep',  [0xFF] * COLUMNS + land_keep[:(LAND_ALL - LAND_TOP) * COLUMNS])
+    table ('landPaint', [0x00] * COLUMNS + land_paint)
 
     with open ('daybreak.inc', 'w', newline='\r\n') as f:
         f.write ('\n'.join (lines) + '\n')
