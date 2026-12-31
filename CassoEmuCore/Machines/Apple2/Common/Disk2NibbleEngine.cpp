@@ -203,6 +203,8 @@ bool Disk2NibbleEngine::IsSameReadState (const Disk2NibbleEngine & other) const
            m_fakeBitState     == other.m_fakeBitState     &&
            m_slot             == other.m_slot             &&
            m_isFluxSlot       == other.m_isFluxSlot       &&
+           m_isReadBlocked    == other.m_isReadBlocked    &&
+           m_isSensorCovered  == other.m_isSensorCovered  &&
            m_layoutGeneration == other.m_layoutGeneration &&
            m_fluxNow          == other.m_fluxNow          &&
            m_fluxDue          == other.m_fluxDue          &&
@@ -1026,6 +1028,30 @@ void Disk2NibbleEngine::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetReadBlocked
+//
+//  With no pulses the latch stays at its last nibble. The drives of a
+//  controller share one latch, so it has a nibble from another drive when
+//  this drive has not been read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SetReadBlocked (bool isBlocked)
+{
+    if (isBlocked && !m_isReadBlocked && m_readLatch == 0)
+    {
+        m_readLatch = kLatchMsbMask;
+    }
+
+    m_isReadBlocked = isBlocked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Tick
 //
 //  Advance the Logic State Sequencer by two LSS clocks per CPU cycle.
@@ -1249,7 +1275,7 @@ uint8_t Disk2NibbleEngine::SampleReadPulse (bool readClock, bool hasTrack)
         pulse = ApplyHeadWindow (hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0);
     }
 
-    return pulse;
+    return m_isReadBlocked ? 0 : pulse;
 }
 
 
@@ -1301,7 +1327,7 @@ void Disk2NibbleEngine::RunSequencer (uint8_t pulse)
             // Write-protect sense: the switch reads back as the latch MSB.
             m_readLatch = static_cast<uint8_t> (m_readLatch >> 1);
 
-            if (m_disk != nullptr && m_disk->IsWriteProtected())
+            if (m_isSensorCovered || (m_disk != nullptr && m_disk->IsWriteProtected()))
             {
                 m_readLatch |= kLatchMsbMask;
             }

@@ -31,6 +31,14 @@ class Prng;
 //  each drive's place is restored when it is connected again. A drive past the
 //  number plugged in reads as an empty drive.
 //
+//  Each drive's analog board has a disk switch. A disk going in or out covers
+//  the write protect sensor for a moment, so the disk reads as write
+//  protected, and that sets a flip-flop that blocks the read
+//  data. Phase 1 turning on while the drive is enabled clears it, and the
+//  drive then ignores the sensor until it is disabled. A program that reads
+//  no data before a step and data after it has detected a disk change. In
+//  the Apple II mode an enabled drive is never blocked.
+//
 //  The drive turns at the same speed as on an Apple II, so the Disk II
 //  logic counts one cycle per two of the time base's ticks, whatever the
 //  CPU's speed. A tick is seven master clock periods, and the last of each
@@ -52,8 +60,12 @@ public:
     static constexpr int       kMaxExternal     = 3;
     static constexpr int       kDriveCount      = 1 + kMaxExternal;
 
+    //  How long a disk going in or out covers the write protect sensor, about
+    //  a quarter of a second.
+    static constexpr uint64_t  kSensorCoveredCycles = 255'000;
+
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'D', 'K');
-    static constexpr uint16_t  kStateVersion = 4;
+    static constexpr uint16_t  kStateVersion = 5;
 
     Apple3DiskController();
 
@@ -80,6 +92,12 @@ public:
     //  mode half of one.
     void     SetCycleSources      (const uint64_t * busCycle, const uint64_t * instructionStart) { m_busCycle = busCycle; m_instructionStart = instructionStart; }
     void     SetOneMhz            (bool isOneMhz)             { m_isOneMhz = isOneMhz; }
+
+    //  Whether the Apple II lockout is on.
+    void     SetApple2Mode        (bool isApple2);
+
+    //  Whether a drive's read data is blocked after a disk change.
+    bool     IsDiskSwitched       (int drive) const           { return m_switches[(size_t) drive].isSwitched; }
 
     bool     IsInternalSelected   () const { return m_isInternalSelected; }
     bool     IsExternal1Set       () const { return m_isExternal1; }
@@ -146,8 +164,22 @@ private:
         std::vector<Byte>    engineState;
     };
 
+    //  A drive's two disk switch flip-flops: a disk was changed, and phase 1
+    //  has turned on since the drive was enabled. Then the time until which
+    //  a moving disk covers the sensor.
+    struct DiskSwitch
+    {
+        bool      isSwitched   = false;
+        bool      isStepped    = false;
+        uint64_t  coveredUntil = 0;      // a disk cycle, or 0
+    };
+
     DiagnosticsDiskHead  GetDiskHead() const;
 
+    int      GetEnabledDrive      () const;
+    void     NoteDiskChange       (int drive);
+    void     UpdateDiskSwitches   (bool hasPhase1Risen);
+    void     ApplyDiskSwitches    ();
     void     HandleSelect         (Word address);
     void     CatchUpToAccess      ();
     void     ConnectExternal      (int index);
@@ -164,6 +196,10 @@ private:
     bool                                 m_isExternal2        = false;
     std::array<External, kMaxExternal>   m_externals;
     std::array<bool, kDriveCount>        m_isRealSpeed        = {};
+    std::array<DiskSwitch, kDriveCount>  m_switches;
+    int                                  m_enabledDrive       = -1;
+    bool                                 m_isApple2           = false;
+    bool                                 m_hasRun             = false;   // since the power went on, or a state was loaded
     int                                  m_connected          = 0;
     int                                  m_externalCount      = 1;
 };

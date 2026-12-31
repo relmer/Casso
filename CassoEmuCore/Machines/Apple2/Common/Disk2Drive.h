@@ -80,6 +80,9 @@ public:
     bool               HasDisk          () const { return m_active->IsLoaded(); }
     bool               IsWriteProtected () const { return m_active->IsWriteProtected(); }
 
+    //  The write protect sensor, which a disk going in or out also covers.
+    bool               IsSensorOn       () const { return m_engine.IsSensorCovered() || IsWriteProtected(); }
+
     void  NoteRead       (Byte nibble);
     void  LoadWriteLatch (Byte nibble, bool isMotorOn);
     void  EndRead        () { m_access.EndRead(); }

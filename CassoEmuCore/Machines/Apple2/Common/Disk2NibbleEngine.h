@@ -95,6 +95,14 @@ public:
     void  SetReadLagCells  (int cells);
     void  Reset            ();
 
+    //  Blocks the read pulses, for a drive whose circuit gates them: the
+    //  Apple ///'s, after its disk is changed.
+    void  SetReadBlocked   (bool isBlocked);
+
+    //  Whether a disk going in or out covers the write protect sensor.
+    void  SetSensorCovered (bool isCovered) { m_isSensorCovered = isCovered; }
+    bool  IsSensorCovered  () const { return m_isSensorCovered; }
+
     bool    IsMotorOn       () const { return m_motorOn; }
     bool    IsWriteMode     () const { return m_writeMode; }
     bool    IsWriting       () const;
@@ -375,6 +383,8 @@ protected:
     int          m_slot             = -1;
     bool         m_isSlotBeside     = false;    // m_slot is the next quarter track's (DiskImage::ResolveHeadSlot)
     bool         m_isFluxSlot       = false;
+    bool         m_isReadBlocked    = false;
+    bool         m_isSensorCovered  = false;
     uint64_t     m_layoutGeneration = UINT64_MAX;
 
     // Flux playback, in 1/45-tick units. m_fluxDue is when the next

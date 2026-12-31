@@ -502,7 +502,7 @@ bool Disk2CardSequencer::TryGetFixedByte (bool q6, bool q7, const Disk2Drive & d
 
     if (q6)
     {
-        value = drive.IsWriteProtected() ? 0x80 : 0x00;
+        value = drive.IsSensorOn() ? 0x80 : 0x00;
         return true;
     }
 
