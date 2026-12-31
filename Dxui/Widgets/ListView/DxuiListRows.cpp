@@ -1628,9 +1628,9 @@ void DxuiListRows::PaintCell (
     // ranges that is wider than its column ends in an ellipsis and is noted for
     // a tip, as below, except in a fixed-width list. In a column with its cut
     // chosen, any text does, in either face.
-    if ((!cell.dimRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
+    if ((!cell.dimRanges.empty() || !cell.boldRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
     {
-        if (m_list.m_columns[c].elide != DxuiElide::None || (!cell.dimRanges.empty() && !m_list.m_monospace))
+        if (m_list.m_columns[c].elide != DxuiElide::None || ((!cell.dimRanges.empty() || !cell.boldRanges.empty()) && !m_list.m_monospace))
         {
             std::wstring  shown = DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, DxuiElide::Tail);
 
@@ -1803,9 +1803,10 @@ void DxuiListRows::FillTextRange (
 //
 //  PaintTextRuns
 //
-//  A cell's text in runs of one color: the cell's, a colored range's, the
-//  muted color over a muted range, each made readable on the fill under it,
-//  and over a match band an ink that reads on the band.
+//  A cell's text in runs of one color and weight: the cell's, a colored
+//  range's, the muted color over a muted range, each made readable on the fill
+//  under it, and over a match band an ink that reads on the band. A bold range
+//  is bold in whichever of them it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1827,7 +1828,9 @@ void DxuiListRows::PaintTextRuns (
     const std::wstring   & s      = cell.text;
     int                    pos    = 0;
     std::vector<uint32_t>  colors (s.size(), argb);
+    std::vector<bool>      bolds  (s.size(), false);
     std::vector<uint32_t>  fills  = DxuiListFind::GetCharacterFills (cell, under);
+    DxuiFontWeight         weight = (cell.weight == DxuiFontWeight::Italic) ? DxuiFontWeight::Italic : DxuiFontWeight::Normal;
 
 
 
@@ -1844,6 +1847,14 @@ void DxuiListRows::PaintTextRuns (
         for (int k = (std::max) (0, range.first); k < range.second && k < (int) colors.size(); k++)
         {
             colors[(size_t) k] = pal.fgDim;
+        }
+    }
+
+    for (const std::pair<int, int> & range : cell.boldRanges)
+    {
+        for (int k = (std::max) (0, range.first); k < range.second && k < (int) bolds.size(); k++)
+        {
+            bolds[(size_t) k] = true;
         }
     }
 
@@ -1866,7 +1877,7 @@ void DxuiListRows::PaintTextRuns (
         float  offset  = 0.0f;
         float  hIgnore = 0.0f;
 
-        while (end < (int) s.size() && colors[(size_t) end] == colors[(size_t) pos])
+        while (end < (int) s.size() && colors[(size_t) end] == colors[(size_t) pos] && bolds[(size_t) end] == bolds[(size_t) pos])
         {
             end++;
         }
@@ -1892,7 +1903,7 @@ void DxuiListRows::PaintTextRuns (
                               face,
                               DxuiTextHAlign::Left,
                               DxuiTextVAlign::CenterOnCapHeight,
-                              (cell.weight == DxuiFontWeight::Italic) ? DxuiFontWeight::Italic : DxuiFontWeight::Normal,
+                              bolds[(size_t) pos] ? DxuiFontWeight::Bold : weight,
                               false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 

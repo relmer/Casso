@@ -133,6 +133,10 @@ void DevicePanelController::Configure()
     m_model->Configure();
     m_bar->Configure();
 
+    m_model->GetList()->SetOnTreeToggled         ([this] (int row, bool) { ToggleGroup (row); });
+    m_model->GetList()->SetOnActivateRow         ([this] (int row)       { ToggleGroup (row); });
+    m_model->GetList()->SetActivateOnDoubleClick (true);
+
     m_model->GetHead()->SetChoice (FromText ((host != nullptr) ? host->GetDebuggerDiskDrives() : std::string()));
     SetDriveBarEntries();
 
@@ -142,6 +146,27 @@ void DevicePanelController::Configure()
         {
             control->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetTipAt (clientPx, tip); });
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DevicePanelController::ToggleGroup
+//
+//  Opens or closes a group, for its chevron, the arrow keys, Enter, or a
+//  double-click on its row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DevicePanelController::ToggleGroup (int row)
+{
+    if (m_model->ToggleGroup (row))
+    {
+        m_paneLayout.Repaint();
     }
 }
 

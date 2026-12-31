@@ -62,6 +62,7 @@ public:
     static DiskHeadView::DriveChoice     FromText (const std::string & text);
 
 private:
+    void  ToggleGroup        (int row);
     void  SetDriveBarEntries ();
     void  SetDrives          (DiskHeadView::DriveChoice choice);
 
