@@ -60,7 +60,7 @@ Two things differ from that branch. The banks are filled from a copy of the `Prn
 
 ### Debugger
 
-`GetRamSource`, `IsAuxPage`, and the heat map treat every installed bank as auxiliary memory. The banks other than 0 are one allocation, so the heat map finds a bank's byte with one range test and not a search of a region per bank (FR-017). Breakpoints are by address, so one at an auxiliary address applies in every bank. AUX, AUXLC1, and AUXLC2 use the selected bank. The MMU panel gets an "Aux bank" row, only with the card installed.
+`GetRamSource`, `IsAuxPage`, and the heat map treat every installed bank as auxiliary memory. The banks other than 0 are one allocation, so the heat map finds a bank's byte with one range test and not a search of a region per bank (FR-017). Breakpoints are by address, so one at an auxiliary address applies in every bank. AUX, AUXLC1, and AUXLC2 use the selected bank. The MMU panel gets an "Aux bank (RamWorks)" row, only with the card installed.
 
 ## Source Code
 

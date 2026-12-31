@@ -197,13 +197,13 @@ namespace DebuggerTests
 
 
             Select (rig.machine, 3);
-            Assert::AreEqual (std::string ("$03"), FindRow (*rig.machine.GetMmu(), "Aux bank").value);
-            Assert::IsFalse  (FindRow (*rig.machine.GetMmu(), "Aux bank").tip.empty());
+            Assert::AreEqual (std::string ("$03"), FindRow (*rig.machine.GetMmu(), "Aux bank (RamWorks)").value);
+            Assert::IsFalse  (FindRow (*rig.machine.GetMmu(), "Aux bank (RamWorks)").tip.empty());
 
             Select (rig.machine, kNotInstalled);
-            Assert::AreEqual (std::string ("$20 (not installed)"), FindRow (*rig.machine.GetMmu(), "Aux bank").value);
+            Assert::AreEqual (std::string ("$20 (not installed)"), FindRow (*rig.machine.GetMmu(), "Aux bank (RamWorks)").value);
 
-            Assert::IsTrue   (FindRow (*plain.GetMmu(), "Aux bank").value.empty(), L"there is no row without the card");
+            Assert::IsTrue   (FindRow (*plain.GetMmu(), "Aux bank (RamWorks)").value.empty(), L"there is no row without the card");
         }
 
 

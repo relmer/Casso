@@ -1054,8 +1054,8 @@ void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
     if (m_hasBankRegister)
     {
-        switches.rows.push_back (MakeTextRow ("Aux bank", std::format ("${:02X}{}", m_auxBank, IsAuxBankInstalled() ? "" : " (not installed)")));
-        switches.rows.back().tip = "The 64 KB bank that is aux memory now. A write to $C073 selects it. The video is always from bank $00.";
+        switches.rows.push_back (MakeTextRow ("Aux bank (RamWorks)", std::format ("${:02X}{}", m_auxBank, IsAuxBankInstalled() ? "" : " (not installed)")));
+        switches.rows.back().tip = "The RamWorks has many 64K banks, and one at a time is used as auxiliary memory. This is the bank in use now. A program picks it by writing the bank number to $C073. 80-column text and double hi-res graphics always come from bank $00.";
     }
 
     snapshot.groups.push_back (std::move (switches));

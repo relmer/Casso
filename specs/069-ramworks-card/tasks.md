@@ -71,7 +71,7 @@ Paths under `CassoEmuCore/` are given without that prefix. New files also go in 
 
 - [x] T034 Treat every installed bank as auxiliary memory in `Apple2eMmu::GetRamSource`, `Debugger/DebugMemoryView.cpp`, and the heat map regions in `Debugger/MachineDebugTarget.cpp`, with one range test for the banks other than 0, and measure a benchmark with the heat map on and a 3 MB card (FR-016, FR-017, SC-008)
 - [x] T035 Use the selected bank in the AUX, AUXLC1, and AUXLC2 views
-- [x] T036 Add the "Aux bank" row and its tip to `Apple2eMmu::GetDiagnostics`
+- [x] T036 Add the "Aux bank (RamWorks)" row and its tip to `Apple2eMmu::GetDiagnostics`
 - [x] T037 Test T034 to T036 in `UnitTest/DebuggerTests/RamWorksDebugViewTests.cpp`, and that a breakpoint at an auxiliary address stops in two different banks (FR-017)
 
 ## Phase 8: Third-party software and finish
