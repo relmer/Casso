@@ -264,6 +264,7 @@ private:
     std::vector<bool>       m_addressBits        = std::vector<bool> (kAddressCount, false);
     std::vector<bool>       m_z80AddressBits     = std::vector<bool> (kAddressCount, false);
     bool                    m_hasZ80Opcode       = false;
+    bool                    m_has6502Other       = false;   // an enabled entry of the 6502's that isn't at an address
     std::optional<int32_t>  m_lastConditionValue;
     std::string             m_lastConditionError;
     int                     m_mainDiskSlot       = 6;

@@ -1073,9 +1073,19 @@ bool BreakpointTable::TryMatchBeforeInstruction (
     const IDebugExpressionContext & context,
     int                           & hitId)
 {
-    std::optional<Z80Opcode>  read = opcode.has_value() ? std::optional<Z80Opcode> ({ 0, *opcode }) : std::nullopt;
+    std::optional<Z80Opcode>  read;
 
 
+
+    if (!m_addressBits[pc] && !m_has6502Other)
+    {
+        return false;
+    }
+
+    if (opcode.has_value())
+    {
+        read = Z80Opcode { 0, *opcode };
+    }
 
     return TryMatchProcessor (DebugProcessor::M6502, pc, read, context, hitId);
 }
@@ -1495,6 +1505,7 @@ void BreakpointTable::RebuildAddressBits()
     std::ranges::fill (m_addressBits,    false);
     std::ranges::fill (m_z80AddressBits, false);
     m_hasZ80Opcode = std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind == BreakpointKind::Opcode && entry.processor == DebugProcessor::Z80; });
+    m_has6502Other = std::ranges::any_of (m_entries, [] (const Breakpoint & entry) { return entry.enabled && entry.kind != BreakpointKind::Address && entry.processor == DebugProcessor::M6502; });
 
     for (const Breakpoint & entry : m_entries)
     {

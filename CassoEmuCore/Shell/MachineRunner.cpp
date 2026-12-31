@@ -140,14 +140,17 @@ __declspec (noinline) Byte MachineRunner::StepOneControlled()
         StartBootSlot (cpu);
     }
 
-    if (IsParallelDue())
+    if (m_hasZ80)
     {
-        return StepOneParallel();
-    }
+        if (IsParallelDue())
+        {
+            return StepOneParallel();
+        }
 
-    if (IsCoprocessorActive())
-    {
-        return StepOneCoprocessor();
+        if (IsCoprocessorActive())
+        {
+            return StepOneCoprocessor();
+        }
     }
 
     if (m_debugHook != nullptr)
@@ -371,9 +374,9 @@ Byte MachineRunner::StepOneParallel()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineRunner::RunInstruction (EmuCpu & cpu)
+__forceinline Byte MachineRunner::RunInstruction (EmuCpu & cpu)
 {
-    if (IsCoprocessorActive())
+    if (m_hasZ80 && IsCoprocessorActive())
     {
         cpu.SyncBusCycle();
         return (Byte) m_parts.refs.coprocessor->Step();
@@ -531,11 +534,6 @@ __forceinline Byte MachineRunner::FinishStep (Byte cpuCycles)
 
     cpu.AddCycles (cycles);
 
-    if (refs.parallelProcessor != nullptr)
-    {
-        refs.parallelProcessor->Advance (cycles);
-    }
-
     historyCycles = cpu.GetHistoryCycles();
 
     if ((historyCycles >> kCatchUpShift) != ((historyCycles - cycles) >> kCatchUpShift))
@@ -589,6 +587,11 @@ Byte MachineRunner::FinishRecordedStep (Byte cpuCycles)
     Byte  cycles = FinishStep (cpuCycles);
 
 
+
+    if (m_hasZ80 && m_parts.refs.parallelProcessor != nullptr)
+    {
+        m_parts.refs.parallelProcessor->Advance (cycles);
+    }
 
     if (m_historyRecorder != nullptr)
     {
@@ -741,8 +744,8 @@ bool MachineRunner::IsSliceOver()
 
 void MachineRunner::UpdateInstrumented()
 {
-    m_isControlled   = m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding
-                    || m_parts.refs.coprocessor != nullptr || m_parts.refs.parallelProcessor != nullptr;
+    m_hasZ80         = m_parts.refs.coprocessor != nullptr || m_parts.refs.parallelProcessor != nullptr;
+    m_isControlled   = m_hasZ80 || m_debugHook != nullptr || m_heldInputWatch != nullptr || m_bootSlot != 0 || m_isSliceEnding;
     m_isInstrumented = m_isControlled || m_historyRecorder != nullptr;
 }
 

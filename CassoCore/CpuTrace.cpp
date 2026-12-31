@@ -297,7 +297,7 @@ void CpuTrace::RecordAccess (Word address, Byte data, bool isWrite, Word pc)
         return;
     }
 
-    e = &m_entries[(m_head + m_capacity - 1) % m_capacity];
+    e = &m_entries[(m_head == 0 ? m_capacity : m_head) - 1];
 
     if (e->processor != DebugProcessor::M6502)
     {

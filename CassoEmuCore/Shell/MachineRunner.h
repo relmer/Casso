@@ -147,6 +147,7 @@ private:
     //  set whenever history is on, one more test skips the others.
     bool                         m_isInstrumented  = false;
     bool                         m_isControlled    = false;    // any but the recorder
+    bool                         m_hasZ80          = false;    // a card with a processor
     bool                         m_isSliceEnding   = false;
     bool                         m_isHookStop      = false;    // the hook stopped before the last step's instruction
 };
