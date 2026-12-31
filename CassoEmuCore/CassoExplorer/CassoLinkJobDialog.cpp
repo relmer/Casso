@@ -56,7 +56,7 @@ std::wstring CassoLinkJobView::DescribeDrive (int drive)
 
 std::wstring CassoLinkJobView::DescribeConnection (const std::wstring & model, LinkTransport transport, const std::wstring & port)
 {
-    std::wstring  apple = model.empty() ? std::wstring (L"The Apple") : model;
+    std::wstring  apple = model.empty() ? std::wstring (L"The computer") : model;
 
 
 

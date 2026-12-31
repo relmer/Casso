@@ -500,7 +500,7 @@ public:
         Assert::AreEqual (2, snapshot.drive);
         Assert::AreEqual ((size_t) 1, snapshot.lines.size());
         Assert::AreEqual (std::string ("7"), snapshot.lines[0].time);
-        Assert::AreEqual (std::string ("The Apple replied after 7 seconds."), snapshot.lines[0].text);
+        Assert::AreEqual (std::string ("The computer replied after 7 seconds."), snapshot.lines[0].text);
     }
 
 

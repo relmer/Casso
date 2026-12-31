@@ -51,8 +51,8 @@ public:
     static constexpr size_t  kMaxSteps = 10;
 
     static constexpr const wchar_t *  kpszHeading         = L"Send the CassoLink disk with ADTPro";
-    static constexpr const wchar_t *  kpszIntro           = L"Follow these steps on your Apple. The next page opens once ADTPro has the whole disk.";
-    static constexpr const wchar_t *  kpszBoot            = L"{}. Boot your ADTPro disk on your Apple.";
+    static constexpr const wchar_t *  kpszIntro           = L"Follow these steps on the computer. The next page opens once ADTPro has the whole disk.";
+    static constexpr const wchar_t *  kpszBoot            = L"{}. Boot your ADTPro disk on the computer.";
     static constexpr const wchar_t *  kpszStartup         = L"{}. At ADTPro's startup menu, press {}.";
     static constexpr const wchar_t *  kpszConfigure       = L"{}. Press G to choose Configure.";
     static constexpr const wchar_t *  kpszCommsDevice     = L"{}. Use the arrow keys to set COMMS DEVICE to {}.";
@@ -75,14 +75,14 @@ public:
     static constexpr const wchar_t *  kpszKeyAudio        = L"A";
     static constexpr const wchar_t *  kpszKeyEthernet     = L"E";
     static constexpr const wchar_t *  kpszAddress         = L"your PC's address";
-    static constexpr const wchar_t *  kpszTimeoutSerial   = L"If HOST TIMEOUT appears in ADTPro, check COMMS DEVICE on your Apple, then the COM port on your PC.";
-    static constexpr const wchar_t *  kpszTimeoutEthernet = L"If HOST TIMEOUT appears in ADTPro, check SERVER IP ADDR on your Apple.";
+    static constexpr const wchar_t *  kpszTimeoutSerial   = L"If HOST TIMEOUT appears in ADTPro, check COMMS DEVICE on the computer, then the COM port on your PC.";
+    static constexpr const wchar_t *  kpszTimeoutEthernet = L"If HOST TIMEOUT appears in ADTPro, check SERVER IP ADDR on the computer.";
     static constexpr const wchar_t *  kpszChoosePort      = L"Go back and choose the COM port your serial cable is plugged into. ADTPro can't be found with Any.";
-    static constexpr const wchar_t *  kpszNothingYet      = L"Nothing has arrived from your Apple yet.";
-    static constexpr const wchar_t *  kpszNotAdtProSerial = L"Data is arriving from your Apple, but it isn't ADTPro's. Check BAUD RATE in ADTPro.";
-    static constexpr const wchar_t *  kpszNotAdtProAudio  = L"Data is arriving from your Apple, but it isn't ADTPro's. Check the volume and the cable.";
+    static constexpr const wchar_t *  kpszNothingYet      = L"Nothing has arrived from the computer yet.";
+    static constexpr const wchar_t *  kpszNotAdtProSerial = L"Data is arriving from the computer, but it isn't ADTPro's. Check BAUD RATE in ADTPro.";
+    static constexpr const wchar_t *  kpszNotAdtProAudio  = L"Data is arriving from the computer, but it isn't ADTPro's. Check the volume and the cable.";
     static constexpr const wchar_t *  kpszAsked           = L"ADTPro asked for {}.";
-    static constexpr const wchar_t *  kpszDsrHint         = L"ADTPro sends only when the Apple's DSR line reads ready. On an Apple //c, ADTPro supports the modem port. If nothing arrives, choose the one-time setup instead.";
+    static constexpr const wchar_t *  kpszDsrHint         = L"ADTPro sends only when the computer's DSR line reads ready. On an Apple //c, ADTPro supports the modem port. If nothing arrives, choose the one-time setup instead.";
 
     //  ADTPro's COMMS DEVICE choice for the checklist's serial port.
     static std::wstring  GetCommsDevice (const LinkWizardChecklist & checklist);

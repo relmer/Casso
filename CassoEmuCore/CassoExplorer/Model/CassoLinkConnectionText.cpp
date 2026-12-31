@@ -47,7 +47,7 @@ std::wstring CassoLinkConnectionText::DescribeJobs (const std::vector<std::share
 
     if (jobs[0]->kind == LinkOperationKind::FullSend && jobs[0]->fullSendWaiting)
     {
-        text = L"Full Send: waiting for a disk on the Apple";
+        text = L"Full Send: waiting for a disk on the computer";
     }
     else if (jobs[0]->kind == LinkOperationKind::FullSend && jobs[0]->fullSendChecking)
     {
@@ -131,9 +131,9 @@ std::wstring CassoLinkConnectionText::DescribeFailure (const LinkOperation & ope
         case HRESULT_FROM_WIN32 (ERROR_FILE_EXISTS):
         case HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS):   why = L"an entry with that name is already there.";                                break;
         case HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND):   why = L"it is not on the disk.";                                                   break;
-        case HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE):      why = L"the connection to the Apple closed.";                                      break;
-        case HRESULT_FROM_WIN32 (ERROR_TIMEOUT):          why = L"the Apple stopped answering.";                                             break;
-        case HRESULT_FROM_WIN32 (ERROR_INVALID_DATA):     why = L"replies from the Apple arrived damaged on every attempt. Check the cable and the port's speed."; break;
+        case HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE):      why = L"the connection to the computer closed.";                                   break;
+        case HRESULT_FROM_WIN32 (ERROR_TIMEOUT):          why = L"the computer stopped answering.";                                          break;
+        case HRESULT_FROM_WIN32 (ERROR_INVALID_DATA):     why = L"replies from the computer arrived damaged on every attempt. Check the cable and the port's speed."; break;
         default:                                          why = std::format (L"the operation failed (error 0x{:08X}).", (uint32_t) operation.result); break;
     }
 
@@ -166,7 +166,7 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
     //  has no Ready, and the state is a search's.
     if (usingDrives && state != LinkState::Ready && state != LinkState::Busy && state != LinkState::Closed)
     {
-        return std::format (L"{} is using the virtual drives.", model.empty() ? std::wstring (L"The Apple") : model);
+        return std::format (L"{} is using the virtual drives.", model.empty() ? std::wstring (L"The computer") : L"The " + model);
     }
 
     switch ((server || settings.IsSearch()) ? LinkState::Opening : state)
@@ -179,8 +179,8 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
         case LinkState::Busy:            text = L"Connected.";                                                     break;
 
         case LinkState::Searching:
-            text = std::format (L"Searching the COM ports for {} at {} and {} baud.\nBoot a CassoLink disk on the Apple, "
-                                L"or choose Bootstrap the Apple from {}'s menu.", name, FormatBaud (settings.bootstrapBaud), baud, name);
+            text = std::format (L"Searching the COM ports for {} at {} and {} baud.\nBoot a CassoLink disk on the computer, "
+                                L"or choose Bootstrap the computer from {}'s menu.", name, FormatBaud (settings.bootstrapBaud), baud, name);
             break;
 
         //  Opening, waiting for Ready, or no Apple yet: what to do on the Apple.
@@ -188,7 +188,7 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
             switch (settings.transport)
             {
                 case LinkTransport::Serial:
-                    text = std::format (L"Searching for {} on {} at {} baud.\nBoot a CassoLink disk on the Apple, or choose Bootstrap the Apple from {}'s menu.",
+                    text = std::format (L"Searching for {} on {} at {} baud.\nBoot a CassoLink disk on the computer, or choose Bootstrap the computer from {}'s menu.",
                                         name, port.empty() ? std::wstring (L"the COM ports") : port, baud, name);
                     break;
 
@@ -197,22 +197,22 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
                     break;
 
                 case LinkTransport::WifiModem:
-                    text = std::format (L"Waiting for {} to dial {}.local:{}.\nBoot that Apple from a CassoLink disk saved from {}.",
+                    text = std::format (L"Waiting for {} to dial {}.local:{}.\nBoot that computer from a CassoLink disk saved from {}.",
                                         name, pcName, address.substr (address.rfind (L':') + 1), name);
                     break;
 
                 case LinkTransport::Uthernet:
                     text = settings.IsSearch()
-                         ? std::wstring (L"Each Apple on this PC's network that boots a CassoLink disk on an Uthernet II is listed "
+                         ? std::wstring (L"Each computer on this PC's network that boots a CassoLink disk on an Uthernet II is listed "
                                          L"when its announcement arrives.")
-                         : std::format (L"Connecting to {}.\nBoot that Apple from a CassoLink disk saved from {}.", where, name);
+                         : std::format (L"Connecting to {}.\nBoot that computer from a CassoLink disk saved from {}.", where, name);
                     break;
 
                 case LinkTransport::Udp:
                     text = settings.IsSearch()
-                         ? std::wstring (L"Each Apple on this PC's network that boots a CassoLink disk on an original Uthernet "
+                         ? std::wstring (L"Each computer on this PC's network that boots a CassoLink disk on an original Uthernet "
                                          L"or a LANceGS is listed when its announcement arrives.")
-                         : std::format (L"Connecting to {}.\nBoot that Apple from a CassoLink disk saved from {}.", where, name);
+                         : std::format (L"Connecting to {}.\nBoot that computer from a CassoLink disk saved from {}.", where, name);
                     break;
 
                 case LinkTransport::Cassette:
@@ -222,14 +222,14 @@ std::wstring CassoLinkConnectionText::DescribeState (LinkState state, const Cass
                 case LinkTransport::AdtProServer:
                     text = (state == LinkState::Closed)
                          ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
-                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's client on the Apple, and choose {} in its configuration.",
+                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's client on the computer, and choose {} in its configuration.",
                                         settings.folder, settings.IsComPort() ? port : address);
                     break;
 
                 case LinkTransport::AdtProUdp:
                     text = (state == LinkState::Closed)
                          ? std::format (L"Click {} to serve ADTPro's client from {}.", name, settings.folder)
-                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the Apple, and set SERVER IP ADDR in its configuration to {}.",
+                         : std::format (L"Serving ADTPro's client from {}.\nStart ADTPro's Ethernet client on the computer, and set SERVER IP ADDR in its configuration to {}.",
                                         settings.folder, pcAddress.empty() ? std::wstring (L"this PC's address") : pcAddress);
                     break;
 

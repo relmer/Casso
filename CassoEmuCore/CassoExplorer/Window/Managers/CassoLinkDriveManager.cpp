@@ -456,8 +456,8 @@ void CassoLinkDriveManager::StartImageWrite (const Location & drive, const std::
         }
 
         message = linkDisk
-                ? std::format (L"{} has the CassoLink disk this Apple started from. Overwriting it does not end the connection, "
-                               L"but the Apple cannot start CassoLink from that disk again until you choose Write CassoLink to disk."
+                ? std::format (L"{} has the CassoLink disk this computer started from. Overwriting it does not end the connection, "
+                               L"but the computer cannot start CassoLink from that disk again until you choose Write CassoLink to disk."
                                L"\n\nOverwrite {} with {}?", title, title, file)
                 : std::format (L"Write {} to {} on {}?\n\nEverything on that disk will be overwritten.", quoted, TreeModel::GetLinkDriveLabel (slot, number), DescribeConnection (link));
 

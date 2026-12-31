@@ -680,7 +680,7 @@ bool CassoLinkManager::HasCassetteStarted() const
 
 void CassoLinkManager::HandleCassetteTimer()
 {
-    static constexpr const wchar_t *  kpszGaveUp = L"The Apple didn't start from the cassette audio after multiple retries. Turn the volume up, check the cable, and choose Bootstrap from the cassette input again.";
+    static constexpr const wchar_t *  kpszGaveUp = L"The computer didn't start from the cassette audio after multiple retries. Turn the volume up, check the cable, and choose Bootstrap from the cassette input again.";
     std::function<void (const std::wstring & error)>  done;
 
 
@@ -704,7 +704,7 @@ void CassoLinkManager::HandleCassetteTimer()
 
     if (m_cassettePlays < kCassettePlays && PlayCassette())
     {
-        m_context.app.links->AppendLogRow (m_cassetteLink, "The Apple didn't start from the cassette audio, so it was sent again");
+        m_context.app.links->AppendLogRow (m_cassetteLink, "The computer didn't start from the cassette audio, so it was sent again");
         return;
     }
 
@@ -1173,7 +1173,7 @@ void CassoLinkManager::AddBootstrapRow (std::vector<DxuiPopupMenuItem> & items, 
 {
     if (IsCassetteConnection (name) || CanBootstrapConnection (name))
     {
-        m_context.menus.AddMenuCommand (items, L"&Bootstrap the Apple...", [this, name]() { BootstrapConnection (name); });
+        m_context.menus.AddMenuCommand (items, L"&Bootstrap the computer...", [this, name]() { BootstrapConnection (name); });
     }
 }
 
@@ -2063,7 +2063,7 @@ Error:
 //
 //  The status bar's CassoLink line: the log's latest entry, for a quarter
 //  of an hour after it. While that entry's connection waits for the Apple,
-//  the line is "Waiting for the Apple" instead of an older entry such as
+//  the line is "Waiting for the computer" instead of an older entry such as
 //  Disconnected.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2099,7 +2099,7 @@ std::wstring CassoLinkManager::GetLatestActivity() const
     if (session != nullptr && !session->IsServingVirtualDrives()
         && (state == LinkState::Searching || state == LinkState::Opening || state == LinkState::WaitingForReady))
     {
-        return std::format (L"CassoLink: {}: Waiting for the Apple", log.back().connection);
+        return std::format (L"CassoLink: {}: Waiting for the computer", log.back().connection);
     }
 
     GetSystemTimeAsFileTime (&now);

@@ -1224,7 +1224,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries (bool includeW
 
         if (entry.probing && entry.drives.empty())
         {
-            entry.status = std::format (L"Reading the drives on {}...", entry.model.empty() ? std::wstring (L"the Apple") : entry.model);
+            entry.status = std::format (L"Reading the drives on {}...", entry.model.empty() ? std::wstring (L"the computer") : L"the " + entry.model);
         }
 
         entries.push_back (entry);

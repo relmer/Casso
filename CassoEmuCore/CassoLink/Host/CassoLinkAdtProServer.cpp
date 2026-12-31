@@ -582,7 +582,7 @@ void CassoLinkAdtProServer::ReportRequest (const CassoLinkPacket & packet, HRESU
 
         case CassoLinkCodec::kGet:
             name = ResolveName (packet.payload, end);
-            text = std::format ("ADTPro: sent {} to the Apple", name);
+            text = std::format ("ADTPro: sent {} to the computer", name);
             break;
 
         case CassoLinkCodec::kPut:
@@ -590,7 +590,7 @@ void CassoLinkAdtProServer::ReportRequest (const CassoLinkPacket & packet, HRESU
         case CassoLinkCodec::kNibble:
         case CassoLinkCodec::kMultiple:
             name = ReadName (packet.payload, end);
-            text = std::format ("ADTPro: received {} from the Apple", name);
+            text = std::format ("ADTPro: received {} from the computer", name);
             break;
 
         default:

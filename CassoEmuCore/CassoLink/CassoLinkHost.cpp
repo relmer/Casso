@@ -778,7 +778,7 @@ HRESULT CassoLinkHost::Krunch (Byte drive, Word directoryCrc, const KrunchProgre
 
         if (lost && m_adtProServer.m_activity)
         {
-            m_adtProServer.m_activity ("Resent a request: the Apple did not take it");
+            m_adtProServer.m_activity ("Resent a request: the computer did not take it");
         }
     }
 
@@ -1857,7 +1857,7 @@ HRESULT CassoLinkHost::AwaitRequest()
 
         if (m_adtProServer.m_activity)
         {
-            m_adtProServer.m_activity ("Sent a fault to the Apple: " + LinkFault::Describe (*m_appleFault));
+            m_adtProServer.m_activity ("Sent a fault to the computer: " + LinkFault::Describe (*m_appleFault));
         }
 
         m_appleFault.reset();

@@ -139,7 +139,7 @@ public:
     std::vector<std::optional<CassoLinkSettings>>  links;
     std::vector<LinkBootstrapChoices>              bootstraps;
     BootstrapDone                                  bootstrapDone;
-    std::vector<LinkBootstrapSteps::Step>          steps       = { LinkBootstrapSteps::Step { L"Type this on your Apple:", L"IN#2" } };
+    std::vector<LinkBootstrapSteps::Step>          steps       = { LinkBootstrapSteps::Step { L"Type this on the computer:", L"IN#2" } };
     std::vector<std::string>                       offered;
     std::vector<std::wstring>                      comPorts    = { L"COM3" };
     int                                            withdrawals = 0;
@@ -407,14 +407,14 @@ public:
     }
 
 
-    TEST_METHOD (UseModelName_ReplacesAppleAfterYourOrThe_AndLeavesAModelAsWritten)
+    TEST_METHOD (UseModelName_ReplacesComputerAfterYourOrThe)
     {
-        Assert::AreEqual (L"Put a disk in your Apple //c's drive.",         Named (L"Put a disk in your Apple's drive.", AppleModel::AppleIIc).c_str());
-        Assert::AreEqual (L"Waiting for the Apple IIgs...",                 Named (L"Waiting for the Apple...", AppleModel::AppleIIgs).c_str());
-        Assert::AreEqual (L"Your Apple //e answered. The Apple //e is on.", Named (L"Your Apple answered. The Apple is on.").c_str());
+        Assert::AreEqual (L"Put a disk in your Apple //c's drive.",         Named (L"Put a disk in your computer's drive.", AppleModel::AppleIIc).c_str());
+        Assert::AreEqual (L"Waiting for the Apple IIgs...",                 Named (L"Waiting for the computer...", AppleModel::AppleIIgs).c_str());
+        Assert::AreEqual (L"The Apple //e answered. The Apple //e is on.",  Named (L"The computer answered. The computer is on.").c_str());
         Assert::AreEqual (L"your Apple //c is connected",                   Named (L"your Apple //c is connected", AppleModel::AppleIIc).c_str());
         Assert::AreEqual (L"On an Apple //c, ADTPro's client",              Named (L"On an Apple //c, ADTPro's client").c_str());
-        Assert::AreEqual (L"your Applesauce",                               Named (L"your Applesauce").c_str());
+        Assert::AreEqual (L"your Apple computer",                           Named (L"your Apple computer").c_str());
     }
 
 
@@ -1321,7 +1321,7 @@ public:
         checklist.uthernet2Slot = 5;
         checklist.uthernetSlot  = 4;
 
-        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+        AssertSteps ({ L"1. Boot your ADTPro disk on the computer.",
                        L"2. At ADTPro's startup menu, press E.",
                        L"3. Press G to choose Configure.",
                        L"4. Use the right arrow to set ETHERNET SLOT to 5.",
@@ -1349,7 +1349,7 @@ public:
         checklist.model   = AppleModel::AppleIIe;
         checklist.sscSlot = 4;
 
-        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+        AssertSteps ({ L"1. Boot your ADTPro disk on the computer.",
                        L"2. At ADTPro's startup menu, press S.",
                        L"3. Press G to choose Configure.",
                        L"4. Use the arrow keys to set COMMS DEVICE to SSC SLOT 4.",
@@ -1362,7 +1362,7 @@ public:
 
         checklist.model = AppleModel::Apple3;
 
-        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+        AssertSteps ({ L"1. Boot your ADTPro disk on the computer.",
                        L"2. Press G to choose Configure.",
                        L"3. Use the arrow keys to set COMMS DEVICE to /// SERIAL.",
                        L"4. Set BAUD RATE to 115200.",
@@ -1380,7 +1380,7 @@ public:
 
         checklist.model = AppleModel::AppleIIe;
 
-        AssertSteps ({ L"1. Boot your ADTPro disk on your Apple.",
+        AssertSteps ({ L"1. Boot your ADTPro disk on the computer.",
                        L"2. At ADTPro's startup menu, press A.",
                        L"3. Press R to choose Receive.",
                        L"4. Type CASSOLINK.DSK, and press Return.",

@@ -54,7 +54,7 @@ public:
 
         ShowLink (rig, L"Serial");
 
-        Assert::AreEqual (std::wstring (L"Bootstrap the Apple"), GetShownAction (rig));
+        Assert::AreEqual (std::wstring (L"Bootstrap the computer"), GetShownAction (rig));
     }
 
 
@@ -291,7 +291,7 @@ private:
     //  The label of the list's button, or empty while it is hidden.
     static std::wstring  GetShownAction (Rig & rig)
     {
-        for (const wchar_t * label : { L"Connect", L"Bootstrap the Apple", L"Start server", FirewallText::kAllowAction })
+        for (const wchar_t * label : { L"Connect", L"Bootstrap the computer", L"Start server", FirewallText::kAllowAction })
         {
             if (IsShown (rig, label))
             {

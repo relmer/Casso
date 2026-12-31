@@ -940,7 +940,7 @@ void CassoLinkSession::Run (std::stop_token stop)
                 for (const std::shared_ptr<LinkOperation> & queued : m_connector.m_queue)
                 {
                     queued->result  = FAILED (hr) ? hr : HRESULT_FROM_WIN32 (ERROR_NOT_CONNECTED);
-                    queued->message = "The Apple did not answer.";
+                    queued->message = "The computer did not answer.";
                     queued->state   = LinkOperationState::Failed;
                     m_sink.OnDone (queued);
                 }
@@ -998,7 +998,7 @@ void CassoLinkSession::Run (std::stop_token stop)
 
             m_connector.m_lostReason = FAILED (hr)                          ? DescribeLineFailure (hr)
                          : (m_host->GetSilenceMs() > kSilenceMs) ? std::format ("no packet in {} seconds", kSilenceMs / 1000)
-                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the Apple's DTR on most cables")
+                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the computer's DTR on most cables")
                                                                  : std::string();
 
             if (!m_connector.m_lostReason.empty())
@@ -1231,13 +1231,13 @@ void CassoLinkSession::SetState (LinkState state)
         m_diskTransfer.m_revolutionMs          = {};
         m_diskTransfer.m_isTimedOnWrittenTrack = {};
 
-        m_sink.OnActivity (std::format ("Connected to {}", TextEncoding::WideToNarrow (GetModelName().empty() ? std::wstring (L"the Apple") : GetModelName())));
+        m_sink.OnActivity (std::format ("Connected to {}", TextEncoding::WideToNarrow (GetModelName().empty() ? std::wstring (L"the computer") : GetModelName())));
     }
     else if (state == LinkState::Disconnected && (before == LinkState::Ready || before == LinkState::Busy))
     {
         m_sink.OnActivity (m_stopping           ? std::string ("Disconnected")
-                         : m_connector.m_lostReason.empty() ? std::string ("The Apple stopped answering")
-                                                : "The Apple stopped answering: " + m_connector.m_lostReason);
+                         : m_connector.m_lostReason.empty() ? std::string ("The computer stopped answering")
+                                                : "The computer stopped answering: " + m_connector.m_lostReason);
     }
 
     //  A line waiting for Casso's program is closed and opened again on each
@@ -1284,7 +1284,7 @@ void CassoLinkSession::OnVirtualServed (const std::wstring & model)
 
     if (first || changed)
     {
-        m_sink.OnActivity (std::format ("{} is using the virtual drives", model.empty() ? std::string ("The Apple") : TextEncoding::WideToNarrow (model)));
+        m_sink.OnActivity (std::format ("{} is using the virtual drives", model.empty() ? std::string ("The computer") : "The " + TextEncoding::WideToNarrow (model)));
     }
 }
 
@@ -1893,7 +1893,7 @@ HRESULT CassoLinkSession::RunKrunch (LinkOperation & operation)
 
     if (IsLineLost (hr))
     {
-        operation.message = "The link to the Apple was lost during the krunch. The krunch runs on the Apple without the link, so it goes on there to its end.";
+        operation.message = "The link to the computer was lost during the krunch. The krunch runs on the computer without the link, so it goes on there to its end.";
     }
 
     CHR (hr);
@@ -1990,7 +1990,7 @@ void CassoLinkSession::ReadDriveTestResults()
         m_driveTestResults = std::move (results);
     }
 
-    m_sink.OnActivity ("Read the drive test's results from the Apple");
+    m_sink.OnActivity ("Read the drive test's results from the computer");
 
 Error:
     return;

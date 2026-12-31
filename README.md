@@ -162,9 +162,9 @@ the 140K disk now boots from storage cards too.
 
 A new wizard makes setting up CassoLink the first time incredibly easy. Click
 Get started, check off what you have, and the wizard picks the easiest way to
-get CassoLink up and running on your Apple, then walks you through each step.
+get CassoLink up and running on your Apple computer, then walks you through each step.
 Have a Floppy Emu or a storage card? Save the disk image and boot it. Just a
-serial cable? Type one short command on your Apple, and the wizard writes the
+serial cable? Type one short command on the computer, and the wizard writes the
 CassoLink disk over the cable. In a few clicks your fresh boot disk is ready to
 go. From then on, getting connected is as easy as booting that disk, with zero
 keystrokes required.

@@ -26,7 +26,7 @@
 
 
 static constexpr const wchar_t *  s_kpszSampleDisk    = L"Disk Inspector Sampler.woz";
-static constexpr const wchar_t *  s_kpszSampleLink    = L"Example Apple";
+static constexpr const wchar_t *  s_kpszSampleLink    = L"Example computer";
 static constexpr const wchar_t *  s_kpszSampleFileDisk = L"DOS 3.3 Sampler.dsk";
 static constexpr const wchar_t *  s_kpszSampleFile    = L"HELLO";
 static constexpr float            s_kMenuOutlineGapDip = 6.0f;

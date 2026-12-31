@@ -45,8 +45,8 @@ public:
     static constexpr const wchar_t *  kStartLabel = L"Get started";
     static constexpr const wchar_t *  kTourLabel  = L"Take the CassoLink tour";
     static constexpr const wchar_t *  kSaveLabel  = L"Save CassoLink disk image...";
-    static constexpr const char    *  kAbout      = "CassoLink lets you connect your PC to your Apple and transfer files or whole disks between "
-                                                    "them. CassoLink can connect to your Apple over a serial null-modem cable, an Ethernet "
+    static constexpr const char    *  kAbout      = "CassoLink lets you connect your PC to your Apple computer and transfer files or whole disks between "
+                                                    "them. CassoLink can connect to the computer over a serial null-modem cable, an Ethernet "
                                                     "cable, a Wi-Fi modem, or an audio cable.";
 
     //  Whether the location is the CassoLink folder and none of its rows is a

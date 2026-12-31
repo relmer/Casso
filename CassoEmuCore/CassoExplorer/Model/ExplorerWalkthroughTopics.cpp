@@ -59,7 +59,7 @@ static const Step  s_kGeneralSteps[] =
 
     { ExplorerArea::None, L"Drag files in and out",
       L"Copy, rename, and delete files as in File Explorer. Drag a file from one disk to another, or out to any folder on your PC, "
-      L"and Casso Explorer automatically does the correct conversion. Copying files from the PC to an Apple or disk image does "
+      L"and Casso Explorer automatically does the correct conversion. Copying files from the PC to an Apple computer or disk image does "
       L"the reverse." },
 
     { ExplorerArea::DiskMenu, L"Insert or boot in Casso",
@@ -87,7 +87,7 @@ static const Step  s_kDiskImageSteps[] =
       L"Click Back, or a part of the address bar, to go back out of the disk." },
 
     { ExplorerArea::PreviewPane, L"Previewing a file",
-      L"Select a file to see it as it appeared on the Apple. Right-click the preview for its options, such as the monitor a "
+      L"Select a file to see it as it appeared on an Apple II. Right-click the preview for its options, such as the monitor a "
       L"picture appears on or the type the file is read as." },
 
     { ExplorerArea::None, L"Copying files out",
@@ -135,28 +135,28 @@ static const Step  s_kSearchSteps[] =
 static const Step  s_kCassoLinkSteps[] =
 {
     { ExplorerArea::CassoLinkNode, L"CassoLink",
-      L"CassoLink connects Apple computers to this PC. Each connected Apple is listed here. Open one to see its drives, and "
+      L"CassoLink connects Apple computers to this PC. Each connected computer is listed here. Open one to see its drives, and "
       L"copy files and whole disks to or from them." },
 
-    { ExplorerArea::None, L"Connecting the Apple",
-      L"Connect an Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. You can also use "
+    { ExplorerArea::None, L"Connecting the computer",
+      L"Connect an Apple computer with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. You can also use "
       L"audio cables to the cassette port. Choose Get started under CassoLink, check off what you have, and follow the steps." },
 
-    { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. If you don't have a CassoLink disk yet, choose Get started under CassoLink to make "
+    { ExplorerArea::None, L"Starting CassoLink on the computer",
+      L"Boot the CassoLink disk on the computer. If you don't have a CassoLink disk yet, choose Get started under CassoLink to make "
       L"one." },
 
-    { ExplorerArea::LinkDrives, L"The Apple's drives",
+    { ExplorerArea::LinkDrives, L"The computer's drives",
       L"Open a drive to see its disk's catalog, and drag files to and from it. To copy the whole disk to this PC, right-click "
       L"the drive and choose Create image." },
 
     { ExplorerArea::None, L"Full Send",
-      L"From CassoLink on the Apple, use Full Send to copy a stack of floppies to the PC. Just keep feeding in new disks as it "
+      L"From CassoLink on the computer, use Full Send to copy a stack of floppies to the PC. Just keep feeding in new disks as it "
       L"finishes each one. Each disk arrives in the Full Send folder under CassoLink. Casso Explorer boots each one to check the "
       L"copy and captures its thumbnail." },
 
     { ExplorerArea::None, L"The CassoLink ProDOS virtual drive disk",
-      L"Boot the CassoLink ProDOS virtual drive disk on the Apple, and two disk images on this PC appear on the Apple as ProDOS "
+      L"Boot the CassoLink ProDOS virtual drive disk on the computer, and two disk images on this PC appear there as ProDOS "
       L"drives, read and written over the CassoLink connection. Choose the two images in the connection's settings." },
 
     { ExplorerArea::DriveTestNode, L"Drive Test",
@@ -169,12 +169,12 @@ static const Step  s_kCassoLinkSteps[] =
 static const Step  s_kFullSendSteps[] =
 {
     { ExplorerArea::None, L"Full Send",
-      L"Full Send copies a stack of floppies from the Apple to your PC. Put disks in any of the Apple's drives, up to eight, "
+      L"Full Send copies a stack of floppies from the computer to your PC. Put disks in any of the computer's drives, up to eight, "
       L"and keep feeding in new ones as it finishes each one. This window lists each disk as it arrives." },
 
     { ExplorerArea::None, L"Checked on arrival",
       L"Casso Explorer boots each image to check the copy and captures its thumbnail. If a disk doesn't boot, you'll see it "
-      L"here and on the Apple's screen, so you can send it again. Each image's file name comes from its catalog or the title "
+      L"here and on the computer's screen, so you can send it again. Each image's file name comes from its catalog or the title "
       L"on its boot screen." },
 
     { ExplorerArea::None, L"Duplicates and copy protection",
@@ -313,8 +313,8 @@ DxuiWalkthroughStep ExplorerWalkthroughTopics::BuildIntro()
     intro.body       = L"Casso Explorer helps you manage your Apple II disk images. Click into them like a regular folder and copy or drag "
                        L"files in and out, just like normal files on your PC.\n\n"
                        L"CassoLink connects to your Apple II, browses the disks in its drives, and lets you copy individual files or whole "
-                       L"disk images back and forth to your PC. On the Apple, use Full Send to capture disk images in bulk, one after "
-                       L"another, from all the drives on the Apple.\n\n"
+                       L"disk images back and forth to your PC. On the computer, use Full Send to capture disk images in bulk, one after "
+                       L"another, from all the drives on the computer.\n\n"
                        L"Would you like a quick tour of the window? To take it later, click See more at the end of the command bar and "
                        L"choose Walkthroughs.";
     intro.isIntro    = true;

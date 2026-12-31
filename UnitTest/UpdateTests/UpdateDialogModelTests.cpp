@@ -142,7 +142,7 @@ public:
             Assert::IsFalse (text.empty());
             Assert::IsTrue  (text.front() != L' ' && text.back() != L' ');
             Assert::IsTrue  (std::wstring_view (L".!?,;:").find (text.back()) == std::wstring_view::npos);
-            Assert::IsTrue  (iswlower (text.front()) || text.starts_with (L"Woz") || text.starts_with (L"the Apple"),
+            Assert::IsTrue  (iswlower (text.front()) || text.starts_with (L"Woz") || text.starts_with (L"the computer"),
                              judgement);
 
             header = UpdateDialogModel::MakeHeader ({ 1, 30, 0 }, "2026-10-03", { 1, 29, 0 }, text);

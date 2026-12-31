@@ -33,10 +33,10 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"No Full Send is in progress. Press F on the Apple's CassoLink screen to start one."), FullSendPanel::DescribeActivity (snapshot));
+        Assert::AreEqual (std::wstring (L"No Full Send is in progress. Press F on the computer's CassoLink screen to start one."), FullSendPanel::DescribeActivity (snapshot));
 
         snapshot.activity = FullSendActivity::Starting;
-        Assert::AreEqual (std::wstring (L"The Apple is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot), L"No model");
+        Assert::AreEqual (std::wstring (L"The computer is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot), L"No model");
         Assert::AreEqual (std::wstring (L"The Apple //c is waiting for disks to send."), FullSendPanel::DescribeActivity (snapshot, L"Apple //c (ROM 3)"), L"The model without its ROM");
 
         snapshot.activity = FullSendActivity::WaitingForDisk;
@@ -52,7 +52,7 @@ public:
 
         snapshot.activity = FullSendActivity::WaitingForApple;
         snapshot.waited   = 7.2;
-        Assert::AreEqual (std::wstring (L"Waiting for the Apple to reply, 0:07."), FullSendPanel::DescribeActivity (snapshot));
+        Assert::AreEqual (std::wstring (L"Waiting for the computer to reply, 0:07."), FullSendPanel::DescribeActivity (snapshot));
 
         snapshot.activity = FullSendActivity::Ended;
         snapshot.reason   = "Q was pressed on the Apple.";

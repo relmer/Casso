@@ -856,7 +856,7 @@ void CassoExplorerOptionsDialog::WireFullSend()
     ExplorerTextStyles::Apply (m_fullSendFormat.volumeNote, ExplorerTextStyles::kFormNote);
     m_fullSendFormat.volumeNote.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
-    m_fullSendNote.SetText      (L"Full Send quickly archives a stack of floppies. Just keep feeding the drives on the Apple after each disk is completed "
+    m_fullSendNote.SetText      (L"Full Send quickly archives a stack of floppies. Just keep feeding the drives on the computer after each disk is completed "
                                  L"and find your disk images in the Full Send folder. Full Send detects duplicates, and can detect and image many "
                                  L"copy-protection schemes. If a particular copy-protection scheme isn't auto-detected, choose Create image on "
                                  L"its drive's menu and save it as a WOZ, which captures the disk raw.");
@@ -875,7 +875,7 @@ void CassoExplorerOptionsDialog::WireFullSend()
     ExplorerTextStyles::Apply (m_fullSendSoundsLabel, ExplorerTextStyles::kFormLabel);
 
     m_fullSendSounds.SetOnChange ([this] (int) { UpdateTickRate(); });
-    m_fullSendSounds.SetSegments ({ L"The PC", L"The Apple", L"Both", L"Neither" });
+    m_fullSendSounds.SetSegments ({ L"The PC", L"The computer", L"Both", L"Neither" });
     m_fullSendSounds.SetSelected (m_choices.bootSoundPlace);
 
     m_fullSendFormat.blocksLabel.SetText (L"Image type for 3.5-inch disks");
@@ -990,7 +990,7 @@ void CassoExplorerOptionsDialog::WireProtection()
 
 void CassoExplorerOptionsDialog::WireVerify()
 {
-    static constexpr const wchar_t *  kLabels[] = { L"Verify disks read from the Apple", L"Verify disks written to the Apple", L"Verify automatically when a read fails" };
+    static constexpr const wchar_t *  kLabels[] = { L"Verify disks read from the computer", L"Verify disks written to the computer", L"Verify automatically when a read fails" };
     static constexpr const wchar_t *  kNotes[]  =
     {
         L"Each track is read three times, and the sectors are compared. If the reads disagree, the track is read up to nine times to find a consensus "
@@ -1038,8 +1038,8 @@ void CassoExplorerOptionsDialog::WireVerify()
     m_verifyOverrideHead.SetText (L"Verify for specific connections, or for a single transfer");
     ExplorerTextStyles::Apply (m_verifyOverrideHead, ExplorerTextStyles::kFormLabel);
     m_verifyOverrideNote.SetText (L"A connection's settings can override these options. "
-                                  L"In Full Send on the Apple, press V at any time to turn verification on or off. Tracks already read aren't read again. "
-                                  L"The Apple's screen always indicates whether verification is on.");
+                                  L"In Full Send on the computer, press V at any time to turn verification on or off. Tracks already read aren't read again. "
+                                  L"The computer's screen always indicates whether verification is on.");
 
     m_verifyLimitHead.SetText (L"What it can't do");
     ExplorerTextStyles::Apply (m_verifyLimitHead, ExplorerTextStyles::kFormLabel);
